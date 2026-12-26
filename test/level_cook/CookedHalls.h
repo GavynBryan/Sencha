@@ -14,6 +14,7 @@
 #include <app/LoadedLevel.h>
 #include <assets/cook/ContentManifestCook.h>
 #include <core/logging/LoggingProvider.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <navigation/ZoneNavigation.h>
 #include <render/IrradianceVolumeComponent.h>
@@ -117,6 +118,9 @@ public:
         if (!level.IsLoaded())
         {
             Log = &game.GetEngine().Logging().AddSink<CapturedLog>();
+            // The halls are cooked for this navigation profile, which a game's own tags name.
+            auto& tags = game.GetEngine().World().Entities().GetResource<GameplayTagRegistry>();
+            EXPECT_TRUE(tags.RegisterTag("navigation.profile.humanoid").has_value());
             EXPECT_TRUE(level.LoadWorld("test", Route[0]).Succeeded());
             EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 })) << "its world scene's";
         }

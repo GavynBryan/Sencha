@@ -6,9 +6,9 @@ set(assets "${WORK}/assets")
 file(WRITE "${assets}/materials/wall.smat" "{ \"version\": 2, \"base_color_texture\": \"asset://art/wall.svg\" }\n")
 file(WRITE "${assets}/materials/floor.smat" "{ \"version\": 2 }\n")
 file(WRITE "${assets}/art/wall.svg" "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8\" height=\"8\"><rect width=\"8\" height=\"8\"/></svg>\n")
-file(WRITE "${WORK}/project.senchaproj" "{ \"name\": \"Packaged\", \"contentRoots\": [ \"assets\" ] }\n")
+file(WRITE "${WORK}/project.senchaproj" "{ \"name\": \"Packaged\", \"gameModule\": \"\", \"contentRoots\": [ \"assets\" ] }\n")
 file(WRITE "${WORK}/apart.senchaproj"
-    "{ \"name\": \"Packaged\", \"contentRoots\": [ \"assets\" ], \"packageGroups\": [ { \"name\": \"materials\", \"kinds\": [ \"Material\" ] } ] }\n")
+    "{ \"name\": \"Packaged\", \"gameModule\": \"\", \"contentRoots\": [ \"assets\" ], \"packageGroups\": [ { \"name\": \"materials\", \"kinds\": [ \"Material\" ] } ] }\n")
 
 function(run_sencha expected_result expected_words)
     execute_process(COMMAND "${SENCHA}" ${ARGN}

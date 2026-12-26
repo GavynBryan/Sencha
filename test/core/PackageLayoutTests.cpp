@@ -44,7 +44,9 @@ namespace
         explicit HandMadeWorld(std::initializer_list<std::uint64_t> zones)
         {
             for (const std::uint64_t zone : zones)
-                World.Zones.push_back({ .Id = ZoneId{ zone }, .CookedSceneRef = { AssetType::Scene, std::format("asset://{}.smap", zone) } });
+                World.Zones.push_back({ .Id = ZoneId{ zone },
+                                        .Bounds = Aabb3d::FromMinMax(Vec3d{ 0, 0, 0 }, Vec3d{ 1, 1, 1 }),
+                                        .CookedSceneRef = { AssetType::Scene, std::format("asset://{}.smap", zone) } });
         }
 
         void Door(std::uint64_t a, std::uint64_t b, std::uint32_t directions = kFromAToB | kFromBToA)
@@ -154,7 +156,7 @@ TEST(PackageLayout, AWorldWithNoStartZoneBeginsAtItsFirst)
     HandMadeWorld world{ 1, 2, 3 };
     world.Door(2, 1);
     HandMadeRoot root;
-    for (const int zone : { 1, 2, 3 })
+    for (const int zone : { 3, 2, 1 })
         root.AddScene(std::format("asset://{}.smap", zone));
     root.AddWorld("asset://w.swmap", world);
     EXPECT_EQ(root.Runs(), (std::vector<Paths>{ { "asset://w.swmap" }, { "asset://1.smap" }, { "asset://2.smap" },
@@ -184,7 +186,7 @@ TEST(PackageLayout, OneWorldFollowsAnotherAndOnlyTheFirstHasWhatBothUse)
 {
     HandMadeRoot root;
     root.Add("asset://brick.png", AssetType::Texture);
-    for (const char* zone : { "a1", "a2", "b1" })
+    for (const char* zone : { "b1", "a2", "a1" })
         root.AddScene(std::format("asset://{}.smap", zone), { "asset://brick.png" });
     HandMadeWorld first{ 1, 2 };
     first.World.Zones[0].CookedSceneRef.Path = "asset://a1.smap";

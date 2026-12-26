@@ -39,14 +39,14 @@ struct ProjectPackages : testing::Test, TemporaryFolder
 
 TEST_F(ProjectPackages, OneThatDeclaresNoGroupsHasTheClientsApart)
 {
-    ASSERT_TRUE(Load(R"({ "name": "P", "contentRoots": ["assets"] })")) << Error;
+    ASSERT_TRUE(Load(R"({ "name": "P", "gameModule": "", "contentRoots": ["assets"] })")) << Error;
     ASSERT_EQ(Project.PackageGroups.size(), 1u);
     EXPECT_EQ(Project.PackageGroups[0].Name, "client");
 }
 
 TEST_F(ProjectPackages, ItsGroupsAreReadAndSurviveASave)
 {
-    ASSERT_TRUE(Load(R"({ "name": "P", "contentRoots": ["assets"],
+    ASSERT_TRUE(Load(R"({ "name": "P", "gameModule": "", "contentRoots": ["assets"],
                           "packageGroups": [{ "name": "sound", "kinds": ["Audio"] }] })")) << Error;
     ASSERT_TRUE(Project.Save((Folder / "project.senchaproj").string(), &Error)) << Error;
     ProjectDescriptor saved;
@@ -58,7 +58,7 @@ TEST_F(ProjectPackages, ItsGroupsAreReadAndSurviveASave)
 
 TEST_F(ProjectPackages, OneWhoseGroupsMakeNoSenseIsRefusedWithWhy)
 {
-    EXPECT_FALSE(Load(R"({ "name": "P", "contentRoots": ["assets"],
+    EXPECT_FALSE(Load(R"({ "name": "P", "gameModule": "", "contentRoots": ["assets"],
                            "packageGroups": [{ "name": "a", "kinds": ["Picture"] }] })"));
     EXPECT_NE(Error.find("'Picture'"), std::string::npos) << Error;
 }
@@ -71,7 +71,7 @@ TEST_F(ProjectPackages, ItsFolderIsMountedOverThePackagesNamedBeforeItAndIsTheOn
     ASSERT_TRUE(RefreshContentManifest(Folder / "base", logging.GetLogger<ProjectPackages>()));
     WritePackageFile(Folder / "game.spak", { .Runs = LaidOut(Folder / "base") });
     Write("assets/materials/wall.smat", R"({ "version": 2 })");
-    ASSERT_TRUE(Load(R"({ "name": "Mod", "contentRoots": ["game.spak", "assets"] })")) << Error;
+    ASSERT_TRUE(Load(R"({ "name": "Mod", "gameModule": "", "contentRoots": ["game.spak", "assets"] })")) << Error;
 
     EXPECT_EQ(Project.ContentFolders(), std::vector{ Folder / "assets" });
     EXPECT_EQ(Project.FirstContentFolder(), Folder / "assets");

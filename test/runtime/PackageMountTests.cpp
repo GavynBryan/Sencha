@@ -12,6 +12,7 @@
 #include <assets/runtime/ContentRoot.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetContent.h>
+#include <core/assets/AssetLease.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/assets/ContentFolder.h>
 #include <core/assets/LooseFile.h>
@@ -233,8 +234,10 @@ TEST(PackageMount, ADamagedAssetIsNamedOnceWithWhatIsWrongAndTheRestLoad)
 
     HeadlessGame game;
     EXPECT_EQ(MountContentRoot(file, game.Assets).Error, "");
-    EXPECT_FALSE(game.Assets.Assets.LoadLease(kMaterial, AssetType::Material).IsValid());
+    const AssetLease standIn = game.Assets.Assets.LoadLease(kMaterial, AssetType::Material);
     EXPECT_EQ(game.Log.Count(LogLevel::Error, kMaterial), 1u);
+    EXPECT_FALSE(ReadAssetBytes(*game.Assets.Registry.FindByPath(kMaterial), bytes, error));
+    EXPECT_EQ(game.Log.Count(LogLevel::Error, error), 1u) << error;
     EXPECT_TRUE(game.BytesOf("asset://materials/other.smat", error).starts_with("{")) << error;
 }
 
