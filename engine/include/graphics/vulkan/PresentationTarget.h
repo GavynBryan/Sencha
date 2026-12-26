@@ -91,12 +91,16 @@ public:
     // Holds a copy of the opaque scene on a frame whose blended surfaces read its colour.
     [[nodiscard]] std::optional<RenderTargetView> AcquireSceneCopy(const RendererServices& services,
                                                                    VkExtent2D extent);
+    // What the Mirrored phase draws, over a scene of `sceneExtent`.
+    [[nodiscard]] std::optional<RenderTargetView> AcquireMirrored(const RendererServices& services,
+                                                                  VkExtent2D sceneExtent);
     // Where Output and the application UI draw on a frame with screen effects, in
     // the presentation's own format so they blend as they do on the swapchain.
     [[nodiscard]] std::optional<RenderTargetView> AcquireScreenSource(const RendererServices& services,
                                                                       VkExtent2D extent, VkFormat format);
     // Call on each frame that does not acquire it; releases it after a quiet interval.
     void NoteSceneCopyUnused() { SceneCopy.NoteUnused(SceneTargets); }
+    void NoteMirroredUnused() { Mirrored.NoteUnused(SceneTargets); }
     void NoteScreenSourceUnused() { ScreenSource.NoteUnused(SceneTargets); }
     bool ReportedNoOutputFeature = false;
 
@@ -134,6 +138,7 @@ private:
     RenderTargetStore SceneTargets;
     RenderTargetId SceneColor;
     OccasionalTarget SceneCopy;
+    OccasionalTarget Mirrored;
     OccasionalTarget ScreenSource;
     std::vector<VkSemaphore> ImageAvailable;
     PresentHistory PresentLog;

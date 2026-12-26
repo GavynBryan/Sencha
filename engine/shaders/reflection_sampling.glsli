@@ -1,8 +1,11 @@
 // The pictures of rooms that reflection volumes show. Requires mesh_view.glsli.
 layout(set = 2, binding = 3) uniform samplerCubeArray ReflectionCubes;
 
-// False compiles the reflecting out, for a view with nothing to reflect: MeshDrawVariant::RoomReflections.
-layout(constant_id = 4) const bool REFLECTS_ROOMS = false;
+// Where a surface gets what it reflects: ReflectionSource. Whatever is not named is compiled out.
+layout(constant_id = 4) const uint REFLECTION_SOURCE = 0u;
+const uint REFLECTS_NOTHING = 0u;
+const uint REFLECTS_ROOMS = 1u;
+const uint REFLECTS_MIRRORED_IMAGE = 2u;
 
 bool HoldsPoint(GpuReflectionVolume volume, vec3 worldPos)
 {
@@ -37,7 +40,7 @@ struct RoomReflection
 // makes reflecting cost over half as much again.
 RoomReflection ReflectRoom(vec3 worldPos, vec3 direction, float roughness)
 {
-    if (!REFLECTS_ROOMS)
+    if (REFLECTION_SOURCE != REFLECTS_ROOMS)
         return RoomReflection(vec3(0.0), 0.0);
     for (uint index = 0u; index < frame.ReflectionVolumeCount; ++index)
     {
