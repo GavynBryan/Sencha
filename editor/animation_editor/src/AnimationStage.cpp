@@ -97,7 +97,7 @@ void AnimationStage::Show(const Rect2d& content)
     Viewport->SetFills(std::move(marks.Fills));
     Viewport->SetStrokes(std::move(marks.Strokes));
     Picture->MarkDots(marks.Dots);
-    Picture->MarkLabels(marks.Labels);
+    Picture->MarkLabels(std::move(marks.Labels));
 }
 
 bool AnimationStage::JointsShow() const

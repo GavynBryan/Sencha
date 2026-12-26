@@ -11,6 +11,7 @@
 #include "properties/PropertyEditSession.h"
 #include "shell/ColorPicker.h"
 #include "ui/DocumentLengths.h"
+#include "ui/EditorUiStyle.h"
 #include "ui/RadialMenuScreen.h"
 #include "ui/ScreenModel.h"
 #include "ui/UiScaleChoice.h"
@@ -43,7 +44,6 @@ constexpr float kSurfaceMinimumWidthDp = 220.0f;
 constexpr float kSurfaceMinimumHeightDp = 140.0f;
 // Where each floating surface opens, in dp: the selection's card, drawer and
 // sheet; the explorer as an outline down the left or a tray along the bottom.
-constexpr float kCardWidthDp = 300.0f;
 constexpr float kCardHeightDp = 200.0f;
 constexpr float kDrawerWidthDp = 360.0f;
 constexpr float kSheetWidthDp = 760.0f;
@@ -781,7 +781,7 @@ void ShellWindow::PlaceFloatingSurfaces()
         {
             const std::optional<Rect2d> card = MeasureBorder("selection_card");
             const float height = card.has_value() ? card->Height() : kCardHeightDp * dp;
-            home = Rect2d(bounds.Max().X - kCardWidthDp * dp, floor - height, kCardWidthDp * dp, height);
+            home = Rect2d(bounds.Max().X - EditorUi::kCardWidthDp * dp, floor - height, EditorUi::kCardWidthDp * dp, height);
             autoHeight = !Layout.Sized(SelectionKey);
         }
         selection = Layout.Place(SelectionKey, SurfaceAnchor::Home, home, {}, bounds, kSpaceStepDp * dp);

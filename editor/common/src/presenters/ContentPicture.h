@@ -50,6 +50,8 @@ struct PictureLabel
 };
 // Of labels that would lie over each other, the last.
 [[nodiscard]] std::vector<PictureLabel> LabelsApart(std::span<const PictureLabel> labels);
+// A label that would run past the clear area's right ends at its point in place of starting there.
+[[nodiscard]] std::vector<PictureLabel> LabelsWithin(std::vector<PictureLabel> labels, const Rect2d& clear);
 
 //=============================================================================
 // ContentPicture
@@ -74,8 +76,8 @@ public:
     void Place(const Rect2d& content, const Rect2d& picture);
     void Mark(std::span<const PictureFrame> frames);
     void MarkDots(std::span<const PictureDot> dots);
-    // Shows LabelsApart of them.
-    void MarkLabels(std::span<const PictureLabel> labels);
+    // Shows LabelsApart of them, clear of the selection's card.
+    void MarkLabels(std::vector<PictureLabel> labels);
 
     [[nodiscard]] UiHostImageId Image() const { return HostImage; }
     [[nodiscard]] const Rect2d& Placed() const { return Picture; }

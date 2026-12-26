@@ -86,4 +86,7 @@ inline float Px(float designPx)
 {
     return designPx * UiScale;
 }
+
+// Of the selection's card, which opens against the right of the content.
+inline constexpr float kCardWidthDp = 300.0f;
 } // namespace EditorUi

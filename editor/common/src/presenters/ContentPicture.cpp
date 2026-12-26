@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <format>
+#include <utility>
 
 namespace
 {
@@ -27,6 +28,7 @@ const UiModelRowsId kLabels = UiRowsIdAt(2);
 constexpr float kLabelLetterDp = 6.7f;
 constexpr float kLabelAroundDp = 12.0f;
 constexpr float kLabelHeightDp = 17.0f;
+constexpr float kLabelBesideDp = 10.0f;
 
 Rect2d BoxOf(const PictureLabel& label)
 {
@@ -173,9 +175,19 @@ std::vector<PictureLabel> LabelsApart(std::span<const PictureLabel> labels)
     return apart;
 }
 
-void ContentPicture::MarkLabels(std::span<const PictureLabel> labels)
+std::vector<PictureLabel> LabelsWithin(std::vector<PictureLabel> labels, const Rect2d& clear)
 {
-    Labels = LabelsApart(labels);
+    const float beside = EditorUi::Px(kLabelBesideDp);
+    for (PictureLabel& label : labels)
+        if (const float width = BoxOf(label).Width(); label.At.X + beside + width > clear.Max().X)
+            label.At.X = std::max(label.At.X - width - 2.0f * beside, clear.Min().X - beside);
+    return labels;
+}
+
+void ContentPicture::MarkLabels(std::vector<PictureLabel> labels)
+{
+    const Vec2d card{ EditorUi::Px(EditorUi::kCardWidthDp), 0.0f };
+    Labels = LabelsApart(LabelsWithin(std::move(labels), { Content.Position, Content.Size - card }));
     PublishLabels();
 }
 

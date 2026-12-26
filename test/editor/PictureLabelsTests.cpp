@@ -12,6 +12,19 @@ TEST(PictureLabels, OfTwoOverEachOtherTheLaterShows)
     EXPECT_EQ(LabelsApart(std::vector{ under, below, over }), (std::vector{ below, over }));
 }
 
+TEST(PictureLabels, OneThatWouldRunUnderTheCardEndsAtItsPoint)
+{
+    const Rect2d clear(0.0f, 0.0f, 600.0f, 400.0f);
+    const PictureLabel fits{ .At = { 100.0f, 100.0f }, .Text = "The shin" };
+    const PictureLabel runsUnder{ .At = { 500.0f, 200.0f }, .Text = "Keep the left and right shin, and what joins them" };
+    const PictureLabel longerThanEither{ .At = { 300.0f, 300.0f }, .Text = std::string(80, 'a') };
+    const std::vector<PictureLabel> placed = LabelsWithin({ fits, runsUnder, longerThanEither }, clear);
+    EXPECT_EQ(placed[0], fits);
+    EXPECT_LT(placed[1].At.X, 200.0f);
+    EXPECT_GT(placed[1].At.X, 100.0f);
+    EXPECT_NEAR(placed[2].At.X, 0.0f, 20.0f);
+}
+
 TEST(PictureLabels, OnesSideBySideAllShowInTheOrderTheyCame)
 {
     const std::vector<PictureLabel> beside{ { .At = { 0.0f, 0.0f }, .Text = "20\xC2\xB0" },
