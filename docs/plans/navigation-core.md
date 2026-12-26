@@ -159,7 +159,7 @@ in section 4.
     translation unit that includes Detour agrees on the layout of
     `dtPolyRef`.
   - Link it PRIVATE into `sencha_engine`, and keep it out of `install(EXPORT)`.
-- `cmake/CheckNavigationIsolation.cmake`, modeled on `CheckPhysicsIsolation.cmake`:
+- `cmake/CheckConfinement.cmake`, a rule for navigation:
   - Fail any file under `engine/include` or `engine/src` outside
     `engine/src/navigation/` that includes `Recast*.h`, `Detour*.h`, or
     `DetourNavMesh*.h`.

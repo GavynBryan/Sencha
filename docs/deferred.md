@@ -3578,3 +3578,14 @@ described in `docs/navigation/runtime.md`, "Agents".
   place, and `UsePlaygroundSmoke.cpp` and `SaveStationSmoke.cpp` ask whether the old one is gone.
 - **Trigger:** clients follow the bodies the host simulates (Stage 4c of `docs/plans/physics-overhaul.md`).
 - **Consumer:** ticket 8 of `docs/plans/kairo.md`, which this is the rest of.
+
+## Chunked zstd for streamed blobs
+
+- **What:** a package stores each asset as one zstd frame, so reading any of it decompresses all of it. A sound or a
+  texture streamed in parts needs frames that can be read apart, with an index of where each begins.
+- **Where:** `PackageCodec` (`engine/include/assets/package/PackageFormat.h`) keeps the value 2 for it. The reader refuses
+  that value today; `WritePackage` (`cook/src/assets/package/PackageWriter.cpp`) is what would choose it.
+- **Why not now:** the size of a chunk and who asks for a part depend on what streams, and everything the engine
+  loads today is read whole through `IAssetContent::Read`.
+- **Trigger:** streamed audio, or streaming of texture mips.
+- **Consumer:** that streaming.

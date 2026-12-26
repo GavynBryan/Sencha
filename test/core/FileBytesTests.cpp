@@ -1,8 +1,11 @@
 #include <core/io/FileBytes.h>
+#include <core/io/StagedFile.h>
 
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -115,4 +118,33 @@ TEST_F(FileBytes, APrefixReadStopsWhereItsReaderAsksAndAtTheFilesEnd)
     ASSERT_TRUE(ReadFilePrefix(path, [](std::span<const std::byte>) { return std::size_t{ 1000 }; }, read));
     EXPECT_EQ(read.size(), 16u);
     EXPECT_FALSE(ReadFilePrefix(Root / "missing.bin", [](std::span<const std::byte>) { return std::size_t{ 1 }; }, read));
+}
+
+TEST_F(FileBytes, AStagedFileShowsNothingUntilItIsPublished)
+{
+    const std::filesystem::path path = Root / "large.bin";
+    ASSERT_TRUE(WriteFileText(path, "before"));
+    {
+        std::optional<StagedFile> staged = StagedFile::Beside(path);
+        ASSERT_TRUE(staged);
+        const std::string part = "in two ";
+        EXPECT_TRUE(staged->Append(std::as_bytes(std::span(part))));
+        EXPECT_TRUE(staged->Append(std::as_bytes(std::span(part))));
+        EXPECT_EQ(Read(path), "before");
+        EXPECT_TRUE(staged->Publish());
+        EXPECT_EQ(Read(path), "in two in two ");
+    }
+    EXPECT_EQ(Read(path), "in two in two ");
+}
+
+TEST_F(FileBytes, AStagedFileThatIsDroppedLeavesNothing)
+{
+    const std::filesystem::path path = Root / "large.bin";
+    {
+        std::optional<StagedFile> staged = StagedFile::Beside(path);
+        ASSERT_TRUE(staged);
+        const std::optional<StagedFile> moved = std::move(*staged);
+        EXPECT_FALSE(std::filesystem::is_empty(Root));
+    }
+    EXPECT_TRUE(std::filesystem::is_empty(Root));
 }

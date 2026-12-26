@@ -20,7 +20,7 @@ blocked by the root `CMakeLists.txt`.
   from the annotated headers. Only building the engine needs them; a game
   module built against an installed SDK runs the shipped binary.
 
-FetchContent pulls the rest (stb, GoogleTest, VMA, ImGui, glslang, Recast/Detour,
+FetchContent pulls the rest (stb, GoogleTest, VMA, ImGui, glslang, Recast/Detour, zstd,
 and the cook encoders) automatically at configure time, gated on the relevant
 feature flag.
 
@@ -211,12 +211,17 @@ debug/ and serialization headers name them) but not the objects, so only the
 header directories go on the public interface.
 
 **RmlUi is STATIC and PRIVATE**, the opposite treatment for the opposite reason:
-nothing outside `engine/src/ui/` calls it (`cmake/CheckUiIsolation.cmake`
+nothing outside `engine/src/ui/` calls it (`cmake/CheckConfinement.cmake`
 enforces that), so it is not re-exported, not on the install interface, and the
 SDK does not ship its headers. PIC comes from `CMAKE_POSITION_INDEPENDENT_CODE`
 at the root, so the static library links into the shared engine cleanly. Cooking a package, parsing and laying out a document
 and driving presentation models need no device, and the headless UI tests keep
 that honest.
+
+**zstd, like Recast, is an OBJECT library with hidden symbols, and PRIVATE.** Its own headers mark
+every function for export, so the build defines that mark empty; a system library in the same
+process may carry another zstd. `scripts/check_engine_hides_zstd.sh` looks at the built engine.
+It is built with no assembly and no threads, which gives one input one output on every machine.
 
 **Vulkan is headers to everyone and a loader to nobody.** The engine opens the
 loader through [volk](https://github.com/zeux/volk) when `VulkanInstanceService` is
@@ -228,6 +233,25 @@ a game module or a public header does not compile; what they need is an engine t
 as `BufferlessPass` or `ImmediatePipeline`. The device tests load a copy of volk for
 themselves. `scripts/check_vulkan_linkage.sh` holds the built binaries to this. Building
 still needs the Vulkan SDK, for its headers and `glslc`.
+
+### Confined libraries
+
+One folder may name each of these, and `cmake/CheckConfinement.cmake` fails when any other source
+file includes its header or uses its names. Comments do not count. It has one rule for each, run by the
+ctest named after it, and needs no build:
+
+| Rule and ctest | Confined | To | Because |
+|---|---|---|---|
+| `physics_isolation` | Jolt | `engine/src/physics/` | physics headers speak Sencha's types, and the cook bakes shapes through `CollisionShapeBuild.h` |
+| `navigation_isolation` | Recast, Detour | `engine/src/navigation/` | the cook builds tiles through `NavTileBuild.h` |
+| `net_isolation` | platform sockets | `engine/src/net/`, its tests, and the editor's local socket | the protocol and sessions are written and tested without one |
+| `ui_isolation` | RmlUi | `engine/src/ui/` | an installed header that named it would make the SDK ship its headers |
+| `solid_boolean_isolation` | Manifold | `level/src/brush/SolidBoolean.cpp` | the solver can be replaced behind one file |
+| `compression_isolation` | zstd | `engine/src/core/compression/` | as for RmlUi |
+
+A new library that must stay in one place is a `confine()` line there and a name in the root
+`CMakeLists.txt`. A second place for one of these is a decision to review, not a formality. A rule
+that finds nothing even where its library is allowed fails, since its pattern must be wrong.
 
 ## Without presets (CMake < 3.23)
 

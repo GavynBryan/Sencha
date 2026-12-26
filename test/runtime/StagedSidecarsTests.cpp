@@ -58,8 +58,8 @@ TEST_F(StagedSidecarsTest, ReadsThemAllThroughTheCatalog)
 
 TEST_F(StagedSidecarsTest, ALaterMountReplacesOneSidecarAndLeavesTheRest)
 {
-    const ContentMountId game = Registry.AddMount("/content/game");
-    const ContentMountId mod = Registry.AddMount("/content/mod");
+    const ContentMountId game = Registry.AddMount("/content/game").value();
+    const ContentMountId mod = Registry.AddMount("/content/mod").value();
     Add(Named.Collision->Shape, CollisionFileOf(std::byte{ 1 }), game);
     Add(*Named.Navigation, NavigationFileOf("navigation.profile.humanoid"), game);
     Add(Named.Collision->Shape, CollisionFileOf(std::byte{ 2 }), mod);

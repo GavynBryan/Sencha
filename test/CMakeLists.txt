@@ -832,6 +832,10 @@ if(NOT WIN32)
                     $<TARGET_FILE:sencha_engine> $<TARGET_FILE:app> $<TARGET_FILE:kyusu>
         )
         add_test(
+            NAME engine_hides_zstd
+            COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_engine_hides_zstd.sh $<TARGET_FILE:sencha_engine>
+        )
+        add_test(
             NAME engine_holds_no_cook
             COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_engine_holds_no_cook.sh
                     $<TARGET_FILE:sencha_engine> $<TARGET_FILE:sencha_cook>

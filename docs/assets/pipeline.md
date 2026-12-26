@@ -767,18 +767,54 @@ The slot-swap trick is why hot reload is cheap here and agonizing elsewhere:
 our handles are already indirection. What it cannot cover (archetype-changing
 scene edits) is out of scope — that is editor territory.
 
-### I. Packaging — design the seam now, build nothing
+### I. Packages
 
-**Superseded** by `docs/plans/deployment-packaging.md`; the seam is now
-`IAssetContent` (`docs/assets/architecture.md`, "Asset content"). As first decided:
+First decided as "design the seam now, build nothing". The seam became `IAssetContent`
+(`docs/assets/architecture.md`, "Asset content"), and
+`docs/plans/deployment-packaging.md` decides the rest. Built so far is the container and what
+writes and reads one; nothing mounts a package yet (P09 there).
 
-`AssetRecord.FilePath` already separates virtual path from physical location,
-which is the entire seam a pack-file reader needs. The one act of discipline
-this plan imposes now: **loaders receive bytes, not paths** — `LoadStaged`
-resolves `FilePath` through a trivial `IAssetSource` (v1: one implementation,
-`open file, read bytes`). When shipping needs pack files, that is one new
-`IAssetSource` and a cook output, with no loader changes. Nothing else —
-no compression, no pack format — gets designed until a shipping target exists.
+A package holds one content root. It is a file, `game.spak`, and once that is large enough
+`game.001.spak`, `game.002.spak` and so on. Each file is a volume:
+
+| Part | Holds |
+|---|---|
+| Header | `SPAK` and the format version |
+| Blobs | each asset's bytes, in the order they are loaded |
+| Table of contents, in volume 0 only | the root's content manifest and a record of every blob: volume, offset, stored size, raw size, codec, XXH64 of the raw bytes |
+| Footer | a hash of the table's records for this volume, where the table lies, then the header's two values again |
+
+- **The table is the last thing written**, so a package is written in one pass with one asset
+  in memory. It is a hashed chunk file, which checks its own hash.
+- **A manifest entry's `Blob` is the number of its record**, where a loose root's is a file.
+- **Assets with the same bytes share a blob.** The hash and the size find the candidate, and
+  the bytes decide.
+- **zstd, one frame to a blob**, or the bytes as they are where that saves under 5%. No list of
+  kinds says which.
+- **A blob starts on a 4096-byte boundary** when it is stored raw or takes 64 KiB or more, and on
+  a 16-byte one otherwise. What lies between is zero.
+- **The same content gives the same bytes**, with the zstd the engine pins. Nothing in a package
+  says when or where it was made.
+- **A volume ends only where a run of assets does**, such as a zone's. The run that takes it past
+  its size stays whole in it.
+
+`WritePackage` (`assets/package/PackageWriter.h`, in the cook) gives its bytes to an
+`IPackageOutput` and knows no file. `PackageFileOutput` is the one that writes files: it compares
+each volume with the one already there while the bytes arrive, and touches the file only if they
+come to differ. Volume 0 is replaced last. A build stopped before that leaves later volumes the old
+table does not know, and the footers' hashes refuse them.
+
+`PackageReader` (`assets/package/PackageReader.h`, in the engine) reads from `IByteRange`, bytes
+read by position with no cursor, so a file, a buffer and a platform's own store are the same to
+it and any number of threads read one package at once. Opening checks every offset and size against the
+files. Reading a blob checks its size and its hash.
+
+| Limit | Value | Past it | Reported |
+|---|---|---|---|
+| One asset's bytes in a package (`kMaxPackagedAssetBytes`) | 256 MiB: a load holds them all | `WritePackage` makes no package; `PackageReader::Read` refuses that blob alone | by the asset's path when writing; by whoever asked for it when reading |
+| A volume's size (`WritePackage`'s `volumeBytes`) | 2 GiB by default (`kDefaultPackageVolumeBytes`), so a store's patch replaces a file of that size and no more | the next run begins the next volume | each volume's size, in `PackageReport` |
+| What a blob decompresses to | the raw size its record states | the read fails, and nothing is written past that size | as a failed read |
+| Content roots mounted at once (`kMaxContentMounts`) | 256 | the root is not mounted; those before it stand | an error naming the root |
 
 ### J. Skeletal meshes and animation — asset-side in scope (added 2026-06-11)
 

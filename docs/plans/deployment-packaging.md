@@ -133,14 +133,14 @@ stays a development file in the cook layer. The run time never reads it.
 
 ### Package container
 
-- Fixed header (magic, version, cook target id, flags), aligned blob region, trailing
-  table of contents holding the content manifest and the blob table, fixed footer with
-  the table's offset, size and hash.
+- Fixed header (magic, version), aligned blob region, trailing table of contents holding
+  the content manifest and the blob table, fixed footer with the table's offset and size
+  and a hash of the volume's blob records. The table carries its own hash.
 - Blob record: volume index, offset, stored size, raw size, codec, XXH64.
 - Alignment: 4096 bytes for raw blobs and for blobs of 64 KiB or more; 16 bytes
   otherwise. A chunked-zstd codec value is reserved and not implemented.
 - Output is deterministic: zeroed padding, no timestamps, fixed ordering. A volume
-  whose planned blob order and hashes match what is on disk is not rewritten.
+  whose bytes are those already on disk is not rewritten.
 
 ### Limits
 
@@ -308,9 +308,9 @@ What this ticket said that did not hold:
 
 - An authored `.sscene` is not listed. No kind the runtime registers reads one, and the
   scan never found one: a game loads its `.smap`.
-- The header states no target and no build id. Nothing has a value for either yet. P08
-  adds the build id when it packs a root, and the first target that cooks differently adds
-  the other; the format is regenerable, so adding a field costs a cook.
+- The header states no target and no build id. Nothing has a value for either yet. P11
+  adds the build id, being the first to make one, and the first target that cooks
+  differently adds the other; the format is regenerable, so adding a field costs a cook.
 
 What later tickets should know:
 
@@ -405,6 +405,30 @@ what this ticket still owes is the library boundary, not a headless entry point.
 - **Guidance:** the reader takes a random-access byte range, not a file path, so the
   same reader serves a file, a memory buffer and a later platform store. The writer
   writes into a destination the caller supplies.
+
+**Built.** The files are described in `docs/assets/pipeline.md`, "Packages", with the limits.
+
+What this ticket and the container contract said that did not hold:
+
+- The header has no cook target id and no flags, for the reason P05 gave: nothing has a value for
+  either. P11 has the first build id and P12 the first target.
+- The footer does not repeat the table's hash, which a hashed chunk file already ends in. It
+  has a hash of the volume's own blob records instead, which is what tells a volume of another build.
+- "Planned blob order and hashes" would keep an old volume compressed by an older zstd. The
+  volume's bytes are compared instead, so a kept volume is always what a new build would give. The cost is
+  that every build compresses everything.
+- A volume passes its size by the run that fills it. Where a run would end is not known until
+  it is compressed.
+
+What later tickets should know:
+
+- **P09:** give `WritePackage` one `PackagedRun` for the boot set and one for each zone. A
+  record's content holds the `shared_ptr` from `PackageReader::OpenFiles` and the
+  `PackageBlobOf` its entry. `PackageReader::Read` says why it failed and
+  `IAssetContent::Read` can only say that it did, so decide there where the reason goes; the ticket's limits
+  ask for it once, with the asset's name.
+- **P12:** `PackageFileOutput::Publish` is the step that replaces files. Call it only after
+  `WritePackage` has succeeded.
 
 ### P09. Package source, layout, groups, engine content
 
