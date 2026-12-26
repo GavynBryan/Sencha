@@ -706,6 +706,20 @@ namespace
             return static_cast<std::uint16_t>(Out.Conditions.size() - 1);
         }
 
+        [[nodiscard]] bool ReadsActor(const CompiledAuthoredValue& value) const
+        {
+            if (value.Source != AuthoredValueSource::Input)
+                return false;
+            const AbilityInput& input = Out.Inputs[value.Input];
+            return input.Kind == AbilityInputKind::Port && input.Port == AbilityPort::Actor;
+        }
+
+        void AskOfActor(const std::string& component)
+        {
+            if (std::ranges::find(Out.ActorComponents, component) == Out.ActorComponents.end())
+                Out.ActorComponents.push_back(component);
+        }
+
         void BindOperation(const AbilityOpDecl& declared, AbilityOp& op)
         {
             const VerbRegistry* verbs = Env.Verbs.Verbs;
@@ -751,11 +765,14 @@ namespace
                     const std::string& identity = UnwrapDataField(destination.Expected).Reference.ComponentIdentity;
                     const bool fromLocal = argument->Value.Source == AbilityValueSource::Local
                         || argument->Value.Port == AbilityPort::Target || argument->Value.Port == AbilityPort::Source;
-                    if (!identity.empty() && fromLocal && UnwrapDataField(destination.Expected).Kind == DataFieldKind::Entity
-                        && !Guarded(declared, argument->Value, identity))
+                    if (identity.empty() || Guarded(declared, argument->Value, identity))
+                        continue;
+                    if (fromLocal && UnwrapDataField(destination.Expected).Kind == DataFieldKind::Entity)
                         Error("unguarded_recipient", declared.Key, path,
                               std::format("'{}' must have {}; add an 'entity' guard on it with has: [\"{}\"]",
                                           input.Name, identity, identity));
+                    if (ReadsActor(value))
+                        AskOfActor(identity);
                 }
                 op.Inputs.push_back(std::move(value));
             }

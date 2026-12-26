@@ -67,6 +67,8 @@ class PrefabExplorer;
 class ProposalTray;
 class NoticeQueue;
 class ProblemList;
+class DataDocumentStore;
+class DecisionAgentChecklist;
 class LightingDiagnostics;
 class HierarchyOutline;
 class PartitionOutline;
@@ -100,6 +102,7 @@ public:
                    Game* module,
                    MaterialLibrary& materials,
                    DocumentSourceSet& documents,
+                   const DataDocumentStore& dataDocuments,
                    ActionCatalog& actions,
                    PromptQueue& prompts,
                    ProblemList& problems,
@@ -198,6 +201,7 @@ private:
     std::unique_ptr<GamePresentationLayer> GamePresentation;
 
     DocumentSourceSet& Documents;
+    const DataDocumentStore& DataDocuments;
     std::unique_ptr<CommandStack> Commands;
     std::unique_ptr<EditorWorkspace> Workspace;
     // The level's and the world's operations, retired before the documents
@@ -243,6 +247,8 @@ private:
     std::unique_ptr<SceneSettingsSource> SceneSettings;
     std::unique_ptr<HierarchyOutline> Hierarchy;
     std::unique_ptr<LightingDiagnostics> Lighting;
+    // Null without assets.
+    std::unique_ptr<DecisionAgentChecklist> Decisions;
     ActionCatalog& Catalog;
     ActionContext ActionHandlers;
     ExplorerTable ExplorerRows;

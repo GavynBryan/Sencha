@@ -23,11 +23,9 @@ tokens and an "in position" signal are three claims.
   the next fixed tick.
 - **Native use.** A game system that decides for its entities takes and
   releases places on the `ClaimBoard` directly, with the same capacity rule
-  (`ClaimCapacity`, `CountGroupMembers`), and gives them back when its entity
-  ends, as `DecisionAgent` does as it is removed.
-  Code that asks many times while no group tag can change keeps a `GroupRoster`,
-  which walks the World once per group until cleared (counting only members in
-  the partitions it was cleared with, when it is given some); the decision pass
-  keeps one to size its agents' claims.
+  (`ClaimCapacity`), and gives them back when its entity ends, as
+  `DecisionAgent` does as it is removed. It says itself how many members a
+  share is taken from: a decision pass counts its agents of the group
+  (`docs/gameplay/decision-agent.md`, "Allies"), whatever tags they carry.
 - **Authority.** Taking a place is refused off the authority; counts read
   whatever the World holds.

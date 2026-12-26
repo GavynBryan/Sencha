@@ -100,6 +100,8 @@ public:
     void BeginDecision() { Forget(); }
     void EndPass();
 
+    // How many agents the last pass found in `group`, near or far.
+    [[nodiscard]] std::uint32_t MembersOf(GameplayTagId group) const;
     // In the order of their entities; valid until the next question.
     [[nodiscard]] std::span<const DecisionAlly> Of(const World& world, EntityId agent) const;
     // Allies past kMostDecisionAllies that the pass's questions did not count.
