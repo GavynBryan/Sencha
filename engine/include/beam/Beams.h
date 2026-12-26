@@ -1,10 +1,10 @@
 #pragma once
 
 #include <assets/data/DataAssetHandle.h>
-#include <presentation/EffectTiming.h>
 #include <ecs/EntityId.h>
 #include <ecs/LeaseOwner.h>
 #include <math/Vec.h>
+#include <presentation/EffectTiming.h>
 #include <presentation/PresentationOwner.h>
 #include <render/MaterialSetHandle.h>
 #include <render/static_mesh/StaticMeshHandle.h>
