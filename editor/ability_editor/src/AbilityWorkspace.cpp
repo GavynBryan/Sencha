@@ -25,7 +25,7 @@
 #include "data/DataDocumentSheet.h"
 #include "data/DataPath.h"
 #include "data/DataProperties.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "documents/DocumentSourceSet.h"
 #include "presenters/ContentPicture.h"
 #include "problems/ProblemList.h"

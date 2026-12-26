@@ -230,7 +230,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
 // it is a deliberate act with a reason, never a side effect: the last move was
 // AbilityCueLog, whose size in memory changed and which is sent with a gravity frame for each cue, and ActiveAbilities,
 // which is sent with two for each record.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0x483393446998CE6ULL;
+constexpr std::uint64_t kFrozenReplicationTableHash = 0xF07AC82A35318DFAULL;
 
 struct EngineVocabulary
 {

@@ -953,6 +953,10 @@ TEST(Carry, AMoverMadeAgainWhileLettingGoIsStillPartedFromWhatWasCarried)
     scene.Carried(10.0f);
     const CharacterMoverPool& movers = scene.Step.GetCharacterMovers();
     // Let go with the two overlapping, and the mover made again in the same tick.
+    scene.Simulation().TeleportBody(scene.BodyOf(scene.Body), scene.Feet(scene.Carrier) + Vec3d(0.2f, 1.0f, 0.0f),
+                                    Quatf::Identity());
+    const PhysicsBodyId before = movers.BodyOf(scene.Reader(), scene.Carrier);
+    ASSERT_TRUE(scene.Simulation().AreWithin(before, scene.BodyOf(scene.Body), 0.0f));
     scene.Entities().TryGet<BodyCarry>(scene.Carrier)->Body = {};
     scene.Step.GetCharacterMovers().EvictAll(scene.Entities());
     scene.Tick();
@@ -960,6 +964,7 @@ TEST(Carry, AMoverMadeAgainWhileLettingGoIsStillPartedFromWhatWasCarried)
     ASSERT_TRUE(now.IsValid());
     EXPECT_TRUE(scene.Simulation().IsPairExcluded(now, scene.BodyOf(scene.Body)))
         << "the new body, not the old, is what passes through until they are apart";
+    scene.Walk(scene.Carrier, Vec3d(-2.0f, 0.0f, 0.0f));
     scene.Tick(120);
     EXPECT_FALSE(scene.Simulation().IsPairExcluded(movers.BodyOf(scene.Reader(), scene.Carrier),
                                                    scene.BodyOf(scene.Body)));

@@ -142,6 +142,9 @@ one awake, which predicting the one a client drives will need (`docs/plans/physi
 `ReadVehicle` gives each wheel's pose in the chassis's space and what it stands on, the engine's speed,
 the gear and the forward speed, all as the last step left them.
 
+On a client a vehicle's chassis is followed (`docs/physics/rigid-bodies.md`, "Bodies on a client") and no vehicle is
+made of it, so its wheels do not turn there yet.
+
 ## What the wheels meet
 
 What the chassis meets: the wheel casts ask the chassis's object layer and the same

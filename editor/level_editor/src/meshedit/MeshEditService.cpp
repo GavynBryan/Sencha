@@ -2,7 +2,7 @@
 
 #include "ElementGeometry.h"
 #include "MeshElementKindTraits.h"
-#include "MeshElements.h"
+#include "brush/MeshElements.h"
 
 #include "brush/BrushTransform.h"
 #include "brush/BrushHalfEdge.h"

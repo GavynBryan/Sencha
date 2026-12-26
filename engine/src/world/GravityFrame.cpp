@@ -1,6 +1,7 @@
 #include <world/GravityFrame.h>
 
 #include <ecs/World.h>
+#include <math/UnitRotation.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <world/transform/PresentationPose.h>
 #include <world/transform/TransformComponents.h>
@@ -18,10 +19,6 @@ static_assert(kFrameTiltSnapCosine + kTiltRounding <= kUprightCosineTolerance);
 
 namespace
 {
-    // Normalizing leaves a squared length this near to one. Normalizing that again would move its last bits,
-    // so it counts as unit, and a canonical frame stays as it is.
-    constexpr float kUnitLengthRounding = 1.0e-6f;
-
     constexpr float kHalfRoot = std::numbers::sqrt2_v<float> / 2.0f;
     constexpr float kSin22 = 0.382683432f;
     constexpr float kCos22 = 0.923879533f;
@@ -112,8 +109,8 @@ std::optional<Quatf> CanonicalGravityFrame(const Quatf& rotation)
     const float lengthSquared = rotation.LengthSquared();
     if (!std::isfinite(lengthSquared) || lengthSquared < std::numeric_limits<float>::min())
         return std::nullopt;
-    const bool unit = std::abs(lengthSquared - 1.0f) <= kUnitLengthRounding;
-    const Quatf frame = WithCanonicalSign(SnappedToWorldAxes(unit ? rotation : rotation.Normalized()));
+    // A canonical frame stays as it is.
+    const Quatf frame = WithCanonicalSign(SnappedToWorldAxes(IsUnitLength(rotation) ? rotation : rotation.Normalized()));
     // Adding zero makes -0 into +0.
     return Quatf{ frame.X + 0.0f, frame.Y + 0.0f, frame.Z + 0.0f, frame.W + 0.0f };
 }
@@ -126,15 +123,7 @@ bool FallsAsTheWorldDoes(const World& world, EntityId entity)
 
 Quatf UnitRotationOf(const GravityFrame& frame)
 {
-    const Quatf& q = frame.Rotation;
-    if (std::abs(q.LengthSquared() - 1.0f) <= kUnitLengthRounding)
-        return q;
-    const double x = q.X, y = q.Y, z = q.Z, w = q.W;
-    const double length = std::sqrt(x * x + y * y + z * z + w * w);
-    if (!(length > 0.0))
-        return Quatf::Identity();
-    return Quatf{ static_cast<float>(x / length), static_cast<float>(y / length), static_cast<float>(z / length),
-                  static_cast<float>(w / length) };
+    return UnitRotation(frame.Rotation);
 }
 
 Vec3d TurnedUpOf(const GravityFrame& frame) { return RotatedUp(frame.Rotation); }

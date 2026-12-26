@@ -1,5 +1,5 @@
 # Enforces the solid boolean firewall: Manifold is an implementation detail of
-# editor/level_editor/src/brush/SolidBoolean.cpp, which speaks BrushMesh and
+# level/src/brush/SolidBoolean.cpp, which speaks BrushMesh and
 # plain types. No other first-party file may include a Manifold header or name
 # its namespace, so the solver can be replaced behind one file.
 #
@@ -10,13 +10,14 @@ cmake_minimum_required(VERSION 3.20)
 
 get_filename_component(REPO "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
-set(ALLOWED "/editor/level_editor/src/brush/SolidBoolean\\.cpp$")
+set(ALLOWED "/level/src/brush/SolidBoolean\\.cpp$")
 
 set(VIOLATIONS "")
 
 file(GLOB_RECURSE FIRST_PARTY_FILES
     "${REPO}/engine/*.h" "${REPO}/engine/*.cpp"
     "${REPO}/cook/*.h" "${REPO}/cook/*.cpp"
+    "${REPO}/level/*.h" "${REPO}/level/*.cpp"
     "${REPO}/editor/*.h" "${REPO}/editor/*.cpp"
     "${REPO}/app/*.h" "${REPO}/app/*.cpp"
     "${REPO}/test/*.h" "${REPO}/test/*.cpp"

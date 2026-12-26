@@ -3,7 +3,6 @@
 #include <assets/cook/AssetImporter.h>
 
 #include <functional>
-#include <optional>
 #include <string>
 
 //=============================================================================
@@ -28,7 +27,7 @@
 //=============================================================================
 
 // "blender <version> gltf <exporter version>", or "unavailable". Part of the cook
-// identity, probed once and only when a .blend source is checked.
+// identity. Blender is asked once a process, the first time a .blend source is checked.
 using BlendToolchainProbe = std::function<std::string()>;
 [[nodiscard]] std::string ProbeBlendToolchain();
 
@@ -44,5 +43,4 @@ public:
 
 private:
     BlendToolchainProbe Probe;
-    mutable std::optional<std::string> Toolchain;
 };

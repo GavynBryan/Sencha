@@ -1,8 +1,8 @@
 #include "DecalAuthoring.h"
 
 #include "DecalCrowding.h"
-#include "DecalPlacement.h"
-#include "EditorDocument.h"
+#include "document/DecalPlacement.h"
+#include "document/EditorDocument.h"
 #include "project/MaterialLibrary.h"
 
 #include <assets/runtime/AssetSystem.h>

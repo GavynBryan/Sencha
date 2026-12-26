@@ -1,6 +1,7 @@
 #pragma once
 
 #include <assets/cook/AssetImporter.h>
+#include <assets/cook/AudioCook.h>
 #include <assets/cook/BlendCook.h>
 #include <assets/cook/FontCook.h>
 #include <assets/cook/MeshCook.h>
@@ -14,15 +15,8 @@ class JobSystem;
 //
 // Every source importer the engine ships, owned and registered together.
 //
-// AssetImporterRegistry is non-owning, so each call site used to declare the
-// importers itself and register them one by one -- which meant a new source
-// asset type cost an identical edit in three places, and the cost of forgetting
-// one was that sources of that type silently never cooked in whichever tool was
-// missed.
-//
-// Not every site wants the whole set, and that stays true: a cook step that
-// deliberately handles one kind should keep declaring that one importer, with
-// the comment saying why. This is for the sites that mean "everything".
+// Every cook that means "everything" uses this, so a new source type is added
+// here and nowhere else. A program that loads one kind declares that one importer.
 //=============================================================================
 class ContentImporterSet
 {
@@ -41,6 +35,7 @@ private:
     BlendMeshImporter Blend;
     FontFaceImporter Font;
     UiPackageImporter UiPackage;
+    AudioClipImporter Audio;
 
     // Declared last: it borrows the importers above, so it must not outlive them.
     AssetImporterRegistry Importers;

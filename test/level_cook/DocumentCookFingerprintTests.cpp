@@ -1,9 +1,9 @@
 // Stage 2: per-step identities compose in dependency order, so changing one
 // input moves exactly the fingerprints that mechanically depend on it.
 
-#include "document/DocumentBakeOcclusion.h"
-#include "document/DocumentCookFingerprints.h"
-#include "document/DocumentCookSnapshot.h"
+#include "cook/DocumentBakeOcclusion.h"
+#include "cook/DocumentCookFingerprints.h"
+#include "cook/DocumentCookSnapshot.h"
 #include "document/DocumentSerialization.h"
 
 #include <navigation/NavLinkComponent.h>

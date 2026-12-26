@@ -649,7 +649,8 @@ no migration; this list is what each version changed.
 | 22 | The owner is told how rough the ground under it is (`SupportState`). |
 | 23 | `RelocationTurns` also says after which relocations what is drawn of the body needs righting (`NeedsRightingBits`). |
 | 24 | What lasts is told: a cosmetic lease the authority holds, and where a logic graph stands (`docs/architecture/lasting-facts.md`). |
-| 25 | A cue, a pulse, a phase that presents something and a relayed cosmetic verb say which way what they show falls, where that is turned (section 7.5). |
+| 25 | A level's dynamic bodies are sent, and which body a carrier holds (`BodyCarry`). |
+| 26 | A cue, a pulse, a phase that presents something and a relayed cosmetic verb say which way what they show falls, where that is turned (section 7.5). |
 
 ---
 
@@ -2317,6 +2318,10 @@ things this pass landed.
   has touched would cost nothing. What shipped is the identity half -- an
   authored entity binds to the copy the client's own level load produced instead
   of being duplicated (Section 6.1) -- and that half is what correctness needed.
+
+  *Since 2026-12-24 a level's dynamic bodies are both authored and replicated
+  (`docs/physics/rigid-bodies.md`, "Bodies on a client"), so half of the trigger
+  below has come. What seeding them costs has not been measured in a session.*
 
   The other half optimizes something no content does. **Zero replicated authored
   entities exist anywhere in the tree**: level geometry carries neither

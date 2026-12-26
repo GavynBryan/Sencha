@@ -7,7 +7,7 @@
 //
 // Skipped unless SENCHA_PROBE_SPIKE_ROOT names the assets root to cook into.
 
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 
@@ -104,8 +104,9 @@ TEST(ProbeSpike, Generate)
     fs::create_directories(levelPath.parent_path());
     ASSERT_TRUE(doc.SaveAs(levelPath.generic_string()));
 
-    const DocumentCookResult result =
-        CookDocument(levelPath, root, /*cellSize*/ 64.0);
+    CookProfile profile = BuiltInCookProfiles().front();
+    profile.Bake.CellSize = 64.0;
+    const DocumentCookResult result = CookDocument(levelPath, root, nullptr, nullptr, { .Profile = &profile });
     ASSERT_TRUE(result.Success) << result.Error;
     EXPECT_EQ(result.DirectLightCount, 1u);
     EXPECT_EQ(result.ProbeVolumeCount, 2u);

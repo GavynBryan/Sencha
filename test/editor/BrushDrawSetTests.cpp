@@ -8,7 +8,7 @@
 #include "brush/BrushOps.h"
 #include "brush/MirrorModifier.h"
 #include "document/commands/DuplicateEntitiesCommand.h"
-#include "meshedit/MeshElements.h"
+#include "brush/MeshElements.h"
 #include "render/BrushDrawSet.h"
 
 #include <assets/static_mesh/MeshGeometry.h>

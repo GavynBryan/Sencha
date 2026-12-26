@@ -1,10 +1,10 @@
 #include "CookedSmapReaders.h"
-#include "document/AcousticCookInput.h"
-#include "document/DocumentAcousticCook.h"
-#include "document/DocumentCook.h"
+#include "cook/AcousticCookInput.h"
+#include "cook/DocumentAcousticCook.h"
+#include "cook/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
-#include "document/WorldCook.h"
+#include "cook/WorldCook.h"
 #include "document/WorldDocument.h"
 
 #include "../support/CapturedLog.h"
@@ -24,7 +24,7 @@
 #include <physics/components/CharacterController.h>
 #include <physics/components/Collider.h>
 #include <physics/components/RigidBody.h>
-#include <project/CookProfile.h>
+#include <cook/CookProfile.h>
 #include <render/PointLightComponent.h>
 #include <spatial/acoustic/AcousticZoneFile.h>
 #include <spatial/acoustic/SoundBlocker.h>
@@ -135,7 +135,7 @@ protected:
 
     DocumentCookResult Cook(const Author& author, const std::string& material = "stone", bool force = false)
     {
-        return CookDocument(AuthorLevel(author, material), Root, 16.0, &Logging, nullptr, {},
+        return CookDocument(AuthorLevel(author, material), Root, &Logging, nullptr,
                             { .Profile = nullptr, .ForceRebuild = force });
     }
 
@@ -474,7 +474,7 @@ TEST_F(AcousticDocumentCookTest, OneTargetReusesWhatAnotherBakedFromTheSameWalls
     ASSERT_TRUE(Cook(AuthorTwoRooms, "stone").Success);
     ASSERT_NE(ReadBytes(FilePath()), plain) << "the last bake kept is of something else";
     AuthorLevel(AuthorTwoRooms, "plain");
-    const DocumentCookResult zone = CookDocument(Root / "levels/rooms.json", Root, 16.0, &Logging, nullptr, {},
+    const DocumentCookResult zone = CookDocument(Root / "levels/rooms.json", Root, &Logging, nullptr,
                                                  { .OutputNamespace = "_world-generations/world/1" });
     ASSERT_TRUE(zone.Success) << zone.Error;
     EXPECT_FALSE(zone.CacheHit);
@@ -536,15 +536,15 @@ protected:
     ZoneHeader CookFirstZone(const CookProfile* profile = nullptr)
     {
         EXPECT_TRUE(World_.SaveWorld());
-        const WorldCookResult cooked = CookWorld(World_, Root, 16.0, Logging, nullptr, {}, { .Profile = profile });
+        const WorldCookResult cooked = CookWorld(World_, Root, Logging, nullptr, { .Profile = profile });
         EXPECT_TRUE(cooked.Success) << cooked.Error;
         return ReadCookedWorld(cooked.CookedManifestPath).Zones.at(0);
     }
 
     DocumentCookResult CookFirstZoneAlone(const CookProfile* profile = nullptr)
     {
-        return CookDocument(World_.ResolveScenePath(World_.Manifest().Zones.at(0).SceneRef), Root, 16.0, &Logging,
-                            nullptr, {}, { .Profile = profile });
+        return CookDocument(World_.ResolveScenePath(World_.Manifest().Zones.at(0).SceneRef), Root, &Logging,
+                            nullptr, { .Profile = profile });
     }
 
     [[nodiscard]] static std::string AcousticsPathOf(const fs::path& cookedScene)

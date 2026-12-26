@@ -3,6 +3,7 @@
 #include "document/DocumentSerialization.h"
 #include "document/WorldDocument.h"
 #include "document/ZoneBounds.h"
+#include "viewport/WorldViewSettings.h"
 
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
@@ -260,13 +261,13 @@ TEST_F(WorldDocumentTest, WhatTheViewsShowIsKeptWithTheWorldForThisUser)
     shown.ShowZoneBounds = false;
     {
         WorldDocument world(Logging);
-        world.BindViewSettings(&shown);
+        world.OnSaveUserState = [&shown](JsonValue::Object& state) { WriteWorldViewSettings(shown, state); };
         world.NewWorld("TestWorld");
         ASSERT_TRUE(world.SaveWorldAs(WorldPath()));
     }
     WorldViewSettings again;
     WorldDocument reloaded(Logging);
-    reloaded.BindViewSettings(&again);
+    reloaded.OnLoadUserState = [&again](const JsonValue& state) { ReadWorldViewSettings(state, again); };
     ASSERT_TRUE(reloaded.LoadWorld(WorldPath()));
     EXPECT_TRUE(again.ShowAcoustics);
     EXPECT_FALSE(again.ShowZoneBounds);

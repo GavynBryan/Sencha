@@ -1,6 +1,6 @@
 #pragma once
 
-#include "EntitySnapshot.h"
+#include "document/EntitySnapshot.h"
 
 #include "scene_source/SceneSourceDocument.h"
 

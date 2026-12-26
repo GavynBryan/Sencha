@@ -3,9 +3,9 @@
 
 #include "LevelWithMeshesFixture.h"
 
-#include "document/CookSourceFiles.h"
-#include "document/DocumentCook.h"
-#include "document/DocumentCookSnapshot.h"
+#include "cook/CookSourceFiles.h"
+#include "cook/DocumentCook.h"
+#include "cook/DocumentCookSnapshot.h"
 #include "document/EditorScene.h"
 
 #include <math/Quat.h>
@@ -41,7 +41,7 @@ protected:
     DocumentCookInput Collect()
     {
         CookSourceFiles files(Root, Logging);
-        std::optional<DocumentCookInput> input = CollectDocumentCookInput(Document, files, 16.0, Logging, &Assets);
+        std::optional<DocumentCookInput> input = CollectDocumentCookInput(Document, files, Logging, &Assets);
         EXPECT_TRUE(input.has_value());
         return std::move(*input);
     }
