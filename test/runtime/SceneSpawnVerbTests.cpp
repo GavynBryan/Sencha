@@ -252,6 +252,18 @@ TEST(SceneSpawn, OneThatArrivesWhileItsZoneSleepsIsToldOfOnceTheZoneWakes)
     EXPECT_EQ(level.Zone.Members().size(), 1u);
 }
 
+TEST(SceneSpawn, OneThatArrivesWhileItsZoneSleepsGoesToTheClientsAtOnce)
+{
+    SpawningZone level;
+    level.Import();
+    ASSERT_TRUE(level.Verbs.Spawn(kGuardScene, level.Altar()).Answer().Accepted());
+    level.Zone.Participate({ .Visible = true, .Physics = false, .Logic = false, .Audio = false });
+    level.Zone.Drain();
+    EXPECT_TRUE(level.Heard.Ends.empty());
+    ASSERT_EQ(level.Roots().size(), 1u);
+    EXPECT_TRUE(level.Zone.Entities().HasComponent<NetReplicated>(level.Roots()[0]));
+}
+
 TEST(SceneSpawn, OneThatArrivedInAZoneThatSleptAndUnloadedIsMadeOnceWhenItReturns)
 {
     SpawningZone level;

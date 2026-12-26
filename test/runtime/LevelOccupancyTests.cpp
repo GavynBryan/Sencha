@@ -266,6 +266,15 @@ TEST_F(LevelOccupancy, AnAwaitedOccupantIsWrittenAgainUntilItHasLeft)
     EXPECT_EQ(overlaps.Seeds()[0], (SensorPair{ plate, EntityId{} }));
 }
 
+TEST_F(LevelOccupancy, ASpawnThatEndedAndIsNotYetAnnouncedKeepsNoOccupantAwaited)
+{
+    InstallOccupied();
+    Import(Yard());
+    RequestGainedSpawn(Entities(), { .Scope = Scope(), .Id = PersistentEntityId{ 0x99 }, .Ended = true });
+    SeedOccupantsThatLeft(Entities());
+    EXPECT_TRUE(Entities().GetResource<SensorOverlaps>().Awaited().empty());
+}
+
 TEST_F(LevelOccupancy, AnOccupantBeingSpawnedHasNotLeft)
 {
     InstallOccupied();

@@ -360,7 +360,7 @@ void SeedOccupantsThatLeft(World& world)
     if (overlaps == nullptr || overlaps->Awaited().empty() || identities == nullptr)
         return;
     if (const GainedSpawnRequests* spawning = world.TryGetResource<GainedSpawnRequests>();
-        spawning != nullptr && !spawning->Entries().empty())
+        spawning != nullptr && !std::ranges::all_of(spawning->Entries(), &GainedSpawnRequest::Ended))
         return;
     overlaps->ForgetAwaitedIf([&](const SensorSeed& seed) {
         const EntityId sensor = identities->TryResolve(seed.Sensor);

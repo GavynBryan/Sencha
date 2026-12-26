@@ -101,19 +101,39 @@ void GainedMemberSpawns::Request()
     }
 }
 
+void GainedMemberSpawns::NoteEnded(GainedSpawnRequests& requests)
+{
+    World& world = WorldState.Entities();
+    for (auto& [asked, spawn] : InFlight)
+    {
+        if (asked.Ended || Spawns.Status(spawn) == SceneSpawnStatus::Pending)
+            continue;
+        asked.Ended = true;
+        requests.MarkEnded(asked.Scope, asked.Id);
+        const EntityId root = Spawns.Root(spawn);
+        if (!world.IsAlive(root))
+            continue;
+        if (asked.Replicated)
+            ReplicateSpawnedPrefab(world, root, asked.Source);
+        RequestTransformHistorySnap(world, root);
+    }
+}
+
 void GainedMemberSpawns::Settle()
 {
     World& world = WorldState.Entities();
     GainedSpawnRequests* requests = world.TryGetResource<GainedSpawnRequests>();
+    if (requests == nullptr)
+        return;
+    NoteEnded(*requests);
     const std::vector<Spawning> settling = InFlight;
     for (const auto& [asked, spawn] : settling)
     {
-        const SceneSpawnStatus status = Spawns.Status(spawn);
-        if (status == SceneSpawnStatus::Pending || WhoeverAskedSleeps(asked))
+        if (!asked.Ended || AskersZoneSleeps(asked))
             continue;
+        const SceneSpawnStatus status = Spawns.Status(spawn);
         std::erase_if(InFlight, [&](const Spawning& entry) { return entry.Spawn == spawn; });
-        if (requests != nullptr)
-            requests->Remove(asked.Scope, asked.Id);
+        requests->Remove(asked.Scope, asked.Id);
         const EntityId root = status == SceneSpawnStatus::Live ? Spawns.Root(spawn) : EntityId{};
         if (!root.IsValid() || !KeepWithZone(world, root))
         {
@@ -132,9 +152,6 @@ void GainedMemberSpawns::Settle()
 void GainedMemberSpawns::Keep(const GainedSpawnRequest& asked, EntityId root)
 {
     World& world = WorldState.Entities();
-    if (asked.Replicated)
-        ReplicateSpawnedPrefab(world, root, asked.Source);
-    RequestTransformHistorySnap(world, root);
     // The spawn placed a new one, and no capture has written it.
     if (asked.New)
         return;
@@ -148,7 +165,7 @@ void GainedMemberSpawns::Keep(const GainedSpawnRequest& asked, EntityId root)
                                  ZoneCaptureImager(world, *serialization->Serializers).Gained(root));
 }
 
-bool GainedMemberSpawns::WhoeverAskedSleeps(const GainedSpawnRequest& asked) const
+bool GainedMemberSpawns::AskersZoneSleeps(const GainedSpawnRequest& asked) const
 {
     const World& world = WorldState.Entities();
     const EntityId at = ResolvePersistableRef(world, asked.AskedAtEntity);

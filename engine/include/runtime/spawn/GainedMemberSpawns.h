@@ -37,9 +37,11 @@ private:
     void Forget(const GainedSpawnRequest& asked, const char* why);
     void WithdrawIfForgotten(const GainedSpawnRequests& requests);
     void WithdrawIfUnasked(const GainedSpawnRequests* requests);
+    // What the pump has just ended is told to the clients at once, also while whoever asked for it sleeps.
+    void NoteEnded(GainedSpawnRequests& requests);
     void Keep(const GainedSpawnRequest& asked, EntityId root);
     // Nobody in a zone that sleeps hears how it ends, so it has not ended until the zone wakes.
-    [[nodiscard]] bool WhoeverAskedSleeps(const GainedSpawnRequest& asked) const;
+    [[nodiscard]] bool AskersZoneSleeps(const GainedSpawnRequest& asked) const;
     // Of a new one: `root` is invalid when it could not be made.
     void AnnounceEnd(const GainedSpawnRequest& asked, EntityId root);
     // One its zone remembers is made when the zone returns, so it has not ended.
