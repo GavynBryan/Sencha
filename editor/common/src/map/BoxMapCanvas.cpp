@@ -96,11 +96,13 @@ BoxMapPointer::Took BoxMapCanvas::OnInput(const InputEvent& event)
         return {};
     }
     const MapView before = View;
+    const bool wereMoving = Pointer.IsMovingBoxes();
     BoxMapPointer::Took took = Pointer.Take(event, { .Map = Map, .Laid = Laid, .View = View, .Zoom = Zoom(),
                                                      .Reach = kReach * PixelScale });
     if (!(View == before))
         From = Seen::AsMoved;
-    LayOut();
+    if (wereMoving || Pointer.IsMovingBoxes())
+        LayOut();
     return took;
 }
 

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
@@ -81,20 +82,88 @@ TEST(BoxMapLayout, TheLabelsOfArrowsBetweenTheSameBoxesNeverLieOnEachOther)
         }
 }
 
-TEST(BoxMapLayout, ALabelTooLongForItsRoomIsCutBetweenWords)
+TEST(BoxMapLayout, NoLabelLiesOnABoxHoweverItsArrowRuns)
 {
-    EXPECT_EQ(MapLabelText("when it is over"), "when it is over");
-    std::string words;
-    for (int i = 0; i < 40; ++i)
-        words += "word ";
-    const std::string shown = MapLabelText(words);
-    EXPECT_LT(shown.size(), words.size());
-    EXPECT_TRUE(shown.ends_with("word\u2026")) << shown;
-    std::string unbroken = "a";
-    for (int i = 0; i < 100; ++i)
-        unbroken += "\u00e9";
-    const std::string cut = MapLabelText(unbroken);
-    EXPECT_TRUE(cut.ends_with("\u00e9\u2026")) << "no letter is cut in two: " << cut;
+    const auto labelled = [](std::vector<std::pair<std::size_t, std::size_t>> arrows, std::size_t boxes) {
+        BoxMap map;
+        for (std::size_t i = 0; i < boxes; ++i)
+            map.Boxes.push_back(Named(std::to_string(i).c_str()));
+        for (const auto& [from, to] : arrows)
+            map.Arrows.push_back({ .Key = std::to_string(map.Arrows.size()), .From = from, .To = to,
+                                   .Label = "when nobody is left and every gate is open again" });
+        return map;
+    };
+    const std::pair<const char*, BoxMap> maps[] = {
+        { "back over a chain", labelled({ { 0, 1 }, { 1, 2 }, { 2, 0 } }, 3) },
+        { "back over a long chain", labelled({ { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 0 }, { 3, 0 }, { 4, 1 } }, 5) },
+        { "both ways in one column", labelled({ { 0, 1 }, { 0, 2 }, { 1, 2 }, { 2, 1 } }, 3) },
+        { "over another in one column", labelled({ { 0, 1 }, { 0, 2 }, { 0, 3 }, { 1, 3 }, { 3, 1 } }, 4) },
+        { "from one group to another", labelled({ { 0, 1 }, { 2, 0 }, { 3, 1 } }, 4) },
+        { "loops under another box", labelled({ { 0, 1 }, { 0, 2 }, { 2, 2 }, { 2, 2 } }, 3) },
+    };
+    for (const auto& [what, map] : maps)
+    {
+        const LaidOutBoxMap laid = LayOutBoxMap(map);
+        for (std::size_t label = 0; label < laid.Labels.size(); ++label)
+            for (std::size_t box = 0; box < laid.Boxes.size(); ++box)
+                EXPECT_FALSE(laid.Labels[label].Overlaps(laid.Boxes[box])) << what << ": label " << label << " on box " << box;
+    }
+}
+
+TEST(BoxMapLayout, NoLabelLiesOnABoxInAnyGraphOfFourBoxesThatWereNotPutByHand)
+{
+    constexpr std::size_t kBoxes = 4;
+    std::size_t onBoxes = 0;
+    for (std::uint32_t arrows = 0; arrows < (1u << (kBoxes * (kBoxes - 1))); ++arrows)
+    {
+        BoxMap map;
+        for (std::size_t i = 0; i < kBoxes; ++i)
+            map.Boxes.push_back(Named(std::to_string(i).c_str()));
+        std::uint32_t bit = 0;
+        for (std::size_t from = 0; from < kBoxes; ++from)
+            for (std::size_t to = 0; to < kBoxes; ++to)
+                if (from != to && ((arrows >> bit++) & 1u) != 0)
+                    map.Arrows.push_back({ .Key = std::to_string(bit), .From = from, .To = to,
+                                           .Label = "once nobody is left" });
+        const LaidOutBoxMap laid = LayOutBoxMap(map);
+        for (const Rect2d& label : laid.Labels)
+            onBoxes += std::ranges::any_of(laid.Boxes, [&](const Rect2d& box) { return box.Overlaps(label); }) ? 1u : 0u;
+        ASSERT_EQ(onBoxes, 0u) << "arrows " << arrows;
+    }
+}
+
+TEST(BoxMapLayout, NoArrowOfAnyArrangementCrossesABoxBetweenWhereItCanGoAround)
+{
+    for (const Vec2d way : { Vec2d(400.0f, 0.0f), Vec2d(0.0f, 200.0f) })
+    {
+        const BoxMap map{ .Boxes = { Named("a", Vec2d(0.0f, 0.0f)), Named("b", way), Named("c", way * 2.0f) },
+                          .Arrows = { { .Key = "ca", .From = 2, .To = 0 }, { .Key = "ac", .From = 0, .To = 2 },
+                                      { .Key = "again", .From = 2, .To = 0 } } };
+        const LaidOutBoxMap laid = LayOutBoxMap(map);
+        for (std::size_t arrow = 0; arrow < map.Arrows.size(); ++arrow)
+        {
+            EXPECT_TRUE(OnEdgeOf(laid.Boxes[map.Arrows[arrow].From], laid.Arrows[arrow].front())) << arrow;
+            EXPECT_TRUE(OnEdgeOf(laid.Boxes[map.Arrows[arrow].To], laid.Arrows[arrow].back())) << arrow;
+            for (int i = 0; i <= 100; ++i)
+                EXPECT_FALSE(laid.Boxes[1].Contains(PointAlongRoute(laid.Arrows[arrow], static_cast<float>(i) / 100.0f)))
+                    << arrow << " at " << i;
+        }
+        for (const auto [one, next] : { std::pair(0u, 1u), std::pair(0u, 2u), std::pair(1u, 2u) })
+            EXPECT_GT((PointAlongRoute(laid.Arrows[one], 0.5f) - PointAlongRoute(laid.Arrows[next], 0.5f)).Magnitude(), 8.0f)
+                << one << " and " << next << " run apart";
+    }
+}
+
+TEST(BoxMapLayout, ALabelIsWrittenOnTheLinesItsRoomIsCountedBy)
+{
+    BoxMap map{ .Boxes = { Named("a"), Named("b") },
+                .Arrows = { { .Key = "ab", .From = 0, .To = 1, .Label = "when it is over" } } };
+    const LaidOutBoxMap one = LayOutBoxMap(map);
+    EXPECT_EQ(one.LabelLines[0], std::vector<std::string>{ "when it is over" });
+    map.Arrows[0].Label = "WHEN THE WAVE IS OVER AND NO WAVE IS LEFT TO COME";
+    const LaidOutBoxMap several = LayOutBoxMap(map);
+    EXPECT_GT(several.LabelLines[0].size(), 1u);
+    EXPECT_EQ(several.Labels[0].Height(), one.Labels[0].Height() * static_cast<float>(several.LabelLines[0].size()));
 }
 
 TEST(BoxMapLayout, PuttingOneBoxMovesNoOther)
@@ -208,6 +277,15 @@ TEST(BoxMapHit, ALabelIsPartOfItsArrowWhileItIsDrawn)
     const Vec2d inLabel = laid.Labels[0].Center() + Vec2d(40.0f, 0.0f);
     EXPECT_EQ(HitBoxMap(map, laid, inLabel, { .Near = 6.0f }), (MapHit{ MapPart::Arrow, 0 }));
     EXPECT_EQ(HitBoxMap(map, laid, inLabel, { .Near = 6.0f, .Labels = false }), MapHit{});
+}
+
+TEST(BoxMapHit, ABoxIsTakenBeforeALabelThatHadNoClearPlace)
+{
+    BoxMap map{ .Boxes = { Named("a", Vec2d(0.0f, 0.0f)), Named("b", Vec2d(210.0f, 0.0f)) },
+                .Arrows = { { .Key = "ab", .From = 0, .To = 1, .Label = "when the wave is over" } } };
+    const LaidOutBoxMap laid = LayOutBoxMap(map);
+    ASSERT_TRUE(laid.Labels[0].Overlaps(laid.Boxes[0]));
+    EXPECT_EQ(HitBoxMap(map, laid, laid.Labels[0].Center() - Vec2d(40.0f, 0.0f), { .Near = 6.0f }), (MapHit{ MapPart::Box, 0 }));
 }
 
 TEST(BoxMapHit, FindsTheThinPartsBeforeTheBoxesUnderThem)

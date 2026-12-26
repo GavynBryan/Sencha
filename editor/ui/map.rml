@@ -14,7 +14,7 @@
              data-attr-class="'mark ' + mark.value + ' ' + mark.detail + ' theme-map-' + mark.value + (mark.selected ? ' lit' : '')"
              data-style-left="mark.parts[0]" data-style-top="mark.parts[1]"
              data-style-width="mark.parts[2]" data-style-height="mark.parts[3]"
-             data-style-line-height="mark.parts[4]"><span class="words">{{mark.label}}</span></div>
+             data-style-line-height="mark.parts[3]"><span class="words">{{mark.label}}</span></div>
         <!-- parts: the points, and the arrow head in widths of the line. -->
         <line data-for="line : lines" class="line theme-map-line"
               data-attr-class="'line theme-map-line ' + line.detail + (line.selected ? ' lit' : '')"
@@ -23,7 +23,7 @@
              data-attr-class="'mark ' + mark.value + ' ' + mark.detail + ' theme-map-' + mark.value + (mark.selected ? ' lit' : '')"
              data-style-left="mark.parts[0]" data-style-top="mark.parts[1]"
              data-style-width="mark.parts[2]" data-style-height="mark.parts[3]"
-             data-style-line-height="mark.parts[4]"><span class="words">{{mark.label}}</span></div>
+             data-style-line-height="mark.parts[3]"><span class="words">{{mark.label}}</span></div>
         <div id="map_head">
             <span id="map_title" class="theme-accent">{{title}}</span>
             <span id="map_note" class="theme-dim" data-if="note != ''">{{note}}</span>

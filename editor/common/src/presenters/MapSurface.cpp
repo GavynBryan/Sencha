@@ -58,11 +58,11 @@ std::vector<UiRow> RowsOf(std::span<const MapMark> marks, Vec2d corner)
     std::vector<UiRow> rows;
     for (const MapMark& mark : marks)
     {
-        UiRow row{ mark.Text, std::string(kKindNames[static_cast<std::size_t>(mark.Kind)]), NameOf(mark.Tone) };
-        row.Selected = mark.Lit;
+        UiRow row{ mark.Text, std::string(kKindNames[static_cast<std::size_t>(mark.Kind)]), NameOf(mark.Tone) + (mark.Hot ? " hot" : "") };
+        row.Selected = mark.Selected;
         const Vec2d at = mark.At.Min() - corner;
         row.Parts = { PixelLength(at.X), PixelLength(at.Y), PixelLength(mark.At.Width()),
-                      PixelLength(mark.At.Height()), PixelLength(mark.At.Height() / mark.Lines) };
+                      PixelLength(mark.At.Height()) };
         rows.push_back(std::move(row));
     }
     return rows;

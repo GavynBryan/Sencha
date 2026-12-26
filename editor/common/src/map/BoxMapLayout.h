@@ -2,6 +2,7 @@
 
 #include "map/BoxMap.h"
 
+#include <string>
 #include <vector>
 
 // The heights of a box's parts, in map units.
@@ -26,17 +27,15 @@ struct LaidOutBoxMap
 {
     std::vector<Rect2d> Boxes;
     std::vector<std::vector<Vec2d>> Arrows;
-    // Where an arrow's label is written.
+    // Where an arrow's label is written, and the lines it is written on.
     std::vector<Rect2d> Labels;
+    std::vector<std::vector<std::string>> LabelLines;
 
     // Around every box; empty at the origin when there is none.
     [[nodiscard]] Rect2d Bounds() const;
 };
 
 [[nodiscard]] LaidOutBoxMap LayOutBoxMap(const BoxMap& map);
-
-// As much of an arrow's label as there is room for, ending in an ellipsis when that is not all of it.
-[[nodiscard]] std::string MapLabelText(const std::string& label);
 
 // Where an arrow from `outlet` of `box` begins, or from the box itself without one.
 [[nodiscard]] Vec2d MapOutletPoint(const MapBox& box, const Rect2d& at, std::optional<std::size_t> outlet);

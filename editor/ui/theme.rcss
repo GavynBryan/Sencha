@@ -51,10 +51,12 @@ body { color: #d8dce4ff; }
 .theme-map-plate.warned { border-color: #d8a24aff; }
 .theme-map-plate.failed { border-color: #d86a5aff; }
 .theme-map-plate.lit { background-color: #2f6fb0ff; border-color: #ffb347ff; }
+.theme-map-plate.hot { background-color: #38414fff; }
 .theme-map-title.quiet, .theme-map-text.quiet, .theme-map-label.quiet { color: #6b7285ff; }
 .theme-map-title.live, .theme-map-text.live, .theme-map-label.live { color: #4c7fd0ff; }
 .theme-map-title.warned, .theme-map-text.warned, .theme-map-label.warned { color: #d8a24aff; }
 .theme-map-title.failed, .theme-map-text.failed, .theme-map-label.failed { color: #d86a5aff; }
+.theme-map-label.lit { color: #ffb347ff; }
 .theme-map-label .words { background-color: #161b24ff; }
 .theme-map-line     { stroke-color: #8d95a5ff; }
 .theme-map-line.quiet   { stroke-color: #39414fff; }

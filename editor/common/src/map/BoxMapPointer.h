@@ -85,6 +85,8 @@ public:
     void Leave() { LastSeen.reset(); }
 
     [[nodiscard]] bool IsHeld() const { return Is != Phase::Resting; }
+    // The map it shows is then not the one it was given.
+    [[nodiscard]] bool IsMovingBoxes() const { return Is == Phase::Moving; }
     // Puts the boxes being dragged where they would land.
     void ShowDrag(BoxMap& map) const;
     [[nodiscard]] std::optional<LooseArrow> Loose() const;

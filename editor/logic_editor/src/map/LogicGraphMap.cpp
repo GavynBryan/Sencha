@@ -5,6 +5,7 @@
 #include "logic/LogicGraphOutline.h"
 #include "logic/LogicOutlets.h"
 #include "logic/LogicStepWords.h"
+#include "map/BoxMapLayout.h"
 #include "map/LogicMapKeys.h"
 #include "text/WrapWords.h"
 
@@ -22,8 +23,9 @@ constexpr std::string_view kStates = "states";
 constexpr std::string_view kKey = "key";
 constexpr float kBoxWidth = 260.0f;
 constexpr float kEndWidth = 120.0f;
-// As many letters as such a box is sure to have room for.
-constexpr std::size_t kLineLetters = 42;
+// As such a box is sure to have room for.
+constexpr float kLineLetters =
+    (kBoxWidth - 2.0f * MapBoxMetrics::kPadding) / (MapBoxMetrics::kFont * kLowercaseWidth);
 constexpr std::size_t kSentenceLines = 3;
 constexpr std::size_t kProblemLines = 2;
 // How much of a state is told on its box.
