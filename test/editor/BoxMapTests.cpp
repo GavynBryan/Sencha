@@ -1,11 +1,14 @@
 #include "map/ArrowRoute.h"
 #include "map/BoxMapHit.h"
 
+#include <math/geometry/Segment.h>
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -26,6 +29,14 @@ BoxMap Branching()
                          { .Key = "ac", .From = 0, .To = 2 },
                          { .Key = "bd", .From = 1, .To = 3 },
                          { .Key = "da", .From = 3, .To = 0 } } };
+}
+
+float DistanceToRoute(const std::vector<Vec2d>& route, Vec2d point)
+{
+    float nearest = std::numeric_limits<float>::max();
+    for (std::size_t i = 1; i < route.size(); ++i)
+        nearest = std::min(nearest, std::sqrt(SqrDistanceToSegment(point, route[i - 1], route[i])));
+    return nearest;
 }
 
 bool OnEdgeOf(const Rect2d& box, Vec2d point)
@@ -126,8 +137,12 @@ TEST(BoxMapLayout, NoLabelLiesOnABoxInAnyGraphOfFourBoxesThatWereNotPutByHand)
                     map.Arrows.push_back({ .Key = std::to_string(bit), .From = from, .To = to,
                                            .Label = "once nobody is left" });
         const LaidOutBoxMap laid = LayOutBoxMap(map);
-        for (const Rect2d& label : laid.Labels)
-            onBoxes += std::ranges::any_of(laid.Boxes, [&](const Rect2d& box) { return box.Overlaps(label); }) ? 1u : 0u;
+        for (std::size_t i = 0; i < laid.Labels.size(); ++i)
+        {
+            onBoxes += std::ranges::any_of(laid.Boxes, [&](const Rect2d& box) { return box.Overlaps(laid.Labels[i]); }) ? 1u : 0u;
+            // Two in a stack are half a line and half the way between their arrows from their own.
+            ASSERT_LE(DistanceToRoute(laid.Arrows[i], laid.Labels[i].Center()), 24.0f) << "label " << i << ", arrows " << arrows;
+        }
         ASSERT_EQ(onBoxes, 0u) << "arrows " << arrows;
     }
 }
@@ -152,6 +167,35 @@ TEST(BoxMapLayout, NoArrowOfAnyArrangementCrossesABoxBetweenWhereItCanGoAround)
             EXPECT_GT((PointAlongRoute(laid.Arrows[one], 0.5f) - PointAlongRoute(laid.Arrows[next], 0.5f)).Magnitude(), 8.0f)
                 << one << " and " << next << " run apart";
     }
+}
+
+TEST(BoxMapLayout, ArrowsThatGoAroundOnTwoSidesKeepTheirOwnLabels)
+{
+    for (const auto& [from, to] : { std::pair(2u, 0u), std::pair(0u, 2u) })
+    {
+        const BoxMap map{ .Boxes = { Named("a"), Named("b"), Named("c") },
+                          .Arrows = { { .Key = "ab", .From = 0, .To = 1, .Label = "seen" },
+                                      { .Key = "bc", .From = 1, .To = 2, .Label = "in reach" },
+                                      { .Key = "lost", .From = 2, .To = 0, .Label = "lost the target" },
+                                      { .Key = "late", .From = from, .To = to, .Label = "timed out" } } };
+        const LaidOutBoxMap laid = LayOutBoxMap(map);
+        ASSERT_GT(std::abs(laid.Arrows[2][1].Y - laid.Arrows[3][1].Y), 40.0f) << "one goes over and the other under";
+        for (std::size_t i = 0; i < laid.Labels.size(); ++i)
+            EXPECT_LT(DistanceToRoute(laid.Arrows[i], laid.Labels[i].Center()), 1.0f) << i;
+    }
+}
+
+TEST(BoxMapLayout, AWayAroundGoesPastWhateverElseLiesOnIt)
+{
+    BoxMap map{ .Boxes = { Named("a", Vec2d(0.0f, 0.0f)), Named("b", Vec2d(400.0f, 0.0f)), Named("c", Vec2d(1200.0f, 0.0f)),
+                           Named("over", Vec2d(800.0f, -300.0f)), Named("under", Vec2d(800.0f, 45.0f)) },
+                .Arrows = { { .Key = "ca", .From = 2, .To = 0 } } };
+    map.Boxes[3].Notes.resize(17);
+    map.Boxes[4].Notes.resize(17);
+    const LaidOutBoxMap laid = LayOutBoxMap(map);
+    for (int i = 0; i <= 200; ++i)
+        for (const std::size_t box : { 1u, 3u, 4u })
+            EXPECT_FALSE(laid.Boxes[box].Contains(PointAlongRoute(laid.Arrows[0], static_cast<float>(i) / 200.0f))) << box;
 }
 
 TEST(BoxMapLayout, ALabelIsWrittenOnTheLinesItsRoomIsCountedBy)

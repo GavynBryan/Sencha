@@ -47,11 +47,11 @@ body { color: #d8dce4ff; }
 .theme-map-ground   { background-color: #161b24eb; }
 .theme-map-plate    { background-color: #232937ff; border-color: #6b7285ff; }
 .theme-map-plate.quiet  { border-color: #39414fff; }
+.theme-map-plate.hot    { background-color: #38414fff; border-color: #e8ecf4ff; }
 .theme-map-plate.live   { border-color: #4c7fd0ff; }
 .theme-map-plate.warned { border-color: #d8a24aff; }
 .theme-map-plate.failed { border-color: #d86a5aff; }
 .theme-map-plate.lit { background-color: #2f6fb0ff; border-color: #ffb347ff; }
-.theme-map-plate.hot { background-color: #38414fff; }
 .theme-map-title.quiet, .theme-map-text.quiet, .theme-map-label.quiet { color: #6b7285ff; }
 .theme-map-title.live, .theme-map-text.live, .theme-map-label.live { color: #4c7fd0ff; }
 .theme-map-title.warned, .theme-map-text.warned, .theme-map-label.warned { color: #d8a24aff; }
@@ -59,7 +59,7 @@ body { color: #d8dce4ff; }
 .theme-map-label.lit { color: #ffb347ff; }
 .theme-map-label .words { background-color: #161b24ff; }
 .theme-map-line     { stroke-color: #8d95a5ff; }
-.theme-map-line.quiet   { stroke-color: #39414fff; }
+.theme-map-line.quiet   { stroke-color: #6b7285ff; }
 .theme-map-line.live    { stroke-color: #4c7fd0ff; }
 .theme-map-line.warned  { stroke-color: #d8a24aff; }
 .theme-map-line.failed  { stroke-color: #d86a5aff; }
