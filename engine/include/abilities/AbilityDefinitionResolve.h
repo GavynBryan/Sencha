@@ -27,6 +27,9 @@ struct AbilityResolveEnvironment
 
 [[nodiscard]] AbilityResolveEnvironment MakeAbilityResolveEnvironment(const World& world);
 
+// Whether `port` is past the openings of links already and `argument` a place that its operation takes past them itself.
+[[nodiscard]] bool WouldPassOpeningsTwice(AbilityPort port, const DataFieldSchema& argument);
+
 // The definition `declaration` means in this World: every name resolved, every
 // operation's arguments checked against its contract, and the guards an argument's
 // declared recipient needs. `name` prefixes binding keys. True when nothing is an

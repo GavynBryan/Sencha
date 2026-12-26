@@ -4,6 +4,7 @@
 #include <render/MaterialShaderCatalog.h>
 #include <shaders/kMeshForwardFragSpv.h>
 #include <shaders/kMeshForwardVertSpv.h>
+#include <shaders/kSenchaFluidMirroredFragSpv.h>
 #include <shaders/kSenchaFluidSurfaceFragSpv.h>
 #include <shaders/kSenchaFluidSurfaceVertSpv.h>
 
@@ -93,4 +94,57 @@ TEST(MaterialShaderCatalog, HoldsTheEnginesOwnShadersBeforeAGameAddsToIt)
     const MaterialShaderType* surface = catalog.Get(catalog.Find(kFluidSurfaceShaderName));
     ASSERT_NE(surface, nullptr);
     EXPECT_TRUE(surface->Reads.Depth);
+}
+
+namespace
+{
+MaterialShaderDesc FluidWithMirroredStage()
+{
+    const std::span<const std::uint32_t> vertex{ kSenchaFluidSurfaceVertSpv, kSenchaFluidSurfaceVertSpvWordCount };
+    return { .Name = "mirror",
+             .FragmentSpirv = { kSenchaFluidSurfaceFragSpv, kSenchaFluidSurfaceFragSpvWordCount },
+             .Reads = { .Depth = true, .Color = true },
+             .VertexSpirv = vertex,
+             .VertexClipDistanceSpirv = vertex,
+             .MirroredFragmentSpirv = { kSenchaFluidMirroredFragSpv, kSenchaFluidMirroredFragSpvWordCount } };
+}
+} // namespace
+
+// The image it reads is drawn by its own stage, so without one there is nothing to ask for.
+TEST(MaterialShaderCatalog, AShaderReadsTheMirroredImageExactlyWhenItHasTheStageThatDrawsIt)
+{
+    MaterialShaderCatalog catalog;
+    MaterialShaderDesc desc = FluidWithMirroredStage();
+    const MaterialShaderType* with = catalog.Get(catalog.Register(desc));
+    ASSERT_NE(with, nullptr);
+    EXPECT_TRUE(with->Reads.Mirrored);
+
+    desc.Name = "plain";
+    desc.MirroredFragmentSpirv = {};
+    desc.Reads.Mirrored = true;
+    const MaterialShaderType* without = catalog.Get(catalog.Register(desc));
+    ASSERT_NE(without, nullptr);
+    EXPECT_FALSE(without->Reads.Mirrored);
+}
+
+TEST(MaterialShaderCatalog, RefusesAMirroredStageThatCouldNotDraw)
+{
+    MaterialShaderCatalog catalog;
+    MaterialShaderDesc blind = FluidWithMirroredStage();
+    blind.Name = "blind";
+    blind.Reads.Color = false;
+    EXPECT_FALSE(catalog.Register(blind).IsValid());
+
+    MaterialShaderDesc unfed = FluidWithMirroredStage();
+    unfed.Name = "unfed";
+    unfed.FragmentSpirv = { kMeshForwardFragSpv, kMeshForwardFragSpvWordCount };
+    unfed.VertexSpirv = {};
+    unfed.VertexClipDistanceSpirv = {};
+    EXPECT_FALSE(catalog.Register(unfed).IsValid());
+
+    ASSERT_EQ(catalog.Refusals().size(), 2u);
+    EXPECT_EQ(catalog.Refusals()[0], "material shader 'blind' refused: it has a mirrored stage, and does not read "
+                                     "the scene's depth and colour");
+    EXPECT_EQ(catalog.Refusals()[1],
+              "material shader 'unfed' refused: it reads an input its vertex stage does not write");
 }

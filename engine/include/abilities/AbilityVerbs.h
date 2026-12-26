@@ -22,6 +22,7 @@ public:
 
     SENCHA_VERB("ability.activate")
     SENCHA_LABEL("Activate ability")
+    SENCHA_PHRASE("Have {target} use {ability}")
     SENCHA_CATEGORY("Abilities")
     SENCHA_DESCRIPTION("Starts an ability the actor is granted, if admission allows, in the next ability pass; with a "
                        "source, only the grant that source supplied.")
@@ -35,6 +36,7 @@ public:
 
     SENCHA_VERB("ability.cancel")
     SENCHA_LABEL("Cancel ability")
+    SENCHA_PHRASE("Stop {target} using {ability}")
     SENCHA_CATEGORY("Abilities")
     SENCHA_DESCRIPTION("Ends the actor's running activations of an ability.")
     VerbAdmission Cancel(const VerbInvocation& invocation,
@@ -44,6 +46,7 @@ public:
 
     SENCHA_VERB("ability.grant")
     SENCHA_LABEL("Grant ability")
+    SENCHA_PHRASE("Give {target} the ability {ability}")
     SENCHA_CATEGORY("Abilities")
     SENCHA_DESCRIPTION("Lets the actor run an ability, under a key; granting it again under that key changes nothing.")
     VerbAdmission Grant(SENCHA_TARGET("target", AbilityGrants) SENCHA_LABEL("Target") SENCHA_DESCRIPTION("The actor.")
@@ -57,6 +60,7 @@ public:
 
     SENCHA_VERB("ability.revoke")
     SENCHA_LABEL("Revoke ability")
+    SENCHA_PHRASE("Take the ability {ability} from {target}")
     SENCHA_CATEGORY("Abilities")
     SENCHA_DESCRIPTION("Takes back an ability granted under a key.")
     VerbAdmission Revoke(SENCHA_TARGET("target", AbilityGrants) SENCHA_LABEL("Target") SENCHA_DESCRIPTION("The actor.")

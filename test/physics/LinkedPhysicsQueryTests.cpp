@@ -6,8 +6,8 @@
 
 #include <authored/AuthoredApi.h>
 #include <authored/AuthoredQueryDispatcher.h>
+#include <logic/PhysicsAuthoredQueries.h>
 #include <physics/LinkedPhysicsQueries.h>
-#include <physics/PhysicsAuthoredQueries.h>
 #include <physics/PhysicsQueries.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>

@@ -279,6 +279,25 @@ Every edit from the wheel, a handle or the sheet runs begin / preview / commit /
 the document's transaction, so undo, Esc and interruptions behave like a
 viewport drag.
 
+### Pointing at an entity
+
+A field that names another entity can be filled from a view: **Click It in a
+View** on its row. The next click on an entity the field admits fills it. What
+the pointer is over glows when it will do. A click on a part of something fills
+the field with the nearest entity above it that will, so a prefab is picked by
+any of its parts. A click on one that will not do says which it was, and the pick
+goes on.
+
+Asking for a click settles what the tool in hand was in the middle of, as taking up
+another tool does. Escape, another tool, or a change of what is selected ends it
+with the field as it was, and the tool that was in hand before comes back either way
+(`ToolRegistry::Borrow`). Looking away to another window or workspace does not end
+it: it waits like any tool in hand. A view shows the open level, so an entity of another
+zone is picked from the row's list.
+
+A component's field is pointed this way when it is a `PersistableRef`. One that is a
+bare `EntityId` is not shown for editing: it has no form that survives a save.
+
 ## Explorers
 
 **Materials** (M, or the cartridge): a tray across the bottom of the world —

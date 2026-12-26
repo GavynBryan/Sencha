@@ -12,6 +12,7 @@
 struct SENCHA_EVENT("logic.signalled")
        SENCHA_EVENT_INSTIGATOR("instigator")
        SENCHA_LABEL("Graph signalled")
+       SENCHA_PHRASE("{source} is signalled[ {signal}]")
        SENCHA_CATEGORY("Logic")
        SENCHA_DESCRIPTION("A graph or a response signalled the graph on this entity.")
 LogicSignalled

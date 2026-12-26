@@ -48,3 +48,63 @@ TEST(ExplorerTable, ARowIsItsActionItsEntryAndWherePagingAndChoosingGo)
     table.Choose("missing", "hero", ExplorerChoice::Pick, 0);
     EXPECT_EQ(chosen, std::vector<std::string>{ "rigs:hero" });
 }
+
+TEST(ExplorerTable, AWorkspaceAsksForOneOnceAndIsToldWhenItIsPutAway)
+{
+    ActionCatalog catalog;
+    ActionContext context;
+    ExplorerTable table;
+    int closed = 0;
+    table.Offer(catalog, context, { .Id = "rigs", .Title = "Rigs", .Closed = [&] { ++closed; } });
+    table.Offer(catalog, context, { .Id = "joints", .Title = "Joints" });
+    EXPECT_TRUE(table.TakeAsked().empty());
+    table.Ask("rigs");
+    EXPECT_EQ(table.TakeAsked(), "rigs");
+    EXPECT_TRUE(table.TakeAsked().empty());
+    table.Closed("joints");
+    table.Closed("missing");
+    EXPECT_EQ(closed, 0);
+    table.Closed("rigs");
+    EXPECT_EQ(closed, 1);
+}
+
+TEST(ExplorerTable, ADoubleClickWhereChoosingAddsIsOneChoice)
+{
+    ActionCatalog catalog;
+    ActionContext context;
+    ExplorerTable table;
+    std::vector<std::string> added;
+    table.Offer(catalog, context,
+                { .Id = "steps",
+                  .Title = "Steps",
+                  .Choose = [&](std::string_view key, ExplorerChoice, std::size_t) { added.emplace_back(key); },
+                  .DoubleClick = ExplorerDoubleClick::PicksOnce });
+    const auto doubleClick = [&](std::string_view key) {
+        for (const ExplorerChoice choice : { ExplorerChoice::Pick, ExplorerChoice::Commit, ExplorerChoice::Pick })
+            table.Choose("steps", key, choice, 0);
+    };
+    doubleClick("wait");
+    EXPECT_EQ(added, std::vector<std::string>{ "wait" });
+    table.Choose("steps", "wait", ExplorerChoice::Pick, 0);
+    EXPECT_EQ(added.size(), 2u) << "a click after it adds another";
+    doubleClick("choose");
+    EXPECT_EQ(added.size(), 3u);
+}
+
+TEST(ExplorerTable, ADoubleClickThatEndsInItsCommitIsPickedNoMoreAfterIt)
+{
+    ActionCatalog catalog;
+    ActionContext context;
+    ExplorerTable table;
+    std::vector<ExplorerChoice> heard;
+    table.Offer(catalog, context,
+                { .Id = "states",
+                  .Title = "States",
+                  .Choose = [&](std::string_view, ExplorerChoice choice, std::size_t) { heard.push_back(choice); },
+                  .DoubleClick = ExplorerDoubleClick::EndsInCommit });
+    for (const ExplorerChoice choice : { ExplorerChoice::Pick, ExplorerChoice::Commit, ExplorerChoice::Pick })
+        table.Choose("states", "moving", choice, 0);
+    EXPECT_EQ(heard, (std::vector<ExplorerChoice>{ ExplorerChoice::Pick, ExplorerChoice::Commit }));
+    table.Choose("states", "moving", ExplorerChoice::Pick, 0);
+    EXPECT_EQ(heard.size(), 3u) << "a click after it is one of its own";
+}

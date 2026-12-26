@@ -127,6 +127,7 @@ expect_rejected BadResultKeyWithoutResult.h result_key_without_result "names a r
 expect_rejected BadAssetParameter.h asset_parameter "SENCHA_ASSET applies to an AssetRef parameter"
 expect_rejected BadDataAssetParameter.h data_asset_parameter "SENCHA_DATA_ASSET applies to an AuthoredDataRef parameter"
 expect_rejected BadOmitUnreplicated.h omit_unreplicated "only a std::optional<EntityId> can be left out"
+expect_rejected BadHeldPoint.h held_point "only a Vec3d can be a place somebody holds"
 expect_rejected BadRangeAndMin.h range_and_min "has both SENCHA_RANGE and SENCHA_MIN or SENCHA_MAX"
 expect_rejected BadCosmeticQuery.h cosmetic_query "describe a verb or a lease"
 expect_rejected BadUnitsOnVerb.h units_on_verb "are of a query's answer"
@@ -141,6 +142,8 @@ expect_rejected BadReferenceNotText.h reference_not_text "a name is held as std:
 expect_rejected BadDataTypeVersion.h data_type_version "is not a whole number above 0"
 expect_rejected BadDataTypeRecord.h data_type_record "a data type is already a record"
 expect_rejected BadTwoReferences.h two_references "names more than one of SENCHA_ASSET, SENCHA_DATA_ASSET, SENCHA_GAMEPLAY_TAG, SENCHA_STABLE_KEY and SENCHA_DECLARED_KEY"
+expect_rejected BadParametersOfNothing.h parameters_of_nothing "which is no SENCHA_DATA_ASSET member of it"
+expect_rejected BadParametersOfType.h parameters_of_type "is SENCHA_PARAMETERS_OF and not a std::vector<AuthoredParameterValue>"
 expect_rejected BadUnkeyedBound.h unkeyed_bound "is annotated but has no SENCHA_FIELD"
 expect_rejected BadComponentBound.h component_bound "describes a data type's or record's member"
 

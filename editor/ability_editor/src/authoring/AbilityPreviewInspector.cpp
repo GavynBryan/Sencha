@@ -34,35 +34,29 @@ std::string_view EventName(AbilityTraceEvent event)
     return "Event";
 }
 
-// An element of the running definition by its label in the working data, or its key.
-std::string Named(const JsonValue* data, const std::string& key)
-{
-    if (data == nullptr || key.empty())
-        return key;
-    const std::optional<AbilityElement> element = FindAbilityElement(*data, key);
-    return element ? AbilityElementLabel(*data, *element) : key;
-}
-
+// The running definition's elements by their labels in the working data.
 struct Names
 {
     const AbilityDefinition* Definition;
     const JsonValue* Data;
+    const AuthoringNames& Declared;
 
     [[nodiscard]] std::string Phase(std::uint8_t index) const
     {
         return Definition != nullptr && index < Definition->Phases.size()
-                 ? Named(Data, Definition->Phases[index].Key)
+                 ? AbilityElementLabel(Data, Definition->Phases[index].Key, Declared)
                  : std::format("phase {}", index);
     }
     [[nodiscard]] std::string Op(std::uint16_t index) const
     {
-        return Definition != nullptr && index < Definition->Ops.size() ? Named(Data, Definition->Ops[index].Key)
-                                                                       : std::string{};
+        return Definition != nullptr && index < Definition->Ops.size()
+                 ? AbilityElementLabel(Data, Definition->Ops[index].Key, Declared)
+                 : std::string{};
     }
     [[nodiscard]] std::string Condition(std::uint16_t index) const
     {
         return Definition != nullptr && index < Definition->Conditions.size()
-                 ? Named(Data, Definition->Conditions[index].Key)
+                 ? AbilityElementLabel(Data, Definition->Conditions[index].Key, Declared)
                  : std::string{};
     }
 };
@@ -103,7 +97,8 @@ std::vector<PropertyNode> AbilityPreviewInspector::Nodes() const
     if (found == history.end())
         return {};
     const AbilityPreviewTickRecord& tick = *found;
-    const Names names{ Preview.Definition(), Data ? Data() : nullptr };
+    const AuthoringNames declared = Declared ? Declared() : AuthoringNames{};
+    const Names names{ Preview.Definition(), Data ? Data() : nullptr, declared };
     const World* world = Preview.SimulationWorld();
     const GameplayTagRegistry* tags = world != nullptr ? world->TryGetResource<GameplayTagRegistry>() : nullptr;
 

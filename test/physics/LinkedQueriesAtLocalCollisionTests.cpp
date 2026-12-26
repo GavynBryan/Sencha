@@ -4,8 +4,8 @@
 
 #include "LinkCrossingHost.h"
 
+#include <logic/PhysicsAuthoredQueries.h>
 #include <physics/LinkedPhysicsQueries.h>
-#include <physics/PhysicsAuthoredQueries.h>
 #include <physics/PhysicsQueries.h>
 
 #include <gtest/gtest.h>

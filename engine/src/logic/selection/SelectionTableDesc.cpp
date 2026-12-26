@@ -1,5 +1,6 @@
 #include <logic/selection/SelectionTableDesc.h>
 
+#include <authored/AuthoredQueryRegistry.h>
 #include <core/json/JsonEquals.h>
 
 #include <algorithm>
@@ -68,16 +69,17 @@ bool CompileSelectionConsideration(const JsonValue& step, std::span<const std::s
                                    SelectionConsiderationDesc& out, std::string_view subject,
                                    std::vector<std::string>& errors)
 {
-    // Whether a score needs a curve depends on what the query answers, known once it is bound.
     return CompileQuestion(step, entities, out, subject, errors)
-        && CompileConsiderationRule(step, "", out.Rule, subject, errors);
+        && CompileConsiderationRule(step, out.Rule, subject, errors);
 }
 
 DataFieldSchema MakeSelectionConsiderationField()
 {
     DataFieldSchema consideration = MakeDataField(DataFieldKind::Record, "consideration", "Consideration");
-    consideration.Children.push_back(MakeDataField(DataFieldKind::String, "query", "Query",
-                                                   "What is asked: an authored query with a numeric answer."));
+    DataFieldSchema query = MakeDataField(DataFieldKind::String, "query", "Query",
+                                          "What is asked: an authored query that answers a number or a yes or no.");
+    query.Reference.NamedIn = kMeasurableQueryNames;
+    consideration.Children.push_back(std::move(query));
     consideration.Children.push_back(OpenRecord("entities", "Entity arguments"));
     consideration.Children.push_back(OpenRecord("arguments", "Constant arguments"));
     for (DataFieldSchema& field : MakeConsiderationRuleFields("Score an unmeasured value instead of disqualifying the option."))

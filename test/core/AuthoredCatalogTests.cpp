@@ -79,6 +79,13 @@ TEST(AuthoredCatalog, EachKindValidatesItsOwnShape)
     count.Reference.ComponentIdentity = "game.door";
     misplaced.Arguments.Children.push_back(std::move(count));
     EXPECT_FALSE(verbScope.Declare(std::move(misplaced)));
+
+    VerbDefinition flatPlace = Verb("thing.throw");
+    DataFieldSchema from = MakeDataField(DataFieldKind::Vector, "from", "From");
+    from.VectorLength = 2;
+    from.HeldPoint = true;
+    flatPlace.Arguments.Children.push_back(std::move(from));
+    EXPECT_FALSE(verbScope.Declare(std::move(flatPlace))) << "a place is a vector of three";
 }
 
 TEST(AuthoredCatalog, AnExpectedComponentIsMetadataNotContract)

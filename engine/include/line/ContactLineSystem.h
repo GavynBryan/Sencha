@@ -19,9 +19,11 @@
 class AuthoredEventDispatcher;
 class EngineSchedule;
 class INetPrefabSpawner;
+class LocalCollisionSets;
 class PhysicsWorld;
 class ProjectileSystem;
 class World;
+struct ApertureFrame;
 struct FixedLogicContext;
 struct FixedSimTime;
 
@@ -48,6 +50,8 @@ public:
         ProjectileSystem* Projectiles = nullptr;
         // Where strikes are delivered; none in a host without responses.
         AuthoredEventDispatcher* Events = nullptr;
+        // The static geometry at link apertures: a link whose sets are not built is solid.
+        const LocalCollisionSets* LocalCollision = nullptr;
     };
 
     ContactLineSystem(World& world, const Services& services);
@@ -56,6 +60,7 @@ public:
 
     SENCHA_LEASE("line.extend")
     SENCHA_LABEL("Extend line")
+    SENCHA_PHRASE("Keep a line out from {instigator}")
     SENCHA_CATEGORY("Lines")
     SENCHA_DESCRIPTION("Throws a line with a projectile and keeps it out while held. Letting go draws it home.")
     SENCHA_COMPLETES
@@ -82,24 +87,28 @@ public:
 
     SENCHA_VERB("line.cut")
     SENCHA_LABEL("Cut lines")
+    SENCHA_PHRASE("Cut {instigator}'s lines")
     SENCHA_CATEGORY("Lines")
     SENCHA_DESCRIPTION("Ends every line the instigator has out, where it is, striking nothing more.")
     VerbAdmission Cut(const VerbInvocation& invocation, SENCHA_ARG("instigator") SENCHA_LABEL("Instigator") EntityId instigator);
 
     SENCHA_VERB("line.retract")
     SENCHA_LABEL("Retract lines")
+    SENCHA_PHRASE("Draw home {instigator}'s lines")
     SENCHA_CATEGORY("Lines")
     SENCHA_DESCRIPTION("Draws home every kept line the instigator has let go of, stuck or still in the air.")
     VerbAdmission Retract(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator") EntityId instigator);
 
     SENCHA_QUERY("line.anchored")
     SENCHA_LABEL("Line anchored")
+    SENCHA_PHRASE("{instigator} holds a line anchored")
     SENCHA_CATEGORY("Lines")
     SENCHA_DESCRIPTION("Whether the instigator is holding a line anchored.")
     bool Anchored(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator") EntityId instigator) const;
 
     SENCHA_QUERY("line.anchored_within")
     SENCHA_LABEL("Line anchored within")
+    SENCHA_PHRASE("{instigator} holds a line anchored within {distance} of {point}")
     SENCHA_CATEGORY("Lines")
     SENCHA_DESCRIPTION("Whether the instigator is holding a line anchored within a distance of a point.")
     bool AnchoredWithin(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator") EntityId instigator,
@@ -112,6 +121,7 @@ public:
     [[nodiscard]]
     SENCHA_QUERY("line.anchor")
     SENCHA_LABEL("Line anchor")
+    SENCHA_PHRASE("where {instigator}'s line is anchored")
     SENCHA_CATEGORY("Lines")
     SENCHA_DESCRIPTION("Where the line the instigator is holding is anchored; unavailable when none is.")
     std::optional<Vec3d> AnchorOf(SENCHA_ARG("instigator") SENCHA_LABEL("Instigator")
@@ -123,8 +133,13 @@ private:
     void LetGo(const LeaseOwner& owner, std::uint64_t tick);
     VerbAdmission Throw(const VerbInvocation& invocation, EntityId instigator, const AssetRef& line,
                         const AssetRef& projectile, std::optional<Vec3d> at, bool keep, const Vec3d& offset);
-    VerbAdmission LaunchTip(ContactLineState& state, const ContactLine& authored, AssetId shot,
-                            const std::optional<Vec3d>& at, std::uint64_t tick);
+    // Leaves `state` without a projectile when none is thrown. That is no refusal where the throw goes on through an
+    // opening its root is past: `line` is cut there, with its cue.
+    VerbAdmission ThrowTip(EntityId line, ContactLineState& state, const ContactLine& authored, AssetId shot,
+                           const std::optional<Vec3d>& at, std::uint64_t tick);
+    // The opening nearest the instigator of those the line's root is past and they are not; null when there is none.
+    [[nodiscard]] const ApertureFrame* OpeningBeforeRoot(const ContactLineState& state, const Vec3d& root) const;
+    [[nodiscard]] Vec3d BeginningOnceOut(const ContactLineState& state, const Vec3d& root) const;
     void Step(EntityId line, const FixedSimTime& now);
     void FollowTip(EntityId line, ContactLineState& state, const ContactLine& authored, std::uint64_t tick);
     void WriteBack(EntityId line, const ContactLineState& state, const Vec3d& root);

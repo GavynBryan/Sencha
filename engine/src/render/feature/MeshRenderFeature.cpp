@@ -96,6 +96,11 @@ MeshForwardPass::DrawStats MeshRenderFeature::DrawBlended(const RenderFrame& fra
     return Pass.DrawBlended(*frame.Backend, ContextOf(view));
 }
 
+MeshForwardPass::DrawStats MeshRenderFeature::DrawMirrored(const RenderFrame& frame, const RenderViewFrame& view)
+{
+    return Pass.DrawMirrored(*frame.Backend, ContextOf(view));
+}
+
 SceneReads MeshRenderFeature::BlendedReadsOfScene(const RenderViewFrame& view) const
 {
     return MeshForwardPass::BlendedReadsOfScene(view.Queue, *Materials, view.Lights);

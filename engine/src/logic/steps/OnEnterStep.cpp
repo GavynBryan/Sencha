@@ -25,10 +25,12 @@ bool CompileOnEnterStep(const LogicStepDesc&, const std::string&, LogicStepCompi
 } // namespace
 
 const LogicStepKind kOnEnterStep{
-    .Member = "on_enter",
-    .Label = "When the state starts",
-    .Summary = "Begins a flow each time its state is entered.",
+    .What = { .Name = "on_enter",
+              .Form = LogicMemberForm::Mark,
+              .Label = "When the state starts",
+              .Summary = "Begins a flow each time its state is entered." },
     .Part = LogicStepPart::Start,
+    .Phrase = "When the state starts",
     .Members = {},
     .InCommands = false,
     .Read = ReadOnEnterStep,

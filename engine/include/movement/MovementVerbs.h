@@ -28,6 +28,7 @@ public:
 
     SENCHA_LEASE("movement.burst")
     SENCHA_LABEL("Burst of motion")
+    SENCHA_PHRASE("Drive {target} along {direction}[ at {speed}][ for {seconds}]")
     SENCHA_CATEGORY("Movement")
     SENCHA_DESCRIPTION("Drives the character at a velocity while held, or for a time.")
     SENCHA_PREDICTION(Simulation)
@@ -51,6 +52,7 @@ public:
 
     SENCHA_LEASE("movement.tether")
     SENCHA_LABEL("Tether")
+    SENCHA_PHRASE("Tether {target}[ to {anchor}][ to {point}]")
     SENCHA_CATEGORY("Movement")
     SENCHA_DESCRIPTION("Pulls the character toward an anchor once it is farther away than the rope.")
     SENCHA_PREDICTION(Simulation)
@@ -78,6 +80,7 @@ public:
 
     SENCHA_LEASE("movement.mode")
     SENCHA_LABEL("Locomotion mode")
+    SENCHA_PHRASE("Keep {target} moving as {mode}")
     SENCHA_CATEGORY("Movement")
     SENCHA_DESCRIPTION("Puts the character in a locomotion mode while held.")
     SENCHA_PREDICTION(Simulation)
@@ -92,6 +95,7 @@ public:
 
     SENCHA_VERB("movement.launch")
     SENCHA_LABEL("Launch")
+    SENCHA_PHRASE("Launch {target} along {direction}[ at {speed}]")
     SENCHA_CATEGORY("Movement")
     SENCHA_DESCRIPTION("Sets the character moving at a velocity, whatever it was moving at; it keeps that momentum "
                        "afterwards.")
@@ -108,6 +112,7 @@ public:
 
     SENCHA_VERB("movement.impulse")
     SENCHA_LABEL("Impulse")
+    SENCHA_PHRASE("Push {target} along {direction}[ at {speed}]")
     SENCHA_CATEGORY("Movement")
     SENCHA_DESCRIPTION("Adds a velocity to the character's, on top of whatever it was moving at: a shove.")
     VerbAdmission Impulse(

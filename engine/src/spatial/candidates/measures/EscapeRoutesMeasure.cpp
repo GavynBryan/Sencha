@@ -94,7 +94,7 @@ namespace candidate_operation
                                         std::move(directions) });
         definition.Cost = CandidateCostClass::NavigationExact;
         definition.AppliesTo = CandidateAppliesTo::Any;
-        definition.Value = CandidateValueKind::Scalar;
+        definition.Value = MeasuredKind::Number;
         definition.Prepare = PrepareEscapeRoutes;
         definition.Measure = MeasureEscapeRoutes;
         return definition;

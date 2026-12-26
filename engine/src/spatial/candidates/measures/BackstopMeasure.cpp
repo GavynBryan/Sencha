@@ -71,7 +71,7 @@ namespace candidate_operation
         definition.Arguments = Record({ SlotField("slot", "Through"), FloatField("reach", "Reach", 18.0, 0.0),
                                         FloatField("lift", "Lift", 1.3, 0.0) });
         definition.Cost = CandidateCostClass::Physics;
-        definition.Value = CandidateValueKind::UnitInterval;
+        definition.Value = MeasuredKind::YesOrNo;
         definition.AppliesTo = CandidateAppliesTo::Any;
         definition.Prepare = PrepareBackstop;
         definition.Measure = MeasureBackstop;

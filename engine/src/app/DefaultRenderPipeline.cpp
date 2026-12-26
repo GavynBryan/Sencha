@@ -22,6 +22,7 @@
 #include <render/feature/BlendedMeshRenderFeature.h>
 #include <render/feature/FluidRippleRenderFeature.h>
 #include <render/feature/MeshRenderFeature.h>
+#include <render/feature/MirroredMeshRenderFeature.h>
 #include <render/feature/OutlineRenderFeature.h>
 #include <render/feature/OutputRenderFeature.h>
 #include <render/feature/ParticleMeshRenderFeature.h>
@@ -196,6 +197,9 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     BlendedMeshRenderFeature* blendedMeshes = graphics.MainRenderer.StageFeature(
         std::make_unique<BlendedMeshRenderFeature>(main, *mesh),
         FeatureRegistration{ .Id = kBlendedMeshes, .DependsOn = kBlendedMeshDeps });
+    graphics.MainRenderer.StageFeature(
+        std::make_unique<MirroredMeshRenderFeature>(main, *mesh),
+        FeatureRegistration{ .Id = "runtime_mirrored_meshes", .DependsOn = kBlendedMeshDeps });
 
     // Takes the mesh feature's pass by reference, and writes its mask before the
     // post feature so the frame it leaves behind is the one the chain sees.
@@ -610,6 +614,7 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
         main.Lights.SkyEnabled = true;
         ApplyRendererTunables(Console, main.Lights);
         main.CopiesSceneColor = ReadCVarBool(Console, "render.refraction", true);
+        main.MirrorsSceneOnScreen = ReadCVarBool(Console, "render.reflections.on_screen", true);
         Extraction.ExtractLights(world, ctx.Partitions, main, &ProbeVolumes);
         OutputTransformParams authored;
         ApplyOutputTransformCVars(Console, authored);

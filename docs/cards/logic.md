@@ -28,6 +28,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: gameplay simulation.
 - `ResponsesSystem::RunQueue` (`engine/src/logic/ResponsesSystem.cpp:323`): runs admitted activations in order within the tick's budget.
 - `ResponsesSystem::Judge` (`engine/src/logic/ResponsesSystem.cpp:154`): decides whether an occurrence finds a ready binding on its subject.
 - `LogicStepKinds` (`engine/src/logic/steps/LogicStepKinds.cpp`): every kind of step there is; the reader, compiler and runner know none by name.
+- `LogicStepMember` (`engine/include/logic/steps/LogicStepMember.h`): what each kind of step is written with, which its reader refuses anything beside and the editor lays out.
 - `RunLogicFlow` (`engine/src/logic/steps/LogicStepRun.cpp`): which step follows one that was done, or that failed.
 - `LogicStateShape::Check` (`engine/src/logic/graph/LogicStateShape.cpp`): whether every step of a state is reached and every loop waits.
 

@@ -33,6 +33,7 @@ public:
 
     SENCHA_VERB("audio.play")
     SENCHA_LABEL("Play sound")
+    SENCHA_PHRASE("Play {sound}[ at {target}][ at {point}]")
     SENCHA_CATEGORY("Audio")
     SENCHA_DESCRIPTION("Plays a sound once.")
     SENCHA_COSMETIC
@@ -49,6 +50,7 @@ public:
 
     SENCHA_LEASE("audio.loop")
     SENCHA_LABEL("Loop sound")
+    SENCHA_PHRASE("Loop {sound}[ at {target}][ at {point}]")
     SENCHA_CATEGORY("Audio")
     SENCHA_DESCRIPTION("Plays a sound on a loop while held, then its end clip.")
     SENCHA_COSMETIC
@@ -68,6 +70,7 @@ public:
 
     SENCHA_LEASE("audio.mix")
     SENCHA_LABEL("Change mix")
+    SENCHA_PHRASE("Keep the mix at {state}")
     SENCHA_CATEGORY("Audio")
     SENCHA_DESCRIPTION("Puts a mix state in force while held, then fades it out.")
     SENCHA_COSMETIC
@@ -79,6 +82,7 @@ public:
 
     SENCHA_LEASE("audio.music")
     SENCHA_LABEL("Play music")
+    SENCHA_PHRASE("Keep the music at {track}")
     SENCHA_CATEGORY("Audio")
     SENCHA_DESCRIPTION("Wants a track while held. The most important that is wanted plays.")
     SENCHA_COSMETIC

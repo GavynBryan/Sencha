@@ -37,10 +37,29 @@ ExplorerPage ExplorerTable::Explore(const ExplorerQuery& query) const
 }
 
 void ExplorerTable::Choose(std::string_view explorer, std::string_view key, ExplorerChoice choice,
-                           std::size_t mark) const
+                           std::size_t mark)
 {
-    if (const ExplorerRow* row = Find(explorer); row != nullptr && row->Choose)
-        row->Choose(key, choice, mark);
+    const std::string doubleClicked = std::exchange(DoubleClicked, {});
+    const ExplorerRow* row = Find(explorer);
+    if (row == nullptr || !row->Choose)
+        return;
+    if (row->DoubleClick != ExplorerDoubleClick::AsSent)
+    {
+        if (choice == ExplorerChoice::Pick && key == doubleClicked)
+            return;
+        if (choice == ExplorerChoice::Commit)
+            DoubleClicked = key;
+        if (choice == ExplorerChoice::Commit && row->DoubleClick == ExplorerDoubleClick::PicksOnce)
+            return;
+    }
+    row->Choose(key, choice, mark);
+}
+
+void ExplorerTable::Closed(std::string_view explorer)
+{
+    DoubleClicked.clear();
+    if (const ExplorerRow* row = Find(explorer); row != nullptr && row->Closed)
+        row->Closed();
 }
 
 const ExplorerRow* ExplorerTable::Find(std::string_view explorer) const

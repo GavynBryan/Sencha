@@ -429,6 +429,16 @@ TEST(GoldenImage, SurfacesReflectTheRoomTheyAreIn)
                  .ExtraArgs = "+set r.target_fps 60 +set render_host.camera.pose 0.4,-0.6,3.6,0,-10" });
 }
 
+// Still water shows a post, a block and the ledge right under themselves, where the room's picture alone would put them
+// aside, and a yellow block that no picture holds.
+TEST(GoldenImage, AFluidMirrorsWhatIsOnScreen)
+{
+    CheckScene({ .Name = "reflecting_what_is_on_screen", .Map = "levels/golden_reflecting_surfaces",
+                 .ExtraArgs = "+set r.target_fps 60 +set render_host.camera.pose 4.7,-1.7,0.6,80,-8 "
+                              "+set render_host.particles asset://effects/golden_block.sdata "
+                              "+set render_host.particles.point [2.2,-1.5,0.1]" });
+}
+
 // From inside a smooth box, whose dark sides show little of the room straight on, as they do from outside.
 TEST(GoldenImage, ASurfaceReflectsAsMuchFromBehind)
 {

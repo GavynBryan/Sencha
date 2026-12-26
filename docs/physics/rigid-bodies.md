@@ -114,7 +114,8 @@ still the World's (`docs/deferred.md`, "Things that fall the World's way beside 
   included, or over 1e19. Four other paths pass on what it made: `InheritGravityFrame`, to what a character launches;
   replication, on another machine; a prediction's correction, on another tick; and loading, which stores what a scene or
   a save says as `SetGravityFrame` would and fails on a rotation it would refuse.
-- **Who is given one.** What a character launches is given a copy of its frame then (`InheritGravityFrame`), and what a
+- **Who is given one.** What a character launches is given a copy of its frame then (`InheritGravityFrame`), turned by any
+  link it starts past, and what a
   link that carries gravity turns is given one to turn (`EnsureGravityFrameForTilt`). Neither gives one to something that
   falls as the World does, so where nobody's gravity is turned only characters have one. Both change the archetype.
 - **Measured in it.** A look, a wish and the way a body faces are in the entity's own axes, where its up is +Y.
@@ -288,8 +289,9 @@ authority over nor predicts (`IsSimulatedHere`, `world/SimulationTimeline.h`), a
 
 **What is sent.** Before each snapshot `SharedBodies` (`app/SharedBodies.h`) marks every dynamic body but debris `NetReplicated`. A
 client has to know the entity to have the same one, so the level authored it or it is the root of a prefab. Any other
-moves on the host alone, and the host's log names it once. A pose is all that travels (`LocalTransform`), so a body at
-rest costs nothing and one that moves and turns about 600 bytes a second for each client.
+moves on the host alone, and the host's log names it once. What travels is its pose (`LocalTransform`), and its
+`GravityFrame` when it has one. A body at rest costs nothing, and one that moves and turns costs about 600 bytes a
+second for each client.
 
 **On the client** the body is kinematic from its first step and goes to the pose playback shows
 (`docs/plans/networking.md`, section 6.5), a little behind the host:

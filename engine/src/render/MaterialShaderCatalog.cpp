@@ -35,6 +35,16 @@ std::string VertexMismatch(std::span<const std::uint32_t> spirv)
     return PushMismatch(shader);
 }
 
+std::string FragmentMismatch(std::span<const std::uint32_t> spirv, const std::set<std::uint32_t>& written)
+{
+    const SpirvInterface shader = ReadSpirvInterface(spirv);
+    if (!shader.Valid)
+        return "it is not SPIR-V";
+    if (!std::ranges::includes(written, shader.Inputs))
+        return "it reads an input its vertex stage does not write";
+    return PushMismatch(shader);
+}
+
 std::string InterfaceMismatch(const MaterialShaderDesc& desc)
 {
     if (desc.VertexSpirv.empty() != desc.VertexClipDistanceSpirv.empty())
@@ -43,14 +53,15 @@ std::string InterfaceMismatch(const MaterialShaderDesc& desc)
         if (std::string mismatch = vertex.empty() ? std::string{} : VertexMismatch(vertex); !mismatch.empty())
             return mismatch;
 
-    const SpirvInterface shader = ReadSpirvInterface(desc.FragmentSpirv);
-    if (!shader.Valid)
-        return "it is not SPIR-V";
     const std::set<std::uint32_t> written =
         desc.VertexSpirv.empty() ? MeshVertexStage().Outputs : ReadSpirvInterface(desc.VertexSpirv).Outputs;
-    if (!std::ranges::includes(written, shader.Inputs))
-        return "it reads an input its vertex stage does not write";
-    return PushMismatch(shader);
+    if (std::string mismatch = FragmentMismatch(desc.FragmentSpirv, written); !mismatch.empty())
+        return mismatch;
+    if (desc.MirroredFragmentSpirv.empty())
+        return {};
+    if (!desc.Reads.Depth || !desc.Reads.Color)
+        return "it has a mirrored stage, and does not read the scene's depth and colour";
+    return FragmentMismatch(desc.MirroredFragmentSpirv, written);
 }
 } // namespace
 
@@ -61,12 +72,16 @@ MaterialShaderCatalog::MaterialShaderCatalog()
 
 MaterialShaderId MaterialShaderCatalog::Register(const MaterialShaderDesc& desc)
 {
+    SceneReads reads = desc.Reads;
+    reads.Mirrored = !desc.MirroredFragmentSpirv.empty();
     return Add("material shader",
                MaterialShaderType{ .Name = std::string(desc.Name),
                                    .FragmentSpirv = { desc.FragmentSpirv.begin(), desc.FragmentSpirv.end() },
-                                   .Reads = desc.Reads,
+                                   .Reads = reads,
                                    .VertexSpirv = { desc.VertexSpirv.begin(), desc.VertexSpirv.end() },
                                    .VertexClipDistanceSpirv = { desc.VertexClipDistanceSpirv.begin(),
-                                                                desc.VertexClipDistanceSpirv.end() } },
+                                                                desc.VertexClipDistanceSpirv.end() },
+                                   .MirroredFragmentSpirv = { desc.MirroredFragmentSpirv.begin(),
+                                                              desc.MirroredFragmentSpirv.end() } },
                InterfaceMismatch(desc));
 }

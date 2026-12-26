@@ -1,7 +1,10 @@
 #include "AllocationCounter.h"
 #include "RunningLogicGraphs.h"
+#include "../support/TurnedUps.h"
 
+#include <authored/CosmeticVerbLog.h>
 #include <logic/CounterVocabulary.h>
+#include <world/GravityFrame.h>
 
 // What a logic graph does as the ticks go by.
 
@@ -788,6 +791,17 @@ TEST(LogicGraphSystem, SaysWhatEachIsWaitingFor)
     EXPECT_GT(world.System->DescribeWaiting().size(), lines.size());
 }
 
+TEST(LogicGraphSystem, SaysWhichSignalAFlowWaitsFor)
+{
+    RunningLogicGraphs world;
+    const EntityId gate = world.Place(
+        OneState(R"({"key": "first", "wait_for": "logic.signalled", "with": {"signal": {"tag": "Storm.Calm"}}})"));
+    world.Tick();
+    const std::vector<std::string> lines = world.System->DescribeWaiting(gate);
+    ASSERT_EQ(lines.size(), 3u) << testing::PrintToString(lines);
+    EXPECT_TRUE(Says(lines[2], "waits for 'logic.signalled' with signal Storm.Calm")) << lines[2];
+}
+
 TEST(LogicGraphSystem, SaysWhatAnEventIsToBeAskedAndThatAGraphRunsAnother)
 {
     RunningLogicGraphs world;
@@ -824,4 +838,30 @@ TEST(LogicGraphSystem, ASteadyTickAllocatesNothing)
     const std::size_t before = AllocationCount();
     world.Tick(50);
     EXPECT_EQ(AllocationCount() - before, 0u);
+}
+
+// A graph runs on the authority alone, so what it shows is sent as a response's is.
+TEST(LogicGraphSystem, WhatAGraphShowsIsSentWithTheWayItsEntityFalls)
+{
+    RunningLogicGraphs world;
+    world.Entities.RegisterComponent<GravityFrame>();
+    {
+        VerbRegistrationScope verbs(*FindVerbRegistry(world.Entities), "test.show");
+        VerbDefinition show;
+        show.Name = "test.show";
+        show.Scope = AuthoredScope::Cosmetic;
+        show.Prediction = AuthoredPrediction::Presentation;
+        show.Arguments.Children = { MakeDataField(DataFieldKind::Entity, "target", "Target") };
+        (void)verbs.Declare(std::move(show));
+        ASSERT_TRUE(verbs.Commit());
+    }
+    CosmeticVerbLog log;
+    world.Verbs->SetWorld(&world.Entities);
+    world.Verbs->SetCosmeticLog(&log);
+    const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    const EntityId shrine = world.Place(OneState(R"({"key": "first", "verb": "test.show", "arguments": {"target": {"port": "self"}}})"));
+    world.Entities.AddComponent<GravityFrame>(shrine, wall);
+    world.Tick();
+    ASSERT_EQ(log.Records().size(), 1u);
+    EXPECT_TRUE(SameFrameBytes(log.Records()[0].GravityFrame, wall));
 }

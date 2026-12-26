@@ -25,6 +25,7 @@
 #include <world/WorldGravity.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/OwnedRay.h>
 #include <zone/ResolvedLinks.h>
 
 #include <algorithm>
@@ -109,13 +110,6 @@ std::optional<HoldLink> HoldLinkOf(const World& world, const std::optional<Local
 BodyTransform TransformPose(const Transform3f& mapping, const BodyTransform& pose)
 {
     return { mapping.TransformPoint(pose.Position), (mapping.Rotation * pose.Rotation).Normalized() };
-}
-
-// Whether the line from the aim to the body still passes the opening it is held through. One dragged past the
-// opening's edge is not held any more.
-bool LinePassesOpening(const HoldLink& link, const Vec3d& origin, const Vec3d& middle, float radius)
-{
-    return link.Opening == nullptr || CrossApertureFromFront(*link.Opening, origin, middle, radius).has_value();
 }
 
 std::optional<LocalCollisionKey> ApertureBodyEntered(std::span<const BodySweep> bodies, EntityId body)
@@ -331,6 +325,16 @@ bool BodyCarrySystem::StillAsked(const World& world, const Hold& hold)
     return seen == hold.Seen;
 }
 
+bool BodyCarrySystem::EyeStillMeets(const World& world, const Hold& hold, const ApertureFrame* opening,
+                                    const Vec3d& middle) const
+{
+    if (opening == nullptr)
+        return true;
+    const Vec3d eye = AimOf(world, hold.Carrier).Origin;
+    const HeldPoint held = HeldPointFromOwner(world, hold.Carrier, eye, LocalCollision());
+    return EyeMeetsBodyBy(*hold.ThroughLink, *opening, eye, held.Past, middle, hold.Bounds.HalfExtent().Magnitude());
+}
+
 std::optional<CarryEnd> BodyCarrySystem::WhyEnded(const World& world, Hold& hold, float dt) const
 {
     if (!world.IsAlive(hold.Carrier) || !world.IsAlive(hold.Body))
@@ -349,8 +353,7 @@ std::optional<CarryEnd> BodyCarrySystem::WhyEnded(const World& world, Hold& hold
     const float off = (middle - hold.Asked).Magnitude();
     const bool coming = off < hold.Off - kComing * dt;
     hold.Off = off;
-    if (off <= hold.Seen.BreakDistance
-        && LinePassesOpening(*held, AimOf(world, hold.Carrier).Origin, middle, hold.Bounds.HalfExtent().Magnitude()))
+    if (off <= hold.Seen.BreakDistance && EyeStillMeets(world, hold, held->Opening, middle))
     {
         hold.Strained = 0.0f;
         hold.Arrived = true;
@@ -529,9 +532,14 @@ void BodyCarrySystem::Tell(World& world, EntityId carrier, EntityId body, CarryE
     (void)Events->AnnounceAtEach(std::array{ ended.Carrier, ended.Body }, ended);
 }
 
+const LocalCollisionSets* BodyCarrySystem::LocalCollision() const
+{
+    return Movers != nullptr ? Movers->LocalCollision() : nullptr;
+}
+
 CarryReach BodyCarrySystem::ReachOf(const World& world, EntityId carrier, EntityId body) const
 {
-    return CarryReachOf(world, *Simulation, Movers != nullptr ? Movers->LocalCollision() : nullptr, carrier, body);
+    return CarryReachOf(world, *Simulation, LocalCollision(), carrier, body);
 }
 
 Vec3d BodyCarrySystem::AimInBodySpace(const World& world, EntityId carrier, EntityId body) const

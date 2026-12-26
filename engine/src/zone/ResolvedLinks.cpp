@@ -499,21 +499,24 @@ bool Enters(LinkEntry entry, const ResolvedLink& link, DockSide entered)
     return false;
 }
 
+LinkContinuation ContinuationPast(const LinkEndCrossing& crossing, const Vec3d& to)
+{
+    const Transform3f& mapping = MappingFrom(*crossing.End.Link, crossing.End.Side);
+    return LinkContinuation{
+        .Link = crossing.End.Link,
+        .Entered = crossing.End.Side,
+        .Crossing = crossing.Crossing,
+        .Mapping = mapping,
+        .Exit = mapping.TransformPoint(crossing.Crossing.Point),
+        .End = mapping.TransformPoint(to),
+    };
+}
+
 std::optional<LinkContinuation> ContinueThroughLinks(std::span<const ResolvedLink> links, const Vec3d& from,
                                                      const Vec3d& to, LinkEntry entry, float edgeTolerance)
 {
     const std::optional<LinkEndCrossing> first =
         FirstApertureCrossing(links, {}, from, to, edgeTolerance,
                               [entry](const ResolvedLinkEnd& end) { return Enters(entry, *end.Link, end.Side); });
-    if (!first)
-        return std::nullopt;
-    const Transform3f& mapping = MappingFrom(*first->End.Link, first->End.Side);
-    return LinkContinuation{
-        .Link = first->End.Link,
-        .Entered = first->End.Side,
-        .Crossing = first->Crossing,
-        .Mapping = mapping,
-        .Exit = mapping.TransformPoint(first->Crossing.Point),
-        .End = mapping.TransformPoint(to),
-    };
+    return first ? std::optional(ContinuationPast(*first, to)) : std::nullopt;
 }

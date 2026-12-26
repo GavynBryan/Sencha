@@ -35,7 +35,9 @@ struct EnumSchema<ThresholdDirection>
 // Announced by the settle with the entity as its source (docs/gameplay/abilitykit.md, "Settling").
 struct SENCHA_EVENT("attribute.crossed")
        SENCHA_EVENT_INSTIGATOR("instigator")
+       SENCHA_EVENT_ANSWERED_BY("attribute.fraction")
        SENCHA_LABEL("Attribute crossed")
+       SENCHA_PHRASE("{source}'s attributes cross a threshold[: {attribute}][ at {threshold}][, {direction}]")
        SENCHA_CATEGORY("Attributes")
        SENCHA_DESCRIPTION("One of this entity's attributes passed a threshold its declaration names.")
 AttributeCrossed

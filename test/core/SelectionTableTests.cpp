@@ -12,6 +12,7 @@
 
 #include <gtest/gtest.h>
 
+#include <format>
 #include <map>
 #include <optional>
 #include <set>
@@ -101,6 +102,7 @@ namespace
             AuthoredQueryRegistrationScope scope(Registry, "test");
             (void)scope.Declare(Query("test.value", DataFieldKind::Float));
             (void)scope.Declare(Query("test.name", DataFieldKind::String));
+            (void)scope.Declare(Query("test.is_set", DataFieldKind::Bool));
             (void)scope.Declare(TagQuery("test.tag"));
             EXPECT_TRUE(scope.Commit());
             Dispatcher.emplace(Registry);
@@ -209,13 +211,47 @@ TEST(SelectionTable, BindRejectsUnknownAndUnscorableQueries)
     EXPECT_FALSE(harness.Bind(R"([ { "name": "a", "considerations": [
         { "query": "test.name", "entities": { "subject": "threat" }, "require": { "min": 0 } } ] } ])", &errors));
     ASSERT_FALSE(errors.empty());
-    EXPECT_NE(errors.front().find("no curve can score"), std::string::npos);
+    EXPECT_NE(errors.front().find("neither a number nor a yes or no"), std::string::npos);
 
     errors.clear();
     EXPECT_FALSE(harness.Bind(R"([ { "name": "a", "considerations": [
         { "query": "test.value", "entities": { "subject": "threat" }, "score": {} } ] } ])", &errors));
     ASSERT_FALSE(errors.empty());
     EXPECT_NE(errors.front().find("needs a curve"), std::string::npos);
+}
+
+TEST(SelectionTable, AYesOrNoEarnsItsWeightByTheAnswerAndTakesNoCurve)
+{
+    SelectionHarness harness;
+    const auto rule = [](std::string_view score) {
+        return std::format(R"([ {{ "name": "a", "considerations": [
+            {{ "query": "test.is_set", "entities": {{ "subject": "threat" }}, "score": {} }} ] }} ])", score);
+    };
+    const std::optional<SelectionTable> yes = harness.Bind(rule(R"({ "expect": true, "weight": 3 })"));
+    const std::optional<SelectionTable> no = harness.Bind(rule(R"({ "expect": false })"));
+    ASSERT_TRUE(yes && no);
+    const ConsiderationRule& wanted = yes->Options().front().Considerations.front().Rule;
+    EXPECT_EQ(wanted.Output(1.0f), 1.0f);
+    EXPECT_EQ(wanted.Output(0.0f), 0.0f);
+    EXPECT_EQ(wanted.Weight, 3.0f);
+    const ConsiderationRule& unwanted = no->Options().front().Considerations.front().Rule;
+    EXPECT_EQ(unwanted.Output(1.0f), 0.0f);
+    EXPECT_EQ(unwanted.Output(0.0f), 1.0f);
+
+    for (const std::string_view refused : { R"({})", R"({ "curve": { "shape": "step", "low": 0.5 } })",
+                                            R"({ "expect": true, "curve": { "shape": "step", "low": 0.5 } })" })
+    {
+        std::vector<std::string> errors;
+        EXPECT_FALSE(harness.Bind(rule(refused), &errors)) << refused;
+        ASSERT_FALSE(errors.empty());
+        EXPECT_NE(errors.front().find("'expect' says which answer"), std::string::npos) << errors.front();
+    }
+
+    std::vector<std::string> errors;
+    EXPECT_FALSE(harness.Bind(R"([ { "name": "a", "considerations": [
+        { "query": "test.value", "entities": { "subject": "threat" }, "score": { "expect": true } } ] } ])", &errors));
+    ASSERT_FALSE(errors.empty());
+    EXPECT_NE(errors.front().find("has no 'expect'"), std::string::npos) << errors.front();
 }
 
 TEST(SelectionTable, AQueryIsAskedAboutTheTagItsArgumentNames)

@@ -34,6 +34,7 @@
 #include "viewport/ViewportArrangement.h"
 #include "project/Project.h"
 #include "workspaces/IWorkspace.h"
+#include "workspaces/SelectionRevision.h"
 
 #include <memory>
 #include <optional>
@@ -46,7 +47,7 @@ class LevelViewSurface;
 class CookTransport;
 class ModuleComponents;
 class WorldMapMode;
-class WorldMapSurface;
+class MapSurface;
 class ActionContextStack;
 class RadialMenuScreen;
 class ToolParameterSource;
@@ -178,7 +179,7 @@ private:
     // The views on the window's content surface; gone before RenderFeature.
     std::unique_ptr<LevelViewSurface> ViewSurface;
     std::unique_ptr<WorldMapMode> MapMode;
-    std::unique_ptr<WorldMapSurface> MapSurface;
+    std::unique_ptr<MapSurface> MapScreen;
     // Whichever wheel is open, over everything in the window.
     std::unique_ptr<RadialMenuScreen> WheelScreen;
     // The window this workspace is placed in; null until it is.
@@ -227,6 +228,7 @@ private:
     std::unique_ptr<ViewArrangementSettings> ViewArrangement;
     std::unique_ptr<ViewDividerDrag> DividerDrag;
     std::unique_ptr<ElementVerbs> Verbs;
+    SelectionRevision Subjects;
     std::unique_ptr<FaceUvSource> Uv;
     std::unique_ptr<ComponentPropertySource> Components;
     // Keeps the workspace ending an edit the source has open.

@@ -22,7 +22,7 @@ static_assert(offsetof(MeshViewUniforms, DiffuseWrap)
               == offsetof(MeshViewUniforms, SceneDepthTerms) + 4 * sizeof(float));
 static_assert(offsetof(MeshViewUniforms, LightCount)
               == offsetof(MeshViewUniforms, DiffuseWrap) + 4 * sizeof(float));
-// LightCount, LightImageCount, SceneColorIndex and a pad fill one 16-byte slot, so the light array lands
+// LightCount, LightImageCount, SceneColorIndex and MirroredIndex fill one 16-byte slot, so the light array lands
 // aligned with no hidden pad.
 static_assert(offsetof(MeshViewUniforms, Lights)
               == offsetof(MeshViewUniforms, LightCount) + 4 * sizeof(std::uint32_t));
@@ -97,6 +97,7 @@ MeshViewUniforms MeshViewUniformsOf(const FrameContext& frame, const CameraRende
     uniforms.SceneDepthTerms = DepthTermsOf(camera.Projection);
     uniforms.SceneDepthIndex = frame.SceneDepthBindless;
     uniforms.SceneColorIndex = frame.SceneColorBindless;
+    uniforms.MirroredIndex = frame.MirroredBindless;
     uniforms.AmbientSky = Vec4(lights.AmbientSky.X, lights.AmbientSky.Y, lights.AmbientSky.Z, 0.0f);
     uniforms.AmbientGround = Vec4(lights.AmbientGround.X, lights.AmbientGround.Y, lights.AmbientGround.Z, 0.0f);
     uniforms.DiffuseWrap = lights.DiffuseWrap;

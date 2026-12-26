@@ -53,6 +53,7 @@ public:
 
     SENCHA_VERB("perception.stimulus")
     SENCHA_LABEL("Perception stimulus")
+    SENCHA_PHRASE("Alert everyone within {radius}[ of {source}][ of {position}]")
     SENCHA_CATEGORY("Perception")
     SENCHA_DESCRIPTION("Something hearing picks up: a shot, a footstep, a hit. Heard by every ear within its radius, "
                        "or by one observer alone.")
@@ -72,6 +73,7 @@ public:
 
     SENCHA_QUERY("perception.sees")
     SENCHA_LABEL("Sees")
+    SENCHA_PHRASE("{observer} sees {subject}")
     SENCHA_CATEGORY("Perception")
     SENCHA_DESCRIPTION("Whether the observer saw the subject this tick, by sight alone. Unavailable when its sight "
                        "scan did not finish.")
@@ -80,6 +82,7 @@ public:
 
     SENCHA_QUERY("perception.sees_tagged")
     SENCHA_LABEL("Sees tagged")
+    SENCHA_PHRASE("{observer} sees something tagged {tag}")
     SENCHA_CATEGORY("Perception")
     SENCHA_DESCRIPTION("Whether the observer saw anything carrying the tag, or a tag beneath it, this tick, by sight "
                        "alone. Unavailable when its sight scan did not finish.")
@@ -88,6 +91,7 @@ public:
 
     SENCHA_QUERY("perception.nearest_seen_tagged")
     SENCHA_LABEL("Nearest seen tagged")
+    SENCHA_PHRASE("the nearest thing tagged {tag} that {observer} sees")
     SENCHA_CATEGORY("Perception")
     SENCHA_DESCRIPTION("The closest thing carrying the tag that the observer saw this tick, by sight alone.")
     std::optional<EntityId> NearestSeenTagged(SENCHA_ARG("observer") SENCHA_LABEL("Observer") EntityId observer,
@@ -95,6 +99,7 @@ public:
 
     SENCHA_QUERY("perception.remembers")
     SENCHA_LABEL("Remembers")
+    SENCHA_PHRASE("{observer} remembers {subject}")
     SENCHA_CATEGORY("Perception")
     SENCHA_DESCRIPTION("Whether the observer's memory holds the subject.")
     std::optional<bool> Remembers(SENCHA_ARG("observer") SENCHA_LABEL("Observer") EntityId observer,
@@ -102,6 +107,7 @@ public:
 
     SENCHA_QUERY("perception.last_seen_position")
     SENCHA_LABEL("Last seen position")
+    SENCHA_PHRASE("where {observer} last saw {subject}")
     SENCHA_CATEGORY("Perception")
     SENCHA_DESCRIPTION("Where the observer last sensed the subject, not where it is now.")
     std::optional<Vec3d> LastSeenPosition(SENCHA_ARG("observer") SENCHA_LABEL("Observer") EntityId observer,
@@ -109,6 +115,7 @@ public:
 
     SENCHA_QUERY("perception.last_seen_velocity")
     SENCHA_LABEL("Last seen velocity")
+    SENCHA_PHRASE("how {subject} was moving when {observer} last saw it")
     SENCHA_CATEGORY("Perception")
     SENCHA_DESCRIPTION("The subject's velocity as the observer last measured it; zero when it could not.")
     std::optional<Vec3d> LastSeenVelocity(SENCHA_ARG("observer") SENCHA_LABEL("Observer") EntityId observer,
@@ -117,6 +124,7 @@ public:
     SENCHA_QUERY("perception.seconds_since_seen")
     SENCHA_UNITS("s")
     SENCHA_LABEL("Seconds since seen")
+    SENCHA_PHRASE("the time since {observer} saw {subject}")
     SENCHA_CATEGORY("Perception")
     SENCHA_DESCRIPTION("Seconds since the observer last sensed the subject.")
     std::optional<float> SecondsSinceSeen(SENCHA_ARG("observer") SENCHA_LABEL("Observer") EntityId observer,
@@ -125,6 +133,7 @@ public:
     SENCHA_QUERY("perception.seconds_tracked")
     SENCHA_UNITS("s")
     SENCHA_LABEL("Seconds tracked")
+    SENCHA_PHRASE("how long {observer} has tracked {subject}")
     SENCHA_CATEGORY("Perception")
     SENCHA_DESCRIPTION("Seconds the observer has sensed the subject without a lapse.")
     std::optional<float> SecondsTracked(SENCHA_ARG("observer") SENCHA_LABEL("Observer") EntityId observer,
@@ -132,6 +141,7 @@ public:
 
     SENCHA_QUERY("perception.nearest_remembered_tagged")
     SENCHA_LABEL("Nearest remembered tagged")
+    SENCHA_PHRASE("the nearest thing tagged {tag} that {observer} remembers")
     SENCHA_CATEGORY("Perception")
     SENCHA_DESCRIPTION("The closest remembered position of something alive carrying the tag.")
     std::optional<EntityId> NearestRememberedTagged(SENCHA_ARG("observer") SENCHA_LABEL("Observer") EntityId observer,

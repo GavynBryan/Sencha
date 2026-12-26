@@ -18,7 +18,7 @@ and its traversal kind, and gameplay performs it through movement and abilities.
 
 Recast builds tiles and Detour stores and queries them. Both are compiled from
 pinned sources into `sencha_navigation_thirdparty`, linked PRIVATE, and confined
-to `engine/src/navigation/` by `cmake/CheckNavigationIsolation.cmake` (ctest
+to `engine/src/navigation/` by `cmake/CheckConfinement.cmake` (ctest
 `navigation_isolation`). Public headers expose only Sencha types; cook code
 reaches the builder through `NavTileBuild.h`.
 

@@ -34,16 +34,29 @@ constexpr std::uint64_t kStreamAlignment = GpuFrameScratch::kVertexAlignment;
     need[PoolIndex(ScratchTag::DecalInstanceData)] = InstanceBytes(decals);
     return need;
 }
-} // namespace
 
-ScratchNeed BlendedScratchNeed(std::size_t items, std::uint64_t uniformAlignment)
+[[nodiscard]] ScratchNeed BlockAndInstancesNeed(ScratchTag block, ScratchTag instances, std::size_t items,
+                                                std::uint64_t uniformAlignment)
 {
     ScratchNeed need{};
     if (items == 0)
         return need;
-    need[PoolIndex(ScratchTag::ForwardViewUniforms)] = ViewBlockBytes(uniformAlignment);
-    need[PoolIndex(ScratchTag::ForwardInstanceData)] = InstanceBytes(items);
+    need[PoolIndex(block)] += ViewBlockBytes(uniformAlignment);
+    need[PoolIndex(instances)] += InstanceBytes(items);
     return need;
+}
+} // namespace
+
+ScratchNeed BlendedScratchNeed(std::size_t items, std::uint64_t uniformAlignment)
+{
+    return BlockAndInstancesNeed(ScratchTag::ForwardViewUniforms, ScratchTag::ForwardInstanceData, items,
+                                 uniformAlignment);
+}
+
+ScratchNeed MirroredScratchNeed(std::size_t items, std::uint64_t uniformAlignment)
+{
+    return BlockAndInstancesNeed(ScratchTag::MirroredViewUniforms, ScratchTag::MirroredInstanceData, items,
+                                 uniformAlignment);
 }
 
 LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t surfaces, std::uint64_t uniformAlignment)
@@ -58,6 +71,9 @@ LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t s
         CombinedNeed(needs.Essential, BlendedScratchNeed(view.Queue.Transparent().size(), uniformAlignment));
 
     needs.Optional = DecalScratchNeed(view.Queue.Decals().size());
+    if (view.MirrorsSceneOnScreen)
+        needs.Optional =
+            CombinedNeed(needs.Optional, MirroredScratchNeed(view.Queue.Transparent().size(), uniformAlignment));
     // The last billboard reads a record past it as its next. The pass's view block shares the Optional pool.
     const std::size_t particles = view.Particles.Instances.empty() ? 0 : view.Particles.Instances.size() + 1;
     needs.Optional[PoolIndex(ScratchTag::ParticleInstances)] +=
@@ -86,4 +102,10 @@ std::uint32_t DecalsThatFit(const ScratchRoom& room, const ScratchNeed& keptFree
         return FitsScratch(room, CombinedNeed(keptFree, DecalScratchNeed(count)));
     });
     return static_cast<std::uint32_t>(firstPast - counts.begin());
+}
+
+bool MirroredFits(const ScratchRoom& room, const ScratchNeed& keptFree, std::size_t items,
+                  std::uint64_t uniformAlignment)
+{
+    return FitsScratch(room, CombinedNeed(keptFree, MirroredScratchNeed(items, uniformAlignment)));
 }

@@ -1,6 +1,6 @@
 #include "authoring/AbilityStrip.h"
 
-#include "authoring/AbilityConditionText.h"
+#include "authoring/AbilityWords.h"
 #include "authoring/AbilityDocumentEdits.h"
 #include "authoring/AbilityElements.h"
 #include "data/DataPath.h"
@@ -65,10 +65,10 @@ std::map<std::string, AbilityDiagnosticSeverity, std::less<>> WorstOf(const Json
     return worst;
 }
 
-std::string GuardOf(const JsonValue& data, const JsonValue& element)
+std::string GuardOf(const JsonValue& data, const JsonValue& element, const AuthoringNames& names)
 {
     const JsonValue* when = FindMember(element, "when");
-    return when != nullptr ? AbilityConditionText(data, *when) : std::string{};
+    return when != nullptr ? AbilityConditionWords(data, *when, names) : std::string{};
 }
 
 std::string KindOf(const JsonValue& op)
@@ -120,8 +120,8 @@ std::string AbilityStripSlotKey(std::string_view phase, std::string_view list)
     return std::format("{}{}:{}", kSlotPrefix, phase, list);
 }
 
-AbilityStripRows AbilityStripOf(const JsonValue& data, std::span<const AbilityDiagnostic> diagnostics,
-                                std::string_view selected)
+AbilityStripRows AbilityStripOf(const JsonValue& data, const AuthoringNames& names,
+                                std::span<const AbilityDiagnostic> diagnostics, std::string_view selected)
 {
     const std::vector<AbilityElement> elements = AbilityElementsOf(data);
     const auto worst = WorstOf(data, diagnostics);
@@ -136,7 +136,7 @@ AbilityStripRows AbilityStripOf(const JsonValue& data, std::span<const AbilityDi
         if (phase.Kind != AbilityElementKind::Phase)
             continue;
         const std::size_t into = AbilityTransitionsInto(data, phase.Key);
-        UiRow card = Row(phase.Key, AbilityElementLabel(data, phase), {}, ClockOf(*FindDataValue(data, phase.Path)));
+        UiRow card = Row(phase.Key, AbilityElementLabel(data, phase, names), {}, ClockOf(*FindDataValue(data, phase.Path)));
         if (into > 0)
             card.Detail += std::format(" \xC2\xB7 {} in", into);
         card.Selected = phase.Key == selected;
@@ -157,16 +157,16 @@ AbilityStripRows AbilityStripOf(const JsonValue& data, std::span<const AbilityDi
         if (element.Kind == AbilityElementKind::Op)
         {
             const std::optional<AbilityOpList> list = OpListOf(element);
-            UiRow op = Row(element.Key, AbilityElementLabel(data, element),
+            UiRow op = Row(element.Key, AbilityElementLabel(data, element, names),
                            list ? AbilityStripSlotKey(element.Phase, AbilityOpListName(*list)) : std::string{},
                            KindOf(*value));
             op.Selected = element.Key == selected;
-            Mark(op, worst, GuardOf(data, *value));
+            Mark(op, worst, GuardOf(data, *value, names));
             rows.Ops.push_back(std::move(op));
         }
         else if (element.Kind == AbilityElementKind::Presentation)
         {
-            UiRow present = Row(element.Key, AbilityElementLabel(data, element),
+            UiRow present = Row(element.Key, AbilityElementLabel(data, element, names),
                                 AbilityStripSlotKey(element.Phase, kPresentList), "CUE");
             present.Selected = element.Key == selected;
             Mark(present, worst, {});
@@ -174,9 +174,9 @@ AbilityStripRows AbilityStripOf(const JsonValue& data, std::span<const AbilityDi
         }
         else if (element.Kind == AbilityElementKind::Transition)
         {
-            UiRow link = Row(element.Key, AbilityElementLabel(data, element), element.Phase);
+            UiRow link = Row(element.Key, AbilityElementLabel(data, element, names), element.Phase);
             link.Selected = element.Key == selected;
-            Mark(link, worst, GuardOf(data, *value));
+            Mark(link, worst, GuardOf(data, *value, names));
             rows.Links.push_back(std::move(link));
         }
     }

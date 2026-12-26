@@ -230,6 +230,52 @@ TEST(CandidateAuthoredQuery, AGameQueryGatesEntityCandidates)
     EXPECT_EQ(trace.Value(2, 0).Status, CandidateMeasureStatus::NotApplicable);
 }
 
+TEST(CandidateAuthoredQuery, WhatMayScoreAQueryIsKnownWhenItBinds)
+{
+    CandidateHarness harness;
+    (void)harness.Tags.RegisterTag("pickup.ammo");
+    const auto problems = [&harness](DataFieldKind answer, std::string_view score) {
+        AuthoredQueryRegistry registry;
+        DeclareAmmo(registry, answer);
+        std::string text(kAmmoCheck);
+        const std::string_view rule = R"("require": { "min": 1 })";
+        text.replace(text.find(rule), rule.size(), "\"score\": " + std::string(score));
+        CandidateEvaluation evaluation;
+        std::vector<std::string> errors;
+        (void)BindCandidateEvaluation(harness.CompileDesc(text), harness.Catalogs, { &harness.Tags, &registry },
+                                      evaluation, errors);
+        return errors;
+    };
+    constexpr std::string_view kCurve = R"({ "curve": { "shape": "linear", "low": 0, "high": 6 } })";
+    EXPECT_TRUE(problems(DataFieldKind::Int, kCurve).empty());
+    EXPECT_TRUE(problems(DataFieldKind::Bool, R"({ "expect": true })").empty());
+    EXPECT_TRUE(Mentions(problems(DataFieldKind::Bool, kCurve), "is a yes or no"));
+    EXPECT_TRUE(Mentions(problems(DataFieldKind::Int, R"({ "expect": true })"), "has no 'expect'"));
+    EXPECT_TRUE(Mentions(problems(DataFieldKind::Int, R"({ "expect": true, "weight": 0 })"), "has no 'expect'"))
+        << "one that weighs nothing is checked too";
+}
+
+TEST(CandidateAuthoredQuery, AScoreThatFitsNoAnswerIsRefusedBeforeItBinds)
+{
+    CandidateHarness harness;
+    std::string text(kAmmoCheck);
+    const std::string_view rule = R"("require": { "min": 1 })";
+    text.replace(text.find(rule), rule.size(), R"("score": {})");
+    EXPECT_TRUE(Mentions(harness.CompileErrors(text), "either a curve or 'expect'"));
+}
+
+TEST(CandidateAuthoredQuery, OneThatWeighsNothingIsLeftOutOnceBound)
+{
+    CandidateHarness harness;
+    (void)harness.Tags.RegisterTag("pickup.ammo");
+    AuthoredQueryRegistry registry;
+    DeclareAmmo(registry, DataFieldKind::Bool);
+    std::string text(kAmmoCheck);
+    const std::string_view rule = R"("require": { "min": 1 })";
+    text.replace(text.find(rule), rule.size(), R"("score": { "expect": true, "weight": 0 })");
+    EXPECT_TRUE(harness.Compile(text, &registry).Criteria().empty());
+}
+
 TEST(CandidateAuthoredQuery, AChangedQueryContractMakesTheEvaluationStaleUntilRebound)
 {
     CandidateHarness harness;

@@ -151,7 +151,7 @@ void ParticleSystem::ReportRefusals(const ParticleUpdateStats& stats)
         { stats.RefusedContactMarks, "particles.max_contact_marks", "contact marks refused" },
         { stats.RefusedLocalCollision, "world space for collision", "local-space starts of colliding effects refused" },
         { stats.RefusedCrossings, linkedLimit,
-          "particle crossings refused" },
+          "particle or anchor crossings refused" },
     };
     static_assert(std::size(limits) == std::tuple_size_v<decltype(Refusals)>);
     LogReachedLimits(limits, Refusals, Log);

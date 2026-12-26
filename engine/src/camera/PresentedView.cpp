@@ -31,7 +31,7 @@ std::optional<ResolvedLinkEnd> EndTheEyeIsThrough(const World& world, EntityId r
     const std::optional<LinkEndCrossing> crossing = FirstApertureCrossing(
         links, {}, anchor, eye, ApertureTolerance::RectangleEdge, [&](const ResolvedLinkEnd& end) {
             return end.Link != nullptr && end.Participation.Visible
-                && ShowsWayThroughTo(*end.Link, end.Side, rig, exits);
+                && IsOpenTo(*end.Link, end.Side, rig, LinkEntry::Shown, exits);
         });
     if (!crossing)
         return std::nullopt;

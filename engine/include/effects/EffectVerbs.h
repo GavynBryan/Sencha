@@ -50,6 +50,7 @@ public:
 
     SENCHA_VERB("effect.apply")
     SENCHA_LABEL("Apply effect")
+    SENCHA_PHRASE("Apply {effect} to {target}")
     SENCHA_CATEGORY("Effects")
     SENCHA_DESCRIPTION("Applies an effect to an entity's attributes.")
     VerbAnswer Apply(const VerbInvocation& invocation,
@@ -71,6 +72,7 @@ public:
 
     SENCHA_VERB("effect.remove")
     SENCHA_LABEL("Remove effects")
+    SENCHA_PHRASE("Remove effects from {target}[: {effect}]")
     SENCHA_CATEGORY("Effects")
     SENCHA_DESCRIPTION("Ends an entity's lasting effects of one definition, or of the kinds a tag query matches.")
     SENCHA_RESULT("count")
@@ -86,6 +88,7 @@ public:
 
     SENCHA_LEASE("effect.hold")
     SENCHA_LABEL("Hold effect")
+    SENCHA_PHRASE("Keep {effect} on {target}")
     SENCHA_CATEGORY("Effects")
     SENCHA_DESCRIPTION("Keeps a lasting effect on an entity until its holder lets go.")
     VerbAnswer Hold(const VerbInvocation& invocation,

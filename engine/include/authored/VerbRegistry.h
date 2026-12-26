@@ -84,6 +84,8 @@ struct VerbDefinition
 
     std::string DisplayName;
     std::string Description;
+    // AuthoredPhrase.h, over its arguments. Empty is the display name and what it is given.
+    std::string Phrase;
 
     // Optional presentation grouping. Not an identity and not a namespace.
     std::string Category;

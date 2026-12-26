@@ -42,7 +42,7 @@ redo work the way every other data document's do. A refused edit is no step.
 
 `CheckAbilityData` compiles the working data (`CompileAbilityDeclaration`, which
 needs no World) and, when it compiles, resolves it against the names the project
-declares: a `VocabularyCatalog` holding the engine's verbs, leases and queries,
+declares: a `VocabularyCatalog` holding the engine's components, verbs, leases and queries,
 the loaded game module's, and the tags, attributes, effects and abilities content
 declares. The catalog is rebuilt on "Check Against Current Content". Checks are
 cached against the document's revision.

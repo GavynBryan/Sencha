@@ -44,6 +44,12 @@
     return { projection[2][2], projection[2][3], projection[3][2], projection[3][3] };
 }
 
+// Whether things look smaller farther off.
+[[nodiscard]] inline bool HasPerspective(const Mat4& projection)
+{
+    return projection[3][2] != 0.0f;
+}
+
 [[nodiscard]] inline Mat4 MakeVulkanPerspective(float fovYRadians,
                                                 float aspect,
                                                 float nearPlane,

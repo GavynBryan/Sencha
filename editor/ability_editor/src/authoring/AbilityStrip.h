@@ -9,6 +9,8 @@
 #include <string_view>
 #include <vector>
 
+struct AuthoringNames;
+
 // The open ability as the phase strip shows it: flat lists the strip document
 // repeats over, each row keyed by its element and naming what holds it in
 // Value, so a card shows its slots and a slot its ops. Parts[0] is a guard's
@@ -27,8 +29,8 @@ struct AbilityStripRows
 };
 
 // A card is Expanded while what is selected is inside it.
-[[nodiscard]] AbilityStripRows AbilityStripOf(const JsonValue& data, std::span<const AbilityDiagnostic> diagnostics,
-                                              std::string_view selected);
+[[nodiscard]] AbilityStripRows AbilityStripOf(const JsonValue& data, const AuthoringNames& names,
+                                              std::span<const AbilityDiagnostic> diagnostics, std::string_view selected);
 
 [[nodiscard]] std::string AbilityStripSlotKey(std::string_view phase, std::string_view list);
 

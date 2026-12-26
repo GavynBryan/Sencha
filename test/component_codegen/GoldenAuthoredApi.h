@@ -8,6 +8,7 @@
 #include <core/metadata/EnumSchema.h>
 #include <ecs/EntityId.h>
 #include <ecs/LeaseOwner.h>
+#include <math/Vec.h>
 
 #include <array>
 #include <cstdint>
@@ -91,7 +92,7 @@ class GoldenTorchSystem
 {
 public:
     SENCHA_VERB("test.torch.ignite")
-    SENCHA_LABEL("Ignite")
+    SENCHA_LABEL("Ignite") SENCHA_PHRASE("Light {torch}[ for {instigator}]")
     SENCHA_DESCRIPTION("Lights the torch.")
     SENCHA_CATEGORY("Test")
     VerbAdmission Ignite(const VerbInvocation& invocation,
@@ -162,6 +163,10 @@ public:
     SENCHA_QUERY("test.torch.lit")
     std::vector<EntityId> LitTorches() const;
 
+    SENCHA_VERB("test.torch.throw")
+    VerbAdmission Throw(SENCHA_ARG("from") SENCHA_HELD_POINT Vec3d from,
+                        SENCHA_ARG("at") SENCHA_HELD_POINT std::optional<Vec3d> at = std::nullopt);
+
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
     void Tick();
@@ -199,7 +204,7 @@ public:
 
 struct SENCHA_EVENT("test.torch.lit")
        SENCHA_EVENT_SOURCE(GoldenTorch)
-       SENCHA_EVENT_INSTIGATOR("instigator")
+       SENCHA_EVENT_INSTIGATOR("instigator") SENCHA_EVENT_ANSWERED_BY("test.torch.lit")
        SENCHA_LABEL("Lit")
 GoldenTorchLitEvent
 {

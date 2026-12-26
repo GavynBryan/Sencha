@@ -1483,7 +1483,6 @@ const JsonValue&)`, declared before the destructor, so every later slot moves;
 `CaptureEntityPatch` asks it before writing a baseline component, and the
 responses serializer answers it. One bump covers the whole series: ABI 62.
 
-
 ## v63
 
 A verb answers a reason. `VerbAnswer` (`authored/VerbInvocation.h`) is a
@@ -4605,6 +4604,120 @@ needs is a query. No save, wire or cooked format changes.
 scene that holds one is cooked again. No save or wire format changes.
 
 ## v264
+
+**A fluid mirrors what is on screen first,** and its room's picture where the mirrored ray meets nothing there.
+`RenderPhase::Mirrored` comes between `MainColor` and `Blended`, so the values after it move, and `GpuScope` gains
+`PhaseMirrored`. A material shader may bring a second fragment stage that draws what its surfaces mirror
+(`MaterialShaderDesc::MirroredFragmentSpirv`), which the SDK's new `scene_reflection.glsli` reads. `SceneReads` gains `Mirrored`,
+which registration sets, and `FrameContext` gains `MirroredBindless`.
+
+`RenderViewFrame` gains `MirrorsSceneOnScreen`, off by default: a host that fills its own view sets it to get the search, and
+registers `MirroredMeshRenderFeature`, without which its water mirrors the ambient light alone. A view without perspective is
+never searched. `ScratchTag` gains `MirroredViewUniforms` and `MirroredInstanceData`, so
+`ImmediateVertices` and the values after it move. `MeshDrawVariant::RoomReflections` is now `Reflections`, a `ReflectionSource`,
+and `kRoomReflectionVariantCount` is gone.
+
+In the shader includes `REFLECTS_ROOMS`, a bool, is now `REFLECTION_SOURCE`, one of three: a game's shader that tested
+`REFLECTS_ROOMS` now tests `REFLECTION_SOURCE == REFLECTS_ROOMS`. `render.reflections.on_screen` turns the search off. A render capture is
+of schema 22. No save, wire, scene or cooked format changes.
+
+## v265
+
+**What an effect falls by is told to every machine.** `AbilityCueEntry::GravityFrame` is a `GravityFrame` and no longer
+optional. `AppendAbilityCue` and `AppendSourcedCue` take it as an argument, and assert that the entry holds none.
+`AbilityRecord` gains `LastGravityFrame`, the actor's at its latest pulse, and `PhaseGravityFrame`, the actor's as it entered a
+phase that presents something. The codecs of `AbilityCueLog` and `ActiveAbilities` send these as lists, so both take a
+`ReplicationImage`. `CosmeticVerbRecord` and `NetCosmeticVerb` gain `GravityFrame`, and `CosmeticVerbLog::Record` and `NetEncodeCosmeticVerb` take it.
+
+`VerbDispatcher::SetAuthority` is now `SetWorld`: the dispatcher also reads there which way a cosmetic verb's effect falls.
+`VerbInvocation::GravityFrame` is set for each instant cosmetic verb it calls, so an operation reads it and never asks
+the producer. It is null for a lease: what one shows falls as the thing it is on. `GravityFrameOfRoot`
+(`world/GravityFrame.h`) finds the frame of what an entity hangs from, `GravityFrameForEffect` leaves out a turn that is only
+about up, and `net/NetGravityFrame.h` puts a frame into a message. `PresentedHolds::Take` asserts that its source names no
+frame. `kNetProtocolVersion` is 26 and the replication table hash moves. No save, scene or cooked format changes.
+
+## v266
+
+**A shot starts on the side of a link its muzzle is.** `RayStartFromOwner` and `RaycastFromOwner` (`zone/OwnedRay.h`) are
+new: where what somebody fires or aims starts when it is past an opening they are not. `ProjectileSystem::Launch`,
+`physics.trace`, `physics.overlap`, `FindUseCandidate`, `CarryReachOf` and contact lines ask them, so a game that hands one an
+origin leaves it in its owner's space. A game that casts a ray of its own from an `AimOf` calls `RaycastFromOwner` in place of
+`RaycastThroughLinks`. `HeldPointFromOwner` is the same for a point, within `kHeldOriginReach` of its owner, and
+`GravityFrameOfOwnerPast` the way something falls from there. `ContinuationPast` (`zone/ResolvedLinks.h`) is the rest of a
+segment past the end it crosses. `IsOpenTo` (`zone/RecentLinkExits.h`) takes a `LinkEntry` and replaces `ShowsWayThroughTo`,
+which is it with `LinkEntry::Shown`. `ForgetLinkExit` is new. `LinkPath` gains `IsOnly`, and `EyeMeetsBodyBy` (`carry/CarryReach.h`) is new.
+
+`AbilityPort` gains `AimStart`, authored `aim.start`: where a shot of the actor's sets out, for a cue. `AimDirection` and the
+values after it move. `AbilityHost` gains `FindHeldPoint`, an `AbilityHeldPointFn`, which answers it, and `AbilitySystem`
+`SetFindHeldPoint`. A game's muzzle cue at `aim.origin` moves to
+`aim.start`; what it launches or traces keeps `aim.origin`. `DataFieldSchema` gains `HeldPoint`, written `SENCHA_HELD_POINT` on
+an argument of type `Vec3d` that its operation takes past a link's openings itself: a game marks its own, and an ability that
+gives such an argument `aim.start` is refused (`past_openings_twice`, `WouldPassOpeningsTwice`). A contact line thrown on through an opening is accepted and
+cut there, with its cue.
+
+`PhysicsAuthoredQueries.h` is in `logic/` and no longer in `physics/`: its trace asks what the zone layer knows.
+`InheritGravityFrame` takes the frame and not its maker. `ContactLineSystem::Services` gains `LocalCollision`. No wire,
+save, scene or cooked format changes.
+
+## v267
+
+**A kind of step declares what it is written with.** `LogicStepKind` holds a `LogicStepMember` for what says which kind it is
+and for each other member, in place of bare names, and `LogicStateExitMembers()` does the same for a state's exits, of which
+`kHeardOfEvent` names those that are about the event. The reader and Kyusu read one declaration. `LogicStepResults` answers
+which earlier answers a step can read. `VerbSequenceNames` and `LogicGraphNames` list what each may read, and
+`CompileLogicGraph` takes a graph that is in no file yet.
+
+A `LogicGraph` brings `EntitySlots` with it, as a derived component. `SetLogicGraphSettings` is new.
+
+`PatchFrom` takes the patch it replaces and keeps what that states and the result still holds. A field that names an
+entity is described by `EntityReferenceField.h`, so `PersistableRef` needs no adapter in the editor, and `RuntimeField` gains
+`EntityReference`, which changes its layout. No save, wire or cooked format changes.
+
+## v268
+
+**What a name means can be read as a sentence.** `SENCHA_PHRASE` on a verb, a query, an event or a kind of step says how it
+reads with its arguments in place, and `SENCHA_EVENT_ANSWERED_BY` names the query that still answers for an event once it is
+over. The definitions gain both, component codegen checks them, and its format version moves. `SayAuthoredPhrase` writes
+one out. A logic graph's elements may say where their box was drawn (`drawn_at`), which nothing that runs reads.
+`kLogicAnyReason` is the exit taken for any refusal, and `IsHeardAnywhere` tells an event heard anywhere from one heard at
+something. No save, wire or cooked format changes.
+
+## v269
+
+**A setting says what it is.** `AuthoredParameter` gains `Label`, `Summary`, `Units`, `Min`, `Max` and `Whole`; a default or a
+given value past a limit, or a fraction of what is whole, is refused wherever parameters are checked. `DataReferenceConstraints::ParametersOf`
+(`SENCHA_PARAMETERS_OF`) says which asset declares what a list of `AuthoredParameterValue` gives, so an editor can show
+that asset's settings in its place, and `AuthoredParameterValuesField` takes it. `ReadDeclaredParameters` reads what a
+definition declares. `SENCHA_TITLED_BY` names the member a list's records are titled by. `UiRow` gains
+`Changed`. Files written before load as they did; no save, wire or cooked format changes.
+
+**A yes or no is worth a weight and never a curve.** `ConsiderationRule` gains `Expect`, the answer that earns its weight, and
+`CompileConsiderationRule` loses its curve message: `ConsiderationScoreProblem` says why a rule cannot score what a
+`MeasuredKind` measures. `CandidateValueKind` is gone for `MeasuredKind`, `CandidateCriterion` loses `Value`, and
+`CandidateMeasureDefinition` gains `KindOnceBound`. `DataReferenceConstraints` gains `NamedIn`, the catalog a String field
+names something in. A selection table or candidate evaluation that scored a yes or no by a curve, or by nothing, is refused
+and says to write `expect`. No save, wire or cooked format changes.
+
+## v270
+
+**An anatomy can be read before it is sound.** `ReadAnatomy` (`anatomy/AnatomyData.h`) turns an anatomy asset's `data` into an
+`AnatomyData` whatever is wrong with it, for an editor to draw. `FaultsOf` says what is wrong with one, as an `AnatomyFault` for each
+part and for the whole: a kind, the part, a sentence and the field. Loading refuses the first of them, which is what it refused
+before, in plainer words. `UnitsPerMetreOf`
+(`anatomy/AnatomyBinding.h`) and `JointInMetres` (`anatomy/PosedAnatomyShapes.h`) are the size the exporter left on a bone taken
+out, which was inside the binding. `math/geometry/3d/LongestAxis.h` and `SwingTwist.h` are new. Nothing is renamed or removed, and
+no save, wire, scene or cooked format changes.
+
+## v271
+
+**Packages.** `assets/package/PackageFormat.h` and `PackageReader.h` read a content root packed into `.spak` files, over
+`core/io/ByteRange.h`, bytes read by position from any thread. `core/compression/Zstd.h` compresses and decompresses, and
+`core/io/StagedFile.h` writes a file in parts beside the one it replaces. Nothing mounts a package yet.
+
+`AssetRegistry::AddMount` answers nothing once `kMaxContentMounts` (256) roots are mounted, so what it returns is optional.
+No save, wire or cooked format changes.
+
+## v272
 
 **Debris is each machine's own.** `RigidBody` gains `simulated_by` (`BodySimulator`), `server` by default. A dynamic body
 that says `each_machine` is simulated by every machine for itself and is never sent (`IsDebris`, `physics/BodyFollowing.h`).

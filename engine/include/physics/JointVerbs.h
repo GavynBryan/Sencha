@@ -43,6 +43,7 @@ public:
 
     SENCHA_VERB("joint.set_motor")
     SENCHA_LABEL("Drive joint")
+    SENCHA_PHRASE("Drive {joint}'s motor: {mode} {target}")
     SENCHA_CATEGORY("Physics")
     SENCHA_REFUSES("no_motor,out_of_range")
     SENCHA_DESCRIPTION("Sets the motor of a hinge or a slider. It stays as set, through a save too.")
@@ -59,6 +60,7 @@ public:
 
     SENCHA_LEASE("joint.motor_hold")
     SENCHA_LABEL("Hold joint motor")
+    SENCHA_PHRASE("Hold {joint}'s motor: {mode} {target}")
     SENCHA_CATEGORY("Physics")
     SENCHA_REFUSES("no_motor,out_of_range")
     SENCHA_DESCRIPTION("Drives a hinge or a slider while held, over its own motor, which takes over again when it is "
@@ -79,6 +81,7 @@ public:
 
     SENCHA_QUERY("joint.position")
     SENCHA_LABEL("Joint position")
+    SENCHA_PHRASE("{joint}'s position")
     SENCHA_CATEGORY("Physics")
     SENCHA_DESCRIPTION("How far a hinge has turned, in degrees, or a slider has moved, in metres, from where it was "
                        "placed. No answer for another kind, a broken joint, or one whose ends are not here.")

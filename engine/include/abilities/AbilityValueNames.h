@@ -6,10 +6,11 @@
 
 // The persisted names of an ability value's choices: the ports a value reads,
 // the types a local holds, and the fields of a hit.
-inline constexpr std::array<AbilityNamed<AbilityPort>, 10> kAbilityPortNames{ {
+inline constexpr std::array<AbilityNamed<AbilityPort>, 11> kAbilityPortNames{ {
     { "actor", AbilityPort::Actor },
     { "instigator", AbilityPort::Instigator },
     { "aim.origin", AbilityPort::AimOrigin },
+    { "aim.start", AbilityPort::AimStart },
     { "aim.direction", AbilityPort::AimDirection },
     { "phase.progress", AbilityPort::PhaseProgress },
     { "phase.ticks", AbilityPort::PhaseTicks },

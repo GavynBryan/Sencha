@@ -126,3 +126,29 @@ TEST(RecentLinkExits, PastTheLimitARootIsRefusedAndCountedAndARecordedOneIsStill
     EXPECT_TRUE(exits.CameOutOf(roots.front(), kLink, DockSide::A));
     EXPECT_FALSE(exits.CameOutOf(roots.front(), kLink, DockSide::B));
 }
+
+TEST(RecentLinkExits, AnEndIsOpenToWhateverItLetsInAndToWhoeverCameOutOfIt)
+{
+    ExitScene scene;
+    ResolvedLink& link = scene.Active.front();
+    const EntityId cameOut = scene.At(kExitEnd);
+    const EntityId another = scene.At(kExitEnd);
+    RecordLinkExit(scene.Entities, cameOut, EnteredAt(DockSide::A, DockDirectionAToB));
+    const auto open = [&](DockSide end, EntityId root, LinkEntry entry) {
+        return IsOpenTo(link, end, root, entry, scene.Exits());
+    };
+    link.ParticipationA = link.ParticipationB = ZoneParticipation{ .Visible = true, .Physics = true };
+    for (const LinkEntry entry : { LinkEntry::Travel, LinkEntry::Shown })
+    {
+        EXPECT_TRUE(open(DockSide::A, another, entry)) << "the way in";
+        EXPECT_FALSE(open(DockSide::B, another, entry)) << "the way out lets nobody in";
+        EXPECT_TRUE(open(DockSide::B, cameOut, entry)) << "but whoever came out of it";
+    }
+    EXPECT_TRUE(open(DockSide::B, another, LinkEntry::Sight));
+
+    link.ParticipationA = ZoneParticipation{ .Visible = true };
+    EXPECT_FALSE(open(DockSide::B, cameOut, LinkEntry::Travel)) << "nothing meets a shot in a zone without physics";
+    link.ParticipationA = ZoneParticipation{ .Physics = true };
+    EXPECT_TRUE(open(DockSide::B, cameOut, LinkEntry::Shown)) << "their trailing half is still cut at the plane";
+    EXPECT_FALSE(IsOpenTo(link, DockSide::B, cameOut, LinkEntry::Travel, nullptr));
+}

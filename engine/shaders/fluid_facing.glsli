@@ -1,0 +1,53 @@
+#ifndef SENCHA_FLUID_FACING_GLSLI
+#define SENCHA_FLUID_FACING_GLSLI
+
+// How a fluid's surface lies at a fragment, ripples and all. Include mesh_view.glsli, mesh_material.glsli,
+// fluid_surface.glsli and fluid_ripples.glsli first.
+
+// From sencha_fluid_surface.vert.glsl.
+layout(location = 7) flat in float inEyeAbove;
+layout(location = 8) in vec3 inSwellLean;
+
+// The second layer of ripples: smaller, slower and the other way, so neither is seen to repeat.
+const float SECOND_LAYER_SCALE = 2.7;
+const vec2 FIRST_DRIFT = vec2(0.83, 0.56);
+const vec2 SECOND_DRIFT = vec2(-0.47, 0.36);
+
+struct FluidFacing
+{
+    vec3 Up;       // with no wave on it
+    vec2 Slope;    // of the material's ripples
+    vec3 Waves;    // how things in the fluid lean it
+    vec3 Rippled;  // its normal, all of them together
+    vec3 ToEye;
+};
+
+vec2 RippleSlope(vec2 uv)
+{
+    return texture(BindlessTextures[pushData.NormalTextureIndex], uv).xy * 2.0 - 1.0;
+}
+
+// How the material's ripples lean the surface. Placed by world position, so a pool's faces join.
+vec2 DriftingSlope(SurfaceAxes axes)
+{
+    if (pushData.NormalTextureIndex == 0xFFFFFFFFu)
+        return vec2(0.0);
+    vec2 at = vec2(dot(inWorldPos, axes.U), dot(inWorldPos, axes.V)) / RippleMetres();
+    float drift = frame.ViewPositionTime.w * RippleSpeed() / RippleMetres();
+    return RippleSlope(at + FIRST_DRIFT * drift) + RippleSlope(at.yx * SECOND_LAYER_SCALE + SECOND_DRIFT * drift);
+}
+
+FluidFacing FluidFacingHere()
+{
+    FluidFacing facing;
+    facing.Up = normalize(inWorldNormal);
+    SurfaceAxes axes = AxesOf(facing.Up);
+    facing.Slope = DriftingSlope(axes);
+    vec3 drifting = (axes.U * facing.Slope.x + axes.V * facing.Slope.y) * pushData.NormalScale;
+    facing.Waves = LeanOfRipples(inWorldPos);
+    facing.Rippled = normalize(facing.Up + inSwellLean + drifting + facing.Waves);
+    facing.ToEye = normalize(frame.ViewPositionTime.xyz - inWorldPos);
+    return facing;
+}
+
+#endif

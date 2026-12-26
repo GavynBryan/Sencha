@@ -81,6 +81,16 @@ struct DataReferenceConstraints
     // StableKey fields only. The key was declared elsewhere and this names it,
     // so a copy of the record keeps it.
     bool KeyDeclaredElsewhere = false;
+
+    // Arrays of AuthoredParameterValue only. Where the record holding the list names the
+    // data asset that declares them: "tactic", "ability.data". Authoring metadata, not part
+    // of the contract.
+    std::string ParametersOf;
+
+    // String fields only. The catalog the name comes from, by the key its owner declares, for an
+    // editor to list. Authoring metadata, not part of the contract: content may be written before
+    // what it names is.
+    std::string NamedIn;
 };
 
 // How an authoring surface should present a field, when the default layout
@@ -99,6 +109,8 @@ struct DataReferenceConstraints
 //                             starting one offers forward, +Z, not zero.
 //   "color"   on a Vector  -- three channels, linear red, green and blue, picked
 //                             as a colour rather than typed as numbers.
+//   "map"     on a Vector  -- where a map of the elements draws this one, set by
+//                             moving it there. A sheet of rows leaves it out.
 struct DataEditorHint
 {
     std::string Widget;
@@ -136,6 +148,9 @@ struct DataFieldSchema
     std::vector<DataFieldSchema> Children;
     std::vector<DataEnumChoice> EnumChoices;
     uint32_t VectorLength = 3;
+    // Vector of three: a place somebody holds, in the space they stand in. What takes it finds by itself which side
+    // of a link's opening the place is on (docs/zone/links.md, "Which side a shot starts on").
+    bool HeldPoint = false;
 
     std::string MergeKey;
     DataMergePolicy MergePolicy = DataMergePolicy::Override;

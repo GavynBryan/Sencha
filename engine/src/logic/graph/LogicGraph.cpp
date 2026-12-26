@@ -3,6 +3,8 @@
 #include <ecs/World.h>
 #include <logic/graph/LogicGraphProgress.h>
 
+#include <utility>
+
 void ComponentTraits<LogicGraph>::OnAdd(LogicGraph& graph, World& world, EntityId entity)
 {
     SchemaAssetOwnership<LogicGraph>::OnAdd(graph, world, entity);
@@ -37,4 +39,14 @@ std::span<const AuthoredParameterValue> LogicGraphSettingsOf(const World& world,
 {
     const LogicGraphPlacements* placements = world.TryGetResource<LogicGraphPlacements>();
     return placements != nullptr ? placements->Settings.Read(graph.Settings) : std::span<const AuthoredParameterValue>{};
+}
+
+void SetLogicGraphSettings(World& world, EntityId entity, std::span<const AuthoredParameterValue> settings)
+{
+    const LogicGraph* placed = std::as_const(world).TryGetIfRegistered<LogicGraph>(entity);
+    if (placed == nullptr)
+        return;
+    LogicGraph set = *placed;
+    set.Settings = LogicGraphPlacementsOf(world).Settings.Make(settings);
+    world.ReplaceComponent<LogicGraph>(entity, set);
 }

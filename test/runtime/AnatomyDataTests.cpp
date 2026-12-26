@@ -152,7 +152,7 @@ TEST(AnatomyData, AFaultNamesThePart)
         { root + "," + part("a", R"("hangs_from": "b",)") + "," + part("b", R"("hangs_from": "a",)"),
           "$.data.parts[1].hangs_from", "'a' hangs from itself" },
         { root + "," + part("a", R"("hangs_from": "a",)"), "$.data.parts[1].hangs_from", "'a' hangs from itself" },
-        { root + "," + part("other", ""), "$.data.parts[1].hangs_from", "'root' and 'other'" },
+        { root + "," + part("other", ""), "$.data.parts[1].hangs_from", "'other' hangs from nothing, as 'root' does" },
         { root + "," + root, "$.data.parts", "root" },
         { R"({ "name": "flat", "bone": "b", "shapes": [ { "type": "sphere" } ] })", "$.data.parts[0].shapes[0]",
           "'flat' has a shape with no size" },
@@ -178,6 +178,100 @@ TEST(AnatomyData, AFaultNamesThePart)
     EXPECT_EQ(definitions.FaultIn(root), "none");
 }
 
+TEST(AnatomyData, EverythingWrongIsSaidOfItsPartAndABodyWithNothingWrongIsTheOneThatLoads)
+{
+    const auto part = [](const char* name, std::int16_t from) {
+        return AnatomyPart{ .Name = name, .Bone = "b", .HangsFrom = from, .Joint = {},
+                            .Shapes = { { .Shape = CollisionShape::MakeSphere(0.1f), .Region = {} } } };
+    };
+    AnatomyData body{ .SkeletonPath = "asset://figure/figure.sskel",
+                      .Parts = { part("root", kHangsFromNothing), part("arm", 0), part("hand", 1), part("leg", 0) } };
+    EXPECT_TRUE(FaultsOf(body).empty());
+
+    body.Parts[1].Joint = { .Kind = AnatomyJointKind::Hinge };
+    body.Parts[2].Shapes[0].Region = "a..b";
+    body.Parts[3].HangsFrom = 3;
+    body.Mass = 0.0f;
+    const std::vector<AnatomyFault> faults = FaultsOf(body);
+    ASSERT_EQ(faults.size(), 4u);
+    EXPECT_EQ(faults[0].Kind, AnatomyFaultKind::Weight);
+    EXPECT_EQ(faults[0].Part, std::nullopt);
+    EXPECT_EQ(faults[1].Kind, AnatomyFaultKind::Joint);
+    EXPECT_EQ(faults[1].Part, 1u);
+    EXPECT_EQ(faults[1].Field, "$.data.parts[1].joint");
+    EXPECT_EQ(faults[2].Kind, AnatomyFaultKind::Region);
+    EXPECT_EQ(faults[2].Part, 2u);
+    EXPECT_EQ(faults[3].Kind, AnatomyFaultKind::Ring);
+    EXPECT_EQ(faults[3].Part, 3u);
+    EXPECT_EQ(faults[3].Text, "hangs from itself, through the parts between");
+
+    const std::vector<AnatomyFault> none = FaultsOf({});
+    ASSERT_EQ(none.size(), 2u);
+    EXPECT_EQ(none[0].Kind, AnatomyFaultKind::Skeleton);
+    EXPECT_EQ(none[1].Kind, AnatomyFaultKind::NoParts);
+}
+
+TEST(AnatomyData, WhatNoSchemaHasCheckedReadsAsWhatItSaysAndNothingForTheRest)
+{
+    const auto part = [](std::string_view with) {
+        return std::format(R"({{ "skeleton": "s", "parts": [ {{ "name": "a", "bone": "b", {} }} ] }})", with);
+    };
+    const auto shape = [&](std::string_view with) {
+        return part(std::format(R"("shapes": [ {{ "type": "box", {} }} ])", with));
+    };
+    const std::string malformed[] = {
+        shape(R"("center": [])"),
+        shape(R"("center": [1])"),
+        shape(R"("center": [1, 2])"),
+        shape(R"("center": [1, 2, 3, 4])"),
+        shape(R"("center": [1, "2", 3])"),
+        shape(R"("center": "1 2 3")"),
+        shape(R"("center": { "x": 1 })"),
+        shape(R"("half_extents": [1, null, 1], "rotation": ["left"])"),
+        shape(R"("radius": "wide", "half_height": [1], "region": 7)"),
+        part(R"("shapes": [ 1, "box", null, [] ])"),
+        part(R"("shapes": { "0": {} })"),
+        part(R"("shapes": [], "joint": "hinge")"),
+        part(R"("shapes": [], "joint": { "type": 3, "axis": [1, 0], "min": "none", "max": null, "swing": {} })"),
+        part(R"("shapes": [], "hangs_from": 0)"),
+        part(R"("shapes": [], "hangs_from": [ "a" ])"),
+    };
+    for (const std::string& text : malformed)
+    {
+        SCOPED_TRACE(text);
+        const AnatomyData anatomy = ReadAnatomy(*JsonParse(text));
+        ASSERT_EQ(anatomy.Parts.size(), 1u);
+        EXPECT_EQ(anatomy.Parts[0].Name, "a");
+        EXPECT_EQ(anatomy.Parts[0].HangsFrom, kHangsFromNothing);
+        EXPECT_EQ(anatomy.Parts[0].Joint.Kind, AnatomyJointKind::Stiff);
+        for (const AnatomyShape& read : anatomy.Parts[0].Shapes)
+        {
+            EXPECT_EQ(read.Shape.Center, Vec3d::Zero());
+            EXPECT_EQ(read.Shape.HalfExtents, Vec3d::Zero());
+            EXPECT_EQ(read.Shape.Radius, 0.0f);
+        }
+    }
+    for (const char* axis : { "[]", "[1, 0]", R"([1, "0", 0])", R"("up")", "1" })
+    {
+        SCOPED_TRACE(axis);
+        const AnatomyData anatomy =
+            ReadAnatomy(*JsonParse(part(std::format(R"("joint": {{ "type": "hinge", "axis": {} }})", axis))));
+        EXPECT_EQ(anatomy.Parts[0].Joint.Kind, AnatomyJointKind::Hinge);
+        EXPECT_EQ(anatomy.Parts[0].Joint.Axis, Vec3d::Zero()) << "which the loader refuses by the part's name";
+    }
+    for (const char* text : { "null", "7", "[]", R"("anatomy")", R"({ "parts": "none" })", R"({ "mass": "heavy" })" })
+    {
+        SCOPED_TRACE(text);
+        const AnatomyData anatomy = ReadAnatomy(*JsonParse(text));
+        EXPECT_TRUE(anatomy.Parts.empty());
+        EXPECT_EQ(anatomy.Mass, AnatomyData{}.Mass);
+    }
+    const AnatomyData unnamed = ReadAnatomy(*JsonParse(R"({ "parts": [ null, 3, {}, { "name": "a", "hangs_from": "" } ] })"));
+    ASSERT_EQ(unnamed.Parts.size(), 4u);
+    for (const AnatomyPart& one : unnamed.Parts)
+        EXPECT_EQ(one.HangsFrom, kHangsFromNothing) << "a part without a name is not what the others hang from";
+}
+
 TEST(AnatomyData, HoldsAsManyPartsAndShapesAsItSaysAndNoMore)
 {
     Definitions definitions;
@@ -186,7 +280,7 @@ TEST(AnatomyData, HoldsAsManyPartsAndShapesAsItSaysAndNoMore)
     EXPECT_EQ(definitions.FaultIn(Chain(parts, 2)), "none");
     EXPECT_NE(definitions.FaultIn(Chain(parts + 1, 1)).find("at most 32"), std::string::npos);
     const std::string over = definitions.FaultIn(Chain(parts - 10, 3));
-    EXPECT_NE(over.find("'p21' there are more than 64 shapes"), std::string::npos) << over;
+    EXPECT_NE(over.find("It has 66 shapes, and a body has at most 64."), std::string::npos) << over;
 }
 
 TEST(AnatomyData, ARigLoadsTheAnatomyItNames)

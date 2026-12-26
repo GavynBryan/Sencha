@@ -3,6 +3,7 @@
 // The world turned under a character, or a character under the world: onto each wall, the ceiling and slopes.
 
 #include <math/Quat.h>
+#include <world/GravityFrame.h>
 
 #include <string>
 #include <vector>
@@ -17,6 +18,9 @@ inline Quatf TurnedByDegrees(float pitch, float yaw, float roll)
 {
     return Quatf::FromPitchYawRollDegrees(Vec3d(pitch, yaw, roll));
 }
+
+// The gravity frame turned by `rotation`, as SetGravityFrame stores it.
+inline GravityFrame GravityFrameTurnedBy(const Quatf& rotation) { return { CanonicalGravityFrame(rotation).value() }; }
 
 inline std::vector<TurnedUp> TurnsOntoWallsAndCeiling()
 {

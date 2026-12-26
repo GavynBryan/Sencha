@@ -95,6 +95,15 @@ TEST(VocabularyReference, AnArgumentShowsItsDefaultRangeAndWhetherItMayBeLeftOut
         << rendered;
 }
 
+TEST(VocabularyReference, APlaceSomebodyHoldsIsToldFromAnyOtherVector)
+{
+    DataFieldSchema from = MakeDataField(DataFieldKind::Vector, "from", "From");
+    from.HeldPoint = true;
+    const DataFieldSchema toward = MakeDataField(DataFieldKind::Vector, "toward", "Toward");
+    const std::string rendered = RenderScratch({ from, toward });
+    EXPECT_NE(rendered.find("`from: held vector3`<br>`toward: vector3`"), std::string::npos) << rendered;
+}
+
 TEST(VocabularyReference, OnlyTheNamedProvidersEntriesAreListedInNameOrder)
 {
     World names;

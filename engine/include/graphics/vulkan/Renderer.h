@@ -164,6 +164,8 @@ struct FrameContext
     // Its depth: in the Post phase, and in the Blended phase of a frame where a feature
     // reads the scene. UINT32_MAX elsewhere, where it may be written to.
     std::uint32_t SceneDepthBindless = UINT32_MAX;
+    // In the Blended phase only: what the Mirrored phase drew, on a frame that recorded it.
+    std::uint32_t MirroredBindless = UINT32_MAX;
     // In the Screen phase only: what Output and the application UI drew, and the
     // presentation's image, which a feature there must write in full.
     std::uint32_t ScreenSourceBindless = UINT32_MAX;
@@ -199,6 +201,9 @@ struct FrameContext
 // The scene scope's colour attachment, in every presentation. MainColor features
 // compile against this and the swapchain's depth and stencil.
 inline constexpr VkFormat kSceneColorFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
+// How many of the scene's pixels one of the Mirrored phase's image spans each way: MIRRORED_PIXEL_WIDTH in
+// scene_reflection.glsli.
+inline constexpr std::uint32_t kMirroredImageDivisor = 2;
 // What a scene target holds where nothing draws, in every view of it.
 inline constexpr VkClearValue kSceneClear{ .color = { { 0.05f, 0.09f, 0.12f, 1.0f } } };
 [[nodiscard]] FrameContext SceneScopeFormats(const RendererServices& services);
@@ -404,6 +409,10 @@ private:
                                 const AcquiredPresentation& presentation) const;
     // Outside any scope. The copy's bindless index, or UINT32_MAX when it cannot be made.
     [[nodiscard]] std::uint32_t CopySceneColor(const FrameContext& context, const RenderTargetView& scene,
+                                               const AcquiredPresentation& presentation) const;
+    // Outside any scope, in an image of its own, reading the scene through `reading`. Its bindless index, or
+    // UINT32_MAX when there is no such image or no scene to read.
+    [[nodiscard]] std::uint32_t RecordMirrored(const FrameContext& reading,
                                                const AcquiredPresentation& presentation) const;
     void RecordPostPhase(const FrameContext& context, const AcquiredPresentation& presentation);
     void RecordSwapchainPhases(const VulkanFrame& frame, const FrameContext& context,

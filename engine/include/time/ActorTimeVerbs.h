@@ -23,6 +23,7 @@ public:
 
     SENCHA_LEASE("time.scale")
     SENCHA_LABEL("Scale time")
+    SENCHA_PHRASE("Keep {target}'s time at {scale}")
     SENCHA_CATEGORY("Time")
     SENCHA_DESCRIPTION("Runs an actor's time faster or slower while held: its movement, effects, phases and animation.")
     SENCHA_PREDICTION(Simulation)

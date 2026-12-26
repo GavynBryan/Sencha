@@ -48,6 +48,8 @@ struct PropertyDescriptor
     std::string Tooltip = {};
     std::vector<std::string> Choices = {};
     AssetType Asset = AssetType::Unknown;
+    // For a data asset, the subtype it has to be; empty for any.
+    std::string DataSubtype = {};
     // A number's range and the step it moves by; Max below Min is unbounded.
     double Min = 0.0;
     double Max = -1.0;
@@ -60,6 +62,9 @@ struct PropertyDescriptor
     // A group whose children are worth knowing about but not worth reading
     // every time: presented closed until opened.
     bool Folded = false;
+    // Given here, rather than left as it is inherited or as its definition has
+    // it, even where the two agree; not one wired to a parameter. A verb leads back.
+    bool Changed = false;
     // Names a purpose-built editor that presents this property instead of the
     // generic one; empty for the generic one.
     std::string PresentationHint = {};

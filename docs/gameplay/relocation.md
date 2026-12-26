@@ -194,7 +194,7 @@ holds no world-space state at all:
 - extents: `IrradianceVolume`, `ReflectionVolume` (and its capture offset), `WorldDock`,
   `LinkAperture`;
 - records of something that happened where it happened, which stays there:
-  `AbilityCueLog` entries and `ActiveAbilities.LastPoint`;
+  `AbilityCueLog` entries and an `AbilityRecord`'s last hit, each with the gravity frame it was made with;
 - `NavAgentProgress`: it describes the order the reissue supersedes, and the
   follower replaces it when it plans again;
 - `FlightSession`: it holds no world-space state;

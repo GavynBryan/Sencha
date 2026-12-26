@@ -25,6 +25,7 @@ bool AnimationPreviewRenderFeature::Setup(const RenderFeatureServices& services)
     if (!Lighting.Setup(Services) || !Skinning.Setup(services))
         return false;
     Forward.Setup(Services, Lighting);
+    FillPipeline.Setup(Services);
     WideLines.Setup(Services);
     Forward.SetSkinnedPoses(Scene.Poses.get());
     return true;
@@ -33,6 +34,7 @@ bool AnimationPreviewRenderFeature::Setup(const RenderFeatureServices& services)
 void AnimationPreviewRenderFeature::Teardown()
 {
     WideLines.Teardown();
+    FillPipeline.Teardown();
     Forward.Teardown();
     Skinning.Teardown();
     Lighting.Teardown();
@@ -76,10 +78,10 @@ void AnimationPreviewRenderFeature::OnDraw(const RenderFrame& renderFrame)
     Picture.Draw(frame, *target, { { 0.025f, 0.03f, 0.045f, 1.0f } },
                  [&](const FrameContext& rendering) { Record(rendering, camera); },
                  [&](const FrameContext& rendering) {
-                     WideLines.Submit(rendering,
-                                      Rect2d(0.0f, 0.0f, static_cast<float>(target->Extent.width),
-                                             static_cast<float>(target->Extent.height)),
-                                      camera, Strokes, /*onTop*/ true, "AnimationPreview.strokes");
+                     const Rect2d region(0.0f, 0.0f, static_cast<float>(target->Extent.width),
+                                         static_cast<float>(target->Extent.height));
+                     FillPipeline.Submit(rendering, region, camera, Fills, /*onTop*/ true);
+                     WideLines.Submit(rendering, region, camera, Strokes, /*onTop*/ true, "AnimationPreview.strokes");
                  });
 }
 

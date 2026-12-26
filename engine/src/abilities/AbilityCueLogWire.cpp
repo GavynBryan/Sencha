@@ -3,6 +3,7 @@
 #include <gameplay_tags/GameplayTagWire.h>
 
 #include <array>
+#include <span>
 
 namespace
 {
@@ -18,13 +19,16 @@ std::array<const AbilityCueWireEntry*, kAbilityCueLogCapacity> EntriesOf(const A
 }
 
 void ReplicationCodec<AbilityCueLog>::ToWire(const ReplicationWireContext& context, const AbilityCueLog& log,
-                                             AbilityCueLogWire& wire)
+                                             ReplicationImage& image)
 {
+    const std::span<GravityFrame> frames = image.Resize<GravityFrame>(0, kAbilityCueLogCapacity);
+    AbilityCueLogWire& wire = image.HeadAs<AbilityCueLogWire>();
     const auto entries = EntriesOf(wire);
     for (std::size_t i = 0; i < kAbilityCueLogCapacity; ++i)
     {
         AbilityCueWireEntry& out = *entries[i];
         out = AbilityCueWireEntry{};
+        frames[i] = GravityFrame{};
         const AbilityCueEntry& entry = log.Entries[i];
         if (entry.Seq == 0)
             continue;
@@ -36,14 +40,17 @@ void ReplicationCodec<AbilityCueLog>::ToWire(const ReplicationWireContext& conte
         out.Words.Values[2] = entry.Ordinal;
         out.Point = entry.Point;
         out.Normal = entry.Normal;
+        frames[i] = entry.GravityFrame;
     }
     wire.Counters.Values[0] = log.NextSeq;
     wire.Counters.Values[1] = log.Overwritten;
 }
 
-void ReplicationCodec<AbilityCueLog>::FromWire(const ReplicationWireContext& context, const AbilityCueLogWire& wire,
+void ReplicationCodec<AbilityCueLog>::FromWire(const ReplicationWireContext& context, const ReplicationImage& image,
                                                AbilityCueLog& log)
 {
+    const AbilityCueLogWire& wire = image.HeadAs<AbilityCueLogWire>();
+    const std::span<const GravityFrame> frames = image.List<GravityFrame>(0);
     const auto entries = EntriesOf(wire);
     for (std::size_t i = 0; i < kAbilityCueLogCapacity; ++i)
     {
@@ -61,6 +68,8 @@ void ReplicationCodec<AbilityCueLog>::FromWire(const ReplicationWireContext& con
         entry.Target = context.LocalEntity(in.Ticks.Values[2]);
         entry.Point = in.Point;
         entry.Normal = in.Normal;
+        if (i < frames.size())
+            entry.GravityFrame = frames[i];
     }
     log.NextSeq = static_cast<std::uint16_t>(wire.Counters.Values[0]);
     log.Overwritten = wire.Counters.Values[1];

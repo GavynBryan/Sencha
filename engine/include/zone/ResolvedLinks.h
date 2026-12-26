@@ -271,6 +271,9 @@ enum class LinkEntry : std::uint8_t
 
 [[nodiscard]] bool Enters(LinkEntry entry, const ResolvedLink& link, DockSide entered);
 
+// The rest of a segment that ends at `to`, past the end of an active link it crosses.
+[[nodiscard]] LinkContinuation ContinuationPast(const LinkEndCrossing& crossing, const Vec3d& to);
+
 // The first aperture a segment passes through from the front, that `entry`
 // may enter, and the remainder of the segment carried through. Earliest
 // crossing first; a tie goes to the lower link id, then side A. One hop: the

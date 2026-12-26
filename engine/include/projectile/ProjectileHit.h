@@ -21,6 +21,7 @@
 struct SENCHA_EVENT("projectile.hit")
        SENCHA_EVENT_INSTIGATOR("instigator")
        SENCHA_LABEL("Struck by projectile")
+       SENCHA_PHRASE("{source} is struck by a projectile[ from {instigator}][ of kind {kind}]")
        SENCHA_CATEGORY("Projectiles")
        SENCHA_DESCRIPTION("A projectile struck this entity directly. Splash is not a strike.")
 ProjectileHit

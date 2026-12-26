@@ -19,7 +19,9 @@ struct LinkPassage
     LinkId Id{};
     EntityId Link{};
     DockSide Entered = DockSide::A;
-    // Along the query, to where it entered the aperture: never past the hit it leads to.
+    // Along the query, to where it entered the aperture: never past the hit it leads to. In a ray of RaycastFromOwner
+    // that came back through the last opening it started past, this, Exit and ExitDirection are where it came back,
+    // and the rest is of the opening before that one.
     float Distance = 0.0f;
     Transform3f Mapping = Transform3f::Identity();
     // Where it left the other aperture, and the direction it carried on in.

@@ -1,8 +1,12 @@
 #pragma once
 
+#include <ecs/EntityId.h>
+#include <math/Vec.h>
 #include <time/FrameClock.h>
 
 #include <cstdint>
+#include <functional>
+#include <utility>
 
 class AuthoredQueryDispatcher;
 class Logger;
@@ -12,6 +16,8 @@ class StoragePartitionSet;
 class VerbDispatcher;
 class World;
 struct FixedLogicContext;
+
+using AbilityHeldPointFn = std::function<Vec3d(const World&, EntityId actor, const Vec3d& point)>;
 
 // What an ability's operations reach. A null dispatcher answers every invoke, lease
 // or query Unavailable, which the trace records.
@@ -27,6 +33,9 @@ struct AbilityHost
     // Where a grant whose binding names something this World does not know is
     // reported, once each time the bindings are resolved; null reports nothing.
     LoggingProvider* Logging = nullptr;
+    // Where a point really is that an actor holds, which may be through a link's opening. With none it is where it was
+    // given.
+    AbilityHeldPointFn FindHeldPoint{};
 };
 
 struct AbilitySettings
@@ -47,6 +56,7 @@ public:
     void FixedLogic(FixedLogicContext& ctx);
 
     [[nodiscard]] AbilitySettings& Settings() { return Values; }
+    void SetFindHeldPoint(AbilityHeldPointFn find) { Host.FindHeldPoint = std::move(find); }
 
 private:
     AbilityHost Host;

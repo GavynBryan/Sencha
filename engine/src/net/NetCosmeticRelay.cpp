@@ -40,7 +40,7 @@ void NetCosmeticRelay::Encode(const VerbRegistry& verbs, const NetWireNames& nam
         const VerbDefinition* definition = verbs.Get(record.Verb);
         NetWriter writer(scratch);
         const NetEncodeResult result = definition != nullptr
-            ? NetEncodeCosmeticVerb(*definition, record.Arguments, names, writer)
+            ? NetEncodeCosmeticVerb(*definition, record.Arguments, record.GravityFrame, names, writer)
             : NetEncodeResult::Unsendable;
         if (result == NetEncodeResult::Unnamed)
             return false;

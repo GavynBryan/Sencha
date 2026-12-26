@@ -227,9 +227,10 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     };
 
 // The wire contract: two builds refuse each other unless these agree. Moving
-// it is a deliberate act with a reason, never a side effect: the last move added
-// BodyCarry, by which a client knows who passes through which body.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0xF0B70E79E314B69EULL;
+// it is a deliberate act with a reason, never a side effect: the last move was
+// AbilityCueLog, whose size in memory changed and which is sent with a gravity frame for each cue, and ActiveAbilities,
+// which is sent with two for each record.
+constexpr std::uint64_t kFrozenReplicationTableHash = 0xF07AC82A35318DFAULL;
 
 struct EngineVocabulary
 {

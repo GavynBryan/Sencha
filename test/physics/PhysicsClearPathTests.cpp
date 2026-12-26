@@ -1,6 +1,6 @@
 // physics.clear_path: a line, or an upright capsule moved along one.
 
-#include <physics/PhysicsAuthoredQueries.h>
+#include <logic/PhysicsAuthoredQueries.h>
 #include <physics/PhysicsQueries.h>
 #include <physics/PhysicsWorld.h>
 

@@ -3,6 +3,7 @@
 #include "AbilityActor.h"
 
 #include <abilities/AbilityDefinition.h>
+#include <abilities/AbilitySystem.h>
 #include <authored/AuthoredEvaluator.h>
 #include <time/FrameClock.h>
 
@@ -24,7 +25,8 @@ class AbilityInputs final : public AuthoredInputs
 {
 public:
     AbilityInputs(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
-                  const FixedSimTime& now, const AbilityGrant& admitting, EntityId target);
+                  const FixedSimTime& now, const AbilityGrant& admitting, EntityId target,
+                  const AbilityHeldPointFn& findHeldPoint);
 
     [[nodiscard]] AuthoredReading Find(std::uint16_t input, AuthoredValue& scratch) const override;
 
@@ -38,6 +40,7 @@ private:
     // Both zero while a grant is admitted.
     [[nodiscard]] double PhaseTicks() const;
     [[nodiscard]] double PhaseProgress() const;
+    [[nodiscard]] Vec3d AimStart() const;
     // What the grant came from.
     [[nodiscard]] EntityId Source() const;
 
@@ -54,4 +57,5 @@ private:
     const FixedSimTime& Now;
     const AbilityGrant& Admitting;
     EntityId Target;
+    const AbilityHeldPointFn& FindHeldPoint;
 };

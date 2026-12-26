@@ -21,17 +21,23 @@ enum class ChoiceOrder : std::uint8_t
     InOrder,
 };
 
-struct ChoiceOrderName
-{
-    std::string_view Name;
-    ChoiceOrder Order = ChoiceOrder::First;
-};
+// In the order of ChoiceOrder.
+constexpr std::array<LogicMemberChoice, 4> kChoiceOrders = { {
+    { "first", "The first that may be" },
+    { "random", "One at random" },
+    { "shuffled", "Each once, shuffled" },
+    { "in_order", "Each in turn" },
+} };
 
-constexpr std::array<ChoiceOrderName, 4> kChoiceOrders = { {
-    { "first", ChoiceOrder::First },
-    { "random", ChoiceOrder::Random },
-    { "shuffled", ChoiceOrder::Shuffled },
-    { "in_order", ChoiceOrder::InOrder },
+constexpr std::array<LogicStepMember, 3> kOptionMembers = { {
+    { .Name = "when", .Form = LogicMemberForm::Conditions, .Label = "Only when" },
+    { .Name = "weight", .Form = LogicMemberForm::Number, .Label = "Weight",
+      .Summary = "How often it is drawn beside the others. Left out, it is 1." },
+    { .Name = "do", .Form = LogicMemberForm::Exit, .Label = "Leads to" },
+} };
+constexpr std::array<LogicStepMember, 2> kMembers = { {
+    { .Name = "options", .Form = LogicMemberForm::List, .Label = "Option", .Needed = true, .Each = kOptionMembers },
+    { .Name = "none", .Form = LogicMemberForm::Exit, .Label = "If none may be taken" },
 } };
 
 struct ChooseOptionDesc
@@ -63,14 +69,13 @@ struct CompiledChooseStep
 bool ReadChooseOption(const JsonValue& authored, const std::string& where, std::size_t number, LogicStepDesc& step,
                       ChooseOptionDesc& out, LogicStepReading& reading)
 {
-    static constexpr std::array<std::string_view, 3> kMembers = { "when", "weight", "do" };
     if (!authored.IsObject())
         return reading.Refuse(where, "an option is an object");
     const JsonValue* weight = authored.Find("weight");
     if (weight != nullptr && (!weight->IsNumber() || !(weight->AsNumber() > 0.0) || !std::isfinite(weight->AsNumber())))
         return reading.Refuse(where, "'weight' is a number above zero");
     out.Weight = weight != nullptr ? weight->AsNumber() : 1.0;
-    return reading.OnlyMembers(authored, kMembers, where)
+    return reading.OnlyMembers(authored, LogicMemberNames(kOptionMembers), where)
         && ReadAuthoredConditions(authored, "when", std::format("{} condition", where), out.When, reading)
         && reading.Exit(std::format("option {}", number), authored.Find("do"), where, step);
 }
@@ -78,19 +83,19 @@ bool ReadChooseOption(const JsonValue& authored, const std::string& where, std::
 bool ReadChooseStep(const JsonValue& authored, const std::string& where, LogicStepDesc& out, LogicStepReading& reading)
 {
     ChooseStepDesc choose;
-    const auto order = std::ranges::find(kChoiceOrders, std::string_view(out.About), &ChoiceOrderName::Name);
-    if (order == kChoiceOrders.end())
-        return reading.Refuse(where, "'choose' is \"first\", \"random\", \"shuffled\" or \"in_order\"");
-    choose.Order = order->Order;
+    std::size_t order = 0;
+    if (!reading.Choice(authored, kChooseStep.What, where, order))
+        return false;
+    choose.Order = static_cast<ChoiceOrder>(order);
     out.Shape.NextIsDefault = true;
-    const JsonValue* options = authored.Find("options");
-    if (options == nullptr || !options->IsArray() || options->AsArray().empty())
+    const JsonValue& options = *authored.Find("options");
+    if (!options.IsArray() || options.AsArray().empty())
         return reading.Refuse(where, "'options' is a list");
-    if (options->AsArray().size() > kMostLogicOptions)
+    if (options.AsArray().size() > kMostLogicOptions)
         return reading.Refuse(where, std::format("chooses among at most {} options", kMostLogicOptions));
     bool ok = true;
-    for (std::size_t i = 0; i < options->AsArray().size(); ++i)
-        ok = ReadChooseOption(options->AsArray()[i], std::format("{} option {}", where, i + 1), i + 1, out,
+    for (std::size_t i = 0; i < options.AsArray().size(); ++i)
+        ok = ReadChooseOption(options.AsArray()[i], std::format("{} option {}", where, i + 1), i + 1, out,
                               choose.Options.emplace_back(), reading)
             && ok;
     return ok && reading.Exit("none", authored.Find("none"), where, out) && SetLogicBody(out, std::move(choose));
@@ -178,16 +183,16 @@ LogicStepResult RunChooseStep(const CompiledLogicStep& step, LogicStepRun& run)
         return { .Exit = static_cast<std::uint16_t>(choose.Options.size() + 1) };
     return { .Exit = static_cast<std::uint16_t>(ChosenOption(choose, allowed, *run.Choices) + 1) };
 }
-
-constexpr std::array<std::string_view, 2> kMembers = { "options", "none" };
 } // namespace
 
 const LogicStepKind kChooseStep{
-    .Member = "choose",
-    .Label = "Choose",
-    .Summary = "Takes one of several ways: the first that may be taken, one at random, each once before any again, "
-               "or each in turn.",
+    .What = { .Name = "choose",
+              .Form = LogicMemberForm::Choice,
+              .Label = "Choose",
+              .Summary = "Takes one of several ways: the first that may be taken, one at random, each once before any again, "
+                          "or each in turn.", .Choices = kChoiceOrders },
     .Part = LogicStepPart::Act,
+    .Phrase = "Choose {choose}",
     .Members = kMembers,
     .InCommands = false,
     .Read = ReadChooseStep,

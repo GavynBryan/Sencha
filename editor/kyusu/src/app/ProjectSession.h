@@ -9,6 +9,7 @@
 #include "project/Project.h"
 #include "project/ReferenceIndex.h"
 #include "thumbnails/AssetPictures.h"
+#include "vocabulary/ProjectVocabulary.h"
 
 #include <app/GameModuleLoader.h>
 #include <assets/cook/ContentImporters.h>
@@ -51,6 +52,8 @@ public:
     [[nodiscard]] DocumentSourceSet& Documents() { return Journal; }
     // One document per data file, however many workspaces show it.
     [[nodiscard]] DataDocumentStore& DataDocuments() { return DataDocumentFiles; }
+    // What its content may name, declared afresh after a save.
+    [[nodiscard]] ProjectVocabulary& Vocabulary() { return ContentNames; }
     // Pictures of content files, for every workspace and the shelf: materials
     // and textures from one texture cache, other kinds as workspaces provide.
     [[nodiscard]] AssetPictures& Pictures() { return PictureSources; }
@@ -98,6 +101,8 @@ private:
     // After the journal, which its filters ask.
     SourceReloadRoots WatchedSources;
     DataDocumentStore DataDocumentFiles;
+    ProjectVocabulary ContentNames;
+    std::shared_ptr<DocumentSourceSet::ReportObserver::Fn> SavedNames;
     AssetPictures PictureSources;
     ReferenceIndex ContentReferences;
     AssetAdoption Adopted;

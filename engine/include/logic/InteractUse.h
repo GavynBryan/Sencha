@@ -21,6 +21,7 @@ class World;
 struct SENCHA_EVENT("interact.use")
        SENCHA_EVENT_INSTIGATOR("activator")
        SENCHA_LABEL("Used")
+       SENCHA_PHRASE("{source} is used[ by {activator}]")
        SENCHA_CATEGORY("Interaction")
        SENCHA_DESCRIPTION("Someone used this: it was the first thing their aim struck, within their reach.")
 InteractUse
@@ -41,7 +42,8 @@ struct UseCandidate
     std::optional<LinkPassage> Through{};
 };
 
-// Read-only; `ray.Direction` is a unit vector. Reaches through one link of `world` that a traveller may enter.
+// Read-only. `ray` is given in the space `activator` stands in, its direction a unit vector, and is cast by
+// RaycastFromOwner: it reaches through one link that a traveller may enter.
 [[nodiscard]] UseCandidate FindUseCandidate(AuthoredEventDispatcher& events, const World& world,
                                             const PhysicsQueries& physics, const LocalCollisionSets* sets,
                                             EntityId activator, const Aim& ray, float range);
@@ -55,6 +57,7 @@ public:
 
     SENCHA_VERB("interact.use")
     SENCHA_LABEL("Use")
+    SENCHA_PHRASE("Have {activator} use what is within {range}")
     SENCHA_CATEGORY("Interaction")
     SENCHA_DESCRIPTION("Uses the one thing the activator points at: the first body its aim strikes within range, when "
                        "that entity answers interact.use. Reaches through one world link. Trigger volumes are passed "
@@ -64,7 +67,7 @@ public:
                       SENCHA_ARG("range") SENCHA_LABEL("Range") SENCHA_DESCRIPTION("How far, in metres, the ray reaches.")
                           SENCHA_MIN(0) float range,
                       SENCHA_ARG("origin") SENCHA_LABEL("Origin")
-                          SENCHA_DESCRIPTION("Where the ray starts. The activator's aim when absent.")
+                          SENCHA_DESCRIPTION("Where the ray starts. The activator's aim when absent.") SENCHA_HELD_POINT
                               std::optional<Vec3d> origin = std::nullopt,
                       SENCHA_ARG("direction") SENCHA_LABEL("Direction")
                           SENCHA_DESCRIPTION("Which way the ray goes. The activator's aim when absent.")

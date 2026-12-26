@@ -60,6 +60,8 @@ between `BeginPass` and `EndPass` in `PublishContent`, and somebody who reads
   (`kRefusedHoldRetryTicks`). The reason may pass by itself: a sound that is still
   loading, every voice in use. Meanwhile nothing is held, and it is counted. A tag this
   build does not have is refused too.
+- **It is told of no gravity frame.** What a lease shows falls as what it is on does, which is replicated with a frame
+  of its own. So no lease is given one on the authority either (`VerbInvocation::GravityFrame` is null).
 
 ## Limits
 

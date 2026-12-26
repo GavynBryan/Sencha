@@ -45,7 +45,7 @@ struct TimelineSample
 };
 
 // A row under the ruler: what held along the clock, span by span, or a value
-// plotted along it, sample by sample, scaled to the largest.
+// plotted along it, sample by sample, on a scale that holds them all and zero.
 struct TimelineLane
 {
     std::string Label;

@@ -24,8 +24,9 @@ void NetNameHeldVerbs(std::span<const HeldLease> held, const VerbRegistry& verbs
             continue;
         NetWriter writer(scratch);
         const VerbDefinition* definition = verbs.Get(hold.Lease);
+        // No gravity frame: what a lease shows falls as what it is on does, and that is replicated.
         const NetEncodeResult wrote = definition != nullptr
-            ? NetEncodeCosmeticVerb(*definition, *hold.ToRelay, names, writer)
+            ? NetEncodeCosmeticVerb(*definition, *hold.ToRelay, GravityFrame{}, names, writer)
             : NetEncodeResult::Unsendable;
         facts.Put(key, zone, hold.Taken, wrote, writer.Written());
     }

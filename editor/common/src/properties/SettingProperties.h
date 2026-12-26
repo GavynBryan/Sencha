@@ -21,6 +21,9 @@
 [[nodiscard]] PropertyNode NoteProperty(std::string key, std::string label, std::string text);
 [[nodiscard]] PropertyNode ChoiceProperty(std::string key, std::string label, std::span<const std::string_view> options,
                                           std::size_t current, std::string tooltip = {});
+// One that still shows a `current` that is no longer among its options.
+[[nodiscard]] PropertyNode OpenChoiceProperty(std::string key, std::string label, std::vector<std::string_view> options,
+                                              std::string_view current, std::string tooltip = {});
 [[nodiscard]] PropertyNode NumberProperty(std::string key, std::string label, double value, double min, double max,
                                           double step, std::string tooltip = {});
 [[nodiscard]] PropertyNode ToggleProperty(std::string key, std::string label, bool on, std::string tooltip = {});

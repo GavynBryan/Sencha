@@ -165,12 +165,12 @@ std::vector<TimelineLane> AnimationTravelLanes(const AnimationPreviewSession& se
     TimelineLane achieved{ .Label = "Achieved" };
     const double seconds = session.TickSeconds();
     for (const AnimationPreviewTickRecord& record : session.History())
-        if (record.Movement && record.Movement->Carried)
-        {
-            const double time = static_cast<double>(record.Tick) * seconds;
-            carried.Samples.push_back({ .Time = time, .Value = record.Movement->Requested.Magnitude() });
-            achieved.Samples.push_back({ .Time = time, .Value = record.Movement->Achieved.Magnitude() });
-        }
+    {
+        const bool carries = record.Movement && record.Movement->Carried;
+        const double time = static_cast<double>(record.Tick) * seconds;
+        carried.Samples.push_back({ .Time = time, .Value = carries ? record.Movement->Requested.Magnitude() : 0.0f });
+        achieved.Samples.push_back({ .Time = time, .Value = carries ? record.Movement->Achieved.Magnitude() : 0.0f });
+    }
     return { std::move(carried), std::move(achieved) };
 }
 

@@ -10,12 +10,15 @@
 #include <ecs/World.h>
 #include <net/NetCosmeticRelay.h>
 #include <net/NetCosmeticVerb.h>
+#include <world/GravityFrame.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
+#include <world/transform/TransformComponents.h>
 
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -49,6 +52,7 @@ struct HeardSound
 {
     std::string Sound;
     EntityId Target;
+    std::optional<::GravityFrame> GravityFrame;
 };
 
 struct LoopedSound
@@ -63,6 +67,8 @@ struct Machine
     Machine()
     {
         WorldState.RegisterComponent<PersistentIdComponent>();
+        WorldState.RegisterComponent<GravityFrame>();
+        WorldState.RegisterComponent<Parent>();
         Index = &WorldState.AddResource<PersistentEntityIndex>();
         VerbRegistrationScope scope(Verbs, "test");
         (void)scope.Declare(Verb("test.sound", AuthoredScope::Cosmetic));
@@ -76,7 +82,7 @@ struct Machine
         (void)scope.Declare(std::move(viewOf));
         EXPECT_TRUE(scope.Commit());
         Dispatcher.SetEntityIndex(Index);
-        Dispatcher.SetAuthority(&WorldState);
+        Dispatcher.SetWorld(&WorldState);
     }
 
     void Present()
@@ -99,6 +105,8 @@ struct Machine
         (void)invocation.Arguments->TryGetString(0, sound);
         (void)invocation.Arguments->TryGetEntity(1, heard.Target);
         heard.Sound = sound;
+        if (invocation.GravityFrame != nullptr)
+            heard.GravityFrame = *invocation.GravityFrame;
         if (invocation.Step == LeaseStep::Acquire)
             Looped.push_back({ invocation.Owner, heard });
         else
@@ -116,8 +124,13 @@ struct Machine
     VerbInvocationResult Run(std::string sound, AuthoredValue target = {}, std::uint64_t tick = 1,
                              std::string_view verb = "test.sound", bool authorityAlone = true)
     {
-        return Dispatcher.Invoke(BindingOf(std::move(sound), std::move(target), verb), {},
-                                 { .Tick = tick, .RelayToPeers = authorityAlone });
+        return RunAs({ .Tick = tick, .RelayToPeers = authorityAlone }, std::move(sound), std::move(target), verb);
+    }
+
+    VerbInvocationResult RunAs(const VerbInvocationSource& source, std::string sound, AuthoredValue target = {},
+                               std::string_view verb = "test.sound")
+    {
+        return Dispatcher.Invoke(BindingOf(std::move(sound), std::move(target), verb), {}, source);
     }
 
     VerbInvocationResult Loop(std::string sound, const LeaseOwner& owner, AuthoredValue target = {},

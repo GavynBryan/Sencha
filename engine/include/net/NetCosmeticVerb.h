@@ -6,6 +6,7 @@
 #include <authored/VerbRegistry.h>
 #include <net/NetAuthoredValue.h>
 #include <net/NetProtocol.h>
+#include <world/GravityFrame.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -23,11 +24,16 @@ struct NetCosmeticVerb
 {
     std::string Verb;
     AuthoredArguments Arguments;
+    // The frame the verb was shown with on the authority, and is shown with here.
+    ::GravityFrame GravityFrame{};
 };
 
-// An entity no other machine is ever told of is left out where its argument is OmitUnreplicated.
+// An entity no other machine is ever told of is left out where its argument is OmitUnreplicated. A gravity frame is
+// written only where it turns anything, and one that is not finite is Unsendable. A verb without one is shown falling
+// the World's way.
 [[nodiscard]] NetEncodeResult NetEncodeCosmeticVerb(const VerbDefinition& verb, const AuthoredArguments& arguments,
-                                                  const NetWireNames& names, NetWriter& out);
+                                                    const GravityFrame& gravityFrame, const NetWireNames& names,
+                                                    NetWriter& out);
 
 [[nodiscard]] NetDecodeResult NetDecodeCosmeticVerb(std::span<const std::byte> bytes, const NetWireNames& names,
                                                   NetCosmeticVerb& out);

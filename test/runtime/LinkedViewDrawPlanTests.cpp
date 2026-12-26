@@ -6,6 +6,8 @@
 #include <render/FrameComposition.h>
 #include <render/LinkedViewDrawPlan.h>
 #include <render/LinkedViewFrame.h>
+#include <render/MeshInstanceData.h>
+#include <render/MeshViewUniforms.h>
 #include <render/ViewScratchNeeds.h>
 
 #include <algorithm>
@@ -371,6 +373,40 @@ TEST(LinkedViewScratch, DecalsPastTheSliceCostNoView)
     expectAdmitted(2 * decalBytes, with, 1);
     expectAdmitted(decalBytes, without, 1);
     expectAdmitted(0, with, 0);
+}
+
+// A linked view mirrors nothing on screen, so it reserves nothing for it.
+TEST(LinkedViewScratch, TheMainViewReservesWhatItMirrorsAsOptional)
+{
+    constexpr std::uint64_t uniformAlignment = 256;
+    RenderViewFrame view;
+    view.Queue.Add(ItemOfPass(ShaderPassId::ForwardTransparent));
+    const LinkedViewScratchNeeds linked = ScratchNeedsOf(view, 0, uniformAlignment);
+    view.MirrorsSceneOnScreen = true;
+    const LinkedViewScratchNeeds main = ScratchNeedsOf(view, 0, uniformAlignment);
+    EXPECT_EQ(main.Essential, linked.Essential);
+    EXPECT_EQ(main.Optional, CombinedNeed(linked.Optional, MirroredScratchNeed(1, uniformAlignment)));
+}
+
+// The surfaces that read what is mirrored are drawn after it, and must not lose their own scratch to it.
+TEST(MirroredFits, OnlyWhereTheBlendedItemsKeepTheirRoom)
+{
+    constexpr std::uint64_t uniformAlignment = 256;
+    constexpr std::uint32_t items = 3;
+    const ScratchNeed blended = BlendedScratchNeed(items, uniformAlignment);
+    const ScratchNeed both = CombinedNeed(blended, MirroredScratchNeed(items, uniformAlignment));
+    const std::uint64_t bytes = std::accumulate(both.begin(), both.end(), std::uint64_t{ 0 });
+    EXPECT_FALSE(MirroredFits({ .SharedLeft = bytes - 1 }, blended, items, uniformAlignment));
+
+    FrameScratchRing ring(1, bytes);
+    ring.BeginFrame();
+    ASSERT_TRUE(MirroredFits(ring.Room(), blended, items, uniformAlignment));
+    for (int draw = 0; draw < 2; ++draw)
+    {
+        EXPECT_TRUE(ring.Allocate(sizeof(MeshViewUniforms), uniformAlignment).IsValid());
+        EXPECT_EQ(ring.AllocateElements(items, sizeof(MeshInstanceData), GpuFrameScratch::kVertexAlignment).Bytes,
+                  items * sizeof(MeshInstanceData));
+    }
 }
 
 // The ring pads a uniform block up to its alignment from wherever the streams

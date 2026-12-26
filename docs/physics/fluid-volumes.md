@@ -48,6 +48,8 @@ glass, shows through it and is not bent.
 
 In a [reflection volume](../renderer/reflections.md) it reflects the room from above, the lamp over a pool under that lamp.
 Outside one it reflects one colour, that of the ambient light. The volume's box has to reach down past the surface.
+In a volume or not, it mirrors what is on screen first, what moves included
+([how](../renderer/reflections.md#looking-in-the-frame-first)), except in a linked view and in Kyusu's viewports.
 
 Lights are worked out in two places. The diffuse light of one without a shadow is worked out at the squares'
 corners and blended across them, which is what lets a pool have many lamps cheaply. The swell shades it and the

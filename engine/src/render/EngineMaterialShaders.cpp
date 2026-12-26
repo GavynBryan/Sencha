@@ -1,6 +1,7 @@
 #include <render/EngineMaterialShaders.h>
 
 #include <render/MaterialShaderCatalog.h>
+#include <shaders/kSenchaFluidMirroredFragSpv.h>
 #include <shaders/kSenchaFluidSurfaceFragSpv.h>
 #include <shaders/kSenchaFluidSurfaceVertClipDistanceSpv.h>
 #include <shaders/kSenchaFluidSurfaceVertSpv.h>
@@ -18,5 +19,7 @@ void RegisterEngineMaterialShaders(MaterialShaderCatalog& catalog)
         .VertexSpirv = std::span<const std::uint32_t>(kSenchaFluidSurfaceVertSpv, kSenchaFluidSurfaceVertSpvWordCount),
         .VertexClipDistanceSpirv = std::span<const std::uint32_t>(kSenchaFluidSurfaceVertClipDistanceSpv,
                                                                   kSenchaFluidSurfaceVertClipDistanceSpvWordCount),
+        .MirroredFragmentSpirv =
+            std::span<const std::uint32_t>(kSenchaFluidMirroredFragSpv, kSenchaFluidMirroredFragSpvWordCount),
     });
 }

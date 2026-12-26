@@ -8,7 +8,6 @@
 #include <world/GravityFrame.h>
 
 #include <cstdint>
-#include <optional>
 #include <type_traits>
 
 class World;
@@ -30,9 +29,8 @@ struct AbilityCueEntry
     // Which of the op's cues at this target this tick it is, from zero, counted by
     // the pass that made it rather than by what the ring still holds.
     std::uint8_t Ordinal = 0;
-    // Of what made it, when that was not the actor itself. Never sent, so on another machine what presents it
-    // falls the way the actor does.
-    std::optional<::GravityFrame> GravityFrame{};
+    // Of whatever made the cue, as it was then. Sent, so what presents the cue falls by it on every machine.
+    ::GravityFrame GravityFrame{};
 };
 
 // The actor's recent discrete cues, newest overwriting oldest. Pulse cues are not
@@ -54,18 +52,25 @@ struct SENCHA_COMPONENT("sencha.ability_predicted_cues") AbilityPredictedCues
     AbilityCueLog Log;
 };
 
-// Appends `entry` under the next serial number, which it returns.
-std::uint16_t AppendAbilityCue(AbilityCueLog& log, AbilityCueEntry entry);
+// Appends `entry` under the next serial number, which it returns. The entry's gravity frame is made from `gravityFrame`, of
+// what made the cue, and asserted not to be set already.
+std::uint16_t AppendAbilityCue(AbilityCueLog& log, const GravityFrame& gravityFrame, AbilityCueEntry entry);
 
 // Appends to `instigator`'s log, if it keeps one, a cue `source` made outside any
 // ability. Its activation is drawn from `family`, the source and the tick, which
 // no ability activation shares.
 void AppendSourcedCue(World& world, EntityId instigator, std::uint16_t family, EntityId source,
-                      AbilityCueEntry entry);
+                      const GravityFrame& gravityFrame, AbilityCueEntry entry);
 
 // One occurrence as every machine names it: the activation, op, tick, target and
 // ordinal, which a guess and the authority's entry for it share.
 [[nodiscard]] std::uint64_t AbilityCueOccurrence(const AbilityCueEntry& entry);
+
+// The serial last appended, or zero.
+[[nodiscard]] constexpr std::uint16_t NewestAbilityCue(const AbilityCueLog& log)
+{
+    return static_cast<std::uint16_t>(log.NextSeq - 1);
+}
 
 // Whether serial `a` comes after `b`, across the u16 wrap.
 [[nodiscard]] constexpr bool AbilityCueAfter(std::uint16_t a, std::uint16_t b)

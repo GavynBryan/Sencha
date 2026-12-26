@@ -7,6 +7,7 @@
 #include "prompts/DocumentPrompts.h"
 #include "text/PathLeaf.h"
 
+#include <anatomy/AnatomyData.h>
 #include <anim/AnimBehaviorSet.h>
 #include <anim/AnimFactSchema.h>
 #include <anim/AnimBlendOverrides.h>
@@ -76,7 +77,7 @@ std::span<const std::string_view> AnimationDocumentSubtypes()
                                                       kAnimSelectorType, kAnimFlowType, kAnimBlendspaceType,
                                                       kAnimBlendOverridesType, kAnimRequestSchemaType,
                                                       kAnimFactSchemaType, kVerbBindingsTypeName,
-                                                      kGameplayTagDeclarationsType };
+                                                      kGameplayTagDeclarationsType, kAnatomyType };
     return kSubtypes;
 }
 

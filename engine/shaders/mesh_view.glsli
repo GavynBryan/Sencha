@@ -94,7 +94,7 @@ layout(set = 0, binding = 0) uniform MeshView
     uint LightCount;
     uint LightImageCount;
     uint SceneColorIndex;  // a copy of the opaque scene, while a blended surface may sample it; else 0xFFFFFFFF
-    uint LightPad2;
+    uint MirroredIndex;    // what the view's surfaces mirror, while their mirrored stages drew it; else 0xFFFFFFFF
     GpuLight Lights[MAX_LIGHTS];
     uint SpotShadowCount;
     uint BakedAoEnabled; // 1 = baked AO modulates the ambient term.

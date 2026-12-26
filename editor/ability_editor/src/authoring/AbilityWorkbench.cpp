@@ -10,57 +10,22 @@
 
 #include <algorithm>
 
-namespace
-{
-DataDocumentSetConfig ConfigFor(const std::vector<std::filesystem::path>& roots)
-{
-    return { .ContentRoot = roots.empty() ? std::filesystem::path{} : roots.front(),
-             .Subtypes = { std::string(kAbilityDefinitionType), std::string(kEffectDefinitionType),
-                           std::string(kCuePresentationType) } };
-}
-} // namespace
-
 AbilityWorkbench::AbilityWorkbench(RuntimeAssets& assets, DataDocumentStore& store,
                                    std::vector<std::filesystem::path> roots,
-                                   std::function<void(VocabularyCatalog&)> module)
-    : Documents(store, ConfigFor(roots))
+                                   ProjectVocabulary& vocabulary)
+    : Documents(store, DataDocumentsUnder(roots, { std::string(kAbilityDefinitionType),
+                                                   std::string(kEffectDefinitionType),
+                                                   std::string(kCuePresentationType) }))
     , Assets(assets)
     , Roots(std::move(roots))
-    , Module(std::move(module))
+    , Vocabulary(vocabulary)
 {
-    RefreshNames();
     RefreshAssets();
-}
-
-void AbilityWorkbench::RefreshNames()
-{
-    Catalog = std::make_unique<VocabularyCatalog>();
-    if (Module)
-        Module(*Catalog);
-    Catalog->DeclareContent(Assets);
-    ++NamesGeneration;
 }
 
 void AbilityWorkbench::RefreshAssets()
 {
-    DataFiles.clear();
-    for (ProjectFile& file : ScanProjectFiles(Roots))
-        if (!file.Subtype.empty())
-            DataFiles.push_back(std::move(file));
-}
-
-std::vector<ProjectFile> AbilityWorkbench::FilesOf(std::string_view subtype) const
-{
-    std::vector<ProjectFile> files;
-    for (const ProjectFile& file : DataFiles)
-        if (file.Subtype == subtype)
-            files.push_back(file);
-    return files;
-}
-
-std::vector<ProjectFile> AbilityWorkbench::Abilities() const
-{
-    return FilesOf(kAbilityDefinitionType);
+    AbilityFiles = ScanProjectFilesOfSubtype(Roots, kAbilityDefinitionType);
 }
 
 DataDocument* AbilityWorkbench::Ability()
@@ -136,15 +101,15 @@ void AbilityWorkbench::Check()
 {
     const DataDocument* ability = Ability();
     if (ability == Checked && (ability == nullptr || ability->Revision() == CheckedRevision)
-        && CheckedNames == NamesGeneration)
+        && CheckedNames == Vocabulary.Revision())
         return;
     Checked = ability;
     CheckedRevision = ability != nullptr ? ability->Revision() : 0;
-    CheckedNames = NamesGeneration;
+    CheckedNames = Vocabulary.Revision();
     Found.clear();
     Compiled = {};
     if (const JsonValue* data = ability != nullptr ? ability->Data() : nullptr)
-        Found = CheckAbilityData(*data, ability->VirtualPath(), Catalog->Names(), Compiled, &Assets.Registry);
+        Found = CheckAbilityData(*data, ability->VirtualPath(), Names().Names(), Compiled, &Assets.Registry);
 }
 
 const std::vector<AbilityDiagnostic>& AbilityWorkbench::Diagnostics()
@@ -165,7 +130,7 @@ std::vector<Problem> AbilityWorkbench::Problems()
     DataDocument* ability = Ability();
     if (ability == nullptr || ability->Data() == nullptr)
         return {};
-    return AbilityProblems(diagnostics, *ability->Data(), Documents.RefOf(*ability));
+    return AbilityProblems(diagnostics, *ability->Data(), Names().Declared(), Documents.RefOf(*ability));
 }
 
 bool AbilityWorkbench::Edit(const std::function<bool(JsonValue& data)>& change)

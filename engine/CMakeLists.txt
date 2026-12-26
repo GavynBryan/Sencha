@@ -442,6 +442,16 @@ sencha_embed_spirv(
     OUT_HEADER _sencha_fluid_surface_frag_header
 )
 sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fluid_mirrored.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _sencha_fluid_mirrored_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_sencha_fluid_mirrored_frag_spv}"
+    VAR_NAME kSenchaFluidMirroredFragSpv
+    OUT_HEADER _sencha_fluid_mirrored_frag_header
+)
+sencha_compile_shader(
     SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fluid_surface.vert.glsl"
     STAGE vert
     OUTPUT_SPV _sencha_fluid_surface_vert_spv
@@ -690,6 +700,7 @@ list(APPEND SENCHA_ENGINE_GENERATED_HEADERS
     "${_fluid_ripple_dip_frag_header}"
     "${_fluid_ripple_map_frag_header}"
     "${_sencha_fluid_surface_frag_header}"
+    "${_sencha_fluid_mirrored_frag_header}"
     "${_sencha_fluid_surface_vert_header}"
     "${_sencha_crt_frag_header}"
     "${_outline_mask_vert_header}"
@@ -803,6 +814,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/graph/LogicGraphDesc.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/InteractUse.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/logic/PhysicsAuthoredQueries.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/ResponseVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/SensorEvents.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/steps/LogicSignal.h"
@@ -817,7 +829,6 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/perception/PerceptionVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/JointBrokenEvent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/JointVerbs.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/physics/PhysicsAuthoredQueries.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/SensorQueries.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/VehicleVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/projectile/ProjectileHit.h"
@@ -941,7 +952,7 @@ sencha_engine_arithmetic(sencha_engine)
 # builds navmesh tiles in the cook and, for localized rebuilds, at runtime;
 # Detour stores tiles and answers projection, nav-raycast, and corner queries.
 # zlib-licensed. Firewalled like Jolt: linked PRIVATE, confined to
-# engine/src/navigation/ (cmake/CheckNavigationIsolation.cmake), and kept out of
+# engine/src/navigation/ (cmake/CheckConfinement.cmake), and kept out of
 # the SDK export. Only the Recast and Detour sources are compiled; the demo,
 # crowd, and tile-cache modules are not used.
 #
@@ -971,6 +982,30 @@ target_include_directories(sencha_navigation_thirdparty SYSTEM PUBLIC
     "${recastnavigation_SOURCE_DIR}/Detour/Include")
 target_compile_definitions(sencha_navigation_thirdparty PUBLIC DT_POLYREF64=1 DT_VIRTUAL_QUERYFILTER=1)
 target_link_libraries(sencha_engine PRIVATE sencha_navigation_thirdparty)
+
+# zstd: how a package's blobs are stored. BSD-licensed. Confined to
+# engine/src/core/compression/ and built the way Recast is, single threaded so one input
+# has one output. Its headers mark every function for export unless told otherwise.
+enable_language(C)
+FetchContent_Declare(
+    zstd
+    GIT_REPOSITORY https://github.com/facebook/zstd.git
+    GIT_TAG        f8745da6ff1ad1e7bab384bd1f9d742439278e99 # v1.5.7
+    SOURCE_SUBDIR  sencha-does-not-build-this
+)
+FetchContent_MakeAvailable(zstd)
+file(GLOB SENCHA_ZSTD_SOURCES CONFIGURE_DEPENDS
+    "${zstd_SOURCE_DIR}/lib/common/*.c"
+    "${zstd_SOURCE_DIR}/lib/compress/*.c"
+    "${zstd_SOURCE_DIR}/lib/decompress/*.c")
+add_library(sencha_zstd_thirdparty OBJECT ${SENCHA_ZSTD_SOURCES})
+set_target_properties(sencha_zstd_thirdparty PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    C_VISIBILITY_PRESET hidden)
+target_compile_definitions(sencha_zstd_thirdparty PRIVATE
+    ZSTDLIB_VISIBLE= ZSTDERRORLIB_VISIBLE= ZSTD_DISABLE_ASM ZSTD_LEGACY_SUPPORT=0)
+target_include_directories(sencha_zstd_thirdparty SYSTEM PUBLIC "${zstd_SOURCE_DIR}/lib")
+target_link_libraries(sencha_engine PRIVATE sencha_zstd_thirdparty)
 
 # RmlUi, the authored UI's document engine: outside the Vulkan block because it
 # needs no device, and STATIC and PRIVATE because nothing outside engine/src/ui/
@@ -1010,7 +1045,7 @@ if(SENCHA_ENABLE_UI)
         set(RMLUI_DIR "${rmlui_SOURCE_DIR}")
     endif()
 
-    # The source firewall (cmake/CheckUiIsolation.cmake) stops first-party code
+    # The source firewall (cmake/CheckConfinement.cmake) stops first-party code
     # naming RmlUi; this stops the linker re-exporting it. A static library's
     # symbols inherit default visibility and would otherwise land in the engine
     # .so's dynamic symbol table, where a game module could bind to them and make
@@ -1261,6 +1296,7 @@ set(_engine_module_shaders
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/eye_relative_position.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reflection_sampling.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_behind.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_reflection.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_depth.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/clip_depth.glsli")
 

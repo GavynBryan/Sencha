@@ -33,6 +33,7 @@ const EditorThemePaletteEntry kThemeEntries[] = {
     { "accent_dim", &EditorUi::AccentDim },
     { "selected", &EditorUi::Selected },
     { "selected_outline", &EditorUi::SelectedOutline },
+    { "angle", &EditorUi::Angle },
     { "control_hover", &EditorUi::ControlHover },
     { "secondary", &EditorUi::Secondary },
     { "secondary_hover", &EditorUi::SecondaryHover },

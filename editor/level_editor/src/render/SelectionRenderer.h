@@ -1,6 +1,6 @@
 #pragma once
 
-#include "EditorFillPipeline.h"
+#include "render/EditorFillPipeline.h"
 #include "BrushDrawSet.h"
 #include "BrushFaceHighlight.h"
 #include "render/EditorWideLinePipeline.h"

@@ -31,6 +31,7 @@ public:
 
     SENCHA_VERB("camera.shake")
     SENCHA_LABEL("Shake camera")
+    SENCHA_PHRASE("Shake the camera with {profile}[ at {point}]")
     SENCHA_CATEGORY("Camera")
     SENCHA_DESCRIPTION("Shakes the view once.")
     SENCHA_COSMETIC
@@ -49,6 +50,7 @@ public:
 
     SENCHA_LEASE("camera.shake.hold")
     SENCHA_LABEL("Hold camera shake")
+    SENCHA_PHRASE("Keep the camera shaking with {profile}[ at {point}]")
     SENCHA_CATEGORY("Camera")
     SENCHA_DESCRIPTION("Shakes the view while held, then lets it settle.")
     SENCHA_COSMETIC

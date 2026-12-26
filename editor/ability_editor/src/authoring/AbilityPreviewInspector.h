@@ -1,6 +1,7 @@
 #pragma once
 
 #include "properties/PropertySource.h"
+#include "vocabulary/AuthoringNames.h"
 
 #include <core/json/JsonValue.h>
 
@@ -15,9 +16,11 @@ class AbilityPreviewSession;
 class AbilityPreviewInspector final : public ReadOnlyPropertySource
 {
 public:
-    AbilityPreviewInspector(AbilityPreviewSession& preview, std::function<const JsonValue*()> data)
+    AbilityPreviewInspector(AbilityPreviewSession& preview, std::function<const JsonValue*()> data,
+                            std::function<AuthoringNames()> declared)
         : Preview(preview)
         , Data(std::move(data))
+        , Declared(std::move(declared))
     {
     }
 
@@ -26,4 +29,5 @@ public:
 private:
     AbilityPreviewSession& Preview;
     std::function<const JsonValue*()> Data;
+    std::function<AuthoringNames()> Declared;
 };

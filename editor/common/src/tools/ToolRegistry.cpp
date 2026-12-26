@@ -33,7 +33,7 @@ bool ToolRegistry::SelectVariant(std::size_t index, std::size_t variant)
 {
     if (index >= Tools.size() || Tools[index] == nullptr || variant >= Tools[index]->GetVariants().size())
         return false;
-    if (static_cast<int>(index) != ActiveIndex)
+    if (static_cast<int>(index) != GetActiveIndex())
         (void)Activate(index);
     else
         Tools[index]->CommitPending(*Context);
@@ -46,17 +46,35 @@ bool ToolRegistry::Activate(std::size_t index)
     if (index >= Tools.size() || Tools[index] == nullptr)
         return false;
 
-    if (ActiveIndex >= 0 && ActiveIndex < static_cast<int>(Tools.size())
-        && Tools[ActiveIndex] != nullptr)
-    {
-        Tools[ActiveIndex]->OnDeactivate(*Context);
-    }
-
-    Context->Interactions.Cancel(*Context);
-
+    LetGo();
+    Borrowed = nullptr;
     ActiveIndex = static_cast<int>(index);
     Tools[ActiveIndex]->OnActivate(*Context);
     return true;
+}
+
+void ToolRegistry::LetGo()
+{
+    if (ITool* active = GetActiveTool())
+        active->OnDeactivate(*Context);
+    Context->Interactions.Cancel(*Context);
+}
+
+void ToolRegistry::Borrow(ITool& tool)
+{
+    LetGo();
+    Borrowed = &tool;
+    tool.OnActivate(*Context);
+}
+
+void ToolRegistry::PutBack()
+{
+    if (Borrowed == nullptr)
+        return;
+    LetGo();
+    Borrowed = nullptr;
+    if (ITool* active = GetActiveTool())
+        active->OnActivate(*Context);
 }
 
 ITool* ToolRegistry::GetActiveTool()
@@ -66,6 +84,8 @@ ITool* ToolRegistry::GetActiveTool()
 
 const ITool* ToolRegistry::GetActiveTool() const
 {
+    if (Borrowed != nullptr)
+        return Borrowed;
     if (ActiveIndex < 0 || ActiveIndex >= static_cast<int>(Tools.size()))
         return nullptr;
 
@@ -74,7 +94,7 @@ const ITool* ToolRegistry::GetActiveTool() const
 
 int ToolRegistry::GetActiveIndex() const
 {
-    return ActiveIndex;
+    return Borrowed == nullptr ? ActiveIndex : -1;
 }
 
 const std::vector<std::unique_ptr<ITool>>& ToolRegistry::GetTools() const

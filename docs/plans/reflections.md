@@ -158,7 +158,7 @@ removes.
   all inside a volume take 17% more, 0.27 ms of 1.6 ms at full clock, and a fluid's surface 7% more. A level with no
   volume takes nothing more, having shaders without the reflecting, and looks the same to the last bit.
 
-### R6. Water looks in the frame first
+### R6. Water looks in the frame first (built)
 
 Asked for by the owner on seeing R5, 2026-12-25: what stands in the middle of a room is reflected out of place, and what moves
 is not reflected at all.
@@ -169,6 +169,11 @@ is not reflected at all.
 - In a view with no copies, a linked view or an editor one, it shows the room's picture alone.
 - Goldens of a post and a moving thing standing at a pool. Measured on the Intel GPU before it merges, and its limit set
   with the design.
+- **Differs from the plan:** the search is a pass of its own at half the size. In the water's own shader it made the whole
+  shader run on 8 pixels at once instead of 16, which doubled the water's cost whatever the number of steps.
+- **Cost**, Intel integrated, 1920x1080, a view half full of water: the water takes 41% more seen low along it and 31% more
+  looked down on, about 0.5 and 0.3 ms at full clock. Of the pass 70% is the search, a fifth the room's picture, and the
+  rest fixed. With it off, or in a view that has none, the water costs 1 to 2.5% less than before.
 - **Then decided from what it costs:** the same for floors and metal. They draw before those copies are made, so they would need
   the last frame's, or a pass of their own.
 

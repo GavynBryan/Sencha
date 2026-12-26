@@ -8,6 +8,7 @@
 
 struct SENCHA_EVENT("scene.spawned")
        SENCHA_LABEL("Scene spawned")
+       SENCHA_PHRASE("a scene spawned at {source} is here")
        SENCHA_CATEGORY("Scene")
        SENCHA_DESCRIPTION("A scene spawned at this entity is here now.")
 SceneSpawned
@@ -20,6 +21,7 @@ SceneSpawned
 
 struct SENCHA_EVENT("scene.spawn_failed")
        SENCHA_LABEL("Scene spawn failed")
+       SENCHA_PHRASE("a scene cannot be spawned at {source}")
        SENCHA_CATEGORY("Scene")
        SENCHA_DESCRIPTION("A scene spawned at this entity could not be made. The log says why.")
 SceneSpawnFailed

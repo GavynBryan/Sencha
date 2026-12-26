@@ -189,7 +189,7 @@ public:
 
     void Refine(std::vector<PropertyNode>& nodes, const DataDocument& document, const DataSchema& schema) const override
     {
-        const JsonValue* data = document.Composes() ? &document.ComposedData() : document.Data();
+        const JsonValue* data = document.WholeData();
         const DataFieldSchema* emitterSchema = ParticleEmitterSchema(schema);
         if (data != nullptr && emitterSchema != nullptr)
             ::Refine(nodes, *data, schema, *emitterSchema, Curves);

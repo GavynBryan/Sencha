@@ -1700,7 +1700,7 @@ DataFieldSchema AbilityGrantEntriesSchema(std::string key, std::string label)
     ability.Children.push_back(std::move(reference));
     entry.Children.push_back(std::move(ability));
     entry.Children.push_back(BindingSchema("binding", "Binding"));
-    entry.Children.push_back(AuthoredParameterValuesField("parameters", "Parameters"));
+    entry.Children.push_back(AuthoredParameterValuesField("parameters", "Settings", "ability.data"));
     return DataField::Cards(std::move(key), std::move(label), std::move(entry));
 }
 

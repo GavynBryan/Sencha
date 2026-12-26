@@ -71,6 +71,7 @@ public:
 
 private:
     void Claim(const std::vector<WorkspaceExplorerInfo>& explorers);
+    void ShowAsked(IWorkspace* workspace);
     void Choose(IWorkspace& workspace, const std::string& item, ExplorerChoice choice, std::size_t mark);
 
     ExplorerPanelHost Host;

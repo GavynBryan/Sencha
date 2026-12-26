@@ -48,9 +48,12 @@ conditions of an exit are each a list of them.
   constants share one question, asked at most once a run and only when a rule
   is reached that needs it.
 - A consideration has exactly one of `require` (`min`/`max`, or `expect` for
-  0/1) and `score` (`curve` and `weight`). A non-Bool query needs a curve to
-  score. A score of weight 0 is checked when the table binds, then left out. Curves are `math/ResponseCurve.h`, normalized against
-  authored bounds, never against the other options.
+  0/1) and `score`. A number's `score` has a `curve`, which says what each amount is worth, and a
+  `weight`. A yes or no's has the answer that earns the weight, `"score": { "expect": true, "weight": 3 }`,
+  and no curve. `ConsiderationScoreProblem` holds that rule, for candidate criteria too, and it is
+  checked when the table binds, which is when the query's answer is known. A score of weight 0 is
+  checked, then left out. Curves are `math/ResponseCurve.h`, normalized against authored bounds,
+  never against the other options.
 - A key a consideration does not have is an error with its path. `entities` and `arguments`
   hold the query's own names, which are checked when the table binds.
 - A value that cannot be measured (an Unavailable query, an invalid entity)
@@ -79,7 +82,7 @@ margin of their own.
 1. An option the caller ruled out is disqualified before anything is asked.
    Each other option's requirements run first; the first failure disqualifies it and
    skips the rest of its considerations.
-2. A qualified option's score is the weighted mean of its curve outputs,
+2. A qualified option's score is the weighted mean of what its considerations score,
    summed in authored order.
 3. The current option, if it still qualifies, is kept while
    `CurrentSeconds < CommitSeconds`.

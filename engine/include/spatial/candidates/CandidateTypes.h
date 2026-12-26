@@ -28,14 +28,6 @@ enum class CandidateAppliesTo : std::uint8_t
     Entity,
 };
 
-enum class CandidateValueKind : std::uint8_t
-{
-    // Arbitrary units; scoring needs an authored curve.
-    Scalar,
-    // Already in [0, 1] (booleans, shares); scores it directly unless a curve is given.
-    UnitInterval,
-};
-
 enum class CandidateMeasureStatus : std::uint8_t
 {
     Ok,

@@ -38,7 +38,8 @@ struct MeshViewUniforms
     std::uint32_t LightImageCount = 0;
     // The copy of the opaque scene a blended surface may sample; UINT32_MAX where there is none.
     std::uint32_t SceneColorIndex = UINT32_MAX;
-    std::uint32_t LightPad2 = 0;
+    // What the view's surfaces mirror, while their mirrored stages drew it; UINT32_MAX otherwise.
+    std::uint32_t MirroredIndex = UINT32_MAX;
     GpuLight Lights[kMaxForwardLights];
     std::uint32_t SpotShadowCount = 0;
     std::uint32_t BakedAoEnabled = 1;

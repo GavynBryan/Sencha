@@ -36,6 +36,9 @@ enum class AbilityPort : std::uint8_t
     Actor,
     Instigator,
     AimOrigin,
+    // Where a shot of the actor's sets out, past an opening the actor is not through: for a cue. What launches and
+    // traces is given AimOrigin, since it finds this for itself.
+    AimStart,
     AimDirection,
     PhaseProgress,
     PhaseTicks,

@@ -30,7 +30,7 @@ view cannot disagree with what plays (for particles, the baked lifetime table,
 ## The presentation: `presenters/CurveLanes`
 
 `CurveLanes` stacks curves on a content surface (`editor/ui/curve_lanes.rml`):
-a scalar curve's values as columns over its frame, a colour curve's colours as a
+a scalar curve's values as a line across its frame, a colour curve's colours as a
 band, and each curve's keys as dots, the picked one marked. It is display only;
 the workspace takes the pointer, maps it with the math above, and edits its
 document through its own begin, preview, commit and cancel.

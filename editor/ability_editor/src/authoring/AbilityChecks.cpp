@@ -23,13 +23,13 @@ ProblemSeverity SeverityOf(AbilityDiagnosticSeverity severity)
 }
 
 // "Charge › on release → Fire" for an element in a phase; the element alone outside one.
-std::string WhereIn(const JsonValue& data, const AbilityElement& element)
+std::string WhereIn(const JsonValue& data, const AbilityElement& element, const AuthoringNames& names)
 {
-    const std::string label = AbilityElementLabel(data, element);
+    const std::string label = AbilityElementLabel(data, element, names);
     if (element.Phase.empty() || element.Kind == AbilityElementKind::Phase)
         return label;
     const std::optional<AbilityElement> phase = FindAbilityElement(data, element.Phase);
-    return phase ? std::format("{} \xE2\x80\xBA {}", AbilityElementLabel(data, *phase), label) : label;
+    return phase ? std::format("{} \xE2\x80\xBA {}", AbilityElementLabel(data, *phase, names), label) : label;
 }
 } // namespace
 
@@ -56,7 +56,7 @@ std::vector<AbilityDiagnostic> CheckAbilityData(const JsonValue& data, std::stri
 }
 
 std::vector<Problem> AbilityProblems(const std::vector<AbilityDiagnostic>& diagnostics, const JsonValue& data,
-                                     const DocumentRef& document)
+                                     const AuthoringNames& names, const DocumentRef& document)
 {
     std::vector<Problem> problems;
     problems.reserve(diagnostics.size());
@@ -66,7 +66,7 @@ std::vector<Problem> AbilityProblems(const std::vector<AbilityDiagnostic>& diagn
             diagnostic.ElementKey.empty() ? std::nullopt : FindAbilityElement(data, diagnostic.ElementKey);
         if (!element)
             element = AbilityElementAt(data, diagnostic.Path);
-        const std::string message = element ? std::format("{}: {}", WhereIn(data, *element), diagnostic.Message)
+        const std::string message = element ? std::format("{}: {}", WhereIn(data, *element, names), diagnostic.Message)
                                             : diagnostic.Message;
         problems.push_back({ .Severity = SeverityOf(diagnostic.Severity),
                              .Message = message,

@@ -21,12 +21,12 @@ constexpr std::array<VariableType, 10> kVariableTypes = { {
     { "integer", "Whole number", DataFieldKind::Int },
     { "bool", "True or false", DataFieldKind::Bool },
     { "string", "Text", DataFieldKind::String },
-    { "choice", "Choice", DataFieldKind::Enum },
+    { kLogicChoiceVariable, "Choice", DataFieldKind::Enum },
     { "tag", "Tag", DataFieldKind::GameplayTag },
     { "entity", "Entity", DataFieldKind::Entity },
     { "vector", "Vector", DataFieldKind::Vector },
-    { "asset", "Asset", DataFieldKind::AssetRef },
-    { "data", "Data asset", DataFieldKind::DataAssetRef },
+    { kLogicAssetVariable, "Asset", DataFieldKind::AssetRef },
+    { kLogicDataVariable, "Data asset", DataFieldKind::DataAssetRef },
 } };
 
 bool ReadChoices(const JsonValue& authored, std::string_view where, DataFieldSchema& out,

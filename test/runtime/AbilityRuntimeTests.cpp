@@ -30,7 +30,7 @@
 #include <input/InputActionSource.h>
 #include <input/InputActionState.h>
 #include <input/InputActionVocabulary.h>
-#include <physics/PhysicsAuthoredQueries.h>
+#include <logic/PhysicsAuthoredQueries.h>
 #include <physics/PhysicsQueries.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>

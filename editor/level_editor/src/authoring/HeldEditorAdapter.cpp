@@ -78,7 +78,7 @@ namespace
                                            : std::nullopt;
                     if (!holder.has_value())
                         return PropertyEditResult::Refused;
-                    after.Holder = PersistableRef{ .Entity = holder->Entity, .Target = *target };
+                    after.Holder = ReferenceKeptIn(context.Document, *holder, *target);
                 }
             }
             else if (key == "position")

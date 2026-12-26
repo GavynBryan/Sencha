@@ -9,6 +9,7 @@
 #include <core/metadata/DataSchema.h>
 #include <logic/steps/HeardEvent.h>
 #include <logic/steps/LogicStepDesc.h>
+#include <logic/steps/LogicStepMember.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -76,6 +77,11 @@ struct LogicStateExitDesc
     // What its conditions call the event.
     std::string As;
 };
+
+// What an exit is written with beside its key.
+[[nodiscard]] std::span<const LogicStepMember> LogicStateExitMembers();
+// How one reads, over those members: AuthoredPhrase.h.
+[[nodiscard]] std::string_view LogicStateExitPhrase(const JsonValue& exit);
 
 struct LogicStateDesc
 {

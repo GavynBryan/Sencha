@@ -5,6 +5,7 @@
 #include "ObjectHandlesFixture.h"
 
 #include "authoring/ColliderHandles.h"
+#include "handles/CollisionShapeHandles.h"
 
 #include <math/Angle.h>
 #include <physics/components/Collider.h>

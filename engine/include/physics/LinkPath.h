@@ -39,6 +39,8 @@ public:
         return true;
     }
     [[nodiscard]] std::span<const LocalCollisionKey> Hops() const { return std::span(Entered).first(Count); }
+    // Whether it passes that aperture and no other.
+    [[nodiscard]] bool IsOnly(const LocalCollisionKey& entered) const { return Count == 1 && Entered[0] == entered; }
 
 private:
     std::array<LocalCollisionKey, MaxHops> Entered{};

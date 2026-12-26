@@ -1,12 +1,13 @@
 #include "authoring/AbilityGuardFixes.h"
 
 #include "authoring/AbilityArguments.h"
-#include "authoring/AbilityConditionText.h"
+#include "authoring/AbilityWords.h"
 #include "authoring/AbilityDocumentEdits.h"
 #include "authoring/AbilityElements.h"
 #include "data/DataPath.h"
 #include "json/JsonObjectEdit.h"
 #include "identity/RandomKey.h"
+#include "vocabulary/VocabularyCatalog.h"
 
 #include <algorithm>
 #include <format>
@@ -62,7 +63,7 @@ std::optional<AbilityGuardFix> AbilityGuardFixFor(const JsonValue& data, const A
             SetMember(entity, "has", JsonValue(JsonValue::Array{ JsonValue(identity) }));
         SetMember(condition, "entity", std::move(entity));
     }
-    std::string label = std::format("Guard with '{}'", AbilityConditionText(data, condition));
+    std::string label = std::format("Guard with '{}'", AbilityConditionWords(data, condition, names.Declared()));
     return AbilityGuardFix{ .Element = op->Key, .Condition = std::move(condition), .Label = std::move(label) };
 }
 

@@ -192,7 +192,7 @@ private:
         const LogicGraphSnapshot::Flow& was = From.Flows[index];
         const CompiledLogicState& state = Run.StateOf(Run.Parts[part]);
         const std::uint16_t step = FindLogicStepAt(Table, was.Step.Key);
-        if (!IsIn(state, step, state.FirstHold) || Run.StepOf(step).Kind->Member != was.Kind)
+        if (!IsIn(state, step, state.FirstHold) || Run.StepOf(step).Kind->What.Name != was.Kind)
             return std::nullopt;
         const std::optional<std::uint16_t> instance = LogicInstanceAt(Table, Run.StepOf(step).Frame, was.Step.At);
         const std::optional<LogicFlow::Status> status = StatusOf(index, step);

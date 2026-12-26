@@ -22,6 +22,7 @@ public:
 
     SENCHA_QUERY("sensor.occupants")
     SENCHA_LABEL("Occupants")
+    SENCHA_PHRASE("how many things[ tagged {tag}] are in {sensor}")
     SENCHA_CATEGORY("Sensor")
     SENCHA_DESCRIPTION("How many things are inside a sensor volume now. Not known until it has looked, nor while "
                        "something that was inside is still on its way back after a load.")

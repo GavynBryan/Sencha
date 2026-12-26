@@ -359,6 +359,22 @@ do the work and delete the entry.
   a single setting rather than a list -- which would then say it presents
   several together, or a designer asking to apply one stack to many brushes.
 
+## A graph's settings shown as an enemy's are
+
+- **What:** a tactic's or a place's setting shows its default until it is
+  changed, is lit once it is, and has a verb that leads back. A logic graph's,
+  on a step that starts one or on a placed graph, is empty at its default and
+  emptied to go back. Both are called alike, and a value typed into either is
+  brought within its limits, but only the first says beside a value already
+  stored why it no longer fits.
+- **Where:** `editor/common/src/vocabulary/AuthoredSettingRows.cpp` (graphs) and
+  `editor/common/src/data/ParameterRows.cpp` (data documents); what they share
+  is `editor/common/src/vocabulary/AuthoredParameterInput.h`.
+- **Trigger:** the next change to what a setting's row shows or does, or a
+  placed graph that stops running because its graph narrowed a limit. One
+  function then lays a setting out, and a graph's steps and
+  `LogicGraphEditorAdapter` take its verb (`ActInspector`).
+
 ## Previewing a material on the selected faces
 
 - **What:** picking a material on the Shelf (M) does not show it on the
@@ -825,39 +841,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first content needing a one-way trigger. The direction
   belongs on the sensor occurrence, as a vector field of the `sensor.*`
   events' payload, which a response then reads as a port.
-
-## Response inspector: query sources and picking entities in the view
-
-- **What:** a sequence argument may be a query's answer (or one member of it),
-  and an entity named by identity; both run and are tested. The inspector
-  offers constants, ports, results and an entity picked by name from every
-  loaded zone (the entity-reference property), but no query source, and an
-  entity cannot be picked by clicking it in a view. A command that is an `if`, a
-  `signal` or an `announce` shows as a verb with no name, and `on_refused` does
-  not show; choosing a verb for such a row spoils it, and one with `on_refused`
-  keeps the reasons of the verb it had.
-- **Where:** `editor/common/src/vocabulary/VerbSequenceRows.cpp` (the argument
-  sources), `editor/level_editor/src/authoring/ResponsesEditorAdapter.cpp`, and
-  for picking in a view, `editor/level_editor/src/authoring/EntityReferences.h`
-  (the filter a view pick would be checked against).
-- **Trigger:** a designer authoring a query-driven argument, or asking to aim a
-  command at an entity by clicking it, or the owner's walkthrough of response
-  authoring.
-
-## Component fields holding an entity reference
-
-- **What:** an entity reference is edited only where an adapter lays out its
-  row (`Held`, an equipment slot, a response command's argument). A
-  `PersistableRef` or `EntityId` field the generic inspector walks still shows
-  as unsupported: a flattened `RuntimeField` does not say that its leaf is a
-  reference, and nothing writes one through the byte path.
-- **Where:** `KindOf` in
-  `editor/level_editor/src/authoring/ComponentPropertySource.cpp`;
-  `RuntimeField` in `engine/include/core/metadata/RuntimeSchema.h`.
-- **Trigger:** the first component whose reference field a designer must edit
-  and that has no adapter of its own. The link endpoints of the spatial portals
-  plan are adapter rows (a filter of unclaimed apertures, zones written with
-  them), so they do not trigger it.
 
 ## Which closed zone holds a reference's target
 
@@ -1710,6 +1693,21 @@ described in `docs/navigation/runtime.md`, "Agents".
   owner finding Kyusu's lists noisy for a game without inventory. Then the
   editor asks the loaded module which kits it installs and offers only those.
 
+## The level's own reading of the project's vocabulary
+
+- **What:** what a project's code can be told to do is read twice in Kyusu.
+  Data, Abilities and graphs share one World of it (`ProjectVocabulary`), rebuilt
+  when the project's content changes. A level's responses ask the World of the
+  level itself, which also holds its entities and reads the declared names once,
+  when the level is opened. So a tag or an ability declared and saved while a
+  level is open is offered to a graph at once, and to a response only when the
+  level is opened again.
+- **Where:** `EditorDocument.cpp` (what fills a level's World) and
+  `ResponsesEditorAdapter.cpp`, which hands it to the shared rows.
+- **Trigger:** a name that one offers and the other does not, met in authoring, or
+  the next adapter of a level that authors values or conditions. Then the level's
+  rows are given the project's vocabulary and keep their World for entities alone.
+
 ## Owner-only fields a former owner keeps
 
 - **What:** when ownership of an entity moves, the peer that lost it keeps the
@@ -2093,22 +2091,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first game with a character of another height. Loss Function is the
   consumer. Pass the height of that game's character in place of the default.
 
-## A muzzle on the other side of an opening from its owner
-
-- **What:** a character goes through a link when the middle of their body does, and their eye or the end of what they hold
-  may be up to about a metre ahead of it or behind. A shot fired in those ticks starts behind the plane of the opening, on
-  its owner's side of the link. Its gravity is right there, but it is not taken through, and it meets what is behind the
-  opening. Where the opening is set flat on a wall with an inside, as a box or a hull has, it strikes that wall at the
-  muzzle. A zone's cooked collision is a mesh, which has none: a shot with a radius flies on out of the wall, and one
-  without strikes the first face it comes to, from within.
-- **What a player sees:** going in, a shot in the tick or two before they are through goes nowhere, or on behind the wall
-  and not out of the other end. Coming out, a shot with a radius flies as it should from a cooked wall, and one without
-  is lost at the opening. A slow walk with a long weapon does it for longer.
-- **Where:** `ProjectileSystem::Launch` (`engine/src/projectile/ProjectileSystem.cpp`), which takes the origin as given.
-  `ContinueThroughLinks` from the middle of the owner to the muzzle would find the opening, for a shot and for a trace alike.
-- **Trigger:** a weapon whose muzzle stands well ahead of its owner's middle, or a player who sees a shot lost so.
-- **Consumer:** weapons fired while going through a link.
-
 ## A thin shelf just in front of a tilted exit
 
 - **What:** a character with no room where it comes out is moved out along the exit's
@@ -2345,20 +2327,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first such effect authored. Add an authored axis choice (that up, or the instance's normal,
   `ParticleEmitterFrame::Axis`, taken when the particle is drawn) and pack that in `PackedUpFor`; a flat quad on a normal keeps
   its turn in the high half of `EmissiveShape`, so the record does not grow.
-
-## Which way an effect falls on another machine
-
-- **What:** two ways an effect reaches another machine say nothing of which way it falls. A shot's impact cue is shown there
-  falling as whoever fired it does, which is wrong once the shot went through a link that carries gravity, or once its
-  launcher has turned over. A cosmetic verb that a response runs is sent with its arguments alone, so its effect falls the
-  World's way there though what ran it stands on a wall. The machine that hosts the game is right in both, and
-  so is every machine for a held or placed effect, a shot's trail among them.
-- **Where:** `AbilityCueEntry::GravityFrame`, which `AbilityCueLogWire` leaves out; `VerbDispatcher::Dispatch`, whose
-  `CosmeticVerbLog` record holds no gravity, and `NetCosmeticRelay` (`docs/plans/networking.md`).
-- **Why not now:** each needs a field on the wire. What a client has already does not answer it: the entry names no shot,
-  and the gravity frame of a mirrored shot is the one of the tick it is drawn at, which is behind the cue.
-- **Trigger:** the first game with players on several machines and a link that carries gravity.
-- **Consumer:** that game.
 
 ## The aperture test for emitters far from every link
 
@@ -2812,17 +2780,20 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Displaced entities on a client
 
 - **What:** `DisplacedEntities` is not replicated, and a client does not fly
-  projectiles, so a client's mirror of a projectile the authority relocated
-  through a link has no entry and is drawn only by views of the zone storing it.
+  projectiles, so a client's mirror of a projectile the authority displaced
+  has no entry and is drawn only by views of the zone storing it. Two things
+  displace one: a crossing, and a launch past an opening into a zone that runs no
+  logic, which stores the shot with its instigator (`RecordZoneShotStartsIn`,
+  `engine/src/projectile/ShotPlacement.cpp`).
   A client's own predicted crossing does record, on its own World, and nothing
   reconciles that entry with the authority's state.
 - **Where:** `zone/DisplacedEntities.h`; the mirror's pose and serial arrive
   through replication (`docs/plans/networking.md`, section 7.5).
 - **Consumer:** networked play with linked views.
 - **Trigger:** a client that sees a bolt vanish into a link the host sees drawn.
-  Replicate the zone stood in with the entity (beside `ZoneChangedAt`), or have
-  the client record it from the relocation serial change and the link the pose
-  crossed.
+  Replicate the zone stood in with the entity (beside `ZoneChangedAt`), which serves
+  both. Recording it from the relocation serial change and the link the pose
+  crossed serves a crossing alone: a launch changes no serial.
 
 ## Intersect brush operation
 
@@ -3050,14 +3021,55 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Recent exits on clients
 
 - **What:** `RecentLinkExits` is written at `RelocateThroughLink`, which a client
-  runs only for crossings it predicts. A client's mirror of an entity the authority
-  carried out of a one-way end has no record, so it is drawn whole as it steps out.
-- **Where:** `engine/include/zone/RecentLinkExits.h`; the mirror's relocation
+  runs only for crossings it predicts, and from the `LinkCrossing` a correction
+  restores to its own pawn. Two crossings leave no record. A client's mirror of an
+  entity the authority carried out of a one-way end is drawn whole as it steps out.
+  And its own pawn, put through by a correction that first arrives once the crossing
+  has cleared, since `LinkCrossing` no longer names the link by then: for the metre or
+  so left its half is drawn whole and a gun still behind the plane fires from its own side.
+  That takes a crossing the client did not predict and every snapshot lost for as long as
+  the capsule took to leave the plane.
+- **Where:** `engine/include/zone/RecentLinkExits.h`; `RestoreLinkExit`
+  (`engine/src/prediction/PawnStateReplay.cpp`). The mirror's relocation
   arrives as a serial change (`ReplicationInterpolation.cpp`), the same gap as
-  "Displaced entities on a client".
+  "Displaced entities on a client". The pawn's is shown by
+  `ReplicatedTraversal.ACorrectionThatComesOnceItsCrossingHasClearedDoesNotSayWhichExitItWas`.
 - **Trigger:** networked play through a one-way link with a visible traveller.
-  Record the exit when a mirror's relocation serial changes and its pose crossed
-  an end, or replicate it with the zone stood in.
+  Replicate the exit with the zone stood in, which serves both, or record a mirror's when
+  its relocation serial changes and its pose crossed an end.
+
+## Where a client guesses that a shot starts
+
+- **What:** a client answers from its own state which side of an opening its pawn's
+  muzzle is on (`HeldPointFromOwner`). While it does not run the physics of the zone past
+  the opening, or has not built the link's local collision yet, it takes the opening for
+  shut and guesses that the shot starts on its own side.
+- **Why it is a limit and not left out:** without that zone's bodies a client cannot cast
+  into it, so a guess that the shot starts there could not say what the shot strikes. Nor
+  does it know whether the authority runs the zone: where that does not either, the
+  opening is shut on both and the guess is right.
+- **What a player sees:** for those ticks the flash and the impact they are shown at
+  once are where the wall behind the opening is, and the authority's cue for the same
+  occurrence is not shown again. What the shot strikes is the authority's to say, and
+  is right.
+- **Where:** `HeldPointFromOwner` (`engine/src/zone/OwnedRay.cpp`). Shown by
+  `ReplicatedTraversal.AnOwnerThatDoesNotRunTheFarZoneGuessesThatTheShotStaysOnItsSide` and
+  `ReplicatedTraversal.AnOwnerGuessesThatTheShotStaysOnItsSideUntilItHasBuiltTheLinksCollision`.
+- **Trigger:** networked play in which a client walks through a link before the zone
+  past it is in its Physics set. Keep the zones past the links near a predicted pawn in
+  Physics on its machine.
+
+## A place for each cue of a pulse
+
+- **What:** an ability's record keeps one place for its latest pulse (`LastPoint`, `LastNormal`, `LastTarget`), so all
+  the cues of a pulse are shown at the last one's. An automatic weapon whose pulse gives a flash at `aim.start` and an
+  impact at its hit shows both at the impact, on every machine.
+- **Where:** `AbilityPass::GiveCue` (`engine/src/abilities/AbilityPass.cpp`) and `AbilityRecord`
+  (`engine/include/abilities/ActiveAbilities.h`); shown by `AbilityPresentationSystem`; sent by `ActiveAbilitiesWire.cpp`.
+- **Consumer:** any automatic weapon with a flash and an impact.
+- **Trigger:** due now, as the next change to what a record sends. The record already sends one gravity frame for its
+  latest pulse (`LastGravityFrame`). Keep a place and a frame for each cue op of the pulse, and send them only where they
+  differ from the actor's own.
 
 ## A projectile's crossing time when it stops in the tick
 
@@ -3080,8 +3092,12 @@ described in `docs/navigation/runtime.md`, "Agents".
   The straddling table is built in render extraction, after the particle phase.
 - **Where:** `StraddlingMeshTable` (`engine/include/render/extract/StraddlingMeshes.h`);
   particle anchoring in `engine/src/particles/`.
+- **The same gap at a muzzle:** a cue at `aim.start` stands past the opening, but what it
+  shows falls as its actor does. Past a link that carries gravity, smoke at a muzzle
+  rises along the actor's up and not the far side's.
 - **Trigger:** the first emitter authored on a mover's part that can reach through
-  a link, such as a torch carried by a character. Then move the root and group
+  a link, such as a torch carried by a character, or a cue at `aim.start` that falls
+  or rises past a link that carries gravity. For the emitter, move the root and group
   steps of the table where the particle phase can read them, and keep mesh
   classification in extraction.
 
@@ -3578,3 +3594,35 @@ described in `docs/navigation/runtime.md`, "Agents".
   place, and `UsePlaygroundSmoke.cpp` and `SaveStationSmoke.cpp` ask whether the old one is gone.
 - **Trigger:** clients follow the bodies the host simulates (Stage 4c of `docs/plans/physics-overhaul.md`).
 - **Consumer:** ticket 8 of `docs/plans/kairo.md`, which this is the rest of.
+
+## Chunked zstd for streamed blobs
+
+- **What:** a package stores each asset as one zstd frame, so reading any of it decompresses all of it. A sound or a
+  texture streamed in parts needs frames that can be read apart, with an index of where each begins.
+- **Where:** `PackageCodec` (`engine/include/assets/package/PackageFormat.h`) keeps the value 2 for it. The reader refuses
+  that value today; `WritePackage` (`cook/src/assets/package/PackageWriter.cpp`) is what would choose it.
+- **Why not now:** the size of a chunk and who asks for a part depend on what streams, and everything the engine
+  loads today is read whole through `IAssetContent::Read`.
+- **Trigger:** streamed audio, or streaming of texture mips.
+- **Consumer:** that streaming.
+
+## A hunting squad spreads unevenly between hallways
+
+- **What:** eight soldiers who lose the player in Loss Function's hunt arena search every hallway, but now and then
+  three take one and one another. The `loss_function_hunt_fan` test wants two to four in each and fails about 8 runs in
+  40 from its own start, always split east 3, hub 3, north 1, west 2; from varied starts, about 2 in 100.
+- **Where:** `assets/data/combat/search_place.sdata` in Loss Function, whose `crowding` criterion spreads them, and
+  `tests/HuntSmoke.cpp` there (its `fan` scenario). A heavier weight and a longer reach for visited places were tried and changed nothing.
+- **Trigger:** the situation lab (ticket 6.2 of `docs/plans/enemy-behaviour.md`), which shows what each soldier weighed
+  when it chose. Settle there whether the search or the test's bound is wrong.
+- **Consumer:** the test, which until then may be run again when it fails with that split.
+
+## An item's grant shows its settings as a plain list
+
+- **What:** an ability's grant and a tactic's use show what the asset they name declares, each setting by its label and
+  unit. An item's grant does not: the ability is the property's `value`, outside the record that holds the list.
+- **Where:** `grant` in `engine/src/inventory/ItemDefinitionData.cpp`; `DataReferenceConstraints::ParametersOf` is a
+  path down from the record holding the list, read by `DeclaringAsset` in `editor/common/src/data/ParameterRows.cpp`.
+- **Trigger:** the first item whose grant gives an ability a setting. Let the path start at an outer record, or move
+  the reference into the grant.
+- **Consumer:** that item, edited in Kyusu's Data workspace.

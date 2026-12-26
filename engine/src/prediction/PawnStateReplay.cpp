@@ -7,6 +7,7 @@
 #include <movement/CharacterTickStep.h>
 #include <movement/LinkCrossingLog.h>
 #include <movement/MovementIntent.h>
+#include <movement/components/LinkCrossing.h>
 #include <time/ActorTimeSystem.h>
 #include <net/ClientPrediction.h>
 #include <net/ReplicationLayout.h>
@@ -14,8 +15,12 @@
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/relocation/RelocationTurns.h>
+#include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
+#include <zone/CrossingAdmission.h>
+#include <zone/RecentLinkExits.h>
+#include <zone/ResolvedLinks.h>
 
 #include <algorithm>
 #include <cmath>
@@ -135,6 +140,20 @@ namespace
         return carried;
     }
 
+    // Which exit the pawn came out of, as the crossing just restored has it: docs/zone/links.md, "Recent exits".
+    void RestoreLinkExit(World& world, EntityId pawn, std::uint32_t liveSerial)
+    {
+        const World& reader = world;
+        const ResolvedLinks* links = reader.TryGetResource<ResolvedLinks>();
+        const LinkCrossing* restored = reader.TryGetIfRegistered<LinkCrossing>(pawn);
+        const bool isComingOut = restored != nullptr && restored->Phase == CrossingPhase::Committed;
+        const ResolvedLink* cameThrough = isComingOut && links != nullptr ? links->Find(restored->Link) : nullptr;
+        if (cameThrough != nullptr)
+            RecordLinkExit(world, pawn, CrossingEndOf(EndOf(*cameThrough, restored->Entered)));
+        else if (RelocationSerialOf(reader, pawn) != liveSerial)
+            ForgetLinkExit(world, pawn);
+    }
+
     void PutBackLive(World& world, EntityId pawn, const LiveState& live, bool snapped,
                      std::uint32_t& uncarried)
     {
@@ -157,6 +176,9 @@ namespace
 
         if (serial != live.Serial)
         {
+            // What reads its place before the next propagation would find it on the other side of the link.
+            if (world.IsRegistered<WorldTransform>() && world.HasComponent<WorldTransform>(pawn))
+                world.TryGet<WorldTransform>(pawn)->Value = ComposeWorldTransform(world, pawn);
             RequestTransformHistorySnapForSerial(world, pawn);
             EnsureLinkCrossings(world).Events.push_back(LinkCrossingEvent{
                 .Kind = LinkCrossingEventKind::Reconciled, .Entity = pawn, .Origin = LinkCrossingOrigin::Replayed });
@@ -203,6 +225,7 @@ PawnReplayResult ReplayPawnState(const PawnReplayRequest& request)
     if (!prediction.RestoreTo(world, *request.Schema, pawn))
         return result;
     result.Ran = true;
+    RestoreLinkExit(world, pawn, live.Serial);
 
     if (request.Movers != nullptr)
     {

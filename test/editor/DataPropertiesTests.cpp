@@ -5,6 +5,7 @@
 #include "data/DataEnvelopeProperties.h"
 #include "documents/DocumentSourceSet.h"
 #include "presenters/PropertySheet.h"
+#include "properties/AssetCandidates.h"
 #include "../support/LooseContent.h"
 
 #include <anim/AnimFactSchema.h>
@@ -345,7 +346,13 @@ TEST_F(ComposedPropertiesTest, AnElementAddedHereIsWrittenByKeyAndCanBeRenamed)
     ASSERT_NE(Tunic->Data()->Find("modifiers")->Find("m_fire"), nullptr);
     EXPECT_EQ(FindValidationErrorAt(Tunic->ValidationErrors(), "$.data.modifiers{m_fire}.key"), nullptr)
         << "the element composes under its new key";
-    EXPECT_EQ(Commit(*Child, "$.data.modifiers{m_fire}.key", "m_armor"), PropertyEditResult::Refused)
+
+    ASSERT_TRUE(Child->BeginEdit("$.data.modifiers{m_fire}.key"));
+    EXPECT_EQ(Child->PreviewEdit("$.data.modifiers{m_fire}.key", "m_fro"), PropertyEditResult::Unchanged)
+        << "the row is found by the key it would change";
+    ASSERT_EQ(Child->CommitEdit("$.data.modifiers{m_fire}.key", "m_frost"), PropertyEditResult::Applied);
+    ASSERT_NE(Tunic->Data()->Find("modifiers")->Find("m_frost"), nullptr);
+    EXPECT_EQ(Commit(*Child, "$.data.modifiers{m_frost}.key", "m_armor"), PropertyEditResult::Refused)
         << "another element already has that key";
 }
 
@@ -362,6 +369,16 @@ TEST_F(ComposedPropertiesTest, AConflictBetweenFragmentsIsSettledByTakingOnesVal
     ASSERT_EQ(Child->Act("$.data.duration", "take", "asset://effects/lasting.sdata"), PropertyEditResult::Applied);
     EXPECT_TRUE(LocalIs(R"({ "duration": "infinite" })"));
     EXPECT_TRUE(Tunic->IsSemanticallyValid()) << Tunic->ValidationErrors().front().Message;
+}
+
+TEST_F(ComposedPropertiesTest, WhatIsAbstractIsNeverPickedAsAnAssetWhateverItsSubtype)
+{
+    for (const std::string_view subtype : { std::string_view(), kEffectDefinitionType })
+    {
+        const std::vector<AssetCandidate> found = FindAssetCandidates(Assets.Registry, AssetType::Data, subtype);
+        ASSERT_EQ(found.size(), 1u) << subtype;
+        EXPECT_EQ(found.front().Path, kTunic);
+    }
 }
 
 TEST_F(ComposedPropertiesTest, TheEnvelopeRowsChooseWhatADefinitionExtendsAndIncludes)

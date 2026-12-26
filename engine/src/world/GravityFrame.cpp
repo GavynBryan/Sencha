@@ -3,6 +3,7 @@
 #include <ecs/World.h>
 #include <math/UnitRotation.h>
 #include <math/geometry/3d/RigidMapping.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformComponents.h>
 
 #include <array>
@@ -141,6 +142,11 @@ GravityFrame GravityFrameOf(const World& world, EntityId entity)
     return frame != nullptr ? *frame : GravityFrame{};
 }
 
+GravityFrame GravityFrameOfRoot(const World& world, EntityId entity)
+{
+    return GravityFrameOf(world, PresentationRootOf(world, entity));
+}
+
 Vec3d FrameToWorld(const GravityFrame& frame, const Vec3d& direction)
 {
     return TurnsNothing(frame) ? direction : UnitRotationOf(frame).RotateVector(direction);
@@ -195,16 +201,15 @@ bool SetGravityFrame(World& world, EntityId entity, const Quatf& rotation, const
     return true;
 }
 
-void InheritGravityFrame(World& world, EntityId entity, EntityId maker)
+void InheritGravityFrame(World& world, EntityId entity, const GravityFrame& frame)
 {
-    const GravityFrame frameOfMaker = GravityFrameOf(world, maker);
     GravityFrame* ownFrame = world.IsRegistered<GravityFrame>() ? world.TryGet<GravityFrame>(entity) : nullptr;
     // One from its prefab would pull it that way instead, so it is overwritten even for a maker who falls as the World
     // does. With none it falls so already.
     if (ownFrame != nullptr)
-        *ownFrame = frameOfMaker;
-    else if (!FallsAsTheWorldDoes(frameOfMaker))
-        world.AddComponent<GravityFrame>(entity, frameOfMaker);
+        *ownFrame = frame;
+    else if (!FallsAsTheWorldDoes(frame))
+        world.AddComponent<GravityFrame>(entity, frame);
 }
 
 void EnsureGravityFrameForTilt(World& world, EntityId entity, const Quatf& worldTurn)

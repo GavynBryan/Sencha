@@ -94,7 +94,15 @@ line that is out and `RetractContactLine` draws one home.
 
 A line does not go through a link. One whose tip goes through alone comes home,
 and one whose thrower goes through is drawn home on the far side; either way the
-tip ends with it.
+tip ends with it. It runs in the zone its thrower stands in. Its root can be past an opening they
+are not (`docs/zone/links.md`, "Which side a shot starts on"):
+
+- **Coming out,** with a hand still in a doorway they have come out of, the line begins at that
+  opening. Its tip sets out there, and the wall around the opening neither stops nor cuts it.
+- **Thrown on through the opening,** it is cut there at once: the throw is accepted, no projectile
+  flies, `cut_cue` plays at the opening, and `line.extend` completes.
+- **Out already, with the root moved** so that the line no longer passes the opening, it runs through
+  the wall there, which cuts it as any wall does.
 
 A phase can hold `line.extend` for the whole activation with `"scope":
 "activation"`, so a line can stay out while later phases reel in on it.

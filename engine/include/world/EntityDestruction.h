@@ -35,6 +35,7 @@ public:
 
     SENCHA_VERB("entity.destroy")
     SENCHA_LABEL("Destroy entity")
+    SENCHA_PHRASE("Destroy {entity}")
     SENCHA_CATEGORY("Entities")
     SENCHA_DESCRIPTION("Ends the entity and everything parented under it when this logic pass ends.")
     VerbAdmission Destroy(SENCHA_TARGET("entity") SENCHA_LABEL("Entity")
