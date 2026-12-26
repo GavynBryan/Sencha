@@ -27,10 +27,12 @@ std::shared_ptr<const LogicGraphReading> LogicGraphReadings::Of(const DataDocume
         found != ByPath.end() && Stands(*found->second) && found->second->Revision == document.Revision())
         return found->second;
     std::erase_if(ByPath, [&](const auto& read) { return !Stands(*read.second); });
+    auto outline = std::make_unique<LogicGraphOutline>(*data, names, LogicGraphsIn(Documents));
+    std::vector<DataValidationError> advice = AdviseOnLogicGraph(*data, outline->Names());
     auto reading = std::make_shared<LogicGraphReading>(LogicGraphReading{
-        .Path = path, .Data = *data, .Outline = std::make_unique<LogicGraphOutline>(*data, names, LogicGraphsIn(Documents)),
+        .Path = path, .Data = *data, .Outline = std::move(outline),
         .Problems = CheckLogicGraph(*data, path, names.Names(), Assets.Registry, Documents),
-        .Advice = AdviseOnLogicGraph(*data, names.Names()),
+        .Advice = std::move(advice),
         .Revision = document.Revision(), .Names = Vocabulary.Revision(), .Documents = Documents.Revision() });
     ByPath.insert_or_assign(path, reading);
     return reading;

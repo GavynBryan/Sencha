@@ -101,15 +101,15 @@ bool MoveOnLogicMap(JsonValue& data, std::span<const MapMove::Place> places)
 
 bool ForgetPlacesOnLogicMap(JsonValue& data, std::span<const std::string> boxes)
 {
-    bool letGo = false;
+    bool forgotten = false;
     for (const std::string& box : boxes)
         if (const std::optional<LogicMapPart> part = ParseLogicMapKey(data, box); part && part->Outlet.empty())
         {
             JsonValue& element = *FindLogicGraphElement(data, part->Element);
-            letGo |= FindMember(element, kLogicDrawnAt) != nullptr;
+            forgotten |= FindMember(element, kLogicDrawnAt) != nullptr;
             EraseMember(element, kLogicDrawnAt);
         }
-    return letGo;
+    return forgotten;
 }
 
 std::optional<std::string> ConnectOnLogicMap(JsonValue& data, const MapConnect& arrow, const LogicGraphOutline& outline)

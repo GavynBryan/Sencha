@@ -214,6 +214,32 @@ TEST_F(ParticleAuthoringTest, TheSelectionFollowsItsEmitterThroughReorderAndUndo
     EXPECT_FALSE(Bench->SelectedEmitter()) << "an emitter undone away is no longer selected";
 }
 
+TEST_F(ParticleAuthoringTest, TheSubjectIsAnotherOnlyWhenAnotherEmitterIsSelected)
+{
+    Bench->SelectEmitter(0);
+    const std::uint64_t first = Bench->Subject();
+    EXPECT_NE(first, 0u);
+    const auto applies = [&](const EmittersChange& change) {
+        return Bench->EditEmitters(change) == EmitterEditResult::Applied;
+    };
+    ASSERT_TRUE(applies([](JsonValue& list, const DataFieldSchema&) { return MoveDataArrayElement(list, 0, 1); }));
+    ASSERT_EQ(Bench->SelectedEmitter(), 1u);
+    Bench->SelectEmitter(1);
+    EXPECT_EQ(Bench->Subject(), first) << "keyed by its first edit, and moved by it";
+
+    ASSERT_TRUE(applies([](JsonValue& list, const DataFieldSchema&) { return MoveDataArrayElement(list, 1, -1); }));
+    ASSERT_TRUE(applies([](JsonValue& list, const DataFieldSchema&) { return DeleteDataArrayElement(list, 0); }));
+    Bench->SelectEmitter(0);
+    EXPECT_NE(Bench->Subject(), first) << "another emitter where the deleted one stood";
+
+    const std::uint64_t left = Bench->Subject();
+    WriteEffect("effects/smoke.sdata", kEffectData);
+    (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
+    std::string error;
+    ASSERT_TRUE(Bench->Open("asset://effects/smoke.sdata", error)) << error;
+    EXPECT_NE(Bench->Subject(), left) << "another effect's";
+}
+
 TEST_F(ParticleAuthoringTest, AFieldDraggedThroughTheSheetIsOneStep)
 {
     const std::string before = Text();

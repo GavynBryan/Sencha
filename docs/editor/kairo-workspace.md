@@ -67,13 +67,13 @@ original, since exits are asked in order.
 What stops a graph from running is written on the box it is about, counted on its state
 and listed as a problem. Choosing the problem shows the box.
 
-Advice is listed as information, for every open graph as its problems are, and stops nothing. There is one kind: a flow that waits
-for an event it can miss. An event that fires before the flow reaches its wait is gone,
-and the flow waits for the next. Where a query would still answer for it, the box names
-the query to wait on instead, unless the event is heard anywhere, since a query is asked of one
-thing. An event says which that is where it is declared
-(`SENCHA_EVENT_ANSWERED_BY`, `authored-api.md`), so a game's own events are advised on
-as the engine's are.
+Advice is listed as information, for every open graph as its problems are, and stops
+nothing. There is one kind: a flow that waits for an event it can miss. An event that
+fires before the flow reaches its wait is gone, and the flow waits for the next. Where a
+query would still answer for it, the box names the query to wait on instead, unless the
+event is heard anywhere, since a query is asked of one thing. An event says which that is
+where it is declared (`SENCHA_EVENT_ANSWERED_BY`, `authored-api.md`), so a game's own
+events are advised on as the engine's are.
 
 ## How it is built
 
