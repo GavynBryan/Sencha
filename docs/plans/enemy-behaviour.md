@@ -440,6 +440,13 @@ composed assets do today. A yes or no fact is a weight, never a curve.
 cannot say: the state it starts in, how long it has been at it, whether its claim is free, whether
 a place was found. The real evaluator runs, and the sheet shows what it does and why.
 
+*As built, where it differs:*
+
+- It is three sections of the profile's own sheet, on any asset that holds one, so a game's enemy has it without asking.
+- The agent holds every ability its tactics run. Whether its prefab grants them is 6.3's to say.
+- Which place it would go to is not shown: a place needs a level around it, which 6.8 has.
+*Removes:* the decision step that existed only inside the loop over agents. The game and the lab call one function.
+
 **6.3 The checklist.** What an enemy's prefab still needs: a grant for each ability used, senses
 that can see what it hunts, a movement profile, a group its tags agree with. Each with a button
 that fixes it where one can. The checks are step 1's, asked before play.

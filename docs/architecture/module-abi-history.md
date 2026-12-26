@@ -4795,6 +4795,15 @@ No save or wire format changes.
 
 ## v274
 
+**A decision can be made outside an agent.** `TacticTable.h`, `DecisionStateGraph.h`,
+`DecisionTransition.h` and `assets/data/LeasedBinding.h` move from the engine's sources to its installed headers, so the
+editor decides by the same code as the game. `ChooseTactic` is the exits, the hold and the choice of one decision;
+`HoldsWhileItLives` says whether what an agent runs holds it, and `GoesOn` whether what it chose is what it already does.
+`SelectionOptionBit` is an option in `SelectionContext::Unavailable`. The questions about how far, how high and how fast a
+target is say their units. No type that was public changes, and no save, wire or cooked format does.
+
+## v275
+
 **What ran in play is recorded in one format.** `PlayRecordingSourcesOf(world)` lists what keeps a history, and `PlayRecorder` writes
 them all to a `.playrec` file (`docs/gameplay/play-recordings.md`): graphs, abilities and traced rigs. `WriteAnimTrace` and the
 `anim.trace.export` command are gone for `WriteAnimDecisions` and `recording.start`. `AbilityTraceWords.h` puts an ability's
