@@ -80,4 +80,10 @@ struct LogicStepMember
         || form == LogicMemberForm::HoldStep;
 }
 
+// What a refusal's exit is written under when it stands for every reason with none of its own.
+inline constexpr std::string_view kLogicAnyReason = "*";
+
+// Where an editor draws a graph's element, [x, y]. Nothing else reads it.
+inline constexpr std::string_view kLogicDrawnAt = "drawn_at";
+
 [[nodiscard]] std::vector<std::string_view> LogicMemberNames(std::span<const LogicStepMember> members);

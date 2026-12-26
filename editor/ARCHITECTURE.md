@@ -22,6 +22,7 @@ own, outside `editor/`:
 | `editor/data_editor/` | `data_editor` (static lib) | The Data workspace: schema-laid sheets over typed `.sdata` documents. |
 | `editor/animation_editor/` | `animation_authoring` + `animation_editor` (static libs) | The Animation workspace: rig, selector and clip-event authoring over a live skinned preview and a scenario lab. |
 | `editor/ability_editor/` | `ability_authoring` + `ability_editor` (static libs) | The Abilities workspace (the Ability Workbench, `docs/editor/ability-workbench.md`): `ability.definition` documents edited as elements selected by key, checked against the project's names as they change. The authoring library (element model, edits, checks, recipes, `AbilityWorkbench`) is GUI-free; the workspace library holds `AbilityWorkspace` alone. |
+| `editor/logic_editor/` | `logic_editor` (static lib) | The logic graph workspace, Kairo to designers (`docs/editor/kairo-workspace.md`): `logic.graph` documents as a map of states and of the steps in each, and what a graph adds to its sheet, which the Data workspace shows too. |
 | `editor/particle_editor/` | `particle_authoring` + `particle_editor` (static libs) | The particle workspace, Hoshi to designers (`docs/editor/particle-workspace.md`): `particle.effect` documents whose emitters are edited on the card, whose curves over life are dragged as keys, and which the real particle runtime plays in a preview of its own, on its own fixed clock and cache. The authoring library (`ParticleEffectWorkbench`, `ParticleEmitterEdits`, `ParticleLifeCurves`, `ParticlePreviewSession`, `ParticlePreviewControls`, `ParticlePreviewMarks`, `ParticleExplorers`, `ParticleSubtypeAuthoring`) is GUI-free; the workspace library holds `ParticleWorkspace` and `ParticlePreviewRenderFeature`. |
 | `editor/material_editor/` | `material_editor` (static lib) | The Materials workspace: browse, edit and save `.smat` with a live MeshForwardPass preview. |
 | `editor/project_browser/` | `project_browser` (static lib) | The Project workspace: recent projects, create project, project settings. Opening a project starts Kyusu again on it and ends the choosing process. Kyusu opens on it when started without a project. |
@@ -55,7 +56,8 @@ shows the same question, so it is answered wherever the person is. Under the
 shell is the window's content surface (`WorkspaceWindow::Content`, drawn in
 `kContentUiLayer` by a `UiRenderFeature` ordered before the shell's): the
 active workspace shows its content there full bleed over the rect the shell
-hands it (`IWorkspace::SetContentRect`: the window below the rail). The Level
+hands it (`IWorkspace::SetContentRect`: the window below the rail), and is told how
+much of that the selection's card leaves clear (`SetClearRect`). The Level
 draws its views as host images (`LevelViewSurface`), laid out by
 `ViewportArrangement`; Materials, Animation and UI Preview show one
 `presenters/ContentPicture` each (`docs/editor/interaction-grammar.md`). Every
@@ -187,7 +189,7 @@ Shared shell (`editor/common/src/`):
 | `input/` | Generic input primitives (`InputRouter` handler chain + pointer capture, `KeymapFile`). | router handlers |
 | `properties/` | The toolkit-free property model: `PropertyNode` trees (key, descriptor, value as text, how the value reads when it means nothing to a person, children; no rows), `IPropertySource` (begin/preview/commit/cancel mapped onto a document's own transaction; an asset's candidates and an entity reference's choices asked when a picker opens) and `PropertyEditSession` (the one edit in flight, ended by any interruption). `EntityReferenceProperty` is a reference to another entity: its value its target's persistent identity as text, empty reading as the field's own none ("The world", "Empty"), with `clear`, `select` where its target is loaded, and `point` where a view can fill it. `AssetCandidates` finds the assets a field takes. The level's source is `authoring/ComponentPropertySource`. | inspectors, cards, drawers |
 | `vocabulary/` | What a project's code and content can be told to do, for whoever authors it: `ProjectVocabulary` (one World holding every declared verb, query, event and tag, rebuilt when they change), `AuthoringNames` (what can be read at one place), and authored values, conditions and commands as properties with the edits to them (`Authored*Rows`, `VerbSequenceRows`), the only place any of those is laid out: a response, an ability and a graph all go through it (`docs/gameplay/authored-api.md`, "Inspector keys"). | the level's adapters, Data, Abilities |
-| `logic/` | Authored logic as properties: a step's rows laid out from the members its kind declares (`LogicStepRows`, `LogicMemberRows`, one `LogicMemberRowForm` per form), a list of commands (`LogicCommandRows`), and a graph's document: `LogicGraphOutline` (what stands where and what can be read there), `LogicGraphEdits` (add, delete, duplicate and rename, carrying along what names the thing) and `LogicGraphCheck` (what stops it from running, and where). | `LogicMemberRowForm` |
+| `logic/` | Authored logic as properties: a step's rows laid out from the members its kind declares (`LogicStepRows`, `LogicMemberRows`, one `LogicMemberRowForm` per form), a list of commands (`LogicCommandRows`), and a graph's document: `LogicGraphOutline` (what stands where and what can be read there), `LogicGraphEdits` (add, delete, duplicate and rename, carrying along what names the thing), `LogicOutlets` (the ways on from a step) and `LogicGraphCheck` (what stops it from running, and where). | `LogicMemberRowForm` |
 | `observers/` | `WeakObserverList`: subscribers held for as long as they keep their token. | selection, resources, problems |
 | `resources/` | `ActiveResources`: what the person is holding, per asset kind, with a stash; changes reach the tool in hand through `ToolRegistry`. `ResourceActions` offers the stash as actions. | tools, workspaces |
 | `problems/`, `notices/` | `ProblemList` (every located problem, republished whole by each source) and `NoticeQueue` (brief word that something happened). | the shell |
@@ -264,7 +266,8 @@ section) are written by each list's owner;
 a list element's moves offered and named alike in every list (`properties/PropertyMoveVerbs`);
 validation errors as notes beside their field and as problems),
 or its JSON through `DataSourceText` (View Source). A subtype with rows of its own
-registers them in `SubtypeEditors.cpp`, as a logic graph does (`logic/`).
+registers them in `SubtypeEditors.cpp`, or from the library of the workspace that
+edits it, as a logic graph does (`logic_editor` `logic/LogicGraphAuthoring`).
 A new asset is a `DataCreation` card; files move by their path property
 (`properties/FilePathProperty`, shared with Materials). Above the fields, `data/DataEnvelopeProperties` chooses what the
 definition extends and includes and whether it is abstract. A definition that
@@ -514,7 +517,8 @@ firewall above.
   selected. What a workspace lets a person browse is
   an explorer: a row in the `ExplorerTable` the workspace hands out
   (`IWorkspace::Explorers`), paged through its `Explore` and chosen from with
-  its `Choose`, so a new explorer is a row rather than a branch; a workspace
+  its `Choose`, so a new explorer is a row rather than a branch. A workspace that
+  wants one open asks (`Ask`) and hears when it is put away (`Closed`); a workspace
   whose work runs over time hands out an `IWorkspaceTimeline` for the deck.
   The Level's materials are
   `workspace/MaterialExplorer`, which the shell shows as a tray and opens from

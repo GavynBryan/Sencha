@@ -1,19 +1,8 @@
 #include "authoring/ParticleExplorers.h"
 
 #include "authoring/ParticleEmitterEdits.h"
-#include "text/PathLeaf.h"
 
 #include <charconv>
-
-std::vector<OutlineNode> ParticleEffectNodes(std::span<const ProjectFile> effects, std::string_view open)
-{
-    std::vector<OutlineNode> nodes;
-    nodes.reserve(effects.size());
-    for (const ProjectFile& file : effects)
-        nodes.push_back({ .Key = file.AssetPath, .Label = std::string(PathLeaf(file.AssetPath)),
-                          .Current = file.AssetPath == open });
-    return nodes;
-}
 
 std::vector<OutlineNode> ParticleEmitterNodes(const JsonValue& data, std::optional<std::size_t> selected)
 {

@@ -45,6 +45,7 @@ const LogicStepKind kWaitHoldStep{
               .Label = "Wait for a hold",
               .Summary = "Waits until what is held has completed." },
     .Part = LogicStepPart::Wait,
+    .Phrase = "Wait until {wait_hold} is done",
     .Members = kMembers,
     .InCommands = false,
     .Read = ReadWaitHoldStep,

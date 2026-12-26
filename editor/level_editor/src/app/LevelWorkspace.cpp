@@ -844,6 +844,10 @@ WorkspaceSelectionFacet LevelWorkspace::Selection()
         || Lighting == nullptr)
         return {};
     WorkspaceSelectionFacet selection = SelectionOf(*Workspace, *Verbs, *Entities, *Uv, *Components, *Partition, *SceneSettings, *Lighting);
+    // With objects and elements held together, the mode decides which of them it is about.
+    if (selection.Revision != 0)
+        selection.Revision = Subjects.Of(std::format("{}#{}", selection.Revision,
+                                                     static_cast<int>(Workspace->MeshEdit.GetElementKind())));
     // The view stays clear: what is selected is looked at through the context
     // wheel, and in full when asked for.
     selection.OnRequest = true;

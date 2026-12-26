@@ -46,6 +46,7 @@ public:
     // What resuming does to the world is PauseState's answer, not a caller's choice.
     SENCHA_VERB("runtime.resume")
     SENCHA_LABEL("Resume")
+    SENCHA_PHRASE("Resume the game")
     SENCHA_CATEGORY("Runtime")
     SENCHA_DESCRIPTION("Closes the application shell and resumes local play.")
     VerbAdmission Resume();
@@ -63,6 +64,7 @@ public:
 
     SENCHA_VERB("application.quit")
     SENCHA_LABEL("Quit")
+    SENCHA_PHRASE("Quit")
     SENCHA_CATEGORY("Application")
     SENCHA_DESCRIPTION("Asks the host to exit. The game's exit handler still sees the request.")
     VerbAdmission Quit();

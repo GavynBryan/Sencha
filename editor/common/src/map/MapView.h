@@ -24,6 +24,8 @@ struct MapView
     }
     [[nodiscard]] Vec2d ToMap(Vec2d inWindow) const { return (inWindow - Corner) * (1.0f / Scale); }
 
+    bool operator==(const MapView&) const = default;
+
     void Pan(Vec2d pixels) { Corner += pixels; }
     // The window's own pixels are `times` as fine.
     void Refine(float times);

@@ -13,8 +13,6 @@
 
 #include <core/assets/AssetRefCodec.h>
 #include <core/composition/Composition.h>
-#include <core/composition/CompositionPatch.h>
-#include <core/composition/JsonComposition.h>
 #include <core/metadata/DataSchema.h>
 
 #include <algorithm>
@@ -52,6 +50,22 @@ const DataFieldSchema* FieldAt(const DataFieldSchema& root, std::string_view pat
             return nullptr;
     }
     return field;
+}
+
+// A place on a map, which moving the element there sets.
+bool SetOnMap(const DataFieldSchema& field)
+{
+    return field.Editor.Widget == "map";
+}
+
+// The names of the members `record` may have that `value` does not.
+std::vector<std::string> AbsentMembers(const JsonValue& value, const DataFieldSchema& record)
+{
+    std::vector<std::string> absent;
+    for (const DataFieldSchema& member : record.Children)
+        if (!member.Required && !SetOnMap(member) && (!value.IsObject() || value.Find(member.Key) == nullptr))
+            absent.push_back(DataFieldDisplayName(member));
+    return absent;
 }
 
 std::string ChoiceLabel(const DataEnumChoice& choice)
@@ -245,6 +259,8 @@ public:
     {
         for (const DataFieldSchema& member : record.Children)
         {
+            if (SetOnMap(member))
+                continue;
             const std::string memberPath = path + "." + member.Key;
             const JsonValue* held = value.IsObject() ? value.Find(member.Key) : nullptr;
             if (held == nullptr && IsRemoved(memberPath))
@@ -287,11 +303,7 @@ public:
         if (field.Kind == DataFieldKind::Record)
         {
             Members(node.Children, value, field, path);
-            std::vector<std::string> absent;
-            for (const DataFieldSchema& member : field.Children)
-                if (!member.Required && (!value.IsObject() || value.Find(member.Key) == nullptr))
-                    absent.push_back(DataFieldDisplayName(member));
-            if (!absent.empty())
+            if (std::vector<std::string> absent = AbsentMembers(value, field); !absent.empty())
                 node.Descriptor.Verbs.push_back({ .Id = "add", .Label = "Add", .Choices = std::move(absent) });
         }
         else if (field.Kind == DataFieldKind::Array)
@@ -593,12 +605,9 @@ PropertyEditResult DataProperties::Change(std::string_view key,
 
 PropertyEditResult DataProperties::Replace(JsonValue whole, DataEdit edit)
 {
-    return Rewrite([&](JsonValue& data, const DataDocument& document, const DataFieldSchema& root) {
-        data = ComposedOf(document) == nullptr
-            ? std::move(whole)
-            : PatchFrom(document.InheritedData(), whole, &root, &data).value_or(JsonValue(JsonValue::Object{}));
-        return PropertyEditResult::Applied;
-    }, edit);
+    DataDocument* document = Shown ? Shown() : nullptr;
+    return document != nullptr && Documents.ApplyWhole(*document, std::move(whole), edit) ? PropertyEditResult::Applied
+                                                                                         : PropertyEditResult::Gone;
 }
 
 bool DataProperties::BeginEdit(std::string_view key)

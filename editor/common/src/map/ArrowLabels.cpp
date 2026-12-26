@@ -13,8 +13,8 @@ using Metrics = MapBoxMetrics;
 
 constexpr float kMostWidth = 200.0f;
 constexpr std::size_t kMostLines = 4;
-// Of a lowercase letter at a label's size.
-constexpr float kLetterWidth = 6.3f;
+// As map.rcss sizes a label.
+constexpr float kLetterWidth = 0.91f * Metrics::kFont * kLowercaseWidth;
 
 // Nearer the box an arrow leaves than the one it reaches, where several often meet.
 constexpr float kUsualAlong = 0.4f;

@@ -30,6 +30,7 @@ const LogicStepKind kOnEnterStep{
               .Label = "When the state starts",
               .Summary = "Begins a flow each time its state is entered." },
     .Part = LogicStepPart::Start,
+    .Phrase = "When the state starts",
     .Members = {},
     .InCommands = false,
     .Read = ReadOnEnterStep,

@@ -31,7 +31,7 @@ public:
     AnimationStage& operator=(const AnimationStage&) = delete;
 
     // Per frame it is seen, `content` in window pixels.
-    void Show(const Rect2d& content);
+    void Show(const Rect2d& content, const Rect2d& clear);
     void SetShown(bool shown);
     void MoveTo(UiSurfaceId content);
     void HandlePlatformEvent(PlatformEventContext& ctx);

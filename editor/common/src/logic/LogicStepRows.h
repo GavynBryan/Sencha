@@ -14,8 +14,6 @@
 // One step of authored logic as properties, in a graph or a list of commands: what it does, what that takes,
 // and where it leads. Keys are listed in docs/gameplay/logic-graphs.md, "Inspector keys".
 
-// What it does, for a heading: "Launch", "Wait for an event".
-[[nodiscard]] std::string LogicStepTitle(const JsonValue& step, const AuthoringNames& names);
 // The members one of `kind` is written with there, beside the one that says its kind.
 [[nodiscard]] std::vector<LogicStepMember> LogicStepMembersAt(const LogicStepKind& kind, const LogicStepPlace& place);
 

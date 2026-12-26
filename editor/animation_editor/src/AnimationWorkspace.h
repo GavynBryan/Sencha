@@ -69,6 +69,7 @@ public:
     void HandlePlatformEvent(PlatformEventContext& ctx) override;
     void MoveTo(const WorkspaceWindow& window) override;
     void SetContentRect(const Rect2d& content) override { ContentRect = content; }
+    void SetClearRect(const Rect2d& clear) override { ClearRect = clear; }
     [[nodiscard]] bool OwnsDocument(const DocumentRef& document) const override;
     void RevealDocument(const DocumentRef& document) override;
     [[nodiscard]] ActionContext* Actions() override { return &ActionHandlers; }
@@ -178,5 +179,6 @@ private:
     ActionContext ActionHandlers;
     ExplorerTable ExplorerRows;
     Rect2d ContentRect{};
+    Rect2d ClearRect{};
     bool Visible = false;
 };

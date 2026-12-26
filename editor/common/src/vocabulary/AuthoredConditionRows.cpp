@@ -8,6 +8,7 @@
 #include "vocabulary/AuthoredComparisonRows.h"
 #include "vocabulary/AuthoredSubjectRows.h"
 #include "vocabulary/AuthoredValueRows.h"
+#include "vocabulary/AuthoredWords.h"
 
 #include <core/json/JsonStringify.h>
 #include <core/metadata/DataSchema.h>
@@ -50,13 +51,6 @@ struct ConditionView
     const AuthoringNames& Names;
     std::size_t Depth = 0;
 };
-
-const ConditionGroup* GroupOf(const JsonValue& condition)
-{
-    const auto group = std::ranges::find_if(
-        kGroups, [&](const ConditionGroup& each) { return FindMember(condition, each.Member) != nullptr; });
-    return group != kGroups.end() ? &*group : nullptr;
-}
 
 bool AnswersANumber(const AuthoredQueryDefinition& query)
 {
@@ -107,14 +101,13 @@ struct SubjectForm
     std::string_view Member;
     DataFieldKind Kind = DataFieldKind::Entity;
     std::string_view Label;
-    std::string_view Asks;
     bool Has = false;
     bool Tags = false;
 };
-constexpr SubjectForm kEntityForm{ .Member = "entity", .Label = "Entity", .Asks = "has", .Has = true, .Tags = true };
-constexpr SubjectForm kTagForm{ .Member = "tag", .Kind = DataFieldKind::GameplayTag, .Label = "Tag", .Asks = "is",
+constexpr SubjectForm kEntityForm{ .Member = "entity", .Label = "Entity", .Has = true, .Tags = true };
+constexpr SubjectForm kTagForm{ .Member = "tag", .Kind = DataFieldKind::GameplayTag, .Label = "Tag",
                                 .Tags = true };
-constexpr SubjectForm kGoneForm{ .Member = "gone", .Label = "Entity", .Asks = "is gone" };
+constexpr SubjectForm kGoneForm{ .Member = "gone", .Label = "Entity" };
 
 JsonValue SubjectIn(const JsonValue& condition, const SubjectForm& form)
 {
@@ -127,7 +120,6 @@ void SubjectFormRows(const ConditionView& view, PropertyNode& row)
 {
     const std::vector<ReadableValue> offered = ReadableOfKind(view.Names.Sources, Form.Kind);
     const JsonValue subject = SubjectIn(view.Condition, Form);
-    row.Descriptor.Label = std::format("{} {}", ReadableName(offered, subject), Form.Asks);
     AppendSubjectRows(std::format("{}.{}", view.Key, Form.Member), std::string(Form.Label),
                       { .Reading = &subject, .Offered = offered, .Names = view.Names }, row);
     if (Form.Has)
@@ -184,7 +176,6 @@ void QueryRows(const ConditionView& view, PropertyNode& row)
 {
     const std::string name = ReadMemberString(view.Condition, "query");
     const AuthoredQueryDefinition* query = view.Names.Query(name);
-    row.Descriptor.Label = query != nullptr && !query->DisplayName.empty() ? query->DisplayName : name;
     row.Children.push_back(OpenChoiceProperty(view.Key + ".query", "Query", ConditionQueries(view.Names), name));
     if (query != nullptr && AnswersANumber(*query))
     {
@@ -277,13 +268,6 @@ constexpr std::array<ConditionForm, 5> kForms{ {
     { "value", ValueRows, SetComparedValue },
 } };
 
-const ConditionForm* FormOf(const JsonValue& condition)
-{
-    const auto form = std::ranges::find_if(
-        kForms, [&](const ConditionForm& each) { return FindMember(condition, each.Member) != nullptr; });
-    return form != kForms.end() ? &*form : nullptr;
-}
-
 PropertyVerb AddConditionVerb(const AuthoringNames& names, std::size_t depth)
 {
     PropertyVerb add{ .Id = "add", .Label = "Add Condition" };
@@ -345,9 +329,12 @@ void GroupRows(const ConditionView& view, const ConditionGroup& group, PropertyN
 PropertyNode ConditionRow(const ConditionView& view, std::size_t index, std::size_t count)
 {
     PropertyNode row = GroupProperty(view.Key, "Condition");
-    if (const ConditionForm* form = FormOf(view.Condition))
+    if (const ConditionForm* form = EntryByMember(kForms, view.Condition))
+    {
+        row.Descriptor.Label = WordsForCondition({ .Names = view.Names }, view.Condition);
         form->Rows(view, row);
-    else if (const ConditionGroup* group = GroupOf(view.Condition))
+    }
+    else if (const ConditionGroup* group = EntryByMember(kGroups, view.Condition))
         GroupRows(view, *group, row);
     else
         row.Children.push_back(NoteProperty(view.Key + ".unknown", "Not a condition", JsonStringify(view.Condition)));
@@ -375,7 +362,7 @@ std::optional<ConditionPlace> ConditionAt(JsonValue& conditions, std::string_vie
         place.Within = &conditions;
         if (place.Condition != nullptr)
         {
-            const ConditionGroup* group = GroupOf(*place.Condition);
+            const ConditionGroup* group = EntryByMember(kGroups, *place.Condition);
             if (group == nullptr)
                 return std::nullopt;
             place.Within = FindMember(*place.Condition, group->Member);
@@ -412,7 +399,7 @@ std::optional<JsonValue> StartedCondition(std::string_view choice, const Authori
 bool AddWithin(JsonValue& within, const AuthoringNames& names, std::size_t depth, std::string_view choice)
 {
     std::optional<JsonValue> started = StartedCondition(choice, names);
-    if (!started || (GroupOf(*started) != nullptr && depth + 1 >= kAuthoredConditionDepth))
+    if (!started || (EntryByMember(kGroups, *started) != nullptr && depth + 1 >= kAuthoredConditionDepth))
         return false;
     if (within.IsArray())
         within.AsArray().push_back(std::move(*started));
@@ -455,7 +442,7 @@ bool SetAuthoredCondition(JsonValue& conditions, const AuthoringNames& names, st
                        std::string_view value)
 {
     const std::optional<ConditionPlace> place = ConditionAt(conditions, key);
-    const ConditionForm* form = place ? FormOf(*place->Condition) : nullptr;
+    const ConditionForm* form = place ? EntryByMember(kForms, *place->Condition) : nullptr;
     return form != nullptr && form->Set(*place->Condition, names, place->Rest, value);
 }
 
@@ -473,7 +460,7 @@ bool ActOnAuthoredConditions(JsonValue& conditions, const AuthoringNames& names,
         return false;
     if (verb == "remove")
         return RemoveCondition(*place);
-    if (const ConditionGroup* group = GroupOf(*place->Condition); group != nullptr && verb == "add")
+    if (const ConditionGroup* group = EntryByMember(kGroups, *place->Condition); group != nullptr && verb == "add")
         return AddWithin(*FindMember(*place->Condition, group->Member), names, place->Depth + 1, choice);
     const int places = MoveVerbPlaces(verb);
     return places != 0 && place->Within->IsArray()

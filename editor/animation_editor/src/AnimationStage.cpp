@@ -66,7 +66,7 @@ void AnimationStage::Frame()
         (void)Viewport->FrameSubject();
 }
 
-void AnimationStage::Show(const Rect2d& content)
+void AnimationStage::Show(const Rect2d& content, const Rect2d& clear)
 {
     Content = content;
     if (Viewport == nullptr)
@@ -97,7 +97,7 @@ void AnimationStage::Show(const Rect2d& content)
     Viewport->SetFills(std::move(marks.Fills));
     Viewport->SetStrokes(std::move(marks.Strokes));
     Picture->MarkDots(marks.Dots);
-    Picture->MarkLabels(std::move(marks.Labels));
+    Picture->MarkLabels(std::move(marks.Labels), clear);
 }
 
 bool AnimationStage::JointsShow() const

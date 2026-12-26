@@ -38,6 +38,7 @@ class SdlWindow;
 class UiService;
 class IWorkspace;
 class WorkspaceHost;
+struct WindowExtent;
 struct UiAction;
 
 // The surface layer a window's content draws in, under the shell's own layer 0.
@@ -204,6 +205,8 @@ private:
     // whatever was held for what it showed before ends unapplied.
     void FollowWorkspace(const IWorkspace* workspace);
     void OfferWindowActions();
+    // The window below the rail, and how much of it the selection's card leaves clear.
+    void GiveRoomTo(IWorkspace& workspace, const WindowExtent& extent) const;
     // The explorer and the selection, each where the person put it or where it
     // opened: the selection at its own place, the explorer in free space.
     void PlaceFloatingSurfaces();
@@ -267,6 +270,8 @@ private:
     std::string SelectionKey;
     std::string PlacedExplorerKey;
     std::string PlacedSelectionKey;
+    // Where its card or drawer was placed last; nothing while there is none.
+    std::optional<Rect2d> SelectionPlace;
     bool ToolCardUp = false;
     SurfaceLayout Layout;
     // Which floating surface is drawn over the other where they overlap: the

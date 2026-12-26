@@ -80,6 +80,8 @@ struct LogicStateExitDesc
 
 // What an exit is written with beside its key.
 [[nodiscard]] std::span<const LogicStepMember> LogicStateExitMembers();
+// How one reads, over those members: AuthoredPhrase.h.
+[[nodiscard]] std::string_view LogicStateExitPhrase(const JsonValue& exit);
 
 struct LogicStateDesc
 {

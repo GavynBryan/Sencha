@@ -11,8 +11,6 @@
 
 namespace
 {
-constexpr std::string_view kAnyReason = "*";
-
 struct CompiledVerbStep
 {
     CompiledVerbCall Call;
@@ -87,7 +85,7 @@ bool CompileRefusals(const LogicStepDesc& desc, const VerbDefinition& verb, cons
     {
         const std::string& reason = desc.Exits[exit].Name;
         const auto declared = std::ranges::find(verb.Refusals, reason, &VerbRefusalReason::Name);
-        if (reason == kAnyReason)
+        if (reason == kLogicAnyReason)
             out.AnyReason = exit;
         else if (declared != verb.Refusals.end())
             out.Reasons.emplace_back(declared->Code, exit);
@@ -140,6 +138,7 @@ const LogicStepKind kVerbStep{
               .Label = "Do",
               .Summary = "Runs a verb. It may go another way for each reason the verb refuses." },
     .Part = LogicStepPart::Act,
+    .Phrase = "{verb}[, and call it {as}]",
     .Members = kMembers,
     .InCommands = true,
     .Read = ReadVerbStep,

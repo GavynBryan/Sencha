@@ -11,7 +11,6 @@
 #include "properties/PropertyEditSession.h"
 #include "shell/ColorPicker.h"
 #include "ui/DocumentLengths.h"
-#include "ui/EditorUiStyle.h"
 #include "ui/RadialMenuScreen.h"
 #include "ui/ScreenModel.h"
 #include "ui/UiScaleChoice.h"
@@ -38,11 +37,13 @@ constexpr std::string_view kSelectionSurface = "selection";
 
 // The floating surfaces' gap from the window and the instruments, the step
 // free space is searched on, and the smallest a person can size one, in dp.
+constexpr float kSurfaceGapDp = 8.0f;
 constexpr float kSpaceStepDp = 16.0f;
 constexpr float kSurfaceMinimumWidthDp = 220.0f;
 constexpr float kSurfaceMinimumHeightDp = 140.0f;
 // Where each floating surface opens, in dp: the selection's card, drawer and
 // sheet; the explorer as an outline down the left or a tray along the bottom.
+constexpr float kCardWidthDp = 300.0f;
 constexpr float kCardHeightDp = 200.0f;
 constexpr float kDrawerWidthDp = 360.0f;
 constexpr float kSheetWidthDp = 760.0f;
@@ -371,14 +372,7 @@ void ShellWindow::Update(double now, const ShellPreferences& preferences)
     IWorkspace* active = Services.Workspaces.ActiveIn(Services.Presentation);
     FollowWorkspace(active);
     if (active != nullptr)
-    {
-        // Pinned, the shelf takes the bottom of the window; raised, it lies over the work.
-        const float rail = RailHeight();
-        const float shelf = AssetShelf->IsPinned() ? AssetShelf->Reach() : 0.0f;
-        active->SetContentRect(Rect2d(Vec2d(0.0f, rail),
-                                      Vec2d(static_cast<float>(extent.Width),
-                                            std::max(0.0f, static_cast<float>(extent.Height) - rail - shelf))));
-    }
+        GiveRoomTo(*active, extent);
     HandleActions();
     YieldPointerToWheel();
     Prompt->Update();
@@ -647,7 +641,7 @@ void ShellWindow::FollowShelf()
         Transients.Close(ShelfTransient);
 
     const float dp = Services.Ui.GetSurfaceScale(SurfaceId);
-    (void)Services.Ui.SetValue(Screen, Ids.InstrumentsLift, UiValue(PixelLength(AssetShelf->Reach() + EditorUi::kSurfaceGapDp * dp)));
+    (void)Services.Ui.SetValue(Screen, Ids.InstrumentsLift, UiValue(PixelLength(AssetShelf->Reach() + kSurfaceGapDp * dp)));
     Deck->Lift(AssetShelf->Reach());
 }
 
@@ -717,11 +711,22 @@ Rect2d ShellWindow::FloatingBounds() const
     return Rect2d(0.0f, rail, static_cast<float>(extent.Width), std::max(0.0f, static_cast<float>(extent.Height) - rail));
 }
 
+void ShellWindow::GiveRoomTo(IWorkspace& workspace, const WindowExtent& extent) const
+{
+    // Pinned, the shelf takes the bottom of the window; raised, it lies over the work.
+    const float rail = RailHeight();
+    const float shelf = AssetShelf->IsPinned() ? AssetShelf->Reach() : 0.0f;
+    const Rect2d content(0.0f, rail, static_cast<float>(extent.Width),
+                         std::max(0.0f, static_cast<float>(extent.Height) - rail - shelf));
+    workspace.SetContentRect(content);
+    workspace.SetClearRect(SelectionPlace ? RoomBeside(content, *SelectionPlace) : content);
+}
+
 void ShellWindow::PlaceFloatingSurfaces()
 {
     UiService& ui = Services.Ui;
     const float dp = ui.GetSurfaceScale(SurfaceId);
-    const float gap = EditorUi::kSurfaceGapDp * dp;
+    const float gap = kSurfaceGapDp * dp;
     const Rect2d window = FloatingBounds();
     const Rect2d bounds = Rect2d::FromMinMax(window.Min() + Vec2d(gap, gap), window.Max() - Vec2d(gap, gap));
 
@@ -760,7 +765,7 @@ void ShellWindow::PlaceFloatingSurfaces()
 
     // The selection keeps its own place; what is summoned finds room around it.
     follow(PlacedSelectionKey, SelectionKey);
-    std::optional<Rect2d> selection;
+    SelectionPlace.reset();
     if (!SelectionKey.empty())
     {
         Rect2d home;
@@ -780,11 +785,11 @@ void ShellWindow::PlaceFloatingSurfaces()
         {
             const std::optional<Rect2d> card = MeasureBorder("selection_card");
             const float height = card.has_value() ? card->Height() : kCardHeightDp * dp;
-            home = Rect2d(bounds.Max().X - EditorUi::kCardWidthDp * dp, floor - height, EditorUi::kCardWidthDp * dp, height);
+            home = Rect2d(bounds.Max().X - kCardWidthDp * dp, floor - height, kCardWidthDp * dp, height);
             autoHeight = !Layout.Sized(SelectionKey);
         }
-        selection = Layout.Place(SelectionKey, SurfaceAnchor::Home, home, {}, bounds, kSpaceStepDp * dp);
-        publish(*selection, autoHeight, Ids.SelectionLeft, Ids.SelectionTop, Ids.SelectionWidth, Ids.SelectionHeight);
+        SelectionPlace = Layout.Place(SelectionKey, SurfaceAnchor::Home, home, {}, bounds, kSpaceStepDp * dp);
+        publish(*SelectionPlace, autoHeight, Ids.SelectionLeft, Ids.SelectionTop, Ids.SelectionWidth, Ids.SelectionHeight);
     }
 
     const std::string& explorerKey = Explorer->LayoutKey();
@@ -792,8 +797,8 @@ void ShellWindow::PlaceFloatingSurfaces()
     if (!explorerKey.empty())
     {
         std::vector<Rect2d> taken = instruments;
-        if (selection.has_value())
-            taken.push_back(*selection);
+        if (SelectionPlace.has_value())
+            taken.push_back(*SelectionPlace);
         const float top = crumbs.has_value() ? crumbs->Max().Y + gap : bounds.Min().Y;
         const Rect2d home = explorerKey.ends_with(".outline")
             ? Rect2d(bounds.Min().X, top, kOutlineWidthDp * dp,
@@ -959,13 +964,14 @@ void ShellWindow::PublishSelection(IWorkspace* workspace)
     const WorkspaceSelectionFacet selection = workspace != nullptr ? workspace->Selection() : WorkspaceSelectionFacet{};
     // Whatever was held, typed, dragged or renamed for what was selected
     // before no longer applies to anything.
-    if (selection.Revision != ShownRevision || selection.Title != ShownSelection)
+    const bool moved = !IsSameSelection(selection, ShownRevision, ShownSelection);
+    ShownRevision = selection.Revision;
+    ShownSelection = selection.Title;
+    if (moved)
     {
         Sheets->MovedOn(SheetId::Selection);
         Title = TitleEdit::Resting;
         Renaming = {};
-        ShownRevision = selection.Revision;
-        ShownSelection = selection.Title;
         if (Menus->Showing() == RailMenus::Popover::Color || Menus->Showing() == RailMenus::Popover::Choices)
             Menus->Show(RailMenus::Popover::None);
         // A drawer is about what was selected: nothing selected, nothing to show.

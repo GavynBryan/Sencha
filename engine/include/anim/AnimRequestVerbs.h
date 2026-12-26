@@ -45,6 +45,7 @@ public:
 
     SENCHA_VERB("anim.request")
     SENCHA_LABEL("Request animation")
+    SENCHA_PHRASE("Have {target} play {intent}")
     SENCHA_CATEGORY("Animation")
     SENCHA_DESCRIPTION("Asks an animated entity to present an intent its rig declares.")
     SENCHA_PREDICTION(Simulation)
@@ -61,6 +62,7 @@ public:
 
     SENCHA_VERB("anim.cancel")
     SENCHA_LABEL("End animation request")
+    SENCHA_PHRASE("Stop {target} playing {intent}")
     SENCHA_CATEGORY("Animation")
     SENCHA_DESCRIPTION("Ends the held request this producer asked the entity for.")
     SENCHA_PREDICTION(Simulation)
@@ -72,6 +74,7 @@ public:
 
     SENCHA_LEASE("anim.hold")
     SENCHA_LABEL("Hold animation")
+    SENCHA_PHRASE("Keep {target} playing {intent}")
     SENCHA_CATEGORY("Animation")
     SENCHA_DESCRIPTION("Keeps an animated entity presenting an intent until its holder lets go.")
     SENCHA_PREDICTION(Simulation)
@@ -85,6 +88,7 @@ public:
 
     SENCHA_VERB("anim.present")
     SENCHA_LABEL("Present animation")
+    SENCHA_PHRASE("Show {target} playing {intent}")
     SENCHA_CATEGORY("Animation")
     SENCHA_DESCRIPTION("Plays an intent on the entity's presentation layers, on this machine alone.")
     SENCHA_COSMETIC

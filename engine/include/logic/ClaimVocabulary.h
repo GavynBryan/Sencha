@@ -25,6 +25,7 @@ public:
 
     SENCHA_LEASE("claims.hold")
     SENCHA_LABEL("Hold claim")
+    SENCHA_PHRASE("Hold {claim} for {group}")
     SENCHA_CATEGORY("Claims")
     SENCHA_DESCRIPTION("Holds a place in a group's claim while held: a role, a token, a signal. Refused when every "
                        "place is taken.")
@@ -42,6 +43,7 @@ public:
 
     SENCHA_QUERY("claims.count")
     SENCHA_LABEL("Claim count")
+    SENCHA_PHRASE("how many hold {claim} for {group}")
     SENCHA_CATEGORY("Claims")
     SENCHA_DESCRIPTION("How many places in a group's claim are held.")
     std::optional<std::int64_t> Count(
@@ -51,6 +53,7 @@ public:
 
     SENCHA_QUERY("claims.held")
     SENCHA_LABEL("Holds claim")
+    SENCHA_PHRASE("{holder} holds {claim} for {group}")
     SENCHA_CATEGORY("Claims")
     SENCHA_DESCRIPTION("Whether the entity holds a place in a group's claim.")
     std::optional<bool> Held(

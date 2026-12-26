@@ -537,7 +537,7 @@ void AnimationWorkspace::Tick(FrameUpdateContext& ctx)
         Sheet->Update();
     Workspace->Advance(ctx.WallDeltaSeconds);
     Workspace->ExtractViewport();
-    Stage->Show(ContentRect);
+    Stage->Show(ContentRect, ClearRect);
 }
 
 void AnimationWorkspace::Interrupt()

@@ -37,6 +37,7 @@ const LogicStepKind kWaitUntilStep{
               .Label = "Wait until",
               .Summary = "Waits until its conditions hold." },
     .Part = LogicStepPart::Wait,
+    .Phrase = "Wait until {wait_until}",
     .Members = {},
     .InCommands = false,
     .Read = ReadWaitUntilStep,

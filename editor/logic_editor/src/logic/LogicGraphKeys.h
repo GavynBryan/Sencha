@@ -32,3 +32,5 @@ struct LogicGraphListKey
 
 // Its path by places, whichever way it was keyed.
 [[nodiscard]] std::string LogicGraphElementPath(const LogicGraphElement& element);
+// Its path by keys, as a graph that inherits has it.
+[[nodiscard]] std::string LogicGraphElementPathByKey(const JsonValue& data, const LogicGraphElement& element);

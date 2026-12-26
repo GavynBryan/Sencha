@@ -184,10 +184,9 @@ std::vector<PictureLabel> LabelsWithin(std::vector<PictureLabel> labels, const R
     return labels;
 }
 
-void ContentPicture::MarkLabels(std::vector<PictureLabel> labels)
+void ContentPicture::MarkLabels(std::vector<PictureLabel> labels, const Rect2d& clear)
 {
-    const Vec2d card{ EditorUi::Px(EditorUi::kCardWidthDp + EditorUi::kSurfaceGapDp), 0.0f };
-    Labels = LabelsApart(LabelsWithin(std::move(labels), { Content.Position, Content.Size - card }));
+    Labels = LabelsApart(LabelsWithin(std::move(labels), clear));
     PublishLabels();
 }
 

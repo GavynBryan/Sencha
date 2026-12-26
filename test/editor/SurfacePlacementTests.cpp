@@ -109,3 +109,12 @@ TEST(SurfacePlacement, SomethingOpenedBesideAnAnchorGoesTowardTheWindowsRoom)
     EXPECT_TRUE(bottomRight.Left);
     EXPECT_TRUE(bottomRight.Up);
 }
+
+TEST(SurfacePlacement, WhatIsBesideASurfaceIsTheLargerSideOrEverythingWhenBothAreSmall)
+{
+    const Rect2d content(0.0f, 36.0f, 1280.0f, 684.0f);
+    EXPECT_EQ(RoomBeside(content, Rect2d(972.0f, 164.0f, 300.0f, 504.0f)), Rect2d(0.0f, 36.0f, 972.0f, 684.0f));
+    EXPECT_EQ(RoomBeside(content, Rect2d(8.0f, 164.0f, 300.0f, 504.0f)), Rect2d(308.0f, 36.0f, 972.0f, 684.0f));
+    EXPECT_EQ(RoomBeside(content, Rect2d(340.0f, 80.0f, 600.0f, 600.0f)), content);
+    EXPECT_EQ(RoomBeside(content, Rect2d(0.0f, 0.0f, 1280.0f, 20.0f)), content) << "it lies elsewhere";
+}

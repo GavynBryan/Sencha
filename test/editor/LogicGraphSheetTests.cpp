@@ -1,36 +1,28 @@
 // A graph edited as a sheet, through the same document, properties and undo as any other data: every row
 // is one the graph's own words lay out, and an edit that would break what names something carries it along.
 
-#include "../support/LooseContent.h"
+#include "../support/LiftGraphContent.h"
 
 #include "data/DataDocumentSet.h"
 #include "data/DataDocumentSheet.h"
 #include "data/DataProperties.h"
 #include "data/DataSubtypeAuthoring.h"
-#include "documents/DocumentSourceSet.h"
 #include "logic/LogicGraphAuthoring.h"
 #include "logic/LogicGraphCheck.h"
 #include "prompts/PromptQueue.h"
 #include "properties/PropertyTree.h"
-#include "vocabulary/ProjectVocabulary.h"
 
-#include <assets/runtime/RuntimeAssets.h>
-#include <core/assets/AssetRegistry.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 #include <logic/graph/LogicGraphDesc.h>
 #include <logic/steps/LogicStepKind.h>
-#include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <filesystem>
 #include <format>
-#include <fstream>
 #include <functional>
 #include <memory>
-#include <random>
 #include <set>
 #include <string>
 #include <string_view>
@@ -38,10 +30,6 @@
 
 namespace
 {
-constexpr std::string_view kLift = "asset://graphs/lift.sdata";
-constexpr std::string_view kExpressDocument =
-    R"({ "type": "logic.graph", "version": 1, "extends": "asset://graphs/lift.sdata", "data": {} })";
-
 constexpr std::string_view kInheritedPauseTime = "$.data.states{moving}.steps{pause}.wait.value";
 
 // A step and an exit that each read what they heard, both by the name "press".
@@ -61,67 +49,23 @@ constexpr std::string_view kDoorData = R"({
         { "key": "again", "on_event": "sensor.enter", "at": { "slot": "button" }, "as": "other" } ] } ]
 })";
 
-// One of every kind of step, and something that names each thing there is to name.
-constexpr std::string_view kLiftData = R"({
-  "parameters": [{ "key": "settle", "default": 1.5 }],
-  "slots": [{ "key": "car", "component": "sencha.physics.joint" }, { "key": "doors", "most": 4 }, { "key": "button" }],
-  "variables": [{ "key": "trips", "type": "integer", "starts": 0 }, { "key": "caller", "type": "entity" }],
-  "start": "resting",
-  "states": [
-    { "key": "resting",
-      "exits": [{ "key": "called", "on_event": "sensor.enter", "at": { "slot": "button" }, "to": "moving" }] },
-    { "key": "moving",
-      "holds": [{ "key": "shut", "hold": "joint.motor_hold", "arguments": { "joint": { "slot": "car" }, "mode": { "const": "position" }, "target": 0.0 } }],
-      "exits": [{ "key": "lost", "when": [{ "gone": { "slot": "car" } }], "end": true }],
-      "steps": [
-        { "key": "start", "on_enter": true, "next": "count" },
-        { "key": "count", "set": "trips", "to": 1, "next": "settle" },
-        { "key": "settle", "wait": { "param": "settle" }, "next": "each" },
-        { "key": "each", "for_each": "doors", "as": "door", "do": "open", "next": "branch" },
-        { "key": "open", "hold": "joint.motor_hold", "arguments": { "joint": { "result": "door" }, "mode": { "const": "position" }, "target": 1.0 }, "until": "arrive" },
-        { "key": "branch", "if": { "value": { "variable": "trips" }, "above": 3 }, "then": "arrive", "else": "pick" },
-        { "key": "pick", "choose": "random", "options": [{ "do": "both" }, { "do": "race" }], "none": "both" },
-        { "key": "both", "all_of": ["pause", "pause_too"], "next": "arrive" },
-        { "key": "pause", "wait": 1.0 },
-        { "key": "pause_too", "wait_until": [{ "gone": { "slot": "button" } }] },
-        { "key": "race", "first_of": [{ "do": "listen" }, { "do": "timeout" }], "next": "arrive" },
-        { "key": "listen", "wait_for": "sensor.enter", "at": { "slot": "button" }, "as": "heard" },
-        { "key": "timeout", "wait": { "between": [2, 9] } },
-        { "key": "arrive", "go_to": "resting" },
-        { "key": "pressed", "on_event": "sensor.enter", "at": { "slot": "button" }, "as": "press", "next": "remember" },
-        { "key": "remember", "set": "caller", "to": { "result": "press", "member": "activator" }, "next": "tell" },
-        { "key": "tell", "signal": "Lift.Called", "at": { "slot": "car" }, "next": "leave" },
-        { "key": "leave", "end": true } ] } ]
-})";
-
-std::string DocumentOf(std::string_view data)
-{
-    return std::format(R"({{ "type": "logic.graph", "version": 1, "data": {} }})", data);
-}
-
 class LogicGraphSheetTest : public ::testing::Test
 {
 protected:
     void SetUp() override
     {
-        std::filesystem::create_directories(Root / "graphs");
-        std::ofstream(Root / "graphs/lift.sdata") << DocumentOf(kLiftData);
-        std::ofstream(Root / "graphs/words.sdata")
-            << R"({ "type": "gameplay.tag_declarations", "version": 1, "data": { "tags": ["Lift.Called"] } })";
-        (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
-        Set = std::make_unique<DataDocumentSet>(Store, DataDocumentSetConfig{ .ContentRoot = Root, .Subtypes = {} });
-        Authoring.Register(CreateLogicGraphAuthoring(Assets, Store, Vocabulary));
+        Set = std::make_unique<DataDocumentSet>(
+            Project.Store, DataDocumentSetConfig{ .ContentRoot = Project.Root, .Subtypes = {} });
+        Authoring.Register(CreateLogicGraphAuthoring(Project.Readings));
         Properties = std::make_unique<DataProperties>(*Set, [this] { return Set->Active(); }, &Authoring);
         Lift = &Open(kLift);
     }
 
     void TearDown() override
     {
-        Sources.DiscardAll();
+        Project.Sources.DiscardAll();
         Properties.reset();
         Set.reset();
-        std::error_code ignored;
-        std::filesystem::remove_all(Root, ignored);
     }
 
     DataDocument& Open(std::string_view path)
@@ -135,9 +79,16 @@ protected:
     // Shows a graph written now in place of the lift.
     DataDocument& Show(std::string_view name, const std::string& document)
     {
-        std::ofstream(Root / std::format("graphs/{}.sdata", name)) << document;
-        (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
+        Project.Write(std::format("graphs/{}.sdata", name), document);
+        Project.Discover();
         Lift = &Open(std::format("asset://graphs/{}.sdata", name));
+        return *Lift;
+    }
+
+    DataDocument& ShowExpress()
+    {
+        Project.WriteExpress();
+        Lift = &Open(kExpress);
         return *Lift;
     }
 
@@ -200,14 +151,7 @@ protected:
         return std::format("$.data.states[1].steps[{}]", at - steps.begin());
     }
 
-    std::filesystem::path Root = std::filesystem::temp_directory_path()
-        / std::format("sencha_graph_sheet_{}", std::random_device{}());
-    LoggingProvider Logging;
-    ComponentSerializerRegistry Serializers;
-    RuntimeAssets Assets{ Logging, Serializers };
-    DocumentSourceSet Sources;
-    DataDocumentStore Store{ Assets, Sources };
-    ProjectVocabulary Vocabulary{ Assets, {} };
+    LiftGraphContent Project;
     DataSubtypeAuthoringRegistry Authoring;
     std::unique_ptr<DataDocumentSet> Set;
     std::unique_ptr<DataProperties> Properties;
@@ -286,7 +230,7 @@ TEST_F(LogicGraphSheetTest, ANameGivenAgainIsGivenEverywhere)
 
 TEST_F(LogicGraphSheetTest, AnAnswerGivenAnotherNameIsReadByItWhereItCanBeRead)
 {
-    Show("door", DocumentOf(kDoorData));
+    Show("door", LogicGraphDocument(kDoorData));
     ASSERT_TRUE(Problems().empty()) << Problems().front();
     const auto readBy = [this](std::string_view list, std::size_t index) {
         const std::string said = Said(*State(1).Find(list)->AsArray()[index].Find("when"));
@@ -308,7 +252,7 @@ TEST_F(LogicGraphSheetTest, AnAnswerGivenAnotherNameIsReadByItWhereItCanBeRead)
 
 TEST_F(LogicGraphSheetTest, ACopyOfAStepReadsItsOwnAnswer)
 {
-    Show("door", DocumentOf(kDoorData));
+    Show("door", LogicGraphDocument(kDoorData));
     ASSERT_EQ(Properties->Act(KeyOfStep("pressed"), "duplicate", {}), PropertyEditResult::Applied);
     const JsonValue& copy = Step("pressed_2");
     EXPECT_EQ(copy.Find("as")->AsString(), "press_2");
@@ -354,15 +298,14 @@ TEST_F(LogicGraphSheetTest, EveryKindOfStepOfferedCanBeAdded)
 TEST_F(LogicGraphSheetTest, AGraphThatRunsAnotherIsReadWithThatOneAsItIs)
 {
     // What the inner one spawns does not load here, as a game's own prefab may not.
-    std::filesystem::create_directories(Root / "prefabs");
-    std::ofstream(Root / "prefabs/broken.smap") << "no scene";
-    const std::string inner = DocumentOf(R"({ "slots": [{ "key": "door" }], "states": [{ "key": "one", "steps": [
+    Project.Write("prefabs/broken.smap", "no scene");
+    const std::string inner = LogicGraphDocument(R"({ "slots": [{ "key": "door" }], "states": [{ "key": "one", "steps": [
         { "key": "begin", "on_enter": true, "next": "keep" },
         { "key": "keep", "hold": "scene.spawn_hold", "next": "end",
           "arguments": { "scene": { "asset": "asset://prefabs/broken.smap" }, "at": { "slot": "door" } } },
         { "key": "end", "end": true }] }] })");
     const auto running = [](std::string_view graph) {
-        return DocumentOf(std::format(R"({{ "states": [{{ "key": "one", "steps": [{{ "key": "begin", "on_enter": true, "next": "run" }},
+        return LogicGraphDocument(std::format(R"({{ "states": [{{ "key": "one", "steps": [{{ "key": "begin", "on_enter": true, "next": "run" }},
             {{ "key": "run", "graph": {{ "data": "asset://graphs/{}.sdata" }}, "slots": {{ "door": {{ "port": "self" }} }} }}] }}] }})", graph));
     };
     Show("inner", inner);
@@ -402,7 +345,7 @@ TEST_F(LogicGraphSheetTest, AVariablesTypeIsChosenAndTakesWhatNoLongerFitsWithIt
 
 TEST_F(LogicGraphSheetTest, OneThatInheritsStatesOnlyWhatItChanges)
 {
-    DataDocument& express = Show("express", std::string(kExpressDocument));
+    DataDocument& express = ShowExpress();
     ASSERT_NE(express.WholeData(), nullptr);
     ASSERT_EQ(Give(kInheritedPauseTime, "0.25"), PropertyEditResult::Applied);
     const std::string stated = Said(*express.Data());
@@ -412,7 +355,7 @@ TEST_F(LogicGraphSheetTest, OneThatInheritsStatesOnlyWhatItChanges)
 
 TEST_F(LogicGraphSheetTest, AnInheritedStateKeepsItsNameAndCanBeTakenAway)
 {
-    DataDocument& express = Show("express", std::string(kExpressDocument));
+    DataDocument& express = ShowExpress();
     const auto names = [&](std::string_view key) {
         return std::ranges::any_of(express.WholeData()->Find("states")->AsArray(), [&](const JsonValue& state) {
             return state.Find("key")->AsString() == key;
@@ -429,7 +372,7 @@ TEST_F(LogicGraphSheetTest, AnInheritedStateKeepsItsNameAndCanBeTakenAway)
 
 TEST_F(LogicGraphSheetTest, WhatOneThatInheritsChangedCanBeRevertedToWhatItInherits)
 {
-    DataDocument& express = Show("express", std::string(kExpressDocument));
+    DataDocument& express = ShowExpress();
     constexpr std::string_view pause = "$.data.states{moving}.steps{pause}";
     EXPECT_FALSE(Offers(Row(pause), "revert")) << "nothing is set here to revert";
     ASSERT_EQ(Give(kInheritedPauseTime, "0.25"), PropertyEditResult::Applied);
@@ -445,7 +388,7 @@ TEST_F(LogicGraphSheetTest, WhatOneThatInheritsChangedCanBeRevertedToWhatItInher
 
 TEST_F(LogicGraphSheetTest, WhatOneThatInheritsClearedCanBeRevertedToWhatItInherits)
 {
-    DataDocument& express = Show("express", std::string(kExpressDocument));
+    DataDocument& express = ShowExpress();
     constexpr std::string_view tell = "$.data.states{moving}.steps{tell}";
     ASSERT_EQ(Give(std::string(tell) + ".next", "Ends"), PropertyEditResult::Applied);
     ASSERT_NE(Said(*express.Data()).find("null"), std::string::npos) << "it says only that there is none";
@@ -488,7 +431,8 @@ TEST_F(LogicGraphSheetTest, AProblemIsAtTheSlotOrStepItNamesAndNotOneNamedAlike)
     const auto problemsAt = [this](std::string_view data) {
         std::vector<std::string> at;
         for (const DataValidationError& problem :
-             CheckLogicGraph(*JsonParse(data), kLift, Vocabulary.Names().Names(), Assets.Registry, Store))
+             CheckLogicGraph(*JsonParse(data), kLift, Project.Vocabulary.Names().Names(), Project.Assets.Registry,
+                             Project.Store))
             at.push_back(problem.Path);
         return at;
     };
@@ -506,7 +450,7 @@ TEST_F(LogicGraphSheetTest, ANameGivenAgainIsOneStepToUndo)
     const std::string before = Said(*Lift->Data());
     ASSERT_EQ(Give("$.data.states[1].key", "travelling"), PropertyEditResult::Applied);
     ASSERT_NE(Said(*Lift->Data()), before);
-    Store.StepDocument(Lift->VirtualPath(), DocumentStep::Undo);
+    Project.Store.StepDocument(Lift->VirtualPath(), DocumentStep::Undo);
     EXPECT_EQ(Said(*Lift->Data()), before);
 }
 
@@ -523,7 +467,7 @@ TEST_F(LogicGraphSheetTest, ANewGraphIsMadeEditedSavedAndReadAgainAsItWas)
     ASSERT_FALSE(Lift->IsSemanticallyValid());
     EXPECT_NE(Lift->ValidationErrors().front().Message.find("nothing leads to it"), std::string::npos)
         << Lift->ValidationErrors().front().Message;
-    ASSERT_EQ(Sources.Save(Set->RefOf(*Lift)).Status, DocumentSaveStatus::SavedWithProblems)
+    ASSERT_EQ(Project.Sources.Save(Set->RefOf(*Lift)).Status, DocumentSaveStatus::SavedWithProblems)
         << "nothing leads to its one step yet";
 
     ASSERT_TRUE(Set->Close(*Set->IndexOf(path), DirtyDisposition::Discard, error)) << error;
@@ -536,12 +480,12 @@ TEST_F(LogicGraphSheetTest, WhatIsWrongInEachOpenGraphIsListedAtItsStep)
 {
     PromptQueue prompts;
     DataDocumentSheet sheet(*Set, prompts, [&](DataSubtypeAuthoringRegistry& registry) {
-        (void)registry.Register(CreateLogicGraphAuthoring(Assets, Store, Vocabulary));
+        (void)registry.Register(CreateLogicGraphAuthoring(Project.Readings));
     }, nullptr);
     EXPECT_TRUE(sheet.Problems().empty()) << sheet.Problems().front().Message;
     ASSERT_EQ(Properties->Act("$.data.states[1].steps", "add", "Wait"), PropertyEditResult::Applied);
     const std::size_t added = State(1).Find("steps")->AsArray().size() - 1;
-    Show("door", DocumentOf(R"({ "states": [{ "key": "shut", "steps": [{ "key": "lost", "wait": 1.0 }] }] })"));
+    Show("door", LogicGraphDocument(R"({ "states": [{ "key": "shut", "steps": [{ "key": "lost", "wait": 1.0 }] }] })"));
 
     const std::vector<Problem> problems = sheet.Problems();
     ASSERT_EQ(problems.size(), 2u);

@@ -37,6 +37,7 @@ const LogicStepKind kWaitForStep{
               .Label = "Wait for an event",
               .Summary = "Waits until an event happens at an entity, or anywhere." },
     .Part = LogicStepPart::Wait,
+    .Phrase = "Wait until {wait_for}[, if {when}]",
     .Members = kMembers,
     .InCommands = false,
     .Read = ReadWaitForStep,

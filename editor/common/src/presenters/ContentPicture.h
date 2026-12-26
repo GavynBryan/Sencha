@@ -77,8 +77,8 @@ public:
     void Place(const Rect2d& content, const Rect2d& picture);
     void Mark(std::span<const PictureFrame> frames);
     void MarkDots(std::span<const PictureDot> dots);
-    // Shows LabelsApart of them, clear of the selection's card.
-    void MarkLabels(std::vector<PictureLabel> labels);
+    // Shows LabelsApart of them, within the clear area.
+    void MarkLabels(std::vector<PictureLabel> labels, const Rect2d& clear);
 
     [[nodiscard]] UiHostImageId Image() const { return HostImage; }
     [[nodiscard]] const Rect2d& Placed() const { return Picture; }

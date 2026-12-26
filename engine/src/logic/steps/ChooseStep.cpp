@@ -192,6 +192,7 @@ const LogicStepKind kChooseStep{
               .Summary = "Takes one of several ways: the first that may be taken, one at random, each once before any again, "
                           "or each in turn.", .Choices = kChoiceOrders },
     .Part = LogicStepPart::Act,
+    .Phrase = "Choose {choose}",
     .Members = kMembers,
     .InCommands = false,
     .Read = ReadChooseStep,
