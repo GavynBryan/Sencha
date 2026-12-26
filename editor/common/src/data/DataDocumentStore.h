@@ -2,6 +2,7 @@
 
 #include "data/DataDocument.h"
 #include "data/DataResidentSync.h"
+#include "data/MeasuredNames.h"
 #include "documents/DocumentSource.h"
 
 #include <assets/data/DataDefinitionStaging.h>
@@ -35,6 +36,7 @@ class DataDocumentStore final : public DocumentSource
 public:
     using ChangeObserver = std::function<void(DataDocument& document, bool residentChanged)>;
     using CloseObserver = std::function<void(const DataDocument& document)>;
+    using QueryProvider = std::function<const AuthoredQueryRegistry*()>;
 
     DataDocumentStore(RuntimeAssets& assets, DocumentSourceSet& sources);
     ~DataDocumentStore() override;
@@ -61,6 +63,10 @@ public:
     [[nodiscard]] const DataSchema* SchemaOf(const DataDocument& document) const;
     [[nodiscard]] const DataSchema* SchemaOf(std::string_view subtype) const;
     [[nodiscard]] const DataAssetTypeRegistry& Types() const;
+    // Answers with the queries a document's rules may ask, or null when none is known; asked each time they
+    // are read, since they may be declared afresh in between.
+    void SetQueries(QueryProvider queries) { Queries = std::move(queries); }
+    [[nodiscard]] MeasuredNames Measured() const;
     // Every asset there is now, for compiling a document's references.
     [[nodiscard]] std::shared_ptr<const AssetCatalog> CatalogSnapshot() const;
     // A reference as the catalog knows its asset now (AssetRegistry::Current).
@@ -127,6 +133,7 @@ private:
 
     RuntimeAssets& Assets;
     DocumentSourceSet& Sources;
+    QueryProvider Queries;
     DataResidentSync Resident;
     std::vector<Entry> Open_;
     std::vector<std::pair<std::size_t, ChangeObserver>> ChangeObservers;

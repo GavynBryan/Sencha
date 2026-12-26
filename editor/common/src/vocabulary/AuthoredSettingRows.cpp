@@ -2,8 +2,7 @@
 
 #include "json/JsonObjectEdit.h"
 #include "properties/SettingProperties.h"
-
-#include <core/text/ValueText.h>
+#include "vocabulary/AuthoredParameterInput.h"
 
 #include <algorithm>
 #include <format>
@@ -28,24 +27,25 @@ std::string SettingText(const JsonValue::Array& given, std::string_view paramete
 
 std::string DefaultNote(const AuthoredParameter& parameter)
 {
-    return std::format("Left empty, it is {}.", parameter.Type == AuthoredParameterType::Number
-                                                    ? NumberText(parameter.Default)
-                                                    : std::format("\"{}\"", parameter.DefaultText));
+    const std::string standsFor = AuthoredParameterDefaultText(parameter);
+    const std::string left = std::format("Left empty, it is {}.", parameter.Type == AuthoredParameterType::Number
+                                                                      ? standsFor
+                                                                      : std::format("\"{}\"", standsFor));
+    return parameter.Summary.empty() ? left : std::format("{} {}", parameter.Summary, left);
 }
 
 // The setting `text` spells, or none when it spells none of the parameter's type.
 std::optional<JsonValue> SettingFrom(const AuthoredParameter& parameter, std::string_view text)
 {
+    const std::optional<AuthoredParameterValue> given = AuthoredParameterValueFrom(parameter, text);
+    if (!given)
+        return std::nullopt;
     JsonValue setting(JsonValue::Object{ { "key", JsonValue(parameter.Key) } });
-    if (parameter.Type != AuthoredParameterType::Number)
-    {
-        SetMember(setting, "text", JsonValue(std::string(text)));
-        return setting;
-    }
-    const std::optional<double> number = ParseNumber(text);
-    if (number)
-        SetMember(setting, "value", JsonValue(*number));
-    return number ? std::optional(std::move(setting)) : std::nullopt;
+    if (given->Value)
+        SetMember(setting, "value", JsonValue(*given->Value));
+    else
+        SetMember(setting, "text", JsonValue(*given->Text));
+    return setting;
 }
 } // namespace
 
@@ -56,7 +56,7 @@ PropertyNode AuthoredSettingsRow(const std::string& key, std::string label, std:
     group.Descriptor.Tooltip = std::move(tooltip);
     const JsonValue::Array& settings = JsonElementsOf(given);
     for (const AuthoredParameter& parameter : declared)
-        group.Children.push_back(TextProperty(std::format("{}.{}", key, parameter.Key), parameter.Key,
+        group.Children.push_back(TextProperty(std::format("{}.{}", key, parameter.Key), AuthoredParameterLabel(parameter),
                                               SettingText(settings, parameter.Key), DefaultNote(parameter)));
     for (const JsonValue& setting : settings)
         if (const std::string name = ReadMemberString(setting, "key");

@@ -3,6 +3,7 @@
 #include "data/DataArrayEdit.h"
 #include "data/DataDocument.h"
 #include "data/DataPath.h"
+#include "json/JsonObjectEdit.h"
 
 #include <core/metadata/DataSchema.h>
 
@@ -17,11 +18,13 @@ bool IsKeyedList(const DataFieldSchema& field)
     return field.Kind == DataFieldKind::Array && ArrayMergeKey(field) != nullptr;
 }
 
-JsonValue Seed(const DataFieldSchema& member, const JsonValue* composed)
+// `byKey` when a keyed list may be patched by key: a list written whole would replace whatever
+// the base came to give.
+JsonValue Seed(const DataFieldSchema& member, const JsonValue* composed, bool byKey)
 {
-    if (composed == nullptr)
-        return CreateDefaultDataValue(member);
     const DataFieldSchema& reading = *UnwrapDataField(&member);
+    if (composed == nullptr)
+        return byKey && IsKeyedList(reading) ? JsonValue(JsonValue::Object{}) : CreateDefaultDataValue(member);
     if (reading.Kind == DataFieldKind::Record || IsKeyedList(reading))
         return JsonValue(JsonValue::Object{});
     return *composed;
@@ -30,11 +33,6 @@ JsonValue Seed(const DataFieldSchema& member, const JsonValue* composed)
 const JsonValue* ComposedKeyed(const JsonValue* composed, const DataFieldSchema& list, std::string_view key)
 {
     return composed != nullptr ? FindKeyedElement(*composed, list, key) : nullptr;
-}
-
-void EraseMember(JsonValue& record, std::string_view key)
-{
-    std::erase_if(record.AsObject(), [&](const auto& member) { return member.first == key; });
 }
 
 bool EraseElement(JsonValue& list, const JsonValue& element)
@@ -90,6 +88,7 @@ DataPatchLocation LocateInPatch(JsonValue& local, const JsonValue* composed, con
         return {};
     JsonValue* value = &local;
     const DataFieldSchema* field = &root;
+    bool patchesByKey = composed != nullptr;
     for (const DataPathStep& step : *steps)
     {
         const DataFieldSchema& reading = *UnwrapDataField(field);
@@ -110,7 +109,7 @@ DataPatchLocation LocateInPatch(JsonValue& local, const JsonValue* composed, con
             {
                 if (!create)
                     return {};
-                value->AsObject().emplace_back(step.Key, Seed(*member, inherited));
+                value->AsObject().emplace_back(step.Key, Seed(*member, inherited, patchesByKey));
                 next = &value->AsObject().back().second;
             }
             value = next;
@@ -125,6 +124,7 @@ DataPatchLocation LocateInPatch(JsonValue& local, const JsonValue* composed, con
         {
             if (!value->IsArray() || step.Index >= value->AsArray().size())
                 return {};
+            patchesByKey = false;
             value = &value->AsArray()[step.Index];
             composed = composed != nullptr && composed->IsArray() && step.Index < composed->AsArray().size()
                 ? &composed->AsArray()[step.Index]

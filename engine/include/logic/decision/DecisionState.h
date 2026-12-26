@@ -63,9 +63,9 @@ struct SENCHA_RECORD DecisionTacticUse
     SENCHA_DATA_ASSET("decision.tactic")
     std::string Tactic{};
 
-    SENCHA_FIELD("parameters") SENCHA_LABEL("Parameters")
+    SENCHA_FIELD("parameters") SENCHA_LABEL("Settings")
     SENCHA_TOOLTIP("What this agent gives the tactic's parameters, in place of their defaults.")
-    SENCHA_WIDGET("cards") SENCHA_OPTIONAL
+    SENCHA_WIDGET("cards") SENCHA_PARAMETERS_OF("tactic") SENCHA_OPTIONAL
     std::vector<AuthoredParameterValue> Parameters{};
 
     SENCHA_FIELD("hold_for") SENCHA_LABEL("Hold for") SENCHA_TOOLTIP("Seconds it is kept once chosen.") SENCHA_UNITS("s")
@@ -73,7 +73,7 @@ struct SENCHA_RECORD DecisionTacticUse
     float HoldFor = 0.0f;
 
     SENCHA_FIELD("prefers") SENCHA_LABEL("Prefers") SENCHA_TOOLTIP("What makes it score well against the others.")
-    SENCHA_WIDGET("cards") SENCHA_OPTIONAL
+    SENCHA_WIDGET("cards") SENCHA_TITLED_BY("query") SENCHA_OPTIONAL
     std::vector<DecisionRule> Prefers{};
 
     // Refuses a preference that only passes or fails: a tactic's needs say what must be true.
@@ -88,7 +88,7 @@ struct SENCHA_RECORD DecisionExit
     std::string To{};
 
     SENCHA_FIELD("when") SENCHA_LABEL("When") SENCHA_TOOLTIP("What must be true to take it.")
-    SENCHA_WIDGET("cards") SENCHA_OPTIONAL
+    SENCHA_WIDGET("cards") SENCHA_TITLED_BY("query") SENCHA_OPTIONAL
     std::vector<DecisionRule> When{};
 
     SENCHA_FIELD("on") SENCHA_LABEL("On") SENCHA_TOOLTIP("What must have happened to take it.") SENCHA_OPTIONAL
@@ -130,11 +130,12 @@ struct SENCHA_RECORD DecisionState
     float StayAtLeast = 0.0f;
 
     SENCHA_FIELD("tactics") SENCHA_LABEL("Tactics")
-    SENCHA_TOOLTIP("What it chooses among; with none it stands idle until an exit leads out.") SENCHA_WIDGET("cards")
+    SENCHA_TOOLTIP("What it chooses among; with none it stands idle until an exit leads out.")
+    SENCHA_WIDGET("cards") SENCHA_TITLED_BY("name")
     std::vector<DecisionTacticUse> Tactics{};
 
     SENCHA_FIELD("exits") SENCHA_LABEL("Exits") SENCHA_TOOLTIP("What takes the agent out, and to where. The first that can be taken is.")
-    SENCHA_WIDGET("cards") SENCHA_OPTIONAL
+    SENCHA_WIDGET("cards") SENCHA_TITLED_BY("to") SENCHA_OPTIONAL
     std::vector<DecisionExit> Exits{};
 
     [[nodiscard]] bool Lists(std::string_view tactic) const;

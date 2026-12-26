@@ -4684,6 +4684,22 @@ something. No save, wire or cooked format changes.
 
 ## v269
 
+**A setting says what it is.** `AuthoredParameter` gains `Label`, `Summary`, `Units`, `Min`, `Max` and `Whole`; a default or a
+given value past a limit, or a fraction of what is whole, is refused wherever parameters are checked. `DataReferenceConstraints::ParametersOf`
+(`SENCHA_PARAMETERS_OF`) says which asset declares what a list of `AuthoredParameterValue` gives, so an editor can show
+that asset's settings in its place, and `AuthoredParameterValuesField` takes it. `ReadDeclaredParameters` reads what a
+definition declares. `SENCHA_TITLED_BY` names the member a list's records are titled by. `UiRow` gains
+`Changed`. Files written before load as they did; no save, wire or cooked format changes.
+
+**A yes or no is worth a weight and never a curve.** `ConsiderationRule` gains `Expect`, the answer that earns its weight, and
+`CompileConsiderationRule` loses its curve message: `ConsiderationScoreProblem` says why a rule cannot score what a
+`MeasuredKind` measures. `CandidateValueKind` is gone for `MeasuredKind`, `CandidateCriterion` loses `Value`, and
+`CandidateMeasureDefinition` gains `KindOnceBound`. `DataReferenceConstraints` gains `NamedIn`, the catalog a String field
+names something in. A selection table or candidate evaluation that scored a yes or no by a curve, or by nothing, is refused
+and says to write `expect`. No save, wire or cooked format changes.
+
+## v270
+
 **Packages.** `assets/package/PackageFormat.h` and `PackageReader.h` read a content root packed into `.spak` files, over
 `core/io/ByteRange.h`, bytes read by position from any thread. `core/compression/Zstd.h` compresses and decompresses, and
 `core/io/StagedFile.h` writes a file in parts beside the one it replaces. Nothing mounts a package yet.
