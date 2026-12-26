@@ -59,6 +59,12 @@ BoxMapPointer::Took BoxMapPointer::Take(const InputEvent& event, const Shown& sh
 
 void BoxMapPointer::Cancel()
 {
+    Rest();
+    Clicked.reset();
+}
+
+void BoxMapPointer::Rest()
+{
     Is = Phase::Resting;
     Recognizer.Reset();
     Held = {};
@@ -78,9 +84,9 @@ void BoxMapPointer::Press(const PointerDownEvent& down, const Shown& shown)
     Recognizer.Press(AsPointer(down.Position, down.Modifiers));
     From = At = shown.View.ToMap(down.Position);
     const MapHit hit = HitBoxMap(shown.Map, shown.Laid, From,
-                                 { .Near = shown.Reach / shown.View.Scale,
-                                   .Labels = shown.View.Scale >= MapBoxMetrics::kLeastTextScale });
-    Held = { .Part = hit.Part, .Key = {}, .Outlet = {}, .Start = {}, .End = {}, .Modifiers = down.Modifiers };
+                                 { .Near = shown.Reach / shown.View.Scale, .Labels = shown.HasText });
+    Held = { .Part = hit.Part, .Key = {}, .Outlet = {}, .Start = {},
+             .Toggles = down.Modifiers.Ctrl || down.Modifiers.Shift };
     switch (hit.Part)
     {
     case MapPart::Ground: break;
@@ -95,9 +101,10 @@ void BoxMapPointer::Press(const PointerDownEvent& down, const Shown& shown)
     case MapPart::ArrowEnd:
         Held.Key = shown.Map.Arrows[hit.Index].Key;
         Held.Start = shown.Laid.Arrows[hit.Index].front();
-        Held.End = shown.Laid.Arrows[hit.Index].back();
         break;
     }
+    if (Clicked != Held.Opens())
+        Recognizer.ForgetClick();
 }
 
 void BoxMapPointer::Move(const PointerMoveEvent& move, const Shown& shown)
@@ -115,7 +122,7 @@ void BoxMapPointer::BeginDrag(const Shown& shown)
 {
     switch (Held.Part)
     {
-    // An arrow gives nothing to drag but its end, so a drag across one marks what it passes over.
+    // An arrow gives nothing to drag but its end, so a drag across one marks boxes.
     case MapPart::Arrow:
     case MapPart::Ground: Is = Phase::Marking; return;
     case MapPart::Outlet: Is = Phase::Connecting; return;
@@ -137,21 +144,22 @@ MapAsk BoxMapPointer::Release(const PointerUpEvent& up, const Shown& shown)
     LastSeen = up.Position;
     At = shown.View.ToMap(up.Position);
     const GestureRecognizer::Result click = Recognizer.Release(AsPointer(up.Position, up.Modifiers));
-    MapAsk asked = Is == Phase::Pressed ? Click(click) : FinishDrag(Is, shown);
-    Cancel();
+    const bool wasClick = Is == Phase::Pressed;
+    MapAsk asked = wasClick ? Click(click) : FinishDrag(Is, shown);
+    Clicked = wasClick && !Held.Toggles ? std::optional(Held.Opens()) : std::nullopt;
+    Rest();
     return asked;
 }
 
 MapAsk BoxMapPointer::Click(GestureRecognizer::Result click) const
 {
-    const bool toggles = Held.Modifiers.Ctrl || Held.Modifiers.Shift;
     if (Held.Part == MapPart::Ground)
-        return toggles ? MapAsk{} : MapSelect{};
-    if (click == GestureRecognizer::Result::DoubleClicked && Held.Part != MapPart::Outlet && !toggles)
-        return MapOpen{ Held.Key };
-    if (Held.Part == MapPart::Arrow || Held.Part == MapPart::ArrowEnd)
-        return MapSelect{ .Boxes = {}, .Arrows = { Held.Key }, .Toggles = toggles };
-    return MapSelect{ .Boxes = { Held.Key }, .Arrows = {}, .Toggles = toggles };
+        return Held.Toggles ? MapAsk{} : MapSelect{};
+    if (click == GestureRecognizer::Result::DoubleClicked && Held.Part != MapPart::Outlet && !Held.Toggles)
+        return Held.Opens();
+    if (Held.IsArrow())
+        return MapSelect{ .Boxes = {}, .Arrows = { Held.Key }, .Toggles = Held.Toggles };
+    return MapSelect{ .Boxes = { Held.Key }, .Arrows = {}, .Toggles = Held.Toggles };
 }
 
 MapAsk BoxMapPointer::FinishDrag(Phase finished, const Shown& shown) const
@@ -202,7 +210,7 @@ MapAsk BoxMapPointer::Reconnected(const Shown& shown) const
 MapAsk BoxMapPointer::Marked(const Shown& shown) const
 {
     const Rect2d marquee = *Marquee();
-    MapSelect select{ .Boxes = {}, .Arrows = {}, .Toggles = Held.Modifiers.Ctrl || Held.Modifiers.Shift };
+    MapSelect select{ .Boxes = {}, .Arrows = {}, .Toggles = Held.Toggles };
     for (std::size_t i = 0; i < shown.Map.Boxes.size(); ++i)
         if (shown.Laid.Boxes[i].Overlaps(marquee))
             select.Boxes.push_back(shown.Map.Boxes[i].Key);

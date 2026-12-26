@@ -169,7 +169,7 @@ constexpr Rule kRules[] = {
     // A radial menu, machined: the plate the petals are set into, the rim
     // closing a ring, the petal a release would choose, the in-effect mark, the
     // thin accent along the rim, and the recessed glyph wells. Its shapes are
-    // `<sector>`s, painted by fill and stroke.
+    // `<sector>`s, painted by fill and stroke; a map's lines are `<line>`s, by stroke.
     { ".theme-wheel-plate", [] { return ShapeFill(EditorUi::MetalShadow); } },
     { ".theme-wheel-rim", [] { return ShapeFill(EditorUi::MetalBase); } },
     { ".theme-wheel-petal", [] { return ShapeFill(EditorUi::FrameBg); } },

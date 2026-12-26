@@ -175,7 +175,7 @@ void PropertySheet::Append(const PropertyNode& node, int depth, std::size_t sect
         std::vector<TimelineSample> samples;
         for (const std::string& part : VectorParts(node.Value))
             samples.push_back({ .Time = static_cast<double>(samples.size()), .Value = ParseNumber(part).value_or(0.0) });
-        const double end = samples.empty() ? 0.0 : samples.back().Time;
+        const double end = std::max(1.0, static_cast<double>(samples.size()) - 1.0);
         row.Parts = { LinePoints(PlotLine(samples, 0.0, end)) };
         row.Value.clear();
         row.Editable = false;

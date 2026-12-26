@@ -43,6 +43,8 @@ private:
     };
 
     [[nodiscard]] MapZoomLimits Zoom() const;
+    // What is written is large enough to read, so it is drawn and can be pointed at.
+    [[nodiscard]] bool HasText() const { return View.Scale >= MapBoxMetrics::kLeastTextScale * PixelScale; }
     [[nodiscard]] bool IsOnGround(const InputEvent& event) const;
     // As it was given, with whatever is being dragged where it is held.
     void LayOut();

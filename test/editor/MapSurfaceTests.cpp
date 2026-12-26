@@ -82,7 +82,7 @@ TEST_F(MapSurfaceTest, EveryPartOfADrawingIsPaintedWhereItSaysAndNothingElseIs)
 
     drawing.Plates = { { .Kind = MapMarkKind::Plate, .At = plate },
                        { .Kind = MapMarkKind::Title, .At = title, .Text = "Fight" } };
-    drawing.Lines = { { .Points = { Vec2d(605.0f, 510.0f), Vec2d(795.0f, 510.0f) }, .Head = true } };
+    drawing.Lines = { { .Points = { Vec2d(605.0f, 510.0f), Vec2d(795.0f, 510.0f) }, .Head = 1.0f } };
     drawing.Over = { { .Kind = MapMarkKind::Label, .At = label, .Text = "when it is over" },
                      { .Kind = MapMarkKind::Dot, .At = dot } };
     Show(drawing);

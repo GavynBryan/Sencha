@@ -69,11 +69,11 @@ until someone pans or zooms.
 | | |
 |---|---|
 | Click | Select; with Ctrl or Shift, turn on or off. An arrow's label is part of it where it lies on no box, and where arrows meet the selected one is taken |
-| Double click on a box or an arrow | Open it, whatever that is to its owner |
+| Double click on a box or an arrow | Open it, whatever that is to its owner; two clicks on different things are two clicks |
 | Drag a box | Move it, with the others when it is selected |
 | Drag from an outlet | Draw an arrow: to a box, or to the ground, which the owner may take as a new box |
 | Drag an arrow's end | Lead it elsewhere; on the ground, to nothing; let go where it was, nothing changes |
-| Drag over the ground | Select what it touches |
+| Drag over the ground | Select the boxes it touches; arrows are clicked |
 | Middle or right drag | Pan |
 | Wheel | Zoom about the pointer, from a quarter to twice the size |
 
@@ -83,7 +83,8 @@ something is held no key reaches anything else.
 ## What is drawn
 
 Only what lies on the ground is drawn, and text that would be under 5 pixels is left
-out. A framed map keeps its text at 9 pixels or more, and one too large for that is seen
+out, on a finer display as many of its pixels as look the same. An arrow's head is 10
+pixels long, and smaller where a loop's last 14 units have no room for that. A framed map keeps its text at 9 pixels or more, and one too large for that is seen
 from its beginning. The box under the pointer and the selected ones look different, and a
 selected arrow's label is lit with it.
 

@@ -61,7 +61,8 @@ protected:
     }
     void MoveTo(Vec2d at)
     {
-        (void)Canvas.OnInput(PointerMoveEvent{ .Position = at, .Delta = at - At, .Modifiers = {} });
+        const MapAsk asked = Canvas.OnInput(PointerMoveEvent{ .Position = at, .Delta = at - At, .Modifiers = {} }).Asked;
+        EXPECT_TRUE(std::holds_alternative<std::monostate>(asked)) << "before it is let go";
         At = at;
     }
     MapAsk LetGo(MouseButton button = MouseButton::Left)
@@ -140,12 +141,29 @@ TEST_F(BoxMapCanvasTest, ASecondClickOpensABoxOrAnArrow)
     (void)Click(kB + Vec2d(60.0f, 20.0f));
     const MapAsk opened = Click(kB + Vec2d(60.0f, 20.0f));
     ASSERT_TRUE(std::holds_alternative<MapOpen>(opened));
-    EXPECT_EQ(std::get<MapOpen>(opened).Key, "b");
+    EXPECT_EQ(std::get<MapOpen>(opened), (MapOpen{ .Key = "b" }));
     const Vec2d onLabel = LayOutBoxMap(Map).Labels[0].Center();
     (void)Click(onLabel);
     const MapAsk followed = Click(onLabel);
     ASSERT_TRUE(std::holds_alternative<MapOpen>(followed));
-    EXPECT_EQ(std::get<MapOpen>(followed).Key, "ab");
+    EXPECT_EQ(std::get<MapOpen>(followed), (MapOpen{ .Key = "ab", .IsArrow = true }));
+}
+
+TEST_F(BoxMapCanvasTest, ASecondClickOnSomethingElseIsAFirstOne)
+{
+    const Vec2d inside = kB + Vec2d(1.0f, 20.0f);
+    const Vec2d outside = kB + Vec2d(-1.0f, 20.0f);
+    Map.Arrows.clear();
+    Show(Map);
+    (void)Click(outside);
+    EXPECT_TRUE(std::holds_alternative<MapSelect>(Click(inside)));
+    EXPECT_TRUE(std::holds_alternative<MapOpen>(Click(inside))) << "it was the first of these two";
+
+    (void)Click(inside, { .Ctrl = true });
+    EXPECT_TRUE(std::holds_alternative<MapSelect>(Click(inside)));
+
+    Canvas.Cancel();
+    EXPECT_TRUE(std::holds_alternative<MapSelect>(Click(inside))) << "another document may be shown by now";
 }
 
 TEST_F(BoxMapCanvasTest, ASecondClickThatAddsToTheSelectionTakesItBackAndOpensNothing)
@@ -160,9 +178,11 @@ TEST_F(BoxMapCanvasTest, ASecondClickThatAddsToTheSelectionTakesItBackAndOpensNo
 
 TEST_F(BoxMapCanvasTest, ADraggedBoxIsShownWhereItIsHeldAndAsksForItsPlaceOnce)
 {
+    const Rect2d a = PlateAt(Canvas, "A");
     Press(InWindow(kB + Vec2d(60.0f, 20.0f)));
     MoveTo(InWindow(kB + Vec2d(93.0f, 72.0f)));
-    EXPECT_NEAR((InWindow(kA) - Canvas.Draw().Plates.front().At.Min()).Magnitude(), 0.0f, 0.01f) << "the other stays";
+    EXPECT_EQ(PlateAt(Canvas, "A"), a) << "the other stays";
+    EXPECT_NEAR((PlateAt(Canvas, "B").Min() - InWindow(Vec2d(430.0f, 250.0f))).Magnitude(), 0.0f, 0.01f);
     const MapAsk asked = LetGo();
     ASSERT_TRUE(std::holds_alternative<MapMove>(asked));
     const std::vector<MapMove::Place>& places = std::get<MapMove>(asked).Places;
@@ -240,10 +260,15 @@ TEST_F(BoxMapCanvasTest, WhateverCutsAGestureShortAsksForNothingAndPutsEverythin
 {
     const InputEvent interruptions[] = { KeyDownEvent{ .Key = SDLK_ESCAPE, .Modifiers = {} }, FocusLostEvent{} };
     const std::vector<Vec2d> starts = { kB + Vec2d(60.0f, 20.0f), OutletOfA(), EndOfArrow(), Vec2d(300.0f, -30.0f) };
+    // Everything drawn: a loose arrow and a marquee are only that.
     const auto places = [&] {
+        const MapDrawing drawing = Canvas.Draw();
         std::vector<Vec2d> at;
-        for (const MapMark& mark : Canvas.Draw().Plates)
-            at.push_back(mark.At.Min());
+        for (const std::vector<MapMark>* marks : { &drawing.Plates, &drawing.Over })
+            for (const MapMark& mark : *marks)
+                at.push_back(mark.At.Min());
+        for (const MapLine& line : drawing.Lines)
+            at.insert(at.end(), line.Points.begin(), line.Points.end());
         return at;
     };
     const std::vector<Vec2d> before = places();
@@ -252,6 +277,7 @@ TEST_F(BoxMapCanvasTest, WhateverCutsAGestureShortAsksForNothingAndPutsEverythin
         {
             Press(InWindow(start));
             MoveTo(At + Vec2d(60.0f, 60.0f));
+            EXPECT_NE(places(), before);
             (void)Canvas.OnInput(interruption);
             EXPECT_EQ(places(), before);
             EXPECT_TRUE(std::holds_alternative<std::monostate>(LetGo()));
@@ -391,4 +417,49 @@ TEST_F(BoxMapCanvasTest, OnlyWhatIsOnTheGroundIsDrawnAndSmallTextIsLeftOut)
         (void)Canvas.OnInput(WheelEvent{ .Position = InWindow(kA), .Delta = -1.0f, .Modifiers = {} });
     for (const MapMark& mark : Canvas.Draw().Plates)
         EXPECT_EQ(mark.Kind, MapMarkKind::Plate) << mark.Text;
+}
+
+TEST_F(BoxMapCanvasTest, AFinerDisplayShowsTheSameAndLeavesOutTheSameText)
+{
+    const auto drawnSmall = [](float pixelScale) {
+        const Rect2d ground(Vec2d(100.0f, 50.0f) * pixelScale, Vec2d(1000.0f, 700.0f) * pixelScale);
+        BoxMapCanvas canvas;
+        canvas.Show(TwoBoxes(), { .All = ground, .Clear = ground }, pixelScale);
+        for (int i = 0; i < 40; ++i)
+            (void)canvas.OnInput(WheelEvent{ .Position = ground.Center(), .Delta = -1.0f, .Modifiers = {} });
+        return canvas.Draw();
+    };
+    for (const float pixelScale : { 1.0f, 2.0f, 3.0f })
+    {
+        const MapDrawing drawing = drawnSmall(pixelScale);
+        EXPECT_EQ(drawing.Plates.size(), 2u) << "the plates alone, at " << pixelScale;
+        ASSERT_EQ(drawing.Lines.size(), 1u);
+        EXPECT_NEAR(drawing.Lines[0].Head, 0.35f, 0.01f) << "at " << pixelScale;
+    }
+}
+
+TEST_F(BoxMapCanvasTest, AWindowTakenToAFinerDisplayShowsTheSamePartOfTheMap)
+{
+    const Rect2d before = PlateAt(Canvas, "B");
+    const Rect2d finer(Ground.Min() * 2.0f, Ground.Size * 2.0f);
+    Canvas.Show(Map, { .All = finer, .Clear = finer }, 2.0f);
+    const Rect2d after = PlateAt(Canvas, "B");
+    EXPECT_NEAR(after.Width(), before.Width() * 2.0f, 0.01f);
+    EXPECT_NEAR((after.Min() - before.Min() * 2.0f).Magnitude(), 0.0f, 0.01f);
+}
+
+TEST_F(BoxMapCanvasTest, AHeadIsNoLongerThanTheEndOfALoop)
+{
+    BoxMap map = TwoBoxes();
+    map.Arrows = { { .Key = "round", .From = 0, .Outlet = 0, .To = 0 }, { .Key = "over", .From = 1, .To = 1 } };
+    Show(std::move(map));
+    for (int i = 0; i < 40; ++i)
+    {
+        for (const MapLine& line : Canvas.Draw().Lines)
+        {
+            const float end = (line.Points.back() - line.Points[line.Points.size() - 2]).Magnitude();
+            EXPECT_LE(line.Head * MapBoxMetrics::kHead, end + 0.01f);
+        }
+        (void)Canvas.OnInput(WheelEvent{ .Position = InWindow(kA), .Delta = -1.0f, .Modifiers = {} });
+    }
 }

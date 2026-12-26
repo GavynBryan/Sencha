@@ -22,6 +22,7 @@ MapZoomLimits BoxMapCanvas::Zoom() const
 void BoxMapCanvas::Show(BoxMap map, const MapGround& ground, float pixelScale)
 {
     const bool moved = !(ground.Clear == Ground.Clear);
+    View.Refine(pixelScale / PixelScale);
     Given = std::move(map);
     Ground = ground;
     PixelScale = pixelScale;
@@ -98,7 +99,7 @@ BoxMapPointer::Took BoxMapCanvas::OnInput(const InputEvent& event)
     const MapView before = View;
     const bool wereMoving = Pointer.IsMovingBoxes();
     BoxMapPointer::Took took = Pointer.Take(event, { .Map = Map, .Laid = Laid, .View = View, .Zoom = Zoom(),
-                                                     .Reach = kReach * PixelScale });
+                                                     .Reach = kReach * PixelScale, .HasText = HasText() });
     if (!(View == before))
         From = Seen::AsMoved;
     if (wereMoving || Pointer.IsMovingBoxes())
@@ -111,6 +112,7 @@ MapDrawing BoxMapCanvas::Draw() const
     std::optional<std::size_t> hot;
     if (const std::optional<Vec2d> over = Pointer.Over(); over && Ground.All.Contains(*over))
         hot = MapBoxAt(Laid, View.ToMap(*over));
-    return DrawBoxMap({ .Map = Map, .Laid = Laid, .View = View, .Ground = Ground.All, .Loose = Pointer.Loose(),
+    return DrawBoxMap({ .Map = Map, .Laid = Laid, .View = View, .Ground = Ground.All, .PixelScale = PixelScale,
+                        .HasText = HasText(), .Loose = Pointer.Loose(),
                         .Marquee = Pointer.Marquee(), .Hot = hot });
 }

@@ -22,8 +22,11 @@ struct MapSelect
 };
 struct MapOpen
 {
-    // A box or an arrow.
+    // Of a box, or of an arrow.
     std::string Key;
+    bool IsArrow = false;
+
+    friend bool operator==(const MapOpen&, const MapOpen&) = default;
 };
 struct MapMove
 {
@@ -64,6 +67,7 @@ public:
         MapZoomLimits Zoom;
         // Window pixels.
         float Reach = 0.0f;
+        bool HasText = true;
     };
     struct Took
     {
@@ -112,14 +116,18 @@ private:
         MapPart Part = MapPart::Ground;
         std::string Key;
         std::optional<std::string> Outlet;
-        // Where an arrow drawn from it begins, and where one held by its end led.
+        // Where an arrow drawn from it begins.
         Vec2d Start{};
-        Vec2d End{};
-        ModifierFlags Modifiers{};
+        // Ctrl or Shift was down.
+        bool Toggles = false;
+
+        [[nodiscard]] bool IsArrow() const { return Part == MapPart::Arrow || Part == MapPart::ArrowEnd; }
+        [[nodiscard]] MapOpen Opens() const { return { .Key = Key, .IsArrow = IsArrow() }; }
     };
 
     void Press(const PointerDownEvent& down, const Shown& shown);
     void Move(const PointerMoveEvent& move, const Shown& shown);
+    void Rest();
     void BeginDrag(const Shown& shown);
     [[nodiscard]] MapAsk Release(const PointerUpEvent& up, const Shown& shown);
     [[nodiscard]] MapAsk FinishDrag(Phase finished, const Shown& shown) const;
@@ -132,6 +140,8 @@ private:
     MouseButton Button = MouseButton::Left;
     GestureRecognizer Recognizer;
     Grip Held;
+    // What the last click would open if another followed it.
+    std::optional<MapOpen> Clicked;
     std::optional<Vec2d> LastSeen;
     // Map units.
     Vec2d From{};

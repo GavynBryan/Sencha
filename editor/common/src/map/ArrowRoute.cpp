@@ -17,7 +17,7 @@ constexpr float kMostReach = 200.0f;
 
 constexpr float kLoopHeight = 22.0f;
 constexpr float kLoopWidth = 30.0f;
-constexpr float kLoopInset = 14.0f;
+constexpr float kLoopInset = MapBoxMetrics::kShortestEnd;
 
 // The part of `direction` it takes to leave `box` from a point inside it.
 float TimeToLeave(const Rect2d& box, Vec2d inside, Vec2d direction)

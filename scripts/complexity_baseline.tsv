@@ -71,7 +71,7 @@
 20	editor/common/src/data/DataProperties.cpp	Text
 17	editor/common/src/operations/OperationArguments.cpp	SplitPairs
 19	editor/common/src/operations/OperationReference.cpp	TypeOf
-39	editor/common/src/presenters/PropertySheet.cpp	PropertySheet::Append
+38	editor/common/src/presenters/PropertySheet.cpp	PropertySheet::Append
 21	editor/common/src/project/AssetAdoption.cpp	PlanAdoption
 27	editor/common/src/project/ProjectFileSteps.cpp	NamingMovedAsset
 21	editor/common/src/project/ProjectFileSteps.cpp	ProjectFileSteps::Move

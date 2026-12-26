@@ -61,7 +61,7 @@ MapHit HitBoxMap(const BoxMap& map, const LaidOutBoxMap& laid, Vec2d point, cons
     // Before a label, which can lie over a box where there was no clear place for it.
     if (const std::optional<std::size_t> box = MapBoxAt(laid, point))
         return { MapPart::Box, *box };
-    const auto isOnLabel = [&](std::size_t i) { return !map.Arrows[i].Label.empty() && laid.Labels[i].Contains(point); };
+    const auto isOnLabel = [&](std::size_t i) { return !laid.LabelLines[i].empty() && laid.Labels[i].Contains(point); };
     if (const auto arrow = reach.Labels ? LastArrow(map, isOnLabel) : std::nullopt)
         return { MapPart::Arrow, *arrow };
     if (const auto arrow = LastArrow(map, [&](std::size_t i) { return DistanceToRoute(laid.Arrows[i], point) <= near; }))

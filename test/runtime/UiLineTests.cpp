@@ -111,6 +111,17 @@ TEST_F(UiLineTest, AHairlineIsFainterAndNotNarrowerThanAPixel)
     for (const UiVertex& vertex : vertices)
         strongest = std::max(strongest, Alpha(vertex));
     EXPECT_NEAR(strongest, 128, 2);
+    const Reach drawn = ReachOf(vertices, 0);
+    EXPECT_NEAR(drawn.Bottom - drawn.Top, 2.0f, 0.01f) << "a pixel's fringe on either side of its middle";
+}
+
+TEST_F(UiLineTest, ALineThatTurnsBackUnderItsHeadIsDrawn)
+{
+    const std::vector<UiVertex> vertices = Draw(R"(points="20,50 22,50 15,50" head="4")", "stroke-width: 2px;");
+    ASSERT_FALSE(vertices.empty());
+    for (const UiVertex& vertex : vertices)
+        ASSERT_TRUE(std::isfinite(vertex.Position.X) && std::isfinite(vertex.Position.Y));
+    EXPECT_NEAR(ReachOf(vertices, 255).Left, 15.0f, 2.5f);
 }
 
 TEST_F(UiLineTest, NothingIsDrawnForOnePointOrNoStroke)

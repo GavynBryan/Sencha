@@ -11,6 +11,9 @@ struct BoxMapDrawingRequest
     const LaidOutBoxMap& Laid;
     const MapView& View;
     Rect2d Ground;
+    // The window's own.
+    float PixelScale = 1.0f;
+    bool HasText = true;
     std::optional<BoxMapPointer::LooseArrow> Loose = {};
     std::optional<Rect2d> Marquee = {};
     // The box under the pointer.

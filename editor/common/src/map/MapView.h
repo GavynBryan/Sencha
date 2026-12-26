@@ -27,6 +27,8 @@ struct MapView
     bool operator==(const MapView&) const = default;
 
     void Pan(Vec2d pixels) { Corner += pixels; }
+    // The window's own pixels are `times` as fine.
+    void Refine(float times);
     // By wheel steps, with what is under `inWindow` staying there.
     void Zoom(Vec2d inWindow, float steps, const MapZoomLimits& limits);
 
