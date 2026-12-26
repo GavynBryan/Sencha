@@ -144,7 +144,7 @@ TEST_F(PackageFileOutputTest, AnOldVolumeThatCannotBeRemovedIsNamedAndFoundTheNe
     {
         PackageFileOutput output(First());
         std::string error;
-        EXPECT_FALSE(WritePackage(std::vector{ Zone("a", 1) }, 1, output, error));
+        EXPECT_FALSE(WritePackage(std::vector<PackagedRun>{ Zone("a", 1) }, 1, output, error));
         EXPECT_NE(error.find("game.002.spak"), std::string::npos) << error;
     }
     ExpectHolds({ Zone("a", 1) });
@@ -159,7 +159,9 @@ TEST_F(PackageFileOutputTest, APackageThatFailsChangesNothing)
     NamesOnceAged();
     PackagedRun broken = Zone("d", 4);
     broken.front().Content = nullptr;
-    for (const std::vector<PackagedRun>& runs : { std::vector{ broken }, std::vector{ Zone("c", 3), broken } })
+    const std::vector<PackagedRun> brokenAtOnce{ broken };
+    const std::vector<PackagedRun> brokenLater{ Zone("c", 3), broken };
+    for (const std::vector<PackagedRun>& runs : { brokenAtOnce, brokenLater })
     {
         PackageFileOutput output(First());
         std::string error;

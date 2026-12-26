@@ -197,7 +197,7 @@ TEST(PackageWriter, FinishesAPackageOnceAndAFailedOneNever)
     {
         MemoryPackage package;
         std::string error;
-        EXPECT_FALSE(WritePackage(std::vector{ run }, 1, package, error));
+        EXPECT_FALSE(WritePackage(std::span(&run, 1), 1, package, error));
         EXPECT_EQ(package.TimesFinished, 0);
     }
 }
