@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SteppedFrameClock.h"
+#include "TasksOnTheFrame.h"
 
 #include <app/EngineSchedule.h>
 #include <app/GameModuleRun.h>
@@ -31,6 +32,7 @@ public:
                                         .TargetFps = 1000.0,
                                         .Adjust = [adjust = std::move(adjust)](EngineConfig& config) {
                                             config.Debug.ConsoleLogging = false;
+                                            TasksOnTheFrame::Configure(config.Runtime);
                                             if (adjust)
                                                 adjust(config);
                                         } })
@@ -40,6 +42,7 @@ public:
             ADD_FAILURE() << "module did not load: " << Runner.Error();
             return;
         }
+        TasksOnTheFrame::Register(Runner.Host());
         Observed = &Runner.Host().Schedule().Register<Probe>();
         if constexpr (requires { Observed->Host = &Runner.Host(); })
             Observed->Host = &Runner.Host();

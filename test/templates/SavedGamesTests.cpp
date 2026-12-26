@@ -26,7 +26,6 @@
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <inventory/Inventory.h>
-#include <jobs/AsyncTaskQueue.h>
 #include <inventory/InventoryComponents.h>
 #include <logic/CounterVocabulary.h>
 #include <math/Quat.h>
@@ -77,8 +76,6 @@
 #include <zone/ZoneStateLists.h>
 
 #include <algorithm>
-#include <atomic>
-#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -90,7 +87,6 @@
 #include <numbers>
 #include <optional>
 #include <string>
-#include <thread>
 #include <type_traits>
 #include <vector>
 
@@ -99,34 +95,11 @@ namespace
 {
     using FrameScript = std::function<void(Engine&, World&, int frame)>;
     FrameScript Script;
-    bool WaitsForWrites = true;
 
-    bool WaitForTheLaneToPass(Engine& engine)
+    void RunScript(Engine& engine, World& world, int frame)
     {
-        EXPECT_EQ(engine.Tasks().WorkerCount(), 1u) << "a later task passing says nothing about an earlier one";
-        auto passed = std::make_shared<std::atomic<bool>>(false);
-        (void)engine.Tasks().Submit<int>(
-            [passed] {
-                passed->store(true);
-                return 0;
-            },
-            [](int) {});
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-        while (!passed->load() && std::chrono::steady_clock::now() < deadline)
-            std::this_thread::yield();
-        return passed->load();
-    }
-
-    // Frames are the runs' clock, so the disk's speed must not count against them.
-    void RunScriptFrame(Engine& engine, World& world, int frame)
-    {
-        if (!Script)
-            return;
-        Script(engine, world, frame);
-        if (!WaitsForWrites || engine.Saves().WriteStatus() != SaveStatus::Working)
-            return;
-        WaitsForWrites = WaitForTheLaneToPass(engine);
-        EXPECT_TRUE(WaitsForWrites) << "the save never left the task lane";
+        if (Script)
+            Script(engine, world, frame);
     }
 
     struct ScriptProbe
@@ -136,7 +109,7 @@ namespace
 
         void FrameUpdate(FrameUpdateContext& ctx)
         {
-            RunScriptFrame(*Host, ctx.Entities, ++Frames);
+            RunScript(*Host, ctx.Entities, ++Frames);
         }
     };
 
@@ -148,10 +121,9 @@ namespace
     }
 
     void RunFps(std::string_view level, int frames, const std::filesystem::path& root, FrameScript script,
-                double tickRate = 60.0, std::function<void(EngineConfig&)> adjust = {}, bool waitsForWrites = true)
+                double tickRate = 60.0, std::function<void(EngineConfig&)> adjust = {})
     {
         Script = std::move(script);
-        WaitsForWrites = waitsForWrites;
         {
             TemplateModuleRun<ScriptProbe> run(TEST_FPS_MODULE_PATH, SENCHA_REPO_ROOT "/templates/fps/assets", level,
                                                frames, [&root, tickRate, &adjust](EngineConfig& config) {
@@ -164,7 +136,6 @@ namespace
             EXPECT_EQ(run.Exit(), 0);
         }
         Script = {};
-        WaitsForWrites = true;
     }
 
     std::filesystem::path SlotFile(const std::filesystem::path& root, std::string_view slot)
@@ -572,7 +543,7 @@ TEST(SavedGames, AWriteOnTheAsyncLaneAtQuitStillReachesTheDisk)
             EXPECT_EQ(engine.Saves().RequestWrite(), SaveAdmission::Accepted);
             requestedOn = frame;
         }
-    }, 60.0, {}, false);
+    });
     ASSERT_NE(requestedOn, 0);
     EXPECT_TRUE(ReadSave(SlotFile(root, "default")).has_value()) << "the quit dropped the save";
     std::filesystem::remove_all(root);
@@ -2542,7 +2513,7 @@ namespace
 
         void FrameUpdate(FrameUpdateContext& ctx)
         {
-            RunScriptFrame(*Host, ctx.Entities, ++Frames);
+            RunScript(*Host, ctx.Entities, ++Frames);
         }
 
         void ZoneResidency(ZoneResidencyContext& ctx)
@@ -3166,7 +3137,7 @@ TEST(SavedGames, AListingOrAThumbnailAskedForBeforeADeleteDoesNotAnswerWithTheDe
         {
             saves.RequestList([&](std::vector<SaveSlotSummary> slots) { listed = std::move(slots); });
             saves.RequestThumbnail("fleeting", [&](std::optional<SavedGameThumbnail> picture) { pictured = std::move(picture); });
-            readBeforeTheDelete = WaitForTheLaneToPass(engine) && !listed.has_value() && !pictured.has_value();
+            readBeforeTheDelete = engine.Tasks().PumpWork() == 2 && !listed.has_value() && !pictured.has_value();
             EXPECT_EQ(saves.RequestDelete("fleeting"), SaveAdmission::Accepted);
             stage = 3;
         }
