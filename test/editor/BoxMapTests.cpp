@@ -96,6 +96,22 @@ TEST(BoxMapLayout, LabelsWithNoClearPlaceStayStackedOnBoxesPutCloseTogether)
         }
 }
 
+TEST(BoxMapLayout, WhereABoxPutByHandCoversTheirCrossingEachArrowKeepsItsOwnLabel)
+{
+    BoxMap map{ .Boxes = { Named("a", Vec2d(0.0f, 0.0f)), Named("b", Vec2d(640.0f, -160.0f)), Named("over", Vec2d(300.0f, -70.0f)) },
+                .Arrows = { { .Key = "there", .From = 0, .Outlet = 0, .To = 1, .Label = "timed out" },
+                            { .Key = "back", .From = 1, .Outlet = 0, .To = 0, .Label = "timed out" } } };
+    for (MapBox& box : map.Boxes)
+        box.Outlets = { { "next", "Next" } };
+    const LaidOutBoxMap laid = LayOutBoxMap(map);
+    EXPECT_FALSE(laid.Labels[0].Overlaps(laid.Labels[1]));
+    for (std::size_t i = 0; i < laid.Labels.size(); ++i)
+    {
+        EXPECT_FALSE(OverlapsAny(laid.Boxes, laid.Labels[i])) << i;
+        EXPECT_LT(DistanceToRoute(laid.Arrows[i], laid.Labels[i].Center()), 1.0f) << i;
+    }
+}
+
 TEST(BoxMapLayout, NoLabelLiesOnABoxHoweverItsArrowRuns)
 {
     const auto labelled = [](std::vector<std::pair<std::size_t, std::size_t>> arrows, std::size_t boxes) {
@@ -180,7 +196,7 @@ TEST(BoxMapLayout, InAnyGraphOfFourBoxesLabelsLieNearTheirArrowsClearOfBoxesAndO
 
 TEST(BoxMapLayout, InAnyGraphOfFourBoxesWithOutletsLabelsLieNearTheirArrowsClearOfBoxesAndOfTheirPair)
 {
-    // Up to four labels in a stack, whose arrows cross.
+    // Half a stack of four labels.
     for (std::uint32_t graph = 0; graph < kGraphs && !HasFatalFailure(); ++graph)
         ExpectLabelsClearAndNearTheirArrows(GraphOf(graph, true), 32.0f);
 }

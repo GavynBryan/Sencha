@@ -54,7 +54,8 @@ a longer word is broken, and a label with no room for all of it ends in an ellip
 labels of arrows that join the same two boxes are stacked. A stack lies on its arrows where they run
 together and it is clear of every box and of the stacks before it, as near as that is to two fifths
 of the way, or clear of the boxes alone. Where its arrows never run together in a clear place, as when
-one goes over a box and the other under it, each part of them that does has a stack of its own.
+one goes over a box and the other under it, it is split between those that are apart at two fifths of
+the way, or into single labels if none are.
 Room is made for labels where their arrows first leave a column or a row, so only boxes put by hand
 can leave a stack none; it then lies over them in one piece, and a press there is the box's.
 
