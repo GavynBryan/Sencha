@@ -239,14 +239,16 @@ constexpr TakesAHeldPoint kTakeAHeldPoint[] = {
         "arguments": { "position": PLACE, "radius": { "const": 2.0 } } })" },
 };
 
-// What declaring an ability says that runs `op` after a cue at aim.start and a local set from it.
+// What declaring an ability says that runs `op` after a cue at aim.start, a local set from it, and a copy of that local
+// taken a round of the phase later.
 std::vector<AbilityDiagnostic> DiagnosticsOf(const World& world, std::string_view op, std::string_view place)
 {
     std::string text(R"({ "input_default": { "action": "Input.PrimaryFire" },
         "locals": [ { "key": "l_hit", "type": "hit" }, { "key": "l_near", "type": "entities" },
-                    { "key": "l_muzzle", "type": "vec3" } ],
+                    { "key": "l_muzzle", "type": "vec3" }, { "key": "l_copy", "type": "vec3" } ],
         "phases": [ { "key": "p_fire", "enter": [
             { "key": "o_flash", "op": "cue", "cue": "cue.flash", "at": { "port": "aim.start" } },
+            { "key": "o_copy", "op": "set", "local": "l_copy", "from": { "local": "l_muzzle" } },
             { "key": "o_set", "op": "set", "local": "l_muzzle", "from": { "port": "aim.start" } },
             OP ], "then": [ { "key": "t_end", "to": "end" } ] } ] })");
     text.replace(text.find("OP ]"), 2, op);
@@ -267,7 +269,8 @@ TEST(AbilityAimStart, WhatFindsThePlaceItselfIsRefusedItAndACueIsNot)
 {
     Shooting scene(Runs::AsTheAuthority, kGunLength);
     for (const TakesAHeldPoint& takes : kTakeAHeldPoint)
-        for (const std::string_view place : { R"({ "port": "aim.start" })", R"({ "local": "l_muzzle" })" })
+        for (const std::string_view place : { R"({ "port": "aim.start" })", R"({ "local": "l_muzzle" })",
+                                              R"({ "local": "l_copy" })" })
         {
             SCOPED_TRACE(std::string(takes.Operation) + " at " + std::string(place));
             const std::vector<AbilityDiagnostic> refused = DiagnosticsOf(scene.Entities(), takes.Op, place);

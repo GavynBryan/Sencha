@@ -434,18 +434,27 @@ namespace
 
         void FindLocalsSetFromAimStart()
         {
-            const auto collect = [this](const std::vector<AbilityOpDecl>& ops) {
-                for (const AbilityOpDecl& op : ops)
-                    if (op.Kind == AbilityOpKind::Set && ReadsAimStart(op.From))
-                        SetFromAimStart.push_back(op.Local);
-            };
-            for (const AbilityPhaseDecl& phase : Declared.Phases)
+            // A phase may run again, so a local can copy one that is only set further on.
+            std::size_t foundBefore = 0;
+            do
             {
-                for (const auto* ops : { &phase.Hold, &phase.Enter, &phase.Exit })
-                    collect(*ops);
-                if (phase.While)
-                    collect(phase.While->Ops);
-            }
+                foundBefore = SetFromAimStart.size();
+                for (const AbilityPhaseDecl& phase : Declared.Phases)
+                {
+                    for (const auto* ops : { &phase.Hold, &phase.Enter, &phase.Exit })
+                        FindLocalsSetFromAimStartIn(*ops);
+                    if (phase.While)
+                        FindLocalsSetFromAimStartIn(phase.While->Ops);
+                }
+            } while (SetFromAimStart.size() != foundBefore);
+        }
+
+        void FindLocalsSetFromAimStartIn(const std::vector<AbilityOpDecl>& ops)
+        {
+            for (const AbilityOpDecl& op : ops)
+                if (op.Kind == AbilityOpKind::Set && ReadsAimStart(op.From)
+                    && std::ranges::find(SetFromAimStart, op.Local) == SetFromAimStart.end())
+                    SetFromAimStart.push_back(op.Local);
         }
 
         // A value for a field of `expected`'s kind; a constant compiles against it.

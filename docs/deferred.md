@@ -3092,6 +3092,17 @@ described in `docs/navigation/runtime.md`, "Agents".
   past it is in its Physics set. Keep the zones past the links near a predicted pawn in
   Physics on its machine.
 
+## A place for each cue of a pulse
+
+- **What:** an ability's record keeps one place for its latest pulse (`LastPoint`, `LastNormal`, `LastTarget`), so all
+  the cues of a pulse are shown at the last one's. An automatic weapon whose pulse gives a flash at `aim.start` and an
+  impact at its hit shows both at the impact, on every machine.
+- **Where:** `AbilityPass::GiveCue` (`engine/src/abilities/AbilityPass.cpp`) and `AbilityRecord`
+  (`engine/include/abilities/ActiveAbilities.h`); shown by `AbilityPresentationSystem`; sent by `ActiveAbilitiesWire.cpp`.
+- **Consumer:** any automatic weapon with a flash and an impact.
+- **Trigger:** due as a change of its own once the gravity frames of cues travel as well, since it moves what
+  a record sends. Keep a place for each cue op of the pulse, and send one only where it differs from the actor's own.
+
 ## A projectile's crossing time when it stops in the tick
 
 - **What:** a projectile's relocation is timed at the fraction of the tick's chord
