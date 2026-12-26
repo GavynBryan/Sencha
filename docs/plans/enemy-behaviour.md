@@ -420,6 +420,9 @@ stay rules of the game written over them.
 - A rally is a state in the Soldier's file. The game kept a flag for it that was put back at every decision
   while a squad only heard its target, so the squad gathered, set off and gathered again.
 - A state may have no tactics, for an enemy that knows of nothing yet.
+- Not fixed: in about 2 of 100 hunts a squad leaves one of several hallways unsearched, before this step and
+  after. More weight on spreading out, and a gentler dislike of places already searched, each only changed
+  which hunts it happened in.
 - The hooks that ran before each decision (`Prepare`) and as a profile bound (`Bound`) are gone from the engine.
 
 **Changes the interface for games.** Damage, death and what a hit region means stay in the game.

@@ -24,6 +24,20 @@ namespace
         std::ranges::sort(allies, {}, &DecisionAlly::Entity);
         return leftOut;
     }
+
+    void MarkSeenBy(const World& world, EntityId target, std::vector<DecisionAlly>& allies)
+    {
+        for (DecisionAlly& ally : allies)
+            if (Sees(world, target, ally.Entity))
+                ally.View = AllyView::Seen;
+    }
+
+    // Another of its group, within the asker's radius.
+    [[nodiscard]] bool StandsWith(const DecisionAllies::Member& member, const DecisionAllies::Member& asker)
+    {
+        return member.Group == asker.Group && member.Entity != asker.Entity
+            && (asker.AllyRadius <= 0.0f || (member.At - asker.At).Magnitude() <= asker.AllyRadius);
+    }
 }
 
 bool AllyFilter::Passes(const DecisionAlly& ally) const
@@ -76,26 +90,21 @@ void DecisionAllies::Gather(const World& world, EntityId agent) const
     constexpr float kNowhere = std::numeric_limits<float>::infinity();
     for (const Member& member : Members)
     {
-        if (member.Group != asker->Group || member.Entity == agent
-            || (asker->AllyRadius > 0.0f && (member.At - asker->At).Magnitude() > asker->AllyRadius))
-            continue;
-        const DecisionAgent* theirs = world.TryGet<DecisionAgent>(member.Entity);
+        const DecisionAgent* theirs = StandsWith(member, *asker) ? world.TryGet<DecisionAgent>(member.Entity) : nullptr;
         if (theirs == nullptr || !theirs->Engaged)
             continue;
         Gathered.push_back({ .Entity = member.Entity,
                              .At = member.At,
                              .Place = theirs->HasDestination ? theirs->Destination : member.At,
                              .TargetDistance = decision->Engaged ? (member.At - decision->ContactPosition).Magnitude()
-                                                               : kNowhere,
+                                                                 : kNowhere,
                              .Kind = member.Profile == asker->Profile ? AllyKind::Own : AllyKind::Other,
                              .SecondsSinceSeen = theirs->SecondsSinceSeen });
     }
     const std::size_t leftOut = KeepNearestTo(asker->At, Gathered);
     if (Deciding)
         LeftOutThisPass += leftOut;
-    for (DecisionAlly& ally : Gathered)
-        if (Sees(world, decision->Target, ally.Entity))
-            ally.View = AllyView::Seen;
+    MarkSeenBy(world, decision->Target, Gathered);
 }
 
 std::span<const DecisionAlly> AlliesOf(const World& world, EntityId agent)

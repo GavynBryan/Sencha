@@ -4577,3 +4577,14 @@ and `NetReadAuthoredValue`. `NetVerbEncode` and `NetVerbDecode` are `NetEncodeRe
 (`OverLimit`) from what never travels, and an entity that is not here (`Absent`) from a tag this build lacks (`Unknown`). An ability's
 sustained presentation is held through `PresentedHolds`, so `kAbilityMaxPhasePresents`, `kAbilityMaxSustainedPresentations`,
 `kAbilityNotSustained` and `SustainedPhase` are gone. No save or cooked format changes.
+
+## v264
+
+**What an agent's group is doing is asked of the engine.** `DecisionAllies` is a World resource each decision pass writes,
+read through `AlliesOf`, `SecondsSinceGroupSaw` and `AllyNearestTarget`, and by content through the `decision.allies.*`
+queries and `decision.arrived`. `DecisionProfile` gains `ally_radius`: a game's own profile that inlines it and has a field
+of that name drops its own. `HasArrived` says whether an agent stands where it was going.
+
+A decision state may have an empty list of tactics. `DecisionRunStats` gains `AlliesLeftOut`. `DecisionHooks::Prepare` and
+`Bound`, `DecisionAgents::GroupMembers` and `HasBound`, and both `CollectGroupMembersWithin` are gone; a fact a decision
+needs is a query. No save, wire or cooked format changes.

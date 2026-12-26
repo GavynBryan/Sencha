@@ -280,16 +280,14 @@ TEST(DecisionAllies, APassReadsTheRadiusOffTheProfileAndCountsThoseItLeftOut)
     DecisionAgentWorld world;
     ASSERT_EQ(ReadProfile(R"({ "name": "chooser", "hostile": "test.hostile", "ally_radius": 40, "decision_seconds": 0,
                                "tactics": [ { "name": "act", "tactic": "asset://data/test/act.sdata" } ] })", world.Profile), "");
-    world.ActAlso("");
     const int most = static_cast<int>(kMostDecisionAllies);
     const std::vector<EntityId> squad = EngagedSquad(world, most + 2);
-    world.LeftAlone = {};
     world.Step();
     EXPECT_EQ(world.Allies.Count(squad.front()), most);
     EXPECT_EQ(world.Agents->Stats().AlliesLeftOut, 0u) << "nothing asked during the pass";
 
-    world.LetActRun(kActAbility, R"(, "prefers": [ { "query": "decision.allies.count",
-        "score": { "weight": 1, "curve": { "shape": "linear", "low": 0, "high": 4 } } } ])");
+    world.EditTactic(kActTactic, R"({ "ability": "asset://abilities/test/act.sdata",
+        "needs": [ { "query": "decision.allies.count", "require": { "min": 1 } } ] })");
     world.Step();
     EXPECT_EQ(world.Agents->Stats().AlliesLeftOut, squad.size()) << "each has one more than it counts";
 
@@ -302,7 +300,9 @@ TEST(DecisionAllies, ADecisionReadsWhatThoseBeforeItInThePassHaveChanged)
 {
     DecisionAgentWorld world;
     world.Profile.DecisionSeconds = 0.0f;
-    world.ActAlso(R"(, "forbids": [ { "query": "decision.allies.count", "require": { "min": 1 } } ])");
+    world.AddDataFile(kStand, "decision.tactic", R"({ "ability": "asset://abilities/test/act.sdata",
+        "needs": [ { "query": "decision.allies.count", "require": { "max": 0 } } ] })");
+    world.Profile.Tactics.front().Tactic = std::string(kStand);
     const std::vector<EntityId> squad = EngagedSquad(world, 2);
     world.WhenChosen = [&](EntityId agent) {
         if (agent != squad[0])
@@ -329,7 +329,7 @@ TEST(DecisionAllies, AGroupGathersUntilHalfOfItIsThere)
         { "name": "gather", "tactics": [ { "name": "gather", "tactic": "asset://data/test/gather.sdata" } ],
           "exits": [ { "to": "fight", "when": [
               { "query": "decision.state_seconds", "require": { "min": 0.5 } },
-              { "query": "decision.allies.share_arrived", "arguments": { "tag": "test.gathering" }, "require": { "min": 0.5 } } ] } ] },
+              { "query": "decision.allies.share_arrived", "arguments": { "tag": { "tag": "test.gathering" } }, "require": { "min": 0.5 } } ] } ] },
         { "name": "fight", "tactics": [ { "name": "stand", "tactic": "asset://data/test/stand.sdata" } ] } ] })", world.Profile), "");
     const std::vector<EntityId> squad = EngagedSquad(world, 4);
     world.StepWithAbilities(2);
