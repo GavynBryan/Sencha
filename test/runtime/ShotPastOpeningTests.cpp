@@ -386,7 +386,8 @@ struct RaysAtOpenings : OpeningsInWalls
     {
         const std::array<EntityId, 1> ignored{ Shooter };
         return RaycastFromOwner(Entities(), Shooter, PhysicsQueries(Physics), &Sets, Muzzle(held), Toward(aim), 30.0f,
-                                { .IgnoreEntities = ignored });
+                                { .IgnoreEntities = ignored })
+            .Ray;
     }
 };
 
@@ -529,9 +530,10 @@ TEST(ShotPastOpening, ARayThatStartsPastAsManyOpeningsAsArePassedSaysWhichWasThe
     // A gun that reaches past four of them, and `beyond` metres on.
     const auto rayFrom = [&](float beyond, const Vec3d& direction) {
         const std::array<EntityId, 1> ignored{ scene.Shooter };
-        const float reach = kFromTheDoor + kApart * static_cast<float>(LinkPath::MaxHops - 1) + beyond;
+        const float reach = kFromTheDoor + kApart * static_cast<float>(kMostOpeningsToAHeldPoint - 1) + beyond;
         return RaycastFromOwner(scene.Entities(), scene.Shooter, PhysicsQueries(scene.Physics), nullptr,
-                                alongTheRow(-kFromTheDoor + reach), direction, 30.0f, { .IgnoreEntities = ignored });
+                                alongTheRow(-kFromTheDoor + reach), direction, 30.0f, { .IgnoreEntities = ignored })
+            .Ray;
     };
     const Vec3d in(0.0f, 0.0f, 1.0f);
     {

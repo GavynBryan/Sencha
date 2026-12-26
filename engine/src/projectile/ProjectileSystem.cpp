@@ -281,7 +281,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     if (definition.Definition.Kept && KeepsLevelState(world))
         (void)KeepWithZone(world, root);
 
-    InheritGravityFrame(world, root, GravityFrameOfOwnerPast(world, launch.Instigator, start.Past));
+    InheritGravityFrame(world, root, start.GravityFrame);
     const GravityFrame frame = GravityFrameOf(world, root);
     const Vec3d directionInFrame =
         ScatterInCone(WorldToFrame(frame, start.Direction.Normalized()), launch.SpreadDegrees, launch.Seed);

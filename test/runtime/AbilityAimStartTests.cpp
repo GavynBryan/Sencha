@@ -13,6 +13,7 @@
 #include <abilities/AbilityRequestQueue.h>
 #include <abilities/AbilityRequestRefusals.h>
 #include <abilities/AbilityWrappingCount.h>
+#include <app/AbilityHeldPoints.h>
 #include <app/EngineVocabulary.h>
 #include <authored/AuthoredApi.h>
 #include <authored/AuthoredQueryDispatcher.h>
@@ -95,13 +96,7 @@ struct Shooting : OpeningsInWalls
         Bound = BindAuthoredApi(nullptr, Queries.get(), Traces);
         Host = AbilityHost{ .Verbs = Verbs.get(),
                             .Queries = Queries.get(),
-                            .FindHeldPoint = [this](const World& entities, EntityId actor, const Vec3d& point) {
-                                const HeldPoint held = HeldPointFromOwner(entities, actor, point, &Sets);
-                                return AbilityHeldPoint{
-                                    .Point = held.Point,
-                                    .GravityFrame = GravityFrameOfOwnerPast(entities, actor, held.Past)
-                                };
-                            } };
+                            .FindHeldPoint = FindHeldPointsPastOpenings(&Sets) };
 
         world.AddComponent<AimOrigin>(Shooter, AimOrigin{ Vec3d::Forward() * eyeAhead });
         world.AddComponent<InputActionSourceRef>(Shooter, InputActionSourceRef{});

@@ -3,6 +3,7 @@
 #ifdef SENCHA_ENABLE_UI
 #include <render/feature/UiRenderFeature.h>
 #include <render/feature/UiTextureRenderFeature.h>
+#include <app/AbilityHeldPoints.h>
 #include <app/EngineVocabulary.h>
 #include <perception/PerceptionSystem.h>
 #include <app/PauseMenu.h>
@@ -122,7 +123,6 @@
 #include <movement/DilatedCharacterStepSystem.h>
 #include <physics/CharacterControllerSystem.h>
 #include <physics/SensorOverlapSystem.h>
-#include <zone/OwnedRay.h>
 #include <zone/ResolvedLinksSystem.h>
 #include <zone_rules/EngineZoneRules.h>
 
@@ -197,11 +197,7 @@ namespace
     void LetAbilitiesHoldThroughOpenings(EngineSchedule& systems, const LocalCollisionSets* sets)
     {
         if (AbilitySystem* abilities = systems.Get<AbilitySystem>())
-            abilities->SetFindHeldPoint([sets](const World& world, EntityId actor, const Vec3d& point) {
-                const HeldPoint held = HeldPointFromOwner(world, actor, point, sets);
-                return AbilityHeldPoint{ .Point = held.Point,
-                                         .GravityFrame = GravityFrameOfOwnerPast(world, actor, held.Past) };
-            });
+            abilities->SetFindHeldPoint(FindHeldPointsPastOpenings(sets));
     }
 
     // Where the game registered navigation agents.

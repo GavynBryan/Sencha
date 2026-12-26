@@ -6,6 +6,8 @@
 #include <physics/LinkedPhysicsQueries.h>
 #include <world/GravityFrame.h>
 
+#include <cstddef>
+
 class LocalCollisionSets;
 class World;
 
@@ -13,12 +15,18 @@ class World;
 // Farther off somebody chose the place, and it stays as given: docs/zone/links.md, "Which side a shot starts on".
 inline constexpr float kHeldOriginReach = 2.5f;
 
+// A point past more of them stands behind the plane of the next.
+inline constexpr std::size_t kMostOpeningsToAHeldPoint = 4;
+static_assert(kMostOpeningsToAHeldPoint < LinkPath::MaxHops);
+
 struct HeldPoint
 {
     // On the side of a link where it really is.
     Vec3d Point = Vec3d::Zero();
     // The openings between its owner and it, as entered from the owner's side. None where it is on that side.
     LinkPath Past{};
+    // Which way something falls that its owner lets go of there: as they do, changed by each opening's own rule.
+    ::GravityFrame GravityFrame{};
 };
 
 // Where a point is that `owner` holds: follows the straight line to it from the owner's middle through the openings on
@@ -32,21 +40,27 @@ struct RayStart
 {
     Vec3d Origin = Vec3d::Zero();
     Vec3d Direction = Vec3d::Forward();
-    // As HeldPoint::Past.
+    // As HeldPoint's.
     LinkPath Past{};
+    ::GravityFrame GravityFrame{};
+};
+
+struct OwnedRaycastHit
+{
+    // `Through` is the last opening between the owner and what was hit, and none for a hit on the owner's side. Its
+    // `Distance`, `Exit` and `ExitDirection` are where the ray began to run in the space of the hit: at its start, when
+    // it started past that opening and met no other.
+    LinkedRaycastHit Ray;
+    // As HeldPoint's, where the ray ended.
+    ::GravityFrame GravityFrame{};
 };
 
 // HeldPointFromOwner for `origin`, with `direction` turned by each opening. Ask once for a ray.
 [[nodiscard]] RayStart RayStartFromOwner(const World& world, EntityId owner, const Vec3d& origin,
                                          const Vec3d& direction, const LocalCollisionSets* sets);
 
-// Which way something falls that `owner` lets go of past `openings`: as they do, changed by each link's own rule.
-[[nodiscard]] GravityFrame GravityFrameOfOwnerPast(const World& world, EntityId owner, const LinkPath& openings);
-
-// RaycastThroughLinks from where RayStartFromOwner has it set out. `Through` is the last opening between `owner` and
-// what was hit, and none for a hit on the owner's side. Its `Distance`, `Exit` and `ExitDirection` are where the ray
-// began to run in the space of the hit: at its start, when it started past that opening and met no other.
-[[nodiscard]] LinkedRaycastHit RaycastFromOwner(const World& world, EntityId owner, const PhysicsQueries& queries,
-                                                const LocalCollisionSets* sets, const Vec3d& origin,
-                                                const Vec3d& unitDirection, float maxDistance,
-                                                const PhysicsQueryFilter& filter);
+// RaycastThroughLinks from where RayStartFromOwner has it set out.
+[[nodiscard]] OwnedRaycastHit RaycastFromOwner(const World& world, EntityId owner, const PhysicsQueries& queries,
+                                               const LocalCollisionSets* sets, const Vec3d& origin,
+                                               const Vec3d& unitDirection, float maxDistance,
+                                               const PhysicsQueryFilter& filter);

@@ -59,27 +59,44 @@ namespace
         passage.Mapping = MappingFrom(link, opening.Side);
     }
 
-    // `met` is the opening the ray went through after it started, if it did.
-    std::optional<LinkPassage> LastOpeningBeforeHit(const World& world, const RayStart& start,
+    // The last of `past`, all those between the owner and the hit. `met` is where the ray went through one, if it did.
+    std::optional<LinkPassage> LastOpeningBeforeHit(const World& world, const RayStart& start, const LinkPath& past,
                                                     const std::optional<LinkPassage>& met)
     {
-        const std::span<const LocalCollisionKey> past = start.Past.Hops();
-        if (past.empty())
-            return met;
-        if (!met)
-        {
-            LinkPassage startedPast{ .Exit = start.Origin, .ExitDirection = start.Direction };
-            NameOpening(startedPast, world, past.back());
-            return startedPast;
-        }
-        const bool cameBack = LocalCollisionKey{ met->Id, met->Entered } == OtherEnd(past.back());
-        if (!cameBack)
-            return met;
-        if (past.size() == 1)
+        if (past.Hops().empty())
             return std::nullopt;
-        LinkPassage oneFewer = *met;
-        NameOpening(oneFewer, world, past[past.size() - 2]);
-        return oneFewer;
+        LinkPassage last = met.value_or(LinkPassage{ .Exit = start.Origin, .ExitDirection = start.Direction });
+        NameOpening(last, world, past.Hops().back());
+        return last;
+    }
+
+    GravityFrame GravityFrameOfOwnerPast(const World& world, EntityId owner, const LinkPath& openings)
+    {
+        GravityFrame frame = GravityFrameOfRoot(world, owner);
+        for (const LocalCollisionKey& opening : openings.Hops())
+            frame = GravityFramePast(LinkEntered(world, opening), opening.Side, frame);
+        return frame;
+    }
+
+    // Takes `held` through the openings between its owner and it.
+    void FollowThroughOpenings(HeldPoint& held, const World& world, EntityId owner, const LocalCollisionSets* sets)
+    {
+        if (ActiveLinksOf(world).empty() || !world.IsAlive(owner))
+            return;
+        const std::optional<Vec3d> middleOfOwner = MiddleOf(world, owner);
+        if (!middleOfOwner || (held.Point - *middleOfOwner).SqrMagnitude() > kHeldOriginReach * kHeldOriginReach)
+            return;
+
+        const EntityId crosser = WhoCrossesWith(world, owner);
+        Vec3d from = MiddleOf(world, crosser).value_or(*middleOfOwner);
+        for (std::size_t hop = 0; hop < kMostOpeningsToAHeldPoint; ++hop)
+        {
+            const std::optional<LinkContinuation> past = FirstOpeningBetween(world, crosser, sets, from, held.Point);
+            if (!past || !held.Past.Append(LocalCollisionKey{ past->Link->Id, past->Entered }))
+                break;
+            from = past->Exit;
+            held.Point = past->End;
+        }
     }
 }
 
@@ -87,22 +104,8 @@ HeldPoint HeldPointFromOwner(const World& world, EntityId owner, const Vec3d& po
                              const LocalCollisionSets* sets)
 {
     HeldPoint held{ .Point = point };
-    if (ActiveLinksOf(world).empty() || !world.IsAlive(owner))
-        return held;
-    const std::optional<Vec3d> middleOfOwner = MiddleOf(world, owner);
-    if (!middleOfOwner || (point - *middleOfOwner).SqrMagnitude() > kHeldOriginReach * kHeldOriginReach)
-        return held;
-
-    const EntityId crosser = WhoCrossesWith(world, owner);
-    Vec3d from = MiddleOf(world, crosser).value_or(*middleOfOwner);
-    for (std::size_t hop = 0; hop < LinkPath::MaxHops; ++hop)
-    {
-        const std::optional<LinkContinuation> past = FirstOpeningBetween(world, crosser, sets, from, held.Point);
-        if (!past || !held.Past.Append(LocalCollisionKey{ past->Link->Id, past->Entered }))
-            break;
-        from = past->Exit;
-        held.Point = past->End;
-    }
+    FollowThroughOpenings(held, world, owner, sets);
+    held.GravityFrame = GravityFrameOfOwnerPast(world, owner, held.Past);
     return held;
 }
 
@@ -110,27 +113,22 @@ RayStart RayStartFromOwner(const World& world, EntityId owner, const Vec3d& orig
                            const LocalCollisionSets* sets)
 {
     const HeldPoint held = HeldPointFromOwner(world, owner, origin, sets);
-    RayStart start{ .Origin = held.Point, .Direction = direction, .Past = held.Past };
+    RayStart start{ .Origin = held.Point, .Direction = direction, .Past = held.Past, .GravityFrame = held.GravityFrame };
     for (const LocalCollisionKey& opening : start.Past.Hops())
         start.Direction = MappingFrom(LinkEntered(world, opening), opening.Side).Rotation.RotateVector(start.Direction);
     return start;
 }
 
-GravityFrame GravityFrameOfOwnerPast(const World& world, EntityId owner, const LinkPath& openings)
-{
-    GravityFrame frame = GravityFrameOfRoot(world, owner);
-    for (const LocalCollisionKey& opening : openings.Hops())
-        frame = GravityFramePast(LinkEntered(world, opening), opening.Side, frame);
-    return frame;
-}
-
-LinkedRaycastHit RaycastFromOwner(const World& world, EntityId owner, const PhysicsQueries& queries,
-                                  const LocalCollisionSets* sets, const Vec3d& origin, const Vec3d& unitDirection,
-                                  float maxDistance, const PhysicsQueryFilter& filter)
+OwnedRaycastHit RaycastFromOwner(const World& world, EntityId owner, const PhysicsQueries& queries,
+                                 const LocalCollisionSets* sets, const Vec3d& origin, const Vec3d& unitDirection,
+                                 float maxDistance, const PhysicsQueryFilter& filter)
 {
     const RayStart start = RayStartFromOwner(world, owner, origin, unitDirection, sets);
     LinkedRaycastHit ray = RaycastThroughLinks(queries, ActiveLinksOf(world), sets, start.Origin, start.Direction,
                                                maxDistance, filter);
-    ray.Through = LastOpeningBeforeHit(world, start, ray.Through);
-    return ray;
+    LinkPath past = start.Past;
+    if (ray.Through)
+        (void)past.Append(LocalCollisionKey{ ray.Through->Id, ray.Through->Entered });
+    ray.Through = LastOpeningBeforeHit(world, start, past, ray.Through);
+    return { .Ray = ray, .GravityFrame = GravityFrameOfOwnerPast(world, owner, past) };
 }

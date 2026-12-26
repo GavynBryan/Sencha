@@ -21,7 +21,8 @@
 class LinkPath
 {
 public:
-    static constexpr std::size_t MaxHops = 4;
+    // As many as may lie between somebody and what they hold (kMostOpeningsToAHeldPoint), and one for a ray from there.
+    static constexpr std::size_t MaxHops = 5;
 
     // False, with nothing added, when it is full.
     [[nodiscard]] bool Append(const std::optional<LocalCollisionKey>& entered)

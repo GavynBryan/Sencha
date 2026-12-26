@@ -1385,11 +1385,12 @@ so past an opening they are not. `zone/OwnedRay.h` is the one answer to where su
 - `HeldPointFromOwner` follows the straight line from the owner's middle to the point through the openings on the way. It
   gives the point past them, and which openings those are (`HeldPoint::Past`).
 - `RayStartFromOwner` is that for a ray: the direction is turned by each opening too.
-- `GravityFrameOfOwnerPast` is the way something falls that the owner lets go of there.
-- `RaycastFromOwner` is `RaycastThroughLinks` from there. Its `Through` is the last opening between the owner and the hit, in
+- `RaycastFromOwner` is `RaycastThroughLinks` from there. Its `Ray.Through` is the last opening between the owner and the hit, in
   each of three cases. A ray that started past an opening and met no more says that one, at distance zero. One that went
   through another says the other. One that came back through the last says the one before it, or none when that leaves it on
   the owner's side.
+- Each of the three says which way something falls there that the owner lets go of (`GravityFrame`): as the owner does, changed by
+  the rule of every link on the way. For a ray that is where it ended, past those before its start and the one it went through.
 
 What decides it:
 
@@ -1405,13 +1406,13 @@ What decides it:
   in the owner's space for that reason. A caller that hands its origin to `ProjectileSystem::Launch` or `physics.trace` does
   not ask, since those do. An authored argument that is asked for says so (`SENCHA_HELD_POINT`,
   `docs/gameplay/authored-api.md`), and an ability that gives one `aim.start`, which has been asked, is refused.
-- **Cost.** With no active link, one resource looked up. Otherwise the owner's place, a distance, and a test of each active
+- **Cost.** The gravity frame of the owner's root. With no active link, one resource looked up besides. Otherwise the owner's place, a distance, and a test of each active
   end for every opening passed and one more.
 
 | Limit | Value | Past it |
 |---|---|---|
 | How near its owner a point is taken for something they hold | `kHeldOriginReach`, 2.5 m | It stays where it was given, on the owner's side in plain space. Not counted: somebody chose it, as for a shot that comes down from above a target, and an opening that the line to it happens to cross is none of its business. A thing held out farther than this loses its shots at an opening as every gun did before |
-| Openings between an owner and what they hold | `LinkPath::MaxHops`, 4 | It is taken through the first four, and stands behind the plane of the fifth. Not counted |
+| Openings between an owner and what they hold | `kMostOpeningsToAHeldPoint`, 4 | It is taken through the first four, and stands behind the plane of the fifth. Not counted |
 
 The reach is longer than an arm and what it holds, and no longer than it has to be. It has the value of
 `kStraddlingRootReach`, which is how far off a mesh is drawn through an opening, and does not follow it.

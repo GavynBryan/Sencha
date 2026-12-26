@@ -31,14 +31,15 @@ std::optional<PhysicsTraceAnswer> PhysicsQueryOperations::Trace(Vec3d origin, Ve
     const PhysicsQueryFilter filter{ .IncludeTriggers = true,
                                      .IgnoreEntities = Ignored(ignore),
                                      .Collision = FilterOf(profile) };
-    const LinkedRaycastHit traced = RaycastFromOwner(Entities, OwnerOfPlace(ignore), Physics, Sets, origin,
-                                                     direction.Normalized(), range, filter);
-    const RaycastHit& hit = traced.Hit;
+    const OwnedRaycastHit traced = RaycastFromOwner(Entities, OwnerOfPlace(ignore), Physics, Sets, origin,
+                                                    direction.Normalized(), range, filter);
+    const RaycastHit& hit = traced.Ray.Hit;
+    const std::optional<LinkPassage>& through = traced.Ray.Through;
     return PhysicsTraceAnswer{ .Hit = hit.Hit,
                                .Entity = hit.Entity,
                                .Point = hit.Point,
                                .Normal = hit.Normal,
-                               .Link = hit.Hit && traced.Through ? traced.Through->Link : EntityId{},
+                               .Link = hit.Hit && through ? through->Link : EntityId{},
                                .SurfaceKind = hit.SurfaceKind,
                                .Region = hit.Region };
 }
