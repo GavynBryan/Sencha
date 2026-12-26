@@ -729,7 +729,7 @@ forgets what the root had recorded. The record is what lets the renderer draw th
 traveller's back half through an end nobody may enter
 ([`docs/renderer/straddling-meshes.md`](../renderer/straddling-meshes.md#admission)), and
 the traveller's own eye look back through it while it is still behind the plane; no other
-eye does (`ShowsWayThroughTo`).
+eye does (`IsOpenTo`, which answers alike for what they fire).
 
 `ResolvedLinksSystem::PreSimulate` prunes the records each frame: a root that died,
 a link no longer active, and a root standing farther than `kStraddlingRootReach`
@@ -739,8 +739,18 @@ At most `kMaxRecentLinkExits` (256) roots are recorded at once. Past it a crossi
 records nothing, so that traveller is drawn whole while it steps out of a one-way
 end; `RecentLinkExits::Refused` counts it and a warning is logged once when a run
 of frames with refusals starts and once when it ends. A root already recorded is
-still replaced at the limit. A client records nothing for a mirror it does not
-cross itself (`docs/deferred.md`, "Recent exits on clients").
+still replaced at the limit.
+
+A client's pawn is also put through a link, or back, by a correction, which
+relocates nothing. `RestoreLinkExit` (`prediction/PawnStateReplay.cpp`) then settles the
+record before the unanswered ticks run again: a restored `LinkCrossing` that is
+committed names the link and the end, and is recorded as a crossing is. With none
+committed, a relocation serial that changed means the record is of a crossing the
+authority has not made, and it is forgotten; a crossing that runs again records its
+own. Where the serial changed the replay also writes the pawn's `WorldTransform`,
+which the prune and the next tick's shots read before anything propagates. A client
+records nothing for a mirror, nor for a crossing it first hears of once it has
+cleared (`docs/deferred.md`, "Recent exits on clients").
 
 ### Who may cross
 
@@ -1365,7 +1375,76 @@ line into an aperture meets whatever stands behind it and is not clear. A projec
 sweep uses it and relocates the projectile through the link
 (`docs/gameplay/projectiles.md`, "Through a world link"). Sensor sweeps, the
 character mover and `physics.overlap` do not: a character crosses by its own
-traversal, and an overlap is where it is.
+traversal, and an overlap reaches through no opening from where it is.
+
+### Which side a shot starts on
+
+A character goes through a link when their middle does. What they hold or see with may be a metre ahead of it or behind, and
+so past an opening they are not. `zone/OwnedRay.h` is the one answer to where such a point really is:
+
+- `HeldPointFromOwner` follows the straight line from the owner's middle to the point through the openings on the way. It
+  gives the point past them, and which openings those are (`HeldPoint::Past`).
+- `RayStartFromOwner` is that for a ray: the direction is turned by each opening too.
+- `GravityFrameOfOwnerPast` is the way something falls that the owner lets go of there.
+- `RaycastFromOwner` is `RaycastThroughLinks` from there. Its `Through` is the last opening between the owner and the hit, in
+  each of three cases. A ray that started past an opening and met no more says that one, at distance zero. One that went
+  through another says the other. One that came back through the last says the one before it, or none when that leaves it on
+  the owner's side.
+
+What decides it:
+
+- **From the middle, not the eye.** A body is through when its middle is, so that is the point whose side is known. The eye
+  and the muzzle are each past an opening or short of it on their own.
+- **Whose middle.** Something that hangs from a mover, such as a gun on a vehicle, is on the side that mover's middle is, as
+  a relocation moves them together. A thing nothing moves is where it was placed.
+- **Which openings.** Those a query with `LinkEntry::Travel` passes: `Directions` let one in, the far zone is in Physics,
+  and the local collision sets are built. An end that lets nobody in is open as well to whoever has just come out of it
+  (`IsOpenTo`), for as long as `RecentLinkExits` keeps that. So a gun still in such an exit fires back into the zone its owner
+  has left, where they may not go again. One that is out of it already strikes the wall there, as anybody's does.
+- **Once.** What goes in is in the owner's space, so it is asked once, where the world is met. `AimOf` and `aim.origin` stay
+  in the owner's space for that reason. A caller that hands its origin to `ProjectileSystem::Launch` or `physics.trace` does
+  not ask, since those do. An authored argument that is asked for says so (`SENCHA_HELD_POINT`,
+  `docs/gameplay/authored-api.md`), and an ability that gives one `aim.start`, which has been asked, is refused.
+- **Cost.** With no active link, one resource looked up. Otherwise the owner's place, a distance, and a test of each active
+  end for every opening passed and one more.
+
+| Limit | Value | Past it |
+|---|---|---|
+| How near its owner a point is taken for something they hold | `kHeldOriginReach`, 2.5 m | It stays where it was given, on the owner's side in plain space. Not counted: somebody chose it, as for a shot that comes down from above a target, and an opening that the line to it happens to cross is none of its business. A thing held out farther than this loses its shots at an opening as every gun did before |
+| Openings between an owner and what they hold | `LinkPath::MaxHops`, 4 | It is taken through the first four, and stands behind the plane of the fifth. Not counted |
+
+The reach is longer than an arm and what it holds, and no longer than it has to be. It has the value of
+`kStraddlingRootReach`, which is how far off a mesh is drawn through an opening, and does not follow it.
+
+| Asks | For |
+|---|---|
+| `ProjectileSystem::Launch`, and so `projectile.launch` | where a shot starts, which way it falls and the zone it is in |
+| `physics.trace`, `physics.overlap` | the origin, when it has an `ignore`: that is taken for whose it is |
+| `FindUseCandidate`, and so `interact.use` | the activator's ray |
+| `CarryReachOf`, and a hold through a link | the carrier's eye |
+| `ContactLineSystem` | which opening a line has to begin at (`docs/gameplay/contact-lines.md`) |
+| the ability port `aim.start` | where the flash and the sound of a shot belong (`docs/gameplay/abilitykit.md`, "Authoring") |
+
+These do not:
+
+- **`physics.clear_path`** asks whether a straight line in one space reaches its end. With its start taken into another
+  zone the two ends would not be in one space.
+- **An enemy's aim** (`TargetAim`) turns a look, which is an angle in its owner's space. The launch or the trace that
+  follows takes it through.
+- **`decals.leave`** starts from the drawn view, which `PresentCameraView` has taken through already. Asked again, it would
+  go through twice.
+- **Sight** reaches through no link (`docs/deferred.md`, "Sight through a link").
+
+**A point a trace struck** is where it stands, so it must not be asked for again. `physics.overlap` there with `ignore` the
+owner takes it for a point they hold. That changes nothing where the point is farther than 2.5 m from them, or where no
+opening lies on the straight line to it. Where two openings stand back to back in a thin wall both can hold, and the sphere
+lands as far past the opening again: it finds nothing, or something else. The query cannot tell, so leave `ignore` out past a
+link, which the trace's `link` says, and leave the owner out of the answer.
+
+**On the owner's own machine.** A client answers from its own links, local collision sets and `RecentLinkExits`, which its
+predicted crossings and its corrections write, so what it guesses for a trace or a cue comes out as the authority's does,
+going in and coming out. It cannot where it does not run what the authority does (`docs/deferred.md`, "Where a client
+guesses that a shot starts"). A hold is the authority's alone.
 
 ## Cameras
 
