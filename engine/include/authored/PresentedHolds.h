@@ -43,7 +43,8 @@ public:
     // False when it is to be taken: it is new, what it is on was not here or has gone, or it was refused
     // kRefusedHoldRetryTicks ago.
     [[nodiscard]] bool Keep(VerbDispatcher& verbs, const World& world, const PresentedHoldName& name);
-    // It is taken as the pass ends, in place of what went by `name`: refused, nothing is held by it.
+    // It is taken as the pass ends, in place of what went by `name`: refused, nothing is held by it. `source` names no
+    // gravity frame: what a lease shows falls as what it is on.
     void Take(VerbDispatcher& verbs, const PresentedHoldName& name, const CompiledVerbBinding& binding,
               std::span<const AuthoredValue> inputs, const VerbInvocationSource& source);
     // A held one whose lease updates is updated as the pass ends when `inputs` differ from those it was

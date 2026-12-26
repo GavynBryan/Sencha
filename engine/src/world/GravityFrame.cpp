@@ -3,6 +3,7 @@
 #include <ecs/World.h>
 #include <math/UnitRotation.h>
 #include <math/geometry/3d/RigidMapping.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformComponents.h>
 
 #include <array>
@@ -139,6 +140,11 @@ GravityFrame GravityFrameOf(const World& world, EntityId entity)
 {
     const GravityFrame* frame = world.TryGetIfRegistered<GravityFrame>(entity);
     return frame != nullptr ? *frame : GravityFrame{};
+}
+
+GravityFrame GravityFrameOfRoot(const World& world, EntityId entity)
+{
+    return GravityFrameOf(world, PresentationRootOf(world, entity));
 }
 
 Vec3d FrameToWorld(const GravityFrame& frame, const Vec3d& direction)

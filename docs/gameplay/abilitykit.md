@@ -663,11 +663,14 @@ Three channels carry what happened, all in replicated state:
   op, the tick and the place (a hit's point, normal and entity, an entity, or a
   vector). An op run over a target list makes one entry per target, and an entry
   carries its ordinal among the op's entries at that target that tick, counted by
-  the pass rather than read back from the ring. What presents one falls the way the actor does, unless the entry says
-  another way, as a shot's impact does ([particles/runtime.md](../particles/runtime.md), "Which way they fall").
+  the pass rather than read back from the ring. It keeps which way what made it fell then, the actor or a shot, and what
+  presents it falls by that on every machine ([particles/runtime.md](../particles/runtime.md), "Which way they fall").
+  Code that appends one gives that frame beside the entry (`AppendAbilityCue`, `AppendSourcedCue`), and one set in the entry
+  asserts.
 - **Pulse cues** — a `cue` op in a pulse list writes nothing new: the record's pulse
   count and its last hit (`LastPoint`, `LastNormal`, `LastTarget`) carry it, so an
-  automatic weapon costs no log entries.
+  automatic weapon costs no log entries. The record keeps which way the actor fell then (`LastGravityFrame`), and what
+  presents the pulse falls by that on every machine. Pulses shown as one occurrence fall as the last of them.
 - **Sustained presentation** — a phase's `present` entries are held as leases while
   that phase is live, and released when it ends or the record goes. A held lease
   that declares an update step (`SENCHA_UPDATES`) is given new arguments whenever
@@ -675,6 +678,9 @@ Three channels carry what happened, all in replicated state:
   different from what it was last given, so a beam's end follows the hit without
   starting again. A lease that declares none, such as `vfx.attach`, keeps the
   arguments it was acquired with until the phase changes.
+  What such a cue shows once falls as the actor did
+  when it entered the phase (`PhaseGravityFrame`). That is kept apart from a pulse's, since the actor may turn over in the phase
+  and one snapshot may tell of both. What is held falls as what it is attached to does.
 
 `AbilityPresentationSystem` runs only where something presents (`AbilityHost::
 Presents`, set when the engine renders). It keeps a machine-local
@@ -686,7 +692,8 @@ presents each new log entry once, each record's new pulses as one occurrence wit
 `count` (at most `kAbilityPulsesPerOccurrence`), and holds or releases a record's
 sustained leases as its phase changes. It holds them through `PresentedHolds`, as the
 holds of the authority's content are on every other machine: there is no limit on how
-many a phase presents, and one on an entity that is not here is taken once it is. A log overrun is counted in
+many a phase presents, and one on an entity that is not here is taken once it is. An actor with no record, none shown
+before and no new cue is only read, so its chunk is not marked as written. A log overrun is counted in
 `Overwritten`, and the cues lost to it are not presented.
 
 ## Replication
@@ -701,8 +708,12 @@ ability by `AbilityRegistry::WireKey` (its path's `NameWireKey`), a tag by
 `WireTag`, an entity as a wire entity. Each record is split into runs by how often
 they change, so a pulse resends only its count and hit, and the hit is sent at
 `kAbilityHitPointBits` and `kAbilityHitNormalBits` (about three centimetres and a
-degree). A receiving machine gets the cue log and presentation state with the
-records (`ActiveAbilities` derives both), and presents them with the same
+degree). The gravity frames of the log's entries are a list beside them, and those of the records another, each frame sent
+only when it changes. Where nobody's up is turned, a list costs one bit in each change of its component and about two bytes when the
+actor is first sent. A frame that is sent costs 18 bytes, and a record that sends both of its own 34
+(`docs/plans/networking.md`, section 7.5). A
+receiving machine gets the cue log and presentation state with the records (`ActiveAbilities` derives both), and presents
+them with the same
 `AbilityPresentationSystem` and the same first-sight rule.
 
 The actor's own state goes to its owner, who predicts with it: `AbilityGrants`
@@ -742,9 +753,9 @@ The loss bounds, each pinned by `test/runtime/AbilityReplicationTests.cpp`:
   serial wraps without losing order.
 
 At the default cadence, with its aim sweeping so every pulse lands somewhere new,
-a firing actor costs a peer 1,570 B/s in all and a moving one 1,050 B/s
+a firing actor costs a peer 1,570 B/s in all and a moving one 1,080 B/s
 (`CueBandwidthPerFiringActorIsMeasured` fails above 1,730 and 1,150). Firing adds
-520 B/s, which the test reports without bounding. That difference was 340 B/s
+490 B/s, which the test reports without bounding. That difference was 340 B/s
 when a snapshot named every component an entity carries; it rose only because the
 components firing changes (chiefly `ActiveAbilities`) are no longer named by the
 moving actor as well, while both totals fell
@@ -783,10 +794,11 @@ guess stays until the authority's copy stops running.
 
 The owner presents its guesses at once: discrete cues go to its machine-local
 `AbilityPredictedCues`, never the replicated log, and the presenter remembers each
-occurrence (`AbilityCueOccurrence`: activation, op, tick, target and ordinal) so
+occurrence (`AbilityCueOccurrence`: activation, op, tick, target and ordinal, and not where it is or which way it falls) so
 the authority's entry for it is not presented again, and an entry the guess did not
 make, such as a target only the authority struck, still is. Records are followed by identity, not slot, and one
-that went away and comes back on the wire is not presented again.
+that went away and comes back on the wire is not presented again. A guess's pulses fall by the owner's own frame, as the
+guess is what is presented while it stands.
 
 ## Authoring
 
@@ -821,11 +833,11 @@ The CTX modes are three more grants: keys 2 and 3 toggle abilities owning
 
 Measured by `scripts/bench_abilities.sh` (profile preset, performance cores):
 
-Per actor with grants, 1,468 bytes on its row: `AbilityCueLog` 712,
-`AbilityPresentationState` 624, `ActiveAbilities` 96 (a handle per slot),
+Per actor with grants, 1,308 bytes on its row: `AbilityCueLog` 712,
+`AbilityPresentationState` 464, `ActiveAbilities` 96 (a handle per slot),
 `AbilityGrants` 20 (a handle, counts of all, effect-held and transient grants,
 and the next id) and `ActorTime` 16. Each
-grant adds 32 in `AbilityGrantLists`, and each running or lingering activation 688
+grant adds 48 in `AbilityGrantLists`, and each running or lingering activation 648
 in `AbilityActivations`. The 712 bytes of `AbilityPredictedCues` are only on the
 actor a client predicts.
 
@@ -846,7 +858,7 @@ keep in step, and 256 actors each holding 63 of them cost 0.73 ms a tick, a cost
 Medians per tick over 240 ticks after 60 of warm-up; "firing" is a pulse with a cue
 every second tick on every actor. The pass is linear in actors, well under the 1 ms
 mark at which a query is worth parallelising, so it stays serial. A firing actor
-costs a peer 1,570 B/s, 520 more than a moving one ("Replication").
+costs a peer 1,570 B/s, 490 more than a moving one ("Replication").
 
 Under many lasting effects, each folding one modifier and some granting abilities
 (the shape equipment gives content), measured before the composition work was

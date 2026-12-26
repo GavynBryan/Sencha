@@ -11,6 +11,7 @@
 #include <strike/ShotSeeds.h>
 #include <strike/StrikeArea.h>
 #include <time/SimClock.h>
+#include <world/GravityFrame.h>
 #include <zone/ResolvedLinks.h>
 
 #include <algorithm>
@@ -71,7 +72,7 @@ AuthoredQueryHandle StrikeOperations::ScaleQuery(std::string_view name)
 void StrikeOperations::Cue(EntityId instigator, std::uint16_t family, GameplayTagId cue, const Vec3d& point,
                            const Vec3d& normal, EntityId target, std::uint64_t tick)
 {
-    AppendSourcedCue(*Entities, instigator, family, instigator,
+    AppendSourcedCue(*Entities, instigator, family, instigator, GravityFrameOfRoot(*Entities, instigator),
                      AbilityCueEntry{ .Cue = cue, .Tick = tick, .Point = point, .Normal = normal, .Target = target });
 }
 

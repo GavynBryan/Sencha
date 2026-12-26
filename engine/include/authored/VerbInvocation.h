@@ -148,8 +148,8 @@ struct VerbInvocation
     // says that participant may do.
     EntityId Instigator;
 
-    // What a cosmetic operation shows falls by this; null when it falls as Producer does.
-    // Borrowed, as Arguments are.
+    // What an instant cosmetic operation shows falls by this: what the source named, or else the way Producer falls.
+    // Borrowed, as Arguments are. Null for a gameplay operation, and for a lease: what it shows falls as what it is on.
     const ::GravityFrame* GravityFrame = nullptr;
 
     // The fixed tick the request was produced in, or zero from a producer on
@@ -200,7 +200,7 @@ struct VerbInvocationSource
     EntityId Instigator{};
     std::uint64_t Tick = 0;
     AuthoredScope Scope = AuthoredScope::Gameplay;
-    // Alive until the call returns.
+    // What a cosmetic operation shows falls by this; null when it falls as Producer does. Alive until the call returns.
     const ::GravityFrame* GravityFrame = nullptr;
     // For a producer that runs on the authority alone: a cosmetic verb it runs is presented by the other machines
     // too. Set on one that each machine runs for itself, it would be presented twice.

@@ -376,6 +376,25 @@ TEST_F(ContactLines, SomethingSolidAcrossItCutsIt)
     EXPECT_FLOAT_EQ(HealthOf(behind), struck);
 }
 
+TEST_F(ContactLines, WhatItsCutShowsFallsAsWhoeverThrewItDoes)
+{
+    Holder = LeaseOwner{ .Entity = Shooter, .Key = 7 };
+    Wall(Vec3d(10.5f, 0.0f, 0.0f), Vec3d(0.5f, 3.0f, 3.0f));
+    Throw(Vec3d(10.0f, 0.0f, 0.0f));
+    Tick(20);
+    const GravityFrame onAWall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    WorldState.AddComponent<GravityFrame>(Shooter, onAWall);
+    AuthoredArguments arguments(1);
+    arguments.Set(0, AuthoredValue::Entity(Shooter));
+    VerbInvocation cut;
+    cut.Arguments = &arguments;
+    cut.Tick = TickIndex + 1;
+    ASSERT_EQ(CallGeneratedVerb(*Lines, AuthoredApiDefinition<ContactLineSystem>::Name_Cut, cut).Status, VerbAdmission::Accepted);
+    ASSERT_EQ(CutCues(), 1u);
+    const AbilityCueLog& log = *std::as_const(WorldState).TryGet<AbilityCueLog>(Shooter);
+    EXPECT_TRUE(SameFrameBytes(log.Entries[(log.NextSeq - 1) % kAbilityCueLogCapacity].GravityFrame, onAWall));
+}
+
 TEST_F(ContactLines, CuttingEndsItAtOnceAndItsInstigatorGoingEndsIt)
 {
     Holder = LeaseOwner{ .Entity = Shooter, .Key = 7 };

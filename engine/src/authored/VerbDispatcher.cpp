@@ -4,6 +4,7 @@
 #include <authored/CosmeticVerbLog.h>
 #include <core/logging/Logger.h>
 #include <ecs/World.h>
+#include <world/GravityFrame.h>
 #include <world/SimulationAuthority.h>
 #include <world/identity/PersistentEntityIndex.h>
 
@@ -24,6 +25,11 @@ bool StepFits(const VerbDefinition& definition, LeaseStep step)
     if (step == LeaseStep::Update && !definition.Updates)
         return false;
     return (definition.Kind == VerbKind::Lease) == Holds(step);
+}
+
+bool ShowsOnce(const VerbDefinition& definition)
+{
+    return definition.Kind == VerbKind::Instant && definition.Scope == AuthoredScope::Cosmetic;
 }
 } // namespace
 
@@ -166,9 +172,20 @@ VerbInvocation VerbDispatcher::Begin(VerbId verb, const VerbInvocationSource& so
     invocation.Parent = source.Parent;
     invocation.Producer = source.Producer;
     invocation.Instigator = source.Instigator;
-    invocation.GravityFrame = source.GravityFrame;
     invocation.Tick = source.Tick;
     return invocation;
+}
+
+bool VerbDispatcher::IsRelayed(const VerbDefinition& definition, const VerbInvocationSource& source) const
+{
+    return CosmeticLog != nullptr && source.RelayToPeers && definition.Scope == AuthoredScope::Cosmetic;
+}
+
+GravityFrame VerbDispatcher::GravityFrameShownWith(const VerbInvocationSource& source) const
+{
+    if (source.GravityFrame != nullptr)
+        return GravityFrameForEffect(*source.GravityFrame);
+    return SourceWorld != nullptr ? GravityFrameForEffect(GravityFrameOfRoot(*SourceWorld, source.Producer)) : GravityFrame{};
 }
 
 VerbAnswer VerbDispatcher::Call(Implementation& entry, const VerbInvocation& invocation)
@@ -212,7 +229,7 @@ void VerbDispatcher::TakeHold(VerbId lease, const LeaseOwner& owner, const VerbI
     if (const std::optional<std::size_t> target = Verbs.Get(lease)->HeldOn)
         (void)Scratch.TryGetEntity(*target, held.Target);
     if (source.RelayToPeers && Verbs.Get(lease)->Scope == AuthoredScope::Cosmetic)
-        held.ToRelay = std::make_shared<const AuthoredArguments>(WithPlacedIdentities(Authority, Scratch));
+        held.ToRelay = std::make_shared<const AuthoredArguments>(WithPlacedIdentities(SourceWorld, Scratch));
     Leases.Take(std::move(held));
 }
 
@@ -379,12 +396,11 @@ VerbInvocationResult VerbDispatcher::Dispatch(const CompiledVerbBinding& binding
         return reject(VerbAdmission::InvalidArguments);
     if (source.Scope == AuthoredScope::Cosmetic && definition.Scope != AuthoredScope::Cosmetic)
         return reject(VerbAdmission::ScopeMismatch);
-    if (definition.Prediction == AuthoredPrediction::AuthorityOnly && Authority != nullptr
-        && !IsSimulationAuthority(*Authority))
+    if (definition.Prediction == AuthoredPrediction::AuthorityOnly && SourceWorld != nullptr
+        && !IsSimulationAuthority(*SourceWorld))
         return reject(VerbAdmission::NotAuthority);
 
-    const bool relayed =
-        CosmeticLog != nullptr && source.RelayToPeers && definition.Scope == AuthoredScope::Cosmetic;
+    const bool relayed = IsRelayed(definition, source);
     Implementation* entry = Find(binding.Verb);
     // An implementation bound against an older contract is not offered a newer
     // binding: the catalog moved, the content recompiled, and the code that
@@ -395,8 +411,14 @@ VerbInvocationResult VerbDispatcher::Dispatch(const CompiledVerbBinding& binding
 
     if (const VerbAnswer resolved = ResolveArguments(binding, inputs); !resolved.Accepted())
         return reject(resolved);
-    if (relayed && step == LeaseStep::None)
-        CosmeticLog->Record(Authority, binding.Verb, Scratch, source.Tick);
+    GravityFrame shownWith;
+    if (ShowsOnce(definition))
+    {
+        shownWith = GravityFrameShownWith(source);
+        invocation.GravityFrame = &shownWith;
+        if (relayed)
+            CosmeticLog->Record(SourceWorld, binding.Verb, Scratch, source.Tick, shownWith);
+    }
 
     invocation.Arguments = &Scratch;
     invocation.Result = definition.Result.has_value() ? result : nullptr;
