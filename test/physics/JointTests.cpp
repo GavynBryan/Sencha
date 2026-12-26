@@ -3,6 +3,8 @@
 #include "BodyTrace.h"
 #include "JointScene.h"
 
+#include <math/geometry/3d/SwingTwist.h>
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -343,6 +345,7 @@ TEST(SwingTwistConstraint, LeansWithinItsConeAndTurnsWithinItsTwist)
         (void)world.AddSwingTwistConstraint({ .A = kWorld, .B = link,
                                               .FrameInB = { .Anchor = Vec3d::Up() },
                                               .MaxSwing = 0.5f,
+                                              .MaxSwingAcross = 0.5f,
                                               .MinTwist = 0.0f,
                                               .MaxTwist = 0.3f });
         world.ApplyAngularImpulse(link, spin);
@@ -369,6 +372,73 @@ TEST(SwingTwistConstraint, LeansWithinItsConeAndTurnsWithinItsTwist)
     }
     EXPECT_NEAR(after(Vec3d(0.0f, 0.3f, 0.0f)).Z, 0.3f, 0.05f);
     EXPECT_NEAR(after(Vec3d(0.0f, -0.3f, 0.0f)).Y, 0.0f, 0.05f);
+}
+
+// Held against its limit by a push one way, however far round the cone it slides from there.
+TEST(SwingTwistConstraint, LeansWithinTheOvalSwingLimitDescribes)
+{
+    const SwingLimit limits[] = { { .Toward = 0.9f, .Across = 0.4f }, { .Toward = 0.3f, .Across = 1.2f },
+                                  { .Toward = 2.4f, .Across = 0.8f }, { .Toward = 0.7f, .Across = 0.7f } };
+    for (const SwingLimit& limit : limits)
+    {
+        std::vector<float> ways;
+        for (int push = 0; push < 16; ++push)
+        {
+            PhysicsWorld world(Weightless());
+            BodyDesc desc = Crate({});
+            desc.AngularDamping = 6.0f;
+            const PhysicsBodyId link = world.AddBody(desc);
+            (void)world.AddSwingTwistConstraint({ .A = kWorld, .B = link, .MaxSwing = limit.Toward,
+                                                  .MaxSwingAcross = limit.Across });
+            const float way = static_cast<float>(push) * std::numbers::pi_v<float> / 8.0f;
+            const Vec3d toward = Leant(Vec3d::Up(), Vec3d::Right(), { .Angle = 0.5f * std::numbers::pi_v<float>, .Way = way });
+            AxisLean lean;
+            for (int tick = 0; tick < 400; ++tick)
+            {
+                const Vec3d up = world.GetBodyTransform(link).Rotation.RotateVector(Vec3d::Up());
+                world.ApplyAngularImpulse(link, up.Cross(toward) * 0.02f);
+                world.Step(kDt);
+                lean = LeanOf(world.GetBodyTransform(link).Rotation, Vec3d::Up(), Vec3d::Right());
+                ASSERT_LT(lean.Angle, MostLean(limit, lean.Way) + 0.03f) << limit.Toward << " push " << push;
+            }
+            if (const float most = MostLean(limit, lean.Way); most < 0.5f * std::numbers::pi_v<float>)
+            {
+                EXPECT_NEAR(lean.Angle, most, 0.02f) << limit.Toward << " push " << push << " way " << lean.Way;
+            }
+            ways.push_back(lean.Way);
+        }
+        std::ranges::sort(ways);
+        float widestGap = 0.0f;
+        for (std::size_t at = 1; at < ways.size(); ++at)
+            widestGap = std::max(widestGap, ways[at] - ways[at - 1]);
+        EXPECT_LT(widestGap, 1.4f) << "it was held all round the cone";
+    }
+}
+
+TEST(SwingTwistConstraint, LeansTowardItsNormalByOneWidthAndSquareToItByTheOther)
+{
+    const auto leansTo = [](const Vec3d& toward) {
+        PhysicsWorld world(Weightless());
+        BodyDesc desc = Crate({});
+        desc.AngularDamping = 6.0f;
+        const PhysicsBodyId link = world.AddBody(desc);
+        (void)world.AddSwingTwistConstraint({ .A = kWorld, .B = link,
+                                              .FrameInA = { .Normal = Vec3d::Right() },
+                                              .FrameInB = { .Normal = Vec3d::Right() },
+                                              .MaxSwing = 0.9f, .MaxSwingAcross = 0.4f });
+        for (int tick = 0; tick < 400; ++tick)
+        {
+            const Vec3d up = world.GetBodyTransform(link).Rotation.RotateVector(Vec3d::Up());
+            world.ApplyAngularImpulse(link, up.Cross(toward) * 0.02f);
+            world.Step(kDt);
+        }
+        return world.GetBodyTransform(link).Rotation.RotateVector(Vec3d::Up());
+    };
+    for (const float side : { 1.0f, -1.0f })
+    {
+        EXPECT_NEAR(leansTo(Vec3d::Right() * side).X, side * std::sin(0.9f), 0.02f);
+        EXPECT_NEAR(leansTo(Vec3d(0.0f, 0.0f, side)).Z, side * std::sin(0.4f), 0.02f);
+    }
 }
 
 TEST(PulleyConstraint, TheHeavierEndDrawsTheOtherUpByTheRatio)
@@ -501,6 +571,9 @@ TEST(JointDescriptions, AreRefusedWhenTheyDescribeNoJoint)
         return world.AddSwingTwistConstraint({ .A = kWorld, .B = crate, .FrameInA = { .Axis = { 1.0f, 0.0f, 0.0f } } });
     });
     refused([&] { return world.AddSwingTwistConstraint({ .A = kWorld, .B = crate, .MaxSwing = -0.1f }); });
+    refused([&] { return world.AddSwingTwistConstraint({ .A = kWorld, .B = crate, .MaxSwingAcross = 3.2f }); });
+    refused([&] { return world.AddBallConstraint({ .A = kWorld, .B = crate, .Friction = -0.1f }); });
+    refused([&] { return world.AddHingeConstraint({ .A = kWorld, .B = crate, .Friction = kInfinity }); });
     refused([&] {
         return world.AddSwingTwistConstraint({ .A = kWorld, .B = crate, .MinTwist = 0.2f, .MaxTwist = 0.1f });
     });

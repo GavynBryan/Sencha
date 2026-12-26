@@ -4,6 +4,7 @@
 #include <math/Vec.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/AabbCorners.h>
+#include <math/geometry/3d/SwingTwist.h>
 
 #include <algorithm>
 #include <array>
@@ -37,6 +38,33 @@ void EmitArc(const WireCircle& circle, float from, float to, int segmentsPerTurn
     for (int i = 1; i <= steps; ++i)
     {
         const Vec3d next = at(from + (to - from) * static_cast<float>(i) / static_cast<float>(steps));
+        emit(last, next);
+        last = next;
+    }
+}
+
+// How far an axis may lean, each lean as far from the apex as the next. `Toward` is square to `Axis`, both unit length.
+struct WireCone
+{
+    Vec3d Apex;
+    Vec3d Axis;
+    Vec3d Toward;
+    SwingLimit Limit;
+    float Length = 0.0f;
+
+    [[nodiscard]] Vec3d At(const AxisLean& lean) const { return Apex + Leant(Axis, Toward, lean) * Length; }
+};
+
+inline constexpr int kWireConeSegments = 64;
+
+template <typename Emit>
+void EmitConeRim(const WireCone& cone, const Emit& emit)
+{
+    constexpr float step = 2.0f * std::numbers::pi_v<float> / static_cast<float>(kWireConeSegments);
+    Vec3d last = cone.At(LeanOnRim(cone.Limit, 0.0f));
+    for (int i = 1; i <= kWireConeSegments; ++i)
+    {
+        const Vec3d next = cone.At(LeanOnRim(cone.Limit, step * static_cast<float>(i)));
         emit(last, next);
         last = next;
     }

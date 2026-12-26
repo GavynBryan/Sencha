@@ -127,10 +127,16 @@ PhysicsJoint
     float MaxPosition = 1.0f;
 
     SENCHA_FIELD("max_swing")
-    SENCHA_LABEL("Lean")
+    SENCHA_LABEL("Lean left and right")
     SENCHA_DEGREES
-    SENCHA_TOOLTIP("How far a swing and twist joint leans from its axis, any way.")
+    SENCHA_TOOLTIP("How far a swing and twist joint leans from its axis toward the joint's own right or left. It is the width of the drawn cone on those sides. Turn the joint about its axis to turn the cone.")
     float MaxSwing = std::numbers::pi_v<float> / 4.0f;
+
+    SENCHA_FIELD("max_swing_across")
+    SENCHA_LABEL("Lean forward and back")
+    SENCHA_DEGREES
+    SENCHA_TOOLTIP("How far it leans toward the joint's own front or back. Between the two the cone is an oval. Set both the same for a round one.")
+    float MaxSwingAcross = std::numbers::pi_v<float> / 4.0f;
 
     SENCHA_FIELD("min_twist")
     SENCHA_LABEL("Lowest twist")
@@ -177,6 +183,11 @@ PhysicsJoint
     SENCHA_LABEL("Rope length")
     SENCHA_TOOLTIP("Metres of rope from the first end to its wheel, and from the second to its own times the ratio. Zero is as placed, with the rope taut.")
     float RopeLength = 0.0f;
+
+    SENCHA_FIELD("friction")
+    SENCHA_LABEL("Grip")
+    SENCHA_TOOLTIP("How hard it resists moving, so that what hangs from it stops swinging and rests: newton metres, and newtons on a slider. Start with half the kilograms times the metres it hangs below the joint. A 5 kilogram lamp half a metre down takes 1.25 and is still in about 4 seconds, where at zero it swings for a minute. Too much holds it off straight.")
+    float Friction = 0.0f;
 
     SENCHA_FIELD("motor")
     SENCHA_TOOLTIP("What drives a hinge or a slider.")

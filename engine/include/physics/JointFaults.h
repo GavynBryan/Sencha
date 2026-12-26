@@ -20,6 +20,7 @@ enum class JointFault : uint8_t
     RopeLength,
     Motor,
     BreakLimit,
+    Friction,
 };
 
 // What is wrong with a description apart from its ends, which PhysicsWorld::CanJoin answers for.

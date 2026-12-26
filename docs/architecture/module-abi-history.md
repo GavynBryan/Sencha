@@ -4707,3 +4707,17 @@ before, in plainer words. `UnitsPerMetreOf`
 (`anatomy/AnatomyBinding.h`) and `JointInMetres` (`anatomy/PosedAnatomyShapes.h`) are the size the exporter left on a bone taken
 out, which was inside the binding. `math/geometry/3d/LongestAxis.h` and `SwingTwist.h` are new. Nothing is renamed or removed, and
 no save, wire, scene or cooked format changes.
+
+## v273
+
+**A joint can grip, and a cone can be wider one way than the other.** `HingeConstraintDesc`, `BallConstraintDesc` and
+`SwingTwistConstraintDesc` gain `Friction` in newton metres and `SliderConstraintDesc` in newtons, `PhysicsJoint` gains `friction`,
+and `JointFault::Friction` is the last of its kind. It is nothing unless it is asked for. `SwingTwistConstraintDesc` and
+`PhysicsJoint` gain `MaxSwingAcross`: `MaxSwing` is now the lean toward the frame's `Normal`, which in a level is the joint's
+right, and the new one the lean square to it. Code that set `MaxSwing` alone sets both for the cone it had. No level in Sencha or
+Loss Function has a swing and twist joint, so there is nothing to migrate.
+
+`AnatomyJoint` gains `SwingAcross` and `Toward`, written `swing_across` and `toward`. An anatomy that says neither is as it was: as
+wide across, and measured from a way worked out from the axis (`PlainTowardOf`). `math/geometry/3d/SwingTwist.h` gains `AxisLean`
+and `SwingLimit`, which say how far a turn leans an axis, which way, and how far an oval cone lets it, and loses `SwingFrom`.
+`WireCone` in `WireShapes.h` draws one. `math/geometry/2d/ConvexOutline.h` is new. No save, wire or cooked format changes.
