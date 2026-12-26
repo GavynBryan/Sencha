@@ -24,7 +24,8 @@
 namespace
 {
 constexpr std::string_view kAmbush = R"({
-    "parameters": [{ "key": "delay", "default": 2.0 }, { "key": "waves", "default": 3 }],
+    "parameters": [{ "key": "delay", "default": 2.0 }, { "key": "waves", "label": "Waves", "units": "groups",
+                      "default": 3, "min": 1, "max": 5, "whole": true }],
     "slots": [{ "key": "gate", "label": "Gate", "component": "sencha.physics.collider" },
               { "key": "guards", "label": "Guards", "most": 2, "optional": true },
               { "key": "relic", "component": "test.never_registered", "optional": true },
@@ -187,6 +188,17 @@ TEST_F(PlacedLogicGraphTest, ASettingIsGivenHereAndLeftAtTheGraphsOwnWhenEmptied
     EXPECT_EQ(given(), 0u);
     Commands.Undo();
     EXPECT_EQ(given(), 1u);
+}
+
+TEST_F(PlacedLogicGraphTest, ASettingIsCalledWhatTheGraphCallsItAndStopsAtItsLimits)
+{
+    const std::string waves = "LogicGraph:settings.waves";
+    ASSERT_TRUE(Row(waves).has_value());
+    EXPECT_EQ(Row(waves)->Descriptor.Label, "Waves (groups)");
+    ASSERT_EQ(Rows.CommitEdit(waves, "20"), PropertyEditResult::Applied);
+    EXPECT_EQ(Row(waves)->Value, "5");
+    ASSERT_EQ(Rows.CommitEdit(waves, "2.4"), PropertyEditResult::Applied);
+    EXPECT_EQ(Row(waves)->Value, "2");
 }
 
 TEST_F(PlacedLogicGraphTest, WithNoGraphThereAreOnlyTheSlotsItWasGiven)

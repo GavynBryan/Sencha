@@ -49,7 +49,7 @@ namespace candidate_operation
         definition.Arguments = Record({ FloatField("max_radius", "Maximum radius", 5.0, 0.0) });
         definition.Cost = CandidateCostClass::NavigationBatch;
         definition.AppliesTo = CandidateAppliesTo::Any;
-        definition.Value = CandidateValueKind::Scalar;
+        definition.Value = MeasuredKind::Number;
         definition.Prepare = PrepareEdgeDistance;
         definition.Measure = MeasureEdgeDistance;
         return definition;

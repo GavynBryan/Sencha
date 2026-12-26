@@ -176,6 +176,7 @@ void UiRuntime::DeclareModelTypes(Rml::DataModelConstructor& constructor, Surfac
         (void)row.RegisterMember("selected", &UiRow::Selected);
         (void)row.RegisterMember("expanded", &UiRow::Expanded);
         (void)row.RegisterMember("mixed", &UiRow::Mixed);
+        (void)row.RegisterMember("changed", &UiRow::Changed);
         (void)row.RegisterMember("disabled", &UiRow::Disabled);
         (void)row.RegisterMember("parts", &UiRow::Parts);
         (void)row.RegisterMember("verbs", &UiRow::Verbs);

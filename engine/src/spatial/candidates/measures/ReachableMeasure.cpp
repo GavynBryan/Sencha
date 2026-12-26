@@ -60,7 +60,7 @@ namespace candidate_operation
         definition.Arguments.Children[1].Required = false;
         definition.Arguments.Children[3].Required = false;
         definition.Cost = CandidateCostClass::NavigationBatch;
-        definition.Value = CandidateValueKind::UnitInterval;
+        definition.Value = MeasuredKind::YesOrNo;
         definition.Prepare = PrepareReachable;
         definition.Measure = MeasureReachable;
         return definition;
