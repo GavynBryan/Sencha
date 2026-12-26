@@ -2,6 +2,8 @@
 
 #include "map/BoxMapLayout.h"
 
+#include <math/geometry/Segment.h>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -126,6 +128,14 @@ Vec2d PointAlongRoute(std::span<const Vec2d> route, float fraction)
         left -= length;
     }
     return route.back();
+}
+
+float DistanceToRoute(std::span<const Vec2d> route, Vec2d point)
+{
+    float nearest = std::numeric_limits<float>::max();
+    for (std::size_t i = 1; i < route.size(); ++i)
+        nearest = std::min(nearest, SqrDistanceToSegment(point, route[i - 1], route[i]));
+    return std::sqrt(nearest);
 }
 
 bool OverlapsAny(std::span<const Rect2d> others, const Rect2d& at)
