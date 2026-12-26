@@ -1,5 +1,6 @@
 #include "presenters/MapSurface.h"
 
+#include "map/BoxMapLayout.h"
 #include "ui/DocumentLengths.h"
 
 #include <ui/UiService.h>
@@ -24,8 +25,8 @@ const UiModelRowsId kPlates = UiRowsIdAt(0);
 const UiModelRowsId kLines = UiRowsIdAt(1);
 const UiModelRowsId kOver = UiRowsIdAt(2);
 
-// In widths of the line.
-constexpr std::string_view kArrowHead = "5";
+// In widths of the line, which map.rcss makes 2dp.
+constexpr float kArrowHead = MapBoxMetrics::kHead / 2.0f;
 
 UiScreenDesc Describe()
 {
@@ -78,7 +79,7 @@ std::vector<UiRow> RowsOf(std::span<const MapLine> lines, Vec2d corner)
             points.push_back(point - corner);
         UiRow row{ "", "", NameOf(line.Tone) };
         row.Selected = line.Lit;
-        row.Parts = { LinePoints(points), std::string(line.Head ? kArrowHead : "0") };
+        row.Parts = { LinePoints(points), std::format("{:.2f}", kArrowHead * line.Head) };
         rows.push_back(std::move(row));
     }
     return rows;

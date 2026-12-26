@@ -16,7 +16,7 @@ class BoxMapPainter
 public:
     explicit BoxMapPainter(const BoxMapDrawingRequest& request)
         : Asked(request)
-        , CanRead(request.View.Scale >= Metrics::kLeastTextScale)
+        , Head(std::min(1.0f, Metrics::kShortestEnd * request.View.Scale / (Metrics::kHead * request.PixelScale)))
     {
         Out.Ground = request.Ground;
         Out.Font = Metrics::kFont * request.View.Scale;
@@ -52,7 +52,7 @@ private:
         const auto row = [&](MapMarkKind kind, float height, const std::string& text, MapTone tone) {
             const Rect2d where(at.Min().X + Metrics::kPadding, top, at.Width() - 2.0f * Metrics::kPadding, height);
             top += height;
-            if (CanRead)
+            if (Asked.HasText)
                 Add(Out.Plates, { .Kind = kind, .At = where, .Text = text, .Tone = tone });
         };
         row(MapMarkKind::Title, Metrics::kTitle, box.Title, MapTone::Plain);
@@ -70,7 +70,7 @@ private:
     {
         const MapArrow& arrow = Asked.Map.Arrows[index];
         AddLine(Asked.Laid.Arrows[index], arrow.Tone, arrow.Selected);
-        if (!CanRead || arrow.Label.empty())
+        if (!Asked.HasText || arrow.Label.empty())
             return;
         const Rect2d& at = Asked.Laid.Labels[index];
         float top = at.Min().Y;
@@ -89,7 +89,7 @@ private:
 
     void AddLine(const std::vector<Vec2d>& route, MapTone tone, bool lit)
     {
-        MapLine line{ .Points = {}, .Tone = tone, .Lit = lit, .Head = true };
+        MapLine line{ .Points = {}, .Tone = tone, .Lit = lit, .Head = Head };
         for (const Vec2d& point : route)
             line.Points.push_back(Asked.View.ToWindow(point));
         const auto [left, right] = std::ranges::minmax(line.Points, {}, &Vec2d::X);
@@ -99,7 +99,7 @@ private:
     }
 
     const BoxMapDrawingRequest& Asked;
-    bool CanRead;
+    float Head;
     MapDrawing Out;
 };
 } // namespace

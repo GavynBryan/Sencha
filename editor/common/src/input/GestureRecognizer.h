@@ -23,6 +23,8 @@ public:
     [[nodiscard]] Result Move(const PointerEvent& pointer);
     [[nodiscard]] Result Release(const PointerEvent& pointer);
     void Reset();
+    // The next click is a first one, however soon and near: it is on something else.
+    void ForgetClick() { LastClickTime = {}; }
 
     [[nodiscard]] bool Active() const { return Current != Phase::Idle; }
     [[nodiscard]] bool IsDragging() const { return Current == Phase::Dragging; }

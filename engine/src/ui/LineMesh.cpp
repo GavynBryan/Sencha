@@ -15,12 +15,17 @@ constexpr float kHeadBreadth = 0.8f;
 constexpr float kSharpestPoint = 0.499f;
 constexpr float kSamePlace = 1e-3f;
 
+void AddPlace(std::vector<Vec2d>& places, Vec2d point)
+{
+    if (places.empty() || (point - places.back()).Magnitude() > kSamePlace)
+        places.push_back(point);
+}
+
 std::vector<Vec2d> PlacesOf(std::span<const Vec2d> points)
 {
     std::vector<Vec2d> places;
     for (const Vec2d& point : points)
-        if (places.empty() || (point - places.back()).Magnitude() > kSamePlace)
-            places.push_back(point);
+        AddPlace(places, point);
     return places;
 }
 
@@ -121,7 +126,8 @@ void AppendLineMesh(const LineShape& shape, float feather, CoverageMesh& mesh)
             return;
         const Vec2d across = Beside(base, tip) * (shape.Head * kHeadBreadth * 0.5f);
         // The line runs on under the head, so no seam shows where they meet.
-        places.back() = base + (tip - base).Normalized() * feather;
+        places.pop_back();
+        AddPlace(places, base + (tip - base).Normalized() * feather);
         const std::array<Vec2d, 3> head = { tip, base + across, base - across };
         const std::uint32_t corner = AppendOutline(head, feather, OutlineSide::Edge, mesh);
         mesh.Indices.insert(mesh.Indices.end(), { corner, corner + 1, corner + 2 });

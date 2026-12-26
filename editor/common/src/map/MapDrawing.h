@@ -36,8 +36,8 @@ struct MapLine
     std::vector<Vec2d> Points;
     MapTone Tone = MapTone::Plain;
     bool Lit = false;
-    // An arrow head at its last point.
-    bool Head = false;
+    // The arrow head at its last point, as a share of a whole one's length. Zero for none.
+    float Head = 0.0f;
 };
 
 // A map as it is drawn, whatever it is of: each list over the one before it, and in each the later over

@@ -67,12 +67,16 @@ void DrawLink(const WorldMapLink& link, std::vector<MapLine>& out)
                        : link.Warned ? MapTone::Warned
                        : oneWay      ? MapTone::Live
                                      : MapTone::Plain;
-    out.push_back({ .Points = { link.From, link.To }, .Tone = tone });
     if (!oneWay)
+    {
+        out.push_back({ .Points = { link.From, link.To }, .Tone = tone });
         return;
+    }
     const Vec2d from = link.AToB ? link.From : link.To;
     const Vec2d to = link.AToB ? link.To : link.From;
-    out.push_back({ .Points = { from, from + (to - from) * kArrowAlong }, .Tone = tone, .Head = true });
+    const Vec2d tip = from + (to - from) * kArrowAlong;
+    out.push_back({ .Points = { from, tip }, .Tone = tone, .Head = 1.0f });
+    out.push_back({ .Points = { tip, to }, .Tone = tone });
 }
 } // namespace
 

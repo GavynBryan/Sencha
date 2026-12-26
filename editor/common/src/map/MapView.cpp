@@ -17,6 +17,12 @@ float FramedCorner(float begins, float span, float roomBegins, float room)
 }
 } // namespace
 
+void MapView::Refine(float times)
+{
+    Corner = Corner * times;
+    Scale *= times;
+}
+
 void MapView::Zoom(Vec2d inWindow, float steps, const MapZoomLimits& limits)
 {
     const Vec2d held = ToMap(inWindow);

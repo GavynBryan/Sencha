@@ -46,7 +46,7 @@ body { color: #d8dce4ff; }
 
 .theme-map-ground   { background-color: #161b24eb; }
 .theme-map-plate    { background-color: #232937ff; border-color: #6b7285ff; }
-.theme-map-plate.quiet  { border-color: #39414fff; }
+.theme-map-plate.quiet  { background-color: #0b0f15ff; }
 .theme-map-plate.hot    { background-color: #38414fff; border-color: #e8ecf4ff; }
 .theme-map-plate.live   { border-color: #4c7fd0ff; }
 .theme-map-plate.warned { border-color: #d8a24aff; }
