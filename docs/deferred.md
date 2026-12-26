@@ -2346,20 +2346,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   `ParticleEmitterFrame::Axis`, taken when the particle is drawn) and pack that in `PackedUpFor`; a flat quad on a normal keeps
   its turn in the high half of `EmissiveShape`, so the record does not grow.
 
-## Which way an effect falls on another machine
-
-- **What:** two ways an effect reaches another machine say nothing of which way it falls. A shot's impact cue is shown there
-  falling as whoever fired it does, which is wrong once the shot went through a link that carries gravity, or once its
-  launcher has turned over. A cosmetic verb that a response runs is sent with its arguments alone, so its effect falls the
-  World's way there though what ran it stands on a wall. The machine that hosts the game is right in both, and
-  so is every machine for a held or placed effect, a shot's trail among them.
-- **Where:** `AbilityCueEntry::GravityFrame`, which `AbilityCueLogWire` leaves out; `VerbDispatcher::Dispatch`, whose
-  `CosmeticVerbLog` record holds no gravity, and `NetCosmeticRelay` (`docs/plans/networking.md`).
-- **Why not now:** each needs a field on the wire. What a client has already does not answer it: the entry names no shot,
-  and the gravity frame of a mirrored shot is the one of the tick it is drawn at, which is behind the cue.
-- **Trigger:** the first game with players on several machines and a link that carries gravity.
-- **Consumer:** that game.
-
 ## The aperture test for emitters far from every link
 
 - **What:** while any link is active, `FindApertures` tests every world-space
