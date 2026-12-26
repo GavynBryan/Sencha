@@ -28,6 +28,7 @@ class Logger;
 class PersistentEntityIndex;
 class World;
 class VerbDispatcher;
+struct GravityFrame;
 
 using VerbBindingToken = AuthoredBindingToken<VerbDispatcher, VerbId, VerbBindingGeneration>;
 
@@ -151,8 +152,9 @@ public:
     // with UnresolvedReference, never dispatched with an invalid handle.
     void SetEntityIndex(const PersistentEntityIndex* entities) { Entities = entities; }
 
-    // The World whose SimulationAuthority admits an AuthorityOnly verb; none admits every one.
-    void SetAuthority(const World* world) { Authority = world; }
+    // The World whose SimulationAuthority admits an AuthorityOnly verb, and in which a producer's gravity is read. With
+    // none every such verb is admitted, and what a producer shows falls the default way.
+    void SetWorld(const World* world) { SourceWorld = world; }
 
     // Where a dynamic data-asset reference's subtype is read, for an input
     // whose field constrains one. Borrowed and outlived by its owner. Null
@@ -216,6 +218,9 @@ private:
     VerbAnswer Call(Implementation& entry, const VerbInvocation& invocation);
     void Deliver(const VerbDefinition& definition, VerbId verb, AuthoredValue& result);
     [[nodiscard]] VerbInvocation Begin(VerbId verb, const VerbInvocationSource& source);
+    [[nodiscard]] bool IsRelayed(const VerbDefinition& definition, const VerbInvocationSource& source) const;
+    // The one answer to which way what an instant cosmetic verb shows falls, on this machine and on those it is relayed to.
+    [[nodiscard]] GravityFrame GravityFrameShownWith(const VerbInvocationSource& source) const;
 
     [[nodiscard]] VerbBindingToken BindErased(VerbId verb, void* target, InvokeFn invoke);
     void Release(VerbId verb, VerbBindingGeneration generation);
@@ -247,7 +252,7 @@ private:
     // Indexed like Implementations: whether a verb's defective result was reported.
     std::vector<bool> ResultDefectReported;
     const PersistentEntityIndex* Entities = nullptr;
-    const World* Authority = nullptr;
+    const World* SourceWorld = nullptr;
     const DataAssetCache* DataAssets = nullptr;
     std::uint64_t NextInvocation = 0;
     std::uint32_t NextGeneration = 0;

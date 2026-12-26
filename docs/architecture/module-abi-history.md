@@ -4623,6 +4623,21 @@ of schema 22. No save, wire, scene or cooked format changes.
 
 ## v265
 
+**What an effect falls by is told to every machine.** `AbilityCueEntry::GravityFrame` is a `GravityFrame` and no longer
+optional. `AppendAbilityCue` and `AppendSourcedCue` take it as an argument, and assert that the entry holds none.
+`AbilityRecord` gains `LastGravityFrame`, the actor's at its latest pulse, and `PhaseGravityFrame`, the actor's as it entered a
+phase that presents something. The codecs of `AbilityCueLog` and `ActiveAbilities` send these as lists, so both take a
+`ReplicationImage`. `CosmeticVerbRecord` and `NetCosmeticVerb` gain `GravityFrame`, and `CosmeticVerbLog::Record` and `NetEncodeCosmeticVerb` take it.
+
+`VerbDispatcher::SetAuthority` is now `SetWorld`: the dispatcher also reads there which way a cosmetic verb's effect falls.
+`VerbInvocation::GravityFrame` is set for each instant cosmetic verb it calls, so an operation reads it and never asks
+the producer. It is null for a lease: what one shows falls as the thing it is on. `GravityFrameOfRoot`
+(`world/GravityFrame.h`) finds the frame of what an entity hangs from, `GravityFrameForEffect` leaves out a turn that is only
+about up, and `net/NetGravityFrame.h` puts a frame into a message. `PresentedHolds::Take` asserts that its source names no
+frame. `kNetProtocolVersion` is 26 and the replication table hash moves. No save, scene or cooked format changes.
+
+## v266
+
 **A kind of step declares what it is written with.** `LogicStepKind` holds a `LogicStepMember` for what says which kind it is
 and for each other member, in place of bare names, and `LogicStateExitMembers()` does the same for a state's exits, of which
 `kHeardOfEvent` names those that are about the event. The reader and Kyusu read one declaration. `LogicStepResults` answers
