@@ -97,6 +97,8 @@ public:
     [[nodiscard]] const SelectionTable& Table() const { return *Tactics->Table(); }
     [[nodiscard]] const DecisionStateGraph& Graph() const { return Graph_; }
     [[nodiscard]] const DecisionAction& ActionOf(std::uint32_t option) const { return Tactics->ActionOf(option); }
+    [[nodiscard]] const std::string& TacticName(std::uint32_t option) const { return Graph_.Tactics[option].Name; }
+    [[nodiscard]] const std::string& StateName(std::uint32_t state) const { return Graph_.States[state].Name; }
     // In the table's question order.
     [[nodiscard]] std::span<const TrialQuestion> Questions() const { return Questions_; }
     // The first tactic that does exactly what `option` does, which stands for all that do.

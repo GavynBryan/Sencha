@@ -1,5 +1,6 @@
 #include "decision/SituationProperties.h"
 
+#include "data/SliderRange.h"
 #include "decision/DecisionTrial.h"
 #include "properties/SettingProperties.h"
 #include "text/PathLeaf.h"
@@ -57,8 +58,8 @@ PropertyNode AskedProperty(std::string key, const TrialQuestion& question, const
 {
     if (question.Kind == DataFieldKind::Bool)
         return ChoiceProperty(std::move(key), question.Words, kYesNoChoices, static_cast<std::size_t>(YesNoOf(answer)));
-    PropertyNode node = NumberProperty(std::move(key), Labelled(question), answer.value_or(0.0),
-                                       question.Limits.Minimum.value_or(0.0), question.Limits.Maximum.value_or(-1.0),
+    const SliderRange range = SliderRangeOf(question.Limits);
+    PropertyNode node = NumberProperty(std::move(key), Labelled(question), answer.value_or(0.0), range.Min, range.Max,
                                        question.Kind == DataFieldKind::Int ? 1.0 : 0.1);
     if (question.Source == TrialAnswerSource::TacticClock)
         node.Descriptor.Tooltip = std::format("Reads as {:g} while such a tactic runs, and when none has.", kNeverSeconds);

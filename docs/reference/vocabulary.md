@@ -118,12 +118,12 @@ A `held vector3` is a place somebody holds: what takes it finds which side of a 
 | `decision.sees_target` | `agent: entity` | `bool` | Whether the agent sees its target this tick; hearing it is not enough. |
 | `decision.state_seconds` | `agent: entity` | `float (s)` | Seconds the agent has been in its state; unavailable until it first decides. |
 | `decision.target` | `agent: entity` | `entity` | The agent's current target. |
-| `decision.target_closing_speed` | `agent: entity` | `float` | How fast the agent remembers its target coming at it, in metres a second; negative is going away. |
-| `decision.target_distance` | `agent: entity` | `float` | Metres to where the agent remembers its target. |
-| `decision.target_height` | `agent: entity` | `float` | Metres the agent remembers its target above it; negative is below. |
+| `decision.target_closing_speed` | `agent: entity` | `float (m/s)` | How fast the agent remembers its target coming at it, in metres a second; negative is going away. |
+| `decision.target_distance` | `agent: entity` | `float (m)` | Metres to where the agent remembers its target. |
+| `decision.target_height` | `agent: entity` | `float (m)` | Metres the agent remembers its target above it; negative is below. |
 | `decision.target_on_left` | `agent: entity` | `bool` | Whether the agent's remembered target is to its left. |
 | `decision.target_point` | `agent: entity` | `{position: vector3, forward: vector3, entity: entity}` | The target itself while the agent sees it; otherwise where it was last known to be, facing as it faced then. |
-| `decision.target_speed` | `agent: entity` | `float` | How fast the agent remembers its target moving, in metres a second. |
+| `decision.target_speed` | `agent: entity` | `float (m/s)` | How fast the agent remembers its target moving, in metres a second. |
 | `decision.target_within` | `agent: entity`<br>`distance: float (m)` | `bool` | Whether the agent remembers its target within the distance. |
 | `decision.visited_places` | `agent: entity` | `array of vector3` | The places the agent's group has reached in the last half minute. |
 | `entity.gravity` | `target: entity` | `{down: vector3, strength: float = 0, is_the_worlds: bool = true, changed?: {cause: string, source?: entity, tick: int = 0, up_before: vector3}}` | Which way is down for an entity, how hard it pulls in metres per second squared, whether that way is the world's, and who last turned it. |

@@ -5,7 +5,8 @@
 #include "data/DataSubtypeAuthoring.h"
 #include "decision/DecisionTrial.h"
 #include "decision/SituationProperties.h"
-#include "decision/TrialOutcomeProperties.h"
+#include "decision/TrialReasonProperties.h"
+#include "decision/TrialVerdictProperties.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <authored/AuthoredDataRead.h>
@@ -39,17 +40,20 @@ public:
         if (!Profile)
         {
             Trial.Clear();
+            Steps.clear();
             return;
         }
         Trial.Update(*Profile);
-        Outcome.Show(Trial.IsBound() ? Trial.Decide(Situation) : std::vector<TrialStep>{});
+        Steps = Trial.IsBound() ? Trial.Decide(Situation) : std::vector<TrialStep>{};
     }
 
     [[nodiscard]] std::vector<PropertySection> Sections(const DataDocument&) override
     {
         if (!Profile)
             return {};
-        return { { .Heading = "What if", .Source = &Controls }, { .Heading = "What it does", .Source = &Outcome } };
+        return { { .Heading = "What it does", .Source = &Verdict },
+                 { .Heading = "What if", .Source = &Controls },
+                 { .Heading = "Why", .Source = &Reasons } };
     }
 
 private:
@@ -73,7 +77,9 @@ private:
     DecisionSituation Situation;
     DecisionTrial Trial;
     SituationProperties Controls{ Trial, Situation };
-    TrialOutcomeProperties Outcome{ Trial };
+    std::vector<TrialStep> Steps;
+    TrialVerdictProperties Verdict{ Trial, Steps };
+    TrialReasonProperties Reasons{ Trial, Steps };
 };
 
 [[nodiscard]] bool HoldsDecisionProfile(const DataSchema& schema)

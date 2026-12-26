@@ -326,8 +326,9 @@ shared by every agent.
 
 ## The situation lab
 
-Kyusu's Data workspace shows two more sections on any asset that holds a profile. **What if** is a moment set by hand,
-and **What it does** is what an agent of that profile would do then, and why.
+Kyusu's Data workspace shows three more sections on any asset that holds a profile. **What if** is a moment set by
+hand. **What it does**, above it, is what an agent of that profile would do then, and **Why**, below it, is what became
+of each way out and each tactic, with what every rule read and what that was worth.
 
 What can be set comes from the profile itself:
 

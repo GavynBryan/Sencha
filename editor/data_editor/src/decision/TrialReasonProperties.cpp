@@ -1,4 +1,4 @@
-#include "decision/TrialOutcomeProperties.h"
+#include "decision/TrialReasonProperties.h"
 
 #include "properties/SettingProperties.h"
 
@@ -6,20 +6,12 @@
 
 #include <cmath>
 #include <format>
+#include <span>
+#include <string>
 #include <utility>
 
 namespace
 {
-const std::string& TacticName(const DecisionTrial& trial, std::uint32_t option)
-{
-    return trial.Graph().Tactics[option].Name;
-}
-
-const std::string& StateName(const DecisionTrial& trial, std::uint32_t state)
-{
-    return trial.Graph().States[state].Name;
-}
-
 std::string AnswerText(const TrialQuestion& question, const SelectionTraceValue& value)
 {
     switch (value.Status)
@@ -45,15 +37,27 @@ std::string BoundsText(const TrialQuestion& question, const ValueBounds& bounds)
     return JoinText(ends, " and ");
 }
 
-std::string RuleText(const TrialQuestion& question, const ConsiderationRule& rule, const SelectionTraceValue& value,
-                     bool rejects)
+std::string RuleText(const TrialQuestion& question, const ConsiderationRule& rule, const SelectionTraceValue& value)
 {
     std::string text = AnswerText(question, value);
     if (rule.Mode == ConsiderationMode::Require)
         text += std::format(", needs {}", BoundsText(question, rule.Bounds));
-    else if (value.Status != SelectionValueStatus::NotEvaluated && !rejects)
+    else if (value.Status == SelectionValueStatus::Measured
+             || (value.Status == SelectionValueStatus::Unmeasured && rule.UnmeasuredScore))
         text += std::format(", worth {:.2f} of 1, weight {:g}", value.Output, rule.Weight);
-    return rejects ? text + ": this rules it out" : text;
+    return text;
+}
+
+// The rule that ruled an option out and what it read; empty when none did.
+std::string WhatRuledOut(const DecisionTrial& trial, const SelectionTrace& trace, std::uint32_t option)
+{
+    const SelectionTraceOption& traced = trace.Options[option];
+    if (!traced.Weighed || !traced.RejectedBy)
+        return {};
+    const SelectionConsideration& rule = trial.Table().Options()[option].Considerations[*traced.RejectedBy];
+    const TrialQuestion& question = trial.Questions()[rule.Question];
+    return std::format("{}: {}", question.Words,
+                       RuleText(question, rule.Rule, trace.Values[traced.FirstValue + *traced.RejectedBy]));
 }
 
 // Each rule of an option with what it came to; none for an option nothing asked about.
@@ -69,18 +73,19 @@ std::vector<PropertyNode> RuleNodes(const DecisionTrial& trial, const SelectionT
     {
         const TrialQuestion& question = trial.Questions()[rules[index].Question];
         nodes.push_back(NoteProperty(std::format("{}:{}", key, index), question.Words,
-                                     RuleText(question, rules[index].Rule, trace.Values[traced.FirstValue + index],
-                                              traced.RejectedBy == index)));
+                                     RuleText(question, rules[index].Rule, trace.Values[traced.FirstValue + index])));
     }
     return nodes;
 }
 
-// A line that opens onto `rules`, or stands alone without any.
-PropertyNode OverRules(std::string key, const std::string& what, const std::string& verdict, std::vector<PropertyNode> rules)
+// A line that opens onto `rules` and says beside it what ruled it out, or stands alone without any.
+PropertyNode OverRules(std::string key, const std::string& what, const std::string& verdict, std::string ruledOut,
+                       std::vector<PropertyNode> rules)
 {
     if (rules.empty())
         return NoteProperty(std::move(key), what, verdict);
     PropertyNode node = GroupProperty(std::move(key), std::format("{}: {}", what, verdict), std::move(rules));
+    node.Descriptor.Tooltip = std::move(ruledOut);
     node.Descriptor.Folded = true;
     return node;
 }
@@ -115,66 +120,12 @@ std::string ExitText(DecisionExitOutcome outcome)
 
 std::string ExitLabel(const DecisionTrial& trial, const BoundDecisionExit& exit)
 {
-    std::string label = "To " + StateName(trial, exit.To);
+    std::string label = "To " + trial.StateName(exit.To);
     if (exit.On == DecisionExitEvent::NothingPossible)
         label += ", with nothing possible";
     else if (exit.On == DecisionExitEvent::Done)
-        label += exit.Tactic ? std::format(", when {} is done", TacticName(trial, *exit.Tactic)) : std::string(", when done");
+        label += exit.Tactic ? std::format(", when {} is done", trial.TacticName(*exit.Tactic)) : std::string(", when done");
     return label;
-}
-
-std::string WhyChosen(const DecisionTrial& trial, const TrialStep& step)
-{
-    const SelectionGroup& tactics = trial.Graph().States[step.State].Tactics;
-    const SelectionResult& choice = step.Outcome.Choice;
-    switch (choice.Decision)
-    {
-    case SelectionDecision::Committed:
-        return std::format("It is held for {:g} s once chosen", trial.Table().Options()[choice.Option].CommitSeconds);
-    case SelectionDecision::WithinMargin:
-        return std::format("Nothing beats it by more than {:g}", tactics.SwitchMargin);
-    case SelectionDecision::Chosen: break;
-    }
-    switch (tactics.Mode)
-    {
-    case SelectionMode::Best:         return "It scores best";
-    case SelectionMode::PickFromBand: return std::format("Drawn from those within {:g} of the best", tactics.BandWidth);
-    case SelectionMode::First:        return "It is the first that can run";
-    }
-    return {};
-}
-
-std::string Why(const DecisionTrial& trial, const TrialStep& step)
-{
-    if (!step.Does)
-        return "None of its tactics can run";
-    return step.Outcome.Held ? "It commits, so nothing else is weighed" : WhyChosen(trial, step);
-}
-
-std::string WhatItDoes(const DecisionTrial& trial, const TrialStep& step)
-{
-    if (!step.Does)
-        return "Nothing";
-    const std::string& name = TacticName(trial, *step.Does);
-    return step.GoesOn ? std::format("Goes on with {}", name) : name;
-}
-
-// Every decision before the last chose a tactic that found nowhere to go.
-std::vector<PropertyNode> VerdictOf(const DecisionTrial& trial, std::span<const TrialStep> steps)
-{
-    std::vector<PropertyNode> verdict;
-    for (std::size_t index = 0; index + 1 < steps.size(); ++index)
-        verdict.push_back(NoteProperty(std::format("trial.tried:{}", index), "It tries",
-                                       std::format("{}, which finds nowhere to go", TacticName(trial, *steps[index].Does))));
-    verdict.push_back(NoteProperty("trial.does", "It does", WhatItDoes(trial, steps.back())));
-    verdict.push_back(NoteProperty("trial.why", "Because", Why(trial, steps.back())));
-    const std::uint32_t from = steps.front().From;
-    const std::uint32_t state = steps.back().State;
-    if (trial.Graph().States.size() > 1)
-        verdict.push_back(NoteProperty("trial.state", "In state",
-                                       from == state ? StateName(trial, state)
-                                                     : std::format("{}, from {}", StateName(trial, state), StateName(trial, from))));
-    return verdict;
 }
 
 // Whether its conditions were asked for its own sake.
@@ -186,15 +137,20 @@ bool WasJudged(DecisionExitOutcome outcome)
 
 PropertyNode ExitsOf(const DecisionTrial& trial, const TrialStep& step, const std::string& group)
 {
-    PropertyNode exits = GroupProperty(group, std::format("Ways out of {}", StateName(trial, step.From)));
+    PropertyNode exits = GroupProperty(group, std::format("Ways out of {}", trial.StateName(step.From)));
     const std::vector<BoundDecisionExit>& ways = trial.Graph().States[step.From].Exits;
     for (std::size_t index = 0; index < ways.size(); ++index)
     {
         const std::string key = std::format("{}:{}", group, index);
         std::vector<PropertyNode> rules;
+        std::string ruledOut;
         if (WasJudged(step.Exits[index]) && ways[index].Condition)
+        {
             rules = RuleNodes(trial, step.Trace, *ways[index].Condition, key);
-        exits.Children.push_back(OverRules(key, ExitLabel(trial, ways[index]), ExitText(step.Exits[index]), std::move(rules)));
+            ruledOut = WhatRuledOut(trial, step.Trace, *ways[index].Condition);
+        }
+        exits.Children.push_back(OverRules(key, ExitLabel(trial, ways[index]), ExitText(step.Exits[index]),
+                                           std::move(ruledOut), std::move(rules)));
     }
     return exits;
 }
@@ -219,21 +175,21 @@ PropertyNode TacticsOf(const DecisionTrial& trial, const TrialStep& step)
     for (std::uint32_t option = state.Tactics.First; state.Tactics.Contains(option); ++option)
     {
         const std::string key = std::format("trial.tactic:{}", option);
-        tactics.Children.push_back(OverRules(key, TacticName(trial, option), TacticText(step.Trace.Options[option], step.Bars[option]),
+        tactics.Children.push_back(OverRules(key, trial.TacticName(option), TacticText(step.Trace.Options[option], step.Bars[option]),
+                                             WhatRuledOut(trial, step.Trace, option),
                                              RuleNodes(trial, step.Trace, option, key)));
     }
     return tactics;
 }
 } // namespace
 
-std::vector<PropertyNode> TrialOutcomeProperties::Nodes() const
+std::vector<PropertyNode> TrialReasonProperties::Nodes() const
 {
     if (!Trial.IsBound() || Steps.empty())
         return {};
-    std::vector<PropertyNode> nodes = VerdictOf(Trial, Steps);
-    for (PropertyNode& exits : WaysOut(Trial, Steps))
-        nodes.push_back(std::move(exits));
-    if (!Steps.back().Outcome.Held && Trial.Graph().States[Steps.back().State].Tactics.Count > 0)
-        nodes.push_back(TacticsOf(Trial, Steps.back()));
+    std::vector<PropertyNode> nodes = WaysOut(Trial, Steps);
+    const TrialStep& last = Steps.back();
+    if (!last.Outcome.Held && Trial.Graph().States[last.State].Tactics.Count > 0)
+        nodes.push_back(TacticsOf(Trial, last));
     return nodes;
 }

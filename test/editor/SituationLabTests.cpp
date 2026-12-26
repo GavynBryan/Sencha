@@ -1,5 +1,6 @@
 // An author sets a situation by hand and sees what an agent of the profile being edited would do in it, and why.
 
+#include "../support/CapturedLog.h"
 #include "DataSheetFixture.h"
 #include "data/DataSubtypeAuthoring.h"
 #include "decision/DecisionProfileAuthoring.h"
@@ -21,6 +22,7 @@ constexpr std::string_view kSees = "the agent sees its target";
 
 struct SituationLabTest : DataSheetFixture
 {
+    CapturedLog& Log = Logging.AddSink<CapturedLog>();
     ProjectVocabulary Vocabulary{ Assets, {} };
     DataSubtypeAuthoringRegistry Authoring;
     IDataSubtypeAuthoring* Lab = nullptr;
@@ -34,17 +36,20 @@ struct SituationLabTest : DataSheetFixture
         DataFieldSchema& health = agents.Root.Children.emplace_back();
         health.Key = "health";
         health.Kind = DataFieldKind::Float;
+        health.Required = false;
         health.Default = 100.0;
         ASSERT_TRUE(Assets.DataSchemas.Register(std::move(agents)));
         ASSERT_TRUE(Assets.DataTypes.Register(
             { .Name = "test.agent", .Compile = [](const JsonValue&) { return DataAssetCompileResult{ std::make_shared<int>(0), {}, {} }; } }));
-        Write("wait.sdata", Tactic("wait"));
-        Write("throw.sdata", Tactic("throw", R"(, "tags": [ "movement.grounded" ],
+        Write("act.sdata", R"({ "type": "ability.definition", "version": 1, "data": {
+            "phases": [ { "key": "p_act", "then": [ { "key": "t_end", "to": "end" } ] } ] } })");
+        Write("wait.sdata", Tactic());
+        Write("throw.sdata", Tactic(R"(, "tags": [ "movement.grounded" ],
             "needs": [ { "query": "decision.sees_target", "require": { "expect": true } },
                        { "query": "decision.seconds_since_tactic", "arguments": { "tag": { "tag": "movement.grounded" } },
                          "require": { "min": 4 } } ])"));
-        Write("leap.sdata", Tactic("leap", R"(, "commits": true)"));
-        Write("flank.sdata", Tactic("flank", R"(, "position": "asset://data/beside.sdata",
+        Write("leap.sdata", Tactic(R"(, "commits": true)"));
+        Write("flank.sdata", Tactic(R"(, "position": "asset://data/beside.sdata",
             "claim": { "tag": "movement.grounded" })"));
         Write("beside.sdata", R"({ "type": "candidates.evaluation", "version": 1, "data": { "generators": [
             { "generator": "candidates.generator.points", "arguments": { "slot": "querier" } } ] } })");
@@ -60,7 +65,7 @@ struct SituationLabTest : DataSheetFixture
                     { "name": "leap", "tactic": "asset://data/leap.sdata", "prefers": [ { "query": "decision.option_seconds",
                       "score": { "weight": 1, "curve": { "shape": "linear", "low": 0, "high": 100 } } } ] } ],
                   "exits": [ { "to": "calm", "when": [ { "query": "decision.target_distance", "require": { "min": 30 } } ] } ] } ] } })");
-        Write("ghost.sdata", Tactic("ghost", R"(, "claim": { "tag": "nobody.declares_this" })"));
+        Write("ghost.sdata", Tactic(R"(, "claim": { "tag": "nobody.declares_this" })"));
         OpenContent({ "test.agent", "decision.tactic", "candidates.evaluation" });
         RegisterDecisionProfileAuthoring(Authoring, Assets, Vocabulary);
         Lab = Authoring.Find("test.agent");
@@ -71,9 +76,11 @@ struct SituationLabTest : DataSheetFixture
     void Look(std::string_view agent)
     {
         Show(agent);
+        for (const auto& error : Document->ValidationErrors())
+            ADD_FAILURE() << error.Path << ": " << error.Message;
         Lab->Update(*Document, *Set);
-        ASSERT_EQ(Lab->Sections(*Document).size(), 2u);
-        ASSERT_TRUE(Labelled("It does").has_value()) << Reads("Situation");
+        ASSERT_EQ(Lab->Sections(*Document).size(), 3u);
+        ASSERT_TRUE(Labelled("It does").has_value()) << Reads("Situation") << testing::PrintToString(Log.Errors());
     }
 
     // An agent with the tactics and whatever else is at the top of its file.
@@ -91,13 +98,13 @@ struct SituationLabTest : DataSheetFixture
         DataSheetFixture::TearDown();
     }
 
-    static std::string Tactic(std::string_view ability, std::string_view more = "")
+    static std::string Tactic(std::string_view more = "")
     {
-        return std::format(R"({{ "type": "decision.tactic", "version": 1, "data": {{ "ability": "asset://abilities/{}.sdata"{} }} }})",
-                           ability, more);
+        return std::format(R"({{ "type": "decision.tactic", "version": 1, "data": {{ "ability": "asset://data/act.sdata"{} }} }})",
+                           more);
     }
 
-    [[nodiscard]] IPropertySource& Controls() const { return *Lab->Sections(*Document).at(0).Source; }
+    [[nodiscard]] IPropertySource& Controls() const { return *Lab->Sections(*Document).at(1).Source; }
 
     // The row called `label`, in the situation or in what comes of it.
     [[nodiscard]] std::optional<PropertyNode> Labelled(std::string_view label) const
@@ -160,7 +167,8 @@ TEST_F(SituationLabTest, ARuleSaysWhatItReadAndWhatThatWasWorth)
     Give(kFar, "5");
     const std::optional<PropertyNode> refused = Labelled("throw: cannot run");
     ASSERT_TRUE(refused.has_value());
-    EXPECT_EQ(refused->Children.at(0).Value, "no, needs yes: this rules it out");
+    EXPECT_EQ(refused->Descriptor.Tooltip, "the agent sees its target: no, needs yes");
+    EXPECT_EQ(refused->Children.at(0).Value, "no, needs yes");
     EXPECT_EQ(refused->Children.at(1).Value, "not asked, needs at least 4");
     const std::optional<PropertyNode> weighed = Labelled("flank: scores 0.25");
     ASSERT_TRUE(weighed.has_value());

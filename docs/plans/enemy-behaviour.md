@@ -442,7 +442,7 @@ a place was found. The real evaluator runs, and the sheet shows what it does and
 
 *As built, where it differs:*
 
-- It is two sections of the profile's own sheet, on any asset that holds one, so a game's enemy has it without asking.
+- It is three sections of the profile's own sheet, on any asset that holds one, so a game's enemy has it without asking.
 - The agent holds every ability its tactics run. Whether its prefab grants them is 6.3's to say.
 - Which place it would go to is not shown: a place needs a level around it, which 6.8 has.
 *Removes:* the decision step that existed only inside the loop over agents. The game and the lab call one function.
