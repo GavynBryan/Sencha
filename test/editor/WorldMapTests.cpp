@@ -106,7 +106,7 @@ TEST_F(WorldMapTest, IsDrawnWithEachZonesStateAndTheOneUnderThePointerLit)
     EXPECT_EQ(tones, (std::vector<MapTone>{ MapTone::Live, MapTone::Failed }));
     for (const char* text : { "editing", "camera", "open", "has problems" })
         EXPECT_NE(std::ranges::find(texts, text), texts.end()) << text;
-    EXPECT_EQ(std::ranges::count_if(drawing.Plates, &MapMark::Lit), 1);
+    EXPECT_EQ(std::ranges::count_if(drawing.Plates, &MapMark::Hot), 1);
     ASSERT_EQ(drawing.Over.size(), 1u) << "the camera";
 }
 

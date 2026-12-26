@@ -268,7 +268,7 @@ TEST_F(BoxMapCanvasTest, CancelledByItsOwnerItShowsTheMapAsItWasGiven)
 
 TEST_F(BoxMapCanvasTest, ABoxIsLitOnlyWhileThePointerIsOverIt)
 {
-    const auto lit = [&] { return std::ranges::count(Canvas.Draw().Plates, true, &MapMark::Lit); };
+    const auto lit = [&] { return std::ranges::count(Canvas.Draw().Plates, true, &MapMark::Hot); };
     MoveTo(InWindow(kB + Vec2d(60.0f, 20.0f)));
     EXPECT_EQ(lit(), 1);
     MoveTo({ 20.0f, 20.0f });

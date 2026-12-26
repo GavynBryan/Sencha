@@ -13,7 +13,7 @@ enum class MapMarkKind : std::uint8_t
     Text,
     // Text against the right side.
     Outlet,
-    // Text in the middle, on a ground of its own and over as many lines as it is given.
+    // Text in the middle, on a ground of its own.
     Label,
     Dot,
     Marquee,
@@ -26,9 +26,9 @@ struct MapMark
     Rect2d At{};
     std::string Text = {};
     MapTone Tone = MapTone::Plain;
-    bool Lit = false;
-    // Of text, that its height is shared by.
-    float Lines = 1.0f;
+    bool Selected = false;
+    // Under the pointer.
+    bool Hot = false;
 };
 
 struct MapLine

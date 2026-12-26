@@ -3,7 +3,6 @@
 #include "map/ArrowRoute.h"
 
 #include <algorithm>
-#include <cmath>
 #include <utility>
 
 namespace
@@ -48,7 +47,7 @@ private:
 
     void PaintBox(const MapBox& box, const Rect2d& at, bool hot)
     {
-        Add(Out.Plates, { .Kind = MapMarkKind::Plate, .At = at, .Tone = box.Tone, .Lit = box.Selected || hot });
+        Add(Out.Plates, { .Kind = MapMarkKind::Plate, .At = at, .Tone = box.Tone, .Selected = box.Selected, .Hot = hot });
         float top = at.Min().Y;
         const auto row = [&](MapMarkKind kind, float height, const std::string& text, MapTone tone) {
             const Rect2d where(at.Min().X + Metrics::kPadding, top, at.Width() - 2.0f * Metrics::kPadding, height);
@@ -74,8 +73,13 @@ private:
         if (!CanRead || arrow.Label.empty())
             return;
         const Rect2d& at = Asked.Laid.Labels[index];
-        Add(Out.Over, { .Kind = MapMarkKind::Label, .At = at, .Text = MapLabelText(arrow.Label), .Tone = arrow.Tone,
-                        .Lit = arrow.Selected, .Lines = std::round(at.Height() / Metrics::kNote) });
+        float top = at.Min().Y;
+        for (const std::string& line : Asked.Laid.LabelLines[index])
+        {
+            Add(Out.Over, { .Kind = MapMarkKind::Label, .At = Rect2d(at.Min().X, top, at.Width(), Metrics::kNote),
+                            .Text = line, .Tone = arrow.Tone, .Selected = arrow.Selected });
+            top += Metrics::kNote;
+        }
     }
 
     void AddDot(Vec2d at)

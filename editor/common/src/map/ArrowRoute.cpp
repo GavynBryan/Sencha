@@ -68,6 +68,14 @@ std::vector<Vec2d> RouteBetweenBoxes(const Rect2d& from, const Rect2d& to, float
     return { start + middles * leaves, end - middles * enters };
 }
 
+std::vector<Vec2d> RouteAtLevel(const Rect2d& from, const Rect2d& to, float level, float aside)
+{
+    const float out = from.Center().X + aside;
+    const float in = to.Center().X + aside;
+    const auto edge = [level](const Rect2d& box) { return level < box.Center().Y ? box.Min().Y : box.Max().Y; };
+    return { { out, edge(from) }, { out, level }, { in, level }, { in, edge(to) } };
+}
+
 float RoomBetweenBoxes(const Rect2d& from, const Rect2d& to)
 {
     return std::min({ from.Width(), from.Height(), to.Width(), to.Height() }) * 0.4f;
@@ -96,14 +104,19 @@ std::vector<Vec2d> RouteAroundBox(Vec2d from, const Rect2d& box, float aside)
     return { from, { right, from.Y }, { right, over }, { left, over }, { left, in.Y }, in };
 }
 
+float RouteLength(std::span<const Vec2d> route)
+{
+    float length = 0.0f;
+    for (std::size_t i = 1; i < route.size(); ++i)
+        length += (route[i] - route[i - 1]).Magnitude();
+    return length;
+}
+
 Vec2d PointAlongRoute(std::span<const Vec2d> route, float fraction)
 {
     if (route.empty())
         return {};
-    float left = 0.0f;
-    for (std::size_t i = 1; i < route.size(); ++i)
-        left += (route[i] - route[i - 1]).Magnitude();
-    left *= fraction;
+    float left = RouteLength(route) * fraction;
     for (std::size_t i = 1; i < route.size(); ++i)
     {
         const Vec2d piece = route[i] - route[i - 1];
@@ -113,4 +126,9 @@ Vec2d PointAlongRoute(std::span<const Vec2d> route, float fraction)
         left -= length;
     }
     return route.back();
+}
+
+bool OverlapsAny(std::span<const Rect2d> others, const Rect2d& at)
+{
+    return std::ranges::any_of(others, [&](const Rect2d& other) { return other.Overlaps(at); });
 }

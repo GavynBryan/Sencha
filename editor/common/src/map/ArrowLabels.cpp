@@ -1,0 +1,147 @@
+#include "map/ArrowLabels.h"
+
+#include "map/ArrowRoute.h"
+#include "text/WrapWords.h"
+
+#include <algorithm>
+#include <iterator>
+#include <optional>
+
+namespace
+{
+using Metrics = MapBoxMetrics;
+
+constexpr float kMostWidth = 200.0f;
+constexpr std::size_t kMostLines = 4;
+// Of a lowercase letter at a label's size.
+constexpr float kLetterWidth = 6.3f;
+
+// Nearer the box an arrow leaves than the one it reaches, where several often meet.
+constexpr float kUsualAlong = 0.4f;
+// A place is looked for in steps this long, no longer than the room made around labels; or in longer
+// ones on an arrow of more than this many.
+constexpr float kStep = 2.0f * Metrics::kGrid;
+constexpr float kMostSteps = 125.0f;
+
+std::vector<Rect2d> Within(const Rect2d& area, std::span<const Rect2d> all)
+{
+    std::vector<Rect2d> within;
+    std::ranges::copy_if(all, std::back_inserter(within), [&](const Rect2d& one) { return one.Overlaps(area); });
+    return within;
+}
+
+class LabelPlacing
+{
+public:
+    LabelPlacing(const BoxMap& map, LaidOutBoxMap& laid)
+        : Map(map)
+        , Laid(laid)
+    {
+    }
+
+    void Place(const LabelStack& stack)
+    {
+        const Rect2d at = FindPlace(stack);
+        Taken.push_back(at);
+        std::vector<std::size_t> downwards = stack.Arrows;
+        std::ranges::stable_sort(downwards, {}, [&](std::size_t arrow) { return PointOn(arrow, stack, kUsualAlong).Y; });
+        float top = at.Min().Y;
+        for (const std::size_t arrow : downwards)
+        {
+            Rect2d& label = Laid.Labels[arrow];
+            label.Position = { at.Center().X - label.Width() * 0.5f, top };
+            top += label.Height();
+        }
+    }
+
+private:
+    Rect2d FindPlace(const LabelStack& stack) const
+    {
+        const Rect2d reach = ReachOf(stack);
+        const std::vector<Rect2d> boxes = Within(reach, Laid.Boxes);
+        const std::vector<Rect2d> taken = Within(reach, Taken);
+        const float length = std::max(RouteLength(Laid.Arrows[stack.Arrows.front()]), kStep);
+        const float step = std::max(kStep / length, 1.0f / kMostSteps);
+        std::optional<Rect2d> clearOfBoxes;
+        for (float away = 0.0f; away <= 1.0f - kUsualAlong; away += step)
+            for (const float along : { kUsualAlong + away, std::max(kUsualAlong - away, 0.0f) })
+            {
+                const Rect2d at = PlaceAt(stack, along);
+                if (OverlapsAny(boxes, at))
+                    continue;
+                if (!OverlapsAny(taken, at))
+                    return at;
+                clearOfBoxes = clearOfBoxes.value_or(at);
+            }
+        return clearOfBoxes.value_or(PlaceAt(stack, kUsualAlong));
+    }
+
+    // Around everywhere it can be put.
+    Rect2d ReachOf(const LabelStack& stack) const
+    {
+        Vec2d low = Laid.Arrows[stack.Arrows.front()].front();
+        Vec2d high = low;
+        for (const std::size_t arrow : stack.Arrows)
+            for (const Vec2d& point : Laid.Arrows[arrow])
+            {
+                low = { std::min(low.X, point.X), std::min(low.Y, point.Y) };
+                high = { std::max(high.X, point.X), std::max(high.Y, point.Y) };
+            }
+        return Rect2d::FromMinMax(low - stack.Size, high + stack.Size);
+    }
+
+    Rect2d PlaceAt(const LabelStack& stack, float along) const
+    {
+        Vec2d middle;
+        for (const std::size_t arrow : stack.Arrows)
+            middle += PointOn(arrow, stack, along) * (1.0f / static_cast<float>(stack.Arrows.size()));
+        // Over its own box there is room only upwards.
+        if (const MapArrow& any = Map.Arrows[stack.Arrows.front()]; any.From == any.To)
+            middle.Y -= (stack.Size.Y - Metrics::kNote) * 0.5f;
+        return Rect2d::FromCenterSize(middle, stack.Size);
+    }
+
+    // `along` runs the way the first arrow of the stack does.
+    Vec2d PointOn(std::size_t arrow, const LabelStack& stack, float along) const
+    {
+        const bool runsBack = Map.Arrows[arrow].From != Map.Arrows[stack.Arrows.front()].From;
+        return PointAlongRoute(Laid.Arrows[arrow], runsBack ? 1.0f - along : along);
+    }
+
+    const BoxMap& Map;
+    LaidOutBoxMap& Laid;
+    std::vector<Rect2d> Taken;
+};
+} // namespace
+
+std::vector<std::string> WrapMapLabel(std::string_view label)
+{
+    return WrapWords(label, kMostWidth / kLetterWidth, kMostLines);
+}
+
+Vec2d MapLabelSize(std::span<const std::string> lines)
+{
+    float width = 0.0f;
+    for (const std::string& line : lines)
+        width = std::max(width, LettersAcross(line) * kLetterWidth);
+    return { width + 2.0f * Metrics::kPadding, static_cast<float>(lines.size()) * Metrics::kNote };
+}
+
+LabelStack StackLabels(std::span<const std::size_t> arrows, const LaidOutBoxMap& laid)
+{
+    LabelStack stack;
+    std::ranges::copy_if(arrows, std::back_inserter(stack.Arrows),
+                         [&](std::size_t arrow) { return !laid.LabelLines[arrow].empty(); });
+    for (const std::size_t arrow : stack.Arrows)
+        stack.Size = { std::max(stack.Size.X, laid.Labels[arrow].Width()), stack.Size.Y + laid.Labels[arrow].Height() };
+    return stack;
+}
+
+void PlaceLabels(const BoxMap& map, std::span<const LabelStack> stacks, LaidOutBoxMap& laid)
+{
+    for (std::size_t i = 0; i < laid.Arrows.size(); ++i)
+        laid.Labels[i].Position = PointAlongRoute(laid.Arrows[i], kUsualAlong) - laid.Labels[i].Size * 0.5f;
+    LabelPlacing placing(map, laid);
+    for (const LabelStack& stack : stacks)
+        placing.Place(stack);
+}
