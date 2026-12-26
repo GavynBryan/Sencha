@@ -4650,7 +4650,7 @@ A `LogicGraph` brings `EntitySlots` with it, as a derived component. `SetLogicGr
 entity is described by `EntityReferenceField.h`, so `PersistableRef` needs no adapter in the editor, and `RuntimeField` gains
 `EntityReference`, which changes its layout. No save, wire or cooked format changes.
 
-## v266
+## v267
 
 **What a name means can be read as a sentence.** `SENCHA_PHRASE` on a verb, a query, an event or a kind of step says how it
 reads with its arguments in place, and `SENCHA_EVENT_ANSWERED_BY` names the query that still answers for an event once it is
