@@ -440,6 +440,7 @@ TEST_F(BoxMapCanvasTest, AFinerDisplayShowsTheSameAndLeavesOutTheSameText)
 
 TEST_F(BoxMapCanvasTest, AWindowTakenToAFinerDisplayShowsTheSamePartOfTheMap)
 {
+    (void)Canvas.OnInput(WheelEvent{ .Position = Ground.Center(), .Delta = -1.0f, .Modifiers = {} });
     const Rect2d before = PlateAt(Canvas, "B");
     const Rect2d finer(Ground.Min() * 2.0f, Ground.Size * 2.0f);
     Canvas.Show(Map, { .All = finer, .Clear = finer }, 2.0f);
