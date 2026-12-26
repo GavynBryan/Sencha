@@ -12,11 +12,14 @@
 #include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <physics/BodyFollowing.h>
 #include <physics/CollisionProfiles.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/components/Collider.h>
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/RigidBody.h>
+#include <world/SimulationAuthority.h>
+#include <world/SimulationTimeline.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 
@@ -73,8 +76,10 @@ struct BodySource
     std::optional<RigidBody> Body{};
     Vec3d Scale = Vec3d::One();
     CollisionFilter Collision{};
+    bool Followed = false; // physics/BodyFollowing.h
 
     [[nodiscard]] BodyMotion Motion() const { return Body ? Body->Motion : BodyMotion::Static; }
+    [[nodiscard]] BodyMotion MotionHere() const { return Followed ? BodyMotion::Kinematic : Motion(); }
     friend bool operator==(const BodySource&, const BodySource&) = default;
 };
 
@@ -92,7 +97,10 @@ BodySource SourceOf(const World& world, EntityId entity)
 {
     BodySource source{ .Volume = *world.TryGet<Collider>(entity), .Scale = PlaceOf(world, entity).Scale };
     if (const RigidBody* body = world.TryGet<RigidBody>(entity))
+    {
         source.Body = SettingsOf(*body);
+        source.Followed = IsFollowedHere(world, entity, *body);
+    }
     source.Collision =
         CollisionProfilesOf(world).FilterOr(source.Volume.Profile, DefaultCollisionFilter(source.Motion()));
     return source;
@@ -118,7 +126,7 @@ void ApplySettings(PhysicsWorld& simulation, PhysicsBodyId id, const BodySource&
     simulation.SetFriction(id, wanted.Volume.Friction);
     simulation.SetRestitution(id, wanted.Volume.Restitution);
     simulation.SetCollisionFilter(id, wanted.Collision);
-    if (wanted.Motion() != BodyMotion::Dynamic)
+    if (wanted.MotionHere() != BodyMotion::Dynamic)
         return;
     simulation.SetMotionQuality(id, wanted.Body->MotionQuality);
     simulation.SetGravityScale(id, wanted.Body->GravityScale);
@@ -141,7 +149,7 @@ BodyStart StartOfEntity(const World& world, EntityId entity)
     if (body == nullptr)
         return start;
     start.Asleep = body->Asleep;
-    if (body->Motion == BodyMotion::Dynamic && !body->Asleep)
+    if (MotionHere(world, entity, *body) == BodyMotion::Dynamic && !body->Asleep)
     {
         start.LinearVelocity = body->LinearVelocity;
         start.AngularVelocity = body->AngularVelocity;
@@ -167,7 +175,8 @@ PhysicsBodyId AddBody(PhysicsWorld& simulation, EntityId entity, const BodySourc
     desc.MeshShape = collider.Mesh;
     desc.Position = start.Pose.Position;
     desc.Rotation = start.Pose.Rotation;
-    desc.Motion = motion;
+    desc.Motion = source.MotionHere();
+    desc.IsFollowed = source.Followed;
     desc.Layer = DeriveLayer(motion, collider.IsTrigger);
     desc.IsTrigger = collider.IsTrigger;
     desc.Collision = source.Collision;
@@ -266,6 +275,13 @@ RigidBodyBinding::SceneState& RigidBodyBinding::EnsureState(World& world)
     return *State;
 }
 
+RigidBodyBinding::Hands RigidBodyBinding::HandsNow(const World& world)
+{
+    const PredictedSimulation* ahead = world.TryGetResource<PredictedSimulation>();
+    return { .HasAuthority = IsSimulationAuthority(world),
+             .Predicted = ahead != nullptr ? ahead->Entity : EntityId{} };
+}
+
 size_t RigidBodyBinding::BodyCount() const
 {
     return Owned.size();
@@ -283,7 +299,7 @@ void RigidBodyBinding::ReleaseWhere(World& world, const Leaves& leaves)
             continue;
         RigidBody* body = world.TryGet<RigidBody>(record->Entity);
         LocalTransform* transform = world.TryGet<LocalTransform>(record->Entity);
-        if (body != nullptr && transform != nullptr && body->Motion == BodyMotion::Dynamic)
+        if (body != nullptr && transform != nullptr && body->Motion == BodyMotion::Dynamic && !record->Made.Followed)
             PullDynamicState(*Simulation, world, record->Entity, record->Body, *transform, *body);
     }
     for (auto record = firstLeaving; record != Owned.end(); ++record)
@@ -402,7 +418,8 @@ void RigidBodyBinding::MatchBody(World& world, BodyRecord& record)
         MakeAgain(world, record, made.Motion());
 }
 
-// A body that goes on moving the same way goes on from where it was; any other starts from its entity.
+// A body that goes on moving the same way goes on from where it was, whichever machine simulates it now; any other starts
+// from its entity.
 void RigidBodyBinding::MakeAgain(World& world, BodyRecord& record, BodyMotion before)
 {
     const BodyMotion motion = record.Made.Motion();
@@ -437,10 +454,12 @@ void RigidBodyBinding::SyncBodies(World& world, const StoragePartitionSet& parti
     SceneState& state = EnsureState(world);
     const bool structural =
         world.StructuralVersion(partitions) != LastStructuralVersion || !(state.ActivePartitions == partitions);
+    const Hands hands = HandsNow(world);
+    const bool changedHands = std::exchange(LastHands, hands) != hands;
     if (structural)
         ++ReconcileCount;
     // A world whose frames nobody counts cannot say what was written.
-    if (structural || state.LastFrame == 0)
+    if (structural || changedHands || state.LastFrame == 0)
         CollectColliders(partitions);
     else
         CollectChanged(partitions);
@@ -475,9 +494,9 @@ void RigidBodyBinding::SyncToPhysics(
         const auto links = view.template Read<PhysicsBodyLink>();
         for (uint32_t index = 0; index < view.Count(); ++index)
         {
-            if (bodies[index].Motion == BodyMotion::Kinematic)
+            const EntityId entity = view.Entity(index);
+            if (MotionHere(readOnly, entity, bodies[index]) == BodyMotion::Kinematic)
             {
-                const EntityId entity = view.Entity(index);
                 const BodyTransform wanted = ReadPose(readOnly, entity);
                 // Placed there, as by a replicated snap, and not moved.
                 if (SnapsAtNextCapture(readOnly, entity))
@@ -524,7 +543,7 @@ void RigidBodyBinding::SyncFromPhysics(
         const auto links = view.template Read<PhysicsBodyLink>();
         for (uint32_t index = 0; index < view.Count(); ++index)
         {
-            if (bodies[index].Motion == BodyMotion::Dynamic)
+            if (MotionHere(world, view.Entity(index), bodies[index]) == BodyMotion::Dynamic)
                 PullDynamicState(*Simulation, world, view.Entity(index), links[index].Body, transforms[index],
                                  bodies[index]);
         }

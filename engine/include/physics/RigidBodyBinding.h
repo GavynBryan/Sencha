@@ -60,9 +60,18 @@ public:
 private:
     struct BodyRecord;
     struct SceneState;
+    // What decides which bodies are followed here (physics/BodyFollowing.h).
+    struct Hands
+    {
+        bool HasAuthority = true;
+        EntityId Predicted{};
+
+        friend bool operator==(const Hands&, const Hands&) = default;
+    };
 
     bool Ready(const World& world) const;
     SceneState& EnsureState(World& world);
+    [[nodiscard]] static Hands HandsNow(const World& world);
     void CollectColliders(const StoragePartitionSet& partitions);
     void CollectChanged(const StoragePartitionSet& partitions);
     void CollectChangedMoving(const StoragePartitionSet& partitions);
@@ -77,6 +86,7 @@ private:
     std::vector<BodyRecord> Owned; // by entity
     std::unique_ptr<SceneState> State;
     uint64_t LastStructuralVersion = 0;
+    Hands LastHands{};
     uint64_t ReconcileCount = 0;
     uint64_t BodySetChanges = 0;
 };

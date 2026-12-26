@@ -1,6 +1,7 @@
 #pragma once
 
 #include <carry/BodyCarry.h>
+#include <carry/CarriedPairs.h>
 #include <carry/CarryEndedEvent.h>
 #include <carry/CarryHold.h>
 #include <carry/CarryReach.h>
@@ -24,7 +25,8 @@ struct LinkCrossingEvent;
 struct PhysicsContext;
 struct ZoneResidencyContext;
 
-// Holds what every BodyCarry names in front of its carrier (docs/gameplay/carrying.md). Runs
+// Holds what every BodyCarry names in front of its carrier (docs/gameplay/carrying.md), on the
+// machine that simulates it, and on every machine lets the two pass through each other. Runs
 // before the physics step and before it lets the bodies of a leaving zone go.
 class BodyCarrySystem
 {
@@ -66,7 +68,6 @@ private:
         EntityId Carrier{};
         EntityId Body{};
         BodyCarry Seen{};
-        PhysicsBodyId CarrierPhysics{};
         PhysicsBodyId BodyPhysics{};
         PhysicsConstraintId Constraint{};
         std::uint32_t CarrierSerial = 0;
@@ -90,12 +91,6 @@ private:
 
         void TransformCarrierSpace(const Transform3f& mapping);
     };
-    struct Passing
-    {
-        EntityId Carrier{};
-        PhysicsBodyId CarrierPhysics{};
-        PhysicsBodyId Body{};
-    };
     // What a BodyCarry names, and whether that can never begin.
     struct Claim
     {
@@ -104,7 +99,8 @@ private:
         bool Impossible = false;
     };
 
-    void FollowMovers(PhysicsContext& ctx);
+    void LetGoOfAll();
+    void LetCarriersPassThrough(PhysicsContext& ctx);
     void SettleClaims(World& world);
     void Refuse(World& world, const Claim& claim);
     void EndHolds(World& world, float dt);
@@ -120,21 +116,17 @@ private:
     void End(World& world, const Hold& hold, CarryEnd reason);
     // Empties the carrier's component and tells whoever is still here.
     void Tell(World& world, EntityId carrier, EntityId body, CarryEnd reason);
-    void Release(const Hold& hold);
-    void PassThrough(const World& world, Hold& hold);
     void Follow(const World& world, Hold& hold, std::span<const LinkCrossingEvent> crossings,
                 std::span<const BodySweep> bodies);
-    void MeetAgainWhenApart(const World& world);
-    [[nodiscard]] PhysicsBodyId PhysicsOf(const World& world, EntityId carrier) const;
 
     PhysicsWorld* Simulation;
     CharacterMoverPool* Movers;
     AuthoredEventDispatcher* Events;
     std::vector<Hold> Holds; // sorted by carrier, which is the order endings are told in
-    // Let go while they overlapped.
-    std::vector<Passing> Overlapping;
+    CarriedPairs PassThrough;
     // Kept between ticks to spare an allocation each.
     std::vector<Claim> Claims;
     std::vector<Claim> Kept;
     std::vector<Claim> Refused;
+    std::vector<CarriedPair> Carried;
 };
