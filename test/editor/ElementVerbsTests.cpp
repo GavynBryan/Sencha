@@ -47,6 +47,17 @@ protected:
         return source.BeginEdit(key) ? source.CommitEdit(key, value) : PropertyEditResult::Refused;
     }
 
+    [[nodiscard]] WorkspaceSelectionFacet Summary()
+    {
+        return SelectionOf(Workspace, { .Verbs = Verbs,
+                                        .Entities = Entities,
+                                        .Uv = Uv,
+                                        .Components = Components,
+                                        .Partition = Partition,
+                                        .Scene = SceneSettings,
+                                        .Lighting = Lighting });
+    }
+
     [[nodiscard]] bool Lists(const WorkspaceSelectionFacet& facet, std::string_view action) const
     {
         return std::ranges::find(facet.Actions, action) != facet.Actions.end();
@@ -69,7 +80,7 @@ protected:
 
 TEST_F(ElementVerbsTest, NothingSelectedHasNoCard)
 {
-    EXPECT_TRUE(SelectionOf(Workspace, Verbs, Entities, Uv, Components, Partition, SceneSettings, Lighting).Title.empty());
+    EXPECT_TRUE(Summary().Title.empty());
     EXPECT_FALSE(Stack.Query("brush.normals").Enabled);
 }
 
@@ -77,7 +88,7 @@ TEST_F(ElementVerbsTest, NothingSelectedInASceneShowsItsSettings)
 {
     Workspace.World.New();
     const WorkspaceSelectionFacet facet =
-        SelectionOf(Workspace, Verbs, Entities, Uv, Components, Partition, SceneSettings, Lighting);
+        Summary();
     EXPECT_EQ(facet.Title, "Scene");
     ASSERT_EQ(facet.Sections.size(), 1u);
     EXPECT_EQ(facet.Sections[0].Source, &SceneSettings);
@@ -85,7 +96,7 @@ TEST_F(ElementVerbsTest, NothingSelectedInASceneShowsItsSettings)
 TEST_F(ElementVerbsTest, AnObjectThatIsNoBrushOffersNoBrushVerbs)
 {
     SelectEntity(Scene().CreateEntity({ 0, 2, 0 }));
-    const WorkspaceSelectionFacet facet = SelectionOf(Workspace, Verbs, Entities, Uv, Components, Partition, SceneSettings, Lighting);
+    const WorkspaceSelectionFacet facet = Summary();
     EXPECT_TRUE(Lists(facet, "edit.duplicate"));
     EXPECT_FALSE(Lists(facet, "brush.normals"));
     EXPECT_FALSE(Lists(facet, "brush.bake"));
@@ -125,7 +136,7 @@ TEST_F(ElementVerbsTest, EachElementKindOffersItsOwnVerbs)
 {
     const EntityId brush = AddBrush({ 0, 0, 0 });
     SelectEntity(brush);
-    WorkspaceSelectionFacet facet = SelectionOf(Workspace, Verbs, Entities, Uv, Components, Partition, SceneSettings, Lighting);
+    WorkspaceSelectionFacet facet = Summary();
     EXPECT_FALSE(facet.Title.empty());
     EXPECT_TRUE(Lists(facet, "brush.normals"));
     ASSERT_EQ(facet.Details.size(), 1u) << "one object's components are there to look at closely";
@@ -134,7 +145,7 @@ TEST_F(ElementVerbsTest, EachElementKindOffersItsOwnVerbs)
 
     Workspace.MeshEdit.SetElementKind(MeshElementKind::Face);
     SelectElements(brush, MeshElementKind::Face, { 0, 1 });
-    facet = SelectionOf(Workspace, Verbs, Entities, Uv, Components, Partition, SceneSettings, Lighting);
+    facet = Summary();
     EXPECT_EQ(facet.Title, "2 faces");
     EXPECT_TRUE(Lists(facet, "face.inset"));
     EXPECT_TRUE(Lists(facet, "uv.fit"));
@@ -143,7 +154,7 @@ TEST_F(ElementVerbsTest, EachElementKindOffersItsOwnVerbs)
 
     Workspace.MeshEdit.SetElementKind(MeshElementKind::Edge);
     SelectElements(brush, MeshElementKind::Edge, { 0 });
-    facet = SelectionOf(Workspace, Verbs, Entities, Uv, Components, Partition, SceneSettings, Lighting);
+    facet = Summary();
     EXPECT_EQ(facet.Title, "1 edge");
     EXPECT_TRUE(Lists(facet, "edge.bevel"));
     EXPECT_FALSE(Stack.Query("edge.bridge").Enabled) << "a bridge spans two edges";
@@ -157,7 +168,7 @@ TEST_F(ElementVerbsTest, AStagedInsetFollowsItsSettingUntilAppliedOrCancelled)
 
     ASSERT_TRUE(Stack.Invoke("face.inset"));
     ASSERT_TRUE(Workspace.HasPendingInset());
-    const WorkspaceSelectionFacet staged = SelectionOf(Workspace, Verbs, Entities, Uv, Components, Partition, SceneSettings, Lighting);
+    const WorkspaceSelectionFacet staged = Summary();
     EXPECT_TRUE(staged.Staged);
     EXPECT_EQ(staged.Actions, (std::vector<std::string>{ "element.apply", "element.cancel" }));
     EXPECT_FALSE(Stack.Query("face.inset").Enabled) << "one staged edit at a time";
@@ -195,7 +206,7 @@ TEST_F(ElementVerbsTest, OneObjectIsTitledByItsNameAndKnownByItsId)
                                ResolveComponentTypeId<PersistentIdComponent>() });
     const EntityId entity = Scene().CreateEntity({ 0, 2, 0 });
     SelectEntity(entity);
-    const WorkspaceSelectionFacet facet = SelectionOf(Workspace, Verbs, Entities, Uv, Components, Partition, SceneSettings, Lighting);
+    const WorkspaceSelectionFacet facet = Summary();
     EXPECT_NE(facet.Subtitle.find("id "), std::string::npos) << facet.Subtitle;
     ASSERT_EQ(facet.TitleProperty.Source, &Components);
     ASSERT_FALSE(facet.TitleProperty.Key.empty());
@@ -207,9 +218,9 @@ TEST_F(ElementVerbsTest, OneObjectIsTitledByItsNameAndKnownByItsId)
     }
 
     EXPECT_EQ(PropertyEditSession{}.Set(Components, facet.TitleProperty.Key, "Gate"), PropertyEditResult::Applied);
-    EXPECT_EQ(SelectionOf(Workspace, Verbs, Entities, Uv, Components, Partition, SceneSettings, Lighting).Title, "Gate");
+    EXPECT_EQ(Summary().Title, "Gate");
     Commands.Undo();
-    EXPECT_NE(SelectionOf(Workspace, Verbs, Entities, Uv, Components, Partition, SceneSettings, Lighting).Title, "Gate");
+    EXPECT_NE(Summary().Title, "Gate");
 }
 
 TEST_F(ElementVerbsTest, ApplyCutIsOfferedForACutterAndBakesItsCut)

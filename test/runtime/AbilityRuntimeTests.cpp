@@ -2295,6 +2295,27 @@ TEST_F(AbilityRuntime, ASourceHandedToAnOperationNeedsAGuard)
         << Describe(diagnostics);
 }
 
+TEST_F(AbilityRuntime, ADefinitionNamesOnceEachComponentItsOperationsActOnInTheActor)
+{
+    const auto spend = [](std::string_view key, std::string_view when) {
+        return std::format(R"({{ "key": "{}", "op": "invoke", "verb": "effect.apply" {},
+                                 "arguments": {{ "target": {{ "port": "actor" }},
+                                                "effect": {{ "data": "asset://effects/ammo_1.sdata" }} }} }})", key, when);
+    };
+    const auto defined = [&](const std::string& path, const std::string& operations) {
+        const AbilityId id = Define(path, std::format(R"({{ "phases": [ {{ "key": "p_go", "enter": [ {} ],
+                                                          "then": [ {{ "key": "t_end", "to": "end" }} ] }} ] }})", operations));
+        return Entities.GetResource<AbilityRegistry>().Get(id)->ActorComponents;
+    };
+    const std::string attributes = AuthoredComponentIdentity<AttributeSet>();
+    EXPECT_EQ(defined("asset://abilities/spend.sdata", spend("o_1", "") + "," + spend("o_2", "")),
+              std::vector<std::string>{ attributes });
+    const std::string guard = std::format(
+        R"(, "when": {{ "key": "w_has", "entity": {{ "of": {{ "port": "actor" }}, "has": [ "{}" ] }} }})", attributes);
+    EXPECT_TRUE(defined("asset://abilities/may_spend.sdata", spend("o_1", guard)).empty())
+        << "what an operation is guarded by, the actor may do without";
+}
+
 TEST_F(AbilityRuntime, TheTargetIsComparedOnlyInAnOperationThatVisitsTargets)
 {
     const auto declares = [](std::string_view activation, std::string_view when) {

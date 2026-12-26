@@ -40,7 +40,7 @@ struct BoundDecisionProfile
     // A copy, found by content: a profile loaded again can sit at a freed one's address.
     DecisionProfile Profile;
     TacticTable Tactics;
-    bool WarnedBlind = false;
+    bool ReportedLacks = false;
     GameplayTagId Hostile;
     // The table's first options: those after them are exits' conditions.
     std::vector<BoundDecisionOption> Options;
@@ -87,8 +87,9 @@ public:
     [[nodiscard]] bool IsGranted(const World& world, EntityId agent, BoundDecisionProfile& profile,
                                  std::uint32_t option) const;
 
-    // A profile whose hostile tag its agent's sight sensor does not look for never sees a target.
-    void WarnIfBlindToHostile(const World& world, EntityId agent, BoundDecisionProfile& profile) const;
+    // Logs what an agent lacks, for the first of a profile's agents that lacks anything. Abilities are left to
+    // IsGranted, which asks for each as it is weighed.
+    void ReportLacks(const World& world, EntityId agent, BoundDecisionProfile& profile) const;
 
     // Releases every lease.
     void Close();
