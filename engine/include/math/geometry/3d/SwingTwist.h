@@ -23,13 +23,18 @@ struct AxisLean
     float Way = 0.0f;
 };
 
-// `toward` is of unit length and square to the unit `axis`, and is the way that counts as zero.
-[[nodiscard]] inline AxisLean LeanOf(const Quatf& turn, const Vec3d& axis, const Vec3d& toward)
+// The lean that points the unit `axis` along the unit `leant`. `toward` is of unit length and square to it, and is the way
+// that counts as zero.
+[[nodiscard]] inline AxisLean LeanTo(const Vec3d& leant, const Vec3d& axis, const Vec3d& toward)
 {
-    const Vec3d leant = turn.RotateVector(axis);
     const float ahead = leant.Dot(toward);
     const float aside = leant.Dot(axis.Cross(toward));
     return { .Angle = std::atan2(std::hypot(ahead, aside), leant.Dot(axis)), .Way = std::atan2(aside, ahead) };
+}
+
+[[nodiscard]] inline AxisLean LeanOf(const Quatf& turn, const Vec3d& axis, const Vec3d& toward)
+{
+    return LeanTo(turn.RotateVector(axis), axis, toward);
 }
 
 // Where the unit `axis` points once it leans so.

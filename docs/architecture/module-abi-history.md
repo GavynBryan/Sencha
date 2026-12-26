@@ -4826,4 +4826,7 @@ Loss Function has a swing and twist joint, so there is nothing to migrate.
 `AnatomyJoint` gains `SwingAcross` and `Toward`, written `swing_across` and `toward`. An anatomy that says neither is as it was: as
 wide across, and measured from a way worked out from the axis (`PlainTowardOf`). `math/geometry/3d/SwingTwist.h` gains `AxisLean`
 and `SwingLimit`, which say how far a turn leans an axis, which way, and how far an oval cone lets it, and loses `SwingFrom`.
-`WireCone` in `WireShapes.h` draws one. `math/geometry/2d/ConvexOutline.h` is new. No save, wire or cooked format changes.
+`WireCone` in `WireShapes.h` says where one is drawn. `math/geometry/2d/ConvexOutline.h` is new.
+
+A scene and a save now write both `max_swing` and `max_swing_across`. One that has the first and not the second loads with 45 degrees
+across, whatever its `max_swing`; no level or save in Sencha or Loss Function has such a joint. No wire or cooked format changes.

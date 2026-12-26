@@ -77,14 +77,15 @@ SwingLimit WidenedTo(const SwingLimit& limit, std::span<const UsedLean> leans)
     }
     // The least more of both widths together.
     SwingLimit least{ .Toward = kWidestAngle, .Across = kWidestAngle };
-    for (float toward = limit.Toward; toward < kWidestAngle; toward = UpToAWholeDegree(toward + 2.0f * kAngleRounding))
+    for (float toward = limit.Toward;; toward = UpToAWholeDegree(toward + 2.0f * kAngleRounding))
     {
         const float needed = LeastAcross(toward, leans);
         const float across = std::max(limit.Across, UpToAWholeDegree(needed));
         if (std::isfinite(needed) && toward + across < least.Toward + least.Across)
             least = { .Toward = toward, .Across = across };
+        if (toward >= kWidestAngle)
+            return least;
     }
-    return least;
 }
 
 void FitCone(AnatomyJoint& cone, std::span<const UsedLean> leans)

@@ -307,13 +307,18 @@ AnatomyData WithOppositeAlike(AnatomyData body, const SkeletonData& skeleton, st
     return body;
 }
 
+bool TurnsAboutOneAxis(const AnatomyJoint& a, const AnatomyJoint& b)
+{
+    return a.Kind == b.Kind && (a.Kind == AnatomyJointKind::Stiff || a.Axis.Dot(b.Axis) >= kSameTurn);
+}
+
 bool TurnsAlike(const AnatomyJoint& a, const AnatomyJoint& b)
 {
-    if (a.Kind != b.Kind || a.Kind == AnatomyJointKind::Stiff)
-        return a.Kind == b.Kind;
+    if (!TurnsAboutOneAxis(a, b) || a.Kind == AnatomyJointKind::Stiff)
+        return TurnsAboutOneAxis(a, b);
     // An oval is the same turned half way round, and a round cone however it is turned.
     const bool turned = a.Kind == AnatomyJointKind::Cone && !(IsRound(a) && IsRound(b));
-    return a.Axis.Dot(b.Axis) >= kSameTurn && (!turned || std::abs(a.Toward.Dot(b.Toward)) >= kSameTurn);
+    return !turned || std::abs(a.Toward.Dot(b.Toward)) >= kSameTurn;
 }
 
 bool IsAsGuessed(const AnatomyData& body, std::size_t part, const SkeletonData& skeleton,

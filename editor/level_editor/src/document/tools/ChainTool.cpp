@@ -147,7 +147,7 @@ std::vector<PropertyNode> ChainTool::Parameters(const ToolContext&) const
                                       "placed. Place it hanging."));
     rows.push_back(NumberProperty("grip", "Grip", Settings.Grip, 0.0, kTightest, 0.05,
                                   "Newton metres each joint resists turning with, so that the chain comes to rest. At 1 a "
-                                  "5 kilogram chain of two metres stops in about 20 seconds, where at 0 it swings for a "
+                                  "5 kilogram chain of two metres stops in about 16 seconds, where at 0 it swings for a "
                                   "minute and a half. Much more than that stops it no sooner."));
     rows.push_back(ToggleProperty("tie", "Tie", Settings.IsTied,
                                   "Adds a distance joint from end to end, so that a weight does not stretch the chain."));

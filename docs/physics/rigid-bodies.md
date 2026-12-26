@@ -1028,6 +1028,8 @@ without it swings for a long time. A joint with it slows evenly, stops, and lets
   kilograms times the metres.** Let go at 30 degrees, what hangs so is still and asleep in 2.6 to 5.3 seconds and within 3 degrees
   of straight: 3.8 seconds for 5 kg half a metre down with 1.25. A tenth of it takes 10 to 21 seconds. Twice as much takes about
   2 and rests 4 to 5 degrees off. With none and the damping a body has by default it swings for a minute.
+- It is the most that is resisted about each of the joint's own axes, so a turn between axes meets up to 1.7 times it,
+  and the torque that counts toward breaking goes that high too: give `BreakTorque` that much room.
 - It rests while a motor drives the joint and is back when the motor is off.
 - It passes from one body to the other, so it is part of the joint's load ("Breaking").
 - A pulley, a distance joint and a fixed joint have none.

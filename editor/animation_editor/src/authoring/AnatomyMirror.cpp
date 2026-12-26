@@ -71,15 +71,20 @@ CollisionShape MirroredShape(const CollisionShape& shape, const Transform3f& fro
     return mirrored;
 }
 
+Vec3d MirroredDirection(const Vec3d& direction, const Transform3f& from, const Transform3f& to)
+{
+    return to.Rotation.Conjugate().RotateVector(Across(from.Rotation.RotateVector(direction)));
+}
+
 AnatomyJoint MirroredJoint(const AnatomyJoint& joint, const Transform3f& from, const Transform3f& to)
 {
     AnatomyJoint mirrored = joint;
-    const Vec3d axis = from.Rotation.RotateVector(joint.Axis);
+    const Vec3d axis = MirroredDirection(joint.Axis, from, to);
     // A hinge's pin is what turns, and the middle of a cone is where something points: a mirror turns the one end for
     // end and not the other, which turns the other way about it instead.
     const bool points = joint.Kind == AnatomyJointKind::Cone;
-    mirrored.Toward = to.Rotation.Conjugate().RotateVector(Across(from.Rotation.RotateVector(joint.Toward)));
-    mirrored.Axis = to.Rotation.Conjugate().RotateVector(points ? Across(axis) : -Across(axis));
+    mirrored.Toward = MirroredDirection(joint.Toward, from, to);
+    mirrored.Axis = points ? axis : -axis;
     if (points)
     {
         mirrored.MinTurn = -joint.MaxTurn;

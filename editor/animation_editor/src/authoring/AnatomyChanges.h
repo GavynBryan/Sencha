@@ -46,6 +46,7 @@ struct SkeletonData;
 [[nodiscard]] AnatomyData WithOppositeAlike(AnatomyData body, const SkeletonData& skeleton,
                                             std::span<const Transform3f> bound, std::size_t part);
 
+[[nodiscard]] bool TurnsAboutOneAxis(const AnatomyJoint& a, const AnatomyJoint& b);
 // Whether two joints are of one kind about one axis, and ovals wide the same way, whatever their limits.
 [[nodiscard]] bool TurnsAlike(const AnatomyJoint& a, const AnatomyJoint& b);
 // Whether a part's shape, joint and hold are one of these fits' guesses for its bone, whatever it is called.

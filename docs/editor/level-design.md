@@ -475,7 +475,7 @@ drag runs it straight from where it was pressed to where it is let go.
 - **Joint** is Ball, or Swing and twist, which leans only as far as **Lean** and never spins. The
   lean counts from how the chain is placed, so place it hanging.
 - **Grip** is each joint's, as above, and does less for a chain than for one thing on one joint. At 1 a chain of 5 kg and
-  2 m stops in about 20 seconds, where at 0 it swings for a minute and a half
+  2 m stops in about 16 seconds, where at 0 it swings for a minute and a half
   (`docs/physics/rigid-bodies.md`, "Chains and ropes").
 - **Tie** is a distance joint from the anchor to the far end. Leave it on: without it a weight
   stretches the chain (`docs/physics/rigid-bodies.md`, "Chains and ropes").

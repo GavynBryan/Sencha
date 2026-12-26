@@ -3,6 +3,7 @@
 #include "BodyTrace.h"
 #include "JointScene.h"
 
+#include <math/geometry/3d/SwingTwist.h>
 #include <physics/JointFaults.h>
 
 #include <gtest/gtest.h>
@@ -166,6 +167,30 @@ TEST(JointFriction, IsNothingWhileAMotorDrivesAndIsBackWhenItIsOff)
         loose.pop_back();
         gripped.pop_back();
         EXPECT_EQ(loose, gripped);
+    }
+}
+
+// A ball that grips is made as another kind of joint, which has limits to leave open.
+TEST(JointFriction, LeavesABallFreeAllRound)
+{
+    const auto turned = [](const Vec3d& about) {
+        PhysicsWorld world(Weightless());
+        const PhysicsBodyId lamp = world.AddBody(Lamp());
+        (void)world.AddBallConstraint({ .A = kWorld, .B = lamp, .AnchorInA = Lamp().Position, .Friction = 0.01f });
+        world.SetAngularVelocity(lamp, about * 4.0f);
+        float total = 0.0f;
+        for (int tick = 0; tick < 70; ++tick)
+        {
+            const Quatf before = world.GetBodyTransform(lamp).Rotation;
+            world.Step(kDt);
+            total += TwistAbout(world.GetBodyTransform(lamp).Rotation * before.Inverse(), about);
+        }
+        return total;
+    };
+    for (const Vec3d& about : { Vec3d::Right(), kForward, Vec3d::Up() })
+    {
+        SCOPED_TRACE(testing::Message() << "about " << about.X << about.Y << about.Z);
+        EXPECT_GT(turned(about), kFree + 0.5f);
     }
 }
 
