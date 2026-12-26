@@ -24,12 +24,13 @@ AuthoredArguments WithPlacedIdentities(const World* world, const AuthoredArgumen
     return placed;
 }
 
-void CosmeticVerbLog::Record(const World* world, VerbId verb, const AuthoredArguments& arguments, std::uint64_t tick)
+void CosmeticVerbLog::Record(const World* world, VerbId verb, const AuthoredArguments& arguments, std::uint64_t tick,
+                             const GravityFrame& gravityFrame)
 {
     if (Entries.size() >= kCapacity)
         ++Refused;
     else
-        Entries.push_back({ verb, WithPlacedIdentities(world, arguments), tick });
+        Entries.push_back({ verb, WithPlacedIdentities(world, arguments), tick, gravityFrame });
 }
 
 std::uint64_t CosmeticVerbLog::TakeRefused()

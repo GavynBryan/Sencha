@@ -587,7 +587,7 @@ TEST(CosmeticRelayVocabulary, ACameraEffectForOneThingsViewIsNeverSentAsOneForEv
         arguments.Set(entityArgument, AuthoredValue::Entity(EntityId{ 1, 1 }));
         std::array<std::byte, 1024> bytes;
         NetWriter writer(bytes);
-        return NetEncodeCosmeticVerb(definition, arguments, { .WillBeNamed = [](EntityId) { return false; } }, writer);
+        return NetEncodeCosmeticVerb(definition, arguments, {}, { .WillBeNamed = [](EntityId) { return false; } }, writer);
     };
     EXPECT_EQ(encodeNaming("camera.shake", 2), NetEncodeResult::Unsendable);
     EXPECT_EQ(encodeNaming("camera.fov_scale", 4), NetEncodeResult::Unsendable);

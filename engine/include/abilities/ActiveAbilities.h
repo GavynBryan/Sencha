@@ -11,6 +11,7 @@
 #include <gameplay_tags/GameplayTagId.h>
 #include <input/InputActionSource.h>
 #include <math/Vec.h>
+#include <world/GravityFrame.h>
 
 #include <core/handle/Handle.h>
 
@@ -104,10 +105,13 @@ struct AbilityRecord
     // The condition or element whose failure ended it, by index; 0xFFFF when none.
     std::uint16_t EndElement = 0xFFFF;
     std::uint64_t EndTick = 0;
-    // The last hit its pulse cues struck, for presenting the latest pulse.
+    // The last hit its pulse cues struck, for presenting the latest pulse, and the actor's gravity frame then.
     Vec3d LastPoint = Vec3d::Zero();
     Vec3d LastNormal = Vec3d::Zero();
     EntityId LastTarget;
+    GravityFrame LastGravityFrame;
+    // The actor's as it entered the phase it is in, if that phase presents anything. Pulses may follow a later turn.
+    GravityFrame PhaseGravityFrame;
     // Start order on this machine, which lingering eviction keys on.
     std::uint64_t Sequence = 0;
     // AbilityActivationIdentity: what its leases, presentation and cues are keyed by.
