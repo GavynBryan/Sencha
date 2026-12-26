@@ -49,3 +49,8 @@ bool TacticClocks::IsRunning(GameplayTagId tag) const
 {
     return std::ranges::any_of(Clocks, [&](const Clock& clock) { return clock.Running && clock.Tag == tag; });
 }
+
+bool TacticClocks::RanUntilNow(GameplayTagId tag) const
+{
+    return IsRunning(tag) || SecondsSince(tag) == 0.0f;
+}

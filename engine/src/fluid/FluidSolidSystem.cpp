@@ -2,6 +2,7 @@
 
 #include <app/GameContexts.h>
 #include <assets/runtime/AssetSystem.h>
+#include <core/hash/SplitMix64.h>
 #include <ecs/World.h>
 #include <math/IsFinite.h>
 #include <math/Quat.h>
@@ -73,6 +74,14 @@ std::uint8_t ValueWithin(float radius, float distance)
     const float inside = (radius - distance) / kFluidSolidCellMetres;
     const float value = static_cast<float>(kFluidSolidFrom) * (1.0f + inside);
     return static_cast<std::uint8_t>(std::clamp(value, 0.0f, static_cast<float>(kMostValue)));
+}
+
+// Metres the edge falls short of `radius` at a corner. It is the corner's own, so solidifying again leaves the edge.
+float ShortfallAt(Vec2i corner, float unevenness, float radius)
+{
+    std::uint64_t place = std::uint64_t{ static_cast<std::uint32_t>(corner.X) } << 32
+        | static_cast<std::uint32_t>(corner.Y);
+    return SplitMix64Unit(place) * std::clamp(unevenness, 0.0f, 0.5f * radius);
 }
 
 bool Moves(const World& world, EntityId entity)
@@ -272,7 +281,8 @@ std::vector<FluidSolidSystem::CornerValue> FluidSolidSystem::CornersOf(const Sta
         {
             const Vec2i corner = first + Vec2i(u, v);
             const Vec3d at = stamp.PointAt(static_cast<float>(corner.X), static_cast<float>(corner.Y));
-            const std::uint8_t value = ValueWithin(stamp.Radius, (at - stamp.Centre).Magnitude());
+            const float radius = stamp.Radius - ShortfallAt(corner, stamp.Solid.Unevenness, stamp.Radius);
+            const std::uint8_t value = ValueWithin(radius, (at - stamp.Centre).Magnitude());
             const std::uint8_t held = ValueAt(stamp, corner, HeldBy::SamePrefab);
             if (value <= held || !wetRound(u, v)
                 || ValueAt(stamp, corner, HeldBy::AnotherPrefab) >= kFluidSolidFrom
