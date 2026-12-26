@@ -2,6 +2,7 @@
 
 #include <anim/AnimContentSystem.h>
 #include <anim/AnimDecisionLog.h>
+#include <anim/AnimDecisionRecording.h>
 #include <anim/AnimEventSystem.h>
 #include <anim/AnimFactGatherSystem.h>
 #include <anim/AnimFactProviders.h>
@@ -14,21 +15,19 @@
 #include <anim/AnimRigCompositionSystem.h>
 #include <anim/AnimRigRisk.h>
 #include <anim/AnimSelectSystem.h>
-#include <anim/AnimTrace.h>
 #include <anim/AnimWorldReport.h>
 #include <abilities/AbilitySystem.h>
 #include <app/EngineSchedule.h>
 #include <core/console/ConsoleRegistry.h>
-#include <core/json/JsonFormat.h>
 #include <ecs/EntityText.h>
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <movement/RootMotionSource.h>
+#include <recording/PlayRecordingSources.h>
 #include <world/ComponentRegistrar.h>
 
 #include <algorithm>
 #include <format>
-#include <fstream>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -49,6 +48,7 @@ void InstallAnimationVocabulary(World& world)
     world.EnsureResource<AnimFactProviders>();
     world.EnsureResource<AnimRigLimits>();
     world.EnsureResource<AnimRequestJournal>();
+    PlayRecordingSourcesOf(world).Set({ .Kind = std::string(kAnimRigLane), .Write = WriteAnimDecisions });
     // Movement asks this what carries a character; animation answers from the
     // clip its base layer plays.
     if (!world.HasResource<RootMotionSource>())
@@ -93,7 +93,8 @@ void RegisterAnimationConsole(ConsoleRegistry& console, World& world)
         .Name = "anim.trace",
         .Owner = "engine",
         .Usage = "anim.trace [entity]",
-        .Help = "Lists the animated entities as index:generation, or starts recording one's decisions.",
+        .Help = "Lists the animated entities as index:generation, or starts keeping one's decisions, which a "
+                "recording of play then holds.",
         .Callback = [&world](ConsoleExecutionContext&, std::span<const std::string> args) {
             ConsoleResult result;
             if (!world.IsRegistered<AnimRig>())
@@ -124,45 +125,7 @@ void RegisterAnimationConsole(ConsoleRegistry& console, World& world)
             }
             if (std::as_const(world).TryGet<AnimDecisionLog>(*entity) == nullptr)
                 world.AddComponent(*entity, AnimDecisionLog{});
-            result.Info(std::format("recording {}; `anim.trace.export {} <file>` writes what it has", args[0],
-                                    args[0]));
-            return result;
-        },
-    });
-    (void)console.RegisterCommand({
-        .Name = "anim.trace.export",
-        .Owner = "engine",
-        .Usage = "anim.trace.export <entity> <file>",
-        .Help = "Writes an entity's recorded decisions, with names resolved, as an animation.trace document.",
-        .Callback = [&world](ConsoleExecutionContext&, std::span<const std::string> args) {
-            ConsoleResult result;
-            const std::optional<EntityId> entity = args.size() == 2 ? ParseAnimatedEntity(world, args[0]) : std::nullopt;
-            if (!entity)
-            {
-                result.Status = ConsoleStatus::InvalidArguments;
-                result.Error("usage: anim.trace.export <entity> <file>");
-                return result;
-            }
-            AnimRigBindings* bindings = world.TryGetResource<AnimRigBindings>();
-            const AnimBoundRig* rig =
-                bindings != nullptr ? bindings->Resolve(std::as_const(world).TryGet<AnimRig>(*entity)->Rig, world)
-                                    : nullptr;
-            const JsonValue trace = WriteAnimTrace(world, *entity, rig);
-            if (trace.IsNull())
-            {
-                result.Status = ConsoleStatus::ExecutionFailed;
-                result.Error(std::format("{} is not recording; `anim.trace {}` starts it", args[0], args[0]));
-                return result;
-            }
-            std::ofstream out(args[1], std::ios::binary);
-            out << JsonFormat(trace, 2) << "\n";
-            if (!out.good())
-            {
-                result.Status = ConsoleStatus::ExecutionFailed;
-                result.Error(std::format("could not write {}", args[1]));
-                return result;
-            }
-            result.Info(std::format("wrote {}", args[1]));
+            result.Info(std::format("recording {}; `recording.save <file>` writes what it has", args[0]));
             return result;
         },
     });

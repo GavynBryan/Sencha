@@ -49,12 +49,32 @@ LogicPlace LogicGraphTick::PlaceOf(const LogicPartRun& part) const
     return { .Frame = Run.PartOf(part).Frame, .Instance = part.Instance };
 }
 
+LogicGraphRecord LogicGraphTick::DoneBy(const LogicPartRun& part, LogicGraphDid did)
+{
+    return { .Did = did, .Part = part.Part, .Instance = part.Instance, .State = part.State };
+}
+
+LogicGraphRecord LogicGraphTick::DoneBy(const LogicFlow& flow, LogicGraphDid did) const
+{
+    return { .Did = did, .Part = Run.Parts[flow.Part].Part, .Instance = flow.Instance, .Step = flow.At };
+}
+
+void LogicGraphTick::RecordStanding(std::uint16_t part)
+{
+    const auto stands = [&](LogicGraphRecord record) {
+        record.Already = true;
+        KeepLogicGraphRecord(Run, Host, std::move(record), Scratch.Records);
+    };
+    stands(DoneBy(Run.Parts[part], LogicGraphDid::EnteredState));
+    for (const LogicFlow& flow : Run.Flows)
+        if (flow.Part == part && (flow.Is == FlowStatus::Waiting || flow.Is == FlowStatus::Joining))
+            stands(DoneBy(flow, LogicGraphDid::BeganToWait));
+    Holding.RecordStanding(part);
+}
+
 void LogicGraphTick::Record(LogicGraphRecord record)
 {
-    record.Tick = Host.Tick;
-    record.Self = Run.Self;
-    record.Graph = Run.Graph;
-    Scratch.Records.push_back(std::move(record));
+    KeepLogicGraphRecord(Run, Host, std::move(record), Scratch.Records);
     ++Run.Changes;
 }
 
@@ -99,7 +119,15 @@ void LogicGraphTick::Stop()
     CancelFlowsOf(0, LogicFlowStopped::GraphStopped);
     Holding.MarkPart(0);
     Holding.LetGo();
-    Run.Parts.front().Is = PartStatus::Idle;
+    StopPart(0, LogicFlowStopped::GraphStopped);
+}
+
+void LogicGraphTick::StopPart(std::uint16_t part, LogicFlowStopped why)
+{
+    LogicGraphRecord stopped = DoneBy(Run.Parts[part], LogicGraphDid::Stopped);
+    stopped.Stopped = why;
+    Record(std::move(stopped));
+    Run.Parts[part].Is = PartStatus::Idle;
 }
 
 void LogicGraphTick::StartPart(std::uint16_t part, std::uint16_t runBy, PersistableRef instigator)
@@ -149,15 +177,14 @@ void LogicGraphTick::EnterState(std::uint16_t part, std::uint16_t state, Persist
     run.State = state;
     run.Entered = Host.Now();
     run.Instigator = instigator;
-    Record({ .Did = LogicGraphDid::EnteredState, .Part = run.Part, .State = state });
+    Record(DoneBy(run, LogicGraphDid::EnteredState));
     const CompiledLogicState& entered = Run.StateOf(run);
     ForgetAnswers(run, entered);
     Holding.HoldForState(part, entered);
     for (std::uint16_t step = entered.FirstStep; step < entered.FirstHold; ++step)
         if (Run.StepOf(step).Kind->Part == LogicStepPart::Start
             && LogicBodyOf<CompiledLogicStart>(Run.StepOf(step)).OnEntering)
-            Begin({ .At = Run.StepOf(step).Exits.front(), .Began = step, .Part = part, .Instance = run.Instance,
-                    .Instigator = instigator });
+            BeginAt(step, part, instigator);
 }
 
 void LogicGraphTick::ChangeState(std::uint16_t part, std::uint16_t state, PersistableRef instigator)
@@ -174,12 +201,10 @@ void LogicGraphTick::EndPart(std::uint16_t part)
     Holding.MarkPart(part);
     Holding.LetGo();
     LogicPartRun& run = Run.Parts[part];
-    Record({ .Did = LogicGraphDid::Ended, .Part = run.Part });
+    Record(DoneBy(run, LogicGraphDid::Ended));
     run.Is = run.RunBy == kNoLogicFlow ? PartStatus::Ended : PartStatus::Idle;
-    if (run.RunBy == kNoLogicFlow)
-        return;
-    const std::uint16_t step = Run.Flows[run.RunBy].At;
-    GoOn(run.RunBy, step, Run.StepOf(step).Exits.front());
+    if (run.RunBy != kNoLogicFlow)
+        LeaveStep(run.RunBy, 0);
 }
 
 // Each part after the one it is within, so a state that is left takes the graphs in it along.
@@ -204,8 +229,10 @@ bool LogicGraphTick::LetsOut(std::uint16_t part, std::uint16_t index, Persistabl
     for (std::size_t i = 0; i < Run.Arrived; ++i)
     {
         const LogicHeardEvent& heard = Run.Inbox[i];
+        LogicGraphRecord turned = DoneBy(run, LogicGraphDid::TurnedEventAway);
+        turned.Exit = index;
         if (heard.Tick >= Host.Now() || heard.Tick < run.Entered
-            || !Takes(exit.Heard, heard, place, { .Part = run.Part, .State = run.State, .Exit = index }))
+            || !Takes(exit.Heard, heard, place, std::move(turned)))
             continue;
         instigator = Hearing.InstigatorOf(exit.Heard, heard);
         return true;
@@ -222,7 +249,9 @@ bool LogicGraphTick::TakeExit(std::uint16_t part)
         PersistableRef instigator = run.Instigator;
         if (!LetsOut(part, i, instigator))
             continue;
-        Record({ .Did = LogicGraphDid::LeftState, .Part = run.Part, .State = run.State, .Exit = i });
+        LogicGraphRecord left = DoneBy(run, LogicGraphDid::LeftState);
+        left.Exit = i;
+        Record(std::move(left));
         if (exits[i].To == kNoLogicState)
             EndPart(part);
         else
@@ -251,6 +280,15 @@ void LogicGraphTick::Begin(const LogicFlow& flow)
     free->Order = ++Run.NextOrder;
 }
 
+void LogicGraphTick::BeginAt(std::uint16_t start, std::uint16_t part, PersistableRef instigator)
+{
+    LogicFlow flow{ .At = start, .Began = start, .Part = part, .Instance = Run.Parts[part].Instance,
+                    .Instigator = instigator };
+    Record(DoneBy(flow, LogicGraphDid::BeganFlow));
+    flow.At = Run.StepOf(start).Exits.front();
+    Begin(flow);
+}
+
 void LogicGraphTick::RunReady()
 {
     while (!IsOver())
@@ -271,16 +309,17 @@ void LogicGraphTick::KeepWritten()
 
 void LogicGraphTick::RecordRan(std::uint16_t flow)
 {
-    const std::uint16_t part = Run.Parts[Run.Flows[flow].Part].Part;
+    const LogicGraphRecord by = DoneBy(Run.Flows[flow], LogicGraphDid::RanStep);
     // No step runs twice before a wait, and both lists are in the order they ran.
     auto settled = Scratch.Settled.cbegin();
     for (const LogicStepRan& ran : Scratch.Ran)
     {
         for (; settled != Scratch.Settled.cend() && settled->Step == ran.Step; ++settled)
-            Record({ .Did = LogicGraphDid::ConditionSettled, .Part = part, .Step = settled->Step, .Exit = settled->Exit,
-                     .Condition = settled->Condition, .Said = settled->Answer });
-        Record({ .Did = LogicGraphDid::RanStep, .Part = part, .Step = ran.Step, .Exit = ran.Exit, .Failed = ran.Failed,
-                 .Answer = ran.Answer, .Verb = ran.Verb });
+            Record({ .Did = LogicGraphDid::ConditionSettled, .Part = by.Part, .Instance = by.Instance,
+                     .Step = settled->Step, .Exit = settled->Exit, .Condition = settled->Condition,
+                     .Said = settled->Answer });
+        Record({ .Did = LogicGraphDid::RanStep, .Part = by.Part, .Instance = by.Instance, .Step = ran.Step,
+                 .Exit = ran.Exit, .Failed = ran.Failed, .Answer = ran.Answer, .Verb = ran.Verb });
     }
     Steps += Scratch.Ran.size();
 }
@@ -344,6 +383,15 @@ void LogicGraphTick::GoOn(std::uint16_t flow, std::uint16_t step, std::uint16_t 
     at.Is = FlowStatus::Ready;
 }
 
+void LogicGraphTick::LeaveStep(std::uint16_t flow, std::uint16_t exit)
+{
+    const std::uint16_t step = Run.Flows[flow].At;
+    LogicGraphRecord went = DoneBy(Run.Flows[flow], LogicGraphDid::WentOn);
+    went.Exit = exit;
+    Record(std::move(went));
+    GoOn(flow, step, Run.StepOf(step).Exits[exit]);
+}
+
 void LogicGraphTick::GoTo(std::uint16_t flow, std::uint16_t state)
 {
     LogicFlow& leaving = Run.Flows[flow];
@@ -365,9 +413,12 @@ void LogicGraphTick::EndFlow(std::uint16_t flow)
 void LogicGraphTick::Cancel(std::uint16_t flow, LogicFlowStopped why)
 {
     // One that is leaving ends what it is in by a step of its own.
-    if (const LogicFlow& stopped = Run.Flows[flow]; stopped.Is != FlowStatus::Leaving && stopped.At != kNoLogicStep)
-        Record({ .Did = LogicGraphDid::FlowStopped, .Part = Run.Parts[stopped.Part].Part, .Step = stopped.At,
-                 .Stopped = why });
+    if (const LogicFlow& ended = Run.Flows[flow]; ended.Is != FlowStatus::Leaving && ended.At != kNoLogicStep)
+    {
+        LogicGraphRecord stopped = DoneBy(ended, LogicGraphDid::FlowStopped);
+        stopped.Stopped = why;
+        Record(std::move(stopped));
+    }
     for (std::uint16_t child = 0; child < Run.Flows.size(); ++child)
         if (Run.Flows[child].Is != FlowStatus::Free && Run.Flows[child].Parent == flow)
             Cancel(child, why);
@@ -377,7 +428,7 @@ void LogicGraphTick::Cancel(std::uint16_t flow, LogicFlowStopped why)
             continue;
         CancelFlowsOf(part, why);
         Holding.MarkPart(part);
-        Run.Parts[part].Is = PartStatus::Idle;
+        StopPart(part, why);
     }
     Holding.MarkFlow(flow);
     Run.Flows[flow] = LogicFlow{};
@@ -412,7 +463,7 @@ void LogicGraphTick::Keep(std::uint16_t flow, std::uint16_t step)
 void LogicGraphTick::Hold(std::uint16_t flow, std::uint16_t step)
 {
     const bool failed = Holding.TakeForFlow(step, flow) == LogicHold::Status::Failed;
-    GoOn(flow, step, Run.StepOf(step).Exits[failed ? 1 : 0]);
+    LeaveStep(flow, failed ? 1 : 0);
 }
 
 std::uint64_t LogicGraphTick::TicksOf(const CompiledLogicWait& wait, LogicPlace place)
@@ -438,7 +489,7 @@ void LogicGraphTick::BeginToWait(std::uint16_t flow)
     waiting.Since = Host.Now();
     waiting.After = Acting;
     waiting.Until = wait.Time ? Run.Now + TicksOf(wait, PlaceOf(waiting)) : 0;
-    Record({ .Did = LogicGraphDid::BeganToWait, .Part = Run.Parts[waiting.Part].Part, .Step = waiting.At });
+    Record(DoneBy(waiting, LogicGraphDid::BeganToWait));
 }
 
 void LogicGraphTick::FillSlot(std::uint16_t flow, const CompiledLogicSlot& slot)
@@ -465,26 +516,33 @@ void LogicGraphTick::RunGraph(std::uint16_t flow)
     const std::uint16_t part = static_cast<std::uint16_t>(graph.FirstRun + running.Instance);
     if (Run.Parts[part].Is == PartStatus::Running)
     {
-        Record({ .Did = LogicGraphDid::FoundItRunning, .Part = Run.Parts[running.Part].Part, .Step = running.At });
+        Record(DoneBy(running, LogicGraphDid::FoundItRunning));
         return EndFlow(flow);
     }
     running.Is = FlowStatus::Joining;
+    Record(DoneBy(running, LogicGraphDid::BeganToWait));
     for (const CompiledLogicSlot& slot : graph.Slots)
         FillSlot(flow, slot);
     StartPart(part, flow, running.Instigator);
 }
 
-void LogicGraphTick::StartBranch(std::uint16_t flow, std::uint16_t branch, std::uint16_t head, std::uint16_t instance)
+void LogicGraphTick::StartBranch(std::uint16_t flow, std::uint16_t branch, std::uint16_t instance)
 {
-    ++Run.Flows[flow].Children;
-    Begin({ .At = head, .Part = Run.Flows[flow].Part, .Instance = instance, .Parent = flow, .Branch = branch,
-            .Instigator = Run.Flows[flow].Instigator });
+    LogicFlow& joining = Run.Flows[flow];
+    const CompiledLogicStep& step = Run.StepOf(joining.At);
+    LogicGraphRecord started = DoneBy(joining, LogicGraphDid::StartedBranch);
+    started.Exit = LogicBodyOf<CompiledLogicJoin>(step).Branches[branch].Starts;
+    ++joining.Children;
+    Begin({ .At = step.Exits[started.Exit], .Part = joining.Part, .Instance = instance, .Parent = flow,
+            .Branch = branch, .Instigator = joining.Instigator });
+    Record(std::move(started));
 }
 
 void LogicGraphTick::Join(std::uint16_t flow)
 {
     LogicFlow& joining = Run.Flows[flow];
     joining.Is = FlowStatus::Joining;
+    Record(DoneBy(joining, LogicGraphDid::BeganToWait));
     joining.Children = 0;
     joining.ListAt = 0;
     const CompiledLogicJoin& join = LogicBodyOf<CompiledLogicJoin>(Run.StepOf(joining.At));
@@ -492,7 +550,7 @@ void LogicGraphTick::Join(std::uint16_t flow)
         JoinList(flow, join);
     else
         for (std::size_t branch = 0; branch < join.Branches.size(); ++branch)
-            StartBranch(flow, static_cast<std::uint16_t>(branch), join.Branches[branch].Head, joining.Instance);
+            StartBranch(flow, static_cast<std::uint16_t>(branch), joining.Instance);
 }
 
 void LogicGraphTick::JoinList(std::uint16_t flow, const CompiledLogicJoin& join)
@@ -504,7 +562,7 @@ void LogicGraphTick::JoinList(std::uint16_t flow, const CompiledLogicJoin& join)
     while (StartNextInList(flow, join) && join.Together)
         ;
     if (Run.Flows[flow].Children == 0)
-        GoOn(flow, Run.Flows[flow].At, join.Branches.front().Then);
+        LeaveStep(flow, join.Branches.front().Then);
 }
 
 bool LogicGraphTick::StartNextInList(std::uint16_t flow, const CompiledLogicJoin& join)
@@ -520,7 +578,7 @@ bool LogicGraphTick::StartNextInList(std::uint16_t flow, const CompiledLogicJoin
         ofItsOwn ? joining.Instance * table.Frames[frame].Copies + joining.ListAt : joining.Instance);
     Run.Values[table.PlaceOf(join.Item, frame, instance)] = AuthoredValue(joining.List[joining.ListAt]);
     ++joining.ListAt;
-    StartBranch(flow, 0, join.Branches.front().Head, instance);
+    StartBranch(flow, 0, instance);
     return true;
 }
 
@@ -540,7 +598,7 @@ void LogicGraphTick::BranchEnded(std::uint16_t flow, std::uint16_t branch)
     if (join.Join == LogicJoin::Each && !join.Together && StartNextInList(flow, join))
         return;
     if (joining.Children == 0)
-        GoOn(flow, joining.At, join.Branches[branch].Then);
+        LeaveStep(flow, join.Branches[branch].Then);
 }
 
 void LogicGraphTick::HearEvents()
@@ -578,14 +636,11 @@ void LogicGraphTick::WakeWaiting(const LogicHeardEvent& heard)
          flow = EarliestFlow(Run.Flows, listens, last))
     {
         last = Run.Flows[flow].Order;
-        const std::uint16_t step = Run.Flows[flow].At;
-        const std::uint16_t part = Run.Parts[Run.Flows[flow].Part].Part;
-        const CompiledHeardEvent& event = LogicBodyOf<CompiledLogicWait>(Run.StepOf(step)).Heard;
-        if (!Takes(event, heard, PlaceOf(Run.Flows[flow]), { .Part = part, .Step = step }))
+        const CompiledHeardEvent& event = LogicBodyOf<CompiledLogicWait>(Run.StepOf(Run.Flows[flow].At)).Heard;
+        if (!Takes(event, heard, PlaceOf(Run.Flows[flow]), DoneBy(Run.Flows[flow], LogicGraphDid::TurnedEventAway)))
             continue;
         Hearing.Keep(event, heard, PlaceOf(Run.Flows[flow]));
-        Record({ .Did = LogicGraphDid::WentOn, .Part = part, .Step = step });
-        GoOn(flow, step, Run.StepOf(step).Exits.front());
+        LeaveStep(flow, 0);
     }
 }
 
@@ -600,7 +655,6 @@ bool LogicGraphTick::Takes(const CompiledHeardEvent& listens, const LogicHeardEv
     const std::optional<ConditionsSettled> judged = Hearing.Judge(listens, heard, place);
     if (!judged || !judged->By)
         return judged.has_value();
-    listener.Did = LogicGraphDid::TurnedEventAway;
     listener.Condition = static_cast<std::uint16_t>(*judged->By);
     listener.Said = judged->Answer;
     Record(std::move(listener));
@@ -621,7 +675,9 @@ void LogicGraphTick::BeginStart(std::uint16_t part, std::uint16_t step, const Lo
     const LogicPlace place = PlaceOf(Run.Parts[part]);
     const std::uint16_t running = FlowBegunAt(part, step);
     if (start.OnEntering || (running != kNoLogicFlow && !start.Restarts)
-        || !Takes(start.Heard, heard, place, { .Part = Run.Parts[part].Part, .Step = step }))
+        || !Takes(start.Heard, heard, place,
+                  { .Did = LogicGraphDid::TurnedEventAway, .Part = Run.Parts[part].Part, .Instance = place.Instance,
+                    .Step = step }))
         return;
     if (running != kNoLogicFlow)
     {
@@ -629,8 +685,7 @@ void LogicGraphTick::BeginStart(std::uint16_t part, std::uint16_t step, const Lo
         Holding.LetGo();
     }
     Hearing.Keep(start.Heard, heard, place);
-    Begin({ .At = Run.StepOf(step).Exits.front(), .Began = step, .Part = part, .Instance = place.Instance,
-            .Instigator = Hearing.InstigatorOf(start.Heard, heard) });
+    BeginAt(step, part, Hearing.InstigatorOf(start.Heard, heard));
 }
 
 std::optional<std::uint16_t> LogicGraphTick::ExitOf(const LogicFlow& flow, const CompiledLogicWait& wait)
@@ -664,14 +719,11 @@ void LogicGraphTick::GoOnFromWaits()
         if (flow == kNoLogicFlow)
             return;
         last = Run.Flows[flow].Order;
-        const std::uint16_t step = Run.Flows[flow].At;
         const std::optional<std::uint16_t> exit =
-            ExitOf(Run.Flows[flow], LogicBodyOf<CompiledLogicWait>(Run.StepOf(step)));
+            ExitOf(Run.Flows[flow], LogicBodyOf<CompiledLogicWait>(Run.StepOf(Run.Flows[flow].At)));
         if (!exit)
             continue;
-        Record({ .Did = LogicGraphDid::WentOn, .Part = Run.Parts[Run.Flows[flow].Part].Part, .Step = step,
-                 .Exit = *exit });
-        GoOn(flow, step, Run.StepOf(step).Exits[*exit]);
+        LeaveStep(flow, *exit);
         RunReady();
     }
 }

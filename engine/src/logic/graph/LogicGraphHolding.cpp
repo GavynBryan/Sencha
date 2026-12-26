@@ -78,6 +78,19 @@ LeaseKeys KeysOf(const LogicGraphRun& run)
     return LeaseKeys(run.Self, "logic graph", 0);
 }
 
+LogicGraphDid DidOf(LogicHold::Status status)
+{
+    switch (status)
+    {
+    case LogicHold::Status::Waiting: return LogicGraphDid::HoldWaits;
+    case LogicHold::Status::Held: return LogicGraphDid::HoldTaken;
+    case LogicHold::Status::Completed: return LogicGraphDid::HoldCompleted;
+    case LogicHold::Status::Failed: return LogicGraphDid::HoldFailed;
+    case LogicHold::Status::Free: break;
+    }
+    return LogicGraphDid::HoldReleased;
+}
+
 LogicHold::Status StatusOf(LeaseStanding standing)
 {
     switch (standing)
@@ -189,20 +202,28 @@ bool LogicGraphHolding::GiveAsBefore(LogicHold& hold, const LogicHoldBefore& bef
                                { .Binding = call.Binding, .Given = hold.Given });
 }
 
+void LogicGraphHolding::Record(const LogicHold& hold, LogicGraphRecord record)
+{
+    record.Part = Run.Parts[hold.Part].Part;
+    record.Instance = hold.Instance;
+    record.Step = hold.Step;
+    record.Verb = HoldBody(Run, hold.Step).Call.Binding.Verb;
+    KeepLogicGraphRecord(Run, Host, std::move(record), Scratch.Records);
+}
+
+void LogicGraphHolding::RecordStanding(std::uint16_t part)
+{
+    for (const LogicHold& hold : Run.Holds)
+        if (hold.Is != LogicHold::Status::Free && hold.Part == part)
+            Record(hold, { .Did = DidOf(hold.Is), .Already = true });
+}
+
 void LogicGraphHolding::Settle(LogicHold& hold, LogicHold::Status status, const VerbAnswer& answer)
 {
-    const bool failed = status == LogicHold::Status::Failed;
-    if (hold.Is != status && (failed || status == LogicHold::Status::Completed))
-        Scratch.Records.push_back({ .Tick = Host.Tick,
-                                    .Self = Run.Self,
-                                    .Graph = Run.Graph,
-                                    .Did = failed ? LogicGraphDid::HoldFailed : LogicGraphDid::HoldCompleted,
-                                    .Part = Run.Parts[hold.Part].Part,
-                                    .Step = hold.Step,
-                                    .Failed = failed,
-                                    .Answer = answer,
-                                    .Verb = HoldBody(Run, hold.Step).Call.Binding.Verb });
-    Run.Changes += hold.Is != status ? 1 : 0;
+    if (hold.Is == status)
+        return;
+    Record(hold, { .Did = DidOf(status), .Failed = status == LogicHold::Status::Failed, .Answer = answer });
+    ++Run.Changes;
     hold.Is = status;
 }
 
@@ -297,12 +318,14 @@ void LogicGraphHolding::HoldForState(std::uint16_t part, const CompiledLogicStat
         LogicGraphScratch::WantedHold& wanted = Scratch.Wanted[step - state.FirstHold];
         if (LogicHold* held = AlreadyHeld(part, step, wanted))
         {
+            Record(*held, { .Did = LogicGraphDid::HoldPassedOn });
             LogicHold& hold = HoldAt(step, instance);
             std::swap(hold, *held);
             // The same values, in the order this step is given them.
             std::swap(hold.Given, wanted.Given);
             hold.Step = step;
             hold.Kept = true;
+            Record(hold, { .Did = DidOf(hold.Is), .Already = true });
         }
     }
     for (LogicHold& hold : Run.Holds)
@@ -393,7 +416,10 @@ void LogicGraphHolding::LetGo()
     });
     for (LogicHold& hold : Run.Holds)
         if (std::exchange(hold.Going, false))
+        {
+            Record(hold, { .Did = LogicGraphDid::HoldReleased });
             hold.Is = LogicHold::Status::Free;
+        }
 }
 
 void LogicGraphHolding::LetGoOfOthers(std::span<const std::uint16_t> kept)

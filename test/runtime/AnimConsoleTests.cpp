@@ -1,18 +1,16 @@
-// What the animation console reports: a rig's content risk, and one entity's
-// decisions written out as a trace another machine can read.
+// What the animation console reports: a rig's content risk, and which entities' decisions are kept for a recording.
 
 #include "AnimRigFixture.h"
 
 #include <anim/AnimDecisionLog.h>
 #include <anim/AnimRigRisk.h>
-#include <anim/AnimTrace.h>
+#include <anim/AnimDecisionRecording.h>
 #include <core/console/ConsoleService.h>
+#include <recording/PlayRecordingReader.h>
+#include <recording/PlayRecordingWriter.h>
 
 #include <algorithm>
-#include <filesystem>
 #include <format>
-#include <fstream>
-#include <sstream>
 
 namespace
 {
@@ -81,45 +79,82 @@ TEST(AnimRigRisk, ABehaviorAFactAndARequestBothSelectIsReported)
     EXPECT_TRUE(HasRule(risk, "anim.risk.fact_and_request"));
 }
 
-TEST(AnimTrace, AnEntityWithoutALogHasNoTrace)
+namespace
+{
+    PlayRecordingReader Recorded(PlayRecordingWriter& writer)
+    {
+        PlayRecordingReader reader;
+        reader.Read(writer.Take());
+        return reader;
+    }
+
+    std::string TextOf(const PlayRecord& record, std::string_view member)
+    {
+        return std::string(JsonValue(record.More).TextOr(member));
+    }
+
+    bool HasOne(const PlayRecordingReader& recording, std::string_view member, std::string_view text)
+    {
+        return std::ranges::any_of(recording.Records(),
+                                   [&](const PlayRecord& record) { return TextOf(record, member) == text; });
+    }
+}
+
+TEST(AnimDecisionRecording, AnEntityWithoutALogIsNotInIt)
 {
     TraceFixture fixture;
     const EntityId bare = fixture.Fx.Entities.CreateEntity();
     fixture.Fx.Entities.AddComponent(bare, AnimRig{ fixture.Rig });
-    EXPECT_TRUE(WriteAnimTrace(fixture.Fx.Entities, bare, &fixture.Fx.Bound(fixture.Rig)).IsNull());
+    PlayRecordingWriter writer(1.0 / 60.0);
+    WriteAnimDecisions(fixture.Fx.Entities, writer);
+    EXPECT_TRUE(Recorded(writer).Lanes().empty());
 }
 
-// Names, not ids: the tags and content a trace names mean nothing on another
-// machine as numbers.
-TEST(AnimTrace, RecordsCarryResolvedNames)
+// Names, not ids: the tags and content a decision names mean nothing on another machine as numbers.
+TEST(AnimDecisionRecording, DecisionsCarryResolvedNames)
 {
     TraceFixture fixture;
     const EntityId walker = fixture.Fx.Character(fixture.Rig, { .Speed = 1.0f });
     fixture.Fx.Tick(3);
-    const AnimBoundRig& rig = fixture.Fx.Bound(fixture.Rig);
-    const JsonValue trace = WriteAnimTrace(fixture.Fx.Entities, walker, &rig);
-    ASSERT_FALSE(trace.IsNull());
-    EXPECT_EQ(trace.Find("type")->AsString(), kAnimTraceType);
-    EXPECT_EQ(trace.Find("entity")->AsString(), TraceFixture::Id(walker));
-    EXPECT_EQ(trace.Find("rig")->AsString(), "asset://anim/character.rig.sdata");
-    EXPECT_EQ(trace.Find("captured")->AsString(), "decisions");
+    PlayRecordingWriter writer(1.0 / 60.0);
+    WriteAnimDecisions(fixture.Fx.Entities, writer);
+    const PlayRecordingReader recording = Recorded(writer);
+    ASSERT_EQ(recording.Lanes().size(), 1u);
+    EXPECT_EQ(recording.Lanes()[0].Kind, kAnimRigLane);
+    EXPECT_EQ(recording.Lanes()[0].Entity, TraceFixture::Id(walker));
+    EXPECT_EQ(recording.Lanes()[0].Asset, "asset://anim/character.rig.sdata");
+    EXPECT_EQ(recording.Records().size(), fixture.Fx.Log(walker).Size());
 
-    const JsonValue::Array& records = trace.Find("records")->AsArray();
-    ASSERT_EQ(records.size(), fixture.Fx.Log(walker).Size());
-    const auto entered = std::ranges::find_if(records, [](const JsonValue& record) {
-        const JsonValue* behavior = record.Find("behavior");
-        return behavior != nullptr && behavior->AsString() == "Anim.Locomotion.Walk";
+    const auto entered = std::ranges::find_if(recording.Records(), [](const PlayRecord& record) {
+        return TextOf(record, "behavior") == "Anim.Locomotion.Walk";
     });
-    ASSERT_NE(entered, records.end());
-    EXPECT_EQ(entered->Find("layer_name")->AsString(), "anim.layer.base");
-    const auto playing = std::ranges::find_if(records, [](const JsonValue& record) {
-        const JsonValue* content = record.Find("content");
-        return content != nullptr && content->IsString() && content->AsString() == "asset://anim/walk.sanim";
-    });
-    EXPECT_NE(playing, records.end());
+    ASSERT_NE(entered, recording.Records().end());
+    EXPECT_EQ(TextOf(*entered, "layer_name"), "anim.layer.base");
+    EXPECT_TRUE(HasOne(recording, "content", "asset://anim/walk.sanim"));
 }
 
-TEST(AnimConsole, TraceStartsRecordingAndExportWritesIt)
+TEST(AnimDecisionRecording, WhatTheRingDroppedIsCountedAndTheRestIsWrittenOnce)
+{
+    TraceFixture fixture;
+    const EntityId walker = fixture.Fx.Character(fixture.Rig, { .Speed = 1.0f });
+    AnimDecisionLog& log = *fixture.Fx.Entities.TryGet<AnimDecisionLog>(walker);
+    const std::uint64_t before = log.Written;
+    for (std::uint64_t tick = before; tick < kAnimDecisionLogCapacity + 6; ++tick)
+        log.Append({ .Tick = tick, .Cause = AnimDecisionCause::RequestAdded });
+    PlayRecordingWriter writer(1.0 / 60.0);
+    WriteAnimDecisions(fixture.Fx.Entities, writer);
+    const PlayRecordingReader recording = Recorded(writer);
+    EXPECT_EQ(recording.Records().size(), kAnimDecisionLogCapacity);
+    EXPECT_EQ(recording.Lost(), 6u);
+
+    WriteAnimDecisions(fixture.Fx.Entities, writer);
+    EXPECT_TRUE(writer.Take().empty());
+    log.Append({ .Tick = 200, .Cause = AnimDecisionCause::RequestAdded });
+    WriteAnimDecisions(fixture.Fx.Entities, writer);
+    EXPECT_NE(writer.Take().find("\"tick\":200"), std::string::npos);
+}
+
+TEST(AnimConsole, TraceStartsFollowingAnEntity)
 {
     TraceFixture fixture;
     ConsoleService console;
@@ -135,28 +170,13 @@ TEST(AnimConsole, TraceStartsRecordingAndExportWritesIt)
     ASSERT_TRUE(listed.Succeeded()) << Joined(listed);
     EXPECT_NE(Joined(listed).find(id + " asset://anim/character.rig.sdata\n"), std::string::npos) << Joined(listed);
 
-    const std::filesystem::path file = std::filesystem::temp_directory_path() / "sencha_anim_trace.json";
-    std::filesystem::remove(file);
-    EXPECT_EQ(console.ExecuteLine(std::format("anim.trace.export {} {}", id, file.string())).Status,
-              ConsoleStatus::ExecutionFailed)
-        << "nothing is recording yet";
-
     ASSERT_TRUE(console.ExecuteLine("anim.trace " + id).Succeeded());
     EXPECT_NE(Joined(console.ExecuteLine("anim.trace")).find("(recording)"), std::string::npos);
     fixture.Fx.Motion(walker).Speed = 3.0f;
     fixture.Fx.Tick(3);
-
-    ConsoleResult exported = console.ExecuteLine(std::format("anim.trace.export {} {}", id, file.string()));
-    ASSERT_TRUE(exported.Succeeded()) << Joined(exported);
-    std::ifstream in(file);
-    std::stringstream text;
-    text << in.rdbuf();
-    const std::optional<JsonValue> read = JsonParse(text.str());
-    ASSERT_TRUE(read.has_value());
-    EXPECT_EQ(read->Find("type")->AsString(), kAnimTraceType);
-    EXPECT_FALSE(read->Find("records")->AsArray().empty());
-    in.close();
-    std::filesystem::remove(file);
+    PlayRecordingWriter writer(1.0 / 60.0);
+    WriteAnimDecisions(fixture.Fx.Entities, writer);
+    EXPECT_FALSE(Recorded(writer).Records().empty());
 }
 
 TEST(AnimConsole, AnEntityThatIsNotAnimatedIsRefused)

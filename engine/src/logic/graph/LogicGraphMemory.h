@@ -59,6 +59,10 @@ private:
 void NameEntitiesByIdentity(World& world, AuthoredValue& value);
 
 // Fills the slots of the graph itself from its entity's EntitySlots, when those are not what filled them last.
+// Appends what `run` did in the tick `host` is at.
+void KeepLogicGraphRecord(const LogicGraphRun& run, const LogicGraphHost& host, LogicGraphRecord record,
+                          std::vector<LogicGraphRecord>& records);
+
 void FillLogicGraphSlots(LogicGraphRun& run, const LogicGraphHost& host, std::vector<LogicGraphRecord>& records);
 
 // Leaves the input as one that was never set.

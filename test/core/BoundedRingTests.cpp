@@ -75,3 +75,30 @@ TEST(BoundedRing, LetsGoOfWhatIsTakenOut)
     EXPECT_EQ(shared.use_count(), 1);
     EXPECT_TRUE(ring.IsEmpty());
 }
+
+TEST(BoundedRing, TellsAReaderWhatIsNewSinceItLastLooked)
+{
+    BoundedRing<int> ring(3);
+    std::uint64_t seen = 0;
+    std::vector<int> read;
+    const auto readOn = [&] {
+        read.clear();
+        return ring.ForEachSince(seen, [&](int value) { read.push_back(value); });
+    };
+    EXPECT_EQ(readOn(), 0u);
+    ring.Push(1);
+    ring.Push(2);
+    EXPECT_EQ(readOn(), 0u);
+    EXPECT_EQ(read, (std::vector{ 1, 2 }));
+    EXPECT_EQ(readOn(), 0u);
+    EXPECT_TRUE(read.empty());
+    for (int value = 3; value <= 7; ++value)
+        ring.Push(value);
+    EXPECT_EQ(readOn(), 2u) << "3 and 4 were overwritten before they were read";
+    EXPECT_EQ(read, (std::vector{ 5, 6, 7 }));
+    ring.Push(8);
+    ring.Clear();
+    ring.Push(9);
+    EXPECT_EQ(readOn(), 1u) << "8 was cleared before it was read";
+    EXPECT_EQ(read, (std::vector{ 9 }));
+}

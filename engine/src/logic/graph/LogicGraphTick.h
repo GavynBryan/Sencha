@@ -31,6 +31,8 @@ public:
     void SetVariable(std::uint16_t part, const CompiledLogicVariable& variable);
     // To what the step `flow` is at gives the graph it runs.
     void FillSlot(std::uint16_t flow, const CompiledLogicSlot& slot);
+    // Where everything in the part is, for a history that begins here.
+    void RecordStanding(std::uint16_t part);
 
 private:
     // Its entity has gone, or it has ended: no flow runs on.
@@ -48,6 +50,8 @@ private:
 
     // Flows.
     void Begin(const LogicFlow& flow);
+    // One that begins at the step `start` of the state `part` is in.
+    void BeginAt(std::uint16_t start, std::uint16_t part, PersistableRef instigator);
     void RunReady();
     void Advance(std::uint16_t flow);
     LogicFlowOutcome RunSteps(std::uint16_t flow);
@@ -55,6 +59,9 @@ private:
     void RecordRan(std::uint16_t flow);
     // `step`, which the flow was at, is over and leads to `next`.
     void GoOn(std::uint16_t flow, std::uint16_t step, std::uint16_t next);
+    void StopPart(std::uint16_t part, LogicFlowStopped why);
+    // The step the flow stayed at is over, and it goes on by `exit`.
+    void LeaveStep(std::uint16_t flow, std::uint16_t exit);
     void GoTo(std::uint16_t flow, std::uint16_t state);
     void EndFlow(std::uint16_t flow);
     // Marks what it holds, and what the flows and graphs it started hold; whoever cancels then lets go.
@@ -69,7 +76,7 @@ private:
     void Join(std::uint16_t flow);
     void JoinList(std::uint16_t flow, const CompiledLogicJoin& join);
     [[nodiscard]] bool StartNextInList(std::uint16_t flow, const CompiledLogicJoin& join);
-    void StartBranch(std::uint16_t flow, std::uint16_t branch, std::uint16_t head, std::uint16_t instance);
+    void StartBranch(std::uint16_t flow, std::uint16_t branch, std::uint16_t instance);
     void BranchEnded(std::uint16_t flow, std::uint16_t branch);
 
     // What wakes them.
@@ -89,6 +96,8 @@ private:
     [[nodiscard]] LogicPlace PlaceOf(const LogicFlow& flow) const;
     [[nodiscard]] LogicPlace PlaceOf(const LogicPartRun& part) const;
     [[nodiscard]] std::uint16_t FlowBegunAt(std::uint16_t part, std::uint16_t step) const;
+    [[nodiscard]] static LogicGraphRecord DoneBy(const LogicPartRun& part, LogicGraphDid did);
+    [[nodiscard]] LogicGraphRecord DoneBy(const LogicFlow& flow, LogicGraphDid did) const;
     void Record(LogicGraphRecord record);
 
     LogicGraphRun& Run;

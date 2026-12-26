@@ -28,6 +28,7 @@ class ConsoleRegistry;
 class EngineSchedule;
 class Logger;
 class LoggingProvider;
+class PlayRecordingWriter;
 class SystemOrder;
 struct NetWireNames;
 struct FixedLogicContext;
@@ -86,6 +87,9 @@ public:
 
     [[nodiscard]] const LogicGraphCounters& Counters() const { return Counts; }
     [[nodiscard]] const LogicGraphHistory& History() const { return Did; }
+    // What its graphs did since `out` last had it. Where the history no longer has their beginning, a new recording
+    // is told where each is.
+    void WriteHistory(PlayRecordingWriter& out);
     // Null for an entity that runs none.
     [[nodiscard]] const LogicGraphRun* RunOf(EntityId entity) const;
     // What each graph is in the middle of and what it waits for, of `entity` or of all.

@@ -1,0 +1,112 @@
+#include <recording/PlayRecordingReader.h>
+#include <recording/PlayRecordingWriter.h>
+
+#include <gtest/gtest.h>
+
+#include <string>
+#include <string_view>
+
+namespace
+{
+constexpr std::string_view kBegins = R"({"type":"play.recording","version":1,"tick_seconds":0.5}
+)";
+
+PlayRecordingReader ReaderOf(std::string_view lines)
+{
+    PlayRecordingReader reader;
+    reader.Read(kBegins);
+    reader.Read(lines);
+    return reader;
+}
+
+std::string ProblemOf(std::string_view text)
+{
+    PlayRecordingReader reader;
+    reader.Read(text);
+    return reader.Problem();
+}
+} // namespace
+
+TEST(PlayRecording, ReadsBackWhatWasWritten)
+{
+    PlayRecordingWriter writer(0.5);
+    const auto outer = [] { return PlayLane{ .Kind = "logic.graph", .Entity = "12:1", .Asset = "asset://a.sdata" }; };
+    // Asked for from within: the lane it is in comes before it.
+    const std::uint32_t inner = writer.Lane("inner", [&] {
+        PlayLane lane{ .Kind = "logic.graph", .Entity = "12:1", .Asset = "asset://b.sdata", .Label = "wave" };
+        lane.Within = writer.Lane("outer", outer);
+        lane.WithinAt = "$.data.states{fight}";
+        return lane;
+    });
+    writer.Add({ .Tick = 7, .Lane = inner, .Did = "ran_step", .At = "$.data.steps{one}", .Says = "one ran",
+                 .More = { { "failed", JsonValue(true) } } });
+    writer.AddLost("logic.graph", 0);
+    writer.AddLost("logic.graph", 3);
+    writer.Reach(6);
+    writer.Reach(20);
+    writer.CutShort("it was long");
+
+    PlayRecordingReader reader;
+    reader.Read(writer.Take());
+    EXPECT_EQ(reader.Problem(), "");
+    EXPECT_EQ(reader.TickSeconds(), 0.5);
+    ASSERT_EQ(reader.Lanes().size(), 2u);
+    EXPECT_EQ(reader.Lanes()[0].Asset, "asset://a.sdata");
+    EXPECT_EQ(reader.Lanes()[1].Label, "wave");
+    EXPECT_EQ(reader.Lanes()[1].Within, 0u);
+    EXPECT_EQ(reader.Lanes()[1].WithinAt, "$.data.states{fight}");
+    ASSERT_EQ(reader.Records().size(), 1u);
+    const PlayRecord& record = reader.Records().front();
+    EXPECT_EQ(record.Tick, 7u);
+    EXPECT_EQ(record.Lane, 1u);
+    EXPECT_EQ(record.Did, "ran_step");
+    EXPECT_EQ(record.At, "$.data.steps{one}");
+    EXPECT_EQ(DescribePlayRecord(record), "one ran");
+    ASSERT_EQ(record.More.size(), 1u);
+    EXPECT_EQ(record.More.front().first, "failed");
+    EXPECT_EQ(reader.Lost(), 3u);
+    EXPECT_EQ(reader.FirstTick(), 7u);
+    EXPECT_EQ(reader.LastTick(), 20u);
+    EXPECT_EQ(reader.CutShort(), "it was long");
+    EXPECT_EQ(reader.NotUnderstood(), 0u);
+}
+
+TEST(PlayRecording, ALineNotYetWholeWaitsForTheRest)
+{
+    const std::string text = std::string(kBegins) + R"({"lane":0,"kind":"k"}
+{"in":0,"tick":4,"did":"a"}
+)";
+    for (std::size_t cut = 0; cut <= text.size(); ++cut)
+    {
+        PlayRecordingReader reader;
+        reader.Read(std::string_view(text).substr(0, cut));
+        EXPECT_EQ(reader.Problem(), "") << cut;
+        reader.Read(std::string_view(text).substr(cut));
+        ASSERT_EQ(reader.Records().size(), 1u) << cut;
+        EXPECT_EQ(reader.NotUnderstood(), 0u) << cut;
+    }
+}
+
+TEST(PlayRecording, SaysWhyAFileIsNoRecordingItCanRead)
+{
+    EXPECT_NE(ProblemOf("hello\n").find("not a recording"), std::string::npos);
+    EXPECT_NE(ProblemOf("{\"type\":\"animation.rig\",\"version\":1}\n").find("not a recording"), std::string::npos);
+    EXPECT_NE(ProblemOf("{\"type\":\"play.recording\",\"version\":2,\"tick_seconds\":1}\n").find("version"),
+              std::string::npos);
+    EXPECT_NE(ProblemOf("{\"type\":\"play.recording\",\"version\":1}\n").find("how long a tick is"), std::string::npos);
+}
+
+// A later game writes more than this one knows of.
+TEST(PlayRecording, KeepsWhatItDoesNotKnowAndCountsWhatItCannotUse)
+{
+    const PlayRecordingReader reader = ReaderOf(R"({"lane":0,"kind":"enemy","mood":"cross"}
+{"in":0,"tick":4,"did":"weighed","places":[1,2],"best":{"score":0.5}}
+{"in":3,"tick":4,"did":"weighed"}
+{"in":0,"tick":-4,"did":"weighed"}
+{"weather":"rain"}
+not json
+)");
+    ASSERT_EQ(reader.Records().size(), 1u);
+    EXPECT_EQ(DescribePlayRecord(reader.Records().front()), "places [1,2], best (score 0.5)");
+    EXPECT_EQ(reader.NotUnderstood(), 4u);
+}

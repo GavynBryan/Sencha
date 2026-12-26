@@ -11,7 +11,6 @@ add_library(animation_authoring STATIC
     src/authoring/AnimationRigDocumentEdits.cpp
     src/authoring/AnimationNewFiles.cpp
     src/authoring/AnimationClipPlayerMigration.cpp
-    src/authoring/AnimationTraceImport.cpp
     src/authoring/AnimationBlendComparison.cpp
     src/authoring/AnimationBlendProperties.cpp
     src/authoring/AnimationBlendspacePad.cpp
@@ -54,7 +53,7 @@ add_library(animation_authoring STATIC
     src/authoring/AnimationStageProperties.cpp
     src/authoring/AnimationStageStrokes.cpp
     src/authoring/AnimationTimeline.cpp
-    src/authoring/AnimationTraceProperties.cpp)
+    src/authoring/AnimationRecordingProperties.cpp)
 target_link_libraries(animation_authoring PUBLIC editor_common)
 target_include_directories(animation_authoring PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 sencha_warnings(animation_authoring)

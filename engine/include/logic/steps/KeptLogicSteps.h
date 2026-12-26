@@ -55,9 +55,10 @@ struct CompiledLogicWait
 
 struct CompiledLogicBranch
 {
-    std::uint16_t Head = kNoLogicStep;
-    // Where the step goes on to when this branch is what ended it.
-    std::uint16_t Then = kNoLogicStep;
+    // The step's exit that leads to its first step.
+    std::uint16_t Starts = 0;
+    // The one the step goes on by when this branch is what ended it.
+    std::uint16_t Then = 0;
 };
 
 // LogicStepPart::Join.

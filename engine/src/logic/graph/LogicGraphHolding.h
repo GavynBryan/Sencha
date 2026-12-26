@@ -55,6 +55,9 @@ public:
     // new thing to hold then, and all of it is read anew.
     bool GiveAsBefore(LogicHold& hold, const LogicHoldBefore& before);
 
+    // How everything the part holds stands, for a history that begins here.
+    void RecordStanding(std::uint16_t part);
+
     // Tries again what waits, and asks what is held how it stands.
     void Look();
 
@@ -87,6 +90,7 @@ private:
     void AcquireUnless(LogicHold& hold, std::optional<AuthoredAbsence> missing);
     void Acquire(LogicHold& hold);
     void TryAgain(LogicHold& hold);
+    void Record(const LogicHold& hold, LogicGraphRecord record);
     void Settle(LogicHold& hold, LogicHold::Status status, const VerbAnswer& answer = {});
     // Whether anything it is given names an entity that ended, so waiting for it is no use.
     [[nodiscard]] bool NamesAnEnded(const LogicHold& hold) const;

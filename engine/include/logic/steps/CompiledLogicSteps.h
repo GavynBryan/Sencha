@@ -22,6 +22,8 @@ struct CompiledLogicStep
     std::shared_ptr<const void> Body;
     // In its description's order; kNoLogicStep ends the flow.
     std::vector<std::uint16_t> Exits;
+    // LogicExitDesc::Name of each.
+    std::vector<std::string> ExitNames;
     // Where what it answers is kept, or nowhere.
     std::uint16_t Result = kNoAuthoredInput;
     std::uint16_t Frame = 0;

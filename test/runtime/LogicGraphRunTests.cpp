@@ -253,11 +253,88 @@ TEST(LogicGraphRun, TheHistorySaysWhichConditionKeptItFromGoingOn)
            {"key": "pick", "choose": "first", "options": [{"when": [{"query": "test.ready"}], "do": "well"}, {"do": "badly"}]}, )"
         + Open("well", 1) + ", " + Open("badly", 2)));
     world.Tick();
-    EXPECT_EQ(world.DidOn(gate), (Lines{ "started", "entered state only", "only/first: condition 1 answered no",
+    EXPECT_EQ(world.DidOn(gate), (Lines{ "started", "entered state only", "only/begin began", "only/first: condition 1 answered no",
                                          "only/first ran, and went on to only/pick",
                                          "only/pick (first) may not go on to only/well: condition 1 answered no",
                                          "only/pick (first) ran, and went on to only/badly",
                                          "only/badly (test.open) ran, and went on to its end" }));
+}
+
+TEST(LogicGraphRun, TheHistoryFollowsAFlowThroughWhatItStarts)
+{
+    RunningLogicGraphs world;
+    ASSERT_EQ(world.Load("asset://graphs/inner.sdata", R"({"states": [{"key": "one", "steps": [
+        {"key": "begin", "on_enter": true, "next": "end"}, {"key": "end", "end": true}]}]})"), "");
+    const EntityId gate = world.Place(OneState(
+        R"({"key": "first", "all_of": ["held", "inside"], "next": "say"},
+           {"key": "held", "hold": "test.lamp", "arguments": {"target": {"port": "self"}}},
+           {"key": "inside", "graph": {"data": "asset://graphs/inner.sdata"}}, )" + Open("say", 1)));
+    world.Tick();
+    EXPECT_EQ(world.DidOn(gate), (Lines{ "started", "entered state only", "only/begin began",
+                                         "only/first waits for what it begins", "only/first began only/held",
+                                         "only/first began only/inside", "only/held (test.lamp) took hold",
+                                         "only/held (test.lamp) went on to its end",
+                                         "only/inside (asset://graphs/inner.sdata) started its graph",
+                                         "entered state only/inside/one", "only/inside/begin began",
+                                         "only/inside/end ran, and went on to its end",
+                                         "the graph of only/inside ended",
+                                         "only/inside (asset://graphs/inner.sdata) saw its graph end",
+                                         "only/first saw everything it began end",
+                                         "only/say (test.open) ran, and went on to its end" }));
+}
+
+TEST(LogicGraphRun, TheHistorySaysWhichOfAListEachStepRanFor)
+{
+    RunningLogicGraphs world;
+    const std::array doors{ world.Entities.CreateEntity(), world.Entities.CreateEntity() };
+    const EntityId gate = world.Place(
+        OneState(R"({"key": "first", "for_each": "doors", "as": "one", "do": "pause"}, {"key": "pause", "wait": 0.1})"),
+        { SlotGiven("doors", { doors[0], doors[1] }) });
+    world.Tick(2);
+    const Lines did = world.DidOn(gate);
+    for (const char* said : { "only/pause #1 began to wait", "only/pause #2 began to wait",
+                              "only/pause #2 waited long enough", "only/first (doors) is through its list" })
+        EXPECT_EQ(std::ranges::count(did, said), 1) << said << testing::PrintToString(did);
+}
+
+TEST(LogicGraphRun, TheHistorySaysWhatIsHeldOnAndWhatIsLetGo)
+{
+    RunningLogicGraphs world;
+    const EntityId gate = world.Place(std::format(
+        R"({{"states": [
+            {{"key": "one", "holds": [{}, {}], "exits": [{{"key": "on", "on_event": "logic.signalled", "to": "two"}}]}},
+            {{"key": "two", "holds": [{}]}}]}})",
+        Lamp("same", 1), Lamp("old", 2), Lamp("still", 1)));
+    world.Tick();
+    (void)world.Signal(gate);
+    world.Tick();
+    world.Entities.RemoveComponent<LogicGraph>(gate);
+    world.Tick();
+    EXPECT_EQ(world.DidOn(gate), (Lines{ "started", "entered state one", "one/same (test.lamp) took hold",
+                                         "one/old (test.lamp) took hold", "left state one by exit 'on'",
+                                         "entered state two", "one/same (test.lamp) is held on in the next state",
+                                         "two/still (test.lamp) is held", "one/old (test.lamp) is held no more",
+                                         "two/still (test.lamp) is held no more", "was stopped" }));
+}
+
+TEST(LogicGraphRun, AHistoryThatBeginsAgainSaysWhereEverythingAlreadyIs)
+{
+    RunningLogicGraphs world;
+    const auto graph = [](double seconds) {
+        return OneState(std::format(
+            R"({{"key": "first", "hold": "test.lamp", "arguments": {{"target": {{"port": "self"}}}}, "next": "pause"}},
+               {{"key": "pause", "wait": {}}})", seconds));
+    };
+    ASSERT_EQ(world.Load("asset://graphs/edited.sdata", graph(8)), "");
+    const EntityId gate = world.PlaceLoaded("asset://graphs/edited.sdata");
+    world.Tick();
+    ASSERT_EQ(world.Load("asset://graphs/edited.sdata", graph(9)), "");
+    world.Tick();
+    const Lines did = world.DidOn(gate);
+    const auto back = std::ranges::find(did, "goes on from where it was");
+    EXPECT_EQ(Lines(back, did.end()), (Lines{ "goes on from where it was", "is in state only", "only/pause is waiting",
+                                              "only/first (test.lamp) is held" }))
+        << testing::PrintToString(did);
 }
 
 TEST(LogicGraphRun, TheHistorySaysWhyAnEventWasTurnedAway)

@@ -3,6 +3,8 @@
 #include "data/DataPath.h"
 #include "json/JsonObjectEdit.h"
 
+#include <logic/graph/LogicKeyPath.h>
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -105,11 +107,10 @@ std::string LogicGraphElementPath(const LogicGraphElement& element)
 
 std::string LogicGraphElementPathByKey(const JsonValue& data, const LogicGraphElement& element)
 {
-    const auto named = [&](const LogicGraphElement& each) {
+    const auto keyOf = [&](const LogicGraphElement& each) {
         const JsonValue* found = FindLogicGraphElement(data, each);
-        return std::format(".{}{{{}}}", each.List, found != nullptr ? ReadMemberString(*found, "key") : std::string());
+        return found != nullptr ? ReadMemberString(*found, "key") : std::string();
     };
-    const std::string state =
-        IsLogicStateList(element.List) ? named({ .List = kStates, .Index = element.State }) : std::string();
-    return std::format("{}{}{}", kDataPathRoot, state, named(element));
+    return LogicKeyPath(IsLogicStateList(element.List) ? keyOf({ .List = kStates, .Index = element.State }) : std::string(),
+                        element.List, keyOf(element));
 }

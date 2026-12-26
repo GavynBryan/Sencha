@@ -72,7 +72,7 @@ LogicExitView ExitFor(const RefusalReason& reason, const LogicMemberView& view)
              .Key = std::format("{}.{}", view.Key, reason.Name),
              .Label = reason.Label,
              .Tooltip = reason.Summary,
-             .Name = reason.Name,
+             .Name = std::format("{}.{}", view.Member.Name, reason.Name),
              .Written = written != nullptr ? FindMember(*written, reason.Name) : nullptr,
              .LeftOut = kGoesOn };
 }

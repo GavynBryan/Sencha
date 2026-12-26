@@ -66,7 +66,7 @@ struct CompiledChooseStep
     std::uint16_t Place = 0;
 };
 
-bool ReadChooseOption(const JsonValue& authored, const std::string& where, std::size_t number, LogicStepDesc& step,
+bool ReadChooseOption(const JsonValue& authored, const std::string& where, std::size_t index, LogicStepDesc& step,
                       ChooseOptionDesc& out, LogicStepReading& reading)
 {
     if (!authored.IsObject())
@@ -77,7 +77,7 @@ bool ReadChooseOption(const JsonValue& authored, const std::string& where, std::
     out.Weight = weight != nullptr ? weight->AsNumber() : 1.0;
     return reading.OnlyMembers(authored, LogicMemberNames(kOptionMembers), where)
         && ReadAuthoredConditions(authored, "when", std::format("{} condition", where), out.When, reading)
-        && reading.Exit(std::format("option {}", number), authored.Find("do"), where, step);
+        && reading.Exit(std::format("options.{}.do", index), authored.Find("do"), where, step);
 }
 
 bool ReadChooseStep(const JsonValue& authored, const std::string& where, LogicStepDesc& out, LogicStepReading& reading)
@@ -95,7 +95,7 @@ bool ReadChooseStep(const JsonValue& authored, const std::string& where, LogicSt
         return reading.Refuse(where, std::format("chooses among at most {} options", kMostLogicOptions));
     bool ok = true;
     for (std::size_t i = 0; i < options.AsArray().size(); ++i)
-        ok = ReadChooseOption(options.AsArray()[i], std::format("{} option {}", where, i + 1), i + 1, out,
+        ok = ReadChooseOption(options.AsArray()[i], std::format("{} option {}", where, i + 1), i, out,
                               choose.Options.emplace_back(), reading)
             && ok;
     return ok && reading.Exit("none", authored.Find("none"), where, out) && SetLogicBody(out, std::move(choose));

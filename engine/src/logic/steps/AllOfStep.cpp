@@ -20,7 +20,7 @@ bool ReadAllOfStep(const JsonValue& authored, const std::string& where, LogicSte
     out.Shape.Join = LogicJoin::All;
     bool ok = true;
     for (std::size_t i = 0; i < branches.AsArray().size(); ++i)
-        ok = reading.Branch(std::format("branch {}", i + 1), &branches.AsArray()[i], where, out) && ok;
+        ok = reading.Branch(std::format("all_of.{}", i), &branches.AsArray()[i], where, out) && ok;
     return ok && SetLogicBody(out, AllOfForm{});
 }
 
@@ -28,8 +28,8 @@ bool CompileAllOfStep(const LogicStepDesc&, const std::string&, LogicStepCompila
                       CompiledLogicStep& out)
 {
     CompiledLogicJoin compiled;
-    for (std::size_t exit = 1; exit < out.Exits.size(); ++exit)
-        compiled.Branches.push_back({ .Head = out.Exits[exit], .Then = out.Exits.front() });
+    for (std::uint16_t exit = 1; exit < out.Exits.size(); ++exit)
+        compiled.Branches.push_back({ .Starts = exit });
     return SetLogicBody(out, std::move(compiled));
 }
 constexpr std::array<LogicStepMember, 1> kBranch = { { { .Form = LogicMemberForm::Exit, .Label = "Branch" } } };

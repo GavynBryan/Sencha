@@ -56,6 +56,9 @@ std::size_t TickLogicGraph(LogicGraphRun& run, const LogicGraphHost& host, Logic
 // Lets go of everything it holds and leaves nothing of it running.
 void StopLogicGraph(LogicGraphRun& run, const LogicGraphHost& host, LogicGraphScratch& scratch);
 
+// Appends where everything in it is to what it did, for a history that begins here.
+void RecordWhereLogicGraphIs(LogicGraphRun& run, const LogicGraphHost& host, LogicGraphScratch& scratch);
+
 // Whether something in it would act on `heard`, were it to run now.
 [[nodiscard]] bool LogicGraphWouldAct(LogicGraphRun& run, const LogicHeardEvent& heard, const LogicGraphHost& host,
                                       LogicGraphScratch& scratch);

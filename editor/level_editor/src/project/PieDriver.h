@@ -31,6 +31,8 @@ private:
     // Resolves the prebuilt `app` host: beside the editor (installed SDK layout),
     // else build/app/app (the build tree, where editor and app sit in sibling dirs).
     [[nodiscard]] std::string ResolveHostAppPath() const;
+    // What has the game record itself; empty when it is not to, or there is nowhere for it.
+    [[nodiscard]] std::vector<std::string> RecordingArguments(const PlayTarget& target);
     [[nodiscard]] bool LaunchHosted(const std::string& app, const std::vector<std::string>& startupArgs,
                                     std::string& error);
 
@@ -41,4 +43,5 @@ private:
     // two have different lifetimes to manage and different arguments; a session
     // stops client first so the host sees it leave.
     PieSession         HostPie;
+    unsigned           Launches = 0;
 };

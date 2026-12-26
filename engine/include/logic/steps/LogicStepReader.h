@@ -63,8 +63,8 @@ bool ReadLogicSteps(const JsonValue* authored, std::string_view path, std::vecto
 // command stops on failure.
 bool ReadLogicCommands(const JsonValue* authored, std::vector<LogicStepDesc>& out, const AuthoredDescReading& reading);
 
-// What the steps they become are called: "command 1" in the list itself, and "command 1 full 1" in
-// the list at its exit "full".
+// What the steps they become are called: "command 1" in the list itself, and "command 1 on_refused.full 1"
+// in the list at its exit "on_refused.full".
 inline constexpr std::string_view kLogicCommandList = "command";
 [[nodiscard]] std::string LogicCommandKey(std::string_view list, std::size_t index);
 [[nodiscard]] std::string LogicCommandListAt(std::string_view command, std::string_view exit);

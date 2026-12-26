@@ -3,7 +3,7 @@
 #include "authoring/AbilityElements.h"
 #include "authoring/AbilityPreviewSession.h"
 
-#include <abilities/AbilityDefinition.h>
+#include <abilities/AbilityTraceWords.h>
 #include <attributes/AttributeRegistry.h>
 #include <ecs/World.h>
 
@@ -46,19 +46,16 @@ WorkspaceTimelineFacet AbilityPreviewTimeline(const AbilityPreviewSession& previ
     facet.Live = history.empty() || preview.Tick() == history.back().Tick;
     facet.Readout = std::format("tick {}", preview.Tick());
 
-    const AbilityDefinition* definition = preview.Definition();
-    const auto phaseName = [&](std::uint8_t phase) {
-        return definition != nullptr && phase < definition->Phases.size()
-                 ? AbilityElementLabel(data, definition->Phases[phase].Key, names)
-                 : std::format("phase {}", phase);
-    };
+    const AbilityTraceNames called = preview.TraceNames([&](std::string_view key) {
+        return AbilityElementLabel(data, std::string(key), names);
+    });
     TimelineLane phases{ .Label = "Phases" };
     // Each activation's open stay: the phase and the tick it began.
     std::map<std::uint64_t, std::pair<std::uint8_t, std::uint64_t>> open;
     const auto close = [&](std::uint64_t sequence, std::uint64_t end) {
         const auto [phase, start] = open.at(sequence);
         phases.Spans.push_back({ .Key = std::format("phase:{}:{}", sequence, start), .Start = Seconds(start),
-                                 .End = Seconds(end), .Label = phaseName(phase) });
+                                 .End = Seconds(end), .Label = AbilityPhaseLabel(called, phase) });
         open.erase(sequence);
     };
     for (const AbilityPreviewTickRecord& tick : history)
@@ -91,11 +88,8 @@ WorkspaceTimelineFacet AbilityPreviewTimeline(const AbilityPreviewSession& previ
             const AbilityTraceRecord& traced = tick.Trace[i];
             if (traced.Event != AbilityTraceEvent::Operated || traced.Answer.Accepted())
                 continue;
-            const std::string op = definition != nullptr && traced.Element < definition->Ops.size()
-                                     ? AbilityElementLabel(data, definition->Ops[traced.Element].Key, names)
-                                     : std::string("op");
             facet.Marks.push_back({ .Key = std::format("op:{}:{}", tick.Tick, i), .Time = Seconds(tick.Tick),
-                                    .Label = std::format("{}: {}", op, preview.DescribeAnswer(traced)),
+                                    .Label = DescribeAbilityTraceRecord(traced, called),
                                     .Shape = TimelineMarkShape::Diamond });
         }
     }

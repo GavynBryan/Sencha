@@ -446,10 +446,11 @@ Data Editor uses; clip events join it as `AnimationClipEventsSet`.
 - The stage card's details (`AnimationRigReportProperties`) show the open
   rig's risk measures, the previewed entity's footprint and its unplayed
   requests -- what `anim.risk` reports in a game.
-- **Imported Trace** (`animation.run.trace`, a sheet:
-  `AnimationTraceProperties`) reads a trace written by `anim.trace.export` in
-  a running game: every decision record as logged, filtered by cause, layer or
-  detail, and what the trace did not capture.
+- **Recorded Decisions** (`animation.run.recording`, a sheet:
+  `AnimationRecordingProperties`) reads a recording of play
+  ([docs/gameplay/play-recordings.md](../../docs/gameplay/play-recordings.md)):
+  the decisions of each rig `anim.trace` followed, filtered by what they say,
+  and how many went unrecorded.
 
 The runtime side of these is described in
 [docs/gameplay/animation.md](../../docs/gameplay/animation.md).

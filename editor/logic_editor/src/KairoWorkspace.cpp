@@ -14,6 +14,8 @@
 #include "input/SdlEventTranslation.h"
 #include "presenters/MapSurface.h"
 #include "problems/ProblemList.h"
+#include "recording/PlayRecordingFolder.h"
+#include "replay/LogicReplayDesk.h"
 #include "project/Project.h"
 #include "text/PathLeaf.h"
 #include "ui/EditorUiStyle.h"
@@ -83,10 +85,18 @@ KairoWorkspace::KairoWorkspace(Engine& engine, const ProjectDescriptor& project,
         });
     if (UiService* ui = engine.TryUi(); ui != nullptr && ui->IsReady())
         Surface = std::make_unique<MapSurface>(*ui);
+    Replays = std::make_unique<LogicReplayDesk>(LogicReplayDesk::Host{
+        .Workbench = *Workbench,
+        .Prompts = prompts,
+        .Folder = PlayRecordingFolder(engine.Config(), project.Name),
+        .OpenGraph = [this](const std::string& asset) { return OpenGraph(asset); },
+        .Reveal = [this](std::string_view key) { RevealElement(key); },
+    });
 
     DefineActions(catalog);
     DefineEdits(catalog);
     DefineExplorers(catalog);
+    Replays->Offer(catalog, ActionHandlers, ExplorerRows);
 }
 
 KairoWorkspace::~KairoWorkspace()
@@ -215,11 +225,16 @@ void KairoWorkspace::ChooseElement(std::string_view key, ExplorerChoice choice)
         ElementOutline.Flip(key);
         return;
     }
+    RevealElement(key);
+    if (choice == ExplorerChoice::Commit && Workbench->IsStateSelected())
+        Workbench->Enter(Workbench->SelectedElement()->Index);
+}
+
+void KairoWorkspace::RevealElement(std::string_view key)
+{
     Subject = CardSubject::Graph;
     Revealing = true;
     Workbench->Reveal(key);
-    if (choice == ExplorerChoice::Commit && Workbench->IsStateSelected())
-        Workbench->Enter(Workbench->SelectedElement()->Index);
 }
 
 void KairoWorkspace::StepBack()
@@ -236,12 +251,15 @@ void KairoWorkspace::StepBack()
         Workbench->Select({});
 }
 
-void KairoWorkspace::Tick(FrameUpdateContext&)
+void KairoWorkspace::Tick(FrameUpdateContext& ctx)
 {
     (void)Workbench->Documents.Store().PushWaiting();
     PublishProblems();
     if (Visible)
+    {
         Sheet->Update();
+        Replays->Advance(ctx.WallDeltaSeconds);
+    }
     ShowMap();
 }
 
@@ -263,17 +281,19 @@ void KairoWorkspace::ShowMap()
     }
     const LogicWorkbench::Shown& map = Workbench->Map();
     const bool elsewhere = Shown.Place != Workbench->Place();
-    if (elsewhere || Shown.Map != map.Revision || !(Shown.Ground == Ground) || Shown.Scale != EditorUi::UiScale)
+    if (elsewhere || Shown.Map != map.Revision || Shown.Played != Replays->Revision() || !(Shown.Ground == Ground) || Shown.Scale != EditorUi::UiScale)
     {
         if (elsewhere)
             Canvas.Cancel();
-        Canvas.Show(map.Map, Ground, EditorUi::UiScale);
+        BoxMap marked = map.Map;
+        Replays->Mark(marked);
+        Canvas.Show(marked, Ground, EditorUi::UiScale);
         if (elsewhere)
             Canvas.FrameAll();
         if (Revealing && !Workbench->Selected().empty())
             Canvas.BringIntoView(Workbench->Selected().front());
         Revealing = false;
-        Shown = { .Map = map.Revision, .Place = Workbench->Place(), .Ground = Ground, .Scale = EditorUi::UiScale };
+        Shown = { .Map = map.Revision, .Played = Replays->Revision(), .Place = Workbench->Place(), .Ground = Ground, .Scale = EditorUi::UiScale };
     }
     MapDrawing drawing = Canvas.Draw();
     if (map.Map.Boxes.empty())
@@ -398,8 +418,7 @@ bool KairoWorkspace::RevealProblem(const Problem& problem)
     if (!problem.Document || !OwnsDocument(*problem.Document))
         return false;
     ShowDocument(problem.Document->Key);
-    Revealing = true;
-    Workbench->Reveal(problem.Location);
+    RevealElement(problem.Location);
     return true;
 }
 
@@ -410,7 +429,20 @@ std::vector<WorkspaceResourceFacet> KairoWorkspace::Resources()
                .Active = { .Label = open != nullptr ? std::string(PathLeaf(open->VirtualPath())) : std::string{} } } };
 }
 
+IWorkspaceTimeline* KairoWorkspace::Timeline()
+{
+    return Replays.get();
+}
+
 WorkspaceSelectionFacet KairoWorkspace::Selection()
+{
+    WorkspaceSelectionFacet facet = SelectedInGraph();
+    if (Subject == CardSubject::Graph && !facet.Title.empty())
+        Replays->AppendSection(facet.Sections);
+    return facet;
+}
+
+WorkspaceSelectionFacet KairoWorkspace::SelectedInGraph()
 {
     if (Subject == CardSubject::Creating)
         return { .Title = "New Logic Graph", .Sections = { { .Heading = {}, .Source = Creation.get() } } };

@@ -33,7 +33,7 @@ class AnimationLabProperties;
 class AnimationMigrationProperties;
 class AnimationRigCreation;
 class AnimationScenarioBatchProperties;
-class AnimationTraceProperties;
+class AnimationRecordingProperties;
 class AnimationRigReportProperties;
 class AnimationRootMotionProperties;
 class AnimationAdmissionProperties;
@@ -118,7 +118,7 @@ private:
         Lab,
         Batch,
         Migration,
-        Trace,
+        Recording,
     };
     // What a lens shows: its card when it is up (none falls back to the
     // stage's), the deck's lanes and marks, what a pick on its lane names, what
@@ -208,7 +208,7 @@ private:
     std::unique_ptr<AnimationRigReportProperties> RigReport;
     std::unique_ptr<AnimationScenarioBatchProperties> Batch;
     std::unique_ptr<AnimationMigrationProperties> Migration;
-    std::unique_ptr<AnimationTraceProperties> Trace;
+    std::unique_ptr<AnimationRecordingProperties> Recording;
     std::unique_ptr<AnimationLabProperties> LabSheet;
     RunKind ShownRun = RunKind::Batch;
     std::vector<RunView> Runs;

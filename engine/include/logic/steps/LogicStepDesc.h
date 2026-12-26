@@ -16,6 +16,7 @@ struct LogicStepKind;
 // Where a step leads. A step's first exit is always its `next`.
 struct LogicExitDesc
 {
+    // Where it is written: "then", "on_refused.full", "options.1.do", "all_of.2".
     std::string Name;
     // The step it leads to. Empty ends the flow for `next`; any other then leads where LikeExit does.
     std::string To;

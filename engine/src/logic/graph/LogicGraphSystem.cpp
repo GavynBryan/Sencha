@@ -12,7 +12,10 @@
 #include <logic/CommandOrder.h>
 #include <logic/EntitySlots.h>
 #include <logic/ResponsesSystem.h>
+#include <logic/graph/LogicGraphRecording.h>
 #include <logic/graph/LogicGraphWaiting.h>
+#include <recording/PlayRecordingSources.h>
+#include <recording/PlayRecordingWriter.h>
 #include <world/SimulationAuthority.h>
 #include <world/identity/PersistableRef.h>
 
@@ -379,6 +382,20 @@ void LogicGraphSystem::KeepRecords()
     Scratch.Records.clear();
 }
 
+void LogicGraphSystem::WriteHistory(PlayRecordingWriter& out)
+{
+    const bool begins = out.SeenOf(std::string(kLogicGraphLane)) == 0;
+    if (begins && !Following && Did.DroppedCount() > 0)
+    {
+        const LogicGraphHost host = HostAt(Host.Clock.GetTickIndex(), Host.Clock.GetFixedDt());
+        for (const std::unique_ptr<Placed>& placed : Graphs)
+            if (placed->Run.Graph != nullptr)
+                RecordWhereLogicGraphIs(placed->Run, host, Scratch);
+        KeepRecords();
+    }
+    WriteLogicGraphHistory(Did, Entities, Host.Verbs.Registry(), out);
+}
+
 void LogicGraphSystem::ReportLosses(std::uint64_t putOffBefore, std::uint64_t refusedBefore)
 {
     if (Counts.PutOff != putOffBefore && !PutOffSince)
@@ -461,6 +478,7 @@ void LogicGraphSystem::ZoneResidency(ZoneResidencyContext& ctx)
 void LogicGraphSystem::Shutdown()
 {
     Receiving.Reset();
+    PlayRecordingSourcesOf(Entities).Remove(std::string(kLogicGraphLane));
     ByEntity.clear();
     Elsewhere.clear();
     Progress.Running.clear();
@@ -494,6 +512,10 @@ LogicGraphSystem& RegisterLogicGraphSystem(EngineSchedule& schedule, World& worl
     LogicGraphSystem& system =
         schedule.Register<LogicGraphSystem>(world, services, logging.GetLogger<LogicGraphSystem>());
     system.RegisterCVars(console);
+    PlayRecordingSourcesOf(world).Set({ .Kind = std::string(kLogicGraphLane),
+                                        .Write = [&system](World&, PlayRecordingWriter& out) {
+                                            system.WriteHistory(out);
+                                        } });
     return system;
 }
 

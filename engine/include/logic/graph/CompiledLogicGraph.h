@@ -57,6 +57,7 @@ struct CompiledLogicVariable
 // One of the graphs in the table: its own first, then one for each step that runs another.
 struct CompiledLogicGraphPart
 {
+    std::string Asset;
     std::vector<CompiledLogicState> States;
     std::uint16_t Start = 0;
     std::vector<CompiledLogicSlot> Slots;

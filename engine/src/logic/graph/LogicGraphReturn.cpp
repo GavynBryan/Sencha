@@ -46,6 +46,9 @@ public:
         ReturnPart(0, 0, kNoLogicFlow);
         FillInWhatIsNew();
         ReturnHolds();
+        for (std::uint16_t part = 0; part < Run.Parts.size(); ++part)
+            if (GoesOn(part))
+                Tick.RecordStanding(part);
         for (const Restart& restart : ToRestart)
             StartAgain(restart);
         Holding.Look();
@@ -246,9 +249,11 @@ private:
         const std::uint16_t join = FindLogicStepAt(Table, From.Flows[was.Parent].Step.Key);
         if (join == kNoLogicStep || Run.StepOf(join).Kind->Part != LogicStepPart::Join)
             return std::nullopt;
-        const std::vector<CompiledLogicBranch>& branches = LogicBodyOf<CompiledLogicJoin>(Run.StepOf(join)).Branches;
+        const CompiledLogicStep& step = Run.StepOf(join);
+        const std::vector<CompiledLogicBranch>& branches = LogicBodyOf<CompiledLogicJoin>(step).Branches;
         const auto branch = std::ranges::find_if(branches, [&](const CompiledLogicBranch& started) {
-            return started.Head != kNoLogicStep && Run.StepOf(started.Head).Key == was.Branch;
+            const std::uint16_t head = step.Exits[started.Starts];
+            return head != kNoLogicStep && Run.StepOf(head).Key == was.Branch;
         });
         return branch != branches.end() ? std::optional(static_cast<std::uint16_t>(branch - branches.begin()))
                                         : std::nullopt;
@@ -344,14 +349,20 @@ private:
             kept.push_back(was.Lease);
     }
 
+    // Whether the part is in the state it was in, with everything in it as it was.
+    [[nodiscard]] bool GoesOn(std::uint16_t part) const
+    {
+        const LogicPartRun& run = Run.Parts[part];
+        return run.Is == LogicPartRun::Status::Running && run.State != kNoLogicState
+            && std::ranges::find(ToRestart, part, &Restart::Part) == ToRestart.end();
+    }
+
     // What the state it goes on in holds now and did not then.
     void HoldWhatIsNew(std::uint16_t part)
     {
-        const LogicPartRun& run = Run.Parts[part];
-        if (run.Is != LogicPartRun::Status::Running || run.State == kNoLogicState
-            || std::ranges::find(ToRestart, part, &Restart::Part) != ToRestart.end())
+        if (!GoesOn(part))
             return;
-        const CompiledLogicState& state = Run.StateOf(run);
+        const CompiledLogicState& state = Run.StateOf(Run.Parts[part]);
         for (std::uint16_t step = state.FirstHold; step < state.EndStep; ++step)
         {
             if (Run.StepOf(step).Body == nullptr)
@@ -400,8 +411,7 @@ void GoOnFromSnapshot(LogicGraphRun& run, const LogicGraphSnapshot& snapshot, co
     if (snapshot.IsStarted())
     {
         FillLogicGraphSlots(run, host, scratch.Records);
-        scratch.Records.push_back(
-            { .Tick = host.Tick, .Self = run.Self, .Graph = run.Graph, .Did = LogicGraphDid::CameBack });
+        KeepLogicGraphRecord(run, host, { .Did = LogicGraphDid::CameBack }, scratch.Records);
     }
     LogicGraphReturn(run, snapshot, host, scratch, restarts).Do();
 }

@@ -49,7 +49,7 @@ void RegisterAnimationComponents(ComponentRegistrar& registrar);
 // game's own layer tags and bindings land in the same registries.
 void InstallAnimationVocabulary(World& world);
 
-// anim.blend.override_cap, anim.trace, anim.trace.export and anim.risk over
+// anim.blend.override_cap, anim.trace and anim.risk over
 // `world`; see docs/gameplay/animation.md. Registered once by its owner.
 void RegisterAnimationConsole(ConsoleRegistry& console, World& world);
 

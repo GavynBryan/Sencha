@@ -22,6 +22,7 @@ class DataProperties;
 class DocumentSourceSet;
 class Engine;
 class LogicGraphReadings;
+class LogicReplayDesk;
 class LogicWorkbench;
 class MapSurface;
 class ProblemList;
@@ -63,6 +64,8 @@ public:
     [[nodiscard]] WorkspaceSelectionFacet Selection() override;
     bool RevealProblem(const Problem& problem) override;
     [[nodiscard]] ExplorerTable* Explorers() override { return &ExplorerRows; }
+    // Of the recording of play that is open.
+    [[nodiscard]] IWorkspaceTimeline* Timeline() override;
 
 private:
     enum class CardSubject : std::uint8_t
@@ -74,6 +77,7 @@ private:
     struct Showing
     {
         std::uint64_t Map = 0;
+        std::uint64_t Played = 0;
         std::uint64_t Place = 0;
         MapGround Ground{};
         float Scale = 0.0f;
@@ -86,6 +90,9 @@ private:
     void PublishProblems();
     bool OpenGraph(const std::string& path);
     void ChooseElement(std::string_view key, ExplorerChoice choice);
+    void RevealElement(std::string_view key);
+    // Of what is selected, without what a recording of play says of it.
+    [[nodiscard]] WorkspaceSelectionFacet SelectedInGraph();
     // Out of whatever is innermost: what is selected, then the state.
     void StepBack();
     // Whatever is in hand let go of, and nothing it moved kept: a lost focus, a hidden tab.
@@ -97,6 +104,7 @@ private:
     std::unique_ptr<DataDocumentSheet> Sheet;
     std::unique_ptr<DataProperties> PartFields;
     std::unique_ptr<DataCreation> Creation;
+    std::unique_ptr<LogicReplayDesk> Replays;
     BoxMapCanvas Canvas;
     Showing Shown;
     std::unique_ptr<MapSurface> Surface;

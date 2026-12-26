@@ -12,6 +12,7 @@
 #include <abilities/AbilityKit.h>
 #include <abilities/AbilityRequestQueue.h>
 #include <abilities/AbilityRequestRefusals.h>
+#include <abilities/AbilityTraceWords.h>
 #include <abilities/AbilityVerbs.h>
 #include <authored/AuthoredApi.h>
 #include <app/EngineVocabulary.h>
@@ -34,9 +35,12 @@
 #include <physics/PhysicsQueries.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
+#include <recording/PlayRecordingReader.h>
+#include <recording/PlayRecordingWriter.h>
 #include <time/ActorTimeLeases.h>
 #include <time/ActorTimeSystem.h>
 #include <time/SimClock.h>
+#include <world/identity/PersistableRef.h>
 #include <world/transform/TransformComponents.h>
 
 #include <AllocationCounter.h>
@@ -538,6 +542,38 @@ TEST_F(AbilityRuntime, ThreePressesOfAnInstantAbilityActivateThreeTimes)
     EXPECT_EQ(started[1].Key.Origin, 2u);
     EXPECT_EQ(started[2].Key.Origin, 4u) << "keyed by the press's place in the tick, not by a count of starts";
     EXPECT_EQ(LiveCount(actor), 0u);
+}
+
+TEST_F(AbilityRuntime, ARecordingHoldsWhatAnAbilityDidAndWhatOfItDidIt)
+{
+    const AbilityId charge = Define("asset://abilities/charge.sdata", kCharge);
+    const EntityId actor = Actor();
+    Grant(actor, charge);
+    Step({ Press(kFire), Release(kFire), Press(kFire) });
+
+    PlayRecordingWriter writer(1.0 / 60.0);
+    WriteAbilityTrace(Entities, writer);
+    PlayRecordingReader recording;
+    recording.Read(writer.Take());
+    ASSERT_EQ(recording.Lanes().size(), 1u);
+    EXPECT_EQ(recording.Lanes()[0].Kind, kAbilityLane);
+    EXPECT_EQ(recording.Lanes()[0].Asset, "asset://abilities/charge.sdata");
+    EXPECT_EQ(recording.Lanes()[0].Entity, EntityNameForLog(Entities, actor));
+    const auto first = [&](std::string_view did) {
+        const auto found = std::ranges::find(recording.Records(), did, &PlayRecord::Did);
+        return found != recording.Records().end() ? *found : PlayRecord{};
+    };
+    EXPECT_EQ(first("started").Says, "Started");
+    EXPECT_EQ(first("refused").Says, std::format("Refused: {}", AbilityRefusalName(AbilityRefusal::Instances)));
+    const AbilityDefinition& definition = *Entities.GetResource<AbilityRegistry>().Get(charge);
+    const std::string& recover = definition.Phases[2].Key;
+    EXPECT_TRUE(std::ranges::any_of(recording.Records(), [&](const PlayRecord& record) {
+        return record.Did == "transition" && record.At == recover
+            && record.Says == std::format("Transition: \xE2\x86\x92 {}", recover);
+    }));
+
+    WriteAbilityTrace(Entities, writer);
+    EXPECT_TRUE(writer.Take().empty()) << "each is written once";
 }
 
 TEST_F(AbilityRuntime, PressesBeyondALiveInstanceAreRefusedAndConsumed)

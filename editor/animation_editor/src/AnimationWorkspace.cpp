@@ -25,7 +25,7 @@
 #include "authoring/AnimationStageStrokes.h"
 #include "authoring/AnimationTimeline.h"
 #include "authoring/AnimationTimelineLanes.h"
-#include "authoring/AnimationTraceProperties.h"
+#include "authoring/AnimationRecordingProperties.h"
 #include "problems/ProblemList.h"
 #include "project/ProjectFiles.h"
 #include "render/AnimationPreviewRenderFeature.h"
@@ -117,7 +117,7 @@ AnimationWorkspace::AnimationWorkspace(Engine& engine, const ProjectDescriptor& 
     RigReport = std::make_unique<AnimationRigReportProperties>(*Workspace);
     Batch = std::make_unique<AnimationScenarioBatchProperties>(*Workspace, openRig);
     Migration = std::make_unique<AnimationMigrationProperties>(*Workspace);
-    Trace = std::make_unique<AnimationTraceProperties>(openRig);
+    Recording = std::make_unique<AnimationRecordingProperties>(openRig);
     LabSheet = std::make_unique<AnimationLabProperties>(*Workspace);
     Clock = std::make_unique<AnimationTimeline>(*Workspace);
     EventCard = std::make_unique<AnimationEventProperties>(*Workspace, [this] { return PickedEvent; });
@@ -171,7 +171,7 @@ AnimationWorkspace::~AnimationWorkspace()
     Audition.reset();
     Problems.Clear(kProblemSource);
     LabSheet.reset();
-    Trace.reset();
+    Recording.reset();
     Migration.reset();
     Batch.reset();
     RigReport.reset();
@@ -462,8 +462,8 @@ void AnimationWorkspace::DefineRuns(ActionCatalog& catalog)
         { .Kind = RunKind::Migration, .Action = "animation.run.migration", .Label = "Clip Player Migration",
           .Title = "Clip player migration", .Source = Migration.get(),
           .Opened = [this] { Migration->ScanOnce(); } },
-        { .Kind = RunKind::Trace, .Action = "animation.run.trace", .Label = "Imported Trace",
-          .Title = "Imported trace", .Source = Trace.get() },
+        { .Kind = RunKind::Recording, .Action = "animation.run.recording", .Label = "Recorded Decisions",
+          .Title = "Recorded decisions", .Source = Recording.get() },
     };
     for (const RunView& run : Runs)
         OfferAction(catalog, ActionHandlers,

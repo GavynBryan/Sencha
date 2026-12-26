@@ -47,6 +47,8 @@ bool ReadFailurePolicy(const JsonValue& authored, std::string_view where, bool& 
     return read;
 }
 
+constexpr std::string_view kRefusalExits = "on_refused.";
+
 bool ReadRefusals(const JsonValue* refusals, std::string_view where, LogicStepDesc& out, LogicStepReading& reading)
 {
     if (refusals == nullptr)
@@ -55,7 +57,7 @@ bool ReadRefusals(const JsonValue* refusals, std::string_view where, LogicStepDe
         return reading.Refuse(where, "'on_refused' says what to do for each reason, or for \"*\"");
     bool ok = true;
     for (const auto& [reason, exit] : refusals->AsObject())
-        ok = reading.Exit(reason, &exit, where, out) && ok;
+        ok = reading.Exit(std::string(kRefusalExits) + reason, &exit, where, out) && ok;
     return ok;
 }
 
@@ -83,7 +85,7 @@ bool CompileRefusals(const LogicStepDesc& desc, const VerbDefinition& verb, cons
     bool ok = true;
     for (std::uint16_t exit = 1; exit < desc.Exits.size(); ++exit)
     {
-        const std::string& reason = desc.Exits[exit].Name;
+        const std::string_view reason = std::string_view(desc.Exits[exit].Name).substr(kRefusalExits.size());
         const auto declared = std::ranges::find(verb.Refusals, reason, &VerbRefusalReason::Name);
         if (reason == kLogicAnyReason)
             out.AnyReason = exit;

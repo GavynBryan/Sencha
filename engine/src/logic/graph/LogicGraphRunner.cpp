@@ -12,6 +12,14 @@ void StopLogicGraph(LogicGraphRun& run, const LogicGraphHost& host, LogicGraphSc
     LogicGraphTick(run, host, scratch).Stop();
 }
 
+void RecordWhereLogicGraphIs(LogicGraphRun& run, const LogicGraphHost& host, LogicGraphScratch& scratch)
+{
+    LogicGraphTick tick(run, host, scratch);
+    for (std::uint16_t part = 0; part < run.Parts.size(); ++part)
+        if (run.Parts[part].Is == LogicPartRun::Status::Running && run.Parts[part].State != kNoLogicState)
+            tick.RecordStanding(part);
+}
+
 bool LogicGraphWouldAct(LogicGraphRun& run, const LogicHeardEvent& heard, const LogicGraphHost& host,
                         LogicGraphScratch& scratch)
 {

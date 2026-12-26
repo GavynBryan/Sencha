@@ -18,6 +18,7 @@ struct GraphToUnfold
 {
     const LogicGraphDesc& Graph;
     std::span<const std::uint16_t> Slots;
+    std::string_view Asset;
     std::string Path;
     std::uint16_t Number = 0;
     std::uint16_t Frame = 0;
@@ -72,7 +73,7 @@ public:
         std::vector<std::uint16_t> slots;
         for (std::size_t i = 0; i < graph.Slots.size(); ++i)
             slots.push_back(Steps.AddInput(0));
-        out.Parts.push_back(Part({ .Graph = graph, .Slots = slots, .Path = {}, .Number = 0, .Frame = 0 }));
+        out.Parts.push_back(Part({ .Graph = graph, .Slots = slots, .Asset = Asset, .Path = {}, .Number = 0, .Frame = 0 }));
         for (std::size_t i = 0; i < Steps.GraphsUsed().size() && Errors.size() == before; ++i)
             UnfoldUse(i, out);
         if (Steps.CheckRoom() && Errors.size() == before)
@@ -101,7 +102,7 @@ private:
         if (!Errors.empty())
             return;
         CompiledLogicGraphPart& part = out.Parts.emplace_back(
-            Part({ .Graph = *use.Graph, .Slots = use.Slots, .Path = use.Path,
+            Part({ .Graph = *use.Graph, .Slots = use.Slots, .Asset = use.Asset, .Path = use.Path,
                    .Number = static_cast<std::uint16_t>(index + 1), .Frame = use.Frame }));
         part.RunBy = use.RunBy;
         part.Within = use.Within;
@@ -127,6 +128,7 @@ private:
             if (named.Type == AssetType::Data)
                 Data.push_back(named.Path);
         CompiledLogicGraphPart part;
+        part.Asset = unfold.Asset;
         part.Start = static_cast<std::uint16_t>(unfold.Graph.Start);
         part.Frame = unfold.Frame;
         std::vector<AuthoredName> names = NamesOfSlots(unfold);

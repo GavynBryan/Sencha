@@ -1,0 +1,83 @@
+#pragma once
+
+#include "prompts/PromptQueue.h"
+#include "replay/LogicReplay.h"
+#include "replay/LogicReplayExplorers.h"
+#include "replay/LogicReplayProperties.h"
+#include "replay/LogicReplayTimeline.h"
+#include "workspaces/WorkspaceTimeline.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+class ActionCatalog;
+class ActionContext;
+class ExplorerTable;
+class LogicWorkbench;
+struct BoxMap;
+struct PropertySection;
+
+// Recordings of play in the Kairo workspace: the actions and explorers that open and play one, its clock, and what
+// it puts on the map and the card of the graph on show.
+class LogicReplayDesk final : public IWorkspaceTimeline
+{
+public:
+    struct Host
+    {
+        LogicWorkbench& Workbench;
+        PromptQueue& Prompts;
+        // Where the editor's own play sessions are recorded.
+        std::filesystem::path Folder;
+        // Opens the graph at an asset path, and answers whether it could.
+        std::function<bool(const std::string& asset)> OpenGraph;
+        // Brings the part of it with this key into view, selected.
+        std::function<void(std::string_view key)> Reveal;
+    };
+
+    explicit LogicReplayDesk(Host host);
+
+    void Offer(ActionCatalog& catalog, ActionContext& context, ExplorerTable& explorers);
+
+    // Reads on and plays on. Whoever looks into the state it is in goes with it to the next.
+    void Advance(double wallSeconds);
+    // Marks what the graph on show had done; nothing while no recording holds it.
+    void Mark(BoxMap& map) const;
+    // Moves on whenever Mark would mark otherwise.
+    [[nodiscard]] std::uint64_t Revision() const { return Replay.Revision(); }
+    void AppendSection(std::vector<PropertySection>& sections);
+
+    [[nodiscard]] WorkspaceTimelineFacet Facet() override { return Timeline.Of(Replay); }
+    void Scrub(double time, TimelineDrag drag) override;
+    void MoveMark(std::string_view, double, TimelineDrag) override {}
+    void Pick(std::string_view key) override;
+
+    // False, with the reason, for a file that is no recording.
+    [[nodiscard]] bool Open(const std::filesystem::path& file, std::string& error);
+    // To the moment of a record, with the graph that did it open at what of it did.
+    void GoToRecord(std::size_t record);
+
+private:
+    void OfferFiles(ActionCatalog& catalog, ActionContext& context);
+    void OfferTransport(ActionCatalog& catalog, ActionContext& context);
+    void OfferExplorers(ActionCatalog& catalog, ActionContext& context, ExplorerTable& explorers);
+    void AskForFile();
+    void OpenOrSayWhy(const std::filesystem::path& file);
+    void SayWhyNot(std::string why);
+    void ShowLane(std::uint32_t lane);
+    // Into the state the graph has gone to, for whoever was looking into the one it was in.
+    void KeepInside();
+
+    Host Around;
+    PromptQueue::Asker Asks;
+    LogicReplay Replay;
+    LogicReplayTimeline Timeline;
+    LogicReplayProperties Properties;
+    TreeOutline Recordings;
+    LogicHappenedList Happened;
+    // The state it was in when this last looked.
+    std::string WasIn;
+};
