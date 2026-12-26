@@ -691,12 +691,13 @@ Three channels carry what happened, all in replicated state:
   asserts.
 - **Pulse cues** — a `cue` op in a pulse list writes no log entry, so an automatic weapon costs none. The record keeps, for
   each cue of the pulse (`AbilityRecord::PulseCues`), where it was last given, with the normal and the entity where that is a
-  hit, which way things fall there, and in how many pulses of the phase it was given. One whose `when` fails, or that the pulse never reached, is not counted. One
+  hit, which way things fall there, and in how many pulses of the phase it was given. What it struck is named on the machines
+  that ran the pulse, and to the others only if it is replicated. One whose `when` fails, or that the pulse never reached, is not counted. One
   given before an op that ended the activation in the same pulse is. An op that runs over a target list counts once a
   pulse, at the last target.
 - **Sustained presentation** — a phase's `present` entries are held as leases while
   that phase is live, and released when it ends or the record goes. They read the place of the pulse cue given last
-  (`AbilityPulseCues::Latest`), in this phase or in one before it. What such a cue shows once falls as the actor did
+  (`AbilityPulseCues::LatestCue`), in this phase or in one before it. What such a cue shows once falls as the actor did
   when it entered the phase (`PhaseGravityFrame`). That is kept apart from a pulse's, since the actor may turn over in the phase
   and one snapshot may tell of both. What is held falls as what it is attached to does.
 

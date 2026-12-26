@@ -52,7 +52,7 @@ struct ActiveAbilityWirePulseCues
     // AbilityPulseCue::Given, a cue's in the low half of a word and the next one's in the high half.
     std::uint32_t Given01 = 0;
     std::uint32_t Given23 = 0;
-    // Latest | Phase << 8 | PhaseChanges << 16, all zero while the first phase gives its first cue last.
+    // AbilityPulseCues' LatestCue in the lowest byte, Phase in the next and PhaseChanges in the upper half.
     std::uint32_t Which = 0;
     Vec3d Point0 = Vec3d::Zero();
     Vec3d Point1 = Vec3d::Zero();

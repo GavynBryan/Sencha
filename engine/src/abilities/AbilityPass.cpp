@@ -582,7 +582,7 @@ void AbilityPass::GivePulseCue(AbilityRecord& record, const AbilityOp& op, const
         for (AbilityPulseCue& cue : given.Cues)
             cue.Given = 0;
     }
-    given.Latest = op.PulseCue;
+    given.LatestCue = op.PulseCue;
     AbilityPulseCue& cue = given.Cues[op.PulseCue];
     cue.Place = place;
     // Once for a pulse, though an op that runs over targets comes here for each.

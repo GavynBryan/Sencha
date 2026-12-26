@@ -58,7 +58,7 @@ void PulseCuesToWire(const ReplicationWireContext& context, const AbilityPulseCu
 {
     cues.Given01 = TwoHalves(pulses.Cues[0].Given, pulses.Cues[1].Given);
     cues.Given23 = TwoHalves(pulses.Cues[2].Given, pulses.Cues[3].Given);
-    cues.Which = static_cast<std::uint32_t>(pulses.Latest) | static_cast<std::uint32_t>(pulses.Phase) << 8
+    cues.Which = static_cast<std::uint32_t>(pulses.LatestCue) | static_cast<std::uint32_t>(pulses.Phase) << 8
                | static_cast<std::uint32_t>(pulses.PhaseChanges) << 16;
     for (std::size_t cue = 0; cue < kAbilityPulseCueCapacity; ++cue)
     {
@@ -83,7 +83,7 @@ AbilityPulseCues PulseCuesFromWire(const ReplicationWireContext& context, const 
                                         .GravityFrame = *CueFramesOf(frames)[cue] },
                              .Given = given[cue] };
     // An index into Cues, whatever a peer says.
-    pulses.Latest = static_cast<std::uint8_t>(std::min<std::size_t>(cues.Which & 0xFF, kAbilityPulseCueCapacity - 1));
+    pulses.LatestCue = static_cast<std::uint8_t>(std::min<std::size_t>(cues.Which & 0xFF, kAbilityPulseCueCapacity - 1));
     pulses.Phase = static_cast<std::uint8_t>(cues.Which >> 8);
     pulses.PhaseChanges = HighHalf(cues.Which);
     return pulses;

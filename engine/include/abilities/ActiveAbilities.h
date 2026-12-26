@@ -101,10 +101,11 @@ struct AbilityPulseCues
 {
     // Each at the number its op has among the cues of the pulse (AbilityOp::PulseCue).
     AbilityPulseCue Cues[kAbilityPulseCueCapacity] = {};
-    // Which was given last, in this phase or in one before it.
-    std::uint8_t Latest = 0;
+    // The number of the one given last.
+    std::uint8_t LatestCue = 0;
+    // The phase whose pulses `Given` counts. The record may be in a later one already.
     std::uint8_t Phase = 0;
-    // How often another phase has taken them over, and every count begun again.
+    // How many times the pulses of another phase have begun the counts again from zero. Wraps, as they do.
     std::uint16_t PhaseChanges = 0;
 };
 
@@ -123,6 +124,7 @@ struct AbilityRecord
     bool Released = false;
     // Phase entry, on the phase's own clock: actor ticks or simulation ticks.
     std::uint64_t PhaseStart = 0;
+    // How many pulses its phase has had. Always zero in a record another machine sent.
     std::uint32_t Pulse = 0;
     std::uint32_t NextPulse = 0;
     // A bit per once-group already paid.

@@ -252,7 +252,7 @@ private:
         const bool entered = shown.PresentedPhase != record.Phase;
         shown.PresentedPhase = record.Phase;
         // What is held falls as what it is on does.
-        const CueOccurrence held = OccurrenceOf(actor, record.PulseCues.Cues[record.PulseCues.Latest]);
+        const CueOccurrence held = OccurrenceOf(actor, record.PulseCues.Cues[record.PulseCues.LatestCue]);
         CueOccurrence once = held;
         once.GravityFrame = &record.PhaseGravityFrame;
         for (std::size_t present = 0; present < phase.Present.size(); ++present)
