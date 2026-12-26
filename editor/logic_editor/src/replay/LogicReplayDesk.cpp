@@ -172,7 +172,8 @@ void LogicReplayDesk::GoToRecord(std::size_t record)
     GoToMoment(chosen.Tick);
     if (Replay.Recording().Lanes()[chosen.Lane].Kind != kLogicGraphLane)
         return;
-    // Chosen again, it would be kept to when its level was loaded anew meanwhile.
+    FollowTheGraphOnShow();
+    // Chosen again, a lane counts every later one as seen, and a level loaded anew would not be followed into.
     if (Replay.Lane() != chosen.Lane)
         ShowLane(chosen.Lane);
     const std::string part = chosen.At.substr(0, chosen.At.find('#'));
@@ -181,10 +182,15 @@ void LogicReplayDesk::GoToRecord(std::size_t record)
     NoteWhereItIs();
 }
 
-void LogicReplayDesk::Advance(double wallSeconds)
+void LogicReplayDesk::FollowTheGraphOnShow()
 {
     const DataDocument* graph = Around.Workbench.Graph();
     Replay.ShowGraph(graph != nullptr ? graph->VirtualPath() : std::string_view());
+}
+
+void LogicReplayDesk::Advance(double wallSeconds)
+{
+    FollowTheGraphOnShow();
     Replay.Advance(wallSeconds);
     KeepInside();
 }

@@ -559,6 +559,47 @@ TEST_F(LogicReplayTest, WhoeverFollowsAGameGoesOnWithALevelLoadedAgain)
     EXPECT_EQ(NoteOn(kMoving).Text, "Here since 3.00 s") << "until they are back with the game";
 }
 
+TEST_F(LogicReplayTest, SeveralLinesChosenDoNotKeepAnyoneFromALevelLoadedAgain)
+{
+    Play play(Folder / "a.playrec");
+    const auto laneOf = [&](std::string_view key) {
+        return play.Writer.Lane(std::string(key), [] {
+            return PlayLane{ .Kind = std::string(kLogicGraphLane), .Entity = "Lift", .Asset = std::string(kLift) };
+        });
+    };
+    play.Did(10, laneOf("first"), LogicGraphDid::EnteredState, kResting);
+    play.Flush();
+    OpenIt(play);
+    Explorers.Choose("logic_happened", "0", ExplorerChoice::Pick, 0);
+    play.Did(20, laneOf("again"), LogicGraphDid::EnteredState, kMoving);
+    play.Flush();
+    Desk->Advance(0.0);
+
+    Explorers.Choose("logic_happened", "0", ExplorerChoice::Pick, 0);
+    Desk->Advance(0.0);
+    EXPECT_EQ(NoteOn(kResting).Text, "Here since 1.00 s");
+
+    Do("timeline.live");
+    Desk->Advance(0.0);
+    EXPECT_EQ(NoteOn(kMoving).Text, "Here since 2.00 s");
+}
+
+// Before the next frame has told the recording which graph is on show.
+TEST_F(LogicReplayTest, ALineChosenAsAnotherGraphOpensBringsItsOwnGraphBack)
+{
+    Project.WriteExpress();
+    Play play(Folder / "a.playrec");
+    play.LiftGoesOnce();
+    OpenIt(play);
+    std::string error;
+    ASSERT_NE(Bench->Documents.OpenOrFocus(kExpress, error), nullptr) << error;
+
+    Desk->GoToRecord(0);
+
+    ASSERT_NE(Bench->Graph(), nullptr);
+    EXPECT_EQ(Bench->Graph()->VirtualPath(), kLift);
+}
+
 // However long play went on, a deck is given no more than it can tell apart.
 TEST_F(LogicReplayTest, TheClockOfALongPlayStaysSmall)
 {

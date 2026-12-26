@@ -70,6 +70,7 @@ private:
     void OpenOrSayWhy(const std::filesystem::path& file);
     void SayWhyNot(std::string why);
     void ShowLane(std::uint32_t lane);
+    void FollowTheGraphOnShow();
     // Into the state the graph has gone to, for whoever was looking into the one it was in.
     void KeepInside();
     void NoteWhereItIs();
