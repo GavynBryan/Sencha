@@ -2,9 +2,9 @@
 
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
+#include <core/json/JsonWholeNumber.h>
 
 #include <algorithm>
-#include <cmath>
 #include <format>
 #include <optional>
 #include <utility>
@@ -13,13 +13,8 @@ namespace
 {
 std::optional<std::uint64_t> WholeNumberIn(const JsonValue& line, std::string_view name)
 {
-    // Past this a double no longer tells one whole number from the next.
-    constexpr double kMostWhole = 9007199254740992.0;
     const JsonValue* value = line.Find(name);
-    if (value == nullptr || !value->IsNumber() || !(value->AsNumber() >= 0.0) || value->AsNumber() > kMostWhole
-        || std::floor(value->AsNumber()) != value->AsNumber())
-        return std::nullopt;
-    return static_cast<std::uint64_t>(value->AsNumber());
+    return value != nullptr ? JsonWholeNumber<std::uint64_t>(*value) : std::nullopt;
 }
 
 std::string TextIn(const JsonValue& line, std::string_view name)
