@@ -12,36 +12,28 @@ void ProblemList::Publish(std::string_view source, std::vector<Problem> problems
         Order.push_back(key);
     }
     std::vector<Problem>& held = BySource[key];
-    const bool unchanged = held.size() == problems.size()
-        && std::equal(held.begin(), held.end(), problems.begin(), [](const Problem& a, const Problem& b) {
-               return a.Severity == b.Severity && a.Message == b.Message && a.Location == b.Location
-                   && a.Document == b.Document;
-           });
-    if (unchanged)
+    if (held == problems)
         return;
     held = std::move(problems);
+    Merge();
     Observers.Notify();
 }
 
-std::vector<const Problem*> ProblemList::All() const
+void ProblemList::Merge()
 {
-    std::vector<const Problem*> all;
+    Merged.clear();
     for (const std::string& source : Order)
     {
-        const auto it = BySource.find(source);
-        if (it == BySource.end())
-            continue;
-        for (const Problem& problem : it->second)
-            all.push_back(&problem);
+        const auto others = static_cast<std::ptrdiff_t>(Merged.size());
+        for (const Problem& problem : BySource[source])
+            if (std::none_of(Merged.begin(), Merged.begin() + others,
+                             [&](const Problem* other) { return *other == problem; }))
+                Merged.push_back(&problem);
     }
-    return all;
 }
 
 std::size_t ProblemList::Count(ProblemSeverity atLeast) const
 {
-    std::size_t count = 0;
-    for (const auto& [source, problems] : BySource)
-        for (const Problem& problem : problems)
-            count += problem.Severity >= atLeast ? 1 : 0;
-    return count;
+    return static_cast<std::size_t>(
+        std::ranges::count_if(Merged, [&](const Problem* problem) { return problem->Severity >= atLeast; }));
 }

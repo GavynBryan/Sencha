@@ -61,6 +61,12 @@ const AuthoredQueryRegistry& VocabularyCatalog::Queries() const
     return *FindAuthoredQueryRegistry(Metadata);
 }
 
+AuthoringNames VocabularyCatalog::Declared() const
+{
+    return { .Verbs = &Verbs(), .Queries = &Queries(), .Events = FindAuthoredEventRegistry(Metadata), .Sources = {},
+             .StartsAt = {} };
+}
+
 std::vector<VocabularyCatalog::VerbRow> VocabularyCatalog::ListVerbs() const
 {
     const VerbRegistry& verbs = Verbs();

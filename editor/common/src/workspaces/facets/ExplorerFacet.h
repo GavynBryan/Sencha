@@ -64,6 +64,8 @@ struct ExplorerItem
     // Small switches on the item, each showing its state by its icon: an eye
     // open or shut, a lock open or fastened. Choosing one names its index.
     std::vector<IconId> Marks = {};
+    // In an outline, a line about it beside its name.
+    std::string Note = {};
 };
 
 // One page of an explorer's items that match a query.

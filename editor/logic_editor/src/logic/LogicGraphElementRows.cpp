@@ -3,6 +3,7 @@
 #include "json/JsonObjectEdit.h"
 #include "logic/LogicMemberRows.h"
 #include "logic/LogicStepRows.h"
+#include "logic/LogicStepWords.h"
 #include "logic/LogicVariableRows.h"
 #include "properties/SettingProperties.h"
 
@@ -25,8 +26,11 @@ constexpr std::string_view kGraphEnds = "The graph ends";
 
 struct ElementAt
 {
+    const JsonValue& Data;
     const LogicGraphElement& Element;
     const LogicGraphSheet& Sheet;
+
+    [[nodiscard]] AuthoredWording Wording() const { return { .Names = Sheet.Outline.Names(), .Definition = &Data }; }
 
     [[nodiscard]] LogicStepPlace StepAs(const JsonValue& step) const
     {
@@ -55,7 +59,7 @@ bool AllButItsKey(std::string_view member)
 
 std::string StepTitle(const ElementAt& at, const JsonValue& step)
 {
-    return std::format("{} ({})", LogicStepTitle(step, at.Sheet.Outline.Names()), ReadMemberString(step, kKey));
+    return std::format("{} ({})", LogicStepSentence(step, at.Wording()), ReadMemberString(step, kKey));
 }
 
 void StepRows(const ElementAt& at, const JsonValue& step, PropertyNode& card)
@@ -100,10 +104,12 @@ auto WithExitMembers(const ElementAt& at, const JsonValue& exit, Use&& use)
     return use(LogicMembers{ .Others = members, .Place = place, .Names = names });
 }
 
-std::string ExitTitle(const ElementAt&, const JsonValue& exit)
+std::string ExitTitle(const ElementAt& at, const JsonValue& exit)
 {
     const std::string to = ReadMemberString(exit, kLeadsTo);
-    return std::format("{} ({})", to.empty() ? std::string(kGraphEnds) : "To " + to, ReadMemberString(exit, kKey));
+    return std::format("{} \xE2\x86\x92 {} ({})", LogicStateExitSentence(exit, at.Wording()),
+                       to.empty() ? std::string(kGraphEnds) : WordsForNamed(at.Wording(), "states", to),
+                       ReadMemberString(exit, kKey));
 }
 
 void ExitRows(const ElementAt& at, const JsonValue& exit, PropertyNode& card)
@@ -124,8 +130,7 @@ bool LeadExitTo(const ElementAt& at, JsonValue& exit, std::string_view state)
     const bool ends = state == kGraphEnds;
     if (!ends && std::ranges::find(at.Sheet.Outline.States(), state) == at.Sheet.Outline.States().end())
         return false;
-    EraseMember(exit, ends ? kLeadsTo : kEnds);
-    SetMember(exit, ends ? kEnds : kLeadsTo, ends ? JsonValue(true) : JsonValue(std::string(state)));
+    LeadLogicStateExit(exit, ends ? std::string_view() : state);
     return true;
 }
 
@@ -182,6 +187,19 @@ const ElementRows* RowsOf(std::string_view list)
 }
 } // namespace
 
+std::string LogicGraphElementTitle(const JsonValue& data, const LogicGraphElement& element,
+                                   const LogicGraphOutline& outline)
+{
+    const JsonValue* titled = FindLogicGraphElement(data, element);
+    if (titled == nullptr)
+        return {};
+    const ElementRows* rows = RowsOf(element.List);
+    const LogicGraphSheet sheet{ .Outline = outline, .DataTypes = {} };
+    const ElementAt at{ data, element, sheet };
+    return rows != nullptr ? rows->Title(at, *titled)
+                           : WordsForNamed(at.Wording(), element.List, ReadMemberString(*titled, kKey));
+}
+
 void AppendLogicGraphElementRows(const JsonValue& data, const LogicGraphElement& element,
                                  const LogicGraphSheet& sheet, PropertyNode& card)
 {
@@ -189,7 +207,7 @@ void AppendLogicGraphElementRows(const JsonValue& data, const LogicGraphElement&
     const JsonValue* shown = FindLogicGraphElement(data, element);
     if (rows == nullptr || shown == nullptr)
         return;
-    const ElementAt at{ element, sheet };
+    const ElementAt at{ data, element, sheet };
     card.Descriptor.Label = rows->Title(at, *shown);
     rows->Rows(at, *shown, card);
 }
@@ -212,7 +230,7 @@ bool SetLogicGraphElementRow(JsonValue& data, const LogicGraphKey& key, const Lo
     const std::string answered = ReadMemberString(*element, kAnswer);
     if (key.Rest == kAnswer && IsLogicAnswerTaken(data, key.Element, value))
         return false;
-    if (!rows->Set({ key.Element, sheet }, *element, key.Rest, value))
+    if (!rows->Set({ data, key.Element, sheet }, *element, key.Rest, value))
         return false;
     if (key.Rest == kAnswer)
         FollowLogicAnswer(data, key.Element, answered);
@@ -225,5 +243,5 @@ bool ActOnLogicGraphElementRow(JsonValue& data, const LogicGraphKey& key, const 
     const ElementRows* rows = RowsOf(key.Element.List);
     JsonValue* element = FindLogicGraphElement(data, key.Element);
     return rows != nullptr && rows->Act != nullptr && element != nullptr
-        && rows->Act({ key.Element, sheet }, *element, key.Rest, verb, choice);
+        && rows->Act({ data, key.Element, sheet }, *element, key.Rest, verb, choice);
 }

@@ -8,6 +8,7 @@
 #include <core/json/JsonValue.h>
 
 #include <span>
+#include <string>
 #include <string_view>
 
 struct DataAssetTypeRegistration;
@@ -21,6 +22,9 @@ struct LogicGraphSheet
     std::span<const DataAssetTypeRegistration> DataTypes;
 };
 
+// What the element does, as a person would say it.
+[[nodiscard]] std::string LogicGraphElementTitle(const JsonValue& data, const LogicGraphElement& element,
+                                                 const LogicGraphOutline& outline);
 // Titles `card`, the element's own, and adds its rows.
 void AppendLogicGraphElementRows(const JsonValue& data, const LogicGraphElement& element,
                                  const LogicGraphSheet& sheet, PropertyNode& card);

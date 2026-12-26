@@ -30,6 +30,8 @@ struct Problem
     // line, an element.
     std::string Location = {};
     std::optional<DocumentRef> Document = {};
+
+    bool operator==(const Problem&) const = default;
 };
 
 //=============================================================================
@@ -45,15 +47,19 @@ public:
     void Publish(std::string_view source, std::vector<Problem> problems);
     void Clear(std::string_view source) { Publish(source, {}); }
 
-    [[nodiscard]] std::vector<const Problem*> All() const;
+    // Each once, however many sources report it: two workspaces can show one document.
+    [[nodiscard]] const std::vector<const Problem*>& All() const { return Merged; }
     [[nodiscard]] std::size_t Count(ProblemSeverity atLeast) const;
 
     [[nodiscard]] std::shared_ptr<ObserverFn> Subscribe(ObserverFn fn) { return Observers.Subscribe(std::move(fn)); }
 
 private:
+    void Merge();
+
     // Sources in the order they first reported, so the list reads the same way
     // from one frame to the next.
     std::vector<std::string> Order;
     std::unordered_map<std::string, std::vector<Problem>> BySource;
+    std::vector<const Problem*> Merged;
     WeakObserverList<> Observers;
 };

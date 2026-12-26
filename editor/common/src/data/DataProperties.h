@@ -51,7 +51,6 @@ private:
     // The document's root with `change` applied to the value at `key`.
     PropertyEditResult Change(std::string_view key,
                               const std::function<bool(JsonValue& value, const DataFieldSchema&)>& change, DataEdit edit);
-    // Makes the document say `whole`, stating only what differs from what it inherits.
     PropertyEditResult Replace(JsonValue whole, DataEdit edit);
 
     [[nodiscard]] IDataSubtypeAuthoring* AuthoringOf(const DataDocument& document) const;

@@ -66,6 +66,8 @@ struct LogicStepKind
     // The member that says a step is of this kind.
     LogicStepMember What;
     LogicStepPart Part = LogicStepPart::Act;
+    // How one reads, over the members it takes: AuthoredPhrase.h.
+    std::string_view Phrase;
     // The other members it takes, beside those every step has.
     std::span<const LogicStepMember> Members;
     // Whether a response's list of commands may have it.

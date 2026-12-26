@@ -48,6 +48,7 @@ public:
 
     SENCHA_VERB("seat.enter")
     SENCHA_LABEL("Sit down")
+    SENCHA_PHRASE("Sit {occupant} in {seat}")
     SENCHA_CATEGORY("Seats")
     SENCHA_REFUSES("not_character,already_seated,no_seat,taken")
     SENCHA_DESCRIPTION("Sits a character down, facing the way the seat does.")
@@ -59,6 +60,7 @@ public:
 
     SENCHA_VERB("seat.leave")
     SENCHA_LABEL("Get up")
+    SENCHA_PHRASE("Have {occupant} get up")
     SENCHA_CATEGORY("Seats")
     SENCHA_REFUSES("not_seated,no_room")
     SENCHA_DESCRIPTION("Puts who sits beside what the seat is in, at the speed that goes.")
@@ -66,6 +68,7 @@ public:
 
     SENCHA_QUERY("seat.seated")
     SENCHA_LABEL("Seated")
+    SENCHA_PHRASE("{occupant} is seated")
     SENCHA_CATEGORY("Seats")
     SENCHA_DESCRIPTION("Whether it sits in a seat.")
     bool Seated(SENCHA_ARG("occupant") SENCHA_LABEL("Occupant") EntityId occupant) const;

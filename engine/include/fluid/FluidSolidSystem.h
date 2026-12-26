@@ -50,6 +50,7 @@ public:
     SENCHA_CATEGORY("Physics")
     SENCHA_DESCRIPTION("Turns the surface of a fluid solid around a point, as a prefab describes. What is solid "
                        "already starts its time again, and what somebody is in stays fluid.")
+    SENCHA_PHRASE("Turn the fluid within {radius} of {point} into {solid}")
     VerbAdmission Solidify(SENCHA_ARG("solid") SENCHA_LABEL("Solid") SENCHA_ASSET(Scene)
                                SENCHA_DESCRIPTION("The prefab: a scene whose root carries Fluid Solid and a Collider.")
                                    const AssetRef& solid,

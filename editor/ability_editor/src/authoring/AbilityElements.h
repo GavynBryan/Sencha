@@ -1,5 +1,7 @@
 #pragma once
 
+#include "vocabulary/AuthoringNames.h"
+
 #include <core/json/JsonValue.h>
 
 #include <cstddef>
@@ -55,5 +57,8 @@ struct AbilityElement
 [[nodiscard]] std::optional<AbilityElement> AbilityElementAt(const JsonValue& data, std::string_view path);
 
 // What an element is called where it is listed: a phase's or local's name, an
-// op's verb, query or lease, a transition's trigger and target.
-[[nodiscard]] std::string AbilityElementLabel(const JsonValue& data, const AbilityElement& element);
+// op or a condition in words, a transition's trigger and target.
+[[nodiscard]] std::string AbilityElementLabel(const JsonValue& data, const AbilityElement& element,
+                                              const AuthoringNames& names);
+// The same for the element `key` names, or the key where `data` has none.
+[[nodiscard]] std::string AbilityElementLabel(const JsonValue* data, const std::string& key, const AuthoringNames& names);

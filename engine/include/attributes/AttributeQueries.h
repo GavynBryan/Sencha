@@ -20,6 +20,7 @@ public:
 
     SENCHA_QUERY("attribute.fraction")
     SENCHA_LABEL("Attribute fraction")
+    SENCHA_PHRASE("{target}'s share of {attribute}")
     SENCHA_CATEGORY("Attribute")
     SENCHA_DESCRIPTION("An attribute as a share, 0 to 1, of the attribute declared to bound it, as Health is of MaxHealth; "
                        "unavailable without both.")

@@ -59,6 +59,7 @@ const LogicStepKind kFirstOfStep{
               .Label = "First of",
               .Summary = "Starts several branches, and goes on once one has ended. The others are cancelled.", .Each = kBranchMembers },
     .Part = LogicStepPart::Join,
+    .Phrase = "Do these until one ends",
     .Members = {},
     .InCommands = false,
     .Read = ReadFirstOfStep,
