@@ -3,6 +3,7 @@
 #include <ecs/ComponentTypeId.h>
 #include <net/ReplicationChangeStore.h>
 #include <net/ReplicationCodec.h>
+#include <net/ReplicationImage.h>
 #include <net/ReplicationLayout.h>
 #include <net/ReplicationSnapshot.h>
 
@@ -19,8 +20,9 @@ struct OwedToAPeer
 {
     std::vector<std::byte> Bytes;
     std::size_t Bits = 0;
-    // A run mask for each element of its lists that are sent.
+    // A run mask for each element of its lists that are sent, and the same by list, empty for one that is not sent.
     std::vector<std::uint64_t> Elements;
+    std::vector<std::vector<std::uint64_t>> Lists;
 };
 
 template <typename Component>
@@ -40,6 +42,18 @@ template <typename Component>
     }
     const std::uint64_t floor = peer.Floor(entity);
     const std::uint64_t fields = ReplicationOwedFields(component, *held, floor, false, false, &owed.Elements);
+    ReplicationImageParts parts;
+    EXPECT_TRUE(ReplicationSplitImage(component, held->Bytes, parts));
+    owed.Lists.resize(component.Lists.size());
+    auto masks = owed.Elements.begin();
+    for (std::size_t list = 0; list < component.Lists.size(); ++list)
+    {
+        if ((fields & (std::uint64_t{ 1 } << (component.Fields.size() + list))) == 0)
+            continue;
+        const auto end = masks + static_cast<std::ptrdiff_t>(parts.Lists[list].Count);
+        owed.Lists[list].assign(masks, end);
+        masks = end;
+    }
     if (fields == 0 && !ReplicationIntroduces(component, *held, floor, false, false))
         return owed;
     owed.Bytes.resize(ReplicationMaxComponentBits(component) / 8 + 1);

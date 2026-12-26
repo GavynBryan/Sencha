@@ -4,6 +4,7 @@
 #include <abilities/AbilityCapacity.h>
 #include <abilities/AbilityDefinition.h>
 #include <abilities/AbilityRegistry.h>
+#include <abilities/AbilityWrappingCount.h>
 #include <abilities/CuePresentationLibrary.h>
 #include <abilities/CuePresenter.h>
 #include <authored/VerbDispatcher.h>
@@ -17,6 +18,8 @@
 namespace
 {
 const AbilityRecord kNoRecord{};
+
+using PulseCueCounts = std::array<std::uint16_t, kAbilityPulseCueCapacity>;
 
 // The records an actor's abilities show, with those the wire or a guess has superseded left out.
 class ShownRecords
@@ -85,8 +88,8 @@ private:
         const AbilityCueLog* log = reader.TryGet<AbilityCueLog>(actor);
         const AbilityPredictedCues* guessed = reader.TryGet<AbilityPredictedCues>(actor);
         return state.Follow == AbilityPresentationFollow::Unseen
-            || (log != nullptr && AbilityCueAfter(NewestAbilityCue(*log), state.CueSeen))
-            || (guessed != nullptr && AbilityCueAfter(NewestAbilityCue(guessed->Log), state.GuessedCueSeen));
+            || (log != nullptr && AbilityCountAfter(NewestAbilityCue(*log), state.CueSeen))
+            || (guessed != nullptr && AbilityCountAfter(NewestAbilityCue(guessed->Log), state.GuessedCueSeen));
     }
 
     // One in any slot, or shown last time: what a live one holds is let go unless it is named in each pass.
@@ -113,6 +116,16 @@ private:
                                  .Seed = cue.Seq, .Count = 1, .GravityFrame = &cue.GravityFrame });
     }
 
+    // A record an actor already had when it was first seen has nothing to show of the pulses before.
+    [[nodiscard]] static AbilityPresentationState::Shown StartToFollow(const AbilityRecord& record, bool first)
+    {
+        AbilityPresentationState::Shown shown{ .Activation = record.Identity,
+                                               .PulsePhaseChanges = record.PulseCues.PhaseChanges };
+        if (first)
+            std::ranges::transform(record.PulseCues.Cues, shown.PulseCuesGiven, &AbilityPulseCue::Given);
+        return shown;
+    }
+
     // What has been shown of each record, moved to the slot the record is in now: it is followed by its
     // identity, so one the wire or a guess moved, or brought back, is not shown again.
     static void FollowRecords(const ShownRecords& records, AbilityPresentationState& state, bool first)
@@ -134,7 +147,7 @@ private:
             if (record.Identity != 0)
                 state.Records[slot] = take(record.Identity);
             if (state.Records[slot].Activation == 0)
-                state.Records[slot] = { .Activation = record.Identity, .Pulses = first ? record.Pulse : 0 };
+                state.Records[slot] = StartToFollow(record, first);
         }
         std::copy(known.begin() + kAbilitySlotCapacity, known.end(), std::begin(state.Departed));
         for (std::size_t was = 0; was < kAbilitySlotCapacity; ++was)
@@ -149,7 +162,7 @@ private:
         std::array<const AbilityCueEntry*, kAbilityCueLogCapacity> pending{};
         std::size_t count = 0;
         for (const AbilityCueEntry& entry : log.Entries)
-            if (entry.Seq != 0 && (first || AbilityCueAfter(entry.Seq, seen)))
+            if (entry.Seq != 0 && (first || AbilityCountAfter(entry.Seq, seen)))
                 pending[count++] = &entry;
         const std::uint16_t from = seen;
         std::sort(pending.begin(), pending.begin() + static_cast<std::ptrdiff_t>(count),
@@ -177,44 +190,77 @@ private:
 
     void Record(EntityId actor, const AbilityRecord& record, AbilityPresentationState::Shown& shown)
     {
-        const std::uint32_t pulses = record.Pulse - std::min(shown.Pulses, record.Pulse);
-        shown.Pulses = record.Pulse;
+        const PulseCueCounts given = TakeGivenSinceShown(record.PulseCues, shown);
         const AbilityDefinition* definition = Abilities.Get(record.Key.Ability);
-        if (definition == nullptr || record.Phase >= definition->Phases.size())
+        if (definition == nullptr)
             return;
-        const AbilityPhase& phase = definition->Phases[record.Phase];
-        const CueOccurrence occurrence{ .Actor = actor, .Target = record.LastTarget, .Point = record.LastPoint,
-                                        .Normal = record.LastNormal, .Seed = record.Pulse, .Count = 1 };
-        if (pulses > 0)
-            Pulsed(*definition, phase, record, occurrence, pulses);
-        if (record.State == AbilityRecordState::Live)
-            PhasePresents(phase, record, occurrence, shown);
+        if (record.PulseCues.Phase < definition->Phases.size())
+            Pulses(actor, *definition, record.PulseCues, given);
+        if (record.State == AbilityRecordState::Live && record.Phase < definition->Phases.size())
+            PhasePresents(actor, definition->Phases[record.Phase], record, shown);
     }
 
-    void Pulsed(const AbilityDefinition& definition, const AbilityPhase& phase, const AbilityRecord& record,
-                CueOccurrence occurrence, std::uint32_t pulses)
+    // How often each was given since it was last shown, all of it taken as shown now. None of what has gone back, as an
+    // older snapshot does and the authority's word behind a guess.
+    [[nodiscard]] static PulseCueCounts TakeGivenSinceShown(const AbilityPulseCues& pulses,
+                                                            AbilityPresentationState::Shown& shown)
     {
-        occurrence.GravityFrame = &record.LastGravityFrame;
-        occurrence.Count = std::min(pulses, kAbilityPulsesPerOccurrence);
-        for (const std::uint16_t op : phase.PulseOps)
-            if (definition.Ops[op].Kind == AbilityOpKind::Cue)
-                Cues.Once(definition.Ops[op].Cue, occurrence);
+        PulseCueCounts given{};
+        if (AbilityCountAfter(pulses.PhaseChanges, shown.PulsePhaseChanges))
+        {
+            shown.PulsePhaseChanges = pulses.PhaseChanges;
+            std::ranges::fill(shown.PulseCuesGiven, std::uint16_t{ 0 });
+        }
+        if (pulses.PhaseChanges != shown.PulsePhaseChanges)
+            return given;
+        for (std::size_t cue = 0; cue < kAbilityPulseCueCapacity; ++cue)
+        {
+            const std::uint16_t now = pulses.Cues[cue].Given;
+            if (!AbilityCountAfter(now, shown.PulseCuesGiven[cue]))
+                continue;
+            given[cue] = static_cast<std::uint16_t>(now - shown.PulseCuesGiven[cue]);
+            shown.PulseCuesGiven[cue] = now;
+        }
+        return given;
     }
 
-    void PhasePresents(const AbilityPhase& phase, const AbilityRecord& record, const CueOccurrence& occurrence,
+    void Pulses(EntityId actor, const AbilityDefinition& definition, const AbilityPulseCues& pulses,
+                const PulseCueCounts& given)
+    {
+        for (const std::uint16_t index : definition.Phases[pulses.Phase].PulseOps)
+        {
+            const AbilityOp& op = definition.Ops[index];
+            if (op.PulseCue == kAbilityNoPulseCue || given[op.PulseCue] == 0)
+                continue;
+            const AbilityPulseCue& cue = pulses.Cues[op.PulseCue];
+            CueOccurrence occurrence = OccurrenceOf(actor, cue);
+            occurrence.GravityFrame = &cue.Place.GravityFrame;
+            occurrence.Count = std::min<std::uint32_t>(given[op.PulseCue], kAbilityPulsesPerOccurrence);
+            Cues.Once(op.Cue, occurrence);
+        }
+    }
+
+    [[nodiscard]] static CueOccurrence OccurrenceOf(EntityId actor, const AbilityPulseCue& cue)
+    {
+        return { .Actor = actor, .Target = cue.Place.Target, .Point = cue.Place.Point, .Normal = cue.Place.Normal,
+                 .Seed = cue.Given };
+    }
+
+    void PhasePresents(EntityId actor, const AbilityPhase& phase, const AbilityRecord& record,
                        AbilityPresentationState::Shown& shown)
     {
         const bool entered = shown.PresentedPhase != record.Phase;
         shown.PresentedPhase = record.Phase;
-        CueOccurrence once = occurrence;
+        // What is held falls as what it is on does.
+        const CueOccurrence held = OccurrenceOf(actor, record.PulseCues.Cues[record.PulseCues.Latest]);
+        CueOccurrence once = held;
         once.GravityFrame = &record.PhaseGravityFrame;
         for (std::size_t present = 0; present < phase.Present.size(); ++present)
         {
             if (entered)
                 Cues.Once(phase.Present[present], once);
             if (const CuePresentationLibrary::Presentation* shows = Library.Find(phase.Present[present]))
-                Sustain(*shows, record, (std::uint64_t{ record.Phase } << 32) | (std::uint64_t{ present } << 16),
-                        occurrence);
+                Sustain(*shows, record, (std::uint64_t{ record.Phase } << 32) | (std::uint64_t{ present } << 16), held);
         }
     }
 

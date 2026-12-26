@@ -1423,7 +1423,7 @@ The reach is longer than an arm and what it holds, and no longer than it has to 
 | `FindUseCandidate`, and so `interact.use` | the activator's ray |
 | `CarryReachOf`, and a hold through a link | the carrier's eye |
 | `ContactLineSystem` | which opening a line has to begin at (`docs/gameplay/contact-lines.md`) |
-| the ability port `aim.start` | where the flash and the sound of a shot belong (`docs/gameplay/abilitykit.md`, "Authoring") |
+| the ability port `aim.start` | where the flash and the sound of a shot belong, and which way what a cue shows there falls (`docs/gameplay/abilitykit.md`, "Ability definitions") |
 
 These do not:
 

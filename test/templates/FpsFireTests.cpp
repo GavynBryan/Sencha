@@ -3,6 +3,7 @@
 #include <abilities/AbilityCueLog.h>
 #include <abilities/AbilityGrants.h>
 #include <abilities/AbilityRegistry.h>
+#include <abilities/AbilityWrappingCount.h>
 #include <abilities/CuePresentationLibrary.h>
 #include <app/EngineSchedule.h>
 #include <components/CameraComponent.h>
@@ -144,7 +145,7 @@ namespace
             {
                 const GameplayTagId impact = world.GetResource<GameplayTagRegistry>().FindTag("cue.bolt.impact");
                 for (const AbilityCueEntry& entry : log->Entries)
-                    if (entry.Seq != 0 && AbilityCueAfter(entry.Seq, CuesSeenUpTo) && entry.Cue == impact)
+                    if (entry.Seq != 0 && AbilityCountAfter(entry.Seq, CuesSeenUpTo) && entry.Cue == impact)
                         ImpactCues.push_back(entry);
                 CuesSeenUpTo = static_cast<std::uint16_t>(log->NextSeq - 1);
             }

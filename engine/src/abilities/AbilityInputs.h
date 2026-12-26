@@ -9,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 struct AbilityParameterValue;
 
@@ -30,6 +31,9 @@ public:
 
     [[nodiscard]] AuthoredReading Find(std::uint16_t input, AuthoredValue& scratch) const override;
 
+    // Where a shot of the actor's sets out, found once however many values read it.
+    [[nodiscard]] const AbilityHeldPoint& AimStart() const;
+
 private:
     [[nodiscard]] AuthoredValue PortValue(const AbilityInput& input) const;
     [[nodiscard]] AuthoredValue LocalValue(const AbilityInput& input) const;
@@ -40,7 +44,6 @@ private:
     // Both zero while a grant is admitted.
     [[nodiscard]] double PhaseTicks() const;
     [[nodiscard]] double PhaseProgress() const;
-    [[nodiscard]] Vec3d AimStart() const;
     // What the grant came from.
     [[nodiscard]] EntityId Source() const;
 
@@ -58,4 +61,5 @@ private:
     const AbilityGrant& Admitting;
     EntityId Target;
     const AbilityHeldPointFn& FindHeldPoint;
+    mutable std::optional<AbilityHeldPoint> FoundAimStart;
 };

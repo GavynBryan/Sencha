@@ -2,6 +2,7 @@
 
 #include <abilities/AbilityActivations.h>
 #include <abilities/AbilityLeases.h>
+#include <abilities/AbilityWrappingCount.h>
 #include <ecs/World.h>
 
 #include <algorithm>
@@ -42,6 +43,19 @@ void Place(ActiveAbilities& active, AbilityActivations& activations, EntityId ac
     AbilityActivation& activation = activations.Ensure(active, static_cast<std::size_t>(slot), actor);
     activation.Record = guess;
     activation.Locals = values;
+}
+
+// Takes into a guess what the authority's pulses gave beyond it, which is shown late and never taken back. A guess that
+// goes on comes to a later phase by itself.
+void TakePulseCuesBeyond(AbilityPulseCues& guess, const AbilityPulseCues& word, bool guessGoesOn)
+{
+    if (!guessGoesOn && AbilityCountAfter(word.PhaseChanges, guess.PhaseChanges))
+        guess = word;
+    if (word.PhaseChanges != guess.PhaseChanges || word.Phase != guess.Phase)
+        return;
+    for (std::size_t cue = 0; cue < kAbilityPulseCueCapacity; ++cue)
+        if (AbilityCountAfter(word.Cues[cue].Given, guess.Cues[cue].Given))
+            guess.Cues[cue] = word.Cues[cue];
 }
 
 void Forget(ActiveAbilities& active, AbilityActivations& activations, std::uint64_t identity)
@@ -101,8 +115,7 @@ void AbilityPredictionJournal::Reconcile(World& world, std::uint64_t acknowledge
                 return false;
             }
             const AbilityRecord& word = activations.Record(*active, static_cast<std::size_t>(slot));
-            // The pulses the authority ran beyond the guess are presented late, never taken back.
-            guess.Record.Pulse = std::max(guess.Record.Pulse, word.Pulse);
+            TakePulseCuesBeyond(guess.Record.PulseCues, word.PulseCues, live && word.State == AbilityRecordState::Live);
             if (live && word.State == AbilityRecordState::Lingering)
             {
                 // The authority ended it: so does this machine, with the authority's reason.

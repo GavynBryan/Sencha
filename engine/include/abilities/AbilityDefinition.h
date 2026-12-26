@@ -22,6 +22,7 @@ inline constexpr std::uint16_t kAbilityNoCondition = 0xFFFF;
 inline constexpr std::uint8_t kAbilityEndPhase = 0xFF;
 inline constexpr std::uint8_t kAbilityNoLocal = 0xFF;
 inline constexpr std::uint8_t kAbilityNoParameter = 0xFF;
+inline constexpr std::uint8_t kAbilityNoPulseCue = 0xFF;
 
 enum class AbilityInputKind : std::uint8_t
 {
@@ -86,9 +87,11 @@ struct AbilityOp
     bool EndsOnFail = false;
     GameplayTagId Cue;
     std::optional<CompiledAuthoredValue> At;
-    // A cue run by a phase's pulse, which the pulse count carries, rather than a
-    // discrete one the cue log does.
-    bool Pulsed = false;
+    // `At` is `aim.start` or a local set from it, so what the cue shows falls as things do at the muzzle.
+    bool AtAimStart = false;
+    // Its number among the cues of its phase's pulse, which AbilityRecord::PulseCues carries. None for a discrete cue,
+    // which the cue log does.
+    std::uint8_t PulseCue = kAbilityNoPulseCue;
 };
 
 struct AbilityTransition

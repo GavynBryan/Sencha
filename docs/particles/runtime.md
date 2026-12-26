@@ -325,8 +325,8 @@ gravity bit for bit.
 |---|---|
 | an emitter's own particles, held or placed | the root's of the entity it follows, as it is drawn this frame (`ParticleEmitterFrame::GravityFrame`, set each frame it is placed). A child, a socket or a carried mesh has none of its own |
 | what `vfx.emit` plays | `VerbInvocation::GravityFrame`, which the dispatcher fills: what the source names, or that of the entity that asked (`VerbInvocationSource::Producer`, or its root). Nobody behind it: the World's |
-| a cue in an actor's log | that of what made it, when it did (`AbilityCueEntry::GravityFrame`): the actor's for a cue of its ability, the shot's where it struck for an impact, whatever it struck and whichever way its launcher falls by then |
-| a pulse's cue | the actor's when its latest pulse was made (`AbilityRecord::LastGravityFrame`) |
+| a cue in an actor's log | that of what made it, when it did (`AbilityCueEntry::GravityFrame`): the actor's for a cue of its ability, or that of the side its muzzle is on for one at `aim.start`, the shot's where it struck for an impact, whatever it struck and whichever way its launcher falls by then |
+| a cue of a pulse | the same, when the latest pulse that gave that cue was made (`AbilityCuePlace::GravityFrame`) |
 | what a phase shows once as it starts | the actor's when it entered the phase (`AbilityRecord::PhaseGravityFrame`) |
 | a splash | the World's, as the water's is |
 | a contact effect | that of the particle that struck, where it struck |
@@ -368,7 +368,7 @@ Which of them is told, and which each machine works out for itself:
 | a cue in an actor's log | the replicated entry. The owner's guess of it falls by the owner's own frame, and is matched with the authority's entry whichever way each falls |
 | an animation's cosmetic event, a footstep, a splash | nobody: every machine makes it for itself |
 | what a game shows on an authored event it hears | nobody: a client announces those its own simulation makes, and what it shows of them it shows alone |
-| a pulse's cue, and what a phase shows once | the replicated record of the activation. The owner's guess falls by the owner's own frame, as with a cue |
+| a cue of a pulse, and what a phase shows once | the replicated record of the activation. The owner's guess falls by the owner's own frame, as with a cue |
 
 A client cannot work out from what it has which way a cue fell. The entry names no shot, and a mirrored actor's frame is
 that of the tick it is drawn at, which is behind the cue. So a cue is told even where it fell as its actor did. An effect goes

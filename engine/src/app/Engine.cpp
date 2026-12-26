@@ -198,7 +198,9 @@ namespace
     {
         if (AbilitySystem* abilities = systems.Get<AbilitySystem>())
             abilities->SetFindHeldPoint([sets](const World& world, EntityId actor, const Vec3d& point) {
-                return HeldPointFromOwner(world, actor, point, sets).Point;
+                const HeldPoint held = HeldPointFromOwner(world, actor, point, sets);
+                return AbilityHeldPoint{ .Point = held.Point,
+                                         .GravityFrame = GravityFrameOfOwnerPast(world, actor, held.Past) };
             });
     }
 

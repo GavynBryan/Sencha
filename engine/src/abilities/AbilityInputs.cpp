@@ -109,10 +109,16 @@ EntityId AbilityInputs::Source() const
     return grant != nullptr ? ResolvePersistableRef(*Actor.Entities, grant->Source) : EntityId{};
 }
 
-Vec3d AbilityInputs::AimStart() const
+const AbilityHeldPoint& AbilityInputs::AimStart() const
 {
-    const Vec3d origin = AimOf(*Actor.Entities, Actor.Entity).Origin;
-    return FindHeldPoint ? FindHeldPoint(*Actor.Entities, Actor.Entity, origin) : origin;
+    if (!FoundAimStart)
+    {
+        const World& world = *Actor.Entities;
+        const Vec3d origin = AimOf(world, Actor.Entity).Origin;
+        FoundAimStart = FindHeldPoint ? FindHeldPoint(world, Actor.Entity, origin)
+                                      : AbilityHeldPoint{ origin, GravityFrameOfRoot(world, Actor.Entity) };
+    }
+    return *FoundAimStart;
 }
 
 AuthoredValue AbilityInputs::PortValue(const AbilityInput& input) const
@@ -129,7 +135,7 @@ AuthoredValue AbilityInputs::PortValue(const AbilityInput& input) const
     case AbilityPort::Target: return AuthoredValue::Entity(Target);
     case AbilityPort::Source: return AuthoredValue::Entity(Source());
     case AbilityPort::AimOrigin: return AuthoredValueTraits<Vec3d>::Encode(AimOf(world, Actor.Entity).Origin);
-    case AbilityPort::AimStart: return AuthoredValueTraits<Vec3d>::Encode(AimStart());
+    case AbilityPort::AimStart: return AuthoredValueTraits<Vec3d>::Encode(AimStart().Point);
     case AbilityPort::AimDirection: return AuthoredValueTraits<Vec3d>::Encode(AimOf(world, Actor.Entity).Direction);
     case AbilityPort::TimeScale: return NumberAs(ActorScaleNow(world, Actor.Entity), input.As);
     case AbilityPort::PhaseTicks: return ofActivation(PhaseTicks());

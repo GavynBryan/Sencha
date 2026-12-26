@@ -4659,3 +4659,18 @@ cut there, with its cue.
 `PhysicsAuthoredQueries.h` is in `logic/` and no longer in `physics/`: its trace asks what the zone layer knows.
 `InheritGravityFrame` takes the frame and not its maker. `ContactLineSystem::Services` gains `LocalCollision`. No wire,
 save, scene or cooked format changes.
+
+## v267
+
+**Each cue of a pulse has a place of its own.** `AbilityRecord` loses `LastPoint`, `LastNormal`, `LastTarget` and
+`LastGravityFrame`, and gains `PulseCues` (`AbilityPulseCues`): for each of up to `kAbilityPulseCueCapacity` cues of a
+phase's pulse its `AbilityCuePlace` and in how many pulses it was given, with which of them was given last. A pulse with more cues
+than that is refused (`capacity`). A cue whose `when` failed is no longer shown. `AbilityOp::Pulsed` is now `PulseCue`, the
+cue's number, and `AtAimStart` is new.
+`AbilityPresentationState::Shown` counts each cue in place of the pulses.
+A record received from the authority no longer says how often it pulsed: `AbilityRecord::Pulse` is 0 there.
+
+`AbilityHeldPointFn` answers an `AbilityHeldPoint`, the point with which way something falls there, so a host that sets
+`AbilityHost::FindHeldPoint` gives both (`GravityFrameOfOwnerPast`), and what a cue at `aim.start` shows falls the way of the
+side it is on. `AbilityCueAfter` is now `AbilityCountAfter` (`abilities/AbilityWrappingCount.h`).
+`kNetProtocolVersion` is 27 and the replication table hash moves. No save, scene or cooked format changes.

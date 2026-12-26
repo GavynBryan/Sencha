@@ -78,6 +78,36 @@ enum class AbilityRecordState : std::uint8_t
     Lingering,
 };
 
+// Where a cue was given, and which way things fall there.
+struct AbilityCuePlace
+{
+    Vec3d Point = Vec3d::Zero();
+    Vec3d Normal = Vec3d::Zero();
+    EntityId Target;
+    ::GravityFrame GravityFrame{};
+};
+
+// One cue of a phase's pulses, at the place the latest of them that gave it did.
+struct AbilityPulseCue
+{
+    AbilityCuePlace Place;
+    // In how many pulses of the phase it was given. Wraps (AbilityCountAfter).
+    std::uint16_t Given = 0;
+};
+
+// What the pulses of one phase gave. Kept until the pulses of a later phase give a cue, so that the last pulse before a
+// phase ends is shown as well.
+struct AbilityPulseCues
+{
+    // Each at the number its op has among the cues of the pulse (AbilityOp::PulseCue).
+    AbilityPulseCue Cues[kAbilityPulseCueCapacity] = {};
+    // Which was given last, in this phase or in one before it.
+    std::uint8_t Latest = 0;
+    std::uint8_t Phase = 0;
+    // How often another phase has taken them over, and every count begun again.
+    std::uint16_t PhaseChanges = 0;
+};
+
 struct AbilityRecord
 {
     AbilityActivationKey Key;
@@ -105,11 +135,8 @@ struct AbilityRecord
     // The condition or element whose failure ended it, by index; 0xFFFF when none.
     std::uint16_t EndElement = 0xFFFF;
     std::uint64_t EndTick = 0;
-    // The last hit its pulse cues struck, for presenting the latest pulse, and the actor's gravity frame then.
-    Vec3d LastPoint = Vec3d::Zero();
-    Vec3d LastNormal = Vec3d::Zero();
-    EntityId LastTarget;
-    GravityFrame LastGravityFrame;
+    // What a phase presents is shown at the place of the latest of them.
+    AbilityPulseCues PulseCues;
     // The actor's as it entered the phase it is in, if that phase presents anything. Pulses may follow a later turn.
     GravityFrame PhaseGravityFrame;
     // Start order on this machine, which lingering eviction keys on.

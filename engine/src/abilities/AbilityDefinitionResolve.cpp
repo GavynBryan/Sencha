@@ -1,5 +1,6 @@
 #include <abilities/AbilityDefinitionResolve.h>
 
+#include <abilities/AbilityCapacity.h>
 #include <abilities/AbilityDefinitionData.h>
 #include <abilities/AbilityGrantEntries.h>
 #include <attributes/AttributeRegistry.h>
@@ -761,6 +762,15 @@ namespace
             }
         }
 
+        void PlaceCue(const AbilityValueDecl& at, const AbilityOpDecl& declared, AbilityOp& op)
+        {
+            op.At = Reads(InputFor(at, DataFieldKind::Vector));
+            op.AtAimStart = ReadsAimStart(at);
+            const std::optional<Shape> shape = ShapeOf(at);
+            if (shape != Shape::Vector && shape != Shape::Hit)
+                Error("local_type", declared.Key, declared.Path + ".at", "a cue is placed at a point or a hit");
+        }
+
         std::uint16_t Op(const AbilityOpDecl& declared)
         {
             AbilityOp op;
@@ -808,12 +818,7 @@ namespace
             case AbilityOpKind::Cue:
                 op.Cue = Tag(declared.Cue, declared.Key, declared.Path);
                 if (declared.At)
-                {
-                    op.At = Reads(InputFor(*declared.At, DataFieldKind::Vector));
-                    const std::optional<Shape> shape = ShapeOf(*declared.At);
-                    if (!shape || (*shape != Shape::Vector && *shape != Shape::Hit))
-                        Error("local_type", declared.Key, declared.Path + ".at", "a cue is placed at a point or a hit");
-                }
+                    PlaceCue(*declared.At, declared, op);
                 break;
             }
             Out.Ops.push_back(std::move(op));
@@ -837,6 +842,19 @@ namespace
             });
         }
 
+        void NumberPulseCues(const AbilityPhaseDecl& declared, const AbilityPhase& phase)
+        {
+            std::size_t cues = 0;
+            for (const std::uint16_t op : phase.PulseOps)
+                if (Out.Ops[op].Kind == AbilityOpKind::Cue)
+                    Out.Ops[op].PulseCue = static_cast<std::uint8_t>(cues++);
+            if (cues > kAbilityPulseCueCapacity)
+                Error("capacity", phase.Key, declared.Path + ".while.ops",
+                      std::format("'{}' gives {} cues in a pulse; limit {}. One cue can show any number of things at its "
+                                  "place",
+                                  phase.Name, cues, kAbilityPulseCueCapacity));
+        }
+
         void Phases()
         {
             std::unordered_map<std::string, std::uint8_t> index;
@@ -857,8 +875,7 @@ namespace
                     phase.PulseEvery = declared.While->Every;
                     phase.PulseFirstOnEntry = declared.While->FirstOnEntry;
                     phase.PulseOps = Ops(declared.While->Ops);
-                    for (const std::uint16_t op : phase.PulseOps)
-                        Out.Ops[op].Pulsed = true;
+                    NumberPulseCues(declared, phase);
                 }
                 phase.Exit = Ops(declared.Exit);
                 for (const AbilityPresentDecl& present : declared.Present)

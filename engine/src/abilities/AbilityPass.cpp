@@ -329,6 +329,7 @@ void AbilityPass::ReleaseLeases(const AbilityActor& actor, std::size_t slot)
 void AbilityPass::Pulse(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition)
 {
     const AbilityPhase& phase = definition.Phases[actor.Record(slot).Phase];
+    GivenInThisPulse = 0;
     if (!RunOps(actor, slot, definition, phase.PulseOps))
         return;
     AbilityRecord& record = actor.Record(slot);
@@ -438,17 +439,14 @@ void AbilityPass::End(const AbilityActor& actor, std::size_t slot, AbilityEndRea
             .Phase = record.Phase, .Element = element });
 }
 
-AbilityPass::CuePlace AbilityPass::PlaceOf(const AuthoredValue& at)
+AbilityCuePlace AbilityPass::PlaceOf(const AbilityActor& actor, const AbilityOp& op, const AbilityInputs& inputs)
 {
-    const auto vector = [](const AuthoredValue& value) {
-        Vec3d read = Vec3d::Zero();
-        (void)AuthoredValueTraits<Vec3d>::Decode(value, read);
-        return read;
-    };
-    CuePlace place;
+    AbilityCuePlace place;
+    place.GravityFrame = GravityFrameForEffect(op.AtAimStart ? inputs.AimStart().GravityFrame
+                                                             : GravityFrameOfRoot(Entities, actor.Entity));
     // A hit local is handed on as its entity, point or normal, never as its record.
-    if (!at.TryGetEntity(place.Target))
-        place.Point = vector(at);
+    if (op.At && Evaluator.Read(*op.At, Reading(inputs), Scratch) && !Scratch.TryGetEntity(place.Target))
+        (void)AuthoredValueTraits<Vec3d>::Decode(Scratch, place.Point);
     return place;
 }
 
@@ -525,27 +523,39 @@ VerbAnswer AbilityPass::AcquireHold(const AbilityActor& actor, std::size_t slot,
 }
 
 Vec3d AbilityPass::GiveCue(const AbilityActor& actor, std::size_t slot, const AbilityOp& op,
-                           const AuthoredReadContext& reading, std::uint16_t index)
+                           const AbilityInputs& inputs, std::uint16_t index)
 {
-    CuePlace place;
-    if (op.At && Evaluator.Read(*op.At, reading, Scratch))
-        place = PlaceOf(Scratch);
+    const AbilityCuePlace place = PlaceOf(actor, op, inputs);
     AbilityRecord& running = actor.Record(slot);
-    const GravityFrame gravityFrame = GravityFrameOfRoot(Entities, actor.Entity);
-    if (op.Pulsed)
-    {
-        running.LastPoint = place.Point;
-        running.LastNormal = place.Normal;
-        running.LastTarget = place.Target;
-        running.LastGravityFrame = GravityFrameForEffect(gravityFrame);
-    }
+    if (op.PulseCue != kAbilityNoPulseCue)
+        GivePulseCue(running, op, place);
     else if (AbilityCueLog* log = Predicting ? &Entities.TryGet<AbilityPredictedCues>(actor.Entity)->Log
                                              : Entities.TryGet<AbilityCueLog>(actor.Entity))
-        (void)AppendAbilityCue(*log, gravityFrame,
+        (void)AppendAbilityCue(*log, place.GravityFrame,
                                { .Cue = op.Cue, .Activation = running.Identity, .Op = index, .Tick = Now.TickIndex,
                                  .Point = place.Point, .Normal = place.Normal, .Target = place.Target,
                                  .Ordinal = NextCueOrdinal(actor.Entity, running.Identity, index, place.Target) });
     return place.Point;
+}
+
+void AbilityPass::GivePulseCue(AbilityRecord& record, const AbilityOp& op, const AbilityCuePlace& place)
+{
+    AbilityPulseCues& given = record.PulseCues;
+    if (given.Phase != record.Phase)
+    {
+        given.Phase = record.Phase;
+        ++given.PhaseChanges;
+        for (AbilityPulseCue& cue : given.Cues)
+            cue.Given = 0;
+    }
+    given.Latest = op.PulseCue;
+    AbilityPulseCue& cue = given.Cues[op.PulseCue];
+    cue.Place = place;
+    // Once for a pulse, though an op that runs over targets comes here for each.
+    const auto bit = static_cast<std::uint8_t>(1u << op.PulseCue);
+    if ((GivenInThisPulse & bit) == 0)
+        ++cue.Given;
+    GivenInThisPulse |= bit;
 }
 
 bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
@@ -601,7 +611,7 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
     case AbilityOpKind::Cue:
         traced.Event = AbilityTraceEvent::Cue;
         traced.Cue = op.Cue;
-        traced.At = GiveCue(actor, slot, op, reading, index);
+        traced.At = GiveCue(actor, slot, op, inputs, index);
         Trace(traced);
         return true;
     }

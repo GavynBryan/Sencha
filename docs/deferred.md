@@ -3061,17 +3061,17 @@ described in `docs/navigation/runtime.md`, "Agents".
   past it is in its Physics set. Keep the zones past the links near a predicted pawn in
   Physics on its machine.
 
-## A place for each cue of a pulse
+## A traced impact past a link that carries gravity
 
-- **What:** an ability's record keeps one place for its latest pulse (`LastPoint`, `LastNormal`, `LastTarget`), so all
-  the cues of a pulse are shown at the last one's. An automatic weapon whose pulse gives a flash at `aim.start` and an
-  impact at its hit shows both at the impact, on every machine.
-- **Where:** `AbilityPass::GiveCue` (`engine/src/abilities/AbilityPass.cpp`) and `AbilityRecord`
-  (`engine/include/abilities/ActiveAbilities.h`); shown by `AbilityPresentationSystem`; sent by `ActiveAbilitiesWire.cpp`.
-- **Consumer:** any automatic weapon with a flash and an impact.
-- **Trigger:** due now, as the next change to what a record sends. The record already sends one gravity frame for its
-  latest pulse (`LastGravityFrame`). Keep a place and a frame for each cue op of the pulse, and send them only where they
-  differ from the actor's own.
+- **What:** a cue at the hit of a `physics.trace` that went through an opening is given on the far side, and what it shows
+  falls as the actor does. Past a link that carries gravity, the sparks of a hitscan weapon fall the shooter's way and not
+  the wall's. A projectile's impact falls as the projectile did, which is right.
+- **Where:** `AbilityPass::PlaceOf` (`engine/src/abilities/AbilityPass.cpp`), which takes the muzzle's frame for a cue at
+  `aim.start` and the actor's for any other. A hit local keeps no word of the openings: the trace answers `link`, the last
+  one, and `AbilityLocalValue` drops it.
+- **Consumer:** a hitscan weapon with an impact cue, fired through such a link.
+- **Trigger:** the first of those. Have the trace answer the frame there (`GravityFrameOfOwnerPast` over the path it took),
+  keep it in the hit local, and give it to the cue as `aim.start`'s is.
 
 ## A projectile's crossing time when it stops in the tick
 
@@ -3094,12 +3094,8 @@ described in `docs/navigation/runtime.md`, "Agents".
   The straddling table is built in render extraction, after the particle phase.
 - **Where:** `StraddlingMeshTable` (`engine/include/render/extract/StraddlingMeshes.h`);
   particle anchoring in `engine/src/particles/`.
-- **The same gap at a muzzle:** a cue at `aim.start` stands past the opening, but what it
-  shows falls as its actor does. Past a link that carries gravity, smoke at a muzzle
-  rises along the actor's up and not the far side's.
 - **Trigger:** the first emitter authored on a mover's part that can reach through
-  a link, such as a torch carried by a character, or a cue at `aim.start` that falls
-  or rises past a link that carries gravity. For the emitter, move the root and group
+  a link, such as a torch carried by a character. Then move the root and group
   steps of the table where the particle phase can read them, and keep mesh
   classification in extraction.
 

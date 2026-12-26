@@ -34,7 +34,7 @@ struct AbilityCueEntry
 };
 
 // The actor's recent discrete cues, newest overwriting oldest. Pulse cues are not
-// here: the activation's pulse count and last hit carry them.
+// here: the activation's record carries them (AbilityRecord::PulseCues).
 struct SENCHA_COMPONENT("sencha.ability_cue_log") AbilityCueLog
 {
     AbilityCueEntry Entries[kAbilityCueLogCapacity] = {};
@@ -70,12 +70,6 @@ void AppendSourcedCue(World& world, EntityId instigator, std::uint16_t family, E
 [[nodiscard]] constexpr std::uint16_t NewestAbilityCue(const AbilityCueLog& log)
 {
     return static_cast<std::uint16_t>(log.NextSeq - 1);
-}
-
-// Whether serial `a` comes after `b`, across the u16 wrap.
-[[nodiscard]] constexpr bool AbilityCueAfter(std::uint16_t a, std::uint16_t b)
-{
-    return a != b && static_cast<std::uint16_t>(a - b) < 0x8000;
 }
 
 #if !defined(SENCHA_CODEGEN)

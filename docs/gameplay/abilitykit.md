@@ -368,8 +368,13 @@ An ability is content: an `ability.definition` data asset
   or the sound of a shot goes there. An argument that finds that place itself, a `held vector3` in the
   [vocabulary](../reference/vocabulary.md), is given `aim.origin`: `aim.start`, or a local that any `set` takes from it, would
   go through an opening twice there and is refused (`past_openings_twice`). It is read once, as its op runs. A lease that is
-  given it, such as an `audio.loop` at a `point`, stays at that place and does not follow the gun. What the cue shows falls
-  as the actor does (`docs/deferred.md`, "Emitters attached to a straddling entity's far half").
+  given it, such as an `audio.loop` at a `point`, stays at that place and does not follow the gun. What a cue there shows, or
+  at a local that any `set` takes from it, falls the way of the side the muzzle is on as the cue is given.
+- **Cues of a pulse.** The pulse of a phase gives up to `kAbilityPulseCueCapacity` (4) cues, each with a condition and a
+  place of its own; a fifth is refused (`capacity`). Each one costs every record its place in memory and every pulse
+  its bits on the wire. Four is enough because a cue is needed only where the place or the condition differs: a shot has
+  a muzzle, a breech, a path and an impact, and the light, the smoke and the sound at one of them are one cue that several
+  entries present.
 - **Parameters.** Declared and given as every definition's are
   (`docs/gameplay/authored-api.md`, "Parameters"). Up to eight
   (`kAbilityParameterCapacity`; a ninth is refused at declaration), each a `number`, a `string` or a `tag` (`type`, `number` when left
@@ -406,7 +411,8 @@ reporting `AbilityDiagnostic {Severity, Code, ElementKey, Path, Message}`:
    `when` or a child of a top-level `all`) and capacities
    (`abilities/AbilityCapacity.h`). Loading refuses a document with an error.
 2. Declaring it into a World resolves names: tags, attributes, effects, actions,
-   verbs, queries, leases and component identities.
+   verbs, queries, leases and component identities. It also numbers the cues of each phase's pulse,
+   and so refuses one too many.
 
 ## Grants and input
 
@@ -667,20 +673,19 @@ Three channels carry what happened, all in replicated state:
 
 - **Discrete cues** — a `cue` op outside a pulse appends to the actor's
   `AbilityCueLog`, a ring of eight entries with a u16 serial, the activation, the
-  op, the tick and the place (a hit's point, normal and entity, an entity, or a
-  vector). An op run over a target list makes one entry per target, and an entry
-  carries its ordinal among the op's entries at that target that tick, counted by
-  the pass rather than read back from the ring. It keeps which way what made it fell then, the actor or a shot, and what
+  op, the tick and the place (a hit's point, or a vector). An op run over
+  a target list makes one entry per target, and an entry carries its ordinal among the op's entries at that target that
+  tick, counted by the pass rather than read back from the ring. It keeps which way what made it fell then, the actor or a shot, and what
   presents it falls by that on every machine ([particles/runtime.md](../particles/runtime.md), "Which way they fall").
   Code that appends one gives that frame beside the entry (`AppendAbilityCue`, `AppendSourcedCue`), and one set in the entry
   asserts.
-- **Pulse cues** — a `cue` op in a pulse list writes nothing new: the record's pulse
-  count and its last hit (`LastPoint`, `LastNormal`, `LastTarget`) carry it, so an
-  automatic weapon costs no log entries. The record keeps which way the actor fell then (`LastGravityFrame`), and what
-  presents the pulse falls by that on every machine. Every cue of a pulse is shown at the place of its last one, so a flash
-  at `aim.start` before an impact at a hit is shown at the impact (`docs/deferred.md`, "A place for each cue of a pulse").
+- **Pulse cues** — a `cue` op in a pulse list writes no log entry, so an automatic weapon costs none. The record keeps, for
+  each cue of the pulse (`AbilityRecord::PulseCues`), where it was last given, which way things fall there, and in how many pulses of the phase it was given. One whose `when` fails, or that the pulse never reached, is not counted. One
+  given before an op that ended the activation in the same pulse is. An op that runs over a target list counts once a
+  pulse, at the last target.
 - **Sustained presentation** — a phase's `present` entries are held as leases while
-  that phase is live, and released when it ends or the record goes. What such a cue shows once falls as the actor did
+  that phase is live, and released when it ends or the record goes. They read the place of the pulse cue given last
+  (`AbilityPulseCues::Latest`), in this phase or in one before it. What such a cue shows once falls as the actor did
   when it entered the phase (`PhaseGravityFrame`). That is kept apart from a pulse's, since the actor may turn over in the phase
   and one snapshot may tell of both. What is held falls as what it is attached to does.
 
@@ -690,8 +695,8 @@ Presents`, set when the engine renders). It keeps a machine-local
 time it sees an actor it takes what the actor already shows as presented, except
 discrete cues younger than `kAbilityCueWindowTicks`, so a late joiner neither
 replays an old fight nor misses the shot that was just fired. After that it
-presents each new log entry once, each record's new pulses as one occurrence with
-`count` (at most `kAbilityPulsesPerOccurrence`), and holds or releases a record's
+presents each new log entry once, each cue of a record's pulses as one occurrence with
+`count`, the pulses that gave it since the last look (at most `kAbilityPulsesPerOccurrence`), and holds or releases a record's
 sustained leases as its phase changes. It holds them through `PresentedHolds`, as the
 holds of the authority's content are on every other machine: there is no limit on how
 many a phase presents, and one on an entity that is not here is taken once it is. An actor with no record, none shown
@@ -703,16 +708,18 @@ before and no new cue is only read, so its chunk is not marked as written. A log
 What presents an ability travels to every machine that sees the actor:
 `ActiveAbilities` and `AbilityCueLog` have codecs (`ActiveAbilitiesWire.h`,
 `AbilityCueLogWire.h`). A record sends its activation key, state, phase and its
-clock, end reason and element, pulse count and last hit, and the receiver computes
-its identity from the key and the grant's id; the grant itself, leases, owned tags
-and the trigger stay with the authority. Ids cross by name: an
+clock, end reason and element, and its pulse cues, and the receiver computes
+its identity from the key and the grant's id; the grant itself, leases, owned tags,
+the trigger and the number of pulses stay with the authority. Ids cross by name: an
 ability by `AbilityRegistry::WireKey` (its path's `NameWireKey`), a tag by
 `WireTag`, an entity as a wire entity. Each record is split into runs by how often
-they change, so a pulse resends only its count and hit, and the hit is sent at
+they change, so a pulse resends only how often its cues were given and where, and a hit is sent at
 `kAbilityHitPointBits` and `kAbilityHitNormalBits` (about three centimetres and a
-degree). The gravity frames of the log's entries are a list beside them, and those of the records another, each frame sent
-only when it changes. Where nobody's up is turned, a list costs one bit in each change of its component and about two bytes when the
-actor is first sent. A frame that is sent costs 18 bytes, and a record that sends both of its own 34
+degree). The pulse cues are three lists of one element a record: the counts and points, what was struck, and the gravity
+frames. A pulse with one cue costs 116 bits and each further cue 48, with 32 more where a third or fourth was given. A cue the phase
+does not have or a pulse did not give costs nothing, and a frame is sent only when it changes. The log's gravity frames are a list too. A list that has not
+changed costs one bit in each change of its component, and about two bytes when the
+actor is first sent. The first frame sent costs 18 bytes and each further one of the record 16
 (`docs/plans/networking.md`, section 7.5). A
 receiving machine gets the cue log and presentation state with the records (`ActiveAbilities` derives both), and presents
 them with the same
@@ -749,6 +756,8 @@ The loss bounds, each pinned by `test/runtime/AbilityReplicationTests.cpp`:
 - a record that began and ended between publishes still presents, through its
   linger (`LingerTicks`, four publishes at the defaults);
 - a record's last pulses are lost only if every publish of its linger is;
+- a phase's last pulses are kept until a pulse of another phase gives a cue. What was not shown by then is lost, on the
+  authority too where one tick runs both pulses;
 - a discrete cue is lost only if eight newer ones are logged before a publish
   that carries it arrives;
 - an older state applied after a newer one presents nothing again, and a log's
@@ -787,9 +796,10 @@ and puts the guesses back after each snapshot. A guess the journal has no room
 for is not made (`PredictionFull`): with sixteen undecided, the client waits for
 the authority's word, and its input still reaches the authority as always. A client's pass changes only its guesses (`AbilityPass::Runs`): input,
 `cancel_tags` and requests leave the authority's records as they arrived. A guess the authority
-also started keeps running here, with the authority's extra pulses added; one it
+also started keeps running here, with the cues of the authority's extra pulses added; one it
 ended ends here with the authority's reason; one it never started, once it has run
-that command, ends `AuthorityDenied`, letting go of what it held. An authority
+that command, ends `AuthorityDenied`, letting go of what it held. Cues of its pulses that only the authority gave are
+taken from the authority's record, with their places, and shown late. An authority
 record beside a guess for the same activation is shadowed: not counted for
 admission, not run and not presented (`IsAbilityRecordShadowed`), and an ended
 guess stays until the authority's copy stops running.
@@ -835,11 +845,11 @@ The CTX modes are three more grants: keys 2 and 3 toggle abilities owning
 
 Measured by `scripts/bench_abilities.sh` (profile preset, performance cores):
 
-Per actor with grants, 1,308 bytes on its row: `AbilityCueLog` 712,
-`AbilityPresentationState` 464, `ActiveAbilities` 96 (a handle per slot),
+Per actor with grants, 1,468 bytes on its row: `AbilityCueLog` 712,
+`AbilityPresentationState` 624, `ActiveAbilities` 96 (a handle per slot),
 `AbilityGrants` 20 (a handle, counts of all, effect-held and transient grants,
 and the next id) and `ActorTime` 16. Each
-grant adds 48 in `AbilityGrantLists`, and each running or lingering activation 648
+grant adds 48 in `AbilityGrantLists`, and each running or lingering activation 816
 in `AbilityActivations`. The 712 bytes of `AbilityPredictedCues` are only on the
 actor a client predicts.
 

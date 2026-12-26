@@ -651,6 +651,7 @@ no migration; this list is what each version changed.
 | 24 | What lasts is told: a cosmetic lease the authority holds, and where a logic graph stands (`docs/architecture/lasting-facts.md`). |
 | 25 | A level's dynamic bodies are sent, and which body a carrier holds (`BodyCarry`). |
 | 26 | A cue, a pulse, a phase that presents something and a relayed cosmetic verb say which way what they show falls, where that is turned (section 7.5). |
+| 27 | A record says of each cue of its pulses how often it was given, where, and which way things fall there, and no longer how often it pulsed. |
 
 ---
 
@@ -1493,14 +1494,18 @@ other length is taken. One that only turns about up is taken as one that turns n
 | | Nobody's up turned | Turned |
 |---|---|---|
 | a new entry of `AbilityCueLog` (457 bits before) | 1 bit more: no frame changed | 18 bytes more when its slot of the ring last fell another way, else the 1 bit |
-| a pulse in `ActiveAbilities` (116 bits before) | 1 bit more | 18 bytes more when the record's frame changed, else the 1 bit |
+| a pulse with one cue in `ActiveAbilities` (115 bits before) | 1 bit more, and 48 bits for each further cue it gave somewhere new | 18 bytes more when the cue's frame changed and 16 for each further one, else the 1 bit |
 | a phase that shows something, told of with its first pulse | 1 bit more | 34 bytes more when both frames of the record changed |
 | a relayed cosmetic verb | nothing more: a bit of its argument count says so | 19 bytes more, every time and whatever it shows, a shake or a sound as well |
+
+Each cue of a pulse has a frame of its own, as a muzzle past an opening falls another way than what it strikes, so the
+two of a flash and an impact are each sent once and not in turns.
 
 Each of the two lists is as long as the ring, or as the records, whether or not anybody is turned. One that ended at the last
 frame that is turned would send every frame before it too when it grew, since an appended element is always sent (section 6.3).
 That costs an actor about two bytes for each list when it is first sent: 17 bits for the log's and 15 for the records', with nobody
-turned. A record that starts or goes has no frame, so an activation of somebody turned costs its 18 bytes, or 34 with both frames,
+turned. The records have two more of that length, for their pulse cues' counts and points and for what those struck. A record that
+starts or goes has no frame, so an activation of somebody turned costs its 18 bytes, and 16 for each further frame it has,
 as it is first told of and again as its record goes. A frame is sent until the peer has acknowledged a snapshot with it, as any run is.
 
 The interpolation owns a mirror's authoritative serial in every case. A track

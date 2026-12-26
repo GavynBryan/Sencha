@@ -14,6 +14,7 @@
 #include <app/EngineVocabulary.h>
 #include <app/EngineVocabularyBindings.h>
 #include <authored/AuthoredQueryDispatcher.h>
+#include <authored/AuthoredValueTraits.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/WorldVocabulary.h>
 #include <controller/Aim.h>
@@ -84,21 +85,28 @@ constexpr double kTickSeconds = 1.0 / 60.0;
 constexpr std::uint8_t kFire = 0;
 constexpr std::uint8_t kGlowAction = 1;
 
+Vec3d VectorAt(const AuthoredArguments& arguments, std::size_t index)
+{
+    AuthoredVectorValue value;
+    (void)arguments.TryGetVector(index, value);
+    return { static_cast<float>(value.Components[0]), static_cast<float>(value.Components[1]),
+             static_cast<float>(value.Components[2]) };
+}
+
 struct Shown
 {
     std::vector<std::int64_t> Counts;
     std::vector<Vec3d> Places;
+    std::vector<Vec3d> Normals;
     std::vector<GravityFrame> Falls;
 
     VerbAdmission Invoke(const VerbInvocation& invocation)
     {
         std::int64_t count = 0;
-        AuthoredVectorValue where;
         (void)invocation.Arguments->TryGetInt(0, count);
-        (void)invocation.Arguments->TryGetVector(1, where);
         Counts.push_back(count);
-        Places.emplace_back(static_cast<float>(where.Components[0]), static_cast<float>(where.Components[1]),
-                            static_cast<float>(where.Components[2]));
+        Places.push_back(VectorAt(*invocation.Arguments, 1));
+        Normals.push_back(VectorAt(*invocation.Arguments, 2));
         EXPECT_NE(invocation.GravityFrame, nullptr);
         Falls.push_back(invocation.GravityFrame != nullptr ? *invocation.GravityFrame : GravityFrame{});
         return VerbAdmission::Accepted;
@@ -111,12 +119,13 @@ struct Calls
 {
     int Count = 0;
     int Held = 0;
+    VerbAdmission Answer = VerbAdmission::Accepted;
 
     VerbAdmission Invoke(const VerbInvocation& invocation)
     {
         ++Count;
         Held += invocation.Step == LeaseStep::Acquire ? 1 : invocation.Step == LeaseStep::Release ? -1 : 0;
-        return VerbAdmission::Accepted;
+        return Answer;
     }
 };
 
@@ -128,6 +137,28 @@ struct Glow
     {
         Held += invocation.Step == LeaseStep::Acquire ? 1 : -1;
         return VerbAdmission::Accepted;
+    }
+};
+
+struct TracedHit
+{
+    Vec3d Point = Vec3d::Zero();
+    Vec3d Normal = Vec3d::Zero();
+    EntityId Entity;
+};
+
+// What `test.trace` answers: a hit, or a miss without one.
+struct Traced
+{
+    std::optional<TracedHit> Struck;
+
+    static AuthoredQueryStatus Answer(const Traced& traced, std::span<const AuthoredValue>, AuthoredValue& result)
+    {
+        const TracedHit hit = traced.Struck.value_or(TracedHit{});
+        result = AuthoredValue::Record({ AuthoredValue::Bool(traced.Struck.has_value()), AuthoredValue::Entity(hit.Entity),
+                                         AuthoredValueTraits<Vec3d>::Encode(hit.Point),
+                                         AuthoredValueTraits<Vec3d>::Encode(hit.Normal) });
+        return AuthoredQueryStatus::Value;
     }
 };
 
@@ -149,6 +180,22 @@ constexpr std::string_view kAutomaticAtTheMuzzle = R"({
                     "ops": [ { "key": "o_muzzle", "op": "cue", "cue": "cue.muzzle", "at": { "port": "aim.start" } } ] },
                   "then": [ { "key": "t_stop", "on": "release", "to": "end" } ] } ] })";
 
+constexpr std::string_view kFlashAndImpact = R"({
+    "input_default": { "action": "Input.PrimaryFire", "policy": "press_release" },
+    "locals": [ { "key": "l_hit", "type": "hit" } ],
+    "phases": [ { "key": "p_fire", "while": { "every": 2, "first": "on_entry", "ops": [
+                    { "key": "o_muzzle", "op": "cue", "cue": "cue.muzzle", "at": { "port": "aim.start" } },
+                    { "key": "o_trace", "op": "query", "query": "test.trace", "into": "l_hit" },
+                    { "key": "o_impact", "op": "cue", "cue": "cue.impact", "when": { "key": "w_struck", "hit": "l_hit" },
+                      "at": { "local": "l_hit" } } ] },
+                  "then": [ { "key": "t_stop", "on": "release", "to": "end" } ] } ] })";
+
+constexpr std::string_view kSingleAtTheMuzzle = R"({
+    "input_default": { "action": "Input.Glow" },
+    "phases": [ { "key": "p_fire", "enter": [ { "key": "o_shot", "op": "cue", "cue": "cue.shot",
+                                                 "at": { "port": "aim.start" } } ],
+                  "then": [ { "key": "t_end", "to": "end" } ] } ] })";
+
 constexpr std::string_view kGlowing = R"({
     "input_default": { "action": "Input.Glow", "policy": "press_release" },
     "phases": [ { "key": "p_on", "present": [ { "key": "pr_glow", "cue": "cue.glow" } ],
@@ -163,8 +210,8 @@ constexpr std::string_view kBursts = R"({
                     "ops": [ { "key": "o_muzzle", "op": "cue", "cue": "cue.muzzle", "at": { "port": "aim.origin" } } ] },
                   "then": [ { "key": "t_stop", "on": "release", "to": "end" } ] } ] })";
 
-// One machine: the kit, the engine's vocabulary, and a presentation of the four
-// cues that records what it was asked to show.
+// One machine: the kit, the engine's vocabulary, and a presentation of the
+// cues that records what it was asked to show, impacts apart from the rest.
 struct Machine
 {
     void Build(const WorldComponentSchema& schema, std::initializer_list<const char*> ownTags)
@@ -179,7 +226,7 @@ struct Machine
             (void)tags.RegisterTag(name);
             (void)attributes.RegisterAttribute(name);
         }
-        for (const char* name : { "cue.shot", "cue.muzzle", "cue.glow", "cue.flash", "State.Charged" })
+        for (const char* name : { "cue.shot", "cue.muzzle", "cue.glow", "cue.flash", "cue.impact", "State.Charged" })
             (void)tags.RegisterTag(name);
         if (const std::optional<GameplayTagId> firing = tags.RegisterTag("Weapon.Firing"))
             tags.SetReplicatedToAll(*firing, true);
@@ -195,8 +242,13 @@ struct Machine
             count.Default = std::int64_t{ 1 };
             DataFieldSchema where = MakeDataField(DataFieldKind::Vector, "where", "Where");
             where.Required = false;
-            show.Arguments.Children = { std::move(count), std::move(where) };
+            DataFieldSchema normal = where;
+            normal.Key = "normal";
+            show.Arguments.Children = { std::move(count), std::move(where), std::move(normal) };
+            VerbDefinition showImpact = show;
+            showImpact.Name = "test.show_impact";
             (void)verbs.Declare(std::move(show));
+            (void)verbs.Declare(std::move(showImpact));
             VerbDefinition glow;
             glow.Name = "test.glow";
             glow.Kind = VerbKind::Lease;
@@ -211,7 +263,19 @@ struct Machine
             VerbDefinition authorityOnly;
             authorityOnly.Name = "test.authority";
             (void)verbs.Declare(std::move(authorityOnly));
-            EXPECT_TRUE(verbs.Commit());
+            AuthoredQueryRegistrationScope queries(*FindAuthoredQueryRegistry(Entities), "test");
+            AuthoredQueryDefinition trace;
+            trace.Name = "test.trace";
+            trace.Result.Kind = DataFieldKind::Record;
+            DataFieldSchema point = MakeDataField(DataFieldKind::Vector, "point", "Point");
+            point.VectorLength = 3;
+            DataFieldSchema struckNormal = point;
+            struckNormal.Key = "normal";
+            trace.Result.Children = { MakeDataField(DataFieldKind::Bool, "hit", "Hit"),
+                                      MakeDataField(DataFieldKind::Entity, "entity", "Entity"), std::move(point),
+                                      std::move(struckNormal) };
+            (void)queries.Declare(std::move(trace));
+            EXPECT_TRUE(CommitTogether(verbs, queries));
         }
         EXPECT_TRUE(InstallEngineVocabulary(Entities));
         Actions.Rebuild(std::vector<InputActionDefinition>{ { .Name = "Input.PrimaryFire" }, { .Name = "Input.Glow" } });
@@ -221,7 +285,9 @@ struct Machine
         Verbs = std::make_unique<VerbDispatcher>(*FindVerbRegistry(Entities));
         Queries = std::make_unique<AuthoredQueryDispatcher>(*FindAuthoredQueryRegistry(Entities));
         Bindings = std::make_unique<EngineVocabularyBindings>(Entities, Clock, *Verbs);
+        QueryTokens.push_back(Queries->Bind<&Traced::Answer>(Queries->Registry().Find("test.trace"), std::as_const(Trace)));
         Tokens.push_back(Verbs->Bind(Verbs->Registry().Find("test.show"), Showings));
+        Tokens.push_back(Verbs->Bind(Verbs->Registry().Find("test.show_impact"), Impacts));
         Tokens.push_back(Verbs->Bind(Verbs->Registry().Find("test.glow"), Glows));
         Tokens.push_back(Verbs->Bind(Verbs->Registry().Find("test.simulated"), Simulated));
         Tokens.push_back(Verbs->Bind(Verbs->Registry().Find("test.authority"), AuthorityOnly));
@@ -236,6 +302,9 @@ struct Machine
             { "key": "k_muzzle", "cue": "cue.muzzle",
               "once": [ { "verb": "test.show", "arguments": { "count": { "port": "count" },
                                                               "where": { "port": "point" } } } ] },
+            { "key": "k_impact", "cue": "cue.impact",
+              "once": [ { "verb": "test.show_impact", "arguments": { "count": { "port": "count" },
+                          "where": { "port": "point" }, "normal": { "port": "normal" } } } ] },
             { "key": "k_flash", "cue": "cue.flash",
               "once": [ { "verb": "test.show", "arguments": { "count": { "const": 100 } } } ] },
             { "key": "k_glow", "cue": "cue.glow", "sustain": [ { "lease": "test.glow" } ] } ] })"),
@@ -264,7 +333,10 @@ struct Machine
     std::unique_ptr<AuthoredQueryDispatcher> Queries;
     std::unique_ptr<EngineVocabularyBindings> Bindings;
     std::vector<VerbBindingToken> Tokens;
+    std::vector<AuthoredQueryBindingToken> QueryTokens;
+    Traced Trace;
     Shown Showings;
+    Shown Impacts;
     Glow Glows;
     Calls Simulated;
     Calls AuthorityOnly;
@@ -324,6 +396,7 @@ protected:
     Delta PublishMeasured();
     std::vector<std::uint64_t> PublishOwedElements(ComponentTypeId type);
     void MeasureMovingActorsDelta(bool wearing);
+    void MeasureAutomatic(std::string_view what, std::string_view automatic);
     void MeasureOwnerChange(std::string_view what, const std::function<void()>& change);
 
     void ShippingPawn()
@@ -617,6 +690,36 @@ protected:
 
     [[nodiscard]] RecordsHeld RemoteRecords() const { return { AbilityRecordsOf(Client.Entities, Remote()) }; }
 
+    // How often a machine's abilities gave a cue, shown or not.
+    [[nodiscard]] static std::int64_t Given(const Machine& machine, std::string_view cue)
+    {
+        const GameplayTagId tag = machine.Entities.TryGetResource<GameplayTagRegistry>()->FindTag(cue);
+        std::int64_t given = 0;
+        machine.Entities.TryGetResource<AbilityTrace>()->Records().ForEach([&](const AbilityTraceRecord& record) {
+            given += record.Event == AbilityTraceEvent::Cue && record.Cue == tag ? 1 : 0;
+        });
+        return given;
+    }
+
+    // One tick on both machines, each showing what it knows.
+    void StepShownEverywhere(std::vector<InputActionEdge> edges = {})
+    {
+        Step(std::move(edges));
+        Authority.Presenter->Present(Authority.Entities, Now);
+        (void)Publish();
+    }
+
+    // The same, with the actor half a metre on, and what they strike as well.
+    void WalkOn(std::vector<InputActionEdge> edges = {})
+    {
+        const Vec3d on(0.5f, 0.0f, 0.0f);
+        Authority.Entities.TryGet<LocalTransform>(Actor)->Value.Position += on;
+        SeedDerivedWorldTransform(Authority.Entities, Actor);
+        if (Authority.Trace.Struck)
+            Authority.Trace.Struck->Point += on;
+        StepShownEverywhere(std::move(edges));
+    }
+
     // Steps `ticks` authority ticks, publishing every second one as the default cadence does.
     void Run(int ticks, bool delivered = true)
     {
@@ -667,9 +770,9 @@ TEST_F(AbilityReplication, RecordsArriveInTheClientsOwnNames)
         << "named by the client's id for the same ability";
     EXPECT_NE(record.Key.Ability,
               Authority.Entities.GetResource<AbilityRegistry>().Find("asset://abilities/automatic.sdata"));
-    EXPECT_EQ(record.Pulse, 3u);
+    EXPECT_EQ(record.PulseCues.Cues[0].Given, 3u);
     // The point as its wire precision names it.
-    EXPECT_NEAR(record.LastPoint.X, 4.0f, 2.0f * kNetPositionRange / ((1u << kAbilityHitPointBits) - 1u))
+    EXPECT_NEAR(record.PulseCues.Cues[0].Place.Point.X, 4.0f, 2.0f * kNetPositionRange / ((1u << kAbilityHitPointBits) - 1u))
         << "where the last pulse was";
 }
 
@@ -813,23 +916,29 @@ TEST_F(AbilityReplication, ALateJoinerSeesAPhasesFlashFallAsItsActorDidThen)
 namespace
 {
 constexpr std::size_t kFrameBits = 8 * sizeof(Quatf);
-constexpr std::size_t kRunsARecord = 6;
-constexpr std::size_t kPresenceBits = kRunsARecord * kAbilityRecordCapacity;
-constexpr std::size_t kListIsAsItWas = 1;
-// Its length, and a bit for each record that says whether a frame of it is sent. One that is says which of its two.
-constexpr std::size_t kListWithoutAFrame = 8 + kAbilityRecordCapacity;
-constexpr std::size_t kWhichFrames = 2;
-// Of a record's two frames in OwedToAPeer::Elements.
-constexpr std::uint64_t kLastFrame = 0b01;
-constexpr std::uint64_t kPhaseFrame = 0b10;
+constexpr std::size_t kRunsARecord = 2;
+// ReplicationCodec<ActiveAbilities>::ListNames.
+constexpr std::size_t kFrameList = 2;
+constexpr std::size_t kLists = 3;
+// A bit for each run of the records' own and for each list, which says whether it is sent.
+constexpr std::size_t kPresenceBits = kRunsARecord * kAbilityRecordCapacity + kLists;
+// Its length, and a bit for each record that says whether anything of it is sent. One that is says which of its runs.
+constexpr std::size_t kListOfNothing = 8 + kAbilityRecordCapacity;
+constexpr std::size_t kWhichFrames = kAbilityPulseCueCapacity + 1;
+constexpr std::size_t kWhichOfThePulseCues = 7;
+constexpr std::size_t kCountBits = 32;
+constexpr std::size_t kPointBits = 3 * kAbilityHitPointBits;
+// Of a record's frames in OwedToAPeer::Lists.
+constexpr std::uint64_t kFirstCueFrame = 0b00001;
+constexpr std::uint64_t kPhaseFrame = 0b10000;
 } // namespace
 
-TEST_F(AbilityReplication, AnActorNobodyTurnedIsFirstSentTheListOfItsRecordsFramesAndNoFrame)
+TEST_F(AbilityReplication, AnActorThatHasDoneNothingIsFirstSentThreeListsOfNothing)
 {
     Step();
     const OwedToAPeer first = Owed<ActiveAbilities>();
-    EXPECT_EQ(first.Bits, kPresenceBits + kListIsAsItWas + kListWithoutAFrame);
-    EXPECT_EQ(first.Elements, std::vector<std::uint64_t>(kAbilityRecordCapacity, 0));
+    EXPECT_EQ(first.Bits, kPresenceBits + kLists * kListOfNothing);
+    EXPECT_EQ(first.Elements, std::vector<std::uint64_t>(kLists * kAbilityRecordCapacity, 0));
     (void)Publish();
     EXPECT_EQ(Owed<ActiveAbilities>().Bits, 0u) << "not mentioned again";
 }
@@ -853,12 +962,12 @@ TEST_F(AbilityReplication, ARecordThatSendsBothFramesCostsBothAndATurnAboutUpCos
         return owed;
     };
     const OwedToAPeer onTheFloor = owedOfABurst(Quatf::Identity());
-    EXPECT_TRUE(onTheFloor.Elements.empty());
+    EXPECT_TRUE(onTheFloor.Lists[kFrameList].empty());
     EXPECT_EQ(owedOfABurst(TurnedByDegrees(0.0f, 57.0f, 0.0f)).Bits, onTheFloor.Bits);
     const OwedToAPeer onTheWall = owedOfABurst(TurnedByDegrees(0.0f, 0.0f, 90.0f));
-    ASSERT_EQ(onTheWall.Elements.size(), kAbilityRecordCapacity);
-    EXPECT_EQ(onTheWall.Elements[0], kLastFrame | kPhaseFrame);
-    EXPECT_EQ(onTheWall.Bits, onTheFloor.Bits + kListWithoutAFrame + kWhichFrames + 2 * kFrameBits);
+    ASSERT_EQ(onTheWall.Lists[kFrameList].size(), kAbilityRecordCapacity);
+    EXPECT_EQ(onTheWall.Lists[kFrameList][0], kFirstCueFrame | kPhaseFrame);
+    EXPECT_EQ(onTheWall.Bits, onTheFloor.Bits + kListOfNothing + kWhichFrames + 2 * kFrameBits);
 }
 
 TEST_F(AbilityReplication, AFrameWhoseSnapshotIsLostIsSentAgainUntilItArrivesAndThenNoMore)
@@ -872,9 +981,9 @@ TEST_F(AbilityReplication, AFrameWhoseSnapshotIsLostIsSentAgainUntilItArrivesAnd
     const GameplayTagId shot = Authority.Entities.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
     AppendSourcedCue(Authority.Entities, Actor, 1, Actor, wall, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {} });
     const auto isOwedBoth = [&] {
-        const std::vector<std::uint64_t> records = Owed<ActiveAbilities>().Elements;
+        const std::vector<std::uint64_t> records = Owed<ActiveAbilities>().Lists[kFrameList];
         const std::vector<std::uint64_t> cues = Owed<AbilityCueLog>().Elements;
-        return records.size() == kAbilityRecordCapacity && records[0] == kLastFrame
+        return records.size() == kAbilityRecordCapacity && records[0] == kFirstCueFrame
             && cues.size() == kAbilityCueLogCapacity && cues[1] == 1;
     };
     // Later pulses fall the same way, so nothing but the loss has them sent.
@@ -886,13 +995,13 @@ TEST_F(AbilityReplication, AFrameWhoseSnapshotIsLostIsSentAgainUntilItArrivesAnd
     }
     EXPECT_TRUE(isOwedBoth());
     (void)Publish();
-    EXPECT_TRUE(SameFrameBytes(RemoteRecords().Records[0].LastGravityFrame, wall));
+    EXPECT_TRUE(SameFrameBytes(RemoteRecords().Records[0].PulseCues.Cues[0].Place.GravityFrame, wall));
     EXPECT_TRUE(SameFrameBytes(std::as_const(Client.Entities).TryGet<AbilityCueLog>(Remote())->Entries[1].GravityFrame, wall));
 
     Steps(2);
     const OwedToAPeer pulse = Owed<ActiveAbilities>();
     EXPECT_GT(pulse.Bits, 0u) << "a pulse since";
-    EXPECT_TRUE(pulse.Elements.empty()) << "and no frame with it";
+    EXPECT_TRUE(pulse.Lists[kFrameList].empty()) << "and no frame with it";
     EXPECT_EQ(Owed<AbilityCueLog>().Bits, 0u);
 }
 
@@ -911,7 +1020,8 @@ TEST_F(AbilityReplication, ARecordUsedAgainKeepsNoFrameOfTheActivationBefore)
     Steps(3);
     (void)Publish();
     for (const AbilityRecord& record : { AuthorityRecord(), AbilityRecord(RemoteRecords().Records[0]) })
-        ASSERT_FALSE(TurnsNothing(record.LastGravityFrame) || TurnsNothing(record.PhaseGravityFrame));
+        ASSERT_FALSE(TurnsNothing(record.PulseCues.Cues[0].Place.GravityFrame)
+                     || TurnsNothing(record.PhaseGravityFrame));
     Step({ { kFire, InputEdgeKind::Release } });
     Run(static_cast<int>(Authority.Settings.LingerTicks) + 4);
     ASSERT_EQ(AuthorityRecord().State, AbilityRecordState::Free);
@@ -924,15 +1034,15 @@ TEST_F(AbilityReplication, ARecordUsedAgainKeepsNoFrameOfTheActivationBefore)
     for (const AbilityRecord& record : { AuthorityRecord(), AbilityRecord(RemoteRecords().Records[0]) })
     {
         EXPECT_EQ(record.State, AbilityRecordState::Live);
-        EXPECT_TRUE(TurnsNothing(record.LastGravityFrame));
+        EXPECT_TRUE(TurnsNothing(record.PulseCues.Cues[0].Place.GravityFrame));
         EXPECT_TRUE(TurnsNothing(record.PhaseGravityFrame));
     }
 }
 
-TEST_F(AbilityReplication, APulseOnTheFloorCostsOneBitForItsFrameAndARecordIsSentAFrameOnlyWhenItChanges)
+TEST_F(AbilityReplication, APulseIsSentHowOftenItsCueWasGivenAndWhereAndAFrameOnlyWhenThatChanges)
 {
-    constexpr std::size_t kPulseWithoutAFrame = kPresenceBits + 32 + 3 * kAbilityHitPointBits;
-    constexpr std::size_t kOneFrame = kListWithoutAFrame + kWhichFrames + kFrameBits;
+    constexpr std::size_t kPulse = kPresenceBits + kListOfNothing + kWhichOfThePulseCues + kCountBits + kPointBits;
+    constexpr std::size_t kOneFrame = kListOfNothing + kWhichFrames + kFrameBits;
     Grant(kAutomatic, "asset://abilities/automatic.sdata");
     Authority.Entities.AddComponent<GravityFrame>(Actor, GravityFrame{});
     Step();
@@ -947,14 +1057,14 @@ TEST_F(AbilityReplication, APulseOnTheFloorCostsOneBitForItsFrameAndARecordIsSen
         (void)Publish();
         return bits;
     };
-    EXPECT_EQ(bitsOfAPulse(), kPulseWithoutAFrame + kListIsAsItWas);
+    EXPECT_EQ(bitsOfAPulse(), kPulse);
     ASSERT_TRUE(SetGravityFrame(Authority.Entities, Actor, TurnedByDegrees(0.0f, 57.0f, 0.0f), { "test" }));
-    EXPECT_EQ(bitsOfAPulse(), kPulseWithoutAFrame + kListIsAsItWas) << "a turn about up is not told";
+    EXPECT_EQ(bitsOfAPulse(), kPulse) << "a turn about up is not told";
     ASSERT_TRUE(SetGravityFrame(Authority.Entities, Actor, TurnedByDegrees(0.0f, 0.0f, 90.0f), { "test" }));
-    EXPECT_EQ(bitsOfAPulse(), kPulseWithoutAFrame + kListIsAsItWas + kOneFrame) << "the first on the wall";
-    EXPECT_EQ(bitsOfAPulse(), kPulseWithoutAFrame + kListIsAsItWas) << "and none after";
+    EXPECT_EQ(bitsOfAPulse(), kPulse + kOneFrame) << "the first on the wall";
+    EXPECT_EQ(bitsOfAPulse(), kPulse) << "and none after";
     ASSERT_TRUE(SetGravityFrame(Authority.Entities, Actor, Quatf::Identity(), { "test" }));
-    EXPECT_EQ(bitsOfAPulse(), kPulseWithoutAFrame + kListIsAsItWas + kOneFrame) << "back on the floor";
+    EXPECT_EQ(bitsOfAPulse(), kPulse + kOneFrame) << "back on the floor";
 }
 
 TEST_F(AbilityReplication, AutomaticShotCountArrivesUnderLoss)
@@ -986,38 +1096,266 @@ const Vec3d kFromTheAimToPastTheOpening(0.0f, 1.0f, 40.0f);
 // More than the wire loses, and less than the actor walks in a tick.
 constexpr float kAtThePlace = 0.05f;
 
-Vec3d PastTheOpening(const World&, EntityId, const Vec3d& point) { return point + kFromTheAimToPastTheOpening; }
+const GravityFrame kPastTheOpening = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+const TracedHit kStruck{ .Point = Vec3d(4.0f, 2.0f, -9.0f), .Normal = Vec3d::Backward(), .Entity = {} };
+
+AbilityHeldPoint PastTheOpening(const World&, EntityId, const Vec3d& point)
+{
+    return { .Point = point + kFromTheAimToPastTheOpening, .GravityFrame = kPastTheOpening };
+}
 Vec3d MuzzleOf(const World& world, EntityId actor) { return AimOf(world, actor).Origin + kFromTheAimToPastTheOpening; }
+
+std::vector<InputActionEdge> PressIf(bool pressed)
+{
+    if (!pressed)
+        return {};
+    return { { kFire, InputEdgeKind::Press } };
+}
+
+void ExpectShownAt(const Shown& shown, const std::vector<Vec3d>& places)
+{
+    ASSERT_EQ(shown.Places.size(), places.size());
+    for (std::size_t index = 0; index < places.size(); ++index)
+        EXPECT_LT((shown.Places[index] - places[index]).Magnitude(), kAtThePlace)
+            << shown.Places[index] << " and not " << places[index] << ", number " << index;
+}
+
+void ExpectEachFalls(const Shown& shown, std::size_t count, const GravityFrame& as)
+{
+    ASSERT_EQ(shown.Falls.size(), count);
+    for (const GravityFrame& falls : shown.Falls)
+        EXPECT_TRUE(SameFrameBytes(falls, as));
+}
 } // namespace
 
 TEST_F(AbilityReplication, APulsesCueAtAimStartIsShownThereOnTheAuthorityAndToAnObserver)
 {
     Authority.Host.FindHeldPoint = PastTheOpening;
     Grant(kAutomaticAtTheMuzzle, "asset://abilities/automatic.sdata");
-    std::vector<Vec3d> muzzles;
-    const auto walkOn = [&](std::vector<InputActionEdge> edges) {
-        LocalTransform& placed = *Authority.Entities.TryGet<LocalTransform>(Actor);
-        placed.Value.Position += Vec3d(0.5f, 0.0f, 0.0f);
-        SeedDerivedWorldTransform(Authority.Entities, Actor);
-        muzzles.push_back(MuzzleOf(Authority.Entities, Actor));
-        Step(std::move(edges));
-        Authority.Presenter->Present(Authority.Entities, Now);
-        (void)Publish();
-    };
-    walkOn({});
-    walkOn({ { kFire, InputEdgeKind::Press } });
-    for (int tick = 0; tick < 4; ++tick)
-        walkOn({});
-
-    const Vec3d whereItPulsed[] = { muzzles[1], muzzles[3], muzzles[5] };
+    WalkOn();
+    std::vector<Vec3d> whereItPulsed;
+    for (int pulse = 0; pulse < 3; ++pulse)
+    {
+        WalkOn(PressIf(pulse == 0));
+        whereItPulsed.push_back(MuzzleOf(Authority.Entities, Actor));
+        WalkOn();
+    }
     for (const Machine* machine : { &Authority, &Client })
     {
         SCOPED_TRACE(machine == &Authority ? "the authority" : "an observer");
-        ASSERT_EQ(machine->Showings.Places.size(), std::size(whereItPulsed));
-        for (std::size_t pulse = 0; pulse < std::size(whereItPulsed); ++pulse)
-            EXPECT_LT((machine->Showings.Places[pulse] - whereItPulsed[pulse]).Magnitude(), kAtThePlace)
-                << machine->Showings.Places[pulse] << " and not " << whereItPulsed[pulse];
+        ExpectShownAt(machine->Showings, whereItPulsed);
     }
+}
+
+TEST_F(AbilityReplication, AFlashAndAnImpactOfOnePulseAreEachShownAtTheirOwnPlace)
+{
+    Grant(kFlashAndImpact, "asset://abilities/automatic.sdata");
+    Authority.Trace.Struck = kStruck;
+    WalkOn();
+    std::vector<Vec3d> flashes;
+    std::vector<Vec3d> impacts;
+    for (int pulse = 0; pulse < 3; ++pulse)
+    {
+        WalkOn(PressIf(pulse == 0));
+        flashes.push_back(AimOf(Authority.Entities, Actor).Origin);
+        impacts.push_back(Authority.Trace.Struck->Point);
+        WalkOn();
+    }
+    for (const Machine* machine : { &Authority, &Client })
+    {
+        SCOPED_TRACE(machine == &Authority ? "the authority" : "an observer");
+        ExpectShownAt(machine->Showings, flashes);
+        ExpectShownAt(machine->Impacts, impacts);
+    }
+}
+
+TEST_F(AbilityReplication, AFlashAndAnImpactOfOnePulseAreEachShownToTheirOwnerWhereTheyGuessThem)
+{
+    Grant(kFlashAndImpact, "asset://abilities/automatic.sdata");
+    Client.Trace.Struck = kStruck;
+    Predict();
+    ClientTick({ { kFire, InputEdgeKind::Press } });
+    ExpectShownAt(Client.Showings, { AimOf(Client.Entities, Remote()).Origin });
+    ExpectShownAt(Client.Impacts, { kStruck.Point });
+}
+
+// Three of eight pulses strike something, and one snapshot tells of all eight.
+TEST_F(AbilityReplication, ACueWhoseConditionFailsNowAndThenIsShownAsOftenAsItWasGiven)
+{
+    Grant(kFlashAndImpact, "asset://abilities/automatic.sdata");
+    StepShownEverywhere();
+    Vec3d lastStruck = kStruck.Point;
+    for (const bool strikes : { true, false, false, true, false, false, true, false })
+    {
+        Authority.Trace.Struck = std::nullopt;
+        if (strikes)
+        {
+            lastStruck.Y += 1.0f;
+            Authority.Trace.Struck = kStruck;
+            Authority.Trace.Struck->Point = lastStruck;
+        }
+        Step(PressIf(AuthorityRecord().State == AbilityRecordState::Free));
+        Authority.Presenter->Present(Authority.Entities, Now);
+        Step();
+        Authority.Presenter->Present(Authority.Entities, Now);
+    }
+    ASSERT_EQ(Given(Authority, "cue.muzzle"), 8);
+    ASSERT_EQ(Given(Authority, "cue.impact"), 3);
+    (void)Publish();
+    EXPECT_EQ(Authority.Showings.Counts, std::vector<std::int64_t>(8, 1));
+    EXPECT_EQ(Authority.Impacts.Counts, std::vector<std::int64_t>(3, 1));
+    EXPECT_EQ(Client.Showings.Counts, (std::vector<std::int64_t>{ 8 }));
+    EXPECT_EQ(Client.Impacts.Counts, (std::vector<std::int64_t>{ 3 }));
+    ExpectShownAt(Client.Impacts, { lastStruck });
+}
+
+TEST_F(AbilityReplication, WhatIsShownAtAMuzzlePastAnOpeningFallsTheFarSidesWayAndTheRestAsTheActorDoes)
+{
+    const GravityFrame ceiling = GravityFrameTurnedBy(TurnedByDegrees(180.0f, 0.0f, 0.0f));
+    Authority.Host.FindHeldPoint = PastTheOpening;
+    Authority.Trace.Struck = kStruck;
+    Grant(kFlashAndImpact, "asset://abilities/automatic.sdata", "g_automatic");
+    Grant(kSingleAtTheMuzzle, "asset://abilities/single.sdata", "g_single");
+    Authority.Entities.AddComponent<GravityFrame>(Actor, ceiling);
+    StepShownEverywhere();
+    StepShownEverywhere({ { kFire, InputEdgeKind::Press }, { kGlowAction, InputEdgeKind::Press } });
+    StepShownEverywhere();
+    StepShownEverywhere();
+    for (const Machine* machine : { &Authority, &Client })
+    {
+        SCOPED_TRACE(machine == &Authority ? "the authority" : "an observer");
+        ExpectEachFalls(machine->Showings, 3, kPastTheOpening);
+        ExpectEachFalls(machine->Impacts, 2, ceiling);
+    }
+}
+
+TEST_F(AbilityReplication, TheOwnerSeesTheirMuzzlePastAnOpeningFlashAsTheFarSideFalls)
+{
+    Client.Host.FindHeldPoint = PastTheOpening;
+    Client.Trace.Struck = kStruck;
+    Grant(kFlashAndImpact, "asset://abilities/automatic.sdata", "g_automatic");
+    Grant(kSingleAtTheMuzzle, "asset://abilities/single.sdata", "g_single");
+    Predict();
+    ClientTick({ { kFire, InputEdgeKind::Press }, { kGlowAction, InputEdgeKind::Press } });
+    ExpectEachFalls(Client.Showings, 2, kPastTheOpening);
+    ExpectEachFalls(Client.Impacts, 1, GravityFrame{});
+}
+
+TEST_F(AbilityReplication, TheMuzzleIsLookedForOnceForACueThereAndNeverForAnother)
+{
+    int looked = 0;
+    Authority.Host.FindHeldPoint = [&looked](const World&, EntityId, const Vec3d& point) {
+        ++looked;
+        return AbilityHeldPoint{ .Point = point };
+    };
+    Authority.Trace.Struck = kStruck;
+    Grant(kFlashAndImpact, "asset://abilities/automatic.sdata");
+    StepShownEverywhere();
+    Step({ { kFire, InputEdgeKind::Press } });
+    ASSERT_EQ(Given(Authority, "cue.impact"), 1);
+    EXPECT_EQ(looked, 1) << "for the flash, and not for the impact";
+    EXPECT_TRUE(Owed<ActiveAbilities>().Lists[kFrameList].empty()) << "nobody is turned, so no frame is sent";
+}
+
+namespace
+{
+// Shots, then one impact two ticks into the next phase, and the shots again.
+constexpr std::string_view kTwoPhasesThatPulse = R"({
+    "input_default": { "action": "Input.PrimaryFire" },
+    "phases": [
+      { "key": "p_shots", "while": { "every": 1, "ops": [
+            { "key": "o_muzzle", "op": "cue", "cue": "cue.muzzle", "at": { "port": "aim.origin" } } ] },
+        "then": [ { "key": "t_on", "on": "timeout", "ticks": 3, "to": "p_impact" } ] },
+      { "key": "p_impact", "while": { "every": 2, "first": "after_interval", "ops": [
+            { "key": "o_impact", "op": "cue", "cue": "cue.impact", "at": { "port": "aim.origin" } } ] },
+        "then": [ { "key": "t_back", "on": "timeout", "ticks": 3, "to": "p_shots" } ] } ] })";
+constexpr int kTicksOfShots = 4;
+constexpr int kTicksOfBothPhases = 6;
+} // namespace
+
+TEST_F(AbilityReplication, EveryCueIsShownAsOftenAsItWasGivenThroughPhasesThatComeBack)
+{
+    Grant(kTwoPhasesThatPulse, "asset://abilities/phases.sdata");
+    StepShownEverywhere();
+    StepShownEverywhere({ { kFire, InputEdgeKind::Press } });
+    for (int tick = 1; tick < 3 * kTicksOfBothPhases; ++tick)
+        StepShownEverywhere();
+    ASSERT_EQ(Given(Authority, "cue.muzzle"), 3 * kTicksOfShots);
+    ASSERT_EQ(Given(Authority, "cue.impact"), 3);
+    for (const Machine* machine : { &Authority, &Client })
+    {
+        SCOPED_TRACE(machine == &Authority ? "the authority" : "an observer");
+        EXPECT_EQ(machine->Showings.Total(), 3 * kTicksOfShots);
+        EXPECT_EQ(machine->Impacts.Total(), 3);
+    }
+}
+
+// The observer hears nothing of the phase between, and the shots after it are fewer than those before.
+TEST_F(AbilityReplication, ShotsOfAPhaseThatCameBackAreShownThoughFewerThanThoseBeforeIt)
+{
+    Grant(kTwoPhasesThatPulse, "asset://abilities/phases.sdata");
+    StepShownEverywhere();
+    Step({ { kFire, InputEdgeKind::Press } });
+    Steps(kTicksOfShots - 1);
+    (void)Publish();
+    ASSERT_EQ(Client.Showings.Counts, (std::vector<std::int64_t>{ kTicksOfShots }));
+    Steps(kTicksOfBothPhases - kTicksOfShots + 1);
+    (void)Publish();
+    EXPECT_EQ(Client.Showings.Counts, (std::vector<std::int64_t>{ kTicksOfShots, 1 }));
+}
+
+TEST_F(AbilityReplication, AnActorFirstSeenInTheMiddleOfABurstShowsOnlyWhatItGivesAfter)
+{
+    Grant(kFlashAndImpact, "asset://abilities/automatic.sdata");
+    Authority.Trace.Struck = kStruck;
+    Step({ { kFire, InputEdgeKind::Press } });
+    Steps(5);
+    (void)Publish();
+    ASSERT_EQ(RemoteRecords().Records[0].PulseCues.Cues[1].Given, 3u);
+    EXPECT_TRUE(Client.Showings.Counts.empty() && Client.Impacts.Counts.empty());
+    Step();
+    (void)Publish();
+    EXPECT_EQ(Client.Showings.Counts, (std::vector<std::int64_t>{ 1 }));
+    EXPECT_EQ(Client.Impacts.Counts, (std::vector<std::int64_t>{ 1 }));
+}
+
+// Twice the actor's time in each tick.
+TEST_F(AbilityReplication, TwoPulsesInOneTickAreShownAsTwoOfEachCue)
+{
+    std::string everyTick(kFlashAndImpact);
+    everyTick.replace(everyTick.find("\"every\": 2"), 10, "\"every\": 1");
+    Grant(everyTick, "asset://abilities/automatic.sdata");
+    Authority.Trace.Struck = kStruck;
+    Authority.Entities.AddComponent<ActorTimeLeases>(Actor, ActorTimeLeases{});
+    ASSERT_TRUE(AcquireActorTimeLease(*Authority.Entities.TryGet<ActorTimeLeases>(Actor), LeaseOwner{ .Entity = Actor, .Key = 7 },
+                                      2 * kActorTimeOne, Now));
+    StepShownEverywhere();
+    StepShownEverywhere({ { kFire, InputEdgeKind::Press } });
+    StepShownEverywhere();
+    StepShownEverywhere();
+    for (const Machine* machine : { &Authority, &Client })
+    {
+        SCOPED_TRACE(machine == &Authority ? "the authority" : "an observer");
+        EXPECT_EQ(machine->Showings.Counts, (std::vector<std::int64_t>{ 1, 2, 2 }));
+        EXPECT_EQ(machine->Impacts.Counts, (std::vector<std::int64_t>{ 1, 2, 2 }));
+    }
+}
+
+TEST_F(AbilityReplication, ACueIsShownThoughTheSamePulseEndedItsActivation)
+{
+    Grant(R"({
+        "input_default": { "action": "Input.PrimaryFire" },
+        "phases": [ { "key": "p_fire", "while": { "every": 1, "ops": [
+                        { "key": "o_muzzle", "op": "cue", "cue": "cue.muzzle", "at": { "port": "aim.origin" } },
+                        { "key": "o_ends", "op": "invoke", "verb": "test.authority", "on_fail": "end" } ] },
+                      "then": [ { "key": "t_never", "on": "timeout", "ticks": 60, "to": "end" } ] } ] })",
+          "asset://abilities/refused.sdata");
+    Authority.AuthorityOnly.Answer = VerbAdmission::Refused;
+    StepShownEverywhere();
+    StepShownEverywhere({ { kFire, InputEdgeKind::Press } });
+    ASSERT_EQ(AuthorityRecord().EndReason, AbilityEndReason::InvokeRefused);
+    EXPECT_EQ(Authority.Showings.Counts, (std::vector<std::int64_t>{ 1 }));
+    EXPECT_EQ(Client.Showings.Counts, (std::vector<std::int64_t>{ 1 }));
 }
 
 TEST_F(AbilityReplication, APulsesCueAtAimStartIsShownToItsOwnerWhereTheyGuessTheMuzzleIs)
@@ -1282,14 +1620,11 @@ TEST_F(AbilityReplication, TheOwnersPulsesFallByItsOwnFrameAndAreShownOnceWhenTh
     tick({ { kFire, InputEdgeKind::Press } });
     for (int i = 0; i < 11; ++i)
         tick({});
-    EXPECT_FALSE(TurnsNothing(RemoteRecords().Records[0].LastGravityFrame)) << "the authority's record, held beside the guess";
+    EXPECT_FALSE(TurnsNothing(RemoteRecords().Records[0].PulseCues.Cues[0].Place.GravityFrame)) << "the authority's record, held beside the guess";
     tick({ { kFire, InputEdgeKind::Release } });
     for (int i = 0; i < 24; ++i)
         tick({});
-    std::int64_t authorityPulses = 0;
-    Authority.Entities.GetResource<AbilityTrace>().Records().ForEach([&](const AbilityTraceRecord& record) {
-        authorityPulses += record.Event == AbilityTraceEvent::Cue ? 1 : 0;
-    });
+    const std::int64_t authorityPulses = Given(Authority, "cue.muzzle");
     EXPECT_GE(authorityPulses, 6);
     EXPECT_EQ(Client.Showings.Total(), authorityPulses) << "each once";
     for (const GravityFrame& falls : Client.Showings.Falls)
@@ -1307,12 +1642,71 @@ TEST_F(AbilityReplication, ServerExtraPulsesPresentLateOnTheOwner)
     Locksteps(3);
     Lockstep({}, std::vector<InputActionEdge>{ { kFire, InputEdgeKind::Release } });
     Locksteps(24);
-    std::int64_t authorityPulses = 0;
-    Authority.Entities.GetResource<AbilityTrace>().Records().ForEach([&](const AbilityTraceRecord& record) {
-        authorityPulses += record.Event == AbilityTraceEvent::Cue ? 1 : 0;
-    });
+    const std::int64_t authorityPulses = Given(Authority, "cue.muzzle");
     EXPECT_GT(authorityPulses, 4) << "the authority ran longer than the guess";
     EXPECT_EQ(Client.Showings.Total(), authorityPulses) << "the owner shows the pulses it did not guess, late";
+}
+
+// The owner's own trace misses, and theirs is let go two pulses early.
+TEST_F(AbilityReplication, TheOwnerIsShownEachCueTheAuthorityGaveBeyondTheirGuessWhereItWasGiven)
+{
+    Grant(kFlashAndImpact, "asset://abilities/automatic.sdata");
+    Authority.Trace.Struck = kStruck;
+    Predict();
+    Lockstep({ { kFire, InputEdgeKind::Press } });
+    Locksteps(9);
+    EXPECT_GT(Client.Impacts.Total(), 0) << "while they still fire";
+    Lockstep({ { kFire, InputEdgeKind::Release } }, std::vector<InputActionEdge>{});
+    Locksteps(3);
+    Lockstep({}, std::vector<InputActionEdge>{ { kFire, InputEdgeKind::Release } });
+    Locksteps(24);
+    EXPECT_EQ(Given(Client, "cue.impact"), 0);
+    EXPECT_GT(Given(Authority, "cue.muzzle"), Given(Client, "cue.muzzle"));
+    EXPECT_EQ(Client.Showings.Total(), Given(Authority, "cue.muzzle"));
+    EXPECT_EQ(Client.Impacts.Total(), Given(Authority, "cue.impact"));
+    ExpectShownAt(Client.Impacts, std::vector<Vec3d>(Client.Impacts.Places.size(), kStruck.Point));
+}
+
+TEST_F(AbilityReplication, AnImpactTheOwnerGuessedIsShownOnceThoughTheAuthorityStruckNothing)
+{
+    Grant(kFlashAndImpact, "asset://abilities/automatic.sdata");
+    Client.Trace.Struck = kStruck;
+    Predict();
+    Lockstep({ { kFire, InputEdgeKind::Press } });
+    Locksteps(5);
+    Lockstep({ { kFire, InputEdgeKind::Release } });
+    Locksteps(24);
+    EXPECT_EQ(Given(Authority, "cue.impact"), 0);
+    EXPECT_EQ(Client.Impacts.Total(), Given(Client, "cue.impact"));
+    EXPECT_EQ(Client.Showings.Total(), Given(Authority, "cue.muzzle"));
+}
+
+// What the authority struck takes it to a phase the owner's guess, which struck nothing, ended without.
+TEST_F(AbilityReplication, TheOwnerIsShownWhatTheAuthorityGaveInAPhaseTheirGuessNeverReached)
+{
+    Grant(R"({
+        "input_default": { "action": "Input.PrimaryFire", "policy": "press_release" },
+        "locals": [ { "key": "l_hit", "type": "hit" } ],
+        "phases": [
+          { "key": "p_aim", "enter": [ { "key": "o_trace", "op": "query", "query": "test.trace", "into": "l_hit" } ],
+            "then": [ { "key": "t_struck", "on": "release", "when": { "key": "w_struck", "hit": "l_hit" }, "to": "p_burst" },
+                      { "key": "t_missed", "on": "release", "to": "end" } ] },
+          { "key": "p_burst", "while": { "every": 1, "ops": [
+                { "key": "o_impact", "op": "cue", "cue": "cue.impact", "when": { "key": "w_hit", "hit": "l_hit" },
+                  "at": { "local": "l_hit" } } ] },
+            "then": [ { "key": "t_done", "on": "timeout", "ticks": 3, "to": "end" } ] } ] })",
+          "asset://abilities/burst.sdata");
+    Authority.Trace.Struck = kStruck;
+    Predict();
+    Lockstep({ { kFire, InputEdgeKind::Press } });
+    Lockstep({ { kFire, InputEdgeKind::Release } });
+    Locksteps(5);
+    ASSERT_EQ(AuthorityRecord().State, AbilityRecordState::Live);
+    EXPECT_GT(Client.Impacts.Total(), 0) << "while the authority still gives them";
+    Locksteps(24);
+    EXPECT_EQ(Given(Client, "cue.impact"), 0);
+    EXPECT_EQ(Given(Authority, "cue.impact"), 4);
+    EXPECT_EQ(Client.Impacts.Total(), 4);
 }
 
 TEST_F(AbilityReplication, RefusedPredictionEndsSustainedPresentation)
@@ -2221,6 +2615,60 @@ void AbilityReplication::MeasureOwnerChange(std::string_view what, const std::fu
 #define SENCHA_SKIP_UNLESS_MEASURING()                                                                       \
     if (std::getenv("SENCHA_REPLICATION_BENCH_OUT") == nullptr)                                               \
     GTEST_SKIP() << "set SENCHA_REPLICATION_BENCH_OUT to measure (use scripts/bench_replication.sh)"
+
+// What the ability records of an actor with `automatic` cost an observer, as it fires and turns onto a wall.
+void AbilityReplication::MeasureAutomatic(std::string_view what, std::string_view automatic)
+{
+    const auto report = [&](std::string_view when, std::size_t bits) {
+        std::cout << "ability records, " << what << ", " << when << ": " << bits << " bits\n";
+    };
+    // Somewhere new each time, as a gun that sweeps strikes.
+    const auto sweep = [&] {
+        Authority.Entities.TryGet<LocalTransform>(Actor)->Value.Position.X += 1.0f;
+        Authority.Trace.Struck->Point.Y += 1.0f;
+    };
+    const auto bitsOfAPulse = [&] {
+        Steps(2);
+        const std::size_t bits = Owed<ActiveAbilities>().Bits;
+        (void)Publish();
+        return bits;
+    };
+    Authority.Trace.Struck = kStruck;
+    Grant(automatic, "asset://abilities/automatic.sdata");
+    Authority.Entities.AddComponent<GravityFrame>(Actor, GravityFrame{});
+    Step();
+    report("first sent at rest", Owed<ActiveAbilities>().Bits);
+    (void)Publish();
+    report("at rest", Owed<ActiveAbilities>().Bits);
+    Step({ { kFire, InputEdgeKind::Press } });
+    report("the press and its first pulse", Owed<ActiveAbilities>().Bits);
+    const auto bitsToALateJoiner = [&] {
+        return OwedOf<ActiveAbilities>(Layout, Changes, ReplicationPeerState{}, Identity.TryFind(Actor)).Bits;
+    };
+    report("first sent as it fires", bitsToALateJoiner());
+    (void)Publish();
+    sweep();
+    report("a pulse", bitsOfAPulse());
+    report("a pulse at the same place", bitsOfAPulse());
+    ASSERT_TRUE(SetGravityFrame(Authority.Entities, Actor, TurnedByDegrees(0.0f, 0.0f, 90.0f), { "test" }));
+    sweep();
+    report("the first pulse on a wall", bitsOfAPulse());
+    sweep();
+    report("a later pulse on it", bitsOfAPulse());
+    report("first sent as it fires on the wall", bitsToALateJoiner());
+}
+
+TEST_F(AbilityReplication, AnAutomaticWithOneCueIsMeasured)
+{
+    SENCHA_SKIP_UNLESS_MEASURING();
+    MeasureAutomatic("one cue a pulse", kAutomatic);
+}
+
+TEST_F(AbilityReplication, AnAutomaticWithAFlashAndAnImpactIsMeasured)
+{
+    SENCHA_SKIP_UNLESS_MEASURING();
+    MeasureAutomatic("a flash and an impact a pulse", kFlashAndImpact);
+}
 
 TEST_F(AbilityReplication, AMovingActorsDeltaToAnObserverIsMeasured)
 {

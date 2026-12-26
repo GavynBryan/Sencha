@@ -11,6 +11,7 @@
 #include "vocabulary/VocabularyCatalog.h"
 
 #include <core/assets/LooseFile.h>
+#include <abilities/AbilityCapacity.h>
 #include <abilities/AbilityDefinitionData.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/logging/LoggingProvider.h>
@@ -19,6 +20,8 @@
 #include <gtest/gtest.h>
 
 #include <set>
+#include <string>
+#include <vector>
 
 namespace
 {
@@ -200,6 +203,30 @@ TEST(AbilityChecks, AProblemNamesItsElementAndKeepsItsPath)
     ASSERT_EQ(problems.size(), 1u);
     EXPECT_TRUE(problems.front().Message.starts_with("Fire \xE2\x80\xBA effect.aply: ")) << problems.front().Message;
     EXPECT_EQ(AbilityElementAt(data, problems.front().Location)->Key, "o_mark");
+}
+
+TEST(AbilityChecks, APulseWithMoreCuesThanARecordHasPlacesForIsAProblemAtItsPhase)
+{
+    const auto problemsOf = [](std::size_t cues) {
+        std::string ops;
+        for (std::size_t cue = 0; cue < cues; ++cue)
+            ops += std::string(cue == 0 ? "" : ", ") + R"({ "key": "o_)" + std::to_string(cue)
+                 + R"(", "op": "cue", "cue": "cue.flash" })";
+        const JsonValue data = *JsonParse(R"({ "phases": [ { "key": "p_fire", "name": "Fire",
+            "while": { "every": 1, "ops": [ )" + ops + R"( ] },
+            "then": [ { "key": "t_end", "on": "timeout", "ticks": 5, "to": "end" } ] } ] })");
+        const VocabularyCatalog names;
+        std::vector<AbilityDiagnostic> diagnostics =
+            CheckAbilityData(data, "asset://abilities/automatic.sdata", names.Names());
+        std::erase_if(diagnostics, [](const AbilityDiagnostic& diagnostic) { return diagnostic.Code != "capacity"; });
+        return AbilityProblems(diagnostics, data, DocumentRef{});
+    };
+    EXPECT_TRUE(problemsOf(kAbilityPulseCueCapacity).empty());
+    const std::vector<Problem> problems = problemsOf(kAbilityPulseCueCapacity + 1);
+    ASSERT_EQ(problems.size(), 1u);
+    EXPECT_EQ(problems[0].Severity, ProblemSeverity::Error);
+    EXPECT_EQ(problems[0].Message,
+              "Fire: 'Fire' gives 5 cues in a pulse; limit 4. One cue can show any number of things at its place");
 }
 
 // Given the mounted assets, the Workbench checks an asset an operation names the

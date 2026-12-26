@@ -47,6 +47,7 @@
 #include "ParticleTestContent.h"
 
 #include <memory>
+#include <string>
 #include <utility>
 
 namespace
@@ -171,13 +172,21 @@ protected:
         return errors;
     }
 
-    void Grant(std::string_view json)
+    static AbilityDeclaration Declared(std::string_view json)
     {
         AbilityDeclaration declaration;
         std::vector<AssetRef> dependencies;
         std::vector<AbilityDiagnostic> diagnostics;
-        ASSERT_TRUE(CompileAbilityDeclaration(*JsonParse(json), declaration, dependencies, diagnostics))
+        EXPECT_TRUE(CompileAbilityDeclaration(*JsonParse(json), declaration, dependencies, diagnostics))
             << diagnostics.front().Message;
+        return declaration;
+    }
+
+    void Grant(std::string_view json) { Grant(Declared(json)); }
+
+    void Grant(const AbilityDeclaration& declaration)
+    {
+        std::vector<AbilityDiagnostic> diagnostics;
         AbilityDefinition definition;
         ASSERT_TRUE(ResolveAbilityDeclaration(declaration, "asset://abilities/a.sdata",
                                               MakeAbilityResolveEnvironment(Entities), definition, diagnostics))
@@ -420,6 +429,62 @@ TEST_F(AbilityPresentation, PulsesSinceTheLastLookAreOneOccurrenceWithTheirCount
     EXPECT_EQ(Showings.Calls.back().first, 1);
 }
 
+namespace
+{
+// Shots with `cues` cues in each pulse.
+std::string PulseOf(std::size_t cues)
+{
+    std::string ops;
+    for (std::size_t cue = 0; cue < cues; ++cue)
+        ops += std::string(cue == 0 ? "" : ", ") + R"({ "key": "o_)" + std::to_string(cue)
+             + R"(", "op": "cue", "cue": "cue.muzzle" })";
+    return R"({ "input_default": { "action": "Input.PrimaryFire", "policy": "press_release" },
+        "phases": [ { "key": "p_fire", "name": "Fire", "while": { "every": 1, "ops": [ )" + ops + R"( ] },
+                      "then": [ { "key": "t_stop", "on": "release", "to": "end" } ] } ] })";
+}
+} // namespace
+
+TEST_F(AbilityPresentation, APulseGivesUpToItsMostCuesAndOneMoreIsRefused)
+{
+    Grant(PulseOf(kAbilityPulseCueCapacity));
+    Step();
+    Step({ { kFire, InputEdgeKind::Press } });
+    EXPECT_EQ(Showings.Calls.size(), kAbilityPulseCueCapacity);
+
+    std::vector<AbilityDiagnostic> diagnostics;
+    AbilityDefinition definition;
+    EXPECT_FALSE(ResolveAbilityDeclaration(Declared(PulseOf(kAbilityPulseCueCapacity + 1)), "asset://abilities/b.sdata",
+                                           MakeAbilityResolveEnvironment(Entities), definition, diagnostics));
+    ASSERT_EQ(diagnostics.size(), 1u);
+    EXPECT_EQ(diagnostics[0].Code, "capacity");
+    EXPECT_EQ(diagnostics[0].ElementKey, "p_fire");
+    EXPECT_EQ(diagnostics[0].Path, "$.data.phases[0].while.ops");
+    EXPECT_EQ(diagnostics[0].Message,
+              "'Fire' gives 5 cues in a pulse; limit 4. One cue can show any number of things at its place");
+}
+
+TEST_F(AbilityPresentation, ACueThatRunsOverTargetsIsGivenOnceAPulse)
+{
+    AbilityDeclaration declaration = Declared(R"({
+        "input_default": { "action": "Input.PrimaryFire", "policy": "press_release" },
+        "locals": [ { "key": "l_near", "type": "entities" } ],
+        "phases": [ { "key": "p_fire", "while": { "every": 1, "first": "after_interval", "ops": [
+                        { "key": "o_muzzle", "op": "cue", "cue": "cue.muzzle" } ] },
+                      "then": [ { "key": "t_stop", "on": "release", "to": "end" } ] } ] })");
+    declaration.Phases[0].While->Ops[0].Targets = "l_near";
+    Grant(declaration);
+    Step({ { kFire, InputEdgeKind::Press } });
+    AbilityRecordLocals& locals =
+        Entities.GetResource<AbilityActivations>().Locals(*std::as_const(Entities).TryGet<ActiveAbilities>(Actor), 0);
+    locals.Values[0].Set = true;
+    locals.EntityCount = 3;
+    for (std::size_t near = 0; near < 3; ++near)
+        locals.Entities[near] = Entities.CreateEntity();
+    Step();
+    ASSERT_EQ(Showings.Calls.size(), 1u);
+    EXPECT_EQ(Showings.Calls[0].first, 1);
+}
+
 // The ocarina: a prop shown for exactly as long as the phase that plays it,
 // from content alone.
 TEST_F(AbilityPresentation, APhaseHoldsAPropForExactlyAsLongAsItLasts)
@@ -513,7 +578,7 @@ TEST_F(AbilityPresentation, WhatIsShownOfAnActorStaysItsOwnThoughLettingGoMovesI
     Grant(kGlowing);
     Step({ { kFire, InputEdgeKind::Press } }, false);
     AbilityActivations& activations = Entities.GetResource<AbilityActivations>();
-    activations.Record(*std::as_const(Entities).TryGet<ActiveAbilities>(Actor), 0).LastTarget = struck;
+    activations.Record(*std::as_const(Entities).TryGet<ActiveAbilities>(Actor), 0).PulseCues.Cues[0].Place.Target = struck;
     Steps(static_cast<int>(kAbilityCueWindowTicks) + 2);
     ASSERT_EQ(halo.Held, 1);
 

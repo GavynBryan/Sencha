@@ -3,9 +3,11 @@
 #include "AbilityActor.h"
 #include "AbilityInputs.h"
 
+#include <abilities/AbilityCapacity.h>
 #include <abilities/AbilityDefinition.h>
 #include <abilities/AbilitySystem.h>
 #include <abilities/AbilityTrace.h>
+#include <abilities/ActiveAbilities.h>
 #include <authored/AuthoredEvaluator.h>
 #include <authored/AuthoredValue.h>
 #include <ecs/World.h>
@@ -145,8 +147,9 @@ private:
     bool RunOp(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                std::uint16_t index);
     // Where it was given.
-    Vec3d GiveCue(const AbilityActor& actor, std::size_t slot, const AbilityOp& op, const AuthoredReadContext& reading,
+    Vec3d GiveCue(const AbilityActor& actor, std::size_t slot, const AbilityOp& op, const AbilityInputs& inputs,
                   std::uint16_t index);
+    void GivePulseCue(AbilityRecord& record, const AbilityOp& op, const AbilityCuePlace& place);
     bool Operate(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                  std::uint16_t index);
     bool GoesOnAfter(const AbilityActor& actor, std::size_t slot, VerbAnswer answer, AbilityEndReason refused,
@@ -154,14 +157,7 @@ private:
     VerbAnswer AcquireHold(const AbilityActor& actor, std::size_t slot, const AbilityOp& op,
                            const AuthoredReadContext& reading, std::uint16_t index);
     void Pulse(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition);
-    // Where a cue happened, as its `at` value says.
-    struct CuePlace
-    {
-        Vec3d Point = Vec3d::Zero();
-        Vec3d Normal = Vec3d::Zero();
-        EntityId Target;
-    };
-    [[nodiscard]] static CuePlace PlaceOf(const AuthoredValue& at);
+    [[nodiscard]] AbilityCuePlace PlaceOf(const AbilityActor& actor, const AbilityOp& op, const AbilityInputs& inputs);
     [[nodiscard]] bool Live(const AbilityActor& actor, std::size_t slot) const;
     // An ended guess stays while the authority's copy of it still runs.
     [[nodiscard]] bool AuthorityRuns(const AbilityActor& actor, const AbilityRecord& guess) const;
@@ -189,6 +185,9 @@ private:
     EntityId Target;
     // The grant being admitted, which has no record yet:
     AbilityGrant Admitting{};
+    // A bit for each cue the pulse at hand has given.
+    std::uint8_t GivenInThisPulse = 0;
+    static_assert(kAbilityPulseCueCapacity <= 8);
     // Borrowed from the World's AbilityPassBuffers, so a warm pass allocates nothing.
     AuthoredEvaluator& Evaluator;
     AuthoredValue& Scratch;
