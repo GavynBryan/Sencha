@@ -61,6 +61,18 @@ TEST(NetHeldVerbs, AHoldOfTheAuthorityIsHeldEverywhereUntilItIsLetGo)
     EXPECT_EQ(machines.Presenter.ShownNow(), 0u);
 }
 
+// The authority's tick is no time here: what eases in by it would be hidden, or over, for as long as the two differ.
+TEST(NetHeldVerbs, OneIsTakenAtNoTickOfTheAuthoritys)
+{
+    HoldingMachines machines;
+    machines.Tick = 36'000;
+    const LeaseOwner graph{ .Entity = machines.Host.WorldState.CreateEntity(), .Key = 1 };
+    EXPECT_TRUE(machines.Host.Loop("storm", graph).Accepted());
+    machines.Share();
+    ASSERT_EQ(machines.Client.Looped.size(), 1u);
+    EXPECT_EQ(machines.Client.Looped.front().Tick, 0u);
+}
+
 TEST(NetHeldVerbs, AMachineThatShowsNothingItselfStillHoldsForTheRest)
 {
     HoldingMachines machines;

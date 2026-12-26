@@ -4716,3 +4716,46 @@ no save, wire, scene or cooked format changes.
 
 `AssetRegistry::AddMount` answers nothing once `kMaxContentMounts` (256) roots are mounted, so what it returns is optional.
 No save, wire or cooked format changes.
+
+## v272
+
+**A mesh can wear a tint.** `mesh.tint` and `mesh.tint.hold` ([mesh-tints.md](../renderer/mesh-tints.md)) are new, over
+`MeshTints` (`render/MeshTints.h`). `MeshDrawInstance`, `RenderQueueItem` and `RenderExtractCaches` carry it, and
+`MeshPushConstants` grows by two words to 124 bytes. A material shader built against the old `mesh_material_values.glsli`
+still runs, untinted.
+
+**A mesh can be swept.** `mesh.sweep.hold` ([mesh-sweeps.md](../renderer/mesh-sweeps.md)) is new, over `MeshSweeps`
+(`render/MeshSweeps.h`), and a shader registered with `MaterialShaderDesc::ReadsSweep` reads it with `MeshSweep()`.
+`MeshDrawInstance`, `RenderQueueItem` and `RenderExtractCaches` carry it. `TakeUpHold` and `DropEffectsOfDeadEntities`
+(`presentation/HeldEffects.h`) are what it and the tints share.
+
+**A particle quad can go by the normal.** An emitter gains `facing_axis` (`ParticleFacingAxis`), `up` when it is left out.
+`ParticleEmitterView` gains `Axis`.
+
+**Timing is not the camera's.** `presentation/EffectTiming.h` takes the place of `camera/CameraEffectTiming.h`:
+`EffectTiming`, `EffectEnvelope`, `PresentationClock` and `EffectTickOf` were `CameraEffectTiming`, `CameraEnvelope`,
+`CameraEffectClock` and `CameraEffectTickOf`. Whose view an effect is for is its own `Subject`, on `CameraShakeInstance`
+and `CameraFovPulse`, and no longer an argument of `Once` and `Held`. `CameraEffectStep` and `CameraViewIsOwnedBy`
+are in headers of those names. `camera/CameraEffectArguments.h` is gone. `kReducedFlashingRampSeconds` moved with the timing.
+`PresentEffects` and `EndHeldEffects` (`presentation/EffectResources.h`) are for any World resource of effects, and
+`PresentAttachedLights` is gone. `MeshForwardPass::DrawContext::Tint` is `BaseColorScale`.
+
+**A hold told over the network is taken at no tick.** A client took it at the authority's, which its own clock is not on,
+so what it showed could stay hidden or outlast its release.
+
+**A light held again as it fades goes on from the brightness it shows.** It was a second light beside the first.
+`AttachedLightState::Hold` takes the length of a tick, as every other hold does.
+
+`SENCHA_RANGE`, `SENCHA_MIN` and `SENCHA_MAX` bound each component of a vector, where they were refused on one.
+
+**A response keeps loaded what it names.** `ResponseDefinitions` gains `Assets` (`logic/ResponseAssetHolds.h`) and is made
+only by `ResponseDefinitionsOf`. `StartAnswering` and `StopAnswering` were `StartListening` and `StopListening`.
+`WaitingResponse` gains a hold of its own, and `AssetStoreTable` gains `TryAcquireResident`. An entity that is spawned
+loads what its responses name, through the new `AssetSystem::LoadNamed`. A zone holds what its scene names until it goes
+(`zone/ZoneSceneAssets.h`), where it was let go once the entities were in, so a mesh no entity shows any more stays loaded
+that long. So does a loaded level with what its world's scene names, and `NetPrefabSpawner` with what a prefab names, for
+as long as it held the prefab before. `ParticleRuntime::Enqueue` takes an optional lease on the effect, and
+`RuntimeContent::Disconnect` takes the `RuntimeWorld`.
+
+`NavigationGeometry` can be authored (`Nav Geometry`, chunk `NVGM`), additive to scene formats. `EncodeRgb9e5`
+(`math/Rgb9e5.h`) was the cook's `EncodeBakedDirectRgb9e5`. No save, wire or cooked format changes.

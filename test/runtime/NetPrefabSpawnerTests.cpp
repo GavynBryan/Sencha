@@ -42,6 +42,7 @@
 namespace
 {
     constexpr std::string_view kPawnPrefab = "asset://prefabs/player_pawn.smap";
+    constexpr std::string_view kPawnMovement = "asset://data/player_movement.sdata";
 
     class NetPrefabSpawnerTest : public ::testing::Test
     {
@@ -187,9 +188,11 @@ TEST_F(NetPrefabSpawnerTest, DisconnectingGivesBackTheScenesItHeld)
 {
     ASSERT_EQ(Spawner->Prepare(PawnId), NetPrefabReadiness::Ready);
     ASSERT_TRUE(Assets->Scenes.Find(kPawnPrefab).IsValid());
+    ASSERT_TRUE(Assets->DataAssets.IsResident(kPawnMovement)) << "a prefab holds what it names, spawned or not";
 
     Spawner->ConnectAssets(nullptr, nullptr);
     EXPECT_EQ(Spawner->ResolvedCount(), 0u);
+    EXPECT_FALSE(Assets->DataAssets.IsResident(kPawnMovement));
     EXPECT_FALSE(Assets->Scenes.Find(kPawnPrefab).IsValid())
         << "the prefab's scene outlived the connection that resolved it";
 }

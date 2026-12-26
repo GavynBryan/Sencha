@@ -38,7 +38,7 @@ public:
 
 private:
     void TakeAsTold(const NetFactStore::Fact& fact, VerbDispatcher& verbs, const NetWireNames& names,
-                    const PresentedHoldName& name, std::uint64_t tick);
+                    const PresentedHoldName& name);
 
     // Holds them here, whoever holds them there: that may be something this machine is never told of.
     EntityId Holder;

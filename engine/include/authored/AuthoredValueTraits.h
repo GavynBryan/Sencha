@@ -452,20 +452,37 @@ struct AuthoredValueTraits<std::optional<T>>
     return field;
 }
 
+// What a range bounds in a T: each component of a vector, and what an optional holds.
+template<typename T>
+struct AuthoredNumberIn
+{
+    using Type = T;
+};
+
+template<typename T>
+struct AuthoredNumberIn<std::optional<T>> : AuthoredNumberIn<T>
+{
+};
+
+template<int N, typename T>
+struct AuthoredNumberIn<Vec<N, T>>
+{
+    using Type = T;
+};
+
 // Ordered, and inside what T holds. Checked by generated static_asserts.
 template<typename T>
 consteval bool AuthoredRangeFits(long double minimum, long double maximum)
 {
-    if constexpr (IsStdOptional<T>)
-        return AuthoredRangeFits<typename T::value_type>(minimum, maximum);
-    else if constexpr (AuthoredInteger<T>)
+    using Number = typename AuthoredNumberIn<T>::Type;
+    if constexpr (AuthoredInteger<Number>)
         return minimum <= maximum
-            && minimum >= static_cast<long double>(std::numeric_limits<T>::min())
-            && maximum <= static_cast<long double>(std::numeric_limits<T>::max());
-    else if constexpr (std::same_as<T, float> || std::same_as<T, double>)
+            && minimum >= static_cast<long double>(std::numeric_limits<Number>::min())
+            && maximum <= static_cast<long double>(std::numeric_limits<Number>::max());
+    else if constexpr (std::same_as<Number, float> || std::same_as<Number, double>)
         return minimum <= maximum
-            && minimum >= -static_cast<long double>(std::numeric_limits<T>::max())
-            && maximum <= static_cast<long double>(std::numeric_limits<T>::max());
+            && minimum >= -static_cast<long double>(std::numeric_limits<Number>::max())
+            && maximum <= static_cast<long double>(std::numeric_limits<Number>::max());
     else
         return false;
 }
@@ -474,14 +491,13 @@ consteval bool AuthoredRangeFits(long double minimum, long double maximum)
 template<typename T>
 consteval bool AuthoredBoundFits(long double bound)
 {
-    if constexpr (IsStdOptional<T>)
-        return AuthoredBoundFits<typename T::value_type>(bound);
-    else if constexpr (AuthoredInteger<T>)
-        return bound >= static_cast<long double>(std::numeric_limits<T>::min())
-            && bound <= static_cast<long double>(std::numeric_limits<T>::max());
-    else if constexpr (std::same_as<T, float> || std::same_as<T, double>)
-        return bound >= -static_cast<long double>(std::numeric_limits<T>::max())
-            && bound <= static_cast<long double>(std::numeric_limits<T>::max());
+    using Number = typename AuthoredNumberIn<T>::Type;
+    if constexpr (AuthoredInteger<Number>)
+        return bound >= static_cast<long double>(std::numeric_limits<Number>::min())
+            && bound <= static_cast<long double>(std::numeric_limits<Number>::max());
+    else if constexpr (std::same_as<Number, float> || std::same_as<Number, double>)
+        return bound >= -static_cast<long double>(std::numeric_limits<Number>::max())
+            && bound <= static_cast<long double>(std::numeric_limits<Number>::max());
     else
         return false;
 }

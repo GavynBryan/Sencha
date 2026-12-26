@@ -1,3 +1,5 @@
+#include "EmptyRoot.h"
+
 #include <gtest/gtest.h>
 
 #include <app/Application.h>
@@ -116,27 +118,6 @@ namespace
 
     // A content root with nothing in it: the shape a new project has before
     // anything is authored, and the one an engine test can rely on existing.
-    class EmptyRoot
-    {
-    public:
-        EmptyRoot()
-            : Path(std::filesystem::temp_directory_path() / "sencha-empty-game-root")
-        {
-            std::filesystem::remove_all(Path);
-            std::filesystem::create_directories(Path);
-        }
-
-        ~EmptyRoot()
-        {
-            std::error_code ec;
-            std::filesystem::remove_all(Path, ec);
-        }
-
-        [[nodiscard]] std::string String() const { return Path.string(); }
-
-    private:
-        std::filesystem::path Path;
-    };
 }
 
 TEST(EmptyGameBoot, AGameThatDoesNothingStillBootsMountsAndFrames)

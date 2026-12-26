@@ -1,6 +1,7 @@
 #include <camera/CameraBobState.h>
 
 #include <camera/CameraBob.h>
+#include <camera/CameraViewOwner.h>
 #include <components/StrideCycle.h>
 #include <ecs/World.h>
 #include <math/Smoothing.h>
@@ -22,7 +23,7 @@ CameraViewOffset EvaluateCameraBob(const CameraBob& bob, float cycle, float stre
     return offset;
 }
 
-void CameraBobState::Update(const World& world, EntityId camera, const CameraEffectClock& now)
+void CameraBobState::Update(const World& world, EntityId camera, const PresentationClock& now)
 {
     const bool continues = Step.Continues(camera);
     const double seconds = Step.Advance(camera, now);

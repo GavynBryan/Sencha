@@ -14,6 +14,7 @@ class EngineSchedule;
 class Logger;
 class MixFader;
 class MusicPlayer;
+class RuntimeWorld;
 class SoundPlayer;
 class World;
 
@@ -59,7 +60,7 @@ public:
     // The exact reverse of Publish, plus the world-resource caches that hold
     // leases into this stack. Idempotent, and required before destruction:
     // nothing may hold a lease into Assets() after it returns.
-    void Disconnect(World& world);
+    void Disconnect(RuntimeWorld& runtime);
 
     [[nodiscard]] RuntimeAssets& Assets();
     [[nodiscard]] const RuntimeAssets& Assets() const;

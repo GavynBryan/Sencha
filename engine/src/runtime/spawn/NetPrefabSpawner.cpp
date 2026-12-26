@@ -1,6 +1,7 @@
 #include <runtime/spawn/NetPrefabSpawner.h>
 #include <runtime/spawn/SceneSpawnOverlay.h>
 
+#include <assets/runtime/AssetPreloader.h>
 #include <assets/runtime/AssetSystem.h>
 #include <assets/scene/SceneCache.h>
 #include <assets/scene/ScenePackageBuild.h>
@@ -79,7 +80,7 @@ NetPrefabReadiness NetPrefabSpawner::Prepare(AssetId scene)
         return NetPrefabReadiness::Unavailable;
     }
 
-    // Held for the session: a prefab resolved once is resolved for every peer
+    // Held while this process has its content: a prefab resolved once is resolved for every peer
     // that spawns one afterwards, which is what keeps a join from paying a
     // file read inside a snapshot.
     AssetLease lease = Assets->LoadLease(path, AssetType::Scene);
@@ -99,7 +100,7 @@ NetPrefabReadiness NetPrefabSpawner::Prepare(AssetId scene)
         return NetPrefabReadiness::Unavailable;
     }
 
-    Resident.emplace(scene, ResidentPrefab{ path, std::move(lease) });
+    Resident.emplace(scene, ResidentPrefab{ path, std::move(lease), LoadSceneDependencies(*Assets, contents->Dependencies) });
     return NetPrefabReadiness::Ready;
 }
 
