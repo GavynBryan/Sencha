@@ -102,7 +102,7 @@ running game do.
 | `space` | `world` | as for `vfx.attach` |
 | `when_destroyed` | `expire` | what its particles do when the entity is destroyed |
 | `seed` | 0 | the same seed spawns the same particles; 0 picks new ones each time it starts |
-| `color` | white | as for `vfx.emit`. Set while it plays, it colours the particles already out as well |
+| `color` | white | as for `vfx.emit`, but not held to 1: above it, a darker colour is brightened as far as 1. Set while it plays, it colours the particles already out as well |
 
 The component is authored data and nothing more: the playing instance lives in
 the particle runtime, found by the entity. It is never saved as run-time state

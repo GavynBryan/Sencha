@@ -78,7 +78,6 @@ void SwapChains(ParticleEmitterState& a, ParticleEmitterState& b)
     std::swap(a.StripBroken, b.StripBroken);
 }
 
-
 // Whether a queued request or a playing instance is what `asked` would start, whatever its effect.
 template <typename Started>
 bool StartsAlike(const Started& started, const ParticleSpawnRequest& asked)
