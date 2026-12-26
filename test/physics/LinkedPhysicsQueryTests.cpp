@@ -274,7 +274,7 @@ TEST(LinkedPhysicsQueries, TheAuthoredTraceAnswersThroughALinkAndNamesIt)
     AuthoredLinkedRange range;
     ASSERT_EQ(range.Zones.Links().Active().size(), 1u);
     const AuthoredValue arguments[] = { Vector(Vec3d(0.0f, 1.0f, -5.0f)), Vector(Vec3d(0.0f, 0.0f, 1.0f)),
-                                        AuthoredValue::Float(20.0), {}, {} };
+                                        AuthoredValue::Float(20.0), {}, {}, AuthoredValue::Enum("all") };
     AuthoredValue result;
     ASSERT_EQ(range.Dispatcher.Evaluate(range.Registry.Resolve(AuthoredApiDefinition<PhysicsQueryOperations>::Name_Trace),
                                         arguments, result),

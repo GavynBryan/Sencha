@@ -4804,6 +4804,18 @@ target is say their units. No type that was public changes, and no save, wire or
 
 ## v275
 
+**A trace says which triggers end it.** `physics.trace` and `PhysicsQueryOperations::Trace` take `triggers`
+(`TraceTriggers`) last: `all`, as before, `fluids`, for a fluid volume where the ray goes through its surface, or `none`.
+On a miss the answer's `point` is where the ray ended; it was zero. `physics.ray_end`
+(`PhysicsQueryOperations::RayEnd`) answers that point alone. `FluidQuery.h` gains `FluidSurfaceAlong`. No save,
+wire, scene or cooked format changes.
+
+**A view model answers for its body's sockets.** `sencha.socket_stand_in` (`SocketStandIn`) is a new runtime component,
+`Attachment::Mount` at a socket is the entity whose rig has it, and `Attachment.h` gains `WornOn`. `vfx.beam` and
+`vfx.beam_hold` take `without_socket` before `width`, and `BeamSpec` gains `WithoutSocket`.
+
+## v276
+
 **Debris is each machine's own.** `RigidBody` gains `simulated_by` (`BodySimulator`), `server` by default. A dynamic body
 that says `each_machine` is simulated by every machine for itself and is never sent (`IsDebris`, `physics/BodyFollowing.h`).
 It is on the engine's sixth channel and profile, Debris, and meets World and Debris alone, so it moves and stops nothing that
