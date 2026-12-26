@@ -673,10 +673,12 @@ Three channels carry what happened, all in replicated state:
 
 - **Discrete cues** — a `cue` op outside a pulse appends to the actor's
   `AbilityCueLog`, a ring of eight entries with a u16 serial, the activation, the
-  op, the tick and the place (a hit's point and normal, or a vector). What a hit struck is left out: level geometry has no
-  name on the wire, and the target is part of what a guess is matched by. An op run over
-  a target list makes one entry per target, and an entry carries its ordinal among the op's entries at that target that
-  tick, counted by the pass rather than read back from the ring. It keeps which way what made it fell then, the actor or a shot, and what
+  op, the tick and the place (a hit's point and normal, or a vector). What a hit struck is left out: a shot that was
+  mispredicted would be shown twice (`docs/deferred.md`, "What a discrete cue at a hit struck"). An op run over
+  a target list makes one entry per target, which names the target if it is replicated (`IsReplicated`). The target is part of
+  what a guess is matched by, and one without a name on the wire would arrive as none. An entry carries its ordinal among the
+  op's entries that tick with the same target, those without one together, counted by the pass rather than read back from the
+  ring. It keeps which way what made it fell then, the actor or a shot, and what
   presents it falls by that on every machine ([particles/runtime.md](../particles/runtime.md), "Which way they fall").
   Code that appends one gives that frame beside the entry (`AppendAbilityCue`, `AppendSourcedCue`), and one set in the entry
   asserts.

@@ -4669,7 +4669,8 @@ than that is refused (`capacity`). A cue whose `when` failed is no longer shown.
 cue's number, and `AtAimStart` and `AtHit` are new. A cue at a whole hit is given its normal, which was
 zero, so `by_surface` rows answer for it, and one of a pulse the entity struck as well.
 `AbilityPresentationState::Shown` counts each cue in place of the pulses.
-A record received from the authority no longer says how often it pulsed: `AbilityRecord::Pulse` is 0 there.
+A record received from the authority no longer says how often it pulsed: `AbilityRecord::Pulse` is 0 there. A discrete cue
+over a target list names each target that is replicated in its entry, which was empty.
 
 `AbilityHeldPointFn` answers an `AbilityHeldPoint`, the point with which way something falls there, so a host that sets
 `AbilityHost::FindHeldPoint` gives both (`GravityFrameOfOwnerPast`), and what a cue at `aim.start` shows falls the way of the

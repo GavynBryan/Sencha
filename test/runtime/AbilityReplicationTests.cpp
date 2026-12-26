@@ -145,6 +145,8 @@ struct TracedHit
     Vec3d Point = Vec3d::Zero();
     Vec3d Normal = Vec3d::Zero();
     EntityId Entity;
+    // Zero where the trace does not say.
+    Vec3d Up = Vec3d::Zero();
 };
 
 // What `test.trace` answers: a hit, or a miss without one.
@@ -157,7 +159,23 @@ struct Traced
         const TracedHit hit = traced.Struck.value_or(TracedHit{});
         result = AuthoredValue::Record({ AuthoredValue::Bool(traced.Struck.has_value()), AuthoredValue::Entity(hit.Entity),
                                          AuthoredValueTraits<Vec3d>::Encode(hit.Point),
-                                         AuthoredValueTraits<Vec3d>::Encode(hit.Normal) });
+                                         AuthoredValueTraits<Vec3d>::Encode(hit.Normal),
+                                         AuthoredValueTraits<Vec3d>::Encode(hit.Up) });
+        return AuthoredQueryStatus::Value;
+    }
+};
+
+// What `test.near` answers.
+struct Nearby
+{
+    std::vector<EntityId> Entities;
+
+    static AuthoredQueryStatus Answer(const Nearby& nearby, std::span<const AuthoredValue>, AuthoredValue& result)
+    {
+        std::vector<AuthoredValue> entities;
+        for (const EntityId entity : nearby.Entities)
+            entities.push_back(AuthoredValue::Entity(entity));
+        result = AuthoredValue::Array(std::move(entities));
         return AuthoredQueryStatus::Value;
     }
 };
@@ -209,6 +227,16 @@ constexpr std::string_view kBursts = R"({
                   "while": { "every": 2, "first": "after_interval",
                     "ops": [ { "key": "o_muzzle", "op": "cue", "cue": "cue.muzzle", "at": { "port": "aim.origin" } } ] },
                   "then": [ { "key": "t_stop", "on": "release", "to": "end" } ] } ] })";
+
+AbilityDeclaration Declared(std::string_view json)
+{
+    AbilityDeclaration declaration;
+    std::vector<AssetRef> dependencies;
+    std::vector<AbilityDiagnostic> diagnostics;
+    EXPECT_TRUE(CompileAbilityDeclaration(*JsonParse(json), declaration, dependencies, diagnostics))
+        << (diagnostics.empty() ? std::string() : diagnostics.front().Message);
+    return declaration;
+}
 
 // One machine: the kit, the engine's vocabulary, and a presentation of the
 // cues that records what it was asked to show, impacts apart from the rest.
@@ -271,10 +299,17 @@ struct Machine
             point.VectorLength = 3;
             DataFieldSchema struckNormal = point;
             struckNormal.Key = "normal";
+            DataFieldSchema up = point;
+            up.Key = "up";
             trace.Result.Children = { MakeDataField(DataFieldKind::Bool, "hit", "Hit"),
                                       MakeDataField(DataFieldKind::Entity, "entity", "Entity"), std::move(point),
-                                      std::move(struckNormal) };
+                                      std::move(struckNormal), std::move(up) };
             (void)queries.Declare(std::move(trace));
+            AuthoredQueryDefinition near;
+            near.Name = "test.near";
+            near.Result.Kind = DataFieldKind::Array;
+            near.Result.Children = { MakeDataField(DataFieldKind::Entity, "entity", "Entity") };
+            (void)queries.Declare(std::move(near));
             EXPECT_TRUE(CommitTogether(verbs, queries));
         }
         EXPECT_TRUE(InstallEngineVocabulary(Entities));
@@ -286,6 +321,7 @@ struct Machine
         Queries = std::make_unique<AuthoredQueryDispatcher>(*FindAuthoredQueryRegistry(Entities));
         Bindings = std::make_unique<EngineVocabularyBindings>(Entities, Clock, *Verbs);
         QueryTokens.push_back(Queries->Bind<&Traced::Answer>(Queries->Registry().Find("test.trace"), std::as_const(Trace)));
+        QueryTokens.push_back(Queries->Bind<&Nearby::Answer>(Queries->Registry().Find("test.near"), std::as_const(Near)));
         Tokens.push_back(Verbs->Bind(Verbs->Registry().Find("test.show"), Showings));
         Tokens.push_back(Verbs->Bind(Verbs->Registry().Find("test.show_impact"), Impacts));
         Tokens.push_back(Verbs->Bind(Verbs->Registry().Find("test.glow"), Glows));
@@ -313,12 +349,11 @@ struct Machine
         EXPECT_TRUE(errors.empty()) << errors.front();
     }
 
-    AbilityId Define(std::string_view json, std::string_view path)
+    AbilityId Define(std::string_view json, std::string_view path) { return Define(Declared(json), path); }
+
+    AbilityId Define(const AbilityDeclaration& declaration, std::string_view path)
     {
-        AbilityDeclaration declaration;
-        std::vector<AssetRef> dependencies;
         std::vector<AbilityDiagnostic> diagnostics;
-        EXPECT_TRUE(CompileAbilityDeclaration(*JsonParse(json), declaration, dependencies, diagnostics));
         AbilityDefinition definition;
         EXPECT_TRUE(ResolveAbilityDeclaration(declaration, path, MakeAbilityResolveEnvironment(Entities), definition,
                                               diagnostics))
@@ -335,6 +370,7 @@ struct Machine
     std::vector<VerbBindingToken> Tokens;
     std::vector<AuthoredQueryBindingToken> QueryTokens;
     Traced Trace;
+    Nearby Near;
     Shown Showings;
     Shown Impacts;
     Glow Glows;
@@ -374,9 +410,14 @@ protected:
 
     void Grant(std::string_view json, std::string_view path, std::string key = "g")
     {
-        const AbilityId ability = Authority.Define(json, path);
+        Grant(Declared(json), path, std::move(key));
+    }
+
+    void Grant(const AbilityDeclaration& declaration, std::string_view path, std::string key = "g")
+    {
+        const AbilityId ability = Authority.Define(declaration, path);
         // The client's own copy of the grant entry, as its prefab interns one.
-        (void)Client.Entities.GetResource<AbilityGrantEntries>().Intern({ key, Client.Define(json, path), {} });
+        (void)Client.Entities.GetResource<AbilityGrantEntries>().Intern({ key, Client.Define(declaration, path), {} });
         const std::uint16_t entry = Authority.Entities.GetResource<AbilityGrantEntries>().Intern({ key, ability, {} });
         (void)GrantAbility(Authority.Entities, Actor, ability, AbilityGrantKind::Authored, entry);
     }
@@ -1607,6 +1648,41 @@ TEST_F(AbilityReplication, OwnerDoesNotPresentPredictedCuesTwice)
     EXPECT_EQ(static_cast<const World&>(Authority.Entities).TryGet<AbilityCueLog>(Actor)->NextSeq, 2u)
         << "the authority logged the same shot";
     EXPECT_EQ(Client.Showings.Counts.size(), 1u) << "and its entry for it was not shown again";
+}
+
+// Two of the three have no name on the wire, as level geometry has none.
+TEST_F(AbilityReplication, ACueGivenAtEachTargetOfAListIsShownToItsOwnerOnceForEach)
+{
+    AbilityDeclaration declaration = Declared(R"({
+        "input_default": { "action": "Input.PrimaryFire" },
+        "locals": [ { "key": "l_near", "type": "entities" } ],
+        "phases": [ { "key": "p_fire", "enter": [
+                        { "key": "o_near", "op": "query", "query": "test.near", "into": "l_near" },
+                        { "key": "o_shot", "op": "cue", "cue": "cue.shot", "at": { "port": "aim.origin" } } ],
+                      "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+    declaration.Phases[0].Enter[1].Targets = "l_near";
+    Grant(declaration, "asset://abilities/near.sdata");
+    const EntityId replicated = Authority.Entities.CreateEntity();
+    Authority.Entities.AddComponent<NetReplicated>(replicated);
+    Predict();
+    ASSERT_TRUE(Mirror(replicated).IsValid());
+    Authority.Near.Entities = { replicated, Authority.Entities.CreateEntity(), Authority.Entities.CreateEntity() };
+    Client.Near.Entities = { Client.Entities.CreateEntity(), Client.Entities.CreateEntity(), Mirror(replicated) };
+
+    Lockstep({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } });
+    ASSERT_EQ(Client.Showings.Counts.size(), 3u) << "guessed";
+    Locksteps(20);
+    ASSERT_EQ(Given(Authority, "cue.shot"), 3);
+    EXPECT_EQ(Client.Showings.Counts.size(), 3u) << "and none of them shown again";
+
+    const AbilityCueLog& word = *std::as_const(Client.Entities).TryGet<AbilityCueLog>(Remote());
+    const auto naming = [&word](EntityId target) {
+        return std::ranges::count_if(word.Entries, [&](const AbilityCueEntry& entry) {
+            return entry.Seq != 0 && entry.Target == target;
+        });
+    };
+    EXPECT_EQ(naming(Mirror(replicated)), 1);
+    EXPECT_EQ(naming(EntityId{}), 2);
 }
 
 TEST_F(AbilityReplication, AGuessIsNotShownAgainWhenTheAuthoritysCueFallsAnotherWay)

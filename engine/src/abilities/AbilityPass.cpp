@@ -10,6 +10,7 @@
 #include <authored/VerbDispatcher.h>
 #include <gameplay_tags/GameplayTagOverflow.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <net/NetReplicationComponents.h>
 #include <world/GravityFrame.h>
 
 #include <algorithm>
@@ -538,11 +539,14 @@ Vec3d AbilityPass::GiveCue(const AbilityActor& actor, std::size_t slot, const Ab
         GivePulseCue(running, op, place);
     else if (AbilityCueLog* log = Predicting ? &Entities.TryGet<AbilityPredictedCues>(actor.Entity)->Log
                                              : Entities.TryGet<AbilityCueLog>(actor.Entity))
-        // Not what a hit struck: a wall has no name on the wire, and a guess is matched with the authority's entry by this.
+    {
+        // A guess is matched with the authority's entry by its target, which arrives only if it has a name on the wire.
+        const EntityId target = IsReplicated(Entities, Target) ? Target : EntityId{};
         (void)AppendAbilityCue(*log, place.GravityFrame,
                                { .Cue = op.Cue, .Activation = running.Identity, .Op = index, .Tick = Now.TickIndex,
-                                 .Point = place.Point, .Normal = place.Normal, .Target = Target,
-                                 .Ordinal = NextCueOrdinal(actor.Entity, running.Identity, index, Target) });
+                                 .Point = place.Point, .Normal = place.Normal, .Target = target,
+                                 .Ordinal = NextCueOrdinal(actor.Entity, running.Identity, index, target) });
+    }
     return place.Point;
 }
 

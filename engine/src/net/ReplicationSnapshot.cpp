@@ -568,6 +568,8 @@ bool ReplicationReleaseClientEntity(ReplicationClientIdentity& identity, NetEnti
     // Poses held for an entity that is gone, or that stops answering to the wire, describe nothing.
     if (interpolation != nullptr && entity.IsValid())
         interpolation->Forget(entity);
+    if (!destroy)
+        UnmarkReplicated(world, entity);
     if (!destroy || !entity.IsValid() || !world.IsAlive(entity))
         return false;
     // A prefab body is a group, and the wire only ever names its root.
@@ -1490,6 +1492,7 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
                 continue;
             }
             identity.Bind(update.Id, entity);
+            MarkReplicated(world, entity);
             ++result.EntitiesSpawned;
         }
         else
@@ -1501,6 +1504,7 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
             if (update.BindIdentity)
             {
                 identity.Bind(update.Id, entity, true);
+                MarkReplicated(world, entity);
                 // It stood where the level put it, and did not travel from there to where the authority has it.
                 RequestTransformHistorySnap(world, entity);
             }
