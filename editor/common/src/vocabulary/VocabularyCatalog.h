@@ -1,5 +1,7 @@
 #pragma once
 
+#include "vocabulary/AuthoringNames.h"
+
 #include <authored/AuthoredEventRegistry.h>
 #include <authored/AuthoredQueryRegistry.h>
 #include <authored/VerbBinding.h>
@@ -19,8 +21,8 @@ struct RuntimeAssets;
 // VocabularyCatalog
 //
 // What an author can name, and whether what they named resolves: the engine's
-// and a loaded game module's verbs, queries and events, and each record of a
-// binding asset held against the verbs.
+// and a loaded game module's components, verbs, queries and events, and each
+// record of a binding asset held against the verbs.
 //
 // A metadata World and nothing else. It carries the catalog and the vocabulary
 // registries a module's hook is entitled to fill, and no dispatcher -- there is
@@ -47,6 +49,8 @@ public:
 
     [[nodiscard]] const VerbRegistry& Verbs() const;
     [[nodiscard]] const AuthoredQueryRegistry& Queries() const;
+    // What is declared, with nothing to read yet.
+    [[nodiscard]] AuthoringNames Declared() const;
     // Every registry named here, for resolving content against what it names.
     [[nodiscard]] const World& Names() const { return Metadata; }
     [[nodiscard]] std::span<const std::string> Errors() const { return Diagnostics; }

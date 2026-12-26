@@ -61,6 +61,7 @@ public:
 
     SENCHA_QUERY("entity.gravity")
     SENCHA_LABEL("Gravity")
+    SENCHA_PHRASE("{target}'s gravity")
     SENCHA_CATEGORY("Entity")
     SENCHA_DESCRIPTION("Which way is down for an entity, how hard it pulls in metres per second squared, whether that "
                        "way is the world's, and who last turned it.")

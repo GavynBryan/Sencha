@@ -56,6 +56,7 @@ public:
 
     SENCHA_VERB("carry.take")
     SENCHA_LABEL("Carry")
+    SENCHA_PHRASE("Have {carrier} carry {body}")
     SENCHA_CATEGORY("Physics")
     SENCHA_REFUSES("not_dynamic,out_of_reach,already_carried,already_carrying,in_chain,stood_on,too_heavy")
     SENCHA_DESCRIPTION("Takes up a dynamic body and carries it in front of the carrier's aim, on a spring. It still "
@@ -87,6 +88,7 @@ public:
 
     SENCHA_VERB("carry.drop")
     SENCHA_LABEL("Let go")
+    SENCHA_PHRASE("Have {carrier} let go of what it carries")
     SENCHA_CATEGORY("Physics")
     SENCHA_REFUSES("not_carrying")
     SENCHA_DESCRIPTION("Lets go of what the carrier carries. It keeps the motion it had.")
@@ -97,12 +99,14 @@ public:
 
     SENCHA_QUERY("carry.carrying")
     SENCHA_LABEL("Carrying")
+    SENCHA_PHRASE("{carrier} is carrying something")
     SENCHA_CATEGORY("Physics")
     SENCHA_DESCRIPTION("Whether the carrier carries anything.")
     bool Carrying(SENCHA_ARG("carrier") SENCHA_LABEL("Carrier") EntityId carrier) const;
 
     SENCHA_QUERY("carry.body")
     SENCHA_LABEL("Carried body")
+    SENCHA_PHRASE("what {carrier} carries")
     SENCHA_CATEGORY("Physics")
     SENCHA_DESCRIPTION("What the carrier carries; unavailable when that is nothing.")
     std::optional<EntityId> Body(SENCHA_ARG("carrier") SENCHA_LABEL("Carrier") EntityId carrier) const;

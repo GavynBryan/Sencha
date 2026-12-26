@@ -11,7 +11,7 @@
 namespace
 {
 const UiModelRowsId kLanes = UiRowsIdAt(0);
-const UiModelRowsId kBars = UiRowsIdAt(1);
+const UiModelRowsId kLines = UiRowsIdAt(1);
 const UiModelRowsId kCells = UiRowsIdAt(2);
 const UiModelRowsId kKeys = UiRowsIdAt(3);
 
@@ -22,7 +22,7 @@ UiScreenDesc Describe()
     UiScreenDesc desc;
     desc.PackagePath = "asset://curve_lanes.rml";
     desc.ModelName = "curve_lanes";
-    desc.RowLists = { "lanes", "bars", "cells", "keys" };
+    desc.RowLists = { "lanes", "lines", "cells", "keys" };
     return desc;
 }
 
@@ -34,6 +34,18 @@ std::vector<std::string> Box(const Rect2d& box)
 std::string RangeText(const CurveFrame& frame)
 {
     return std::format("{:.3g} to {:.3g}", frame.Low, frame.High);
+}
+
+std::vector<Vec2d> LineThrough(const CurveFrame& frame, std::span<const float> values)
+{
+    std::vector<Vec2d> points;
+    const float last = static_cast<float>(std::max<std::size_t>(values.size(), 2) - 1);
+    for (const float value : values)
+    {
+        const float at = static_cast<float>(points.size()) / last;
+        points.push_back(CurvePointOf(frame, at, std::clamp(value, frame.Low, frame.High)));
+    }
+    return points;
 }
 } // namespace
 
@@ -49,7 +61,7 @@ void CurveLanes::Show(std::span<const CurveLaneView> lanes)
     if (!Screen.Open())
         return;
     std::vector<UiRow> laneRows;
-    std::vector<UiRow> bars;
+    std::vector<UiRow> lines;
     std::vector<UiRow> cells;
     std::vector<UiRow> keys;
     for (const CurveLaneView& lane : lanes)
@@ -59,17 +71,13 @@ void CurveLanes::Show(std::span<const CurveLaneView> lanes)
         row.Parts = Box(region);
         laneRows.push_back(std::move(row));
 
-        const std::size_t columns = std::max(lane.Values.size(), lane.Colors.size());
-        const float width = columns > 0 ? region.Width() / static_cast<float>(columns) : 0.0f;
-        for (std::size_t column = 0; column < lane.Values.size(); ++column)
+        if (!lane.Values.empty())
         {
-            const float top = std::clamp(CurvePointOf(lane.Frame, 0.0f, lane.Values[column]).Y, region.Min().Y,
-                                         region.Max().Y);
-            UiRow bar;
-            bar.Parts = Box(Rect2d(Vec2d(region.Min().X + width * static_cast<float>(column), top),
-                                   Vec2d(width, region.Max().Y - top)));
-            bars.push_back(std::move(bar));
+            UiRow line;
+            line.Parts = { LinePoints(LineThrough(lane.Frame, lane.Values)) };
+            lines.push_back(std::move(line));
         }
+        const float width = region.Width() / static_cast<float>(std::max<std::size_t>(lane.Colors.size(), 1));
         for (std::size_t column = 0; column < lane.Colors.size(); ++column)
         {
             const Vec3d& color = lane.Colors[column];
@@ -90,7 +98,7 @@ void CurveLanes::Show(std::span<const CurveLaneView> lanes)
     }
     const UiScreenHandle screen = Screen.Handle();
     (void)Ui.SetRows(screen, kLanes, laneRows);
-    (void)Ui.SetRows(screen, kBars, bars);
+    (void)Ui.SetRows(screen, kLines, lines);
     (void)Ui.SetRows(screen, kCells, cells);
     (void)Ui.SetRows(screen, kKeys, keys);
 }

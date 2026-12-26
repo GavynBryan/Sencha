@@ -1,11 +1,11 @@
 #include "MovementLayerSummary.h"
 
 #include "data/DataProperties.h"
+#include "text/SentenceStart.h"
 
 #include <movement/MovementProfileRuntime.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <format>
 
@@ -136,11 +136,8 @@ std::string DescribeMovementCondition(const MovementLayerCondition& condition)
 
 std::string SynthesizeMovementLayerName(const MovementLayerCondition& condition)
 {
-    std::string clauses = DescribeClauses(condition);
-    if (clauses.empty())
-        return "Always";
-    clauses[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(clauses[0])));
-    return clauses;
+    const std::string clauses = DescribeClauses(condition);
+    return clauses.empty() ? "Always" : SentenceStart(clauses);
 }
 
 std::string MovementLayerName(const MovementProfileLayer& layer)

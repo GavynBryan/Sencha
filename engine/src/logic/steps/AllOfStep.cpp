@@ -3,6 +3,7 @@
 #include <logic/steps/KeptLogicSteps.h>
 #include <logic/steps/LogicStepReader.h>
 
+#include <array>
 #include <format>
 
 namespace
@@ -31,13 +32,16 @@ bool CompileAllOfStep(const LogicStepDesc&, const std::string&, LogicStepCompila
         compiled.Branches.push_back({ .Head = out.Exits[exit], .Then = out.Exits.front() });
     return SetLogicBody(out, std::move(compiled));
 }
+constexpr std::array<LogicStepMember, 1> kBranch = { { { .Form = LogicMemberForm::Exit, .Label = "Branch" } } };
 } // namespace
 
 const LogicStepKind kAllOfStep{
-    .Member = "all_of",
-    .Label = "All of",
-    .Summary = "Starts several branches, and goes on once every one has ended.",
+    .What = { .Name = "all_of",
+              .Form = LogicMemberForm::List,
+              .Label = "All of",
+              .Summary = "Starts several branches, and goes on once every one has ended.", .Each = kBranch },
     .Part = LogicStepPart::Join,
+    .Phrase = "Do all of these",
     .Members = {},
     .InCommands = false,
     .Read = ReadAllOfStep,

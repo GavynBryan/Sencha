@@ -55,7 +55,7 @@ namespace
                                : std::nullopt;
         if (!entry.has_value())
             return std::nullopt;
-        return EntryChoice{ .Entry = PersistableRef{ .Entity = entry->Entity, .Target = *target },
+        return EntryChoice{ .Entry = ReferenceKeptIn(context.Document, *entry, *target),
                             .Definition = entry->Components.TryGet<ItemEntry>(entry->Entity)->Definition };
     }
 

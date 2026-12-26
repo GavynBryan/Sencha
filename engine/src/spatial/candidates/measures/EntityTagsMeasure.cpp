@@ -58,7 +58,7 @@ namespace candidate_operation
         definition.Arguments = Record({ TagQueryField("tags", "Tags") });
         definition.Cost = CandidateCostClass::Entity;
         definition.AppliesTo = CandidateAppliesTo::Entity;
-        definition.Value = CandidateValueKind::UnitInterval;
+        definition.Value = MeasuredKind::YesOrNo;
         definition.Prepare = PrepareEntityTags;
         definition.Bind = BindEntityTags;
         definition.Measure = MeasureEntityTags;

@@ -4,6 +4,7 @@
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/Plane.h>
 #include <render/Material.h>
+#include <render/MeshTint.h>
 #include <render/OpeningCut.h>
 #include <render/skinned_mesh/SkinnedMeshHandle.h>
 #include <render/static_mesh/StaticMeshHandle.h>
@@ -111,6 +112,9 @@ struct RenderQueueItem
     // The openings cut out of the mesh, one bit for each of the queue's OpeningCuts.
     // Uniform per draw, run-merge identity.
     uint32_t OpeningCutMask = 0;
+    // Both uniform per draw, run-merge identity.
+    PackedMeshTint Tint;
+    Vec4 Sweep{}; // SweepInWorld
     uint64_t SortKey = 0;
 
     // A half behind a plane or a wall with an opening cut out: either takes the pipelines that discard.

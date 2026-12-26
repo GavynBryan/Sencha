@@ -248,8 +248,8 @@ by the code that compiles a table now. For the length of this step it may still 
   share or a refresh time is changed through a parameter, not by writing the claim again.
 - A tactic that is missing or broken stops its whole agent deciding, with the reason, as a table
   that does not bind does. An enemy never fights half understood.
-- `score` with an expected yes or no, and the near and wide searches as shared tactics, come with
-  the first enemy that uses them, in 4.4.
+- `score` with an expected yes or no came with 6.1, and the near and wide searches as shared tactics
+  come with the first enemy that uses them, in 4.4.
 - 4.8 was done here: a misspelled key would otherwise have been silent in one more kind of file.
 
 **4.3 States and exits**, as above, with the trace. An exit to a state that is not there, a state

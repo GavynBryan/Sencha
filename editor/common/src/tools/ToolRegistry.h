@@ -31,8 +31,16 @@ public:
     // reshaping it. Then the variant is selected on the tool.
     bool SelectVariant(std::size_t index, std::size_t variant);
 
+    // Puts a tool nobody can choose in hand, for one errand: it is not in
+    // GetTools, and it goes when it is put back or another tool is activated.
+    // The lender outlives the registry.
+    void Borrow(ITool& tool);
+    // The tool the borrowed one interrupted is in hand again.
+    void PutBack();
+
     [[nodiscard]] ITool* GetActiveTool();
     [[nodiscard]] const ITool* GetActiveTool() const;
+    // -1 while a borrowed tool is in hand, which is none of GetTools.
     [[nodiscard]] int GetActiveIndex() const;
     [[nodiscard]] const std::vector<std::unique_ptr<ITool>>& GetTools() const;
 
@@ -63,11 +71,15 @@ public:
     InputConsumed OnInput(const InputEvent& event);
 
 private:
+    // The tool in hand put down, with whatever drag it had begun.
+    void LetGo();
+
     ToolContext* Context;
     std::vector<std::unique_ptr<ITool>> Tools;
     // -1 until something activates. Registration alone never activates: a tool
     // that was never entered through Activate has not had OnActivate run, and
     // treating it as current would skip that setup.
     int ActiveIndex = -1;
+    ITool* Borrowed = nullptr;
     std::shared_ptr<std::function<void(AssetType)>> ResourceWatch;
 };

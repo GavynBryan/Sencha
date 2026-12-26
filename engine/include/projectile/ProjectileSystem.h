@@ -1,7 +1,6 @@
 #pragma once
 
 #include <authored/AuthoredQueryId.h>
-#include <authored/AuthoredValue.h>
 #include <core/assets/AssetId.h>
 #include <core/logging/RepeatedFailureLog.h>
 #include <ecs/EntityId.h>
@@ -10,10 +9,10 @@
 #include <effects/EffectSource.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
-#include <physics/HitRegionResolver.h>
 #include <physics/LinkedPhysicsQueries.h>
 #include <projectile/Projectile.h>
 #include <projectile/ProjectileState.h>
+#include <strike/StrikeDelivery.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -190,10 +189,6 @@ public:
     [[nodiscard]] std::optional<Projectile> AuthoredOf(AssetId prefab) const;
     // Ends a flight where it is, striking nothing more and reporting no stop.
     void Recall(EntityId projectile, std::uint64_t tick);
-    // A scatter seed for `instigator`'s next launch on `tick`: from who, when,
-    // and which of that instigator's launches this tick it is, so no other
-    // instigator's launches change it. Each call counts one launch.
-    [[nodiscard]] std::uint64_t NextSeed(EntityId instigator, std::uint64_t tick);
 
     void FixedLogic(FixedLogicContext& ctx);
     [[nodiscard]] const World& GetWorld() const { return *Entities; }
@@ -223,6 +218,7 @@ private:
         Vec3d Point = Vec3d::Zero();
         Vec3d Normal = Vec3d::Zero();
         GameplayTagId SurfaceKind{};
+        // The part of a body made of parts it met; none for any other body.
         GameplayTagId Region{};
         bool Level = false;
         // The swept path, which placed hit regions are resolved along.
@@ -254,9 +250,7 @@ private:
     bool Strike(EntityId projectile, ProjectileMotion& motion, const ResolvedProjectile& definition,
                 EntityId instigator, const Contact& contact, const FixedSimTime& now);
     void ApplyEffects(float magnitude, const ResolvedProjectile& definition, EntityId target,
-                      EffectId override, const FixedSimTime& now, const EffectSource& source, float scale = 1.0f);
-    // The projectile's hit scale query's answer for a strike; 1 without one.
-    [[nodiscard]] float HitScale(const ResolvedProjectile& definition, EntityId target, GameplayTagId region);
+                      EffectId override, const FixedSimTime& now, const EffectSource& source);
     void Splash(ProjectileMotion& motion, const ResolvedProjectile& definition, EntityId instigator,
                 const Vec3d& point, const Vec3d& normal, const FixedSimTime& now);
     void Cue(EntityId instigator, EntityId projectile, GameplayTagId cue, const Vec3d& point, const Vec3d& normal,
@@ -278,12 +272,7 @@ private:
     // can apply effects that make structural changes.
     std::vector<EntityId> Scratch;
     std::vector<EntityId> Overlaps;
-    HitRegionResolver Regions;
-    AuthoredArguments ScaleArguments;
-    AuthoredValue ScaleAnswer;
-    // Launches seeded this tick, per instigator.
-    std::uint64_t SeedTick = 0;
-    std::unordered_map<EntityId, std::uint32_t, EntityIdHash> SeedsThisTick;
+    StrikeDelivery Delivery;
 
     // The last tick flown, so a launch made without a tick (a console command)
     // is stamped with the one about to fly.

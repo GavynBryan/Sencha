@@ -56,7 +56,7 @@ const FieldGroup kEmitterGroups[] = {
     { "life", "Over life", { "size_over_life", "opacity_over_life", "color_over_life" } },
     { "look", "Look",
       { "render", "mesh", "orient", "texture", "flipbook", "additive", "emissive", "lit", "soft", "sort", "facing",
-        "stretch", "max_stretch" } },
+        "facing_axis", "stretch", "max_stretch" } },
 };
 
 const FieldGroup kEffectGroups[] = {
@@ -189,7 +189,7 @@ public:
 
     void Refine(std::vector<PropertyNode>& nodes, const DataDocument& document, const DataSchema& schema) const override
     {
-        const JsonValue* data = document.Composes() ? &document.ComposedData() : document.Data();
+        const JsonValue* data = document.WholeData();
         const DataFieldSchema* emitterSchema = ParticleEmitterSchema(schema);
         if (data != nullptr && emitterSchema != nullptr)
             ::Refine(nodes, *data, schema, *emitterSchema, Curves);

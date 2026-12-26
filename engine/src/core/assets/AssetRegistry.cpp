@@ -33,16 +33,17 @@ AssetRegistry::AssetRegistry(LoggingProvider& logging)
 {
 }
 
-ContentMountId AssetRegistry::AddMount(const std::filesystem::path& root)
+std::optional<ContentMountId> AssetRegistry::AddMount(const std::filesystem::path& root)
 {
     const std::filesystem::path wanted = AsAbsolute(root);
     const auto known = std::find(MountRoots.begin() + 1, MountRoots.end(), wanted);
-    if (known == MountRoots.end())
-    {
-        MountRoots.push_back(wanted);
-        return ContentMountId{ static_cast<std::uint32_t>(MountRoots.size() - 1) };
-    }
-    return ContentMountId{ static_cast<std::uint32_t>(known - MountRoots.begin()) };
+    const ContentMountId mount{ static_cast<std::uint32_t>(known - MountRoots.begin()) };
+    if (known != MountRoots.end())
+        return mount;
+    if (mount.Value > kMaxContentMounts)
+        return std::nullopt;
+    MountRoots.push_back(wanted);
+    return mount;
 }
 
 ContentMountId AssetRegistry::MountHolding(const std::filesystem::path& file) const

@@ -27,6 +27,7 @@ public:
 
     SENCHA_VERB("decal.place")
     SENCHA_LABEL("Leave a mark")
+    SENCHA_PHRASE("Leave {mark} at {point}")
     SENCHA_CATEGORY("Decals")
     SENCHA_DESCRIPTION("Leaves a mark on a surface, such as a bullet hole.")
     SENCHA_COSMETIC

@@ -22,6 +22,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <initializer_list>
 #include <string>
 #include <string_view>
@@ -186,6 +187,11 @@ private:
         Runtime.FinalizeResidencyProcessing();
     }
 };
+
+inline bool Mentions(const std::vector<std::string>& errors, std::string_view text)
+{
+    return std::ranges::any_of(errors, [&](const std::string& error) { return error.find(text) != std::string::npos; });
+}
 
 // A context for a querier standing at `origin` in `zone`, with no entity.
 inline CandidateContext QuerierAt(CandidateHarness& harness, ZoneId zone, Vec3d origin)

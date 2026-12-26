@@ -4,6 +4,16 @@
 
 #include <algorithm>
 
+Rect2d RoomBeside(const Rect2d& area, const Rect2d& over)
+{
+    const float left = over.Min().X - area.Min().X;
+    const float right = area.Max().X - over.Max().X;
+    const float room = std::max(left, right);
+    if (!over.Overlaps(area) || room < area.Width() * 0.5f)
+        return area;
+    return Rect2d(left >= right ? area.Min().X : over.Max().X, area.Min().Y, room, area.Height());
+}
+
 Rect2d SurfaceLayout::Place(std::string_view key, SurfaceAnchor anchor, const Rect2d& home,
                             std::span<const Rect2d> taken, const Rect2d& bounds, float step)
 {

@@ -36,9 +36,9 @@ struct SENCHA_RECORD DecisionAction
     SENCHA_DATA_ASSET("candidates.evaluation") SENCHA_OPTIONAL
     std::string Position{};
 
-    SENCHA_FIELD("position_parameters") SENCHA_LABEL("Position parameters")
+    SENCHA_FIELD("position_parameters") SENCHA_LABEL("Position settings")
     SENCHA_TOOLTIP("What the option gives the position's parameters, in place of their defaults.")
-    SENCHA_WIDGET("cards") SENCHA_OPTIONAL
+    SENCHA_WIDGET("cards") SENCHA_PARAMETERS_OF("position") SENCHA_OPTIONAL
     std::vector<AuthoredParameterValue> PositionParameters{};
 
     SENCHA_FIELD("to_last_seen") SENCHA_LABEL("To last seen") SENCHA_TOOLTIP("Goes where the target was last known to be.")

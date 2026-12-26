@@ -150,7 +150,7 @@ namespace candidate_operation
             definition.Arguments.Children.push_back(std::move(field));
         definition.Arguments.Children[4].Required = false;
         definition.Cost = CandidateCostClass::NavigationExact;
-        definition.Value = CandidateValueKind::UnitInterval;
+        definition.Value = MeasuredKind::Fraction;
         definition.Prepare = PrepareRouteVisibility;
         definition.Measure = MeasureRouteVisibility;
         return definition;

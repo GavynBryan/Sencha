@@ -92,7 +92,7 @@ class GoldenTorchSystem
 {
 public:
     SENCHA_VERB("test.torch.ignite")
-    SENCHA_LABEL("Ignite")
+    SENCHA_LABEL("Ignite") SENCHA_PHRASE("Light {torch}[ for {instigator}]")
     SENCHA_DESCRIPTION("Lights the torch.")
     SENCHA_CATEGORY("Test")
     VerbAdmission Ignite(const VerbInvocation& invocation,
@@ -204,7 +204,7 @@ public:
 
 struct SENCHA_EVENT("test.torch.lit")
        SENCHA_EVENT_SOURCE(GoldenTorch)
-       SENCHA_EVENT_INSTIGATOR("instigator")
+       SENCHA_EVENT_INSTIGATOR("instigator") SENCHA_EVENT_ANSWERED_BY("test.torch.lit")
        SENCHA_LABEL("Lit")
 GoldenTorchLitEvent
 {

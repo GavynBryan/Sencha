@@ -4,10 +4,22 @@
 #include <attach/Attachment.h>
 #include <authored/VerbDispatcher.h>
 #include <core/assets/AssetRef.h>
+#include <core/assets/AssetStoreTable.h>
 #include <ecs/World.h>
 #include <math/IsFinite.h>
 #include <particles/ParticleRuntime.h>
 #include <world/GravityFrame.h>
+
+namespace
+{
+// Who asks may end, and its own hold with it, before the next frame starts the effect.
+AssetLease HoldEffect(const World& world, const AssetRef& effect)
+{
+    const AssetStoreTable* stores = world.TryGetResource<AssetStoreTable>();
+    IAssetStore* effects = stores != nullptr ? stores->Find(AssetType::Data, AssetArity::Single) : nullptr;
+    return effects != nullptr ? effects->TryAcquireLease(effect.Path) : AssetLease{};
+}
+} // namespace
 
 VerbAdmission ParticleOperations::Emit(const VerbInvocation& invocation, AuthoredDataRef effect, Vec3d point,
                                        std::optional<Vec3d> normal, std::int64_t seed, float scale)
@@ -29,7 +41,8 @@ VerbAdmission ParticleOperations::Emit(const VerbInvocation& invocation, Authore
                                         .Scale = scale,
                                         .GravityFrame = invocation.GravityFrame != nullptr ? *invocation.GravityFrame
                                                                                     : GravityFrame{} };
-    return runtime->Enqueue(request) ? VerbAdmission::Accepted : VerbAdmission::QueueFull;
+    return runtime->Enqueue(request, HoldEffect(*Entities, *effect.Reference)) ? VerbAdmission::Accepted
+                                                                              : VerbAdmission::QueueFull;
 }
 
 VerbAdmission ParticleOperations::Attach(const VerbInvocation& invocation, AuthoredDataRef effect, EntityId target,
@@ -83,7 +96,8 @@ VerbAdmission ParticleOperations::Hold(ParticleRuntime* runtime, const LeaseOwne
     if (runtime->Holds(holder, request))
         return VerbAdmission::Accepted;
     (void)runtime->Release(holder, *Entities);
-    return runtime->Enqueue(request) ? VerbAdmission::Accepted : VerbAdmission::QueueFull;
+    return runtime->Enqueue(request, HoldEffect(*Entities, *effect.Reference)) ? VerbAdmission::Accepted
+                                                                              : VerbAdmission::QueueFull;
 }
 
 VerbAdmission ParticleOperations::EndAttach(const VerbInvocation& invocation)

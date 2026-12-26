@@ -47,6 +47,7 @@ public:
 
     SENCHA_VERB("scene.spawn")
     SENCHA_LABEL("Spawn scene")
+    SENCHA_PHRASE("Spawn {scene} at {at}")
     SENCHA_CATEGORY("Scene")
     SENCHA_REFUSES("no_place,no_zone")
     SENCHA_DESCRIPTION("Makes a scene that stays and is saved with the zone it stands in. The scene has one entity at "
@@ -58,6 +59,7 @@ public:
 
     SENCHA_LEASE("scene.spawn_hold")
     SENCHA_LABEL("Hold spawned scene")
+    SENCHA_PHRASE("Keep {scene} spawned at {at}")
     SENCHA_CATEGORY("Scene")
     SENCHA_REFUSES("no_place,no_zone")
     SENCHA_DESCRIPTION("Makes a scene that is there while held. Complete once everything at its top is gone, and "

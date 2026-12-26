@@ -82,6 +82,7 @@ MaterialShaderId MaterialShaderCatalog::Register(const MaterialShaderDesc& desc)
                                    .VertexClipDistanceSpirv = { desc.VertexClipDistanceSpirv.begin(),
                                                                 desc.VertexClipDistanceSpirv.end() },
                                    .MirroredFragmentSpirv = { desc.MirroredFragmentSpirv.begin(),
-                                                              desc.MirroredFragmentSpirv.end() } },
+                                                              desc.MirroredFragmentSpirv.end() },
+                                   .ReadsSweep = desc.ReadsSweep },
                InterfaceMismatch(desc));
 }

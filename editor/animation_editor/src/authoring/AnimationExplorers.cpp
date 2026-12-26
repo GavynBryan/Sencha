@@ -2,6 +2,7 @@
 
 #include "authoring/AnimationPreviewWorkspace.h"
 
+#include <anatomy/AnatomyData.h>
 #include <anim/AnimBehaviorSet.h>
 #include <anim/AnimBlendOverrides.h>
 #include <anim/AnimBlendspaceData.h>
@@ -52,7 +53,7 @@ struct DocumentGroup
     std::string_view Title;
     std::string_view Subtype;
 };
-constexpr std::array<DocumentGroup, 8> kDocumentGroups{ {
+constexpr std::array<DocumentGroup, 9> kDocumentGroups{ {
     { "Selectors", kAnimSelectorType },
     { "Behavior sets", kAnimBehaviorSetType },
     { "Slot maps", kAnimSlotMapType },
@@ -61,6 +62,7 @@ constexpr std::array<DocumentGroup, 8> kDocumentGroups{ {
     { "Blend overrides", kAnimBlendOverridesType },
     { "Fact schemas", kAnimFactSchemaType },
     { "Request schemas", kAnimRequestSchemaType },
+    { "Anatomies", kAnatomyType },
 } };
 
 void Group(std::vector<OutlineNode>& nodes, std::string_view title, Kind what, std::span<const std::string> paths,

@@ -14,6 +14,8 @@ struct DataFieldSchema;
 // A JSON path into a data document's "data" object, as validation reports and
 // properties are keyed: "$.data.contexts[0].bindings[2].control".
 inline constexpr std::string_view kDataPathRoot = "$.data";
+// After a path, keys the note beside its value that says what is wrong with it.
+inline constexpr char kDataProblemSuffix = '!';
 
 enum class DataPathStepKind : std::uint8_t
 {

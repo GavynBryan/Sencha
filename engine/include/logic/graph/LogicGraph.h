@@ -6,11 +6,13 @@
 #include <ecs/ComponentAnnotations.h>
 #include <ecs/ComponentTraits.h>
 #include <ecs/EntityId.h>
+#include <logic/EntitySlots.h>
 #include <logic/graph/LogicGraphDesc.h>
 #include <world/ComponentAssetOwnership.h>
 
 #include <cstdint>
 #include <span>
+#include <tuple>
 #include <type_traits>
 
 class World;
@@ -45,6 +47,9 @@ static_assert(std::is_trivially_copyable_v<LogicGraph>);
 template <>
 struct ComponentTraits<LogicGraph> : SchemaAssetOwnership<LogicGraph>
 {
+    // Where its slots are filled.
+    using DerivedComponents = std::tuple<EntitySlots>;
+
     static void OnAdd(LogicGraph& graph, World& world, EntityId entity);
     static void OnRemove(const LogicGraph& graph, World& world, EntityId entity);
 };
@@ -61,3 +66,5 @@ struct LogicGraphPlacements
 [[nodiscard]] LogicGraphPlacements& LogicGraphPlacementsOf(World& world);
 
 [[nodiscard]] std::span<const AuthoredParameterValue> LogicGraphSettingsOf(const World& world, const LogicGraph& graph);
+// Nothing for an entity that runs no graph.
+void SetLogicGraphSettings(World& world, EntityId entity, std::span<const AuthoredParameterValue> settings);

@@ -23,6 +23,7 @@
 #include "problems/ProblemList.h"
 #include "project/Project.h"
 #include "render/RenderFeatureDetach.h"
+#include "workspaces/ProjectFileNodes.h"
 #include "workspaces/WorkspaceWindow.h"
 
 #include <app/DefaultRenderPipeline.h>
@@ -269,7 +270,7 @@ void ParticleWorkspace::DefineExplorers(ActionCatalog& catalog)
                              [this](const ExplorerQuery& query) {
                                  const DataDocument* open = Workbench->Effect();
                                  ExplorerPage page = EffectOutline.Explore(
-                                     ParticleEffectNodes(Workbench->Effects(),
+                                     ProjectFileNodes(Workbench->Effects(),
                                                          open != nullptr ? open->VirtualPath() : std::string_view{}),
                                      query);
                                  page.Actions = { NewParticleEffectAction().Id };
@@ -373,12 +374,6 @@ void ParticleWorkspace::PublishProblems()
         problems.push_back({ .Severity = ProblemSeverity::Warning,
                              .Message = std::format("The preview cannot play it: {}", Player->Error()),
                              .Document = Workbench->Documents.RefOf(*effect) });
-    std::string signature;
-    for (const Problem& problem : problems)
-        signature += problem.Message + problem.Location + "\n";
-    if (signature == ProblemSignature)
-        return;
-    ProblemSignature = std::move(signature);
     Problems.Publish(kProblemSource, std::move(problems));
 }
 
@@ -658,7 +653,7 @@ WorkspaceSelectionFacet ParticleWorkspace::Selection()
         if (!Curves->SelectedKeyPath().empty())
             sections.insert(sections.begin(), { .Heading = "Curve key", .Source = KeyFields.get() });
         return { .Title = ParticleEmitterLabel(*data, *emitter),
-                 .Revision = static_cast<std::uint64_t>(*emitter) + 1,
+                 .Revision = Subjects.Of(std::format("{}#{}", Workbench->Subject(), *emitter)),
                  .Subtitle = std::string(PathLeaf(document->VirtualPath())),
                  .TitleProperty = { EmitterFields.get(), ParticleEmitterPath(*emitter) + ".name" },
                  .Sections = std::move(sections),

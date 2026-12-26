@@ -79,7 +79,7 @@ TEST(CandidateParameters, ACriterionThatWeighsNothingIsStillChecked)
     };
     ExpectRefused(weighingNothing(R"("arguments": { "slot": "querier" }, "require": { "max": 5 }, "score": { "weight": 0 })"),
                   "exactly one of 'require' and 'score'");
-    ExpectRefused(weighingNothing(R"("arguments": { "slot": "querier" }, "score": { "weight": 0 })"), "scoring this measure needs a curve");
+    ExpectRefused(weighingNothing(R"("arguments": { "slot": "querier" }, "score": { "weight": 0 })"), "what it measures is a number, so its score needs a curve");
     ExpectRefused(weighingNothing(R"("arguments": { "slot": "nobody" },
                                      "score": { "weight": 0, "curve": { "shape": "linear", "low": 0, "high": 9 } })"),
                   "'nobody' names no slot");

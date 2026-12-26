@@ -52,6 +52,8 @@ public:
     // Where its content shows, in window pixels: the whole window but what the
     // host keeps for itself. Told every frame it is the one showing.
     virtual void SetContentRect(const Rect2d&) {}
+    // The part of that beside the selection's card: where what has to be seen goes.
+    virtual void SetClearRect(const Rect2d&) {}
 
     // Whether this workspace edits the document, and bringing it forward when
     // the journal is about to step it.

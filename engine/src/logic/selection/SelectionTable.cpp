@@ -9,11 +9,6 @@
 
 namespace
 {
-    [[nodiscard]] bool IsNumeric(DataFieldKind kind)
-    {
-        return kind == DataFieldKind::Bool || IsNumberKind(kind);
-    }
-
     // The query `desc` asks, bound; the querier asks for itself unless `desc` says who asks.
     bool BindQuestion(const SelectionConsiderationDesc& desc, const AuthoredQueryRegistry* queries,
                       const GameplayTagRegistry* tags, SelectionQuestion& out, std::string_view subject, std::vector<std::string>& errors)
@@ -42,21 +37,15 @@ namespace
                                         subject, out.Call, errors);
     }
 
-    // What the rule needs of the answer: a number, and a curve unless it is already 0 or 1.
     bool RuleFitsAnswer(const SelectionConsiderationDesc& desc, DataFieldKind answer, std::string_view subject,
                         std::vector<std::string>& errors)
     {
-        if (!IsNumeric(answer))
-        {
-            errors.push_back(std::format("{}: '{}' answers with a value no curve can score", subject, desc.Query));
-            return false;
-        }
-        if (desc.Rule.Mode == ConsiderationMode::Score && !desc.Rule.Curve && answer != DataFieldKind::Bool)
-        {
-            errors.push_back(std::format("{}: scoring '{}' needs a curve", subject, desc.Query));
-            return false;
-        }
-        return true;
+        const std::optional<MeasuredKind> kind = MeasuredKindOf(answer);
+        const std::string problem = kind ? ConsiderationScoreProblem(desc.Rule, *kind)
+                                         : "answers with neither a number nor a yes or no";
+        if (!problem.empty())
+            errors.push_back(std::format("{}: '{}' {}", subject, desc.Query, problem));
+        return problem.empty();
     }
 
     [[nodiscard]] bool AsksTheSame(const SelectionQuestion& a, const SelectionQuestion& b)

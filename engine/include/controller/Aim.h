@@ -17,6 +17,10 @@ struct Aim
 // body with no LookOrientation aims along its rotation.
 [[nodiscard]] Aim AimOf(const World& world, EntityId entity);
 
+// The point `offset` metres right, up and forward of `entity`'s aim origin, its right
+// levelled by its up. The aim origin itself for no offset, or when it has no level right.
+[[nodiscard]] Vec3d AimPointOf(const World& world, EntityId entity, const Vec3d& offset);
+
 // `entity`'s LookOrientation, or for a body with none, level along the way it faces. In its gravity frame.
 [[nodiscard]] LookOrientation LookOf(const World& world, EntityId entity);
 

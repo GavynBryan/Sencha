@@ -109,6 +109,7 @@ struct WheeledNumber
 
 using HandleShape = std::variant<RadiusRing, AxisRadius, AngleFan, TurnLimit, AxisDistance, WheeledNumber>;
 
+[[nodiscard]] bool MeasuresAngle(const HandleShape& shape);
 [[nodiscard]] std::optional<Vec3d> HandleKnobPoint(const HandleShape& shape, const PixelProjection& view);
 void AppendHandleStrokes(const HandleShape& shape, const PixelProjection& view, const Vec4& colour,
                          std::vector<EditorLineSegment>& out);

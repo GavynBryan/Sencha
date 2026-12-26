@@ -393,6 +393,18 @@ TEST(CompositionPatch, WhatNoPatchCanStateIsReportedWhenComposed)
         "facts": [ { "name": "Grounded", "kind": "bool" }, { "name": "Speed", "kind": "float" } ] })")).Has("cannot_clear_required"));
 }
 
+TEST(CompositionPatch, WhatThePatchBeforeItPinnedStaysPinned)
+{
+    const DataFieldSchema schema = CompositionRoundTrip::Schema();
+    const JsonValue base = Parse(R"({ "req": 1, "mods": [ { "key": "a", "magnitude": 1 }, { "key": "b", "magnitude": 2 } ] })");
+    const JsonValue live = Parse(R"({ "req": 1, "mods": [ { "key": "a", "magnitude": 1 }, { "key": "b", "magnitude": 9 } ] })");
+    const JsonValue before = Parse(R"({ "req": 1, "mods": { "a": { "magnitude": 1 }, "b": { "magnitude": 5 } } })");
+    const std::optional<JsonValue> patch = PatchFrom(base, live, &schema, &before);
+    ASSERT_TRUE(patch.has_value());
+    EXPECT_TRUE(JsonEquals(*patch, Parse(R"({ "req": 1, "mods": { "a": { "magnitude": 1 }, "b": { "magnitude": 9 } } })")))
+        << JsonStringify(*patch);
+}
+
 TEST(CompositionPatch, EveryTargetComposesBackFromItsPatch)
 {
     const DataFieldSchema schema = CompositionRoundTrip::Schema();

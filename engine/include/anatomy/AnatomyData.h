@@ -1,6 +1,7 @@
 #pragma once
 
 #include <assets/data/DataAssetTypeRegistry.h>
+#include <core/json/JsonValue.h>
 #include <core/metadata/DataSchema.h>
 #include <math/Vec.h>
 #include <physics/BodyParts.h>
@@ -8,6 +9,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -55,6 +57,36 @@ struct AnatomyData
     float Mass = 80.0f; // kilograms, of the whole character
     std::vector<AnatomyPart> Parts;
 };
+
+// The body as an asset's `data` writes it, sound or not: what nobody wrote is at its default, and a part that hangs from
+// a name no part has hangs from nothing.
+[[nodiscard]] AnatomyData ReadAnatomy(const JsonValue& data);
+
+enum class AnatomyFaultKind : std::uint8_t
+{
+    Skeleton,
+    Weight,
+    NoParts,
+    Room,
+    Name,
+    Bone,
+    Shape,
+    Region,
+    Joint,
+    Loose, // hangs from nothing, as another part does already
+    Ring,
+};
+
+// Why the game would refuse a body.
+struct AnatomyFault
+{
+    AnatomyFaultKind Kind{};
+    std::optional<std::size_t> Part; // of AnatomyData::Parts; none of the body as a whole
+    std::string Text;                // of a part, what follows its name: "has no shape for a shot to strike"
+    std::string Field;               // of the asset's data: "$.data.parts[1].shapes"
+};
+// Everything wrong with it, one for each part at the most. None is what makes it load.
+[[nodiscard]] std::vector<AnatomyFault> FaultsOf(const AnatomyData& anatomy);
 
 void RegisterAnatomyData(DataAssetTypeRegistry& types, DataSchemaRegistry& schemas);
 void UnregisterAnatomyData(DataAssetTypeRegistry& types, DataSchemaRegistry& schemas);

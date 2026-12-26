@@ -305,7 +305,7 @@ if(EDITOR_TEST_SOURCES AND TARGET level_authoring)
     # with their sidecars.
     target_link_libraries(editor_tests PRIVATE
         level_authoring ui_preview_authoring animation_authoring ability_authoring particle_authoring
-        material_editor data_editor ability_editor project_browser sencha::testing test_main)
+        material_editor data_editor ability_editor logic_editor project_browser sencha::testing test_main)
     target_include_directories(editor_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support)
     target_compile_definitions(editor_tests PRIVATE SENCHA_REPO_ROOT="${CMAKE_SOURCE_DIR}")
     target_compile_definitions(editor_tests PRIVATE
@@ -830,6 +830,10 @@ if(NOT WIN32)
             NAME vulkan_linkage
             COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_vulkan_linkage.sh
                     $<TARGET_FILE:sencha_engine> $<TARGET_FILE:app> $<TARGET_FILE:kyusu>
+        )
+        add_test(
+            NAME engine_hides_zstd
+            COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_engine_hides_zstd.sh $<TARGET_FILE:sencha_engine>
         )
         add_test(
             NAME engine_holds_no_cook

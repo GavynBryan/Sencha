@@ -9,7 +9,7 @@ void AffordanceRenderer::DrawViewport(const FrameContext& frame,
     ViewportAffordanceOutput output;
     Affordances.Build(output);
     if (!output.FillTriangles.empty())
-        Fills.Submit(frame, viewport, camera, output.FillTriangles, /*onTop*/ true);
+        Fills.Submit(frame, viewport.Region(), camera, output.FillTriangles, /*onTop*/ true);
     if (!output.Lines.empty())
         Lines.Submit(frame, viewport.Region(), camera, output.Lines, /*onTop*/ true);
 }

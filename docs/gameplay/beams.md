@@ -1,0 +1,55 @@
+# Beams
+
+A beam is a mesh stretched from a socket to where it is told it ends: a rail's
+tracer, a held ray. It never traces for itself; whatever fired says where it
+ends. Both verbs are cosmetic (`BeamOperations`, `beam/BeamVerbs.h`): each
+machine that presents shows its own, from the cue presentation that names them,
+and a machine that presents nothing answers `unavailable`.
+
+| Verb | Shows |
+|---|---|
+| `vfx.beam {from, point, mesh, material, socket, offset, width = 0.0625, seconds = 0.125, fade = 0}` | a beam to a point for `seconds`, narrowing away over the last `fade` of them |
+| `vfx.beam_hold {from, mesh, material, end_follows = point, point, end_target, range = 30, socket, offset, width = 0.0625, end_effect, attack = 0, release = 0}` | a beam while held, widening over `attack` and narrowing over `release` once let go |
+
+The mesh is one metre long along +Z, centred, and one metre across; the beam
+scales its length to the distance and its width to `width`. It starts at
+`from`'s socket, or its origin, `offset` metres from it in the socket's space,
+and follows it as it is drawn, so a beam from a rifle's muzzle stays on the
+muzzle however the rifle moves between ticks.
+
+A held beam's end follows `point`, the entity `end_target` where it is drawn,
+or `aim`: `range` metres along the aim of `from`. `end_effect` is a particle
+effect held at the end, following it. `vfx.beam_hold` declares an update step
+(`SENCHA_UPDATES`): a cue presentation that holds it hands it new arguments when
+what it reads of the ability's record changes, such as the last hit, and the
+beam moves its end, start, mesh or effect in place, with no restart of the beam
+or of its end effect. Acquired again for the same holder, as a late joiner's or
+a replay's first sight is, it changes in place too, so there is never a second
+beam for one hold. It is held on `from` (`SENCHA_TARGET`): a client told of a held
+beam (`docs/architecture/lasting-facts.md`) shows it once `from` is there.
+
+## Where they are kept
+
+`BeamState` is a World resource on every runtime World; beams are refused
+(`unavailable`) unless attachments are installed, which only a machine that
+presents does. Each beam is an empty attachment at its start, the mesh mounted
+on it with a `Span` (`docs/gameplay/spans.md`), and for an end effect an empty
+attachment mounted on it too, placed each frame where the span is drawn to. All
+three are attachments of `from`, so they go where it goes: into another
+partition with it, and out with it. The beam owns them and ends them; the span
+never does. The end effect is held by the end itself, so one beam ending never
+ends another's effect, even for the same holder.
+`PlaceBeams` runs each frame after attachments are placed and before spans are,
+so all three are drawn where this frame draws them.
+
+A beam ends when its time is up, when it is let go and its release has run,
+when its holder or `from` is gone (a death, a zone unloading, a disconnect),
+and with the attachments its holder held. At most `kMostBeams` (32) show at
+once on one machine; a new one past that is refused (`queue_full`) and counted
+in `Overflowed`.
+
+A beam is straight: one aimed through a world link is drawn to the aperture,
+not on through (`docs/deferred.md`, "A span through a world link"). A `from`
+that is gone, or names nothing, makes nothing: `vfx.beam` is refused, and
+`vfx.beam_hold` answers that what it is on is not here (`UnresolvedReference`),
+which a presenter waits out.

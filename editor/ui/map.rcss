@@ -1,0 +1,50 @@
+@font-face { src: "fonts/Inter-Regular.ttf"; }
+@font-face { src: "fonts/ChakraPetch-SemiBold.ttf"; }
+@font-face { src: "fonts/fa-solid-900.ttf"; }
+
+body
+{
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    font-family: Inter;
+    font-size: 11dp;
+}
+
+/* Its font size is the map's own: every other size of text here is a part of it. */
+#ground { display: block; position: absolute; overflow: hidden; }
+
+.mark { display: block; position: absolute; box-sizing: border-box; overflow: hidden; white-space: nowrap; }
+.mark .words { white-space: nowrap; }
+
+.plate { border-width: 1dp; border-radius: 3dp; }
+.plate.live, .plate.failed, .plate.lit, .plate.hot { border-width: 2dp; }
+.title { font-weight: 600; text-overflow: ellipsis; }
+.text { font-size: 0.91em; text-overflow: ellipsis; }
+.outlet { font-size: 0.91em; text-align: right; text-overflow: ellipsis; }
+.label { font-size: 0.91em; text-align: center; }
+.label .words { padding: 0dp 0.4em; border-radius: 3dp; }
+.dot { border-radius: 100dp; }
+.marquee { border-width: 1dp; }
+
+.line { display: block; position: absolute; left: 0dp; top: 0dp; width: 100%; height: 100%; stroke-width: 2dp; }
+
+#map_head
+{
+    display: flex;
+    position: absolute;
+    left: 16dp;
+    bottom: 64dp;
+    align-items: baseline;
+    gap: 12dp;
+    font-size: 11dp;
+}
+#map_title
+{
+    font-family: "Chakra Petch";
+    font-weight: 600;
+    font-size: 14dp;
+    letter-spacing: 2dp;
+    text-transform: uppercase;
+}

@@ -51,6 +51,8 @@ public:
     // Once a frame: also what counts the frames a wheel has rested.
     [[nodiscard]] std::vector<HandleMarks> Publish();
     InputConsumed OnInput(const InputEvent& event, PointerCapture& capture);
+    // No knob is under it until it next moves over a view.
+    void PointerLeft() { PointerView = {}; }
 
     [[nodiscard]] bool IsChanging() const { return Now != Phase::Resting; }
     void Finish();

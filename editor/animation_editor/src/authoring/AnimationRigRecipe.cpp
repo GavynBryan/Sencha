@@ -1,5 +1,8 @@
 #include "authoring/AnimationRigRecipe.h"
 
+#include "authoring/AnimationClipName.h"
+#include "text/SentenceStart.h"
+
 #include <core/assets/AssetPath.h>
 #include <anim/AnimationClipCache.h>
 #include <anim/SkeletonCache.h>
@@ -7,6 +10,7 @@
 #include <algorithm>
 #include <cctype>
 #include <format>
+#include <utility>
 
 namespace
 {
@@ -28,23 +32,13 @@ namespace
 
 std::string AnimationRigBehaviorFor(const std::string& clipPath)
 {
-    // A clip cooked from a mesh source is named after '#anim:'.
-    std::string name;
-    if (const std::size_t anim = clipPath.rfind("#anim:"); anim != std::string::npos)
-        name = clipPath.substr(anim + 6);
-    else
-    {
-        const std::size_t slash = clipPath.find_last_of('/');
-        name = clipPath.substr(slash == std::string::npos ? 0 : slash + 1);
-        name = name.substr(0, name.find('.'));
-    }
+    std::string name(AnimationClipName(clipPath));
     for (char& c : name)
         if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_')
             c = '_';
     if (name.empty() || !std::isalpha(static_cast<unsigned char>(name.front())))
         name = "Clip_" + name;
-    name.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(name.front())));
-    return "Anim." + name;
+    return "Anim." + SentenceStart(std::move(name));
 }
 
 std::string_view AnimationRigPresetName(AnimationRigPreset preset)

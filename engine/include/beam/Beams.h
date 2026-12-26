@@ -1,0 +1,99 @@
+#pragma once
+
+#include <assets/data/DataAssetHandle.h>
+#include <ecs/EntityId.h>
+#include <ecs/LeaseOwner.h>
+#include <math/Vec.h>
+#include <presentation/EffectTiming.h>
+#include <presentation/PresentationOwner.h>
+#include <render/MaterialSetHandle.h>
+#include <render/static_mesh/StaticMeshHandle.h>
+#include <span/Span.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
+#include <vector>
+
+class FixedSimulationLoop;
+class World;
+
+// See docs/gameplay/beams.md.
+
+// The most beams one machine shows at once; past it a new one is refused, and counted.
+inline constexpr std::size_t kMostBeams = 32;
+
+struct BeamSpec
+{
+    // It starts at this entity's socket, or its origin.
+    EntityId From{};
+    std::string_view Socket{};
+    // Metres from the socket, in its space.
+    Vec3d Offset = Vec3d::Zero();
+    SpanEnd To{};
+    StaticMeshHandle Mesh{};
+    MaterialSetHandle Materials{};
+    // Metres across, for a mesh one metre across and one long.
+    float Width = 0.0625f;
+    // A particle effect held where it ends, for a held beam; none when invalid.
+    DataAssetHandle EndEffect{};
+};
+
+enum class BeamResult : std::uint8_t
+{
+    Shown,
+    // Nothing here presents: no attachments, so no beams.
+    NotPresenting,
+    // Its start or its socket is not there.
+    NoStart,
+    Full,
+};
+
+// A World resource, on a machine that presents: the beams it shows. Each owns
+// the entities it draws with and ends them; a beam whose holder or start is
+// gone ends with it, and its entities follow its start into another partition.
+class BeamState
+{
+public:
+    explicit BeamState(World& world);
+
+    // A beam for `timing`, or for a holder that has one, that beam changed in place.
+    BeamResult Show(World& world, const BeamSpec& spec, const EffectTiming& timing);
+    void Release(const LeaseOwner& holder, std::uint64_t tick, double tickSeconds);
+    // Ends what has run out and places what is left for this frame.
+    void Update(World& world, const PresentationClock& now);
+
+    [[nodiscard]] std::size_t Count() const { return Beams.size(); }
+    [[nodiscard]] std::uint64_t Overflowed() const { return OverflowCount; }
+
+private:
+    struct Shown
+    {
+        EntityId From{};
+        EntityId Anchor{};
+        EntityId Mesh{};
+        // Where its end effect is held, mounted on the anchor so it goes where the
+        // beam's start goes; none without one. It is the effect's holder too, so
+        // ending one beam's effect never ends another's.
+        EntityId End{};
+        float Width = 0.0f;
+        DataAssetHandle EndEffect{};
+        EffectTiming Timing{};
+    };
+
+    BeamResult Start(World& world, const BeamSpec& spec, const EffectTiming& timing);
+    BeamResult Change(World& world, Shown& shown, const BeamSpec& spec);
+    BeamResult Anchor(World& world, EntityId anchor, const BeamSpec& spec, const LeaseOwner& holder) const;
+    void HoldEndEffect(World& world, Shown& shown, DataAssetHandle effect) const;
+    [[nodiscard]] EntityId MountEnd(World& world, const Shown& shown) const;
+    void End(World& world, const Shown& shown) const;
+    bool Place(World& world, Shown& shown, const PresentationClock& now) const;
+    static void PlaceEnd(World& world, const Shown& shown, double presentationAlpha);
+
+    PresentationWriterId Writer;
+    std::vector<Shown> Beams;
+    std::uint64_t OverflowCount = 0;
+};
+
+// Places the World's beams for this frame: after attachments are placed and before spans are.
+void PlaceBeams(World& world, const FixedSimulationLoop& clock, double presentationAlpha);

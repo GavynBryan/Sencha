@@ -20,6 +20,7 @@ struct OutlineNode
     std::vector<IconId> Marks = {};
     // A branch that reads as one thing until opened, rather than open until closed.
     bool StartsClosed = false;
+    std::string Note = {};
 };
 
 // An explorer's outline over nodes in preorder. A branch is as it starts until

@@ -1,5 +1,7 @@
 #include <authored/AuthoredQueryRegistry.h>
 
+#include <authored/AuthoredPhrase.h>
+
 #include <format>
 
 void AuthoredQueryCatalogTraits::Validate(const AuthoredQueryDefinition& definition,
@@ -9,6 +11,7 @@ void AuthoredQueryCatalogTraits::Validate(const AuthoredQueryDefinition& definit
         errors.push_back(std::format("'{}': the argument root is a record", definition.Name));
     else
         ValidateAuthoredField(definition.Arguments, definition.Name, errors);
+    ValidateAuthoredPhrase(definition.Phrase, AuthoredPhraseNamesOf(definition.Arguments), definition.Name, errors);
 
     if (definition.Result.Kind == DataFieldKind::Optional)
     {

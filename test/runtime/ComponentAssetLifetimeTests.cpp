@@ -25,6 +25,7 @@
 #include <core/io/FileBytes.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
+#include <logic/Responses.h>
 #include <physics/components/FluidVolume.h>
 #include <world/registry/Registry.h>
 #include <world/registry/SceneRegistryInitialization.h>
@@ -163,6 +164,31 @@ TEST_F(ComponentAssetLifetimeTest, ASceneLoadedComponentHoldsOneReference)
     Scene.Components.DestroyEntity(loaded);
     EXPECT_FALSE(Clips.IsResident(kClipPath))
         << "a sound named only by a destroyed entity is still held";
+}
+
+// Written as an asset, the clip does not say its kind; as data, the sound does.
+TEST_F(ComponentAssetLifetimeTest, ResponsesLoadAndHoldWhatTheirCommandsName)
+{
+    const auto parsed = JsonParse(R"({
+        "version": 1,
+        "entities": [ { "components": { "responses": { "bindings": { "shot": { "on": "test.shot", "sequence": {
+            "commands": [
+                { "verb": "test.play", "arguments": { "what": { "data": "asset://mix/test/water.sdata" } } },
+                { "verb": "test.play", "arguments": { "what": { "asset": "asset://audio/test/tone.wav" } } }
+            ] } } } } } } ]
+    })");
+    ASSERT_TRUE(parsed.has_value());
+    SceneSerializationContext context(Logging, &Assets);
+    ASSERT_TRUE(LoadSceneJson(*parsed, Scene, Serializers, context));
+    EXPECT_TRUE(Sounds.IsResident(kMixPath));
+    EXPECT_TRUE(Clips.IsResident(kClipPath));
+
+    EntityId loaded{};
+    Scene.Components.ForEachComponent<Responses>([&](EntityId entity, const Responses&) { loaded = entity; });
+    ASSERT_TRUE(loaded.IsValid());
+    Scene.Components.DestroyEntity(loaded);
+    EXPECT_FALSE(Sounds.IsResident(kMixPath));
+    EXPECT_FALSE(Clips.IsResident(kClipPath));
 }
 
 TEST_F(ComponentAssetLifetimeTest, WaterHoldsWhatItSoundsLikeFromInside)

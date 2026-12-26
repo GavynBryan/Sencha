@@ -1,8 +1,9 @@
 #pragma once
 
+#include "input/GestureRecognizer.h"
+
 #include <math/geometry/2d/Rect2d.h>
 
-#include <cstdint>
 #include <optional>
 
 // Whether a content rect is large enough to show a stage's picture in.
@@ -25,17 +26,9 @@ public:
     [[nodiscard]] std::optional<Turn> Move(Vec2d at, Vec2d moved);
     // True when the press lets go without having orbited.
     [[nodiscard]] bool Release();
-    void Cancel() { State = Phase::Idle; }
-    [[nodiscard]] bool IsHeld() const { return State != Phase::Idle; }
+    void Cancel() { Gesture.Reset(); }
+    [[nodiscard]] bool IsHeld() const { return Gesture.Active(); }
 
 private:
-    enum class Phase : std::uint8_t
-    {
-        Idle,
-        Pressed,
-        Orbiting,
-    };
-
-    Phase State = Phase::Idle;
-    Vec2d PressedAt{};
+    GestureRecognizer Gesture;
 };

@@ -84,6 +84,8 @@ struct VerbDefinition
 
     std::string DisplayName;
     std::string Description;
+    // AuthoredPhrase.h, over its arguments. Empty is the display name and what it is given.
+    std::string Phrase;
 
     // Optional presentation grouping. Not an identity and not a namespace.
     std::string Category;
@@ -99,6 +101,9 @@ struct VerbDefinition
     // A lease whose hold can finish while still held, as a timed burst does; only
     // such a lease's provider is asked (LeaseStep::Probe) how a hold stands.
     bool Completes = false;
+    // A lease whose hold takes new arguments in place (LeaseStep::Update), so what
+    // it shows goes on rather than starting again.
+    bool Updates = false;
     // The argument naming the entity a lease is held on. One that completes has failed once that entity ends.
     std::optional<std::size_t> HeldOn;
 
@@ -121,7 +126,8 @@ struct VerbCatalogTraits
     static bool ContractsMatch(const VerbDefinition& left, const VerbDefinition& right)
     {
         return left.Kind == right.Kind && left.Scope == right.Scope && left.Prediction == right.Prediction
-            && left.Completes == right.Completes && AuthoredContractsMatch(left.Arguments, right.Arguments)
+            && left.Completes == right.Completes
+            && left.Updates == right.Updates && AuthoredContractsMatch(left.Arguments, right.Arguments)
             && RefusalsMatch(left.Refusals, right.Refusals) && ResultsMatch(left.Result, right.Result);
     }
 

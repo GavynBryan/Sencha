@@ -28,6 +28,20 @@ TEST(ProblemList, ASourceRepublishingReplacesWhatItSaidBefore)
     EXPECT_EQ(problems.All().front()->Message, "binding missing");
 }
 
+TEST(ProblemList, WhatTwoSourcesReportIsListedOnceUntilNeitherDoes)
+{
+    ProblemList problems;
+    const Problem shared{ .Severity = ProblemSeverity::Error, .Message = "no such state", .Location = "$.data.start" };
+    problems.Publish("data", { shared, Problem{ ProblemSeverity::Warning, "unused" } });
+    problems.Publish("kairo", { shared, Problem{ ProblemSeverity::Info, "missed" } });
+    EXPECT_EQ(problems.All().size(), 3u);
+    EXPECT_EQ(problems.Count(ProblemSeverity::Error), 1u);
+    problems.Clear("data");
+    EXPECT_EQ(problems.Count(ProblemSeverity::Error), 1u) << "the other still says it";
+    problems.Clear("kairo");
+    EXPECT_TRUE(problems.All().empty());
+}
+
 TEST(NoticeQueue, ANoticeShowsForAMomentAndOnlyAFewShowAtOnce)
 {
     NoticeQueue notices;

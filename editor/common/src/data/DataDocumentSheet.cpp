@@ -1,11 +1,13 @@
 #include "data/DataDocumentSheet.h"
 
 #include "data/DataDocument.h"
+#include "data/DataPath.h"
 #include "project/ProjectFileSteps.h"
 #include "prompts/DocumentPrompts.h"
 #include "text/PathLeaf.h"
 
 #include <format>
+#include <iterator>
 #include <utility>
 
 DataDocumentSheet::DataDocumentSheet(DataDocumentSet& documents, PromptQueue& prompts,
@@ -28,6 +30,12 @@ DataDocumentSheet::DataDocumentSheet(DataDocumentSet& documents, PromptQueue& pr
 {
     if (authorings)
         authorings(Authoring);
+}
+
+std::unique_ptr<DataProperties> DataDocumentSheet::FieldsWithin(std::function<DataDocument*()> document,
+                                                                std::function<std::string()> scope)
+{
+    return std::make_unique<DataProperties>(Set, std::move(document), &Authoring, std::move(scope));
 }
 
 IDataSubtypeAuthoring* DataDocumentSheet::ActiveAuthoring(const DataDocument*& document)
@@ -88,9 +96,10 @@ std::string DataDocumentSheet::RevealedField() const
 void DataDocumentSheet::AppendOpen(WorkspaceDocumentFacet& facet) const
 {
     for (const DataDocument* document : Set.Documents())
-        facet.Open.push_back({ .Key = document->VirtualPath(),
-                               .Label = std::string(PathLeaf(document->VirtualPath())),
-                               .Changed = document->IsDirty() });
+        if (!IsTrashedAsset(document->VirtualPath()))
+            facet.Open.push_back({ .Key = document->VirtualPath(),
+                                   .Label = std::string(PathLeaf(document->VirtualPath())),
+                                   .Changed = document->IsDirty() });
 }
 
 std::optional<WorkspaceOpenDocument> DataDocumentSheet::ActiveEntry() const
@@ -149,11 +158,25 @@ void DataDocumentSheet::CloseActive(std::function<void(const std::string& path)>
                       });
 }
 
+std::vector<DataValidationError> DataDocumentSheet::ErrorsIn(const DataDocument& document) const
+{
+    std::vector<DataValidationError> errors = document.ValidationErrors();
+    const IDataSubtypeAuthoring* authoring = Authoring.Find(document.Subtype());
+    std::vector<DataValidationError> own;
+    if (authoring != nullptr)
+        own = authoring->Problems(document);
+    // Said once: what its subtype says of its parts takes the place of the one line about the whole.
+    if (!own.empty())
+        std::erase_if(errors, [](const DataValidationError& error) { return error.Path == kDataPathRoot; });
+    errors.insert(errors.end(), std::make_move_iterator(own.begin()), std::make_move_iterator(own.end()));
+    return errors;
+}
+
 std::vector<Problem> DataDocumentSheet::Problems() const
 {
     std::vector<Problem> problems;
     for (DataDocument* document : Set.Documents())
-        for (const DataValidationError& error : document->ValidationErrors())
+        for (const DataValidationError& error : ErrorsIn(*document))
             problems.push_back({ .Severity = ProblemSeverity::Error,
                                  .Message = std::format("{}: {}", PathLeaf(document->VirtualPath()), error.Message),
                                  .Location = error.Path,

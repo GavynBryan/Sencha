@@ -89,7 +89,8 @@ HandleMarks ValueHandles::MarksIn(const HandleView& view, std::span<const ValueH
         {
             AppendHandleStrokes(handle.Shape, view.Projection,
                                 &handle == hot ? EditorTheme::DialRimHot : EditorTheme::DialRim, marks.Strokes);
-            marks.Knobs.push_back({ .World = *knob, .Hot = &handle == hot });
+            marks.Knobs.push_back({ .World = *knob, .Hot = &handle == hot,
+                                    .OfAngle = MeasuresAngle(handle.Shape) });
         }
         if (&handle != hot)
             continue;

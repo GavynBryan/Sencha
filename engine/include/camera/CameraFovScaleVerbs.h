@@ -3,7 +3,7 @@
 #include <authored/AuthoredAnnotations.h>
 #include <authored/AuthoredApiDefinition.h>
 #include <authored/VerbInvocation.h>
-#include <camera/CameraEffectTiming.h>
+#include <presentation/EffectTiming.h>
 #include <camera/CameraFovScale.h>
 #include <ecs/EntityId.h>
 
@@ -25,6 +25,7 @@ public:
 
     SENCHA_VERB("camera.fov_scale")
     SENCHA_LABEL("Scale field of view")
+    SENCHA_PHRASE("Scale the field of view by {scale}")
     SENCHA_CATEGORY("Camera")
     SENCHA_DESCRIPTION("Narrows or widens the view for a moment.")
     SENCHA_COSMETIC
@@ -44,6 +45,7 @@ public:
 
     SENCHA_LEASE("camera.fov_scale.hold")
     SENCHA_LABEL("Hold field of view scale")
+    SENCHA_PHRASE("Keep the field of view scaled by {scale}")
     SENCHA_CATEGORY("Camera")
     SENCHA_DESCRIPTION("Narrows or widens the view while held, then eases back.")
     SENCHA_COSMETIC
@@ -66,7 +68,7 @@ public:
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
-    VerbAdmission Start(const VerbInvocation& invocation, bool held, float scale, const CameraEnvelope& envelope,
+    VerbAdmission Start(const VerbInvocation& invocation, bool held, float scale, const EffectEnvelope& envelope,
                         std::optional<EntityId> subject);
 
     World* Entities;

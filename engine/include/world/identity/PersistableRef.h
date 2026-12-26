@@ -2,6 +2,7 @@
 
 #include <core/identity/Id.h>
 #include <core/metadata/DataSchema.h>
+#include <core/metadata/EntityReferenceField.h>
 #include <ecs/EntityId.h>
 #include <world/serialization/SceneFieldCodec.h>
 
@@ -48,6 +49,9 @@ struct FoundEntity
 
 // What a log calls an entity: its persistent id where it has one, which a person can find again in a scene or save.
 [[nodiscard]] std::string EntityNameForLog(const World& world, EntityId entity);
+
+template <>
+inline constexpr bool NamesEntity<PersistableRef> = true;
 
 template <>
 struct SceneFieldCodec<PersistableRef>

@@ -1,6 +1,7 @@
 #include "WorkspaceFixture.h"
 
 #include "document/WorldMap.h"
+#include "workspace/WorldMapDrawing.h"
 
 #include <gtest/gtest.h>
 
@@ -40,7 +41,7 @@ protected:
     [[nodiscard]] WorldMap Lay(std::optional<Vec3d> camera = {}, std::span<const ZoneId> problems = {}) const
     {
         return LayOutWorldMap(Workspace.World, {},
-                              { .Area = Rect2d(0.0f, 0.0f, 600.0f, 400.0f), .Margin = 20.0f, .MinimumPlate = 12.0f,
+                              { .Area = Rect2d(20.0f, 20.0f, 560.0f, 360.0f), .MinimumPlate = 12.0f,
                                 .Camera = camera, .Problems = problems });
     }
 
@@ -86,4 +87,40 @@ TEST_F(WorldMapTest, APointNamesTheZoneUnderItAndAZoneWithoutBoundsHasNoPlace)
     const WorldMap unbounded = Lay();
     EXPECT_EQ(unbounded.Zones.size(), 1u);
     EXPECT_EQ(unbounded.Unplaced, 1u);
+}
+
+TEST_F(WorldMapTest, IsDrawnWithEachZonesStateAndTheOneUnderThePointerLit)
+{
+    const ZoneId problems[] = { Second };
+    const WorldMap map = Lay(Vec3d(5.0f, 2.0f, 5.0f), problems);
+    const MapDrawing drawing = DrawWorldMap(map, Rect2d(0.0f, 0.0f, 600.0f, 400.0f), 1.0f, "World", Second);
+    std::vector<MapTone> tones;
+    std::vector<std::string> texts;
+    for (const MapMark& mark : drawing.Plates)
+    {
+        if (mark.Kind == MapMarkKind::Plate)
+            tones.push_back(mark.Tone);
+        else
+            texts.push_back(mark.Text);
+    }
+    EXPECT_EQ(tones, (std::vector<MapTone>{ MapTone::Live, MapTone::Failed }));
+    for (const char* text : { "editing", "camera", "open", "has problems" })
+        EXPECT_NE(std::ranges::find(texts, text), texts.end()) << text;
+    EXPECT_EQ(std::ranges::count_if(drawing.Plates, &MapMark::Hot), 1);
+    ASSERT_EQ(drawing.Over.size(), 1u) << "the camera";
+}
+
+TEST_F(WorldMapTest, AOneWayLinkHasAnArrowOnTheSideItLeadsTo)
+{
+    WorldMap map;
+    map.Links = { { .From = { 0.0f, 0.0f }, .To = { 100.0f, 0.0f } },
+                  { .From = { 0.0f, 50.0f }, .To = { 100.0f, 50.0f }, .AToB = false } };
+    const MapDrawing drawing = DrawWorldMap(map, Rect2d(0.0f, 0.0f, 600.0f, 400.0f), 1.0f, "World", std::nullopt);
+    ASSERT_EQ(drawing.Lines.size(), 3u);
+    const MapLine& headed = drawing.Lines[1];
+    EXPECT_GT(headed.Head, 0.0f);
+    EXPECT_EQ(headed.Points.front(), Vec2d(100.0f, 50.0f));
+    EXPECT_LT(headed.Points.back().X, 50.0f);
+    EXPECT_EQ(drawing.Lines[2].Points, (std::vector<Vec2d>{ headed.Points.back(), Vec2d(0.0f, 50.0f) }))
+        << "the rest of the way, and none of it drawn twice";
 }

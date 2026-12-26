@@ -194,12 +194,12 @@ namespace
             criterion.Handle = handle;
             criterion.Cost = definition.Cost;
             criterion.AppliesTo = definition.AppliesTo;
-            criterion.Value = definition.Value;
             criterion.AuthoredIndex = static_cast<std::uint32_t>(index);
 
-            const std::string_view missingCurve =
-                criterion.Value == CandidateValueKind::Scalar ? "scoring this measure needs a curve" : "";
-            if (!CompileConsiderationRule(step, missingCurve, criterion.Rule, subject, errors))
+            const bool saysOnceBound = definition.KindOnceBound != nullptr;
+            const std::optional<MeasuredKind> kind = saysOnceBound ? std::nullopt : std::optional(definition.Value);
+            if (!CompileConsiderationRule(step, criterion.Rule, subject, errors)
+                || !CriterionScores(criterion, kind, subject, errors))
             {
                 ok = false;
                 continue;
@@ -212,7 +212,7 @@ namespace
                 ok = false;
                 continue;
             }
-            if (criterion.Rule.WeighsNothing())
+            if (criterion.Rule.WeighsNothing() && !saysOnceBound)
                 continue;
             criterion.Prepared = std::move(prepared.State);
             if (prepared.Cost)
@@ -265,6 +265,15 @@ namespace
     }
 }
 
+bool CriterionScores(const CandidateCriterion& criterion, std::optional<MeasuredKind> kind,
+                     std::string_view subject, std::vector<std::string>& errors)
+{
+    const std::string problem = ConsiderationScoreProblem(criterion.Rule, kind);
+    if (!problem.empty())
+        errors.push_back(std::format("{}: what it measures {}", subject, problem));
+    return problem.empty();
+}
+
 bool CompileCandidateEvaluationDesc(const JsonValue& data,
                                     const CandidateCatalogs& catalogs,
                                     CandidateEvaluationDesc& out,
@@ -310,8 +319,10 @@ DataSchema MakeCandidateEvaluationSchema()
     generator.Children.push_back(ArgumentsField());
 
     DataFieldSchema criterion = MakeDataField(DataFieldKind::Record, "criterion", "Criterion");
-    criterion.Children.push_back(MakeDataField(DataFieldKind::String, "measure", "Measure",
-                                               "A candidates.measure.* operation."));
+    DataFieldSchema measure = MakeDataField(DataFieldKind::String, "measure", "Measure",
+                                            "A candidates.measure.* operation.");
+    measure.Reference.NamedIn = kCandidateMeasureNames;
+    criterion.Children.push_back(std::move(measure));
     criterion.Children.push_back(ArgumentsField());
     for (DataFieldSchema& field : MakeConsiderationRuleFields("Score unmeasured candidates instead of rejecting them."))
         criterion.Children.push_back(std::move(field));
@@ -344,11 +355,11 @@ DataSchema MakeCandidateEvaluationSchema()
     DataFieldSchema parameters = AuthoredParametersField("parameters", "Parameters");
     parameters.MaxElements = kMaxCandidateParameters;
     root.Children.push_back(std::move(parameters));
-    root.Children.push_back(DataField::Cards("slots", "Slots", std::move(slot)));
-    DataFieldSchema generators = DataField::Cards("generators", "Generators", std::move(generator));
+    root.Children.push_back(DataField::Cards("slots", "Slots", std::move(slot), "name"));
+    DataFieldSchema generators = DataField::Cards("generators", "Generators", std::move(generator), "generator");
     generators.Required = true;
     root.Children.push_back(std::move(generators));
-    root.Children.push_back(DataField::Cards("criteria", "Criteria", std::move(criterion)));
+    root.Children.push_back(DataField::Cards("criteria", "Criteria", std::move(criterion), "measure"));
     root.Children.push_back(std::move(selection));
     root.Children.push_back(std::move(limits));
 

@@ -1,5 +1,7 @@
 #include <logic/ResponsesSerializer.h>
 
+#include <assets/runtime/AssetSystem.h>
+#include <core/assets/AssetLease.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/serialization/FourCC.h>
 #include <ecs/World.h>
@@ -207,6 +209,11 @@ public:
         // What did not read is kept as authored and reported; the rest still loads.
         for (const std::string& error : definitions.Sets.Diagnostics(responses.Set))
             context.Logging->GetLogger<SceneSerializationContext>().Warn("Responses: {}", error);
+        // Until the component takes its own hold.
+        std::vector<AssetLease> loaded;
+        if (context.Assets != nullptr)
+            for (const AssetRef& named : definitions.Sets.NamedAssets(responses.Set))
+                loaded.push_back(context.Assets->LoadNamed(named));
         return Place(world, entity, responses, context);
     }
 };

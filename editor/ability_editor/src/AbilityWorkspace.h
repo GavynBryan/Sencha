@@ -7,6 +7,7 @@
 #include "prompts/PromptQueue.h"
 #include "workspaces/ExplorerTable.h"
 #include "workspaces/IWorkspace.h"
+#include "workspaces/SelectionRevision.h"
 #include "workspaces/TreeOutline.h"
 #include "workspaces/WorkspaceTimeline.h"
 
@@ -25,7 +26,6 @@ class AbilityPreviewSession;
 class AbilityProblemProperties;
 class AbilityStageRenderFeature;
 class AbilityWorkbench;
-class ActionContextStack;
 class ContentPicture;
 struct AbilityPaletteEntry;
 class DataCreation;
@@ -38,6 +38,7 @@ class Engine;
 class Game;
 class ProblemList;
 class ProjectFileSteps;
+class ProjectVocabulary;
 struct ProjectDescriptor;
 
 // A new ability, its recipe and place asked for first.
@@ -49,8 +50,8 @@ struct ProjectDescriptor;
 class AbilityWorkspace final : public IWorkspace, public IWorkspaceTimeline
 {
 public:
-    AbilityWorkspace(Engine& engine, const ProjectDescriptor& project, Game* module, DocumentSourceSet& sources,
-                     DataDocumentStore& store, ProjectFileSteps* files, PromptQueue& prompts, ActionCatalog& catalog,
+    AbilityWorkspace(Engine& engine, const ProjectDescriptor& project, Game* module, ProjectVocabulary& vocabulary,
+                     DocumentSourceSet& sources, DataDocumentStore& store, ProjectFileSteps* files, PromptQueue& prompts, ActionCatalog& catalog,
                      ProblemList& problems, const DataSubtypeAuthoringSetup& authorings);
     ~AbilityWorkspace() override;
 
@@ -114,7 +115,7 @@ private:
 
     std::unique_ptr<AbilityWorkbench> Workbench;
     std::unique_ptr<DataDocumentSheet> Sheet;
-    DataSubtypeAuthoringRegistry Authoring;
+    SelectionRevision Subjects;
     std::unique_ptr<DataProperties> ElementFields;
     std::unique_ptr<AbilityArgumentProperties> Arguments;
     std::unique_ptr<AbilityProblemProperties> ElementProblems;
@@ -135,14 +136,12 @@ private:
     DocumentSourceSet& Sources;
     ProblemList& Problems;
     PromptQueue::Asker Prompts;
-    std::string ProblemSignature;
     ActionContext ActionHandlers;
     ExplorerTable ExplorerRows;
     TreeOutline AssetOutline;
     TreeOutline ElementOutline;
     TreeOutline PaletteOutline;
     CardSubject Subject = CardSubject::Document;
-    const ActionContextStack* WindowActions = nullptr;
     Rect2d ContentRect{};
     // What a drag on the strip carries, and the slot an op is wanted in.
     std::string Carried;

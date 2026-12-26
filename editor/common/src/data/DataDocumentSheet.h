@@ -11,6 +11,7 @@
 #include "workspaces/facets/SelectionFacet.h"
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -34,6 +35,9 @@ public:
 
     [[nodiscard]] DataDocumentSet& Documents() { return Set; }
     [[nodiscard]] DataProperties& Fields() { return Properties; }
+    // Those of one element of `document`, at the path `scope` answers, laid out as here. Not for longer than this.
+    [[nodiscard]] std::unique_ptr<DataProperties> FieldsWithin(std::function<DataDocument*()> document,
+                                                               std::function<std::string()> scope);
 
     // Per frame while it is seen: the active document's subtype reads what it
     // is read against, and makes the write it is waiting to make.
@@ -59,6 +63,7 @@ public:
     void SetError(std::string error) { OperationError = std::move(error); }
 
 private:
+    [[nodiscard]] std::vector<DataValidationError> ErrorsIn(const DataDocument& document) const;
     [[nodiscard]] IDataSubtypeAuthoring* ActiveAuthoring(const DataDocument*& document);
 
     DataDocumentSet& Set;

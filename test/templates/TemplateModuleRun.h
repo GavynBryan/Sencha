@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SteppedFrameClock.h"
+#include "TasksOnTheFrame.h"
 
 #include <app/EngineSchedule.h>
 #include <app/GameModuleRun.h>
@@ -33,6 +34,7 @@ public:
                                             config.Debug.ConsoleLogging = false;
                                             if (adjust)
                                                 adjust(config);
+                                            TasksOnTheFrame::Configure(config.Runtime);
                                         } })
     {
         if (!Runner.Loaded())
@@ -40,6 +42,7 @@ public:
             ADD_FAILURE() << "module did not load: " << Runner.Error();
             return;
         }
+        TasksOnTheFrame::Register(Runner.Host());
         Observed = &Runner.Host().Schedule().Register<Probe>();
         if constexpr (requires { Observed->Host = &Runner.Host(); })
             Observed->Host = &Runner.Host();

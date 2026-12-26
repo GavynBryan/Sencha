@@ -359,6 +359,22 @@ do the work and delete the entry.
   a single setting rather than a list -- which would then say it presents
   several together, or a designer asking to apply one stack to many brushes.
 
+## A graph's settings shown as an enemy's are
+
+- **What:** a tactic's or a place's setting shows its default until it is
+  changed, is lit once it is, and has a verb that leads back. A logic graph's,
+  on a step that starts one or on a placed graph, is empty at its default and
+  emptied to go back. Both are called alike, and a value typed into either is
+  brought within its limits, but only the first says beside a value already
+  stored why it no longer fits.
+- **Where:** `editor/common/src/vocabulary/AuthoredSettingRows.cpp` (graphs) and
+  `editor/common/src/data/ParameterRows.cpp` (data documents); what they share
+  is `editor/common/src/vocabulary/AuthoredParameterInput.h`.
+- **Trigger:** the next change to what a setting's row shows or does, or a
+  placed graph that stops running because its graph narrowed a limit. One
+  function then lays a setting out, and a graph's steps and
+  `LogicGraphEditorAdapter` take its verb (`ActInspector`).
+
 ## Previewing a material on the selected faces
 
 - **What:** picking a material on the Shelf (M) does not show it on the
@@ -826,39 +842,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   belongs on the sensor occurrence, as a vector field of the `sensor.*`
   events' payload, which a response then reads as a port.
 
-## Response inspector: query sources and picking entities in the view
-
-- **What:** a sequence argument may be a query's answer (or one member of it),
-  and an entity named by identity; both run and are tested. The inspector
-  offers constants, ports, results and an entity picked by name from every
-  loaded zone (the entity-reference property), but no query source, and an
-  entity cannot be picked by clicking it in a view. A command that is an `if`, a
-  `signal` or an `announce` shows as a verb with no name, and `on_refused` does
-  not show; choosing a verb for such a row spoils it, and one with `on_refused`
-  keeps the reasons of the verb it had.
-- **Where:** `editor/common/src/vocabulary/VerbSequenceRows.cpp` (the argument
-  sources), `editor/level_editor/src/authoring/ResponsesEditorAdapter.cpp`, and
-  for picking in a view, `editor/level_editor/src/authoring/EntityReferences.h`
-  (the filter a view pick would be checked against).
-- **Trigger:** a designer authoring a query-driven argument, or asking to aim a
-  command at an entity by clicking it, or the owner's walkthrough of response
-  authoring.
-
-## Component fields holding an entity reference
-
-- **What:** an entity reference is edited only where an adapter lays out its
-  row (`Held`, an equipment slot, a response command's argument). A
-  `PersistableRef` or `EntityId` field the generic inspector walks still shows
-  as unsupported: a flattened `RuntimeField` does not say that its leaf is a
-  reference, and nothing writes one through the byte path.
-- **Where:** `KindOf` in
-  `editor/level_editor/src/authoring/ComponentPropertySource.cpp`;
-  `RuntimeField` in `engine/include/core/metadata/RuntimeSchema.h`.
-- **Trigger:** the first component whose reference field a designer must edit
-  and that has no adapter of its own. The link endpoints of the spatial portals
-  plan are adapter rows (a filter of unclaimed apertures, zones written with
-  them), so they do not trigger it.
-
 ## Which closed zone holds a reference's target
 
 - **What:** a reference whose target is in no loaded document names the zone it
@@ -927,6 +910,28 @@ described in `docs/navigation/runtime.md`, "Agents".
   prefab flown on the command timeline; match it to the authority's projectile
   by instigator and launch tick when that arrives, and retire the guess. The
   guess strikes nothing.
+
+## Region scaling for a second game
+
+- **What:** what a region counts for is the game's own hit scale query, which Loss Function answers
+  from its `DamageModel` data. The engine names no region and has no table of its own.
+- **Where:** `StrikeDelivery::Scale`; `hit_scale_query` on a projectile and on `strike.trace`.
+- **Impact:** none while one game uses it: each game writes the query once.
+- **Trigger:** a second game that wants the same region-to-scale table. Then the table moves into
+  the engine as data, and the query reads it.
+
+## A span through a world link
+
+- **What:** a `Span` runs straight between its two ends, so one that passes through a world link
+  is drawn only on the near side, not as one mesh on each.
+- **Where:** `span/Span.h`: `PlaceSpans` stops every span at the first aperture it passes from
+  the front (`SpanReachBeforeLinks`), whatever made it: a beam to a point, a target or along an
+  aim, or a contact line. A beam's end effect is held there too. `strike.trace` puts its `cue`
+  where its ray leaves the shooter's side, so a tracer drawn from it stops at the aperture as well.
+- **Impact:** a beam aimed through a portal is drawn to the aperture and no further; nothing of
+  it shows on the far side.
+- **Trigger:** the ice ray (ticket 8), whose beam must show on the far side. Then a span takes a
+  list of points, as a link passage gives them, and draws one mesh per leg.
 
 ## A cosmetic verb an ability invokes, on machines that do not run it
 
@@ -1053,8 +1058,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** a transient post effect's weight is driven from C++ every frame, on whatever clock
   its writer picks, and `PostEffectContribution` carries its own `Held`/`Session` lifetime and
-  `RemainingWallSeconds`. Camera shakes already have an authored envelope and cosmetic verbs
-  (`CameraEffectTiming`, `CameraShakeVerbs`); post effects have neither. A standing look, such
+  `RemainingWallSeconds`. Camera shakes and mesh tints already have an authored envelope and cosmetic
+  verbs (`presentation/EffectTiming.h`, `CameraShakeVerbs`, `MeshTintVerbs`); post effects have neither. A standing look, such
   as a level's bloom, is authored already, as [presentation settings](renderer/presentation-settings.md);
   this is about effects that come and go.
 - **Where:** `engine/include/render/post/PostEffectContributions.h`,
@@ -1062,7 +1067,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Impact:** a fade or a hit flash is C++ in the game, not data a designer tunes.
 - **Trigger:** a second game effect that wants an envelope rather than a weight its own
   code drives. Give the contribution an envelope (attack, hold, release on wall or
-  simulation time) and add a cosmetic verb, sharing the camera effects' timing where the
+  simulation time) and add a cosmetic verb, sharing `EffectTiming` where the
   clocks agree.
 
 ## A scale on a lasting effect's duration
@@ -1710,6 +1715,21 @@ described in `docs/navigation/runtime.md`, "Agents".
   owner finding Kyusu's lists noisy for a game without inventory. Then the
   editor asks the loaded module which kits it installs and offers only those.
 
+## The level's own reading of the project's vocabulary
+
+- **What:** what a project's code can be told to do is read twice in Kyusu.
+  Data, Abilities and graphs share one World of it (`ProjectVocabulary`), rebuilt
+  when the project's content changes. A level's responses ask the World of the
+  level itself, which also holds its entities and reads the declared names once,
+  when the level is opened. So a tag or an ability declared and saved while a
+  level is open is offered to a graph at once, and to a response only when the
+  level is opened again.
+- **Where:** `EditorDocument.cpp` (what fills a level's World) and
+  `ResponsesEditorAdapter.cpp`, which hands it to the shared rows.
+- **Trigger:** a name that one offers and the other does not, met in authoring, or
+  the next adapter of a level that authors values or conditions. Then the level's
+  rows are given the project's vocabulary and keep their World for entities alone.
+
 ## Owner-only fields a former owner keeps
 
 - **What:** when ownership of an entity moves, the peer that lost it keeps the
@@ -2314,21 +2334,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   the player closes on it. Advance a newly started (or newly near) placed
   instance by an authored prewarm time, in steps of `particles.max_step`, before
   its first draw, within a per-frame prewarm budget.
-
-## Particle quads drawn along the surface struck
-
-- **What:** `upright` and `flat` quads stand along and lie across the up of whatever emits them. A contact effect played
-  facing a surface's normal still lies across that up, so a splash ring from somebody on the floor cannot lie on a wall
-  or a slope.
-- **Where:** `QuadOf` and `PackedUpFor` in `engine/src/render/extract/ParticleExtraction.cpp`.
-  The instance record already carries each quad's axis and the shader already
-  builds axial and across quads about any axis, so only an authored choice of the axis is missing.
-  `ParticleEmitterView` names the gravity frame and not the instance's axis, which it would have to carry too.
-- **Consumer:** contact effects on walls and ceilings (`contact_effect`, played
-  facing away from the surface), impacts against slopes.
-- **Trigger:** the first such effect authored. Add an authored axis choice (that up, or the instance's normal,
-  `ParticleEmitterFrame::Axis`, taken when the particle is drawn) and pack that in `PackedUpFor`; a flat quad on a normal keeps
-  its turn in the high half of `EmissiveShape`, so the record does not grow.
 
 ## The aperture test for emitters far from every link
 
@@ -3236,8 +3241,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** a rope is a chain of capsules, so it bends in steps at each link. Nothing draws one mesh
   that follows the links as a curve.
-- **Where:** `docs/editor/level-design.md`, "Chains and ropes". `engine/include/line` was looked at:
-  `ContactLineSpan` stretches one mesh along one straight line, so it does not fit.
+- **Where:** `docs/editor/level-design.md`, "Chains and ropes". `Span` (`span/Span.h`) was looked at:
+  it stretches one mesh along one straight line, so it does not fit.
 - **Impact:** a short, thick or tightly bent rope shows its links.
 - **Trigger:** a level that shows a rope up close, or a game that needs thin cable. The links then
   serve as the bones of one skinned mesh, or as the points of a drawn curve.
@@ -3606,3 +3611,46 @@ described in `docs/navigation/runtime.md`, "Agents".
   place, and `UsePlaygroundSmoke.cpp` and `SaveStationSmoke.cpp` ask whether the old one is gone.
 - **Trigger:** clients follow the bodies the host simulates (Stage 4c of `docs/plans/physics-overhaul.md`).
 - **Consumer:** ticket 8 of `docs/plans/kairo.md`, which this is the rest of.
+
+## A particle effect asked for in another colour
+
+- **What:** `vfx.emit` and `vfx.attach` take a scale and no colour, so the same effect in two
+  colours is two files. A colour argument would multiply what each emitter's `color_over_life`
+  and its lights give, and would go with the effects a contact starts, as the scale does.
+- **Where:** `engine/include/particles/ParticleVerbs.h`, and `Scale` in `ParticleSpawnRequest`,
+  `ParticleEffectInstance` and `ParticleStateStep` for the way it would take.
+- **Trigger:** the first two effects that differ in nothing but their colours, or one that takes its
+  colour from what set it off. Met by the first consumer below: due as the next change to effects.
+- **Consumer:** Loss Function's `door_shards_red`, which extends `door_shards` for its colours alone.
+
+## Chunked zstd for streamed blobs
+
+- **What:** a package stores each asset as one zstd frame, so reading any of it decompresses all of it. A sound or a
+  texture streamed in parts needs frames that can be read apart, with an index of where each begins.
+- **Where:** `PackageCodec` (`engine/include/assets/package/PackageFormat.h`) keeps the value 2 for it. The reader refuses
+  that value today; `WritePackage` (`cook/src/assets/package/PackageWriter.cpp`) is what would choose it.
+- **Why not now:** the size of a chunk and who asks for a part depend on what streams, and everything the engine
+  loads today is read whole through `IAssetContent::Read`.
+- **Trigger:** streamed audio, or streaming of texture mips.
+- **Consumer:** that streaming.
+
+## A hunting squad spreads unevenly between hallways
+
+- **What:** eight soldiers who lose the player in Loss Function's hunt arena search every hallway, but now and then
+  three take one and one another. The `loss_function_hunt_fan` test wants two to four in each and fails about 8 runs in
+  40 from its own start, always split east 3, hub 3, north 1, west 2; from varied starts, about 2 in 100.
+- **Where:** `assets/data/combat/search_place.sdata` in Loss Function, whose `crowding` criterion spreads them, and
+  `tests/HuntSmoke.cpp` there (its `fan` scenario). A heavier weight and a longer reach for visited places were tried and changed nothing.
+- **Trigger:** the situation lab (ticket 6.2 of `docs/plans/enemy-behaviour.md`), which shows what each soldier weighed
+  when it chose. Settle there whether the search or the test's bound is wrong.
+- **Consumer:** the test, which until then may be run again when it fails with that split.
+
+## An item's grant shows its settings as a plain list
+
+- **What:** an ability's grant and a tactic's use show what the asset they name declares, each setting by its label and
+  unit. An item's grant does not: the ability is the property's `value`, outside the record that holds the list.
+- **Where:** `grant` in `engine/src/inventory/ItemDefinitionData.cpp`; `DataReferenceConstraints::ParametersOf` is a
+  path down from the record holding the list, read by `DeclaringAsset` in `editor/common/src/data/ParameterRows.cpp`.
+- **Trigger:** the first item whose grant gives an ability a setting. Let the path start at an outer record, or move
+  the reference into the grant.
+- **Consumer:** that item, edited in Kyusu's Data workspace.

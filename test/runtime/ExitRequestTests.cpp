@@ -1,3 +1,5 @@
+#include "EmptyRoot.h"
+
 #include <gtest/gtest.h>
 
 #include <app/Application.h>
@@ -6,8 +8,6 @@
 
 #include <SDL3/SDL.h>
 
-#include <filesystem>
-#include <random>
 #include <string>
 #include <vector>
 
@@ -18,29 +18,6 @@
 
 namespace
 {
-class EmptyRoot
-{
-public:
-    EmptyRoot()
-    {
-        std::random_device rd;
-        Root = std::filesystem::temp_directory_path()
-             / ("sencha_exit_test_" + std::to_string(rd()));
-        std::filesystem::create_directories(Root);
-    }
-    ~EmptyRoot()
-    {
-        std::error_code ec;
-        std::filesystem::remove_all(Root, ec);
-    }
-    EmptyRoot(const EmptyRoot&) = delete;
-    EmptyRoot& operator=(const EmptyRoot&) = delete;
-    [[nodiscard]] std::string String() const { return Root.generic_string(); }
-
-private:
-    std::filesystem::path Root;
-};
-
 // A headless game that asks to exit from a chosen source once it is running,
 // and records what its handler saw.
 class ExitGame : public Game

@@ -31,6 +31,7 @@ public:
 
     SENCHA_VERB("responses.enable")
     SENCHA_LABEL("Enable response")
+    SENCHA_PHRASE("Turn on {entity}'s responses[: {binding}]")
     SENCHA_CATEGORY("Responses")
     SENCHA_DESCRIPTION("Lets a binding respond again.")
     VerbAdmission Enable(SENCHA_TARGET("entity", Responses) SENCHA_LABEL("Entity")
@@ -40,6 +41,7 @@ public:
 
     SENCHA_VERB("responses.disable")
     SENCHA_LABEL("Disable response")
+    SENCHA_PHRASE("Turn off {entity}'s responses[: {binding}]")
     SENCHA_CATEGORY("Responses")
     SENCHA_DESCRIPTION("Stops a binding responding until it is enabled.")
     VerbAdmission Disable(SENCHA_TARGET("entity", Responses) SENCHA_LABEL("Entity")
@@ -49,6 +51,7 @@ public:
 
     SENCHA_VERB("trigger.interact")
     SENCHA_LABEL("Interact")
+    SENCHA_PHRASE("Have {activator} interact where it stands")
     SENCHA_CATEGORY("Responses")
     SENCHA_DESCRIPTION("Interacts with every trigger volume the activator stands in.")
     VerbAdmission Interact(const VerbInvocation& invocation,

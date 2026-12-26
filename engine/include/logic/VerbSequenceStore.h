@@ -1,6 +1,7 @@
 #pragma once
 
 #include <authored/BindingDependencyStamp.h>
+#include <core/assets/AssetRef.h>
 #include <core/json/JsonValue.h>
 #include <logic/VerbSequence.h>
 #include <logic/VerbSequenceKey.h>
@@ -31,6 +32,9 @@ public:
     [[nodiscard]] VerbSequenceKey Intern(const JsonValue& authored, std::string_view event = {});
 
     [[nodiscard]] const JsonValue* Source(VerbSequenceKey sequence) const;
+
+    // Every asset the sequence names. One written as `asset` does not say its kind.
+    [[nodiscard]] std::span<const AssetRef> NamedAssets(VerbSequenceKey sequence) const;
 
     // Reads what every sequence compiles against -- the verb, query and event
     // catalogs and the tag vocabulary -- once. Resolve compares against it, so
@@ -65,7 +69,7 @@ private:
         std::string Event;
         JsonValue Source;
         VerbSequenceDesc Desc;
-        std::vector<std::string> DataDependencies;
+        std::vector<AssetRef> NamedAssets;
         std::vector<std::string> ReadErrors;
         CompiledVerbSequence Compiled;
         std::vector<std::string> Diagnostics;

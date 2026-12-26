@@ -45,5 +45,5 @@ void BrushFillRenderer::DrawZoneOverlay(const FrameContext& frame,
             AppendBrushFill(vertices, mesh, transform, color);
         });
     if (!vertices.empty())
-        Fills.Submit(frame, viewport, camera, vertices, /*onTop*/ false);
+        Fills.Submit(frame, viewport.Region(), camera, vertices, /*onTop*/ false);
 }

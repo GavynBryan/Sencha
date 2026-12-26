@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AnimationPreviewScene.h"
+#include "render/EditorFillPipeline.h"
 #include "render/EditorWideLinePipeline.h"
 #include "render/StagePicture.h"
 #include "viewport/OrbitCamera.h"
@@ -24,7 +25,8 @@ public:
     void Teardown() override;
     // Per frame it is seen: renders at `extent` into the host image named.
     void Show(VkExtent2D extent, UiHostImageId image);
-    // Drawn over the pose, through it rather than behind it.
+    // Drawn over the pose, through it rather than behind it; the strokes over the fills.
+    void SetFills(std::vector<ColoredVertex> fills) { Fills = std::move(fills); }
     void SetStrokes(std::vector<EditorLineSegment> strokes) { Strokes = std::move(strokes); }
     void Orbit(float yaw, float pitch);
     void Zoom(float delta);
@@ -39,7 +41,9 @@ private:
     AnimationPreviewScene& Scene;
     SkinnedPoseRenderFeature Skinning;
     StagePicture Picture;
+    EditorFillPipeline FillPipeline;
     EditorWideLinePipeline WideLines;
+    std::vector<ColoredVertex> Fills;
     std::vector<EditorLineSegment> Strokes;
     LightBindings Lighting;
     MeshForwardPass Forward;

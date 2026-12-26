@@ -19,6 +19,9 @@ struct OpeningToward
 };
 [[nodiscard]] OpeningToward OpenTowardRoom(const Rect2d& anchor, Vec2d window);
 
+// The larger part of `area` beside `over`, or all of it when `over` leaves less than half.
+[[nodiscard]] Rect2d RoomBeside(const Rect2d& area, const Rect2d& over);
+
 // How a surface finds its place until the person moves it: a summoned one opens
 // in free space and stays there; an anchored one keeps to its home as that
 // moves (a card whose height follows its content, a window that resizes).

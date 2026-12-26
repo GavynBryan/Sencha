@@ -33,6 +33,20 @@ public:
 
     // A document took a new step on its own history.
     void Record(DocumentRef document);
+    // The steps recorded while one of these lives are undone and redone together.
+    class JoinedSteps
+    {
+    public:
+        explicit JoinedSteps(DocumentSourceSet& journal);
+        ~JoinedSteps();
+        JoinedSteps(const JoinedSteps&) = delete;
+        JoinedSteps& operator=(const JoinedSteps&) = delete;
+        JoinedSteps(JoinedSteps&&) = delete;
+        JoinedSteps& operator=(JoinedSteps&&) = delete;
+
+    private:
+        DocumentSourceSet& Journal;
+    };
     // The document's history is gone: it closed, reloaded or took the file's version.
     void ForgetDocument(const DocumentRef& document);
     // The document goes by `key` now: the steps taken in it are its still.
@@ -71,12 +85,21 @@ public:
     void NamesRewritten(const std::filesystem::path& file);
 
 private:
+    struct TakenStep
+    {
+        DocumentRef Document;
+        // The same for every step taken as one.
+        std::size_t Act = 0;
+    };
+
     void Step(DocumentStep step);
     template <typename Predicate>
     void EraseSteps(Predicate&& matches);
 
     std::vector<DocumentSource*> Sources;
-    std::vector<DocumentRef> Steps;
+    std::vector<TakenStep> Steps;
+    std::size_t LastAct = 0;
+    int Joining = 0;
     // Steps before the cursor are taken; those after it are redoable.
     std::size_t Cursor = 0;
     bool Stepping = false;

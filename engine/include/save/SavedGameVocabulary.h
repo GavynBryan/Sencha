@@ -24,6 +24,7 @@ public:
 
     SENCHA_VERB("save.write")
     SENCHA_LABEL("Save")
+    SENCHA_PHRASE("Save the game[ to {slot}]")
     SENCHA_CATEGORY("Saves")
     SENCHA_REFUSES("busy,nothing_loaded,not_authority,in_session,no_arrival")
     SENCHA_DESCRIPTION("Writes how the world differs from its authored content.")
@@ -36,6 +37,7 @@ public:
 
     SENCHA_VERB("save.restore")
     SENCHA_LABEL("Restore")
+    SENCHA_PHRASE("Restore the game[ from {slot}]")
     SENCHA_CATEGORY("Saves")
     SENCHA_REFUSES("busy,not_authority,in_session")
     SENCHA_DESCRIPTION("Loads the saved level again and puts back what the save kept.")
@@ -45,6 +47,7 @@ public:
 
     SENCHA_VERB("save.delete")
     SENCHA_LABEL("Delete save")
+    SENCHA_PHRASE("Delete the save {slot}")
     SENCHA_CATEGORY("Saves")
     SENCHA_REFUSES("busy")
     SENCHA_DESCRIPTION("Deletes a slot's save and its backup.")
@@ -53,6 +56,7 @@ public:
 
     SENCHA_VERB("save.copy")
     SENCHA_LABEL("Copy save")
+    SENCHA_PHRASE("Copy the save {from} to {to}")
     SENCHA_CATEGORY("Saves")
     SENCHA_REFUSES("busy")
     SENCHA_DESCRIPTION("Writes one slot with what another holds, its backup included.")

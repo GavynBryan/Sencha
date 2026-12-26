@@ -21,6 +21,7 @@ public:
 
     SENCHA_VERB("entity.gravity.set")
     SENCHA_LABEL("Set gravity")
+    SENCHA_PHRASE("Turn {target}'s gravity so that up is {up}")
     SENCHA_CATEGORY("Entity")
     SENCHA_DESCRIPTION("Turns which way is up for a character, so that it falls to whatever is the other way. "
                        "(0, 1, 0) sets it back to the world's.")

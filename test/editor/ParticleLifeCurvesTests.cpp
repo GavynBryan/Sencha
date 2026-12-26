@@ -88,7 +88,7 @@ TEST_F(ParticleLifeCurvesTest, EachLaneDrawsWhatTheRuntimeBakes)
         ASSERT_EQ(views[0].Values.size(), ParticleLifeCurves::kColumns);
         for (std::size_t column = 0; column < ParticleLifeCurves::kColumns; ++column)
             EXPECT_EQ(views[0].Values[column],
-                      compiled.SizeOverLife.Evaluate((static_cast<float>(column) + 0.5f) / ParticleLifeCurves::kColumns));
+                      compiled.SizeOverLife.Evaluate(static_cast<float>(column) / (ParticleLifeCurves::kColumns - 1)));
     }
 }
 

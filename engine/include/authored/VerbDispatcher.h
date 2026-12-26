@@ -109,6 +109,13 @@ public:
                                                     const LeaseOwner& owner,
                                                     const VerbInvocationSource& source = {});
 
+    // New arguments for what `owner` holds through the lease behind `binding`, with
+    // AcquireLease's checks. KindMismatch for a lease that does not Update.
+    [[nodiscard]] VerbInvocationResult UpdateLease(const CompiledVerbBinding& binding,
+                                                   std::span<const AuthoredValue> inputs,
+                                                   const LeaseOwner& owner,
+                                                   const VerbInvocationSource& source = {});
+
     // Ends whatever `owner` holds through `lease`. Unavailable once the lease has no
     // implementation: an unbound provider holds nothing.
     VerbAdmission ReleaseLease(VerbId lease, const LeaseOwner& owner, const VerbInvocationSource& source = {});
@@ -214,6 +221,9 @@ private:
     // argument is resolved and of its declared kind.
     [[nodiscard]] VerbAnswer ResolveArguments(const CompiledVerbBinding& binding, std::span<const AuthoredValue> inputs);
     [[nodiscard]] bool HoldsDeclaredSubtype(const DataFieldSchema& expected, const AuthoredValue& input) const;
+    // Records the hold `owner` has of `lease`, on the target the arguments just resolved name, and with
+    // them to relay when `source` relays a cosmetic one.
+    void TakeHold(VerbId lease, const LeaseOwner& owner, const VerbInvocationSource& source);
     void ReleaseNewestFirst(std::vector<HeldLease>& going, const VerbInvocationSource& source);
     VerbAnswer Call(Implementation& entry, const VerbInvocation& invocation);
     void Deliver(const VerbDefinition& definition, VerbId verb, AuthoredValue& result);

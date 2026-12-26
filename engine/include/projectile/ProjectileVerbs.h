@@ -11,6 +11,7 @@
 #include <optional>
 
 class ProjectileSystem;
+class World;
 enum class ProjectileLaunchResult : std::uint8_t;
 
 // What a verb that launches answers for a launch's result.
@@ -19,13 +20,15 @@ enum class ProjectileLaunchResult : std::uint8_t;
 class ProjectileOperations
 {
 public:
-    explicit ProjectileOperations(ProjectileSystem& system)
-        : System(&system)
+    ProjectileOperations(World& world, ProjectileSystem& system)
+        : Entities(&world)
+        , System(&system)
     {
     }
 
     SENCHA_VERB("projectile.launch")
     SENCHA_LABEL("Launch projectile")
+    SENCHA_PHRASE("Launch {projectile} from {instigator}")
     SENCHA_CATEGORY("Projectiles")
     SENCHA_DESCRIPTION("Launches a projectile prefab from the instigator's aim, or from an origin along a direction. "
                        "The authority flies it and decides what it strikes.")
@@ -56,6 +59,7 @@ public:
                 float splashScale = 1.0f);
 
 private:
+    World* Entities;
     ProjectileSystem* System;
 };
 

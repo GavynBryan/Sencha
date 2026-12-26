@@ -10,6 +10,7 @@
 
 #include <ecs/Query.h>
 #include <ecs/World.h>
+#include <world/identity/PersistableRef.h>
 #include <world/identity/PersistentIdComponent.h>
 
 #include <algorithm>
@@ -109,6 +110,12 @@ std::optional<EntityReferenceSubject> AdmittedEntityReference(WorldDocument& wor
             return subject;
     }
     return std::nullopt;
+}
+
+PersistableRef ReferenceKeptIn(const EditorDocument& holder, const EntityReferenceSubject& named,
+                               PersistentEntityId target)
+{
+    return { .Entity = &named.Document == &holder ? named.Entity : EntityId{}, .Target = target };
 }
 
 void ShowEntityReference(PropertyNode& node, const EntityReferenceReading& reading)

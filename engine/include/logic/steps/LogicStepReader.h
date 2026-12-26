@@ -2,6 +2,7 @@
 
 #include <authored/AuthoredDescReading.h>
 #include <logic/steps/LogicStepDesc.h>
+#include <logic/steps/LogicStepMember.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -40,6 +41,10 @@ public:
     // The same for steps this one starts, and joins again.
     bool Branch(std::string name, const JsonValue* authored, std::string_view where, LogicStepDesc& step);
 
+    // Which of its `Choices` the member is; the first when left out.
+    bool Choice(const JsonValue& authored, const LogicStepMember& member, std::string_view where,
+                std::size_t& out) const;
+
     [[nodiscard]] bool TakesKind(const LogicStepKind& kind) const;
     [[nodiscard]] const std::vector<CommandsAtExit>& Commands() const { return AtExits; }
 
@@ -55,5 +60,11 @@ bool ReadLogicSteps(const JsonValue* authored, std::string_view path, std::vecto
 
 // Commands in a line: each leads to the one after it, and none may wait. An exit holds
 // commands of its own, run in place before the line goes on, or ends it where the
-// command stops on failure. The steps are named "command 1", "command 1 full 1".
+// command stops on failure.
 bool ReadLogicCommands(const JsonValue* authored, std::vector<LogicStepDesc>& out, const AuthoredDescReading& reading);
+
+// What the steps they become are called: "command 1" in the list itself, and "command 1 full 1" in
+// the list at its exit "full".
+inline constexpr std::string_view kLogicCommandList = "command";
+[[nodiscard]] std::string LogicCommandKey(std::string_view list, std::size_t index);
+[[nodiscard]] std::string LogicCommandListAt(std::string_view command, std::string_view exit);

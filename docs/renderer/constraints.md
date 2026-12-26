@@ -29,7 +29,7 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Faces of a room's picture drawn in a frame | 1, live, 0 to 6 | `render.reflections.faces_per_frame`. Put off, counted in `reflection_faces_put_off_count` and logged at each end, when the main view and the faces do not both fit the frame scratch or a shadow was dropped: `ViewScratch.ViewsBesideTheMainViewFitWholeOrNotAtAll` | |
 | How far a reflection volume's picture sees | 200 m; a zone further off puts no picture out of date | `kReflectionReach`, tested by `ReflectedContent.StaysAsItIsWhenThePictureWould` | |
 | View UBO size | 8064 bytes | `sizeof(MeshViewUniforms)`, asserted | |
-| Push constant size | 116 bytes | `sizeof(MeshPushConstants)`, asserted | |
+| Push constant size | 124 bytes | `sizeof(MeshPushConstants)`, asserted | |
 | Post effect push constants | 120 bytes | `sizeof(PostEffectPush)`, asserted under the guaranteed 128 | `post_effect.glsli` |
 | Any push constant block | 128 bytes, Vulkan's guaranteed `maxPushConstantsSize`, and all that many AMD and Intel devices offer | `kGuaranteedPushConstantBytes` (`graphics/vulkan/PushConstantLimit.h`). `ShaderPairPipeline` (under `BufferlessPass`, both particle passes, `LinkedViewSurfacePass`, `UiDrawPass` and `ImmediatePipeline`) and `FullscreenPass` refuse a larger block at `Setup`, log an error and draw nothing; a pass that builds its own layout asserts its block against it | every `layout(push_constant)` block |
 | Editor grid push constants | 128 bytes | `sizeof(GridPushConstants)`, asserted | `grid_push.glsli` |
@@ -57,6 +57,8 @@ in [shaders.md](shaders.md#keeping-cpu-and-gpu-structs-in-sync).
 | Immediate-mode push constants (debug lines, editor overlays) | 88 bytes | `ViewPushConstants` in `ImmediatePipeline.cpp` | `colored*.vert.glsl`, `editor_wideline.vert.glsl`, `editor_solid.vert.glsl` |
 | Linked-view target side | 16 to 4096 pixels | `LinkedViewTargetSize` | |
 | Opening cut record | 64 bytes | `sizeof(OpeningCut)`, asserted | `mesh_view.glsli` `OpeningCut` |
+| Tint of a drawn mesh | 8 bits a channel, the colour stored as its square root, and the glow as RGB9E5 | `PackedMeshTint` | `mesh_material.glsli` `TintCovering`, `TintGlow` |
+| Tint flashes at once | 256; one more ends the one with the least time left, unreported. Held tints are not counted | `MeshTints::kMaxFlashes` | `MeshTints.PastTheLimitTheFlashThatEndsSoonestGivesWayAndNoHeldOneDoes` |
 | Depth of an opening's cut | 1 mm either side of its plane, and eight float spacings at its farthest coordinate, taken as at least 200 m (0.12 mm; 2 mm at 4 km): a face along the plane that lies nearer it inside the opening is not drawn | `MakeOpeningCut` | `mesh_material.glsli` `LiesInOpening` |
 | One step of depth, float | 0.0003 mm at 3 m and 0.006 mm at 100 m in perspective with the game's planes; 0.06 mm at the near plane of an orthographic view of the same depth | `math/ClipDepth.h` | [depth.md](depth.md), "Resolution" |
 | Carried eye to exit plane | nearer than the main camera's near distance (1 cm when it names none), the view keeps the main projection instead of clipping at the plane | `NearPlaneDistance`, `kLinkedViewMinPlaneDistance` | |

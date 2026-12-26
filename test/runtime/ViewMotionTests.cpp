@@ -24,7 +24,7 @@ namespace
 constexpr double kTick = 1.0 / 60.0;
 constexpr float kTickF = static_cast<float>(kTick);
 
-CameraEffectClock At(std::uint64_t tick, double alpha = 0.0)
+PresentationClock At(std::uint64_t tick, double alpha = 0.0)
 {
     return { .Tick = tick, .Alpha = alpha, .TickSeconds = kTick };
 }
@@ -80,13 +80,13 @@ struct Views
                      .PreviousGroundSpeed = speed };
     }
 
-    CameraViewOffset BobAt(const CameraEffectClock& now)
+    CameraViewOffset BobAt(const PresentationClock& now)
     {
         Bob.Update(Entities, Camera, now);
         return Bob.OffsetFor(Camera);
     }
 
-    CameraViewOffset TiltAt(const CameraEffectClock& now)
+    CameraViewOffset TiltAt(const PresentationClock& now)
     {
         Tilt.Update(Entities, Camera, now);
         return Tilt.OffsetFor(Camera);

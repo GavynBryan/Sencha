@@ -14,6 +14,10 @@ struct VerbSequenceEnvironment
     std::span<const SequencePort> Ports;
 };
 
+// What a sequence reads by name, in the order of its inputs: each port, then each slot of its own entity.
+[[nodiscard]] std::vector<AuthoredName> VerbSequenceNames(std::span<const SequencePort> ports,
+                                                          std::span<const std::string> slots);
+
 // Compiles every element it can; one that does not resolve stays, unresolved
 // and reported: such a condition never holds, such a command fails when reached.
 void CompileVerbSequence(const VerbSequenceDesc& desc,

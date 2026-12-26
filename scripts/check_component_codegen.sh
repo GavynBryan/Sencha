@@ -135,6 +135,8 @@ expect_rejected BadUnitsWithoutQuery.h units_without_query "are its query's, and
 expect_rejected BadCosmeticPrediction.h cosmetic_prediction "a cosmetic verb is predicted as presentation"
 expect_rejected BadReleaseArguments.h release_arguments "takes only the invocation"
 expect_rejected BadCompletesOnVerb.h completes_on_verb "only a lease is held long enough to complete"
+expect_rejected BadUpdatesOnVerb.h updates_on_verb "only a lease is held to be updated"
+expect_rejected BadUpdatesWithoutInvocation.h updates_without_invocation "needs the lease to take its VerbInvocation"
 expect_rejected BadCosmeticLeaseTarget.h cosmetic_lease_target "a cosmetic lease on an entity names it with SENCHA_TARGET"
 expect_rejected BadEmptyRecord.h empty_record "has no SENCHA_FIELD"
 expect_rejected BadInlineWithField.h inline_with_field "is both SENCHA_FIELD and SENCHA_INLINE"
@@ -142,6 +144,8 @@ expect_rejected BadReferenceNotText.h reference_not_text "a name is held as std:
 expect_rejected BadDataTypeVersion.h data_type_version "is not a whole number above 0"
 expect_rejected BadDataTypeRecord.h data_type_record "a data type is already a record"
 expect_rejected BadTwoReferences.h two_references "names more than one of SENCHA_ASSET, SENCHA_DATA_ASSET, SENCHA_GAMEPLAY_TAG, SENCHA_STABLE_KEY and SENCHA_DECLARED_KEY"
+expect_rejected BadParametersOfNothing.h parameters_of_nothing "which is no SENCHA_DATA_ASSET member of it"
+expect_rejected BadParametersOfType.h parameters_of_type "is SENCHA_PARAMETERS_OF and not a std::vector<AuthoredParameterValue>"
 expect_rejected BadUnkeyedBound.h unkeyed_bound "is annotated but has no SENCHA_FIELD"
 expect_rejected BadComponentBound.h component_bound "describes a data type's or record's member"
 

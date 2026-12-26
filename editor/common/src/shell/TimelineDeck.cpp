@@ -1,7 +1,7 @@
 #include "shell/TimelineDeck.h"
 
 #include "actions/ActionContext.h"
-#include "presenters/PlotPeaks.h"
+#include "presenters/PlotLine.h"
 #include "ui/DocumentLengths.h"
 #include "workspaces/IWorkspace.h"
 #include "workspaces/WorkspaceHost.h"
@@ -30,7 +30,7 @@ const UiModelRowsId kKeys = UiRowsIdAt(0);
 const UiModelRowsId kMarks = UiRowsIdAt(1);
 const UiModelRowsId kLanes = UiRowsIdAt(2);
 const UiModelRowsId kSpans = UiRowsIdAt(3);
-const UiModelRowsId kBars = UiRowsIdAt(4);
+const UiModelRowsId kPlots = UiRowsIdAt(4);
 
 // The ruler's row, then one row per lane under it, in dp.
 constexpr int kRulerHeight = 24;
@@ -39,9 +39,6 @@ constexpr int kLaneHeight = 16;
 constexpr std::size_t kLaneLimit = 4;
 // Where it sits above the window's bottom edge, clear of the stations, in dp.
 constexpr int kDeckBottomDp = 50;
-// A plotted lane is drawn as this many bars, each the largest sample it covers.
-constexpr std::size_t kPlotBars = 96;
-constexpr double kBarHeight = 12.0;
 
 const UiActionId kInvokeAction = UiActionIdAt(0);
 const UiActionId kScrubAction = UiActionIdAt(1);
@@ -86,7 +83,7 @@ UiScreenDesc Describe()
         UiModelProperty{ "laned", UiValue(false) },
         UiModelProperty{ "bottom", UiValue(std::format("{}dp", kDeckBottomDp)) },
     };
-    desc.RowLists = { "keys", "marks", "lanes", "spans", "bars" };
+    desc.RowLists = { "keys", "marks", "lanes", "spans", "plots" };
     desc.Actions = { "deck_invoke", "deck_scrub", "deck_mark", "deck_pick" };
     return desc;
 }
@@ -220,7 +217,7 @@ void TimelineDeck::Publish(const WorkspaceTimelineFacet& timeline)
 
     std::vector<UiRow> lanes;
     std::vector<UiRow> spans;
-    std::vector<UiRow> bars;
+    std::vector<UiRow> plots;
     for (std::size_t index = 0; const TimelineLane& lane : timeline.Lanes)
     {
         if (index == kLaneLimit)
@@ -239,23 +236,17 @@ void TimelineDeck::Publish(const WorkspaceTimelineFacet& timeline)
             piece.Parts = { PercentLength(start), PercentLength(std::clamp(at(stretch.End), start, 1.0) - start), top };
             spans.push_back(std::move(piece));
         }
-        const std::vector<double> peaks = PlotPeaks(lane.Samples, timeline.Start, timeline.End, kPlotBars);
-        for (std::size_t bar = 0; bar < peaks.size(); ++bar)
+        if (const std::vector<Vec2d> line = PlotLine(lane.Samples, timeline.Start, timeline.End); !line.empty())
         {
-            if (peaks[bar] <= 0.0)
-                continue;
-            const double height = std::max(1.0, kBarHeight * peaks[bar]);
-            UiRow column{ "", "", "" };
-            column.Parts = { PercentLength(static_cast<double>(bar) / kPlotBars), PercentLength(1.0 / kPlotBars),
-                             std::format("{:.1f}dp", laneTop + 1 + kBarHeight - height),
-                             std::format("{:.1f}dp", height) };
-            bars.push_back(std::move(column));
+            UiRow plot{ "", "", "" };
+            plot.Parts = { top, LinePoints(line) };
+            plots.push_back(std::move(plot));
         }
     }
     LaneCount = lanes.size();
     (void)Ui.SetRows(Screen.Handle(), kLanes, lanes);
     (void)Ui.SetRows(Screen.Handle(), kSpans, spans);
-    (void)Ui.SetRows(Screen.Handle(), kBars, bars);
+    (void)Ui.SetRows(Screen.Handle(), kPlots, plots);
     (void)Ui.SetValue(Screen.Handle(), kLaned, UiValue(LaneCount > 0));
     (void)Ui.SetValue(Screen.Handle(), kTrackHeight,
                       UiValue(std::format("{}dp", kRulerHeight + kLaneHeight * static_cast<int>(LaneCount))));

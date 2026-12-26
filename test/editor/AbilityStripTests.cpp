@@ -1,7 +1,7 @@
 // The phase strip's rows, where a dragged element lands, where a new op goes,
 // and how a guard reads: all from the document alone.
 
-#include "authoring/AbilityConditionText.h"
+#include "authoring/AbilityWords.h"
 #include "authoring/AbilityElements.h"
 #include "authoring/AbilityPalette.h"
 #include "authoring/AbilityStrip.h"
@@ -57,7 +57,7 @@ const UiRow& RowOf(const std::vector<UiRow>& rows, std::string_view key)
 TEST(AbilityStrip, EachPhaseIsACardHoldingItsSlotsOpsAndTransitions)
 {
     const JsonValue data = TwoPhases();
-    const AbilityStripRows rows = AbilityStripOf(data, {}, "o_trace");
+    const AbilityStripRows rows = AbilityStripOf(data, {}, {}, "o_trace");
     ASSERT_EQ(rows.Cards.size(), 2u);
     EXPECT_EQ(rows.Cards[0].Label, "Aim");
     EXPECT_EQ(rows.Cards[0].Detail, "actor time \xC2\xB7 full in 30");
@@ -81,7 +81,7 @@ TEST(AbilityStrip, AProblemLightsItsRowAndItsCard)
                                      .ElementKey = {}, .Path = "$.data.phases[1].enter[1].verb", .Message = "?" };
     const AbilityDiagnostic slow{ .Severity = AbilityDiagnosticSeverity::Warning, .Code = "unreachable",
                                   .ElementKey = "p_fire", .Path = "$.data.phases[1]", .Message = "?" };
-    const AbilityStripRows rows = AbilityStripOf(data, std::vector{ unknown, slow }, {});
+    const AbilityStripRows rows = AbilityStripOf(data, {}, std::vector{ unknown, slow }, {});
     EXPECT_EQ(RowOf(rows.Ops, "o_hurt").Parts[1], "error");
     EXPECT_EQ(rows.Cards[1].Parts[1], "error") << "the worst under it";
     EXPECT_EQ(rows.Cards[0].Parts[1], "");
@@ -169,21 +169,23 @@ TEST(AbilityPalette, ANewOpGoesWhereItWasAskedForAndALeaseOnlyWhereItIsHeld)
     EXPECT_FALSE(at({}, "l_hit", false).has_value()) << "no phase to put it in";
 }
 
-TEST(AbilityConditionText, AGuardReadsAsWhatItChecks)
+TEST(AbilityWords, AGuardReadsAsWhatItChecks)
 {
     const JsonValue data = TwoPhases();
-    const auto text = [&](std::string_view json) { return AbilityConditionText(data, *JsonParse(json)); };
+    const VocabularyCatalog names;
+    const auto text = [&](std::string_view json) { return AbilityConditionWords(data, *JsonParse(json), names.Declared()); };
     EXPECT_EQ(text(R"({ "hit": "l_hit" })"), "Hit struck");
     EXPECT_EQ(text(R"({ "target_lost": "l_hit" })"), "Hit lost");
     EXPECT_EQ(text(R"({ "phase_ticks": { "at_least": 6 } })"), "phase ticks \xE2\x89\xA5 6");
     EXPECT_EQ(text(R"({ "entity": { "of": { "local": "l_hit", "field": "entity" }, "has": ["sencha.attribute_set"] } })"),
-              "entity(Hit.entity) has sencha.attribute_set");
-    EXPECT_EQ(text(R"({ "tags": { "all": ["A.B"], "none": ["C"] } })"), "has A.B; not C");
+              "Hit's entity has sencha.attribute_set");
+    EXPECT_EQ(text(R"({ "tags": { "all": ["A.B"], "none": ["C"] } })"), "has A.B and has no C");
     EXPECT_EQ(text(R"({ "attribute": { "name": "Energy", "above": 0 } })"), "Energy > 0");
     EXPECT_EQ(text(R"({ "not": { "input": "held" } })"), "not (input held)");
-    EXPECT_EQ(text(R"({ "query": { "name": "carry.carrying" } })"), "query carry.carrying");
+    EXPECT_EQ(text(R"({ "query": { "name": "carry.carrying", "arguments": { "carrier": { "port": "actor" } } } })"),
+              "actor is carrying something");
     EXPECT_EQ(text(R"({ "query": { "name": "navigation.remaining", "below": { "param": "reach" } } })"),
-              "query navigation.remaining < reach");
+              "how far \xE2\x80\xA6 has left to walk < reach");
     EXPECT_EQ(text(R"({ "compare": { "of": { "param": "mode" }, "not_equals": { "tag": "Mode.Alt" } } })"),
               "mode \xE2\x89\xA0 Mode.Alt");
 }

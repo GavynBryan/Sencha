@@ -698,7 +698,13 @@ Three channels carry what happened, all in replicated state:
   pulse, at the last target.
 - **Sustained presentation** — a phase's `present` entries are held as leases while
   that phase is live, and released when it ends or the record goes. They read the place of the pulse cue given last
-  (`AbilityPulseCues::LatestCue`), in this phase or in one before it. What such a cue shows once falls as the actor did
+  (`AbilityPulseCues::LatestCue`), in this phase or in one before it. A held lease
+  that declares an update step (`SENCHA_UPDATES`) is given new arguments whenever
+  what its binding reads of that cue comes out
+  different from what it was last given, so a beam's end follows the hit without
+  starting again. A lease that declares none, such as `vfx.attach`, keeps the
+  arguments it was acquired with until the phase changes.
+  What such a cue shows once falls as the actor did
   when it entered the phase (`PhaseGravityFrame`). That is kept apart from a pulse's, since the actor may turn over in the phase
   and one snapshot may tell of both. What is held falls as what it is attached to does.
 

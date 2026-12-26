@@ -62,7 +62,6 @@ struct WorldMap
 struct WorldMapRequest
 {
     Rect2d Area;
-    float Margin = 0.0f;
     // The smallest a plate is drawn, so a small room stays something to click.
     float MinimumPlate = 0.0f;
     std::optional<Vec3d> Camera = {};

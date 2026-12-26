@@ -10,6 +10,7 @@
 #include <authored/AuthoredValue.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/WorldVocabulary.h>
+#include <core/assets/AssetStoreTable.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
@@ -123,6 +124,24 @@ TEST(ParticleVerbs, EmitQueuesASpawnTheNextUpdateStarts)
     EXPECT_EQ(started->Seed, 3u);
     EXPECT_EQ(runtime.LiveParticles(), 4u);
     runtime.Clear();
+}
+
+TEST(ParticleVerbs, AnEffectAskedForStartsThoughNothingElseHoldsItAnyMore)
+{
+    PresentingHost host;
+    AssetStoreTable stores;
+    stores.Add(AssetType::Data, AssetArity::Single, host.Effects);
+    host.Entities.SetResource(std::move(stores));
+    ASSERT_EQ(host.Emit(EmitCall(kImpactPath, Vec3d::Zero())), VerbAdmission::Accepted);
+
+    // Registered with one reference, which stands for whoever asked.
+    host.Effects.Release(host.Effects.Find(kImpactPath));
+    ASSERT_TRUE(host.Effects.Find(kImpactPath).IsValid()) << "the request holds what it will show";
+    ParticleRuntime& runtime = host.Entities.GetResource<ParticleRuntime>();
+    runtime.Update(host.Effects, 0.0);
+    EXPECT_EQ(runtime.LiveParticles(), 4u);
+    runtime.Clear();
+    EXPECT_FALSE(host.Effects.Find(kImpactPath).IsValid()) << "and lets it go once it has been shown";
 }
 
 TEST(ParticleVerbs, EmitFallsTheWayItsInvocationSays)
@@ -303,6 +322,27 @@ TEST(ParticleVerbs, AttachAcquiredAgainWithOtherArgumentsStartsOverWithThem)
     EXPECT_EQ(host.Attach(call), VerbAdmission::Accepted);
     EXPECT_EQ(runtime.PendingRequests(), 0u) << "a seed of zero names none, so it matches the one playing";
     EXPECT_TRUE(runtime.Contains(held));
+}
+
+TEST(ParticleVerbs, AnAttachThatIsAskedForAgainHoldsOnlyTheEffectItWillShow)
+{
+    PresentingHost host;
+    AssetStoreTable stores;
+    stores.Add(AssetType::Data, AssetArity::Single, host.Effects);
+    host.Entities.SetResource(std::move(stores));
+    const EntityId target = host.Entities.CreateEntity();
+    const LeaseOwner holder{ .Entity = target, .Key = 7 };
+    ASSERT_EQ(host.Attach(AttachCall(kSmokePath, target, holder)), VerbAdmission::Accepted);
+    ASSERT_EQ(host.Attach(AttachCall(kImpactPath, target, holder)), VerbAdmission::Accepted);
+
+    host.Effects.Release(host.Effects.Find(kSmokePath));
+    host.Effects.Release(host.Effects.Find(kImpactPath));
+    EXPECT_FALSE(host.Effects.Find(kSmokePath).IsValid()) << "its request was withdrawn";
+    EXPECT_TRUE(host.Effects.Find(kImpactPath).IsValid());
+    ParticleRuntime& runtime = host.Entities.GetResource<ParticleRuntime>();
+    runtime.Update(host.Effects, 0.0);
+    EXPECT_EQ(runtime.Started().size(), 1u);
+    runtime.Clear();
 }
 
 TEST(ParticleVerbs, AttachRefusesWhatItCannotFollowAndARefusalHoldsNothing)

@@ -21,6 +21,7 @@ public:
 
     SENCHA_VERB("tags.grant")
     SENCHA_LABEL("Grant tag")
+    SENCHA_PHRASE("Give {target} the tag {tag}")
     SENCHA_CATEGORY("Tags")
     SENCHA_DESCRIPTION("Gives the target stacks of a tag it keeps and saves; an entity with no tags gains them.")
     VerbAdmission Grant(
@@ -32,6 +33,7 @@ public:
 
     SENCHA_VERB("tags.revoke")
     SENCHA_LABEL("Revoke tag")
+    SENCHA_PHRASE("Take the tag {tag} from {target}")
     SENCHA_CATEGORY("Tags")
     SENCHA_DESCRIPTION("Takes stacks of a tag the target keeps; never what an effect or ability holds.")
     VerbAdmission Revoke(

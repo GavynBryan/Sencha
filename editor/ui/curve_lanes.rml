@@ -14,9 +14,8 @@
             <span class="range theme-muted">{{lane.detail}}</span>
         </div>
     </div>
-    <div class="bar_slot" data-for="bar : bars">
-        <div class="bar theme-bar" data-style-left="bar.parts[0]" data-style-top="bar.parts[1]"
-             data-style-width="bar.parts[2]" data-style-height="bar.parts[3]"></div>
+    <div class="line_slot" data-for="curve : lines">
+        <line class="curve theme-plot" data-attr-points="curve.parts[0]"></line>
     </div>
     <!-- parts[4]: the colour the curve holds there. -->
     <div class="cell_slot" data-for="cell : cells">

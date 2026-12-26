@@ -211,7 +211,7 @@ CollisionCount RunOver(const MountInto& mount, ScriptedGame::Script script, int 
 MountInto Alone(HeldContent content, std::shared_ptr<ReadPaths> reads = std::make_shared<ReadPaths>())
 {
     return [content = std::move(content), reads = std::move(reads)](AssetRegistry& registry) {
-        Register(registry, content, registry.AddMount("memory/game"), reads);
+        Register(registry, content, registry.AddMount("memory/game").value(), reads);
     };
 }
 
@@ -284,7 +284,7 @@ TEST_P(WorldFromMemoryInMount, AWorldLoadsFromAnyOfThem)
     const MountInto mount = [](AssetRegistry& registry) {
         std::vector<ContentMountId> mounts;
         for (const char* root : { "memory/game", "memory/mod", "memory/another_mod" })
-            mounts.push_back(registry.AddMount(root));
+            mounts.push_back(registry.AddMount(root).value());
         Register(registry, Halls().Content, mounts[GetParam()], std::make_shared<ReadPaths>());
     };
     (void)RunOver(mount, [](ScriptedGame& game) {
@@ -307,8 +307,8 @@ TEST(WorldFromMemory, ALaterMountsWorldReplacesAnEarlierOnes)
     mod[0].Bytes = EncodeCookedWorld(renamed);
 
     const MountInto mount = [&](AssetRegistry& registry) {
-        const ContentMountId game = registry.AddMount("memory/game");
-        const ContentMountId later = registry.AddMount("memory/mod");
+        const ContentMountId game = registry.AddMount("memory/game").value();
+        const ContentMountId later = registry.AddMount("memory/mod").value();
         // The mount decides, not which was registered last.
         Register(registry, mod, later, std::make_shared<ReadPaths>());
         Register(registry, base, game, std::make_shared<ReadPaths>());

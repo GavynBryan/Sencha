@@ -41,6 +41,7 @@ public:
 
     SENCHA_VERB("inventory.take")
     SENCHA_LABEL("Take item")
+    SENCHA_PHRASE("Put {pickup} into {into}")
     SENCHA_CATEGORY("Inventory")
     SENCHA_REFUSES("not_authority,missing,not_accepted,container_full,too_deep,not_permitted,withheld")
     SENCHA_DESCRIPTION("Takes a pickup into a container; the pickup goes.")
@@ -53,6 +54,7 @@ public:
 
     SENCHA_VERB("inventory.give")
     SENCHA_LABEL("Give item")
+    SENCHA_PHRASE("Give {into} {count} of {definition}")
     SENCHA_CATEGORY("Inventory")
     SENCHA_REFUSES("not_authority,missing,not_accepted,container_full,too_deep,not_permitted,withheld")
     SENCHA_DESCRIPTION("Puts units of an item into a container, all or none of them.")
@@ -67,6 +69,7 @@ public:
 
     SENCHA_VERB("inventory.transfer")
     SENCHA_LABEL("Move item")
+    SENCHA_PHRASE("Move {entry} into {into}")
     SENCHA_CATEGORY("Inventory")
     SENCHA_REFUSES("not_authority,missing,not_accepted,container_full,too_deep,not_permitted,withheld")
     SENCHA_DESCRIPTION("Moves an entry, or part of a stack, into a container.")
@@ -83,6 +86,7 @@ public:
 
     SENCHA_VERB("inventory.drop")
     SENCHA_LABEL("Drop item")
+    SENCHA_PHRASE("Drop {entry}[ at {at}]")
     SENCHA_CATEGORY("Inventory")
     SENCHA_DESCRIPTION("Takes an entry out of its container into a pickup, in the zone its holder is in.")
     VerbRefusal<InventoryRefusal> Drop(
@@ -99,6 +103,7 @@ public:
 
     SENCHA_VERB("inventory.remove")
     SENCHA_LABEL("Remove item")
+    SENCHA_PHRASE("Remove {entry}")
     SENCHA_CATEGORY("Inventory")
     SENCHA_REFUSES("not_authority,missing,withheld")
     SENCHA_DESCRIPTION("Takes units of an entry out of the World; an entry left with none goes, and what wore it "
@@ -114,6 +119,7 @@ public:
 
     SENCHA_VERB("inventory.use")
     SENCHA_LABEL("Use item")
+    SENCHA_PHRASE("Use {entry}[ as {user}]")
     SENCHA_CATEGORY("Inventory")
     SENCHA_REFUSES("not_authority,missing,not_accepted,container_full,too_deep,not_permitted,withheld")
     SENCHA_DESCRIPTION("Runs the item's use, with the entry as its source, in the next ability pass.")
@@ -125,6 +131,7 @@ public:
 
     SENCHA_QUERY("inventory.count")
     SENCHA_LABEL("Item count")
+    SENCHA_PHRASE("how many[ of {definition}][ tagged {tag}] {container} holds")
     SENCHA_CATEGORY("Inventory")
     SENCHA_DESCRIPTION("How many units a container holds, spent entries not counted.")
     std::optional<std::int64_t> Count(
@@ -139,6 +146,7 @@ public:
 
     SENCHA_QUERY("inventory.entry")
     SENCHA_LABEL("Item entry")
+    SENCHA_PHRASE("the entry[ of {definition}][ tagged {tag}] in {container}")
     SENCHA_CATEGORY("Inventory")
     SENCHA_DESCRIPTION("Searches a container, in its order, for the first unspent entry of an item or carrying a "
                        "tag, or the last with 'last'. Not the entry a give made: that is the give's result.")
@@ -156,6 +164,7 @@ public:
 
     SENCHA_QUERY("inventory.property")
     SENCHA_LABEL("Item property")
+    SENCHA_PHRASE("{entry}'s {property}")
     SENCHA_CATEGORY("Inventory")
     SENCHA_DESCRIPTION("The number an entry's item states for a property; unavailable when it states none, or a "
                        "value that is not a number.")
@@ -167,6 +176,7 @@ public:
 
     SENCHA_QUERY("inventory.total")
     SENCHA_LABEL("Item property total")
+    SENCHA_PHRASE("the total {property} of[ {definition}][ what is tagged {tag}] in {container}")
     SENCHA_CATEGORY("Inventory")
     SENCHA_DESCRIPTION("Over a container's matching unspent entries, the sum of each entry's count times the "
                        "number its item states for a property; an item stating none adds nothing.")
