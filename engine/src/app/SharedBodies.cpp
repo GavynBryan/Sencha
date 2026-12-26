@@ -3,6 +3,7 @@
 #include <core/logging/Logger.h>
 #include <ecs/World.h>
 #include <net/NetSpawnPrefab.h>
+#include <physics/BodyFollowing.h>
 #include <world/identity/PersistableRef.h>
 #include <world/identity/PersistentIdMint.h>
 #include <world/transform/TransformComponents.h>
@@ -27,7 +28,7 @@ void SharedBodies::Share(World& world, Logger& log)
     Unshared.In(world).ForEachChunk([&](auto& view) {
         const auto bodies = view.template Read<RigidBody>();
         for (std::uint32_t row = 0; row < view.Count(); ++row)
-            if (bodies[row].Motion == BodyMotion::Dynamic)
+            if (bodies[row].Motion == BodyMotion::Dynamic && !IsDebris(bodies[row]))
                 Found.push_back(view.Entity(row));
     });
     std::erase_if(Told, [&](EntityId body) { return !world.IsAlive(body); });

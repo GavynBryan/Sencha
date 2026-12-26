@@ -430,7 +430,8 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
     settings.mFriction = AtLeastZero(desc.Friction);
     settings.mRestitution = desc.Restitution;
     settings.mEnhancedInternalEdgeRemoval = DropsSeamContacts(desc, *shape);
-    settings.mCollisionGroup = GroupOf(desc.Collision.value_or(DefaultCollisionFilter(desc.Motion)));
+    settings.mCollisionGroup = GroupOf(
+        desc.Collision.value_or(desc.IsTrigger ? DefaultSensorFilter(desc.Motion) : DefaultCollisionFilter(desc.Motion)));
     if (desc.Motion == BodyMotion::Dynamic && desc.Mass > 0.0f)
     {
         settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;

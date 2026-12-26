@@ -141,19 +141,33 @@ struct LayerDefault
     CollisionFilter Collision;
 };
 
-// The channels of each layer's bodies that name no profile; a sensor may move or not.
+// The channels of each layer's bodies that name no profile. A sensor may move or not, and may be a fluid or not.
 inline constexpr LayerDefault kLayerDefaults[] = {
     { PhysicsObjectLayers::Static, kWorldCollision },
     { PhysicsObjectLayers::Moving, kPropCollision },
+    { PhysicsObjectLayers::Moving, kPlatformCollision },
     { PhysicsObjectLayers::Character, kCharacterCollision },
     { PhysicsObjectLayers::Trigger, kWorldCollision },
     { PhysicsObjectLayers::Trigger, kPropCollision },
+    { PhysicsObjectLayers::Trigger, kPlatformCollision },
+    { PhysicsObjectLayers::Trigger, IgnoringDebris(kWorldCollision) },
+    { PhysicsObjectLayers::Trigger, IgnoringDebris(kPropCollision) },
+    { PhysicsObjectLayers::Trigger, IgnoringDebris(kPlatformCollision) },
     { PhysicsObjectLayers::LocalCollision, kWorldCollision },
     { PhysicsObjectLayers::CharacterBody, kCharacterCollision },
     { PhysicsObjectLayers::MovingAtLocalCollision, kPropCollision },
+    { PhysicsObjectLayers::MovingAtLocalCollision, kPlatformCollision },
     { PhysicsObjectLayers::LinkImage, kPropCollision },
     { PhysicsObjectLayers::CharacterImage, kCharacterCollision },
 };
+
+constexpr bool IsLayerDefault(JPH::ObjectLayer layer, CollisionFilter collision)
+{
+    for (const LayerDefault& row : kLayerDefaults)
+        if (row.Layer == layer && row.Collision == collision)
+            return true;
+    return false;
+}
 
 consteval bool DefaultsCoverEveryLayer()
 {

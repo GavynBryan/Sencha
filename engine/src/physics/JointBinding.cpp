@@ -28,6 +28,8 @@ struct EndNow
     // Neither the world nor here leaves `Tied` with no body.
     JointEnd Tied{};
     EntityId Entity{};
+    BodyMotion Motion = BodyMotion::Static;
+    bool IsDebris = false;
 
     [[nodiscard]] bool IsHere() const { return Tied.IsWorld || Tied.Body.IsValid(); }
     friend bool operator==(const EndNow& a, const EndNow& b)
@@ -46,7 +48,15 @@ EndNow FindEnd(const World& world, const PersistableRef& end)
     const RigidBody* body = link != nullptr ? world.TryGetIfRegistered<RigidBody>(entity) : nullptr;
     if (link == nullptr || (body != nullptr && IsFollowedHere(world, entity, *body)))
         return {};
-    return { .Tied = link->Body, .Entity = entity };
+    if (body == nullptr)
+        return { .Tied = link->Body, .Entity = entity };
+    return { .Tied = link->Body, .Entity = entity, .Motion = body->Motion, .IsDebris = IsDebris(*body) };
+}
+
+// Whether one end is debris, which would then pull on a body that every machine has to have in the same place.
+bool TiesDebrisToAShared(const EndNow& a, const EndNow& b)
+{
+    return a.Motion == BodyMotion::Dynamic && b.Motion == BodyMotion::Dynamic && a.IsDebris != b.IsDebris;
 }
 
 JointEndNow PlacedNow(const World& world, const EndNow& end)
@@ -304,8 +314,9 @@ void JointBinding::Make(const World& world, Record& record)
     const Ends& ends = record.SeenEnds;
     JointDesc desc = DescribeJoint(record.Seen, PlacedNow(world, ends.A), PlacedNow(world, ends.B),
                                    PlaceOf(world, record.Entity).Scale);
-    const JointFault fault =
-        Simulation->CanJoin(ends.A.Tied, ends.B.Tied) ? ::FaultOf(desc) : JointFault::Ends;
+    JointFault fault = Simulation->CanJoin(ends.A.Tied, ends.B.Tied) ? ::FaultOf(desc) : JointFault::Ends;
+    if (fault == JointFault::None && TiesDebrisToAShared(ends.A, ends.B))
+        fault = JointFault::Debris;
     if (fault != JointFault::None)
     {
         Refuse(world, record, fault);

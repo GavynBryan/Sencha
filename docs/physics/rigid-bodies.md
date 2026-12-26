@@ -16,6 +16,7 @@ body that moves:
 | `motion_quality` | `swept` (the default) or `discrete`; see "Motion quality" |
 | `max_speed` | metres per second, shown as Speed limit: the fastest a dynamic body goes, whatever threw it or however far it falls. The whole speed is held, so its direction is kept. 500 by default, which is the backend's own limit; a negative value is zero. An edit makes the body again ("Editing a live body") |
 | `buoyancy` | how a dynamic body behaves in fluid: above 1 it floats, below 1 it sinks, 0.8 by default (`docs/physics/fluid-volumes.md`, "What it does to a body") |
+| `simulated_by` | who moves a dynamic body when several play: `server` (the default), and every player sees it in the same place, or `each_machine`; see "Debris" |
 
 Every field has a default, so a level authors only what it changes:
 `"RigidBody": {"motion": "dynamic"}` is a crate that falls. Kyusu offers the
@@ -283,9 +284,9 @@ component's fields are neither read for it nor written from it.
 
 In a session the host simulates every dynamic body, and the clients follow it. A game of one player simulates
 everything. `IsFollowedHere` (`physics/BodyFollowing.h`) is the one rule: a dynamic body that this machine neither has
-authority over nor predicts (`IsSimulatedHere`, `world/SimulationTimeline.h`).
+authority over nor predicts (`IsSimulatedHere`, `world/SimulationTimeline.h`), and that is not debris ("Debris").
 
-**What is sent.** Before each snapshot `SharedBodies` (`app/SharedBodies.h`) marks every dynamic body `NetReplicated`. A
+**What is sent.** Before each snapshot `SharedBodies` (`app/SharedBodies.h`) marks every dynamic body but debris `NetReplicated`. A
 client has to know the entity to have the same one, so the level authored it or it is the root of a prefab. Any other
 moves on the host alone, and the host's log names it once. A pose is all that travels (`LocalTransform`), so a body at
 rest costs nothing and one that moves and turns about 600 bytes a second for each client.
@@ -314,6 +315,33 @@ speed it was shown at ("Editing a live body").
 Predicting that is a later step (`docs/plans/physics-overhaul.md`, section 8). The wheels of a followed vehicle stay as the
 prefab has them. A part of a prefab with a body of its own moves on the host alone. A followed body makes no contact
 events here.
+
+## Debris
+
+Rubble, shells and splinters decide nothing, and there are many. `simulated_by: each_machine` has every machine move
+its own, so they cost nothing to send, and lie in a different place for each player. `IsDebris`
+(`physics/BodyFollowing.h`) is the one question. A game of one player has the same rules, so what is built alone works
+in a session.
+
+What machines do not agree about must not touch what they have to agree about. That follows from the channels
+(`docs/physics/collision-channels.md`), and holds on the host as well:
+
+- It lies on the level and on platforms, and on other debris.
+- It passes through characters and shared bodies, and neither is moved or stopped by it.
+- No sensor tells of it, except a fluid, in which it floats or sinks as any body does.
+- No query strikes it unless its filter asks for it, so nothing shoots it, sees it, uses it or is kept from standing
+  up by it. The filter that does is `kDebrisCollision`.
+- It cannot be carried (`carry.take` refuses with `is_debris`).
+- A joint holds it to the level, to a platform or to other debris, and each machine makes that joint. One to a shared
+  body is not made, and the log says why.
+- It goes through a portal on each machine.
+
+A collider that names a profile has that one instead. One on Debris that meets Prop as well lies on crates, and the
+host's then pushes them; one that meets Shot can be shot.
+
+**Limits.** Do not replicate one (`MarkReplicated`): the pose that is sent and the machine's own would take turns. A machine that
+joins late has its debris where the level put it. Each needs a pair filter, as it refuses some of what its layer pairs with
+("Collision channels").
 
 ## A body made of parts
 

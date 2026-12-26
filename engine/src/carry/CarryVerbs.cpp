@@ -5,6 +5,7 @@
 #include <carry/CarryHold.h>
 #include <ecs/World.h>
 #include <movement/components/CharacterFacts.h>
+#include <physics/BodyFollowing.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/RigidBody.h>
@@ -18,6 +19,8 @@ CarryRefusal CarryOperations::WhyNot(EntityId carrier, EntityId body, float heav
     const RigidBody* rigid = world.TryGetIfRegistered<RigidBody>(body);
     if (link == nullptr || rigid == nullptr || rigid->Motion != BodyMotion::Dynamic)
         return CarryRefusal::NotDynamic;
+    if (IsDebris(*rigid))
+        return CarryRefusal::IsDebris;
     if (CarriedBy(world, carrier).IsValid())
         return CarryRefusal::AlreadyCarrying;
     if (CarrierOf(world, body).IsValid())

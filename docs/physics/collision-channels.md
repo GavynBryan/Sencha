@@ -16,25 +16,31 @@ There are 32, one bit each. Bits 0 to 7 are the engine's and 8 to 31, 24 of them
 | Bit | Channel | On it |
 |---|---|---|
 | 0 | World | static bodies and local collision sets |
-| 1 | Prop | dynamic and kinematic bodies |
+| 1 | Prop | dynamic and kinematic bodies; a kinematic one is on World too |
 | 2 | Character | a character's body and its movement |
 | 3 | Shot | queries for what a shot strikes: projectiles and their splash, the backstop measure, and a game's weapon traces |
 | 4 | Sight | queries for what is seen: perception and the sight measures |
-| 5 to 7 | reserved | |
+| 5 | Debris | dynamic bodies that each machine simulates for itself (`docs/physics/rigid-bodies.md`, "Debris") |
+| 6 and 7 | reserved | |
 
 ## Profiles
 
-A profile is a named filter. The engine has five. A body that names none takes one of the first three:
+A profile is a named filter. The engine has six:
 
 | Profile | Meets | Taken by |
 |---|---|---|
-| World | all but World | a collider that does not move, a sensor included |
-| Prop | all | a collider with a kinematic or dynamic `RigidBody` |
+| World | all but World | a collider that does not move |
+| Prop | all | a collider with a dynamic `RigidBody` |
 | Character | all | a `CharacterController` |
 | Shot | all | an authored query that asks as a shot (`kShotQuery`) |
 | Sight | all | an authored query that asks as an eye (`kSightQuery`) |
+| Debris | World and Debris | a dynamic body that is `simulated_by` each machine |
 
-"All" here is the engine's five channels and every channel a game adds, so a game's own
+A collider that names none takes the one its row says, with two exceptions that have no name. A kinematic body is on Prop
+and World and meets all (`kPlatformCollision`), so that debris lies on it. A sensor does not meet Debris (`DefaultSensorFilter`), unless
+it is a fluid.
+
+"All" here is the engine's six channels and every channel a game adds, so a game's own
 profiles decide alone what its channels meet.
 
 A game adds channels and profiles in `physics.collision_profiles` assets, any `.sdata` under
@@ -90,7 +96,7 @@ declare`.
 | A query with a `PhysicsQueryFilter` | `PhysicsQueryFilter::Collision` | `QueryBodyFilter` |
 | What enters a sensor | the body's or the character's | `MetBodyFilter` |
 
-- **Queries** default to `kAnyQuery`, on and meeting every channel: it strikes anything that
+- **Queries** default to `kAnyQuery`, on every channel and meeting every one but Debris: it strikes anything else that
   meets anything. `kShotQuery` and `kSightQuery` are on one channel and meet all, so the body
   alone decides. `IncludeTriggers`, `IncludeCharacters` and the static source apply as well.
   A query given no `PhysicsQueryFilter` strikes every body.
@@ -125,7 +131,7 @@ move. Channels narrow what layers pair and never add to it.
 A body's two masks are the two ids of its Jolt `CollisionGroup`, which every body has.
 The rule is asked by a pair filter, which a body has only while it has something to say
 (`docs/physics/rigid-bodies.md`, "Pairs that pass through each other"), and masks other than
-its motion's default are something to say. A character's capsule and a body made of parts never have one for their channels, as the
+a default of its layer (`kLayerDefaults`) are something to say. A character's capsule and a body made of parts never have one for their channels, as the
 step asks nothing of them. Back on the default it drops the filter, unless it has
 another reason for one; `PhysicsWorld::PairFilterCount` says how many have one. One filter is
 enough to ask for both bodies. Two bodies without one are not asked and collide as their layers pair, which is right only

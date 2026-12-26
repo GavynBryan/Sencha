@@ -8,6 +8,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -233,6 +234,29 @@ TEST(Buoyancy, ABodyAsleepOnFluidFallsWhenTheFluidIsGone)
     scene.Entities().RemoveComponent<FluidVolume>(pool);
     scene.Tick(300);
     EXPECT_NEAR(scene.HeightOf(crate), -kDepth + 0.5f, kBob);
+}
+
+// Each machine has its own debris, so a sensor that told of it would tell each something else.
+TEST(Buoyancy, DebrisFloatsAndNoOtherSensorTellsOfIt)
+{
+    FloatScene scene;
+    const EntityId pool = scene.Pool();
+    const EntityId sensor = scene.Place(FloatScene::At(Vec3d::Zero()));
+    scene.Entities().AddComponent<Collider>(
+        sensor, Collider{ .Shape = CollisionShape::MakeBox(Vec3d(10.0f, 4.0f, 10.0f)), .IsTrigger = true });
+    const EntityId debris = scene.Afloat(2.0f, Vec3d(-4.0f, -2.0f, 0.0f));
+    scene.Entities().TryGet<RigidBody>(debris)->SimulatedBy = BodySimulator::EachMachine;
+    const EntityId crate = scene.Afloat(2.0f, Vec3d(4.0f, -2.0f, 0.0f));
+    scene.Tick(1200);
+    EXPECT_NEAR(scene.HeightOf(debris), FloatingHeight(2.0f), kBob);
+
+    const SensorOverlaps& overlaps = *scene.Reader().TryGetResource<SensorOverlaps>();
+    const auto tellsOf = [&](EntityId told, EntityId occupant) {
+        return std::ranges::find(overlaps.Pairs(), SensorPair{ told, occupant }) != overlaps.Pairs().end();
+    };
+    EXPECT_TRUE(tellsOf(sensor, crate));
+    EXPECT_FALSE(tellsOf(sensor, debris));
+    EXPECT_TRUE(tellsOf(pool, debris));
 }
 
 TEST(Buoyancy, AFloatHoldsUpWhatIsJoinedToIt)

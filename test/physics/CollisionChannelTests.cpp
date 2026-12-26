@@ -195,9 +195,9 @@ TEST(CollisionChannels, ABodyMadeWithoutAFilterHasItsKindsDefault)
     };
     EXPECT_EQ(filterOf(BodyMotion::Static, CollisionLayer::Static), kWorldCollision);
     EXPECT_EQ(filterOf(BodyMotion::Dynamic, CollisionLayer::Moving), kPropCollision);
-    EXPECT_EQ(filterOf(BodyMotion::Kinematic, CollisionLayer::Moving), kPropCollision);
-    EXPECT_EQ(filterOf(BodyMotion::Static, CollisionLayer::Trigger), kWorldCollision);
-    EXPECT_EQ(filterOf(BodyMotion::Kinematic, CollisionLayer::Trigger), kPropCollision);
+    EXPECT_EQ(filterOf(BodyMotion::Kinematic, CollisionLayer::Moving), kPlatformCollision);
+    EXPECT_EQ(filterOf(BodyMotion::Static, CollisionLayer::Trigger), IgnoringDebris(kWorldCollision));
+    EXPECT_EQ(filterOf(BodyMotion::Kinematic, CollisionLayer::Trigger), IgnoringDebris(kPlatformCollision));
 
     const PhysicsBodyId set = made(BodyMotion::Static, CollisionLayer::LocalCollision);
     EXPECT_EQ(world.GetCollisionFilter(set), kWorldCollision);

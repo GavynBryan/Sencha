@@ -305,6 +305,8 @@ TEST(SharedBody, TheHostSharesWhatAClientCanKnow)
     const auto isShared = [&](EntityId entity) { return world.HasComponent<NetReplicated>(entity); };
     const EntityId authored = scene.Crate(Vec3d(0.0f, 1.0f, 0.0f));
     const EntityId platform = scene.Solid(scene.At(Vec3d(4.0f, 1.0f, 0.0f)), Vec3d::One(), BodyMotion::Kinematic);
+    const EntityId debris = scene.Crate(Vec3d(12.0f, 1.0f, 0.0f));
+    world.TryGet<RigidBody>(debris)->SimulatedBy = BodySimulator::EachMachine;
     const auto madeHere = [&] {
         const EntityId crate = scene.Crate(Vec3d(8.0f, 1.0f, 0.0f));
         world.RemoveComponent<PersistentIdComponent>(crate);
@@ -323,6 +325,7 @@ TEST(SharedBody, TheHostSharesWhatAClientCanKnow)
     bodies.Share(world, log);
     EXPECT_TRUE(isShared(authored));
     EXPECT_FALSE(isShared(platform)) << "what moves it is not physics";
+    EXPECT_FALSE(isShared(debris));
     EXPECT_TRUE(isShared(root));
     EXPECT_EQ(world.TryGet<NetSpawnPrefab>(root)->Scene, prefab) << "a client makes the same one";
     EXPECT_FALSE(isShared(part));
