@@ -593,6 +593,8 @@ TEST_F(LogicReplayTest, ALineChosenAsAnotherGraphOpensBringsItsOwnGraphBack)
     OpenIt(play);
     std::string error;
     ASSERT_NE(Bench->Documents.OpenOrFocus(kExpress, error), nullptr) << error;
+    ASSERT_NE(Bench->Graph(), nullptr);
+    ASSERT_EQ(Bench->Graph()->VirtualPath(), kExpress);
 
     Desk->GoToRecord(0);
 
