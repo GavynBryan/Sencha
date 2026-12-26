@@ -1,12 +1,32 @@
 #include <attach/AttachedLight.h>
 
+#include <attach/AttachmentComponents.h>
 #include <ecs/World.h>
 #include <presentation/HeldEffects.h>
 
 #include <algorithm>
 #include <cmath>
 
-AttachResult AttachedLightState::Hold(World& world, AttachedLightSpec spec, std::uint64_t tick, const LeaseOwner& holder)
+float AttachedLightState::Held::IntensityAt(double elapsed) const
+{
+    const double pulse = PulseSeconds > 0.0f ? (PeakScale - 1.0) * std::exp(-elapsed / PulseSeconds) : 0.0;
+    return static_cast<float>(std::lerp(FromIntensity, Intensity * (1.0 + pulse), Timing.Risen(elapsed))
+                              * Timing.Remaining(elapsed));
+}
+
+AttachedLightState::Held* AttachedLightState::FindToTakeUp(const World& world, EntityId root, const LeaseOwner& holder)
+{
+    auto found = std::ranges::find_if(
+        Lights, [&](const Held& light) { return light.Timing.Holder.IsSet() && light.Timing.Holder == holder; });
+    if (found == Lights.end())
+        found = std::ranges::find_if(Lights, [&](const Held& light) {
+            return light.LastHolder == holder && world.TryGet<Attachment>(light.Entity)->Root == root;
+        });
+    return found != Lights.end() ? &*found : nullptr;
+}
+
+AttachResult AttachedLightState::Hold(World& world, AttachedLightSpec spec, std::uint64_t tick, double tickSeconds,
+                                      const LeaseOwner& holder)
 {
     if (Settings.ReducedFlashing)
     {
@@ -17,9 +37,7 @@ AttachResult AttachedLightState::Hold(World& world, AttachedLightSpec spec, std:
     spec.Attachment.Light.Intensity = 0.0f;
 
     std::erase_if(Lights, [&](const Held& light) { return !IsAttached(world, light.Entity); });
-    const auto held = std::ranges::find_if(
-        Lights, [&](const Held& light) { return light.Timing.Holder.IsSet() && light.Timing.Holder == holder; });
-    if (held != Lights.end())
+    if (Held* const held = FindToTakeUp(world, spec.Attachment.Root, holder))
     {
         const LightAttachmentSpec& at = spec.Attachment;
         const AttachResult moved = MoveAttachment(world, held->Entity, at.Root, at.Root, at.Socket, at.Placement);
@@ -29,7 +47,13 @@ AttachResult AttachedLightState::Hold(World& world, AttachedLightSpec spec, std:
         light->Color = spec.Attachment.Light.Color;
         light->Range = spec.Attachment.Light.Range;
         light->PacksFirst = spec.Attachment.Light.PacksFirst;
-        held->Timing.Envelope = spec.Envelope;
+        if (held->Timing.Holder.IsSet())
+            held->Timing.Envelope = spec.Envelope;
+        else
+        {
+            held->FromIntensity = held->IntensityAt(held->Timing.Elapsed(PresentationClock::JustAfter(tick, tickSeconds)));
+            held->Timing = EffectTiming::Held(spec.Envelope, tick, holder);
+        }
         held->Intensity = steady;
         held->PeakScale = spec.PeakScale;
         held->PulseSeconds = spec.PulseSeconds;
@@ -40,6 +64,7 @@ AttachResult AttachedLightState::Hold(World& world, AttachedLightSpec spec, std:
     const EntityId entity = CreateLightAttachment(world, spec.Attachment, &result);
     if (entity.IsValid())
         Lights.push_back({ .Entity = entity,
+                           .LastHolder = holder,
                            .Timing = EffectTiming::Held(spec.Envelope, tick, holder),
                            .Intensity = steady,
                            .PeakScale = spec.PeakScale,
@@ -64,10 +89,7 @@ void AttachedLightState::Update(World& world, const PresentationClock& now)
             DestroyAttachment(world, light.Entity);
             return true;
         }
-        const double pulse = light.PulseSeconds > 0.0f
-                                 ? (light.PeakScale - 1.0) * std::exp(-elapsed / light.PulseSeconds)
-                                 : 0.0;
-        shown->Intensity = static_cast<float>(light.Intensity * light.Timing.Level(elapsed) * (1.0 + pulse));
+        shown->Intensity = light.IntensityAt(elapsed);
         return false;
     });
 }

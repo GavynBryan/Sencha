@@ -4724,6 +4724,9 @@ are in headers of those names. `camera/CameraEffectArguments.h` is gone. `kReduc
 **A hold told over the network is taken at no tick.** A client took it at the authority's, which its own clock is not on,
 so what it showed could stay hidden or outlast its release.
 
+**A light held again as it fades goes on from the brightness it shows.** It was a second light beside the first.
+`AttachedLightState::Hold` takes the length of a tick, as every other hold does.
+
 `SENCHA_RANGE`, `SENCHA_MIN` and `SENCHA_MAX` bound each component of a vector, where they were refused on one.
 
 **A response keeps loaded what it names.** `ResponseDefinitions` gains `Assets` (`logic/ResponseAssetHolds.h`) and is made

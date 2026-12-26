@@ -138,7 +138,8 @@ VerbAdmission AttachedLightOperations::Light(const VerbInvocation& invocation, E
                                                         Vec3d::One()),
                                   .Owner = { WriterId, invocation.Owner } };
 
-    const AttachResult result = state->Hold(*Entities, spec, EffectTickOf(invocation, *Clock), invocation.Owner);
+    const AttachResult result = state->Hold(*Entities, spec, EffectTickOf(invocation, *Clock), Clock->GetFixedDt(),
+                                            invocation.Owner);
     if (result == AttachResult::Attached || result == AttachResult::Updated)
         return VerbAdmission::Accepted;
     EndHeldEffects<AttachedLightState>(*Entities, invocation, *Clock);

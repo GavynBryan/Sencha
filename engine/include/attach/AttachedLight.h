@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <vector>
 
-
 struct AttachedLightSettings
 {
     // No peak above the steady brightness, and no sudden rise or fade.
@@ -33,8 +32,9 @@ class AttachedLightState
 public:
     AttachedLightSettings Settings;
 
-    // Holding again for the same holder changes the light in place, and moves it.
-    AttachResult Hold(World& world, AttachedLightSpec spec, std::uint64_t tick, const LeaseOwner& holder);
+    // Holding again for the same holder changes the light in place, and moves it. One still fading on the same body
+    // goes on from the brightness it shows.
+    AttachResult Hold(World& world, AttachedLightSpec spec, std::uint64_t tick, double tickSeconds, const LeaseOwner& holder);
     void Release(const LeaseOwner& holder, std::uint64_t tick, double tickSeconds);
     void Update(World& world, const PresentationClock& now);
 
@@ -44,11 +44,17 @@ private:
     struct Held
     {
         EntityId Entity;
+        LeaseOwner LastHolder; // kept once Timing.Holder is let go
         EffectTiming Timing;
+        float FromIntensity = 0.0f;
         float Intensity = 0.0f;
         float PeakScale = 1.0f;
         float PulseSeconds = 0.0f;
+
+        [[nodiscard]] float IntensityAt(double elapsed) const;
     };
+
+    [[nodiscard]] Held* FindToTakeUp(const World& world, EntityId root, const LeaseOwner& holder);
 
     std::vector<Held> Lights;
 };
