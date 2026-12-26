@@ -135,6 +135,7 @@ which is how the off path pays nothing.
 |---|---|
 | `PhaseOffscreen` | `Renderer::DrawFrameScheduled` around the offscreen bucket |
 | `PhaseMainColor` | `Renderer::RecordScenePhases` around the opaque scene bucket |
+| `PhaseMirrored` | `Renderer::RecordMirrored` around the mirrored bucket, only on a frame whose blended surfaces read what it draws |
 | `PhaseBlended` | `Renderer::RecordScenePhases` around the blended bucket, in whichever scope it records |
 | `PhasePost` | `Renderer::RecordPostPhase` around the post bucket |
 | `PhaseOutput` | `Renderer::RecordSwapchainPhases` around the present draw |
