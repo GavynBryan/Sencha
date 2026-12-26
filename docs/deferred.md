@@ -359,6 +359,22 @@ do the work and delete the entry.
   a single setting rather than a list -- which would then say it presents
   several together, or a designer asking to apply one stack to many brushes.
 
+## A graph's settings shown as an enemy's are
+
+- **What:** a tactic's or a place's setting shows its default until it is
+  changed, is lit once it is, and has a verb that leads back. A logic graph's,
+  on a step that starts one or on a placed graph, is empty at its default and
+  emptied to go back. Both are called alike, and a value typed into either is
+  brought within its limits, but only the first says beside a value already
+  stored why it no longer fits.
+- **Where:** `editor/common/src/vocabulary/AuthoredSettingRows.cpp` (graphs) and
+  `editor/common/src/data/ParameterRows.cpp` (data documents); what they share
+  is `editor/common/src/vocabulary/AuthoredParameterInput.h`.
+- **Trigger:** the next change to what a setting's row shows or does, or a
+  placed graph that stops running because its graph narrowed a limit. One
+  function then lays a setting out, and a graph's steps and
+  `LogicGraphEditorAdapter` take its verb (`ActInspector`).
+
 ## Previewing a material on the selected faces
 
 - **What:** picking a material on the Shelf (M) does not show it on the
@@ -3578,3 +3594,24 @@ described in `docs/navigation/runtime.md`, "Agents".
   place, and `UsePlaygroundSmoke.cpp` and `SaveStationSmoke.cpp` ask whether the old one is gone.
 - **Trigger:** clients follow the bodies the host simulates (Stage 4c of `docs/plans/physics-overhaul.md`).
 - **Consumer:** ticket 8 of `docs/plans/kairo.md`, which this is the rest of.
+
+## A hunting squad spreads unevenly between hallways
+
+- **What:** eight soldiers who lose the player in Loss Function's hunt arena search every hallway, but now and then
+  three take one and one another. The `loss_function_hunt_fan` test wants two to four in each and fails about 8 runs in
+  40 from its own start, always split east 3, hub 3, north 1, west 2; from varied starts, about 2 in 100.
+- **Where:** `assets/data/combat/search_place.sdata` in Loss Function, whose `crowding` criterion spreads them, and
+  `tests/HuntSmoke.cpp` there (its `fan` scenario). A heavier weight and a longer reach for visited places were tried and changed nothing.
+- **Trigger:** the situation lab (ticket 6.2 of `docs/plans/enemy-behaviour.md`), which shows what each soldier weighed
+  when it chose. Settle there whether the search or the test's bound is wrong.
+- **Consumer:** the test, which until then may be run again when it fails with that split.
+
+## An item's grant shows its settings as a plain list
+
+- **What:** an ability's grant and a tactic's use show what the asset they name declares, each setting by its label and
+  unit. An item's grant does not: the ability is the property's `value`, outside the record that holds the list.
+- **Where:** `grant` in `engine/src/inventory/ItemDefinitionData.cpp`; `DataReferenceConstraints::ParametersOf` is a
+  path down from the record holding the list, read by `DeclaringAsset` in `editor/common/src/data/ParameterRows.cpp`.
+- **Trigger:** the first item whose grant gives an ability a setting. Let the path start at an outer record, or move
+  the reference into the grant.
+- **Consumer:** that item, edited in Kyusu's Data workspace.

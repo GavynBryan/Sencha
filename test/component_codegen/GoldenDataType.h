@@ -1,6 +1,7 @@
 #pragma once
 
 #include <authored/AuthoredAnnotations.h>
+#include <authored/AuthoredParameters.h>
 #include <authored/AuthoredValueTraits.h>
 #include <core/metadata/EnumSchema.h>
 #include <math/Vec.h>
@@ -83,6 +84,11 @@ GoldenWeather
     SENCHA_OPTIONAL
     std::string Next;
 
+    SENCHA_FIELD("next_settings")
+    SENCHA_PARAMETERS_OF("next")
+    SENCHA_OPTIONAL
+    std::vector<AuthoredParameterValue> NextSettings;
+
     SENCHA_FIELD("sky")
     SENCHA_OPTIONAL
     GoldenSky Sky = GoldenSky::Rain;
@@ -94,6 +100,7 @@ GoldenWeather
 
     SENCHA_FIELD("regions")
     SENCHA_WIDGET("cards")
+    SENCHA_TITLED_BY("region")
     SENCHA_OPTIONAL
     std::vector<GoldenRegion> Regions;
 

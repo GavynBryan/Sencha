@@ -5,14 +5,6 @@
 
 #include <algorithm>
 
-namespace
-{
-    bool Mentions(const std::vector<std::string>& errors, std::string_view text)
-    {
-        return std::ranges::any_of(errors, [&](const std::string& error) { return error.find(text) != std::string::npos; });
-    }
-}
-
 TEST(CandidateCompile, TheHostOffersTheEngineOperations)
 {
     const CandidateCatalogs catalogs;

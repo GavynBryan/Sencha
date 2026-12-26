@@ -33,8 +33,11 @@ ProjectSession::ProjectSession(Engine& engine, std::optional<std::string> projec
     , DataDocumentFiles(engine.Content().Assets(), Journal)
     , ContentNames(engine.Content().Assets(),
                    [this](VocabularyCatalog& names) {
-                       if (GameModule.IsValid())
-                           names.InstallModuleVocabulary(*GameModule.Instance);
+                       if (!GameModule.IsValid())
+                           return;
+                       names.InstallModuleVocabulary(*GameModule.Instance);
+                       for (const std::string& refusal : names.Errors())
+                           Host.Logging().GetLogger<ProjectSession>().Warn("vocabulary: {}", refusal);
                    })
     , SavedNames(Journal.SubscribeReport([this](const DocumentSaveResult*) { ContentNames.Forget(); }))
 {
@@ -64,6 +67,7 @@ ProjectSession::ProjectSession(Engine& engine, std::optional<std::string> projec
     // that holds them is scanned.
     RegisterLevelConventionsData(Assets().DataTypes, Assets().DataSchemas);
     LoadModule(modulePath);
+    DataDocumentFiles.SetQueries([this] { return &ContentNames.Names().Queries(); });
     MountContent();
     if (!Descriptor)
         return;
@@ -80,6 +84,7 @@ ProjectSession::~ProjectSession()
 {
     if (ListedContent)
         ListedContent->Update();
+    DataDocumentFiles.SetQueries({});
     if (!GameModule.IsValid())
         return;
     // Declared by the module about to go.
