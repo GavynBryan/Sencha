@@ -4587,3 +4587,14 @@ sustained presentation is held through `PresentedHolds`, so `kAbilityMaxPhasePre
 `CollectLooseBodies`. A client makes no joint to a followed body and no vehicle of one. `BodyCarry` is sent, as which body
 and not how (`BodyCarryWire`), and `CarriedPairs` is new. Net protocol 25. No save, scene or
 cooked format changes.
+
+## v262
+
+**What an agent's group is doing is asked of the engine.** `DecisionAllies` is a World resource each decision pass writes,
+read through `AlliesOf`, `SecondsSinceGroupSaw` and `AllyNearestTarget`, and by content through the `decision.allies.*`
+queries and `decision.arrived`. `DecisionProfile` gains `ally_radius`: a game's own profile that inlines it and has a field
+of that name drops its own. `HasArrived` says whether an agent stands where it was going.
+
+A decision state may have an empty list of tactics. `DecisionRunStats` gains `AlliesLeftOut`. `DecisionHooks::Prepare` and
+`Bound`, `DecisionAgents::GroupMembers` and `HasBound`, and both `CollectGroupMembersWithin` are gone; a fact a decision
+needs is a query. No save, wire or cooked format changes.

@@ -46,6 +46,11 @@ struct SENCHA_RECORD DecisionProfile
     SENCHA_TOOLTIP("Seconds an option with nowhere to go stays ruled out.") SENCHA_MIN(0) SENCHA_OPTIONAL
     float UnavailableSeconds = 1.0f;
 
+    SENCHA_FIELD("ally_radius") SENCHA_LABEL("Ally radius")
+    SENCHA_TOOLTIP("Members of its group farther than this are not counted as allies; 0 counts them all.")
+    SENCHA_UNITS("m") SENCHA_MIN(0) SENCHA_OPTIONAL
+    float AllyRadius = 0.0f;
+
     [[nodiscard]] const DecisionState* FindState(std::string_view name) const;
     // Refuses states and tactics together, and neither, and an exit to a state it does not have.
     static std::string Finish(DecisionProfile& profile);
