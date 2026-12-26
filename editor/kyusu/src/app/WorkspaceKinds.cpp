@@ -13,6 +13,7 @@
 #include "UiPreviewWorkspace.h"
 #include "authoring/AnimationPredicateAuthoring.h"
 #include "authoring/ParticleSubtypeAuthoring.h"
+#include "decision/DecisionProfileAuthoring.h"
 #include "logic/LogicGraphAuthoring.h"
 #include "logic/LogicGraphReadings.h"
 
@@ -26,8 +27,9 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
     // One reading of a graph for the sheets and the map of it.
     const auto graphs = std::make_shared<LogicGraphReadings>(session.Assets(), session.DataDocuments(), session.Vocabulary());
     // Every workspace that shows data documents reads them the same way.
-    const DataSubtypeAuthoringSetup authorings = [graphs](DataSubtypeAuthoringRegistry& registry) {
+    const DataSubtypeAuthoringSetup authorings = [graphs, &session](DataSubtypeAuthoringRegistry& registry) {
         RegisterBuiltInSubtypeAuthoring(registry);
+        RegisterDecisionProfileAuthoring(registry, session.Assets(), session.Vocabulary());
         (void)registry.Register(CreateLogicGraphAuthoring(*graphs));
         RegisterAnimationSubtypeAuthoring(registry);
         RegisterParticleSubtypeAuthoring(registry);

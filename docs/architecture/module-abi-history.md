@@ -4795,6 +4795,15 @@ No save or wire format changes.
 
 ## v274
 
+**A decision can be made outside an agent.** `TacticTable.h`, `DecisionStateGraph.h`,
+`DecisionTransition.h` and `assets/data/LeasedBinding.h` move from the engine's sources to its installed headers, so the
+editor decides by the same code as the game. `ChooseTactic` is the exits, the hold and the choice of one decision;
+`HoldsWhileItLives` says whether what an agent runs holds it, and `GoesOn` whether what it chose is what it already does.
+`SelectionOptionBit` is an option in `SelectionContext::Unavailable`. The questions about how far, how high and how fast a
+target is say their units. No type that was public changes, and no save, wire or cooked format does.
+
+## v275
+
 **Debris is each machine's own.** `RigidBody` gains `simulated_by` (`BodySimulator`), `server` by default. A dynamic body
 that says `each_machine` is simulated by every machine for itself and is never sent (`IsDebris`, `physics/BodyFollowing.h`).
 It is on the engine's sixth channel and profile, Debris, and meets World and Debris alone, so it moves and stops nothing that
