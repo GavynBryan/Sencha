@@ -176,15 +176,15 @@ struct AuthoredValueTraits<GoldenWeather>
     static_assert(IsAuthoredDataValue<Vec3d>(),
                   "test/component_codegen/GoldenDataType.h:99: SENCHA_DATA_TYPE 'GoldenWeather': member 'Wind' has type 'Vec3d', which a data type cannot hold");
     static_assert(IsAuthoredResultType<std::vector<GoldenRegion>>,
-                  "test/component_codegen/GoldenDataType.h:104: SENCHA_DATA_TYPE 'GoldenWeather': member 'Regions' has type 'std::vector<GoldenRegion>', which is not an authored result type");
+                  "test/component_codegen/GoldenDataType.h:105: SENCHA_DATA_TYPE 'GoldenWeather': member 'Regions' has type 'std::vector<GoldenRegion>', which is not an authored result type");
     static_assert(IsAuthoredDataValue<std::vector<GoldenRegion>>(),
-                  "test/component_codegen/GoldenDataType.h:104: SENCHA_DATA_TYPE 'GoldenWeather': member 'Regions' has type 'std::vector<GoldenRegion>', which a data type cannot hold");
+                  "test/component_codegen/GoldenDataType.h:105: SENCHA_DATA_TYPE 'GoldenWeather': member 'Regions' has type 'std::vector<GoldenRegion>', which a data type cannot hold");
     static_assert(IsAuthoredResultType<std::optional<GoldenTiming>>,
-                  "test/component_codegen/GoldenDataType.h:107: SENCHA_DATA_TYPE 'GoldenWeather': member 'Gust' has type 'std::optional<GoldenTiming>', which is not an authored result type");
+                  "test/component_codegen/GoldenDataType.h:108: SENCHA_DATA_TYPE 'GoldenWeather': member 'Gust' has type 'std::optional<GoldenTiming>', which is not an authored result type");
     static_assert(IsAuthoredDataValue<std::optional<GoldenTiming>>(),
-                  "test/component_codegen/GoldenDataType.h:107: SENCHA_DATA_TYPE 'GoldenWeather': member 'Gust' has type 'std::optional<GoldenTiming>', which a data type cannot hold");
+                  "test/component_codegen/GoldenDataType.h:108: SENCHA_DATA_TYPE 'GoldenWeather': member 'Gust' has type 'std::optional<GoldenTiming>', which a data type cannot hold");
     static_assert(AuthoredDataRecord<GoldenTiming>,
-                  "test/component_codegen/GoldenDataType.h:110: SENCHA_DATA_TYPE 'GoldenWeather': member 'Timing' is SENCHA_INLINE but 'GoldenTiming' is not a SENCHA_RECORD");
+                  "test/component_codegen/GoldenDataType.h:111: SENCHA_DATA_TYPE 'GoldenWeather': member 'Timing' is SENCHA_INLINE but 'GoldenTiming' is not a SENCHA_RECORD");
 
     static void Describe(DataFieldSchema& field)
     {
@@ -258,6 +258,7 @@ struct AuthoredValueTraits<GoldenWeather>
             AuthoredValueTraits<std::vector<GoldenRegion>>::Describe(member);
             member.Required = false;
             AuthoredValueField(member).Editor.Widget = "cards";
+            AuthoredValueField(member).Editor.TitleKey = "region";
             field.Children.push_back(std::move(member));
         }
         {

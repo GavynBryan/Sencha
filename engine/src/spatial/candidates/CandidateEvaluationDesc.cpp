@@ -344,11 +344,11 @@ DataSchema MakeCandidateEvaluationSchema()
     DataFieldSchema parameters = AuthoredParametersField("parameters", "Parameters");
     parameters.MaxElements = kMaxCandidateParameters;
     root.Children.push_back(std::move(parameters));
-    root.Children.push_back(DataField::Cards("slots", "Slots", std::move(slot)));
-    DataFieldSchema generators = DataField::Cards("generators", "Generators", std::move(generator));
+    root.Children.push_back(DataField::Cards("slots", "Slots", std::move(slot), "name"));
+    DataFieldSchema generators = DataField::Cards("generators", "Generators", std::move(generator), "generator");
     generators.Required = true;
     root.Children.push_back(std::move(generators));
-    root.Children.push_back(DataField::Cards("criteria", "Criteria", std::move(criterion)));
+    root.Children.push_back(DataField::Cards("criteria", "Criteria", std::move(criterion), "measure"));
     root.Children.push_back(std::move(selection));
     root.Children.push_back(std::move(limits));
 
