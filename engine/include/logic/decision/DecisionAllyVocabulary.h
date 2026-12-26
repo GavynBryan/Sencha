@@ -47,8 +47,8 @@ public:
     SENCHA_QUERY("decision.allies.share_arrived")
     SENCHA_LABEL("Share arrived")
     SENCHA_CATEGORY("Decision / Allies")
-    SENCHA_DESCRIPTION("The share of the agent and its allies, 0 to 1, that are running a tactic carrying the tag and "
-                       "have reached where it sent them.")
+    SENCHA_DESCRIPTION("The share of the agent and its allies, 0 to 1, that have reached where a tactic carrying the tag "
+                       "sent them, while they run it or as it ends.")
     std::optional<float> ShareArrived(
         SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent,
         SENCHA_ARG("tag") SENCHA_LABEL("Tag") GameplayTagId tag,
