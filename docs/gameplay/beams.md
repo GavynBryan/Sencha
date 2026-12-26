@@ -25,7 +25,8 @@ what it reads of the ability's record changes, such as the last hit, and the
 beam moves its end, start, mesh or effect in place, with no restart of the beam
 or of its end effect. Acquired again for the same holder, as a late joiner's or
 a replay's first sight is, it changes in place too, so there is never a second
-beam for one hold.
+beam for one hold. It is held on `from` (`SENCHA_TARGET`): a client told of a held
+beam (`docs/architecture/lasting-facts.md`) shows it once `from` is there.
 
 ## Where they are kept
 
@@ -49,4 +50,6 @@ in `Overflowed`.
 
 A beam is straight: one aimed through a world link is drawn to the aperture,
 not on through (`docs/deferred.md`, "A span through a world link"). A `from`
-that is gone, or names nothing, is refused before anything is made.
+that is gone, or names nothing, makes nothing: `vfx.beam` is refused, and
+`vfx.beam_hold` answers that what it is on is not here (`UnresolvedReference`),
+which a presenter waits out.

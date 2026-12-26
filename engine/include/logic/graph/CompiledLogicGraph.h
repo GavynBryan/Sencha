@@ -91,6 +91,8 @@ struct CompiledLogicGraph
     std::vector<std::string> Data;
     // By event, each once.
     std::vector<LogicGraphHears> Hears;
+    // Of its steps and states and how much room it needs. Two machines with the same one mean the same by a place in it.
+    std::uint64_t Digest = 0;
 
     [[nodiscard]] const LogicGraphHears* FindHears(AuthoredEventId event) const
     {

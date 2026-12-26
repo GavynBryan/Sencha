@@ -20,12 +20,24 @@ struct EntityId
     auto operator<=>(const EntityId&) const = default;
 };
 
+inline uint64_t PackEntity(EntityId entity)
+{
+    return (static_cast<uint64_t>(entity.Generation) << 32)
+        | static_cast<uint64_t>(entity.Index);
+}
+
+// No entity has generation 0, so 0 unpacks to none.
+inline EntityId UnpackEntity(uint64_t value)
+{
+    const auto generation = static_cast<uint32_t>(value >> 32);
+    return generation == 0 ? EntityId{} : EntityId{ static_cast<uint32_t>(value & 0xffffffffu), generation };
+}
+
 struct EntityIdHash
 {
     [[nodiscard]] std::size_t operator()(EntityId entity) const noexcept
     {
-        std::uint64_t state = (static_cast<std::uint64_t>(entity.Index) << 32)
-                            | static_cast<std::uint64_t>(entity.Generation);
+        std::uint64_t state = PackEntity(entity);
         return static_cast<std::size_t>(SplitMix64(state));
     }
 };

@@ -66,7 +66,7 @@ std::vector<std::byte> NetChannelSet::BuildPacket(NetChannelKind kind,
     return packet;
 }
 
-bool NetChannelSet::Send(NetChannelKind kind, std::span<const std::byte> message)
+bool NetChannelSet::Send(NetChannelKind kind, std::span<const std::byte> message, NetReliableUse use)
 {
     if (kind == NetChannelKind::UnreliableSequenced)
     {
@@ -102,7 +102,7 @@ bool NetChannelSet::Send(NetChannelKind kind, std::span<const std::byte> message
             : (message.size() + kNetMaxFragmentPayloadBytes - 1) / kNetMaxFragmentPayloadBytes;
 
     // Each fragment is a datagram, so a fragmented message counts for all of them.
-    if (ReliableWindowUsed() + fragmentCount > kNetReliableWindow)
+    if (!HasReliableRoom(use, fragmentCount))
         return false;
 
     const std::uint16_t messageId = NextMessageId++;
@@ -120,6 +120,7 @@ bool NetChannelSet::Send(NetChannelKind kind, std::span<const std::byte> message
             NextReliableSequence = 1;
         Outstanding.push_back(Outbound{
             .Sequence = sequence,
+            .Use = use,
             .Packet = BuildPacket(kind,
                                   sequence,
                                   message.subspan(offset, length),
@@ -129,6 +130,22 @@ bool NetChannelSet::Send(NetChannelKind kind, std::span<const std::byte> message
         });
     }
     return true;
+}
+
+bool NetChannelSet::HasReliableRoom(NetReliableUse use, std::size_t datagrams) const
+{
+    const std::size_t used = ReliableWindowUsed();
+    const auto facts =
+        static_cast<std::size_t>(std::ranges::count(Outstanding, NetReliableUse::LastingFacts, &Outbound::Use));
+    switch (use)
+    {
+    case NetReliableUse::Session: return used + datagrams <= kNetReliableWindow;
+    case NetReliableUse::CosmeticVerbs: return used - facts + datagrams <= kNetCosmeticReliableShare;
+    case NetReliableUse::LastingFacts:
+        return facts + datagrams <= kNetFactReliableShare
+            && used + datagrams <= kNetCosmeticReliableShare + kNetFactReliableShare;
+    }
+    return false;
 }
 
 std::size_t NetChannelSet::ReliableWindowUsed() const

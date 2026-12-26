@@ -97,7 +97,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_DECLARED_KEY` | data member | The same, for a key declared elsewhere that this record names: a copy of the record keeps it. |
 | `SENCHA_STEP(x)` | data member | How far one nudge moves a number in an editor. |
 | `SENCHA_ARG(key)` | parameter | An argument, by its persisted key. |
-| `SENCHA_TARGET(key[, C])` | parameter | An entity argument, optionally expected to carry `C`. On a verb or lease, a target that is not alive is refused before the method runs. |
+| `SENCHA_TARGET(key[, C])` | parameter | An entity argument, optionally expected to carry `C`. On a verb or lease, a target that is not alive is refused before the method runs. A lease is held on its first one: a cosmetic lease with an entity argument must have one. |
 | `SENCHA_OMIT_UNREPLICATED` | `std::optional<EntityId>` parameter of a cosmetic verb | See "Left out for other machines". |
 | `SENCHA_RANGE(min, max)` | parameter, data member | The numeric range the value accepts. |
 | `SENCHA_MIN(x)`, `SENCHA_MAX(x)` | parameter, data member | One end of that range, or both; not beside `SENCHA_RANGE`. |
@@ -442,10 +442,15 @@ change to any of them moves its revision.
   that a hold on an entity that has ended, by the lease's first `SENCHA_TARGET`,
   has failed whatever its provider would say. A lease that does not complete is
   always `Held` and is never probed; `Completes` is part of the contract.
+- **Taken again.** An owner that acquires a lease it already holds has the new one in
+  place of the old, never both. Refused, a provider may keep the old one or drop it.
 - **Scope.** `Gameplay` or `Cosmetic`. A producer states its own scope in
   `VerbInvocationSource::Scope`, and a cosmetic producer that names a gameplay
   verb is refused (`ScopeMismatch`): presentation can never change simulation.
   A gameplay producer may ask for cosmetic operations.
+  One that only the authority runs sets `RelayToPeers`: every other machine then
+  runs the verb too, or holds the same lease for as long
+  (`docs/gameplay/responses.md`, "Authority and the network").
 - **Prediction.** `AuthorityOnly`, `Presentation` or `Simulation`: whether a
   predicting client may run the operation for its own pawn, never, wherever
   presentation runs, or as a journaled state change that replay repeats. A
@@ -534,8 +539,10 @@ VerbResult<T, E = VerbNoReason>    // a value, or E's reason, or a status; needs
 accepted and a producer asked for it. The adapter also answers the common cases
 before the method runs: an argument that does not decode is `InvalidArguments`
 naming its slot, and a `SENCHA_TARGET` entity that is not alive is
-`UnresolvedReference` naming it (a present optional target is checked, an absent
-one is not). For that check a provider whose verbs take a target answers
+`UnresolvedReference` naming it. An optional target is checked when it names an
+entity. One that names none, as a cue's `target` does when nothing was hit, reaches
+the method, which refuses it or shows it on no entity: a sound at its point, a
+camera effect in every view. For that check a provider whose verbs take a target answers
 `const World& AuthoredWorld() const`; the companion refuses to compile one that
 does not. Queries keep answering `Unavailable` for a target that does not apply.
 

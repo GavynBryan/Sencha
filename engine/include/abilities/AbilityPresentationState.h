@@ -2,8 +2,6 @@
 
 #include <abilities/AbilityCapacity.h>
 #include <ecs/ComponentAnnotations.h>
-#include <ecs/EntityId.h>
-#include <math/Vec.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -11,8 +9,8 @@
 
 inline constexpr std::size_t kAbilityGuessedCueMemory = 16;
 
-// Phase a record's sustained presentation is for, when none is held.
-inline constexpr std::uint8_t kAbilityNotSustained = 0xFF;
+// Of a record, before a phase of it is presented.
+inline constexpr std::uint8_t kAbilityNoPhasePresented = 0xFF;
 
 enum class AbilityPresentationFollow : std::uint8_t
 {
@@ -30,13 +28,7 @@ struct SENCHA_COMPONENT("sencha.ability_presentation_state") AbilityPresentation
         // The record's identity (AbilityActivationIdentity); zero for an empty slot.
         std::uint64_t Activation = 0;
         std::uint32_t Pulses = 0;
-        std::uint8_t SustainedPhase = kAbilityNotSustained;
-        // What the sustained presentation was last given of the record, so one
-        // that updates is told only when what it reads changes.
-        EntityId HeldTarget;
-        Vec3d HeldPoint = Vec3d::Zero();
-        Vec3d HeldNormal = Vec3d::Zero();
-        std::int64_t HeldSeed = 0;
+        std::uint8_t PresentedPhase = kAbilityNoPhasePresented;
     };
 
     Shown Records[kAbilitySlotCapacity] = {};

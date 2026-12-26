@@ -1,3 +1,5 @@
+#include "NetContentPhases.h"
+
 #ifdef SENCHA_ENABLE_UI
 #include <render/feature/UiRenderFeature.h>
 #include <render/feature/UiTextureRenderFeature.h>
@@ -1197,6 +1199,7 @@ void Engine::ResetNetSessionState()
     ReplicationState.Reset();
     CVarPublisherState.Reset();
     CosmeticRelayState.Reset();
+    ForgetToldContent(*this, LoggingState.GetLogger<Engine>());
     PeerCommandState.Reset();
     NetStatsState.Reset();
     NetClockState.Reset();

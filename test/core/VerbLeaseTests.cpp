@@ -1,8 +1,10 @@
 // What a verb's kind and classification add to dispatch: a lease is acquired for an
 // owner and released by it, an instant verb is never held, a cosmetic producer
 // cannot reach a gameplay operation, only a lease that completes is asked how it
-// stands, and a hold whose owner has ended is released.
+// stands, a hold whose owner has ended is released, and one that updates is updated
+// where a presenter would take it again.
 
+#include <authored/PresentedHolds.h>
 #include <authored/VerbBindingCompiler.h>
 #include <authored/VerbDispatcher.h>
 #include <core/metadata/DataSchema.h>
@@ -10,6 +12,7 @@
 
 #include <gtest/gtest.h>
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -370,4 +373,47 @@ TEST_F(VerbLeaseTest, AHoldGivenNewArgumentsIsHeldOnWhatTheyNameNow)
 TEST_F(VerbLeaseTest, OnlyALeaseUpdates)
 {
     EXPECT_FALSE(Declare(Verbs, { .Name = "test.once", .Updates = true }));
+}
+
+TEST_F(VerbLeaseTest, AShownHoldTakenAgainIsUpdatedWhenItsLeaseUpdatesAndAcquiredAgainWhenItDoesNot)
+{
+    ASSERT_TRUE(Declare(Verbs, { .Name = "test.hold", .Kind = VerbKind::Lease }));
+    ASSERT_TRUE(Declare(Verbs, { .Name = "test.beam", .Kind = VerbKind::Lease, .Updates = true }));
+    VerbDispatcher dispatcher(Verbs);
+    RecordingOperation held;
+    RecordingOperation beam;
+    const VerbBindingToken heldToken = dispatcher.Bind(Verbs.Find("test.hold"), held);
+    const VerbBindingToken beamToken = dispatcher.Bind(Verbs.Find("test.beam"), beam);
+    World world;
+    PresentedHolds holds("test");
+    const PresentedHoldName heldName{ .Of = Holder.Entity, .What = 1 };
+    const PresentedHoldName beamName{ .Of = Holder.Entity, .What = 2 };
+    const auto pass = [&](std::uint64_t tick, const std::function<void()>& name) {
+        holds.BeginPass(tick);
+        name();
+        holds.EndPass(dispatcher, {});
+    };
+    const auto takeBoth = [&] {
+        holds.Take(dispatcher, heldName, Compile("test.hold"), {}, {});
+        holds.Take(dispatcher, beamName, Compile("test.beam"), {}, {});
+    };
+
+    pass(1, takeBoth);
+    pass(2, takeBoth);
+    ASSERT_EQ(held.Calls.size(), 2u);
+    EXPECT_EQ(held.Calls[1].Step, LeaseStep::Acquire) << "taken again in place of the one before";
+    ASSERT_EQ(beam.Calls.size(), 2u);
+    EXPECT_EQ(beam.Calls[1].Step, LeaseStep::Update);
+
+    pass(3, [&] {
+        EXPECT_TRUE(holds.Keep(dispatcher, world, heldName));
+        EXPECT_TRUE(holds.Keep(dispatcher, world, beamName));
+        holds.Follow(dispatcher, beamName, Compile("test.beam"), {}, {});
+    });
+    EXPECT_EQ(beam.Calls.size(), 2u) << "followed with what it holds with, it is left alone";
+
+    pass(4, [] {});
+    EXPECT_EQ(held.Calls.back().Step, LeaseStep::Release);
+    EXPECT_EQ(beam.Calls.back().Step, LeaseStep::Release);
+    EXPECT_EQ(holds.Count(), 0u);
 }

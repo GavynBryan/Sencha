@@ -667,6 +667,12 @@ bool ReplicationRuntime::AcknowledgeZone(PeerId peer, ZoneId zone)
     return true;
 }
 
+bool ReplicationRuntime::MayBeToldOf(PeerId peer, ZoneId zone) const
+{
+    const auto known = Peers.find(peer);
+    return known != Peers.end() && known->second.Zones().MayBeToldOf(zone, StreamedZones_);
+}
+
 void ReplicationRuntime::ReleaseRevokedZone(RuntimeWorld& world, ZoneId zone, INetPrefabSpawner* prefabs,
                                             ReplicationInterpolation* interpolation)
 {

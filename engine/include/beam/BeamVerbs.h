@@ -78,7 +78,7 @@ public:
     SENCHA_UPDATES
     VerbAdmission Hold(
         const VerbInvocation& invocation,
-        SENCHA_ARG("from") SENCHA_LABEL("From") SENCHA_DESCRIPTION("The entity it starts at.") EntityId from,
+        SENCHA_TARGET("from") SENCHA_LABEL("From") SENCHA_DESCRIPTION("The entity it starts at.") EntityId from,
         SENCHA_ARG("mesh") SENCHA_LABEL("Mesh") SENCHA_DESCRIPTION("One metre long along +Z and one across.")
             SENCHA_ASSET(StaticMesh) const AssetRef& mesh,
         SENCHA_ARG("material") SENCHA_LABEL("Material") SENCHA_ASSET(Material) const AssetRef& material,

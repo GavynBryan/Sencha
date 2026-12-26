@@ -118,7 +118,7 @@ void BeamState::HoldEndEffect(World& world, Shown& shown, DataAssetHandle effect
 {
     ParticleRuntime* particles = world.TryGetResource<ParticleRuntime>();
     if (particles != nullptr && shown.End.IsValid())
-        (void)particles->Release(EndEffectHolder(shown.End));
+        (void)particles->Release(EndEffectHolder(shown.End), world);
     shown.EndEffect = effect;
     if (particles == nullptr || !effect.IsValid())
         return;
@@ -151,7 +151,7 @@ void BeamState::End(World& world, const Shown& shown) const
 {
     ParticleRuntime* particles = world.TryGetResource<ParticleRuntime>();
     if (particles != nullptr && shown.End.IsValid())
-        (void)particles->Release(EndEffectHolder(shown.End));
+        (void)particles->Release(EndEffectHolder(shown.End), world);
     // The mesh and the end are mounted on the anchor and go with it.
     if (world.IsAlive(shown.Anchor))
         DestroyAttachment(world, shown.Anchor);

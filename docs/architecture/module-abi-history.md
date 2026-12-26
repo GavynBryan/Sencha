@@ -4561,6 +4561,23 @@ The mesh pass draws a view with `RenderLightSet::NeedsReflectionPipelines` by pi
 `MeshLayerPipelineState` takes a `MeshDrawVariant` where it took whether items are drawn in part. No save, wire, scene or cooked
 format changes.
 
+## v260
+
+**A client is told what lasts.** Network protocol 24. The authority names lasting facts (`NetFactPublisher`), and a client
+keeps the latest of each (`NetFactStore`), whenever it joined. Two things are told so: a cosmetic lease that is held,
+which a client holds as well (`PresentedHolds`, `NetHeldVerbPresenter`), and where a logic graph stands, so that a client can
+answer questions about it. `Engine::LastingFacts()` reaches both ends.
+
+**A cosmetic lease names what it is on.** One with an `EntityId` argument needs `SENCHA_TARGET` on it, and its provider
+an `AuthoredWorld()`, or the generator refuses it. `ParticleRuntime::Release` takes the World as well. `NetSession::Send`
+and `NetChannelSet::Send` take whose share of the reliable window a message comes out of (`NetReliableUse`).
+
+`NetVerbNames` is `NetWireNames`, with `Find` for a placed entity, in `net/NetAuthoredValue.h` with `NetWriteAuthoredValue`
+and `NetReadAuthoredValue`. `NetVerbEncode` and `NetVerbDecode` are `NetEncodeResult` and `NetDecodeResult`, which tell too long
+(`OverLimit`) from what never travels, and an entity that is not here (`Absent`) from a tag this build lacks (`Unknown`). An ability's
+sustained presentation is held through `PresentedHolds`, so `kAbilityMaxPhasePresents`, `kAbilityMaxSustainedPresentations`,
+`kAbilityNotSustained` and `SustainedPhase` are gone. No save or cooked format changes.
+
 ## v263
 
 **Strikes are delivered in one place, and made by verbs.** `StrikeDelivery` (`strike/StrikeDelivery.h`) applies a
@@ -4582,9 +4599,10 @@ its tip to its thrower's aim. `AimPointOf` (`controller/Aim.h`) is the point an 
 that named "Contact Line Span" names "Span", and a map cooked with one is cooked again.
 
 **A held lease may take new arguments in place.** `LeaseStep::Update`, `VerbDefinition::Updates` (part of the
-contract), `SENCHA_UPDATES` and `VerbDispatcher::UpdateLease`. `AbilityPresentationSystem` updates a held lease that
-declares it whenever the arguments it reads change. `AbilityPresentationState::Shown` keeps what it last gave. An
-update records the hold again, so one moved onto another target is held on that one (`HeldOn`).
+contract), `SENCHA_UPDATES` and `VerbDispatcher::UpdateLease`. `PresentedHolds::Follow` updates a held one that
+declares it when the arguments it reads change, which `AbilityPresentationSystem` asks each frame, and `PresentedHolds`
+updates such a hold taken again where it acquired it again. An update records the hold again, so one moved onto another
+target is held on that one (`HeldOn`).
 
 **Beams.** `vfx.beam` and `vfx.beam_hold` (`BeamOperations`, `beam/BeamVerbs.h`) and the `BeamState` resource every
 runtime World carries (`beam/Beams.h`); `PlaceBeams` runs each frame before `PlaceSpans`. `LeaseMesh`

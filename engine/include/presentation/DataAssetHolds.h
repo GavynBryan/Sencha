@@ -21,13 +21,17 @@ struct DataAssetHolds
     PresentationContributions<DataAssetHandle, DataAssetHold> ByAsset;
 };
 
-// Does not keep the asset loaded: whoever calls this does. With no holder entity, it lasts until released.
+// In place of another the same owner holds. Does not keep the asset loaded: whoever calls this does.
+// With no holder entity, it lasts until released.
 template <typename Kind>
 void HoldDataAsset(World& world, DataAssetHandle asset, const PresentationOwner& owner, int order = 0)
 {
     if (!world.HasResource<DataAssetHolds<Kind>>())
         world.AddResource<DataAssetHolds<Kind>>();
-    (void)world.GetResource<DataAssetHolds<Kind>>().ByAsset.Set(asset, { .Owner = owner, .Order = order });
+    auto& holds = world.GetResource<DataAssetHolds<Kind>>().ByAsset;
+    holds.RemoveWhere([&](DataAssetHandle other, const DataAssetHold& hold) { return other != asset && hold.Owner == owner; },
+                      [](DataAssetHandle, const DataAssetHold&) {});
+    (void)holds.Set(asset, { .Owner = owner, .Order = order });
 }
 
 template <typename Kind>

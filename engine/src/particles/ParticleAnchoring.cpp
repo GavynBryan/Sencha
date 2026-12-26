@@ -12,14 +12,6 @@
 
 namespace
 {
-// Local-space particles were hidden with their anchor, so an anchor lost while
-// hidden takes them with it rather than showing them again where it was.
-ParticleEndPolicy LossPolicyOf(const ParticleRuntime& runtime, const ParticleEffectInstance& instance)
-{
-    const bool hidden = !runtime.WasPresented(instance);
-    return instance.Space == ParticleSimulationSpace::Local && hidden ? ParticleEndPolicy::Destroy : instance.OnLost;
-}
-
 // Asked once a frame, so that where nobody's gravity is turned no emitter has its root looked up.
 bool AnyGravityIsTurned(const World& world)
 {
@@ -70,11 +62,11 @@ void ParticleAnchoring::Place(World& world, const StoragePartitionSet& visible, 
             const bool placedStill = world.IsAlive(entity) && placedRegistered
                                   && world.HasComponent<ParticleEmitterComponent>(entity);
             if (!placedStill)
-                Endings.push_back({ handle, LossPolicyOf(runtime, instance) });
+                Endings.push_back({ handle, runtime.LossPolicyOf(instance) });
             return;
         }
         if (!world.IsAlive(entity))
-            Endings.push_back({ handle, LossPolicyOf(runtime, instance) });
+            Endings.push_back({ handle, runtime.LossPolicyOf(instance) });
         else if (visible.Contains(world.GetEntityPartition(entity)))
             Following.push_back(handle);
     });

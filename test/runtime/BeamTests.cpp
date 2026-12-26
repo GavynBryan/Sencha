@@ -228,13 +228,15 @@ TEST_F(Beams, ABeamsEntitiesGoWithItsStartIntoAnotherPartitionAndOutliveTheZoneI
     EXPECT_EQ(Shown(), 1u) << "the zone it left unloading takes nothing of it";
 }
 
-TEST_F(Beams, ABeamFromAStartThatIsGoneIsRefusedAndMakesNothing)
+// A held one is on its start (SENCHA_TARGET), so one whose start is not here waits for it, as a client
+// told of a hold does.
+TEST_F(Beams, ABeamFromAStartThatIsGoneIsNotShownAndMakesNothing)
 {
     const EntityId gone = MakeBody(kZone);
     Entities.DestroyEntity(gone);
     EXPECT_EQ(Timed(Vec3d(0.0f, 0.0f, -5.0f), 0.1f, gone), VerbAdmission::Refused);
     EXPECT_EQ(Hold(LeaseStep::Acquire, "point", Point(Vec3d(0.0f, 0.0f, -5.0f)), {}, 30.0f, gone),
-              VerbAdmission::Refused);
+              VerbAdmission::UnresolvedReference);
     EXPECT_EQ(Shown(), 0u);
     EXPECT_EQ(Attached(kZone), 0u);
 }
