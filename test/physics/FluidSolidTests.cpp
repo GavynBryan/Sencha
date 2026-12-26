@@ -13,17 +13,21 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <string>
+#include <vector>
 
 namespace
 {
 constexpr AssetId kCrust{ 0xC0 };
 constexpr AssetId kGel{ 0x6E1 };
+constexpr AssetId kRagged{ 0x4A6 };
 constexpr float kLevel = 2.0f;
 constexpr float kRise = 0.02f;
 constexpr float kThickness = 0.18f;
 constexpr float kLasts = 3.0f;
+constexpr float kUnevenness = 0.4f;
 
 // A pool 40 metres across and 4 deep, whose surface is at kLevel.
 class PoolScene : public AuthoredJointScene
@@ -37,6 +41,7 @@ public:
         Entities().AddComponent<FluidVolume>(Pool, FluidVolume{});
         AddPrefab(kCrust);
         AddPrefab(kGel);
+        AddPrefab(kRagged, kUnevenness);
         Tick();
     }
 
@@ -79,9 +84,11 @@ protected:
     }
 
 private:
-    void AddPrefab(AssetId prefab)
+    void AddPrefab(AssetId prefab, float unevenness = 0.0f)
     {
-        const FluidSolid solid{ .Thickness = kThickness, .Rise = kRise, .Lasts = kLasts };
+        const FluidSolid solid{
+            .Thickness = kThickness, .Rise = kRise, .Lasts = kLasts, .Unevenness = unevenness
+        };
         Prefabs.Register(prefab, [solid](World& world, StoragePartitionId partition) {
             const EntityId root = world.CreateEntity(partition);
             world.AddComponent<LocalTransform>(root, LocalTransform{});
@@ -94,7 +101,8 @@ private:
         Prefabs.Describe(prefab, ResolveComponentTypeId<FluidSolid>(),
                          JsonValue(JsonValue::Object{ { "thickness", JsonValue(double{ kThickness }) },
                                                       { "rise", JsonValue(double{ kRise }) },
-                                                      { "lasts", JsonValue(double{ kLasts }) } }));
+                                                      { "lasts", JsonValue(double{ kLasts }) },
+                                                      { "unevenness", JsonValue(double{ unevenness }) } }));
     }
 };
 
@@ -153,6 +161,44 @@ TEST(FluidSolid, IsSolidOutToItsRadiusAcrossTheTilesItLiesOn)
         }
         EXPECT_FALSE(at(3.15f).has_value()) << "turn " << turn;
     }
+}
+
+TEST(FluidSolid, AnUnevenEdgeWandersInsideTheRadius)
+{
+    PoolScene pool;
+    constexpr float radius = 3.0f;
+    // Off the grid all the way out: a ray along the very line where two triangles meet can pass between them.
+    constexpr float middle = 0.13f;
+    ASSERT_EQ(pool.Solidify(Vec3d(middle, kLevel, middle), radius, kRagged), VerbAdmission::Accepted);
+    pool.Tick();
+    std::vector<float> edge;
+    for (int turn = 0; turn < 32; ++turn)
+    {
+        const float angle = static_cast<float>(turn) * 6.2831853f / 32.0f;
+        float out = 0.0f;
+        while (out < radius + 1.0f && pool.TopAt(middle + out * std::cos(angle), middle + out * std::sin(angle)))
+            out += 0.02f;
+        edge.push_back(out);
+    }
+    const auto [nearest, furthest] = std::ranges::minmax(edge);
+    EXPECT_LT(furthest, radius + 0.05f);
+    EXPECT_GT(nearest, radius - kUnevenness - 0.15f);
+    EXPECT_GT(furthest - nearest, 0.15f) << "it is as good as round";
+}
+
+TEST(FluidSolid, SolidifiedAgainAnUnevenEdgeIsWhereItWas)
+{
+    PoolScene pool;
+    const auto solidify = [&] {
+        EXPECT_EQ(pool.Solidify(Vec3d(3.0f, kLevel, 3.0f), 2.0f, kRagged), VerbAdmission::Accepted);
+        const std::vector<EntityId> tiles = pool.Tiles();
+        EXPECT_EQ(tiles.size(), 1u);
+        return pool.Entities().TryGet<FluidSolidTile>(tiles.at(0))->Corners;
+    };
+    const FluidSolidCornerWords first = solidify();
+    pool.Tick(60);
+    EXPECT_NE(pool.Entities().TryGet<FluidSolidTile>(pool.Tiles().at(0))->Corners, first) << "it has shrunk";
+    EXPECT_EQ(solidify(), first);
 }
 
 TEST(FluidSolid, IsACeilingToWhatIsUnderIt)
