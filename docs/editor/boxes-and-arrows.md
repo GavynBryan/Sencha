@@ -78,10 +78,11 @@ something is held no key reaches anything else.
 ## What is drawn
 
 Only what lies on the ground is drawn, and text that would be under 5 pixels is left
-out, on a finer display as many of its pixels as look the same. An arrow's head is 10
-pixels long, and smaller where a loop's last 14 units have no room for that. A framed map keeps its text at 9 pixels or more, and one too large for that is seen
-from its beginning. The box under the pointer and the selected ones look different, and a
-selected arrow's label is lit with it.
+out; on a finer display that is as many more of its pixels. Arrow heads are 10 pixels
+long, and all shrink together once 14 units, the shortest end of a loop, have no room
+for that. A framed map keeps its text at 9 pixels or more, and one too large for that is
+seen from its beginning. The box under the pointer and the selected ones look different,
+and a selected arrow's label is lit with it.
 
 A map is laid out again when it is shown and while boxes are dragged. Placing the boxes takes
 time in proportion to boxes and arrows. Each arrow and each label is then held against every
