@@ -28,24 +28,19 @@ The engine owns:
 - **Running an option.** This covers claims within the agent's group, ruling
   out an option that cannot run (below) or whose claim is full (an agent holds a claim for as
   long as the option it covers runs, never while it only waits to run it), and cancelling the
-  old ability and activating the new one. A pass walks the World for each group's
-  members once, when something first asks, so a crowd deciding on one tick
-  walks it once per group, not once per agent and option. Only members in the
-  pass's thinking partitions count.
+  old ability and activating the new one.
 - **Allies.** Each pass notes who shares a group with whom, and the `decision.allies.*` queries
   answer from that (below).
 - **Choosing a place.** Slots are filled by the queries they name, a stale place
   is chosen again, and a group remembers the places its members have visited.
   An agent that may cross zones looks for places in the zone holding its
   target (`docs/spatial/candidates.md`, "Zones and navigation").
-- **Sight.** A profile whose `hostile` tag is neither at nor beneath what its
-  agent's sight sensor looks for (`SightSensor::LooksFor`), nor above it, can
-  never see a target; the first decision of such an agent logs one warning
-  per profile.
+- **What an agent lacks.** `FindDecisionAgentLacks` holds an entity against its
+  profile (below). The first agent of a profile found lacking has it logged.
 - **The record.** The last decision is kept for `Describe`, debug drawing and
   a cost figure. `Describe` names each option, what disqualified it and the value
-  that had, and the last start that was refused. `Stats` counts ticks, decisions, waits for a place run,
-  group counts and allies left out, so a test bounds the work without a clock.
+  that had, and the last start that was refused. `Stats` counts ticks, decisions, waits for a place run
+  and allies left out, so a test bounds the work without a clock.
 
 The game owns:
 
@@ -105,9 +100,10 @@ more than 32 (`kMostDecisionAllies`) the nearest 32 are counted and the rest ign
 and `DescribeCost` say how many went uncounted. What an ally is doing is read as it is now, so an agent sees
 the choices made before its own in the same pass.
 
-The group here is the `ObservationSharing` one, which also names the group its claims belong to; the size a
-claim's share is taken from counts whoever holds the group's tag. A World has one `DecisionAgents`, as
-each pass writes the groups afresh.
+The group here is the `ObservationSharing` one. The agent's claims belong to it too, and a claim's share is taken
+from how many agents it has, near or far, but for those skipped or in a zone that does not think: the tags they
+carry say nothing of it. An agent in no group claims nothing, so nothing limits it. A World has one `DecisionAgents`,
+as each pass writes the groups afresh.
 
 Allies are gathered once for each deciding agent that asks, over every agent in the pass, so a pass costs
 agents that decide times agents that think. A question asked outside a pass gathers them again each time.
@@ -324,6 +320,38 @@ one that names a tactic its state does not list, is an error when the file loads
 A place run holds 256 candidates, 16 criteria and 4096 reachable regions, one buffer
 shared by every agent.
 
+## What an agent lacks
+
+A profile says what its agent does. Whether the entity it is put on can do that is asked by `FindDecisionAgentLacks`
+(`logic/decision/DecisionAgentLacks.h`), which reads both and answers with each thing missing:
+
+| It lacks | When | Without it |
+|---|---|---|
+| senses | the profile hunts something, and the agent has neither a sight nor a hearing sensor, nor a group to tell it | it never has a target |
+| sight of what it hunts | its sight sensor looks for (`SightSensor::LooksFor`) a tag that is not the `hostile` tag, nor above it, nor beneath it | it never sees a target |
+| an ability | a tactic runs one that it is not granted, or that nothing defines | it never chooses that tactic |
+| a component | it can hold no abilities, or an ability of its tactics acts on a component of the actor's that it has not got (`AbilityDefinition::ActorComponents`) | the ability is refused or does nothing |
+| a build profile | its `NavAgent` names none, or one that is no tag | it cannot walk anywhere |
+| a group | a tactic claims a place, or a rule of the profile asks a `decision.allies.*` question | any number take that place at once; the question finds nobody |
+
+It is asked twice. In a game, the first agent of each profile that is found to lack something at its first decision
+has it logged; an ability is left out, as the decision that finds it missing says so itself. In Kyusu, a level or prefab open for editing
+asks it of every entity with a component that takes a profile, with the profile and tactics as they stand unsaved. What
+is lacking is listed under Problems, once for each prefab however often it is placed. A selected entity shows the same
+as **What it needs**, each with a button that gives it: a component added, a field set, an ability granted, one undo
+step each. A walker with no movement profile is told so there too, but it is not a problem, as the engine's defaults
+move it.
+
+What it does not see:
+
+- Kyusu asks it of the document being edited, not of the other zones open beside it.
+- What a place evaluation asks about allies does not count as asking for a group.
+- What a game gives an entity in code as it spawns is not there yet, so it reads as lacking.
+- An ability file is read as it was when the level was opened, so one made since then reads as not defined.
+- What only an ability's cost or conditions read of its actor is not asked for.
+- What is wrong with the profile itself, such as a tag that nothing declares, is not the entity's to mend
+  ("When content does not fit").
+
 ## The situation lab
 
 Kyusu's Data workspace shows three more sections on any asset that holds a profile. **What if** is a moment set by
@@ -353,7 +381,8 @@ is edited, and the answer follows each edit.
 
 What it does not cover:
 
-- The agent holds every ability its tactics run, and has a group. Whether an enemy's prefab gives it either is not asked.
+- The agent holds every ability its tactics run, and has a group. What an enemy's prefab lacks is said on the prefab
+  ("What an agent lacks").
 - A place is found or it is not. Which place, and what each was worth, is not shown.
 - A tactic already running has its place, and keeps it. In a game the place grows stale, is chosen again, and may then
   not be found.

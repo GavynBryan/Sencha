@@ -250,8 +250,6 @@ struct DecisionAgents::State
     GameplayTagId Group;
     std::uint32_t WeighedThisTick = 0;
     bool WasDrawing = false;
-    // Each group's members, walked once a pass.
-    GroupRoster Roster;
     DecisionRunStats Spent;
 
     // Null for an agent that has not decided.
@@ -371,20 +369,9 @@ struct DecisionAgents::State
         return chosen;
     }
 
-    std::uint32_t GroupSize(const World& world)
+    std::uint32_t ClaimCapacityFor(const World& world, const DecisionClaim& claim) const
     {
-        const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
-        if (tags == nullptr)
-            return 0;
-        const std::uint64_t walked = Roster.Walks();
-        const std::span<const EntityId> members = Roster.Members(world, Group, *tags);
-        Spent.GroupCounts += Roster.Walks() - walked;
-        return static_cast<std::uint32_t>(members.size());
-    }
-
-    std::uint32_t ClaimCapacityFor(const World& world, const DecisionClaim& claim)
-    {
-        return ClaimCapacity(claim.Count, claim.Share, GroupSize(world));
+        return ClaimCapacity(claim.Count, claim.Share, world.GetResource<DecisionAllies>().MembersOf(Group));
     }
 
     // Ruled out: an option that cannot be used, that the agent is not granted, or whose claim others have filled.
@@ -668,7 +655,7 @@ struct DecisionAgents::State
         DecisionRecord& record = RecordFor(self);
         const bool started = Start(world, self, agent, *runtime, record);
         if (agent.Decisions == 0)
-            Bindings.WarnIfBlindToHostile(world, self, *runtime);
+            Bindings.ReportLacks(world, self, *runtime);
         ++agent.Decisions;
         ++Spent.Decisions;
 
@@ -680,10 +667,10 @@ struct DecisionAgents::State
         const std::optional<std::uint32_t> current =
             agent.Option < runtime->Options.size() ? std::optional(agent.Option) : std::nullopt;
         SelectionRun run(Use.Queries, table,
-                         SelectionContext{ .Entities = entities, .Current = current,
-                                           .CurrentSeconds = agent.OptionSeconds,
-                                           .Unavailable = Unavailable(world, self, *runtime, agent),
-                                           .Seed = SelectionSeed(self, agent) },
+                         SelectionRunInput{ .Entities = entities, .Current = current,
+                                            .CurrentSeconds = agent.OptionSeconds,
+                                            .Unavailable = Unavailable(world, self, *runtime, agent),
+                                            .Seed = SelectionSeed(self, agent) },
                          Selection, &record.Trace);
         record.WeighedIn = agent.State;
         const DecisionOutcome outcome = ChooseTactic(
@@ -886,7 +873,6 @@ void DecisionAgents::Run(FixedLogicContext& ctx, const DecisionRunSettings& sett
     world.EnsureResource<DecisionAllies>();
     state.WeighedThisTick = 0;
     state.Drawing = settings.Drawing;
-    state.Roster.Clear(&ctx.Partitions);
 
     state.Bindings.BeginPass();
     state.HearRefusals(world);
@@ -962,10 +948,10 @@ std::string DecisionAgents::DescribeCost() const
     const DecisionRunStats& spent = Impl->Spent;
     const double ticks = static_cast<double>(std::max<std::uint64_t>(spent.Ticks, 1));
     return std::format("decision cost: mean {:.4f} ms, worst {:.4f} ms a tick over {} ticks; {:.2f} decisions, {:.2f} "
-                       "waits for a place run, {:.2f} group counts and {:.2f} allies left out a tick",
+                       "waits for a place run, and {:.2f} allies left out a tick",
                        spent.Seconds / ticks * 1000.0, spent.WorstSeconds * 1000.0, spent.Ticks,
                        static_cast<double>(spent.Decisions) / ticks, static_cast<double>(spent.PlaceWaits) / ticks,
-                       static_cast<double>(spent.GroupCounts) / ticks, static_cast<double>(spent.AlliesLeftOut) / ticks);
+                       static_cast<double>(spent.AlliesLeftOut) / ticks);
 }
 
 void ComponentTraits<DecisionAgent>::OnRemove(const DecisionAgent&, World& world, EntityId entity)

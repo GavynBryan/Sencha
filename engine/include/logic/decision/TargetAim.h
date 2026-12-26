@@ -6,7 +6,6 @@
 #include <ecs/ComponentTraits.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <logic/decision/DecisionAgent.h>
-#include <perception/ObservationMemory.h>
 
 #include <tuple>
 #include <type_traits>
@@ -63,7 +62,7 @@ static_assert(std::is_trivially_copyable_v<TargetAim>);
 template <>
 struct ComponentTraits<TargetAim>
 {
-    using DerivedComponents = std::tuple<DecisionAgent, LookOrientation, ObservationMemory>;
+    using DerivedComponents = std::tuple<DecisionAgent, LookOrientation>;
 };
 
 #if !defined(SENCHA_CODEGEN)

@@ -16,10 +16,10 @@ namespace
         return static_cast<float>(number);
     }
 
-    [[nodiscard]] bool Fits(const SelectionTable& table, const SelectionContext& context)
+    [[nodiscard]] bool Fits(const SelectionTable& table, const SelectionRunInput& input)
     {
-        return !context.Entities.empty() && context.Entities.size() >= table.Entities().size()
-            && (!context.Current || *context.Current < table.Options().size());
+        return !input.Entities.empty() && input.Entities.size() >= table.Entities().size()
+            && (!input.Current || *input.Current < table.Options().size());
     }
 
     // One option's line of the trace, when there is a trace.
@@ -121,17 +121,17 @@ namespace
 }
 
 SelectionRun::SelectionRun(const AuthoredQueryDispatcher* queries, const SelectionTable& table,
-                           const SelectionContext& context, SelectionScratch& scratch, SelectionTrace* trace)
+                           const SelectionRunInput& input, SelectionScratch& scratch, SelectionTrace* trace)
     : Queries(queries)
     , Table(table)
-    , Context(context)
+    , Input(input)
     , Scratch(scratch)
     , Trace(trace)
-    , ContextFits(::Fits(table, context))
+    , InputFits(::Fits(table, input))
 {
     if (Trace != nullptr)
     {
-        Trace->Options.assign(ContextFits ? table.Options().size() : 0, {});
+        Trace->Options.assign(InputFits ? table.Options().size() : 0, {});
         Trace->Values.clear();
         Trace->Result = {};
     }
@@ -155,7 +155,7 @@ std::optional<float> SelectionRun::Ask(const SelectionQuestion& question)
     Scratch.Arguments = question.Call.Arguments;
     for (std::size_t index = 0; index < question.EntitySlots.size(); ++index)
     {
-        const EntityId entity = Context.Entities[question.Entities[index]];
+        const EntityId entity = Input.Entities[question.Entities[index]];
         if (!entity.IsValid())
             return std::nullopt;
         Scratch.Arguments.Set(question.EntitySlots[index], AuthoredValue::Entity(entity));
@@ -173,7 +173,7 @@ const SelectionWeight& SelectionRun::Weigh(std::uint32_t option)
         return *weight;
     const std::span<const SelectionConsideration> considerations = Table.Options()[option].Considerations;
     const OptionTraceWriter writer(Trace, option, considerations.size());
-    const bool unavailable = option < kMaxSelectionOptions && (Context.Unavailable >> option & 1u) != 0;
+    const bool unavailable = option < kMaxSelectionOptions && (Input.Unavailable >> option & 1u) != 0;
     if (unavailable)
         writer.Unavailable();
     const auto measure = [this](const SelectionConsideration& consideration) { return Measure(consideration); };
@@ -203,7 +203,7 @@ std::optional<std::uint32_t> SelectionRun::Leader(const SelectionGroup& group)
 std::uint32_t SelectionRun::PickFromBand(const SelectionGroup& group, std::uint32_t best)
 {
     const float floor = Weigh(best).Score - group.BandWidth;
-    SeededBandPick band(Context.Seed);
+    SeededBandPick band(Input.Seed);
     std::uint32_t pick = best;
     for (std::uint32_t index = group.First; group.Contains(index); ++index)
         if (Weigh(index).Qualified && Weigh(index).Score >= floor && band.Offer(index))
@@ -221,10 +221,10 @@ SelectionResult SelectionRun::Decide(const SelectionGroup& group)
         result.Decision = decision;
     };
     const std::optional<std::uint32_t> held =
-        Context.Current && group.Contains(*Context.Current) && Weigh(*Context.Current).Qualified ? Context.Current
+        Input.Current && group.Contains(*Input.Current) && Weigh(*Input.Current).Qualified ? Input.Current
                                                                                                 : std::nullopt;
     const std::optional<std::uint32_t> leader = Leader(group);
-    if (held && Context.CurrentSeconds < Table.Options()[*held].CommitSeconds)
+    if (held && Input.CurrentSeconds < Table.Options()[*held].CommitSeconds)
         finish(*held, SelectionDecision::Committed);
     else if (!leader)
         result.Status = SelectionStatus::NoneQualified;
@@ -240,7 +240,7 @@ SelectionResult SelectionRun::Decide(const SelectionGroup& group)
 
 SelectionResult SelectionRun::Choose(const SelectionGroup& group)
 {
-    const SelectionResult result = ContextFits ? Decide(group) : SelectionResult{};
+    const SelectionResult result = InputFits ? Decide(group) : SelectionResult{};
     if (Trace != nullptr)
         Trace->Result = result;
     return result;

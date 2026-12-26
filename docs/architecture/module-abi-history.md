@@ -4816,9 +4816,23 @@ wire, scene or cooked format changes.
 
 ## v276
 
+**What an agent lacks can be asked before it decides.** `FindDecisionAgentLacks` (`logic/decision/DecisionAgentLacks.h`)
+holds an entity against its decision profile and names each thing missing. `AbilityDefinition` gains `ActorComponents`,
+the components its operations act on in whoever runs it.
+
+**A claim's share is of the agents in the group.** `DecisionAgents` counts them by `ObservationSharing`
+(`DecisionAllies::MembersOf`) and no longer by gameplay tag, so `GroupRoster` and `DecisionRunStats::GroupCounts` are
+gone. An enemy that carried a tag only to be counted needs it no more; `claims.hold` still counts by tag.
+
+`DecisionAgent` brings `ObservationMemory`, and `TargetAim` has it through the agent it brings. `SelectionContext` is now
+`SelectionRunInput`. No save, wire or cooked format changes.
+
+## v277
+
 **An actor's time can be stopped from content.** An effect's `time_scale` and the `time.scale` lease take zero, and an
 effect that stops its target and ends by itself must count in the simulation's time. `IsActorStopped`
-(`time/ActorTimeSystem.h`) asks it and `AbilityRefusal::Stopped` is why such an actor starts nothing. `ability.cancel` may leave its `ability` out, which ends
-every one (`AbilityOperations::Cancel` takes an `optional`). `DecisionHooks::Turn` is given seconds of the agent's own
-time, and `TargetAim` turns in it. `physics.ray_end` (`PhysicsQueryOperations::RayEnd`) is gone: `physics.trace` answers
-the same point, struck or not, and what it struck. No save, wire, scene or cooked format changes.
+(`time/ActorTimeSystem.h`) asks it and `AbilityRefusal::Stopped` is why such an actor starts nothing. `ability.cancel` may
+leave its `ability` out, which ends every one (`AbilityOperations::Cancel` takes an `optional`). `DecisionHooks::Turn` is
+given seconds of the agent's own time, and `TargetAim` turns in it. `physics.ray_end` (`PhysicsQueryOperations::RayEnd`)
+is gone: `physics.trace` answers the same point, struck or not, and what it struck. No save, wire, scene or cooked format
+changes.

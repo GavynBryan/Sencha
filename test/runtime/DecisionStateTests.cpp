@@ -43,14 +43,13 @@ namespace
 
     struct StateWorld : DecisionAgentWorld
     {
-        explicit StateWorld(std::string_view profile)
+        explicit StateWorld(std::string_view profile, std::string_view rushAlso = "")
         {
             (void)Entities.GetResource<GameplayTagRegistry>().RegisterTag("test.claim.rush");
             Entities.AddResource<ClaimBoard>();
             AddDataFile(kRest, "decision.tactic", R"({ "ability": "asset://abilities/test/idle.sdata" })");
-            AddDataFile(kRush, "decision.tactic", R"({ "ability": "asset://abilities/test/act.sdata",
-                "claim": { "tag": "test.claim.rush", "count": 1 },
-                "needs": [ { "query": "test.eager", "require": { "min": 1 } } ] })");
+            AddDataFile(kRush, "decision.tactic", std::format(R"({{ "ability": "asset://abilities/test/act.sdata",
+                "needs": [ {{ "query": "test.eager", "require": {{ "min": 1 }} }} ]{} }})", rushAlso));
             AddDataFile(kReel, "decision.tactic", R"({ "ability": "asset://abilities/test/act.sdata", "commits": true })");
             AddDataFile(kGoThere, "decision.tactic", R"({ "ability": "asset://abilities/test/act.sdata",
                 "position": "asset://data/test/here.sdata", "replace_on_arrival": true })");
@@ -237,7 +236,7 @@ TEST(DecisionStates, AStateWithNoTacticsIsEnteredAndIsOneToStandIdleIn)
 
 TEST(DecisionStates, AStateWhoseOnlyTacticOthersHaveClaimedIsNotEntered)
 {
-    StateWorld world(CalmAndAngry(kWhenNear, kWhenFar));
+    StateWorld world(CalmAndAngry(kWhenNear, kWhenFar), R"(, "claim": { "tag": "test.claim.rush", "count": 1 })");
     world.Mood.Near = 1.0f;
     const std::vector<EntityId> agents = SquadAgents(world, 3);
     world.StepWithAbilities(60);

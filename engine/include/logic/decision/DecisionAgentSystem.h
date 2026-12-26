@@ -83,8 +83,6 @@ struct DecisionRunStats
     std::uint64_t PlaceWaits = 0;
     // Agents waiting for a place run when the last pass ended.
     std::uint32_t Waiting = 0;
-    // Walks of the World for a group's members.
-    std::uint64_t GroupCounts = 0;
     // Allies past the kMostDecisionAllies nearest that a deciding agent did not count.
     std::uint64_t AlliesLeftOut = 0;
     double Seconds = 0.0;
