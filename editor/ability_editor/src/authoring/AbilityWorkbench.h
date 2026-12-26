@@ -39,9 +39,7 @@ public:
     void RefreshNames() { Vocabulary.Forget(); }
 
     void RefreshAssets();
-    // The project's data assets of `subtype`, by asset path.
-    [[nodiscard]] std::vector<ProjectFile> FilesOf(std::string_view subtype) const;
-    [[nodiscard]] std::vector<ProjectFile> Abilities() const;
+    [[nodiscard]] const std::vector<ProjectFile>& Abilities() const { return AbilityFiles; }
 
     // The ability being authored: the last ability document made active, which
     // stays open on the strip while another document, such as an effect, is shown.
@@ -76,7 +74,7 @@ private:
     RuntimeAssets& Assets;
     std::vector<std::filesystem::path> Roots;
     ProjectVocabulary& Vocabulary;
-    std::vector<ProjectFile> DataFiles;
+    std::vector<ProjectFile> AbilityFiles;
     std::string AbilityPath;
     std::string SelectedKey;
     std::string FocusPath;
