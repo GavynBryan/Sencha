@@ -71,7 +71,8 @@ scene that the fluid has for what lies under it.
 - **The picture takes over** towards the edges of the screen, and for a ray that turns back towards the eye, so that nothing
   is cut off sharply as it leaves the view.
 - **Behind things.** The depth tells where a thing begins and not how thick it is. A ray that comes out more than two steps
-  behind one has passed behind it, and goes on.
+  behind one has passed behind it, and goes on. If the step before was not in front of anything either, as at the foot of a wall,
+  one step is allowed, and the wall is taken to face the eye.
 - **Faint.** Looked down on, water mirrors 2 to 3% of the room, and there it is not searched for.
 - **Half size.** What the fluid mirrors is drawn beforehand, in the `Mirrored` phase, at half the scene's width and height, by
   a stage of the fluid's own shader ([material-shaders.md](material-shaders.md)). Ripples hide the difference, but
@@ -80,7 +81,7 @@ scene that the fluid has for what lies under it.
 - **Pools behind pools.** The image holds one surface a pixel, the nearest by the order they are drawn in. A pool seen
   through another, or a crest through a crest, shows what that one mirrors.
 - **Not on screen, not mirrored:** the ceiling over a pool comes from the picture, and so does the far side of a thing, as
-  does anything blended, which is drawn after. `render.reflections.on_screen` turns the search off, and it needs
+  does anything blended, which is drawn after. A view without perspective is not searched. `render.reflections.on_screen` turns the search off, and it needs
   `render.refraction`, whose copy it reads.
 
 The first volume whose box holds the point counts, and the box ends sharply. Fit it to the walls and let the boxes of two rooms

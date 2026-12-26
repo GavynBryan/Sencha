@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include <render/CameraProjection.h>
 #include <render/EngineMaterialShaders.h>
 #include <render/MaterialCache.h>
 #include <render/MeshDrawInstance.h>
@@ -208,11 +209,22 @@ TEST(BlendedSceneReads, AreHeldToTheViewsTunables)
                            Case{ false, true, { .Depth = true } } })
     {
         RenderViewFrame view;
+        view.Camera.Projection = MakeVulkanPerspective(1.0f, 1.0f, 0.1f, 100.0f);
         view.CopiesSceneColor = c.CopiesSceneColor;
         view.MirrorsSceneOnScreen = c.MirrorsSceneOnScreen;
         EXPECT_EQ(AllowedSceneReads(all, view), c.Allowed) << c.CopiesSceneColor << c.MirrorsSceneOnScreen;
         EXPECT_FALSE(AllowedSceneReads({}, view).Any());
     }
+}
+
+// The search follows a ray to where it vanishes on screen, and without perspective it never does.
+TEST(BlendedSceneReads, MirrorNothingOnScreenWithoutPerspective)
+{
+    RenderViewFrame view;
+    view.MirrorsSceneOnScreen = true;
+    view.Camera.Projection = MakeVulkanOrthographic(-1.0f, 1.0f, -1.0f, 1.0f, 0.1f, 100.0f);
+    EXPECT_EQ(AllowedSceneReads({ .Depth = true, .Color = true, .Mirrored = true }, view),
+              (SceneReads{ .Depth = true, .Color = true }));
 }
 
 // The scene is drawn in two scopes instead of one, and copied, only on a frame that reads it.

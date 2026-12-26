@@ -56,8 +56,7 @@ float SceneDepthAlong(ScreenRay ray, float share, vec2 sceneSize)
 float ShareWhereSceneIsMet(ScreenRay ray)
 {
     vec2 sceneSize = SceneColorSize();
-    // What lies in front of the ray by more than two steps is something it passes behind.
-    float thickness = -2.0 * ray.Across.z * SEARCH_STRIDE;
+    float depthPerStep = -ray.Across.z * SEARCH_STRIDE;
     float behindBefore = 0.0;
     for (uint step = 0u; step < SEARCH_STEPS; step += 4u)
     {
@@ -65,11 +64,15 @@ float ShareWhereSceneIsMet(ScreenRay ray)
         vec4 scene = vec4(SceneDepthAlong(ray, share.x, sceneSize), SceneDepthAlong(ray, share.y, sceneSize),
                           SceneDepthAlong(ray, share.z, sceneSize), SceneDepthAlong(ray, share.w, sceneSize));
         vec4 behind = scene - (ray.From.z + ray.Across.z * share);
-        vec4 inFrontBefore = min(vec4(behindBefore, behind.xyz), 0.0);
-        // Between the last step in front and the first behind, as far as each is off.
-        vec4 met = share - SEARCH_STRIDE * behind / (behind - inFrontBefore);
+        vec4 before = vec4(behindBefore, behind.xyz);
+        bvec4 cameFromInFront = lessThan(before, vec4(0.0));
+        // Between the two steps, as far as each is off. A step that was not in front says nothing of where this
+        // thing begins, as at the foot of a wall, and the thing is taken to face the eye.
+        vec4 met = share - SEARCH_STRIDE * behind / mix(vec4(depthPerStep), behind - before, cameFromInFront);
+        // What lies in front of the ray by more is something it passes behind.
+        vec4 thickness = depthPerStep * mix(vec4(1.0), vec4(2.0), cameFromInFront);
         for (uint i = 0u; i < 4u; ++i)
-            if (behind[i] > 0.0 && behind[i] <= thickness)
+            if (behind[i] > 0.0 && behind[i] <= thickness[i])
                 return met[i];
         behindBefore = behind.w;
     }
