@@ -127,6 +127,7 @@ expect_rejected BadResultKeyWithoutResult.h result_key_without_result "names a r
 expect_rejected BadAssetParameter.h asset_parameter "SENCHA_ASSET applies to an AssetRef parameter"
 expect_rejected BadDataAssetParameter.h data_asset_parameter "SENCHA_DATA_ASSET applies to an AuthoredDataRef parameter"
 expect_rejected BadOmitUnreplicated.h omit_unreplicated "only a std::optional<EntityId> can be left out"
+expect_rejected BadHeldPoint.h held_point "only a Vec3d can be a place somebody holds"
 expect_rejected BadRangeAndMin.h range_and_min "has both SENCHA_RANGE and SENCHA_MIN or SENCHA_MAX"
 expect_rejected BadCosmeticQuery.h cosmetic_query "describe a verb or a lease"
 expect_rejected BadUnitsOnVerb.h units_on_verb "are of a query's answer"

@@ -5,6 +5,8 @@
 #include "../support/TurnedUps.h"
 
 #include <app/LinkTraversalSystem.h>
+#include <camera/PresentedView.h>
+#include <components/CameraComponent.h>
 #include <controller/LookOrientation.h>
 #include <core/config/EngineConfig.h>
 #include <core/logging/LoggingProvider.h>
@@ -14,9 +16,12 @@
 #include <input/InputFrame.h>
 #include <math/Angle.h>
 #include <math/geometry/3d/AimAngles.h>
+#include <math/geometry/3d/FacingRotation.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <participant/LocalControl.h>
 #include <physics/CollisionShape.h>
+#include <physics/CollisionShapeCache.h>
+#include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsWorld.h>
 #include <movement/CharacterTickStep.h>
 #include <movement/LinkCrossingLog.h>
@@ -58,6 +63,7 @@
 #include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 #include <zone/OwnedRay.h>
+#include <zone/RecentLinkExits.h>
 #include <zone/ResolvedLinks.h>
 #include <zone_rules/EngineZoneRules.h>
 #include <zone/WorldConnectionComponents.h>
@@ -76,6 +82,7 @@
 #include <format>
 #include <numbers>
 #include <optional>
+#include <span>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -590,17 +597,53 @@ namespace
     // Which way the pawn walks, in its own axes: these machines walk it backwards from where it aims.
     const Vec3d kTheWayTheyWalk(0.0f, 0.0f, 1.0f);
 
-    // Where a shot sets out from a gun held at `held` in the pawn's own axes, at the end of each live tick of `machine`.
+    // The walls a machine's two doors are set in, and the local collision it has built there.
+    struct WallsAtTheDoor
+    {
+        explicit WallsAtTheDoor(Machine& machine)
+        {
+            Physics.SetShapeCache(&Shapes);
+            const std::span<const ResolvedLink> links = ActiveLinksOf(machine.Reader());
+            for (const ApertureFrame& door : { links.front().FrameA, links.front().FrameB })
+            {
+                const Vec3d half(6.0f, 6.0f, 0.25f);
+                BodyDesc wall;
+                wall.Shape = CollisionShape::MakeBox(half);
+                wall.Position = door.Origin - door.Normal * half.Z;
+                wall.Rotation = FacingRotation(door.Normal);
+                wall.Layer = CollisionLayer::Static;
+                EXPECT_TRUE(Physics.AddBody(wall).IsValid());
+            }
+            Sets.Reconcile(links);
+        }
+
+        void Build() { (void)Sets.BuildPending(); }
+
+        PhysicsWorld Physics;
+        CollisionShapeCache Shapes;
+        LocalCollisionSets Sets{ Physics, Shapes };
+    };
+
+    // From a gun held at `held` in the pawn's own axes.
+    RayStart StartOfShot(Machine& machine, const Vec3d& held, const LocalCollisionSets& sets)
+    {
+        const Transform3f pose = machine.Reader().TryGet<WorldTransform>(machine.Pawn)->Value;
+        return RayStartFromOwner(machine.Reader(), machine.Pawn, pose.TransformPoint(held),
+                                 pose.Rotation.RotateVector(held.Normalized()), &sets);
+    }
+
+    // Where each shot starts that is fired at the end of a live tick of `machine`.
     struct ShotsFired
     {
         ShotsFired(Machine& machine, const Vec3d& held)
+            : Walls(machine)
         {
+            Walls.Build();
             machine.DrawFrame = [this, &machine, held](std::uint64_t) {
                 // As propagation does once the tick has run.
-                const Transform3f pose = machine.Reader().TryGet<LocalTransform>(machine.Pawn)->Value;
-                machine.Entities().TryGet<WorldTransform>(machine.Pawn)->Value = pose;
-                Starts.push_back(RayStartFromOwner(machine.Reader(), machine.Pawn, pose.TransformPoint(held),
-                                                   pose.Rotation.RotateVector(held.Normalized()), nullptr));
+                machine.Entities().TryGet<WorldTransform>(machine.Pawn)->Value =
+                    machine.Reader().TryGet<LocalTransform>(machine.Pawn)->Value;
+                Starts.push_back(StartOfShot(machine, held, Walls.Sets));
             };
         }
 
@@ -610,6 +653,7 @@ namespace
                 std::ranges::count_if(Starts, [](const RayStart& start) { return !start.Past.Hops().empty(); }));
         }
 
+        WallsAtTheDoor Walls;
         std::vector<RayStart> Starts;
     };
 
@@ -650,47 +694,174 @@ TEST(ReplicatedTraversal, TheOwnerGuessesWhereAShotStartsAsTheAuthorityDecidesIt
         }
 }
 
-// What docs/deferred.md records under "Where a client guesses that a shot starts".
-TEST(ReplicatedTraversal, AnOwnerThatDoesNotRunTheFarZoneGuessesThatTheShotStaysOnItsSide)
+namespace
 {
-    const Vec3d gunAhead = kTheWayTheyWalk * kGunLength;
-    Owner owner(kSeenOnly);
-    Authority authority(kPlayed);
-    for (Machine* machine : { static_cast<Machine*>(&owner), static_cast<Machine*>(&authority) })
+    const Vec3d kGunAhead = kTheWayTheyWalk * kGunLength;
+    const Vec3d kGunBehind = kTheWayTheyWalk * -kGunLength;
+    const Setting kOneWay{ .Directions = DockDirectionAToB };
+
+    void StandWithTheGunThroughTheDoor(Machine& machine)
     {
         const Vec3d muzzle(0.0f, 1.0f, 0.7f);
-        const Transform3f nearTheDoor{ muzzle - gunAhead, Quatf::Identity(), Vec3d::One() };
-        machine->Entities().TryGet<LocalTransform>(machine->Pawn)->Value = nearTheDoor;
-        machine->Entities().TryGet<WorldTransform>(machine->Pawn)->Value = nearTheDoor;
-        const RayStart start = RayStartFromOwner(machine->Reader(), machine->Pawn, muzzle, kTheWayTheyWalk, nullptr);
-        EXPECT_EQ(start.Past.Hops().size(), machine == &authority ? 1u : 0u);
+        const Transform3f pose{ muzzle - kGunAhead, Quatf::Identity(), Vec3d::One() };
+        machine.Entities().TryGet<LocalTransform>(machine.Pawn)->Value = pose;
+        machine.Entities().TryGet<WorldTransform>(machine.Pawn)->Value = pose;
+    }
+
+    std::span<const RecentLinkExit> ExitsOf(Machine& machine)
+    {
+        const RecentLinkExits* exits = machine.Reader().TryGetResource<RecentLinkExits>();
+        return exits != nullptr ? exits->Entries() : std::span<const RecentLinkExit>{};
+    }
+
+    // As a frame does before its ticks.
+    void PruneExits(Machine& machine)
+    {
+        if (RecentLinkExits* exits = machine.Entities().TryGetResource<RecentLinkExits>())
+            exits->Prune(machine.Reader(), ActiveLinksOf(machine.Reader()));
+    }
+
+    // What the pawn is drawn with at the end it came out of: whether its trailing half is cut there, and the view of an
+    // eye 0.4 m behind its middle.
+    struct DrawnAtTheExit
+    {
+        explicit DrawnAtTheExit(Machine& machine)
+        {
+            const World& world = machine.Reader();
+            const Transform3f pose = world.TryGet<WorldTransform>(machine.Pawn)->Value;
+            HalfIsThrough = IsOpenTo(*world.TryGetResource<ResolvedLinks>()->Find(kDoor), DockSide::B, machine.Pawn,
+                                     LinkEntry::Shown, world.TryGetResource<RecentLinkExits>());
+            const Transform3f eye{ pose.TransformPoint(kTheWayTheyWalk * -0.4f), pose.Rotation, Vec3d::One() };
+            View = PresentCameraView(world, machine.Pawn, CameraComponent{}, 1.0f, eye, machine.Pawn, pose.Position);
+        }
+
+        bool HalfIsThrough = false;
+        PresentedView View;
+    };
+
+    // Both walk, the authority `ahead` metres in front of where the owner has it, until `done`. The last command.
+    template <typename Done>
+    PawnCommandTick WalkApart(Owner& owner, Authority& authority, float ahead, Done&& done)
+    {
+        authority.Entities().TryGet<LocalTransform>(authority.Pawn)->Value.Position += kTheWayTheyWalk * ahead;
+        PawnCommandTick last;
+        for (std::uint64_t tick = 0; tick < 160 && !done(); ++tick)
+        {
+            last = owner.Tick(tick);
+            authority.Tick(tick, last);
+        }
+        EXPECT_TRUE(done());
+        return last;
     }
 }
 
-// It is held at the door, whose far side it does not run, and the authority takes it through one that lets nobody back.
-TEST(ReplicatedTraversal, AnOwnerPutOutOfAOneWayEndByACorrectionGuessesThatTheShotStaysOnItsSide)
+TEST(ReplicatedTraversal, AnOwnerPutOutOfAOneWayEndByACorrectionGuessesWhereAShotStartsAsTheAuthorityDecidesIt)
 {
-    const Setting oneWay{ .Directions = DockDirectionAToB };
-    Owner owner(kSeenOnly, oneWay);
-    Authority authority(kPlayed, oneWay);
-    const Vec3d gunBehind = kTheWayTheyWalk * -kGunLength;
-    ShotsFired guessed(owner, gunBehind);
-    ShotsFired decided(authority, gunBehind);
-    PawnCommandTick last;
-    for (std::uint64_t tick = 0; tick < 160 && authority.Serial() == 0u; ++tick)
-    {
-        last = owner.Tick(tick);
-        authority.Tick(tick, last);
-    }
-    ASSERT_EQ(authority.Serial(), 1u);
-    ASSERT_EQ(owner.Serial(), 0u);
+    Owner owner(kPlayed, kOneWay);
+    Authority authority(kPlayed, kOneWay);
+    ShotsFired guessed(owner, kGunBehind);
+    ShotsFired decided(authority, kGunBehind);
+    PawnCommandTick last = WalkApart(owner, authority, 0.3f, [&] { return authority.Serial() == 1u; });
+    ASSERT_EQ(owner.Serial(), 0u) << "it has not predicted the crossing";
     (void)owner.Reconcile(authority, last.Tick);
     ASSERT_EQ(owner.Serial(), 1u) << "the correction puts it in the hall";
+    guessed.Starts.clear();
+    decided.Starts.clear();
 
+    int eyesThrough = 0;
+    for (int tick = 0; tick < 40; ++tick)
+    {
+        PruneExits(owner);
+        PruneExits(authority);
+        last = owner.Tick(last.Tick + 1);
+        authority.Tick(last.Tick, last);
+        const DrawnAtTheExit drawn(owner);
+        const DrawnAtTheExit expected(authority);
+        EXPECT_EQ(drawn.HalfIsThrough, expected.HalfIsThrough) << tick;
+        EXPECT_EQ(drawn.View.CarriedThrough, expected.View.CarriedThrough) << tick;
+        EXPECT_LT((drawn.View.Pose.Position - expected.View.Pose.Position).Magnitude(), 1e-3f) << tick;
+        eyesThrough += expected.View.CarriedThrough == kDoor ? 1 : 0;
+    }
+    EXPECT_GT(decided.PastTheDoor(), 0u);
+    EXPECT_GT(eyesThrough, 0);
+    EXPECT_EQ(TicksTheyDisagree(guessed, decided), 0u);
+    PruneExits(owner);
+    EXPECT_TRUE(ExitsOf(owner).empty()) << "it is forgotten once they have walked away";
+}
+
+TEST(ReplicatedTraversal, ACorrectionThatTakesACrossingBackForgetsTheExitItRecorded)
+{
+    Owner owner(kPlayed, kOneWay);
+    Authority refuses(kSeenOnly, kOneWay);
+    const PawnCommandTick last = WalkApart(owner, refuses, 0.0f, [&] { return owner.Serial() == 1u; });
+    ASSERT_EQ(ExitsOf(owner).size(), 1u);
+    (void)owner.Reconcile(refuses, last.Tick);
+    ASSERT_EQ(owner.Serial(), 0u);
+    EXPECT_TRUE(ExitsOf(owner).empty());
+}
+
+TEST(ReplicatedTraversal, ReplaysThatMakeACrossingAgainRecordItsExitOnce)
+{
+    Owner owner(kPlayed, kOneWay);
+    owner.SeedShadowFrom(owner);
+    std::vector<PawnCommandTick> sampled;
+    for (std::uint64_t tick = 1000; tick < 1060 && owner.Serial() == 0u; ++tick)
+        sampled.push_back(owner.Tick(tick));
+    ASSERT_EQ(owner.Serial(), 1u);
+    for (int replay = 0; replay < 3; ++replay)
+    {
+        ASSERT_EQ(owner.Replay(sampled.front().Tick - 1).TicksReplayed, sampled.size());
+        ASSERT_EQ(owner.Serial(), 1u);
+        ASSERT_EQ(ExitsOf(owner).size(), 1u) << replay;
+        EXPECT_EQ(ExitsOf(owner)[0].Root, owner.Pawn);
+        EXPECT_EQ(ExitsOf(owner)[0].Exit, DockSide::B);
+    }
+}
+
+// What docs/deferred.md records under "Recent exits on clients".
+TEST(ReplicatedTraversal, ACorrectionThatComesOnceItsCrossingHasClearedDoesNotSayWhichExitItWas)
+{
+    Owner owner(kPlayed, kOneWay);
+    Authority authority(kPlayed, kOneWay);
+    ShotsFired guessed(owner, kGunBehind);
+    ShotsFired decided(authority, kGunBehind);
+    const auto hasCleared = [&] {
+        return authority.Serial() == 1u
+            && authority.Reader().TryGet<LinkCrossing>(authority.Pawn)->Phase == CrossingPhase::Clear;
+    };
+    PawnCommandTick last = WalkApart(owner, authority, 1.0f, hasCleared);
+    ASSERT_EQ(owner.Serial(), 0u);
+    (void)owner.Reconcile(authority, last.Tick);
+    ASSERT_EQ(owner.Serial(), 1u);
     last = owner.Tick(last.Tick + 1);
     authority.Tick(last.Tick, last);
     EXPECT_EQ(decided.Starts.back().Past.Hops().size(), 1u);
     EXPECT_TRUE(guessed.Starts.back().Past.Hops().empty());
+}
+
+// What docs/deferred.md records under "Where a client guesses that a shot starts".
+TEST(ReplicatedTraversal, AnOwnerThatDoesNotRunTheFarZoneGuessesThatTheShotStaysOnItsSide)
+{
+    Owner owner(kSeenOnly);
+    Authority authority(kPlayed);
+    for (Machine* machine : { static_cast<Machine*>(&owner), static_cast<Machine*>(&authority) })
+    {
+        WallsAtTheDoor walls(*machine);
+        walls.Build();
+        StandWithTheGunThroughTheDoor(*machine);
+        EXPECT_EQ(StartOfShot(*machine, kGunAhead, walls.Sets).Past.Hops().size(), machine == &authority ? 1u : 0u);
+    }
+}
+
+// The same.
+TEST(ReplicatedTraversal, AnOwnerGuessesThatTheShotStaysOnItsSideUntilItHasBuiltTheLinksCollision)
+{
+    Owner owner;
+    WallsAtTheDoor walls(owner);
+    StandWithTheGunThroughTheDoor(owner);
+    EXPECT_TRUE(StartOfShot(owner, kGunAhead, walls.Sets).Past.Hops().empty());
+    walls.Build();
+    EXPECT_EQ(StartOfShot(owner, kGunAhead, walls.Sets).Past.Hops().size(), 1u);
 }
 
 TEST(ReplicatedTraversal, ReplayAcrossACrossingReproducesTheLiveTicksAndTurnsNothingAgain)

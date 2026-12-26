@@ -739,8 +739,18 @@ At most `kMaxRecentLinkExits` (256) roots are recorded at once. Past it a crossi
 records nothing, so that traveller is drawn whole while it steps out of a one-way
 end; `RecentLinkExits::Refused` counts it and a warning is logged once when a run
 of frames with refusals starts and once when it ends. A root already recorded is
-still replaced at the limit. A client records nothing for a mirror it does not
-cross itself (`docs/deferred.md`, "Recent exits on clients").
+still replaced at the limit.
+
+A client's pawn is also put through a link, or back, by a correction, which
+relocates nothing. `RestoreLinkExit` (`prediction/PawnStateReplay.cpp`) then settles the
+record before the unanswered ticks run again: a restored `LinkCrossing` that is
+committed names the link and the end, and is recorded as a crossing is. With none
+committed, a relocation serial that changed means the record is of a crossing the
+authority has not made, and it is forgotten; a crossing that runs again records its
+own. Where the serial changed the replay also writes the pawn's `WorldTransform`,
+which the prune and the next tick's shots read before anything propagates. A client
+records nothing for a mirror, nor for a crossing it first hears of once it has
+cleared (`docs/deferred.md`, "Recent exits on clients").
 
 ### Who may cross
 
@@ -1393,7 +1403,8 @@ What decides it:
   has left, where they may not go again. One that is out of it already strikes the wall there, as anybody's does.
 - **Once.** What goes in is in the owner's space, so it is asked once, where the world is met. `AimOf` and `aim.origin` stay
   in the owner's space for that reason. A caller that hands its origin to `ProjectileSystem::Launch` or `physics.trace` does
-  not ask, since those do, and does not hand them `aim.start`, which has been asked.
+  not ask, since those do. An authored argument that is asked for says so (`SENCHA_HELD_POINT`,
+  `docs/gameplay/authored-api.md`), and an ability that gives one `aim.start`, which has been asked, is refused.
 - **Cost.** With no active link, one resource looked up. Otherwise the owner's place, a distance, and a test of each active
   end for every opening passed and one more.
 
@@ -1431,9 +1442,9 @@ lands as far past the opening again: it finds nothing, or something else. The qu
 link, which the trace's `link` says, and leave the owner out of the answer.
 
 **On the owner's own machine.** A client answers from its own links, local collision sets and `RecentLinkExits`, which its
-predicted crossings write, so what it guesses for a trace or a cue comes out as the authority's does, going in and coming
-out. It cannot where it does not run what the authority does (`docs/deferred.md`, "Where a client guesses that a shot
-starts"). A hold is the authority's alone.
+predicted crossings and its corrections write, so what it guesses for a trace or a cue comes out as the authority's does,
+going in and coming out. It cannot where it does not run what the authority does (`docs/deferred.md`, "Where a client
+guesses that a shot starts"). A hold is the authority's alone.
 
 ## Cameras
 

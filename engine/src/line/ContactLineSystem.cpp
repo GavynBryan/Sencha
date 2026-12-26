@@ -238,11 +238,12 @@ const ApertureFrame* ContactLineSystem::OpeningBeforeRoot(const ContactLineState
 
 Vec3d ContactLineSystem::BeginningOnceOut(const ContactLineState& state, const Vec3d& root) const
 {
+    const ApertureFrame* opening = OpeningBeforeRoot(state, root);
     const Vec3d toTip = state.Tip - root;
-    if (!(toTip.SqrMagnitude() > 0.0f))
+    if (opening == nullptr || !(toTip.SqrMagnitude() > 0.0f))
         return root;
     // One that does not come back out runs through the wall round the opening, which cuts it as any wall would.
-    return BeginningOfLine(root, toTip.Normalized(), OpeningBeforeRoot(state, root)).value_or(root);
+    return BeginningOfLine(root, toTip.Normalized(), opening).value_or(root);
 }
 
 VerbAdmission ContactLineSystem::Cut(const VerbInvocation& invocation, EntityId instigator)

@@ -65,7 +65,7 @@ public:
                       SENCHA_ARG("range") SENCHA_LABEL("Range") SENCHA_DESCRIPTION("How far, in metres, the ray reaches.")
                           SENCHA_MIN(0) float range,
                       SENCHA_ARG("origin") SENCHA_LABEL("Origin")
-                          SENCHA_DESCRIPTION("Where the ray starts. The activator's aim when absent.")
+                          SENCHA_DESCRIPTION("Where the ray starts. The activator's aim when absent.") SENCHA_HELD_POINT
                               std::optional<Vec3d> origin = std::nullopt,
                       SENCHA_ARG("direction") SENCHA_LABEL("Direction")
                           SENCHA_DESCRIPTION("Which way the ray goes. The activator's aim when absent.")

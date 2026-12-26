@@ -378,8 +378,20 @@ TEST(ShotPastOpening, OfTwoOpeningsSideBySideItGoesThroughTheOneTheGunIsIn)
 
 namespace
 {
+struct RaysAtOpenings : OpeningsInWalls
+{
+    using OpeningsInWalls::OpeningsInWalls;
+
+    LinkedRaycastHit Ray(const Vec3d& held, const Vec3d& aim)
+    {
+        const std::array<EntityId, 1> ignored{ Shooter };
+        return RaycastFromOwner(Entities(), Shooter, PhysicsQueries(Physics), &Sets, Muzzle(held), Toward(aim), 30.0f,
+                                { .IgnoreEntities = ignored });
+    }
+};
+
 // The hall has a window that faces its door, half a metre off, and leads on into a third zone.
-struct WindowFacingTheDoor : OpeningsInWalls
+struct WindowFacingTheDoor : RaysAtOpenings
 {
     static constexpr LinkId kWindow{ 0xe6 };
     static constexpr ZoneId kAnnex{ 0x85 };
@@ -402,13 +414,6 @@ struct WindowFacingTheDoor : OpeningsInWalls
         BuildSets();
         const Vec3d half(1.0f, 1.0f, 0.25f);
         AnnexTarget = Box(kAnnexDoor.TransformPoint(kOut * (kAnnexFace + half.Z)), half);
-    }
-
-    LinkedRaycastHit Ray(const Vec3d& held, const Vec3d& aim)
-    {
-        const std::array<EntityId, 1> ignored{ Shooter };
-        return RaycastFromOwner(Entities(), Shooter, PhysicsQueries(Physics), &Sets, Muzzle(held), Toward(aim), 30.0f,
-                                { .IgnoreEntities = ignored });
     }
 
     EntityId AnnexTarget;
@@ -470,6 +475,97 @@ TEST(ShotPastOpening, ARayThatStartsPastOpeningsSaysWhichWasTheLastBeforeItsHit)
         ASSERT_TRUE(ray.Hit.Hit);
         EXPECT_EQ(ray.Hit.Entity, scene.RoomTarget);
         EXPECT_FALSE(ray.Through) << "that is the owner's side";
+    }
+}
+
+TEST(ShotPastOpening, ARayByAnEndThatLetsNobodyInSaysWhichOpeningWasTheLastBeforeItsHit)
+{
+    RaysAtOpenings scene({}, WallMadeOf::ABox, DockDirectionAToB);
+    scene.Stand(scene.RoomDoor, 0.3f);
+    {
+        SCOPED_TRACE("in, and back at the end that lets nobody in");
+        const LinkedRaycastHit ray = scene.Ray(kGunAhead, kOut);
+        ASSERT_NO_FATAL_FAILURE(ExpectPassageLeadsToTheHit(ray));
+        EXPECT_EQ(ray.Hit.Entity, scene.HallWall);
+        EXPECT_EQ(ray.Through->Entered, DockSide::A);
+        EXPECT_FLOAT_EQ(ray.Through->Distance, 0.0f);
+    }
+    // Out in the hall, with a gun behind them that is still in the room.
+    scene.Stand(scene.RoomDoor, -0.3f);
+    scene.GoThrough(DockSide::A);
+    const Vec3d gunBehind = kOut * 0.8f;
+    {
+        SCOPED_TRACE("out behind them, and on into the room");
+        const LinkedRaycastHit ray = scene.Ray(gunBehind, kOut);
+        ASSERT_NO_FATAL_FAILURE(ExpectPassageLeadsToTheHit(ray));
+        EXPECT_EQ(ray.Hit.Entity, scene.RoomTarget);
+        EXPECT_EQ(ray.Through->Entered, DockSide::B) << "the end they came out of";
+        EXPECT_FLOAT_EQ(ray.Through->Distance, 0.0f);
+    }
+    {
+        SCOPED_TRACE("out behind them, and the way they came");
+        const LinkedRaycastHit ray = scene.Ray(gunBehind, kIn);
+        ASSERT_TRUE(ray.Hit.Hit);
+        EXPECT_EQ(ray.Hit.Entity, scene.HallTarget);
+        EXPECT_FALSE(ray.Through) << "that is the owner's side";
+    }
+}
+
+// The two ends of one link face each other half a metre apart, so that going in at one comes out of the other and leads
+// in again.
+TEST(ShotPastOpening, ARayThatStartsPastAsManyOpeningsAsArePassedSaysWhichWasTheLastBeforeItsHit)
+{
+    constexpr float kApart = 0.5f;
+    constexpr float kFromTheDoor = 0.1f;
+    const auto alongTheRow = [](float z) { return Vec3d(0.0f, 1.0f, z); };
+    BoltThroughLink scene(At(alongTheRow(0.0f)), At(alongTheRow(-kApart), 180.0f), DoorCollision::Ignored);
+    scene.PlaceEntity(scene.Shooter, At(alongTheRow(-kFromTheDoor)));
+    const Vec3d half(0.5f, 0.5f, 0.05f);
+    const EntityId ahead = scene.Box(alongTheRow(1.0f), half);
+    const EntityId behind = scene.Box(alongTheRow(-1.5f), half);
+    constexpr float kBeyond = 0.1f;
+    const EntityId aside = scene.Box(Vec3d(2.0f, 1.0f, -kApart + kBeyond), half);
+
+    // A gun that reaches past four of them, and `beyond` metres on.
+    const auto rayFrom = [&](float beyond, const Vec3d& direction) {
+        const std::array<EntityId, 1> ignored{ scene.Shooter };
+        const float reach = kFromTheDoor + kApart * static_cast<float>(LinkPath::MaxHops - 1) + beyond;
+        return RaycastFromOwner(scene.Entities(), scene.Shooter, PhysicsQueries(scene.Physics), nullptr,
+                                alongTheRow(-kFromTheDoor + reach), direction, 30.0f, { .IgnoreEntities = ignored });
+    };
+    const Vec3d in(0.0f, 0.0f, 1.0f);
+    {
+        SCOPED_TRACE("aside, past no more");
+        const LinkedRaycastHit ray = rayFrom(kBeyond, Vec3d(1.0f, 0.0f, 0.0f));
+        ASSERT_NO_FATAL_FAILURE(ExpectPassageLeadsToTheHit(ray));
+        EXPECT_EQ(ray.Hit.Entity, aside);
+        EXPECT_EQ(ray.Through->Entered, DockSide::A);
+        EXPECT_FLOAT_EQ(ray.Through->Distance, 0.0f);
+        ExpectAt(ray.Through->Exit, alongTheRow(-kApart + kBeyond), "where the fourth lets it out");
+    }
+    {
+        SCOPED_TRACE("on through a fifth");
+        const LinkedRaycastHit ray = rayFrom(kBeyond, in);
+        ASSERT_NO_FATAL_FAILURE(ExpectPassageLeadsToTheHit(ray));
+        EXPECT_EQ(ray.Hit.Entity, ahead);
+        EXPECT_EQ(ray.Through->Entered, DockSide::A);
+        EXPECT_NEAR(ray.Through->Distance, kApart - kBeyond, kNear);
+    }
+    {
+        SCOPED_TRACE("back through the fourth");
+        const LinkedRaycastHit ray = rayFrom(kBeyond, -in);
+        ASSERT_NO_FATAL_FAILURE(ExpectPassageLeadsToTheHit(ray));
+        EXPECT_EQ(ray.Hit.Entity, behind);
+        EXPECT_EQ(ray.Through->Entered, DockSide::A) << "the third, which it went in by and has not undone";
+        EXPECT_NEAR(ray.Through->Distance, kBeyond, kNear);
+    }
+    {
+        SCOPED_TRACE("a gun past a fifth, which stands behind that one's plane");
+        const LinkedRaycastHit ray = rayFrom(kApart + kBeyond, in);
+        ASSERT_NO_FATAL_FAILURE(ExpectPassageLeadsToTheHit(ray));
+        EXPECT_EQ(ray.Hit.Entity, ahead);
+        EXPECT_FLOAT_EQ(ray.Through->Distance, 0.0f);
+        ExpectAt(ray.Through->Exit, alongTheRow(kBeyond), "as far behind the fifth as the gun reaches past it");
     }
 }
 

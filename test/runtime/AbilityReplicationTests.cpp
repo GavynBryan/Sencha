@@ -16,6 +16,7 @@
 #include <authored/AuthoredQueryDispatcher.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/WorldVocabulary.h>
+#include <controller/Aim.h>
 #include <controller/LookOrientation.h>
 #include <core/json/JsonParser.h>
 #include <ecs/WorldComponentSchema.h>
@@ -40,6 +41,7 @@
 #include <world/RuntimeComponentSchema.h>
 #include <world/SimulationAuthority.h>
 #include <world/SimulationTimeline.h>
+#include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
 
 #include <abilities/AbilityEffectGrants.h>
@@ -78,12 +80,17 @@ constexpr std::uint8_t kGlowAction = 1;
 struct Shown
 {
     std::vector<std::int64_t> Counts;
+    std::vector<Vec3d> Places;
 
     VerbAdmission Invoke(const VerbInvocation& invocation)
     {
         std::int64_t count = 0;
+        AuthoredVectorValue where;
         (void)invocation.Arguments->TryGetInt(0, count);
+        (void)invocation.Arguments->TryGetVector(1, where);
         Counts.push_back(count);
+        Places.emplace_back(static_cast<float>(where.Components[0]), static_cast<float>(where.Components[1]),
+                            static_cast<float>(where.Components[2]));
         return VerbAdmission::Accepted;
     }
 
@@ -126,6 +133,12 @@ constexpr std::string_view kAutomatic = R"({
                     "ops": [ { "key": "o_muzzle", "op": "cue", "cue": "cue.muzzle", "at": { "port": "aim.origin" } } ] },
                   "then": [ { "key": "t_stop", "on": "release", "to": "end" } ] } ] })";
 
+constexpr std::string_view kAutomaticAtTheMuzzle = R"({
+    "input_default": { "action": "Input.PrimaryFire", "policy": "press_release" },
+    "phases": [ { "key": "p_fire", "while": { "every": 2, "first": "on_entry",
+                    "ops": [ { "key": "o_muzzle", "op": "cue", "cue": "cue.muzzle", "at": { "port": "aim.start" } } ] },
+                  "then": [ { "key": "t_stop", "on": "release", "to": "end" } ] } ] })";
+
 constexpr std::string_view kGlowing = R"({
     "input_default": { "action": "Input.Glow", "policy": "press_release" },
     "phases": [ { "key": "p_on", "present": [ { "key": "pr_glow", "cue": "cue.glow" } ],
@@ -161,7 +174,9 @@ struct Machine
             DataFieldSchema count = MakeDataField(DataFieldKind::Int, "count", "Count");
             count.Required = false;
             count.Default = std::int64_t{ 1 };
-            show.Arguments.Children = { std::move(count) };
+            DataFieldSchema where = MakeDataField(DataFieldKind::Vector, "where", "Where");
+            where.Required = false;
+            show.Arguments.Children = { std::move(count), std::move(where) };
             (void)verbs.Declare(std::move(show));
             VerbDefinition glow;
             glow.Name = "test.glow";
@@ -200,7 +215,8 @@ struct Machine
         EXPECT_TRUE(CompileCuePresentation(*JsonParse(R"({ "cues": [
             { "key": "k_shot", "cue": "cue.shot", "once": [ { "verb": "test.show" } ] },
             { "key": "k_muzzle", "cue": "cue.muzzle",
-              "once": [ { "verb": "test.show", "arguments": { "count": { "port": "count" } } } ] },
+              "once": [ { "verb": "test.show", "arguments": { "count": { "port": "count" },
+                                                              "where": { "port": "point" } } } ] },
             { "key": "k_glow", "cue": "cue.glow", "sustain": [ { "lease": "test.glow" } ] } ] })"),
                                            declaration, dependencies, errors));
         Entities.GetResource<CuePresentationLibrary>().Declare("asset://cues/test.sdata", declaration, Entities, errors);
@@ -647,6 +663,57 @@ TEST_F(AbilityReplication, AutomaticShotCountArrivesUnderLoss)
 
 // An ended record lingers for LingerTicks, carried by every publish in that time:
 // its last pulses are lost only if all of those are.
+namespace
+{
+// Stands in for an opening between the actor and the end of the gun.
+const Vec3d kFromTheAimToPastTheOpening(0.0f, 1.0f, 40.0f);
+// More than the wire loses, and less than the actor walks in a tick.
+constexpr float kAtThePlace = 0.05f;
+
+Vec3d PastTheOpening(const World&, EntityId, const Vec3d& point) { return point + kFromTheAimToPastTheOpening; }
+Vec3d MuzzleOf(const World& world, EntityId actor) { return AimOf(world, actor).Origin + kFromTheAimToPastTheOpening; }
+} // namespace
+
+TEST_F(AbilityReplication, APulsesCueAtAimStartIsShownThereOnTheAuthorityAndToAnObserver)
+{
+    Authority.Host.FindHeldPoint = PastTheOpening;
+    Grant(kAutomaticAtTheMuzzle, "asset://abilities/automatic.sdata");
+    std::vector<Vec3d> muzzles;
+    const auto walkOn = [&](std::vector<InputActionEdge> edges) {
+        LocalTransform& placed = *Authority.Entities.TryGet<LocalTransform>(Actor);
+        placed.Value.Position += Vec3d(0.5f, 0.0f, 0.0f);
+        SeedDerivedWorldTransform(Authority.Entities, Actor);
+        muzzles.push_back(MuzzleOf(Authority.Entities, Actor));
+        Step(std::move(edges));
+        Authority.Presenter->Present(Authority.Entities, Now);
+        (void)Publish();
+    };
+    walkOn({});
+    walkOn({ { kFire, InputEdgeKind::Press } });
+    for (int tick = 0; tick < 4; ++tick)
+        walkOn({});
+
+    const Vec3d whereItPulsed[] = { muzzles[1], muzzles[3], muzzles[5] };
+    for (const Machine* machine : { &Authority, &Client })
+    {
+        SCOPED_TRACE(machine == &Authority ? "the authority" : "an observer");
+        ASSERT_EQ(machine->Showings.Places.size(), std::size(whereItPulsed));
+        for (std::size_t pulse = 0; pulse < std::size(whereItPulsed); ++pulse)
+            EXPECT_LT((machine->Showings.Places[pulse] - whereItPulsed[pulse]).Magnitude(), kAtThePlace)
+                << machine->Showings.Places[pulse] << " and not " << whereItPulsed[pulse];
+    }
+}
+
+TEST_F(AbilityReplication, APulsesCueAtAimStartIsShownToItsOwnerWhereTheyGuessTheMuzzleIs)
+{
+    Client.Host.FindHeldPoint = PastTheOpening;
+    Grant(kAutomaticAtTheMuzzle, "asset://abilities/automatic.sdata");
+    Predict();
+    ClientTick({ { kFire, InputEdgeKind::Press } });
+    ASSERT_EQ(Client.Showings.Places.size(), 1u);
+    EXPECT_LT((Client.Showings.Places[0] - MuzzleOf(Client.Entities, Remote())).Magnitude(), kAtThePlace);
+}
+
 TEST_F(AbilityReplication, PulseCountLossBoundIsExact)
 {
     const Tail tail = TailAfterLosing(3);

@@ -21,8 +21,8 @@
 20	cook/src/assets/cook/UiPackageCook.cpp	UiPackageImporter::Import
 28	cook/src/zone/WorldLinkValidation.cpp	ValidateAuthoredLinks
 33	cook/src/zone/WorldTopologyCook.cpp	CookWorldTopology
-34	editor/ability_editor/src/authoring/AbilityArguments.cpp	AbilityArgumentProperties::CommitEdit
-22	editor/ability_editor/src/authoring/AbilityArguments.cpp	AbilityArgumentProperties::Nodes
+33	editor/ability_editor/src/authoring/AbilityArguments.cpp	AbilityArgumentProperties::CommitEdit
+20	editor/ability_editor/src/authoring/AbilityArguments.cpp	AbilityArgumentProperties::Nodes
 31	editor/ability_editor/src/authoring/AbilityPreviewLanes.cpp	AbilityPreviewTimeline
 19	editor/ability_editor/src/authoring/AbilityPreviewSession.cpp	AbilityPreviewSession::Apply
 17	editor/ability_editor/src/authoring/AbilityPreviewSession.cpp	AbilityPreviewSession::RunTick
@@ -354,7 +354,7 @@
 17	engine/src/attach/Attachment.cpp	UpdateMeshAttachment
 16	engine/src/authored/AuthoredSchema.cpp	AuthoredContractsMatch
 19	engine/src/authored/AuthoredSchema.cpp	DefaultMatchesKind
-31	engine/src/authored/AuthoredSchema.cpp	ValidateAuthoredField
+29	engine/src/authored/AuthoredSchema.cpp	ValidateAuthoredField
 36	engine/src/authored/AuthoredValue.cpp	AuthoredValueSatisfiesField
 31	engine/src/authored/AuthoredValueText.cpp	AuthoredValueText
 28	engine/src/authored/VerbBindingCompiler.cpp	CompileReference

@@ -186,6 +186,32 @@ TEST_F(AbilityWorkbenchTest, AnOpsArgumentsAreLaidOutFromItsContractAndSetAsStep
         << "one step each: back to the first local the switch to a local took";
 }
 
+TEST_F(AbilityWorkbenchTest, AnArgumentThatFindsItsPlacePastOpeningsIsNotOfferedAimStart)
+{
+    AbilityArgumentProperties arguments(*Bench, {});
+    Bench->Select("o_trace");
+    const auto offers = [&](std::string_view argument) {
+        const std::vector<PropertyNode> nodes = arguments.Nodes();
+        const std::vector<std::string>& ports = Find(nodes, argument)->Descriptor.Choices;
+        return std::ranges::find(ports, "aim.start") != ports.end();
+    };
+    EXPECT_FALSE(offers("arg.origin.value"));
+    EXPECT_TRUE(offers("arg.direction.value")) << "a vector that is no such place";
+    EXPECT_EQ(arguments.CommitEdit("arg.origin.value", "aim.start"), PropertyEditResult::Refused);
+
+    ASSERT_TRUE(Bench->Edit([](JsonValue& data) {
+        JsonValue* op = FindDataValue(data, FindAbilityElement(data, "o_trace")->Path);
+        SetMember(*FindMember(*op, "arguments"), "origin", *JsonParse(R"({ "port": "aim.start" })"));
+        return true;
+    }));
+    EXPECT_TRUE(std::ranges::any_of(Bench->Diagnostics(), [](const AbilityDiagnostic& diagnostic) {
+        return diagnostic.Code == "past_openings_twice";
+    }));
+    EXPECT_TRUE(offers("arg.origin.value")) << "a file that has it is shown as it is";
+    EXPECT_EQ(Find(arguments.Nodes(), "arg.origin.value")->Value, "aim.start");
+    EXPECT_EQ(arguments.CommitEdit("arg.origin.value", "aim.origin"), PropertyEditResult::Applied);
+}
+
 TEST_F(AbilityWorkbenchTest, ANumberArgumentCanReadAParameter)
 {
     ASSERT_TRUE(Bench->Edit([](JsonValue& data) {

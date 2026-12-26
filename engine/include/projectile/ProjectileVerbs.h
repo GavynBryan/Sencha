@@ -38,8 +38,7 @@ public:
             SENCHA_DESCRIPTION("The prefab: a scene whose root carries Projectile. Content that names it holds it "
                                "resident.") const AssetRef& projectile,
         SENCHA_ARG("origin") SENCHA_LABEL("Origin")
-            SENCHA_DESCRIPTION("Where it starts. The instigator's aim when absent. Give it aim.origin and not "
-                               "aim.start: the launch finds which side of a link that is.")
+            SENCHA_DESCRIPTION("Where it starts. The instigator's aim when absent.") SENCHA_HELD_POINT
                 std::optional<Vec3d> origin = std::nullopt,
         SENCHA_ARG("direction") SENCHA_LABEL("Direction")
             SENCHA_DESCRIPTION("Which way it goes. The instigator's aim when absent.") SENCHA_WIDGET("direction")

@@ -365,9 +365,11 @@ An ability is content: an `ability.definition` data asset
   that needs a component on it needs an `entity` guard.
   `aim.start` is where a shot of the actor's sets out: `aim.origin`, or past an opening of a link that the
   actor is not through, the place beyond it (`docs/zone/links.md`, "Which side a shot starts on"). A cue for the flash
-  or the sound of a shot goes there. A launch, a trace or an overlap is given `aim.origin` and not this: each finds the
-  place for itself, and would take this one through again. What the cue shows falls as the actor does (`docs/deferred.md`,
-  "Emitters attached to a straddling entity's far half").
+  or the sound of a shot goes there. An argument that finds that place itself, a `held vector3` in the
+  [vocabulary](../reference/vocabulary.md), is given `aim.origin`: `aim.start`, or a local that any `set` takes from it, would
+  go through an opening twice there and is refused (`past_openings_twice`). It is read once, as its op runs. A lease that is
+  given it, such as an `audio.loop` at a `point`, stays at that place and does not follow the gun. What the cue shows falls
+  as the actor does (`docs/deferred.md`, "Emitters attached to a straddling entity's far half").
 - **Parameters.** Declared and given as every definition's are
   (`docs/gameplay/authored-api.md`, "Parameters"). Up to eight
   (`kAbilityParameterCapacity`; a ninth is refused at declaration), each a `number`, a `string` or a `tag` (`type`, `number` when left
@@ -672,7 +674,8 @@ Three channels carry what happened, all in replicated state:
   another way, as a shot's impact does ([particles/runtime.md](../particles/runtime.md), "Which way they fall").
 - **Pulse cues** — a `cue` op in a pulse list writes nothing new: the record's pulse
   count and its last hit (`LastPoint`, `LastNormal`, `LastTarget`) carry it, so an
-  automatic weapon costs no log entries.
+  automatic weapon costs no log entries. The record holds one place: where a pulse has several cues, all are shown at the
+  last one's, so a flash at `aim.start` before an impact at a hit is shown at the impact.
 - **Sustained presentation** — a phase's `present` entries are held as leases while
   that phase is live, and released when it ends or the record goes.
 

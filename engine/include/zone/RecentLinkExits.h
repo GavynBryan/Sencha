@@ -59,6 +59,7 @@ private:
 // After `root` crossed `entered`: records the end it came out of when the link
 // lets no traveller in there, else forgets any exit recorded before.
 void RecordLinkExit(World& world, EntityId root, const CrossingEnd& entered);
+void ForgetLinkExit(World& world, EntityId root);
 
 // Whether what belongs to `root` (an eye, a body part, a shot) reaches through the end `near` of `link`: it lets
 // everyone's in, as Enters says, or `root` came out of it. For LinkEntry::Travel the far zone is in Physics either way.

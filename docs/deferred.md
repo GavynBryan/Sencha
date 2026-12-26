@@ -3054,35 +3054,43 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## Recent exits on clients
 
 - **What:** `RecentLinkExits` is written at `RelocateThroughLink`, which a client
-  runs only for crossings it predicts. A client's mirror of an entity the authority
-  carried out of a one-way end has no record, so it is drawn whole as it steps out.
-- **Where:** `engine/include/zone/RecentLinkExits.h`; the mirror's relocation
+  runs only for crossings it predicts, and from the `LinkCrossing` a correction
+  restores to its own pawn. Two crossings leave no record. A client's mirror of an
+  entity the authority carried out of a one-way end is drawn whole as it steps out.
+  And its own pawn, put through by a correction that first arrives once the crossing
+  has cleared, since `LinkCrossing` no longer names the link by then: for the metre or
+  so left its half is drawn whole and a gun still behind the plane fires from its own side.
+  That takes a crossing the client did not predict and every snapshot lost for as long as
+  the capsule took to leave the plane.
+- **Where:** `engine/include/zone/RecentLinkExits.h`; `RestoreLinkExit`
+  (`engine/src/prediction/PawnStateReplay.cpp`). The mirror's relocation
   arrives as a serial change (`ReplicationInterpolation.cpp`), the same gap as
-  "Displaced entities on a client".
+  "Displaced entities on a client". The pawn's is shown by
+  `ReplicatedTraversal.ACorrectionThatComesOnceItsCrossingHasClearedDoesNotSayWhichExitItWas`.
 - **Trigger:** networked play through a one-way link with a visible traveller.
-  Record the exit when a mirror's relocation serial changes and its pose crossed
-  an end, or replicate it with the zone stood in.
+  Replicate the exit with the zone stood in, which serves both, or record a mirror's when
+  its relocation serial changes and its pose crossed an end.
 
 ## Where a client guesses that a shot starts
 
 - **What:** a client answers from its own state which side of an opening its pawn's
-  muzzle is on (`HeldPointFromOwner`), and differs from the authority where that state
-  does. It does not run the far zone's physics, or has not built the link's local
-  collision yet: it takes the opening for shut, and guesses that the shot starts on
-  its own side. Or a correction put its pawn out of a one-way end by a crossing it
-  never predicted: it has no record of the exit ("Recent exits on clients"), and
-  guesses the same for a gun still behind the plane.
+  muzzle is on (`HeldPointFromOwner`). While it does not run the physics of the zone past
+  the opening, or has not built the link's local collision yet, it takes the opening for
+  shut and guesses that the shot starts on its own side.
+- **Why it is a limit and not left out:** without that zone's bodies a client cannot cast
+  into it, so a guess that the shot starts there could not say what the shot strikes. Nor
+  does it know whether the authority runs the zone: where that does not either, the
+  opening is shut on both and the guess is right.
 - **What a player sees:** for those ticks the flash and the impact they are shown at
   once are where the wall behind the opening is, and the authority's cue for the same
   occurrence is not shown again. What the shot strikes is the authority's to say, and
   is right.
 - **Where:** `HeldPointFromOwner` (`engine/src/zone/OwnedRay.cpp`). Shown by
   `ReplicatedTraversal.AnOwnerThatDoesNotRunTheFarZoneGuessesThatTheShotStaysOnItsSide` and
-  `ReplicatedTraversal.AnOwnerPutOutOfAOneWayEndByACorrectionGuessesThatTheShotStaysOnItsSide`.
+  `ReplicatedTraversal.AnOwnerGuessesThatTheShotStaysOnItsSideUntilItHasBuiltTheLinksCollision`.
 - **Trigger:** networked play in which a client walks through a link before the zone
   past it is in its Physics set. Keep the zones past the links near a predicted pawn in
-  Physics on its machine, and record the exit from the `LinkCrossing` a correction
-  restores, which names the link and the end.
+  Physics on its machine.
 
 ## A projectile's crossing time when it stops in the tick
 

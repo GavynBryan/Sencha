@@ -144,6 +144,7 @@ namespace
                 if (Declared.Locals[i].Type == AbilityLocalType::Entities)
                     Out.EntitiesLocal = static_cast<std::uint8_t>(i);
             }
+            FindLocalsSetFromAimStart();
             Out.OwnedTags = Tags(Declared.OwnedTags, "$.data.owned_tags");
             RefuseProjected(Out.OwnedTags, "$.data.owned_tags");
             Out.CancelTags = Tags(Declared.CancelTags, "$.data.cancel_tags");
@@ -423,6 +424,30 @@ namespace
             return input;
         }
 
+        // By itself, or by a local that some op sets from it.
+        bool ReadsAimStart(const AbilityValueDecl& value) const
+        {
+            if (value.Source == AbilityValueSource::Local)
+                return std::ranges::find(SetFromAimStart, value.Local) != SetFromAimStart.end();
+            return value.Source == AbilityValueSource::Port && value.Port == AbilityPort::AimStart;
+        }
+
+        void FindLocalsSetFromAimStart()
+        {
+            const auto collect = [this](const std::vector<AbilityOpDecl>& ops) {
+                for (const AbilityOpDecl& op : ops)
+                    if (op.Kind == AbilityOpKind::Set && ReadsAimStart(op.From))
+                        SetFromAimStart.push_back(op.Local);
+            };
+            for (const AbilityPhaseDecl& phase : Declared.Phases)
+            {
+                for (const auto* ops : { &phase.Hold, &phase.Enter, &phase.Exit })
+                    collect(*ops);
+                if (phase.While)
+                    collect(phase.While->Ops);
+            }
+        }
+
         // A value for a field of `expected`'s kind; a constant compiles against it.
         bool Value(const AbilityValueDecl& declared, const DataFieldSchema& expected, std::string_view key,
                    const std::string& path, CompiledAuthoredValue& out)
@@ -444,6 +469,14 @@ namespace
             if (!shape || !Fits(*shape, expected))
             {
                 Error("local_type", key, path, "this value is not the kind the field takes");
+                return false;
+            }
+            if (ReadsAimStart(declared) && WouldPassOpeningsTwice(AbilityPort::AimStart, expected))
+            {
+                Error("past_openings_twice", key, path,
+                      std::format("'{}' takes its place past the openings of links itself, and aim.start is past them "
+                                  "already; give it aim.origin",
+                                  expected.Key));
                 return false;
             }
             return true;
@@ -852,6 +885,7 @@ namespace
         std::vector<AbilityDiagnostic>& Diagnostics;
         std::unordered_map<std::string, std::uint8_t> LocalIndex;
         std::unordered_map<std::string, std::uint8_t> GroupIndex;
+        std::vector<std::string> SetFromAimStart;
     };
 }
 
@@ -866,6 +900,11 @@ AbilityResolveEnvironment MakeAbilityResolveEnvironment(const World& world)
     environment.Verbs = MakeVerbBindingEnvironment(world);
     environment.Components = &world;
     return environment;
+}
+
+bool WouldPassOpeningsTwice(AbilityPort port, const DataFieldSchema& argument)
+{
+    return port == AbilityPort::AimStart && UnwrapDataField(argument).HeldPoint;
 }
 
 bool ResolveAbilityDeclaration(const AbilityDeclaration& declaration,

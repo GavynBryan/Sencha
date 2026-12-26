@@ -30,9 +30,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstring>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -215,6 +217,95 @@ void WalkThroughShooting(Shooting& scene, Check&& check)
     EXPECT_TRUE(through);
 }
 } // namespace
+
+namespace
+{
+struct TakesAHeldPoint
+{
+    std::string_view Operation;
+    std::string_view Argument;
+    // An op that gives the argument PLACE.
+    std::string_view Op;
+};
+
+constexpr TakesAHeldPoint kTakeAHeldPoint[] = {
+    { "projectile.launch", "origin", R"({ "key": "o", "op": "invoke", "verb": "projectile.launch", "arguments": {
+        "instigator": { "port": "actor" }, "projectile": { "asset": "asset://bolt.smap" }, "origin": PLACE } })" },
+    { "interact.use", "origin", R"({ "key": "o", "op": "invoke", "verb": "interact.use", "arguments": {
+        "activator": { "port": "actor" }, "range": { "const": 2.0 }, "origin": PLACE } })" },
+    { "physics.trace", "origin", R"({ "key": "o", "op": "query", "query": "physics.trace", "into": "l_hit", "arguments": {
+        "origin": PLACE, "direction": { "port": "aim.direction" }, "range": { "const": 2.0 } } })" },
+    { "physics.overlap", "position", R"({ "key": "o", "op": "query", "query": "physics.overlap", "into": "l_near",
+        "arguments": { "position": PLACE, "radius": { "const": 2.0 } } })" },
+};
+
+// What declaring an ability says that runs `op` after a cue at aim.start and a local set from it.
+std::vector<AbilityDiagnostic> DiagnosticsOf(const World& world, std::string_view op, std::string_view place)
+{
+    std::string text(R"({ "input_default": { "action": "Input.PrimaryFire" },
+        "locals": [ { "key": "l_hit", "type": "hit" }, { "key": "l_near", "type": "entities" },
+                    { "key": "l_muzzle", "type": "vec3" } ],
+        "phases": [ { "key": "p_fire", "enter": [
+            { "key": "o_flash", "op": "cue", "cue": "cue.flash", "at": { "port": "aim.start" } },
+            { "key": "o_set", "op": "set", "local": "l_muzzle", "from": { "port": "aim.start" } },
+            OP ], "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+    text.replace(text.find("OP ]"), 2, op);
+    text.replace(text.find("PLACE"), 5, place);
+    AbilityDeclaration declaration;
+    std::vector<AssetRef> dependencies;
+    std::vector<AbilityDiagnostic> diagnostics;
+    EXPECT_TRUE(CompileAbilityDeclaration(*JsonParse(text), declaration, dependencies, diagnostics));
+    EXPECT_TRUE(diagnostics.empty()) << diagnostics.front().Message;
+    AbilityDefinition definition;
+    (void)ResolveAbilityDeclaration(declaration, "asset://abilities/a.sdata", MakeAbilityResolveEnvironment(world),
+                                    definition, diagnostics);
+    return diagnostics;
+}
+} // namespace
+
+TEST(AbilityAimStart, WhatFindsThePlaceItselfIsRefusedItAndACueIsNot)
+{
+    Shooting scene(Runs::AsTheAuthority, kGunLength);
+    for (const TakesAHeldPoint& takes : kTakeAHeldPoint)
+        for (const std::string_view place : { R"({ "port": "aim.start" })", R"({ "local": "l_muzzle" })" })
+        {
+            SCOPED_TRACE(std::string(takes.Operation) + " at " + std::string(place));
+            const std::vector<AbilityDiagnostic> refused = DiagnosticsOf(scene.Entities(), takes.Op, place);
+            ASSERT_EQ(refused.size(), 1u);
+            EXPECT_EQ(refused[0].Code, "past_openings_twice");
+            EXPECT_EQ(refused[0].Severity, AbilityDiagnosticSeverity::Error);
+            EXPECT_EQ(refused[0].ElementKey, "o");
+            EXPECT_NE(refused[0].Message.find("'" + std::string(takes.Argument) + "'"), std::string::npos)
+                << refused[0].Message;
+            EXPECT_NE(refused[0].Message.find("give it aim.origin"), std::string::npos) << refused[0].Message;
+        }
+    for (const TakesAHeldPoint& takes : kTakeAHeldPoint)
+    {
+        const std::vector<AbilityDiagnostic> accepted =
+            DiagnosticsOf(scene.Entities(), takes.Op, R"({ "port": "aim.origin" })");
+        EXPECT_TRUE(accepted.empty()) << takes.Operation << ": " << accepted.front().Message;
+    }
+}
+
+TEST(AbilityAimStart, TheArgumentsItIsRefusedInAreTheOnesTheVocabularyMarks)
+{
+    Shooting scene(Runs::AsTheAuthority, kGunLength);
+    std::vector<std::string> marked;
+    const auto collect = [&](const auto& catalog) {
+        for (const auto id : catalog.Live())
+            for (const DataFieldSchema& argument : catalog.Get(id)->Arguments.Children)
+                if (UnwrapDataField(argument).HeldPoint)
+                    marked.push_back(catalog.Get(id)->Name + " " + argument.Key);
+    };
+    collect(*FindVerbRegistry(scene.Entities()));
+    collect(*FindAuthoredQueryRegistry(scene.Entities()));
+    std::vector<std::string> expected;
+    for (const TakesAHeldPoint& takes : kTakeAHeldPoint)
+        expected.push_back(std::string(takes.Operation) + " " + std::string(takes.Argument));
+    std::ranges::sort(marked);
+    std::ranges::sort(expected);
+    EXPECT_EQ(marked, expected);
+}
 
 TEST(AbilityAimStart, ACueAtItIsWhereTheGunIsOnBothSidesOfADoorway)
 {
