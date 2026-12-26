@@ -17,7 +17,9 @@ new point at once. A graph lets a sweep run back by taking its hold again with a
 once. Of several holders' on one mesh the one first taken last shows, since two cannot be laid over each other as tints can.
 
 It is refused on an entity that has no static or skinned mesh of its own. A client shows what the host holds. One that
-joins while it is held starts it from nothing ([lasting-facts.md](../architecture/lasting-facts.md)).
+joins while it is held starts it from nothing ([lasting-facts.md](../architecture/lasting-facts.md)). Each machine finds
+the point on the mesh from where it has the entity as the hold reaches it, so on a client the start is off by as far as a
+moving entity lags there, and for one that joins by as far as it has moved since.
 
 ## In a shader
 
@@ -26,9 +28,10 @@ joins while it is held starts it from nothing ([lasting-facts.md](../architectur
 vec4 sweep = MeshSweep();             // the world point, and how far in w; w is 0 with no sweep
 ```
 
-It reads the same in the vertex and the fragment stage. It lies in the second row of `shader_params`, as the push constants
-have no room for another, so a material whose shader reads it leaves that row zero. A shader that does not read it may use
-the row as it likes, and then a sweep held on its mesh would replace those values.
+It reads the same in the vertex and the fragment stage. A shader that calls it is registered with `ReadsSweep`
+([material-shaders.md](material-shaders.md)), and gets it in place of the second row of its material's `shader_params`, as
+the push constants have no room for another. Every other shader, the water's among them, keeps that row as its material
+wrote it, and shows no sweep.
 
 A shader takes seconds from the amount by a duration of its own in `shader_params`, which the lease's `seconds` matches.
 

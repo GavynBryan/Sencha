@@ -448,7 +448,7 @@ from a zone's asset manifest):
    its content go (`NetPrefabSpawner`): one for each distinct prefab, however many
    are spawned. `LoadSceneDependencies` is the same load, at once, for those two.
 
-`AssetPreload` is the per-request tracker that holds the scaffold handles and
+`AssetPreload` is the per-request tracker that holds the scaffold handles until the zone takes them, and
 counts pending assets. `AssetInFlightTable` coalesces duplicate in-flight
 requests so two zones that share an asset don't double-load it.
 

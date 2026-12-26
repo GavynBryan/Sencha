@@ -3,13 +3,17 @@
 #include "LinkedViewTestScene.h"
 
 #include <authored/AuthoredValue.h>
+#include <render/MeshPushConstants.h>
 #include <render/MeshSweepVerbs.h>
 #include <render/MeshSweeps.h>
 #include <render/extract/RenderExtractionSystem.h>
+#include <render/outline/OutlineContributions.h>
+#include <render/outline/OutlineFrame.h>
 #include <time/SimClock.h>
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
 
 namespace
@@ -39,19 +43,27 @@ struct SweepScene : DecalMarkScene
         return Sweeps.On(Wall);
     }
 
-    RenderQueue Drawn(double seconds)
+    RenderExtractCaches Caches() const
+    {
+        return { .Meshes = Meshes, .Materials = Materials, .MaterialSets = MaterialSets, .Marks = &Marks, .Sweeps = &Sweeps };
+    }
+
+    RenderQueue Drawn(double seconds, OutlineFrame* outlines = nullptr)
     {
         (void)At(seconds);
-        StoragePartitionSet room;
-        room.Add(PersistentStoragePartition);
         RenderQueue queue;
         RenderExtractionSystem extraction;
-        extraction.Extract(Entities, room,
-                           { .Meshes = Meshes, .Materials = Materials, .MaterialSets = MaterialSets, .Marks = &Marks,
-                             .Sweeps = &Sweeps },
-                           LinkedViewTestScene::Eye(Vec3d(0.0f, 0.0f, 8.0f), 0.0f), queue);
+        extraction.Extract(Entities, TheRoom(), Caches(), FromTheRoom(), queue, 1.0, nullptr, outlines);
         return queue;
     }
+
+    static StoragePartitionSet TheRoom()
+    {
+        StoragePartitionSet room;
+        room.Add(PersistentStoragePartition);
+        return room;
+    }
+    static CameraRenderData FromTheRoom() { return LinkedViewTestScene::Eye(Vec3d(0.0f, 0.0f, 8.0f), 0.0f); }
 };
 } // namespace
 
@@ -122,6 +134,45 @@ TEST(MeshSweepDraws, ItStartsWhereItStruckTheMeshWhereverThatHasMoved)
     EXPECT_FLOAT_EQ(sweep.W, 0.5f);
     for (const RenderQueueItem& mark : queue.Decals())
         EXPECT_EQ(mark.Sweep, Vec4{}) << "a mark on the mesh has a material of its own";
+}
+
+TEST(MeshSweepDraws, ARoomsPictureForReflectionsAndAnOutlineShowNone)
+{
+    SweepScene scene;
+    scene.Entities.TryGet<StaticMeshComponent>(scene.Wall)->AffectsBakedLighting = true;
+    const OutlineStyleId style = RegisterOutlineStyle(scene.Entities, "style", OutlineStyleDesc{});
+    SetOutline(scene.Entities, scene.Wall, { .Owner = { .Writer = PresentationWriterId{ 1 }, .Holder = {} }, .Style = style });
+    scene.Frame();
+    scene.Hold(0.5f, 0.0f, kStart);
+    OutlineFrame outlines;
+    ExtractOutlines(scene.Entities, outlines);
+
+    ASSERT_EQ(scene.Drawn(0.0, &outlines).Opaque().size(), 1u);
+    ASSERT_EQ(outlines.QueueFor(scene.Wall)->Opaque().size(), 1u);
+    EXPECT_EQ(outlines.QueueFor(scene.Wall)->Opaque()[0].Sweep, Vec4{});
+
+    RenderQueue picture;
+    RenderExtractionSystem extraction;
+    extraction.ExtractStill(scene.Entities, SweepScene::TheRoom(), scene.Caches(), SweepScene::FromTheRoom(), picture);
+    ASSERT_EQ(picture.Opaque().size(), 1u);
+    EXPECT_EQ(picture.Opaque()[0].Sweep, Vec4{});
+}
+
+TEST(MeshSweepDraws, OnlyAShaderThatReadsItGetsItInPlaceOfItsSecondRow)
+{
+    const Vec4 first{ 1.0f, 2.0f, 3.0f, 4.0f };
+    const Vec4 second{ 5.0f, 6.0f, 7.0f, 8.0f };
+    const Vec4 sweep{ 9.0f, 10.0f, 11.0f, 0.5f };
+    Material material;
+    material.ShaderParams = { first, second };
+    MaterialShaderType reads;
+    reads.ReadsSweep = true;
+    const MaterialShaderType leavesIt;
+
+    EXPECT_EQ(ShaderParamsOf(material, &reads, sweep), (std::array{ first, sweep }));
+    EXPECT_EQ(ShaderParamsOf(material, &reads, Vec4{}), (std::array{ first, Vec4{} }));
+    EXPECT_EQ(ShaderParamsOf(material, &leavesIt, sweep), (std::array{ first, second }));
+    EXPECT_EQ(ShaderParamsOf(material, nullptr, sweep), (std::array{ first, second }));
 }
 
 namespace

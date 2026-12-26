@@ -170,7 +170,7 @@ namespace
     }
 
     MeshPushConstants MakePushConstants(const Material& material, const RenderQueueItem& item, Vec4 scale,
-                                        const TargetTextureTable& targets)
+                                        const MaterialCache& materials)
     {
         MeshPushConstants push{};
         // A decal's glow is scaled by its alpha as its colour is, so a fading mark loses both together.
@@ -183,6 +183,7 @@ namespace
         push.RoughnessFactor = material.RoughnessFactor;
         push.MetallicFactor = material.MetallicFactor;
         push.SpecularIntensity = material.SpecularIntensity;
+        const TargetTextureTable& targets = materials.TargetTextures();
         // A slot naming a target samples what its writer published this frame.
         push.BaseColorTextureIndex = targets.Resolve(material.BaseColorTextureIndex);
         push.NormalTextureIndex = targets.Resolve(material.NormalTextureIndex);
@@ -192,9 +193,7 @@ namespace
         push.LightmapTextureIndex = item.LightmapTextureIndex;
         push.AoTextureIndex = item.AoTextureIndex;
         push.AlphaCutoff = material.AlphaCutoff;
-        push.Params = material.ShaderParams;
-        if (item.Sweep.W > 0.0f)
-            push.Params[kMeshSweepParam] = item.Sweep;
+        push.Params = ShaderParamsOf(material, materials.Shaders().Get(material.Shader), item.Sweep);
         push.OpeningCutMask = item.OpeningCutMask;
         push.TintCovering = item.Tint.Covering;
         push.TintGlow = item.Tint.Glow;
@@ -894,7 +893,7 @@ void MeshForwardPass::SubmitItem(const FrameContext& frame, const DrawContext& c
         return;
 
     // Layout-scoped, so independent of whatever the submitter decides to rebind.
-    const MeshPushConstants push = MakePushConstants(material, item, ctx.BaseColorScale, ctx.Materials.TargetTextures());
+    const MeshPushConstants push = MakePushConstants(material, item, ctx.BaseColorScale, ctx.Materials);
     vkCmdPushConstants(frame.Cmd, PipelineLayout, kPushStages, 0, sizeof(push), &push);
     ++Stats.MaterialSwitches;
 

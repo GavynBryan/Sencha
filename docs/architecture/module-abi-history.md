@@ -4668,7 +4668,7 @@ save, scene or cooked format changes.
 still runs, untinted.
 
 **A mesh can be swept.** `mesh.sweep.hold` ([mesh-sweeps.md](../renderer/mesh-sweeps.md)) is new, over `MeshSweeps`
-(`render/MeshSweeps.h`), and a shader reads it with `MeshSweep()`. `MeshDrawInstance`, `RenderQueueItem` and
+(`render/MeshSweeps.h`), and a shader registered with `MaterialShaderDesc::ReadsSweep` reads it with `MeshSweep()`. `MeshDrawInstance`, `RenderQueueItem` and
 `RenderExtractCaches` carry it. `TakeUpHold` and `DropEffectsOfDeadEntities` (`presentation/HeldEffects.h`) are what it and
 the tints share.
 
