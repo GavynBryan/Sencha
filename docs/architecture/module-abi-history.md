@@ -4580,6 +4580,16 @@ sustained presentation is held through `PresentedHolds`, so `kAbilityMaxPhasePre
 
 ## v261
 
+**A client follows the bodies the host simulates.** In a session a dynamic body is the host's: `SharedBodies`
+(`app/SharedBodies.h`) marks it to be sent, and on a client it is kinematic and goes where it is told (`IsFollowedHere`,
+`MotionHere`, `physics/BodyFollowing.h`). Before, each machine simulated its own copy and nothing compared them.
+`BodyDesc` gains `IsFollowed`, `PhysicsWorld` the same question of a body, and `CollectDynamicBodies` is
+`CollectLooseBodies`. A client makes no joint to a followed body and no vehicle of one. `BodyCarry` is sent, as which body
+and not how (`BodyCarryWire`), and `CarriedPairs` is new. Net protocol 25. No save, scene or
+cooked format changes.
+
+## v262
+
 **A fluid mirrors what is on screen first,** and its room's picture where the mirrored ray meets nothing there.
 `RenderPhase::Mirrored` comes between `MainColor` and `Blended`, so the values after it move, and `GpuScope` gains
 `PhaseMirrored`. A material shader may bring a second fragment stage that draws what its surfaces mirror
