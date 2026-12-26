@@ -182,14 +182,14 @@ TEST_F(SituationLabTest, ATacticWithNowhereToGoOrNoPlaceInItsClaimGivesWay)
 {
     Give(kFar, "5");
     Give("flank finds a place to go", "false");
-    EXPECT_EQ(Reads("It tries"), "flank, which finds nowhere to go");
+    EXPECT_EQ(Reads("Because"), "It scores best, after flank found nowhere to go");
     EXPECT_EQ(Reads("flank"), "<no such row>");
     EXPECT_TRUE(Labelled("flank: finds nowhere to go").has_value()) << "which is not that its claim is full";
     EXPECT_EQ(Reads("It does"), "leap");
 
     Give("flank finds a place to go", "true");
     Give("Others leave it a place in movement.grounded", "false");
-    EXPECT_FALSE(Labelled("It tries").has_value());
+    EXPECT_EQ(Reads("Because"), "It scores best");
     EXPECT_TRUE(Labelled("flank: no room for it").has_value());
     EXPECT_EQ(Reads("It does"), "leap");
 }

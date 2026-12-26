@@ -25,7 +25,7 @@ TEST(SliderRange, IsNoneForAWholeNumberWithOnlyItsTypesLimits)
     const SliderRange whole = SliderRangeOf(count.Numeric);
     EXPECT_LT(whole.Max, whole.Min);
 
-    count.Numeric.Minimum = 0.0;
-    const SliderRange fromNought = SliderRangeOf(count.Numeric);
-    EXPECT_LT(fromNought.Max, fromNought.Min);
+    count.Numeric.Minimum = 1.0;
+    const SliderRange fromOne = SliderRangeOf(count.Numeric);
+    EXPECT_LT(fromOne.Max, fromOne.Min);
 }

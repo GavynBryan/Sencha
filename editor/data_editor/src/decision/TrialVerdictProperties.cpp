@@ -2,6 +2,8 @@
 
 #include "properties/SettingProperties.h"
 
+#include <core/text/JoinText.h>
+
 #include <format>
 #include <span>
 #include <string>
@@ -45,14 +47,20 @@ std::string WhatItDoes(const DecisionTrial& trial, const TrialStep& step)
 }
 
 // Every decision before the last chose a tactic that found nowhere to go.
+std::string AfterTrying(const DecisionTrial& trial, std::span<const TrialStep> steps)
+{
+    std::vector<std::string> tried;
+    for (const TrialStep& step : steps.first(steps.size() - 1))
+        tried.push_back(trial.TacticName(*step.Does));
+    return tried.empty() ? std::string() : std::format(", after {} found nowhere to go", JoinText(tried, " and "));
+}
+
+// The same rows whatever it does, so the controls below them stay where they are.
 std::vector<PropertyNode> VerdictOf(const DecisionTrial& trial, std::span<const TrialStep> steps)
 {
     std::vector<PropertyNode> verdict;
-    for (std::size_t index = 0; index + 1 < steps.size(); ++index)
-        verdict.push_back(NoteProperty(std::format("trial.tried:{}", index), "It tries",
-                                       std::format("{}, which finds nowhere to go", trial.TacticName(*steps[index].Does))));
     verdict.push_back(NoteProperty("trial.does", "It does", WhatItDoes(trial, steps.back())));
-    verdict.push_back(NoteProperty("trial.why", "Because", Why(trial, steps.back())));
+    verdict.push_back(NoteProperty("trial.why", "Because", Why(trial, steps.back()) + AfterTrying(trial, steps)));
     const std::uint32_t from = steps.front().From;
     const std::uint32_t state = steps.back().State;
     if (trial.Graph().States.size() > 1)

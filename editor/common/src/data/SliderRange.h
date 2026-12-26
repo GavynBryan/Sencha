@@ -12,11 +12,10 @@ struct SliderRange
     double Max = -1.0;
 };
 
-// None unless both limits are given. Limits that are only what the number's type can hold are no use to a slider.
+// None unless both limits are given. A maximum no smaller than a 32-bit number's own is its type's, not the author's.
 [[nodiscard]] inline SliderRange SliderRangeOf(const DataNumericConstraints& limits)
 {
-    if (!limits.Minimum || !limits.Maximum
-        || *limits.Maximum - *limits.Minimum >= static_cast<double>(std::numeric_limits<std::int32_t>::max()))
+    if (!limits.Minimum || !limits.Maximum || *limits.Maximum >= static_cast<double>(std::numeric_limits<std::int32_t>::max()))
         return {};
     return { .Min = *limits.Minimum, .Max = *limits.Maximum };
 }
