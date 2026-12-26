@@ -85,6 +85,10 @@ file(GLOB_RECURSE LEVEL_COOK_TEST_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/level_cook/*.cpp
 )
 
+file(GLOB_RECURSE LEVEL_AUTHORING_TEST_SOURCES CONFIGURE_DEPENDS
+    ${CMAKE_CURRENT_SOURCE_DIR}/level_authoring/*.cpp
+)
+
 file(GLOB_RECURSE FRAMEWORK_TEST_SOURCES CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/framework/*.cpp
 )
@@ -220,14 +224,13 @@ if(SPATIAL_TEST_SOURCES)
     list(APPEND SENCHA_TEST_TARGETS spatial_tests)
 endif()
 
-# The level cook is editor-side (it consumes editor brush/level types) but the
-# relevant sources are UI/Vulkan-free, so they come from the authoring library.
-if(LEVEL_COOK_TEST_SOURCES AND TARGET level_authoring)
+# Links no editor, so a level cook that comes to need one stops linking here.
+if(LEVEL_COOK_TEST_SOURCES AND TARGET sencha_level)
     add_executable(level_cook_tests ${LEVEL_COOK_TEST_SOURCES})
     target_include_directories(level_cook_tests PRIVATE
         ${CMAKE_SOURCE_DIR}/templates/arena/src
         ${CMAKE_SOURCE_DIR}/templates/arena)
-    target_link_libraries(level_cook_tests PRIVATE level_authoring test_main)
+    target_link_libraries(level_cook_tests PRIVATE sencha::level test_main)
     # The arena template's components are compiled here, so their metadata is
     # generated here, as the module generates it for itself. The arena's
     # vocabulary is the FPS's plus the turret, so this one list cooks both
@@ -255,6 +258,14 @@ if(LEVEL_COOK_TEST_SOURCES AND TARGET level_authoring)
         COMMAND level_cook_tests --gtest_filter=CookContentRoot.Generate)
     set_tests_properties(CookEditorUiContent PROPERTIES
         ENVIRONMENT "SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/editor/ui")
+endif()
+
+# The editor's commands, selection and view over a level.
+if(LEVEL_AUTHORING_TEST_SOURCES AND TARGET level_authoring)
+    add_executable(level_authoring_tests ${LEVEL_AUTHORING_TEST_SOURCES})
+    target_link_libraries(level_authoring_tests PRIVATE level_authoring test_main)
+    target_compile_definitions(level_authoring_tests PRIVATE SENCHA_REPO_ROOT="${CMAKE_SOURCE_DIR}")
+    list(APPEND SENCHA_TEST_TARGETS level_authoring_tests)
 endif()
 
 if(FRAMEWORK_TEST_SOURCES)
@@ -613,9 +624,8 @@ endif()
 # one, so that coverage only ever ran where an earlier local cook happened to
 # have left a scene behind -- and reported success everywhere it had not.
 #
-# Cooked by the level-cook test binary rather than from inside runtime_tests:
-# the cook lives in the editor authoring library, and a runtime test binary must
-# not link that.
+# Cooked by the level-cook test binary rather than from inside runtime_tests: a
+# runtime test binary must not link the authored level or its cook.
 set(SENCHA_HOST_MAP_FIXTURE "")
 if(TARGET runtime_tests AND TARGET app AND TARGET arena_game
    AND TARGET level_cook_tests)
@@ -706,6 +716,12 @@ endif()
 
 if(TARGET level_cook_tests)
     gtest_discover_tests(level_cook_tests
+        DISCOVERY_TIMEOUT 30
+    )
+endif()
+
+if(TARGET level_authoring_tests)
+    gtest_discover_tests(level_authoring_tests
         DISCOVERY_TIMEOUT 30
     )
 endif()
@@ -820,6 +836,18 @@ if(NOT WIN32)
             COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_engine_holds_no_cook.sh
                     $<TARGET_FILE:sencha_engine> $<TARGET_FILE:sencha_cook>
         )
+        if(TARGET sencha_level)
+            add_test(
+                NAME engine_holds_no_level
+                COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_engine_holds_no_cook.sh
+                        $<TARGET_FILE:sencha_engine> $<TARGET_FILE:sencha_level>
+            )
+            add_test(
+                NAME level_opens_no_window
+                COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_level_opens_no_window.sh
+                        $<TARGET_FILE:sencha_level> $<TARGET_FILE:sencha_cook>
+            )
+        endif()
     endif()
     # lizard is a pip package, not a build dependency. Without it the ratchet
     # reports SKIPPED, never passed; CI installs a pinned copy.

@@ -2,7 +2,7 @@
 
 #include "PlacedLogicGraph.h"
 #include "commands/CommandStack.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/commands/ValueCommand.h"

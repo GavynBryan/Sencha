@@ -7,18 +7,20 @@
 # Kyusu is a set of workspace libraries over a shared library:
 #   editor/common/src         what every workspace shares (editor_common)
 #   editor/level_editor/src   the Level workspace
+# over the authored level and its cook (level/src), which knows no editor.
 #
 # Rules:
 #
 #   A. Core abstractions (common commands/ selection/ tools/ interaction/ and
-#      level editor brush/) must not depend on the authoring/domain subsystems
-#      (document/ viewport/ render/ ui/ editmodes/ meshedit/ workspace/). They
+#      the level's brush/) must not depend on the authoring/domain subsystems
+#      (document/ cook/ viewport/ render/ ui/ editmodes/ meshedit/ workspace/). They
 #      are the editor's reusable leaves; domain code depends on them, not the
 #      reverse. The shared pointer-event header (input/InputEvent.h) and the
 #      icon id leaf (icons/IconId.h) are the allowed crossings, so input/ and
 #      icons/ are not in the forbidden set.
 #
-#   B. editor_common must not include an application-only subsystem. CMake
+#   B. editor_common must not include an application-only subsystem, nor the
+#      level the applications edit. CMake
 #      enforces this at compile time (application src dirs are not on common's
 #      include path); this scan catches it earlier and names the file.
 #
@@ -72,8 +74,8 @@ check() {
 # A. Core abstractions must not include a domain/authoring subsystem. The
 # optional path prefix makes this catch relative includes ("../document/...").
 check "core abstraction depends on a domain subsystem (only input/InputEvent.h may cross)" \
-      '#include[[:space:]]*["<]([^">]*/)?(document|viewport|render|ui|editmodes|meshedit|workspace)/' \
-      "$COMMON/commands" "$COMMON/selection" "$COMMON/tools" "$COMMON/interaction" "$LEVEL/brush"
+      '#include[[:space:]]*["<]([^">]*/)?(document|cook|viewport|render|ui|editmodes|meshedit|workspace)/' \
+      "$COMMON/commands" "$COMMON/selection" "$COMMON/tools" "$COMMON/interaction" "$ROOT/level/src/brush"
 
 # B. The shared shell must not include a subsystem that exists only inside an
 # application tree. Quoted includes only: angle includes name engine headers

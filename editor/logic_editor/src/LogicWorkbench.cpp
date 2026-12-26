@@ -1,7 +1,7 @@
 #include "LogicWorkbench.h"
 
 #include "data/DataDocument.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "logic/LogicGraphAdvice.h"
 #include "logic/LogicGraphKeys.h"
 #include "logic/LogicOutlets.h"

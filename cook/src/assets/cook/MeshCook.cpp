@@ -1575,7 +1575,7 @@ ImportResult GltfMeshImporter::Import(const ImportInput& input, ICookOutputWrite
 
     const std::string source(input.SourceRelPath);
     const std::string virtualPrefix = AssetPathOf(source);
-    const std::string fileBase = ".cooked/" + source;
+    const std::string fileBase = CookedFilePath(source);
 
     // '#' cannot appear in scanned paths, so a fragment-named artifact never
     // collides with a real file.

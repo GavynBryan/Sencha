@@ -1,7 +1,8 @@
 #include "GridEditing.h"
 
 #include "document/EditorScene.h"
-#include "meshedit/MeshElements.h"
+#include "document/SelectionBounds.h"
+#include "brush/MeshElements.h"
 #include "viewport/EditorCamera.h"
 #include "viewport/EditorViewport.h"
 #include "viewport/GridFrame.h"
@@ -39,7 +40,7 @@ void GridEditing::SetOriginToSelection(GridSettings& grid, const EditorScene& sc
         }
     }
 
-    if (const std::optional<Aabb3d> bounds = scene.SelectionWorldBounds(selection))
+    if (const std::optional<Aabb3d> bounds = SelectionWorldBounds(scene, selection))
         grid.Origin = bounds->Center();
 }
 

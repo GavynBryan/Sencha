@@ -1,6 +1,6 @@
 #include "logic/LogicGraphAdvice.h"
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "logic/LogicGraphEdits.h"
 #include "logic/LogicGraphKeys.h"
 

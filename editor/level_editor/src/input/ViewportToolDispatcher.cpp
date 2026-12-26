@@ -8,7 +8,7 @@
 #include "editmodes/EditSessionHost.h"
 #include "interaction/InteractionHost.h"
 #include "meshedit/MeshEditService.h"
-#include "meshedit/MeshElements.h"
+#include "brush/MeshElements.h"
 #include "resources/ActiveResources.h"
 #include "overlay/EditorOverlayState.h"
 #include "overlay/SelectionLabels.h"

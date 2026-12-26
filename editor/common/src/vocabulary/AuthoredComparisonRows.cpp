@@ -1,6 +1,6 @@
 #include "vocabulary/AuthoredComparisonRows.h"
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "properties/SettingProperties.h"
 #include "vocabulary/AuthoredSubjectRows.h"
 #include "vocabulary/AuthoredValueRows.h"

@@ -1,8 +1,8 @@
 #pragma once
 
 #include <core/assets/AssetId.h>
-
 #include <core/assets/AssetRef.h>
+#include <core/assets/ContentFolder.h>
 
 #include <compare>
 #include <cstdint>
@@ -29,6 +29,12 @@ class JsonValue;
 // every artifact file still exists. A corrupt or missing index is a cold
 // cache, never an error — everything recooks.
 //=============================================================================
+
+// `pathInCookedFolder` as a path in its content root.
+[[nodiscard]] inline std::string CookedFilePath(std::string_view pathInCookedFolder)
+{
+    return std::string(kCookedCacheDirName).append("/").append(pathInCookedFolder);
+}
 
 struct CookedArtifact
 {

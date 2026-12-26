@@ -3,7 +3,7 @@
 #include "data/DataDocument.h"
 #include "data/DataDocumentStore.h"
 #include "data/DataPath.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "logic/LogicGraphCheck.h"
 #include "logic/LogicGraphEdits.h"
 #include "logic/LogicGraphElementRows.h"

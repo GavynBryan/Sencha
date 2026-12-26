@@ -2,7 +2,7 @@
 
 #include "authoring/AbilityWorkbench.h"
 #include "authoring/AbilityWords.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "properties/SettingProperties.h"
 #include "text/PathLeaf.h"
 

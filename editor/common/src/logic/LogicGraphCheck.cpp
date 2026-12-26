@@ -2,7 +2,7 @@
 
 #include "data/DataDocumentStore.h"
 #include "data/DataPath.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "logic/LogicGraphOutline.h"
 
 #include <assets/data/DataAssetCache.h>

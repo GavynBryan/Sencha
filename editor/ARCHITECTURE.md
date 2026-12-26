@@ -8,12 +8,14 @@ code and has drifted, so where they differ the code is the source of truth).
 ## Big picture
 
 The editor is one application, Kyusu, over one shared shell library; each kind
-of editing it offers is a workspace library:
+of editing it offers is a workspace library. The level it edits is a library of its
+own, outside `editor/`:
 
 | Tree | Target | What it is |
 | --- | --- | --- |
-| `editor/common/` | `editor_common` (static lib) | What every workspace shares: the shell (rail, stations, cards, explorers, prompts, palette, presented through Shoji), the theme, actions, properties, generic input, commands/selection/tools/interaction abstractions, offscreen targets shown as host images, and the project layer (descriptor, argv resolution, content mounting, process spawning). |
-| `editor/level_editor/` | `level_authoring` + `level_editor` (static libs) | The level editor. Split in two: the authoring library (document, brush kernel, mesh edit, workspace, edit modes, viewport math, cook) is GUI- and Vulkan-free and is what the headless test targets link; the `level_editor` library is what needs a GPU and a window over it (composition root, the views and dialog surfaces, render passes, SDL and window plumbing). Everything below is about its internals. |
+| `level/` | `sencha_level` (static lib) | The authored level and its cook ("The authored level is a library", below). |
+| `editor/common/` | `editor_common` (static lib) | What every workspace shares: the shell (rail, stations, cards, explorers, prompts, palette, presented through Shoji), the theme, actions, properties, generic input, commands/selection/tools/interaction abstractions, offscreen targets shown as host images, and the project layer (argv resolution, content mounting, process spawning). |
+| `editor/level_editor/` | `level_authoring` + `level_editor` (static libs) | The level editor. Split in two: the authoring library (commands and tools over the authored level, mesh edit, workspace, edit modes, viewport math) is GUI- and Vulkan-free and is what the headless test targets link; the `level_editor` library is what needs a GPU and a window over it (composition root, the views and dialog surfaces, render passes, SDL and window plumbing). Everything below is about its internals. |
 | `editor/kyusu/` | `kyusu` | The Kyusu executable and composition root: `KyusuApp`, the `ProjectSession`, and the table of workspace kinds. The only tree that sees every workspace. |
 | `editor/kyusu_batch/` | `kyusu_batch` | The editor's operations without a window: opens a level, or a world at its start zone or a named one, runs a script of operations from a file or stdin, and answers each with one line of JSON (`docs/plans/level-spatial-model.md`); a script proposes changes by writing a draft as a proposal file. `--reference` prints every operation as markdown (`OperationReference`), which is the agent skill's `reference.md`. A world is opened with its user state ignored, so no one's view is read or written. Links `level_authoring` only. |
 | `editor/kyusu_client/` | `kyusu_client` | A running Kyusu's operations from a shell: connects to the operation socket (`editor.operations.socket`), sends one operation or each line of stdin, prints each answer as one line of JSON, or with `--events` prints what the editor reports. Links `editor_common` only. |
@@ -158,7 +160,7 @@ Read the level editor bottom to top. Each layer depends only on layers below it.
 
 1. Engine (external): window, Vulkan, console, logging, ECS, assets.
 2. Core abstractions: `common/commands/`, `common/selection/`, `common/tools/`,
-   `common/interaction/`, `level_editor/brush/`. Self-contained, no editor-domain
+   `common/interaction/`, `level/src/brush/`. Self-contained, no editor-domain
    dependencies. `brush/` is the half-edge geometry kernel and a pure leaf
    (engine-only).
 3. Authoring subsystems: `input/`, `editmodes/`, `meshedit/`, `viewport/`,
@@ -204,7 +206,7 @@ Shared shell (`editor/common/src/`):
 | `workspaces/` | The workspace model: `IWorkspace`, the `WorkspaceKind` row, `WorkspaceHost` (open, close, activate, window placement, requests at the frame boundary; headless-tested), and `ExplorerTable` (a workspace's explorers as rows: each its action, its entry and its paging and choosing). | a row in `WorkspaceKinds.cpp` |
 | `render/` | Display-driven offscreen target lifetime (`DisplayLedger`, `DisplayedTargets`), publishing a target as a host image (`TargetImagePublish`), a workspace's feature attached and detached (`AttachRenderFeature`, `DetachRenderFeature`), the overlay pipelines every workspace draws with (`EditorWideLinePipeline` and its `EditorLineSegment`, built on the engine's `ImmediatePipeline`), `LineShapes` (wire shapes: boxes, arcs, a sphere or capsule at any turn; and the engine's debug line shapes as strokes), `DetachRenderFeature`. | -- |
 | `viewport/` | `ViewportId`; `PixelProjection`, the one way a world point becomes a pixel and a pixel a ray, for a camera seen through a rectangle of the window; `OrbitCamera`. | -- |
-| `project/` | Project descriptor + resolution + mounting + spawning (`Project`, `ProjectArgs`, `ProjectContentMount`, `ProcessLaunch`, `MaterialLibrary`); the project's files as content (`ProjectFiles`, `AssetQuery`, `ReferenceIndex`), every file stating its id (`AssetAdoption`), and moving, copying, trashing and importing them as journal steps (`ProjectFileSteps`, which open documents follow). | a step kind in `ProjectFileSteps` |
+| `project/` | Project resolution + mounting + spawning (`ProjectArgs`, `ProjectContentMount`, `ProcessLaunch`, `MaterialLibrary`); the project's files as content (`AssetQuery`, `ReferenceIndex`), every file stating its id (`AssetAdoption`), and moving, copying, trashing and importing them as journal steps (`ProjectFileSteps`, which open documents follow). | a step kind in `ProjectFileSteps` |
 
 Level editor (`editor/level_editor/src/`):
 
@@ -212,7 +214,6 @@ Level editor (`editor/level_editor/src/`):
 | --- | --- | --- |
 | `app/` | The composition root (`LevelWorkspace`) and `EditorCookRuntime` (the cook session, the player it feeds, and the serials that hand one to the other). | -- |
 | `workspace/` | The per-document authoring hub (`EditorWorkspace`, which owns the `LevelTarget`; `BrushManipulationSink`) plus the mechanisms it composes: `WorkspaceInteractionRuntime`, `PendingBridgeEdit`, `PendingElementEdit`, `SelectionActions`, `GridEditing`, `EscapePolicy`, and `ProposalTray` (the Proposals explorer: open drafts with what they change, unopened `.proposals` files, and `proposal.accept` / `proposal.reject` on the draft shown), and `SpawnedPrefabChecks` (what a prefab the game spawns whole is held to). | -- |
-| `brush/` | Half-edge brush geometry kernel: mesh, ops, tessellation, validation, and `BrushClipCut` (a brush cut by a plane, judged as missed, valid or invalid by stage, and the solids a `ClipMode` keeps; the clip tool and `brush.clip` share it). Pure leaf (engine-only), consumed by `document`, `meshedit`, `render`, `editmodes`, interactions, and the test suite. | -- |
 | `input/` | Viewport-coupled input (`ViewportNavigation`, `ViewportToolDispatcher`, `SdlEventTranslation`). | -- |
 | `editmodes/` | Transform gizmos and manipulator sessions (`TranslateManipulator`, `BoundsManipulator`, `EditSessionHost`). | manipulators |
 | `meshedit/` | Polygon mesh-editing verbs (`MeshEditService`). | `IMeshEditTarget` |
@@ -220,7 +221,7 @@ Level editor (`editor/level_editor/src/`):
 | `render/` | Viewport render features and pipelines (`EditorRenderFeature`, grid/gizmo/selection/solid passes, the 14 embedded shaders). Volume brushes stay out of the solid queue, the shadow casters and the wireframe; `VolumeRenderer` draws them, translucent, from the retained `BrushDrawSet`. `DocumentStage` is a scratch document drawn beside the level with its own bakes and queues; the placement ghost (`SceneSourceStage`) and `DraftPreview` (the previewed draft's additions and changes tinted green, its deletions red, each at its world transform) are stages, drawn by `EditorRenderFeature::DrawStage`. | `IRenderFeature` (engine) |
 | `ui/` | The level editor's authored surfaces: the views (`LevelViewSurface`) and the cook profiles dialog (`CookProfilesModal`). | -- |
 | `authoring/` | The selection's components as properties (`ComponentPropertySource`, walking the serializer registry), the adapters that author a component's own presentation (`EditorComponentAdapter`), what entities show in the views (`EntityMarkers`, `PlaceIcons`), and references to other entities (`EntityReferences`): the candidates a field's `EntityReferenceFilter` admits in every loaded document of the world or in one, by name and zone (same-named ones in one zone with the tail of their identity); whether a picked identity is one of them; a stored reference read as loaded (name and zone), expected in a zone that is not loaded, in no loaded zone, missing with every zone loaded, or malformed; and selecting its target, focusing its document first when it is another. An adapter's entity-reference property names its filter through `ReferenceFilter`, and the source answers its choices, reads every reference it shows and performs its `clear`, `select` and `point` (a click in a view, through `EntityPickTool`), so `Held`'s holder, an equipment slot, a response command's entity argument and a link's ends share one picker and a pick never moves the focus. A component field that is a `PersistableRef` is such a reference with no adapter (`RuntimeField::EntityReference`). `LinkEditorAdapters` author a spatial link on its parts (`docs/zone/links.md`, Authoring): the link's ends, whether it carries live light, and pair verbs, the aperture's size (its partner's with it) and rectangle handles; `WorldConnectionRows` holds the zone, direction and validation rows a dock's and a link's sheets share. A component is a Group keyed by its serializer's JSON key; a field is `<component>/<field>`, one number of it `<component>/<field>[i]`, one asset slot `<component>/<field>#<slot>`, and an adapter's property `<component>:<key>`, so an edit lands by key after the list changed. Several selected entities read as one: a component only some hold says how many, a field they disagree on is Mixed, a set writes every holder, a drag moves each from its own value, and either is one step; an adapter-authored component is edited one object at a time. A scene instance's member carries `reset` on a field or component that differs from its source. Byte fields preview inside the command stack's pending-edit scope and commit as one `RawComponentEditCommand`; an asset field commits its path through `AssetFieldEditCommand`. | `EditorComponentAdapter` |
-| `document/` | Scene/document domain (see below). | -- |
+| `document/` | What the editor does to a document (see below). | -- |
 | `project/` | Cooking and Play-In-Editor: `CookSession` (the one active cook), `PlayLoop` (what Play saves, cooks and launches), `LoadableScenes`, `PlayTarget`, `PieDriver` and `PieSession` (the launched game). | -- |
 | `operations/` | The level's operations over a `LevelTarget` (the level they read and write: the `LevelDraft` being written, else the focus level; `Mutate` refreshes world transforms on both sides of one edit run under an `EntityChangeRecorder`, puts back a refused edit's changes, and records a successful one in the draft or as an undo step; drafts are copies accepted as one `ApplyChangeSetCommand` after `ChangeSetConflicts`, or rebased by replaying their steps), gathered by `LevelOperations`: `LevelDraftOperations` (`draft.begin`, `write`, `list`, `diff`, `accept`, `discard`, `resume`, `rebase`, and `save` and `open`, which write a draft as a `LevelProposal` file, with each operation's contract digest, and replay one into a new draft, naming the operations whose contract changed since), `LevelQueryOperations` (`level.summary`, `entity.describe`, `query.box`, `query.near`, `plan.section`, `nav.reachable` in `LevelReachability`: the walkable surface asked with unknown traversal kinds blocked and then open, over `LevelNavigation` (the level's navigation built in memory under a scenario of held, denied and unknown kinds, shared by every navigation question); and `measure.clearance` in `LevelClearance`: floor, ceiling and width around a point against the navigation profile's capsule, cast with `viewport/Picking`'s `CastRayAgainstBrushes`, and `conventions.get`), `LevelChangeOperations` (`changes.mark` and `changes.since`: what was created, changed and deleted in the level, never a draft, since a mark, by per-entity digest; the newest 16 marks are held by the executors, and an unchanged revision answers without digesting), `WorldQueryOperations` (`world.summary`: zones and the docks between them; `diagnostics`: the world's validation records), `LevelJson` (how answers spell metres, points, compass bearings and axis directions), `EntityRecords` (how answers name an entity, list one and spell the selection, shared by the selection event), subject resolution (`ResolveEntitySubject`: a persistent id, or `@name`; `ResolveEntitySubjects` for a list; `SubjectRefusal`, which names an ambiguous name's candidates), `LevelMutationOperations` (`entity.rename`, `entity.delete`, `entity.duplicate`, `entity.reparent` over `document/EntityBranches` and `ResolveReparentTargets`, and `entity.move` through `MoveEntities`, which the move gizmo commits through too via `LevelTarget::MutateLevel`, which always edits the level itself), `BrushOperations` (`brush.box` between two corners, painted by the conventions, inside out with `inner`; `brush.extrude` of the face toward a direction, through `MeshEditService::ExtrudeElements` as the gizmo extrude; `brush.clip` through `BrushClipCut`, each extra solid a copy of the brush alone; `brush.carve`, a rectangle or arch through or into a face at a point, through `CarveAcrossSurface`; `brush.subtract`, Subtract added to or taken from the end of a brush's modifier stack; the Brush tool commits its pending brush through `LevelTarget::MutateLevel`), `AssetQueries` (`assets.list`: the project's files through the asset shelf's `FindAssets` query), `MaterialOperations` (`material.apply` to every face or the face toward a direction, refusing a path the project does not hold), `NoteOperations` (`note.add`, about an entity and parented to it or at a point; `note.resolve`; `notes.list`), `WorldCrossingOperations` (`world.crossings`: stretches of a zone's walkable border on its bounds with another zone beyond, less what docks between the two cover, confirmed against the far zone when it is open; `dock.place_at`: a dock built by `WorldDockRecipe` in the world scene, fitted to a crossing or a brush face), `WorldLinkOperations` (`link.place_at`: a world link between two brush faces with an aperture fitted to each by `document/LinkAuthoring`'s `LinkFaceOf`, one undo step across the link host (the world scene, or a level without a world) and both zones through `LevelTarget::RunAcrossDocuments`, which refuses while a draft is written and answers as `Mutate` does), `WorldReachability` (`world.reachable` and `world.bypasses`: travel across zones only through authored docks, mouth to landing, with gates shut for the sure walk unless assumed open), `WorldZones` (`world.focus`; `ZoneNamed`, a zone by id or else by `ZoneDisplayedAs`, which `kyusu_batch --zone` uses too; `ZoneJson`; `FaceInOpenZones`, a brush's face named in whichever open zone holds the brush), `InstanceOperations` (`instance.place`: a scene source at a point, turned about up, recorded as the placement's instance record), `ComponentOperations` (`component.set`: one field, by dotted name, of a component keyed as `entity.describe` lists it, written through the entity's serialized record with `OverwriteEntity`, so any registered component edits without naming its type; the value must be the kind the field holds), `ViewOperations` (registered by the running editor over a `ViewTarget`, its views, selection and level: `view.context`, the active view's eye, the surface at its middle; `view.select` through `SelectCommand`; `view.frame`), `DiagnosticRecords` (how answers spell `ContentRiskRecord`s, for the world's and the level's diagnostics alike), and `FloorPlan` (a level cut at a height through `brush/BrushSection`, rasterized north-up for `plan.section`'s PNG). | an entry in an operations list |
 
@@ -318,6 +319,9 @@ that opens a project in a new process).
 
 ### Inside `document/` (the document domain)
 
+The authored document's own types are in `level/src/document/`; the commands, tools,
+placement and interactions over them are in `editor/level_editor/src/document/`.
+
 - Document/scene model: `EditorDocument`, `EditorScene`, `DocumentSerialization`,
   `EntitySnapshot`.
 - `BrushVolume` (the `volume` tag, in `BrushComponents.h`: a brush enclosing
@@ -354,9 +358,10 @@ that opens a project in a new process).
   captured and restored for duplication (fresh names and identities claimed at capture,
   parent links and entity references rebound to the copies). The delete and duplicate commands and
   the `entity.*` operations share them.
-- Cook: `DocumentCook` (`CookDocument` turns an `EditorDocument` into a runtime
-  level file), `BrushCookInput`, `NavigationCookInput` (the authored links and
-  the project's navigation settings), `BrushBake`; `DocumentNavigation` builds a
+- Cook (`level/src/cook/`): `DocumentCook` (`CookDocument` turns an `EditorDocument` into a
+  runtime level file), `BrushCookInput`, `NavigationCookInput` (the authored links and
+  the project's navigation settings); in the editor, `BrushBake` makes a mesh
+  asset of a brush, and `DocumentNavigation` builds a
   document's navigation in memory from the same inputs, for analysis.
   `LinkCook` (`CookAuthoredLinks`) compiles a set of zones' links for the world
   cook and for a level without a world (`CollectLevelCookInput`) alike, and owns
@@ -393,12 +398,47 @@ lives one layer up, in `workspace/EditorWorkspace`, not here.
 
 Naming note: the editor edits a `Document`; cooking it produces a runtime *level*
 artifact, so the on-disk format keeps that vocabulary (`CookDocument` writes
-`levels/<name>.level.json`). The "level" vocabulary is intentional only at that
+`levels/<name>.smap`). The "level" vocabulary is intentional only at that
 format boundary; the editor's own types use document/scene vocabulary.
+
+## The authored level is a library
+
+`sencha_level` (`level/`) is what a level is before it is cooked, and the cook: brushes,
+entities, the scenes and worlds that hold them, how a scene file reads and writes, and
+`CookDocument` and `CookWorld`. It links `sencha_cook` and names no editor, window or
+graphics device, so a program with none of them cooks a level exactly as Kyusu does.
+Every bake is computed on the CPU. `level_cook_tests` links it without the editor, and
+`level_opens_no_window` checks that it calls neither SDL nor Vulkan.
+
+| Directory (`level/src/`) | Owns |
+| --- | --- |
+| `brush/` | Half-edge brush geometry kernel: mesh, ops, tessellation, validation, and `BrushClipCut` (a brush cut by a plane, judged as missed, valid or invalid by stage, and the solids a `ClipMode` keeps; the clip tool and `brush.clip` share it). Pure leaf (engine-only), consumed by `document`, `meshedit`, `render`, `editmodes`, interactions, and the test suite. |
+| `document/` | `EditorDocument`, `EditorScene`, `WorldDocument` and the authoring components. |
+| `cook/` | The document and world cook, its profiles (`CookProfile`), steps, reuse and receipts. |
+| `scene_source/` | The `.sscene` file format: reading, writing, upgrading, composing prefabs. |
+| `project/` | The `.senchaproj` descriptor (`Project`) and a project's files (`ProjectFiles`). |
+| `identity/`, `json/` | Random keys; edits to a JSON object that keep what they do not know. |
+
+It is apart from `sencha_cook` because it is not for games: the model and its cook call
+each other, and the SDK would have to install both, with the brush kernel and Manifold,
+to install either. A game's own tools import and cook its assets through `sencha_cook`.
+
+**A cooker makes bytes; it does not say where they go.** `DocumentCookOutput` stages what a
+cooker made under this document's cooked folder, or restores what an earlier cook kept of
+a step, and answers with the artifact the catalog lists. `CookArtifactTransaction` puts
+every staged file in place at once, or none. `CookedFilePath`
+(`assets/cook/CookedCache.h`) is the one spelling of a path in the cooked folder.
+
+**What a cook does is data.** `DocumentCookOptions` names a `CookProfile`: the steps to run,
+what each output family becomes, brush cleanup, and the bake settings. A cook reads no
+console variable. A new number or colour is a row in `kCookBakeNumbers` or
+`kCookBakeColors`, which the project file, the profile dialog and the cook all read.
 
 ## Dependency rules
 
 - Editor depends on engine, never the reverse.
+- `level/` includes nothing of the editor; `cook/` and the engine include nothing of
+  `level/` (`check_engine_layering.sh`, rule O).
 - `editor_common` never includes an application-only subsystem; applications
   link `editor_common`, never each other.
 - Workspace trees (level, material, data, animation, ability, particle, UI

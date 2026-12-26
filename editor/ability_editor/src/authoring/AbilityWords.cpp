@@ -1,6 +1,6 @@
 #include "authoring/AbilityWords.h"
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "vocabulary/AuthoredWords.h"
 
 #include <format>

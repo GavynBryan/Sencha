@@ -2,7 +2,7 @@
 
 #include "data/DataArrayEdit.h"
 #include "data/FirstFreeKey.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "logic/LogicExitRows.h"
 #include "logic/LogicGraphReferences.h"
 #include "logic/LogicOutlets.h"

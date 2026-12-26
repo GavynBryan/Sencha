@@ -1,6 +1,6 @@
 #include "LogicExplorers.h"
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "logic/LogicGraphElementRows.h"
 #include "logic/LogicStepRows.h"
 #include "map/LogicMapKeys.h"

@@ -1,6 +1,6 @@
 #include "meshedit/MeshEditService.h"
 
-#include "meshedit/MeshElements.h"
+#include "brush/MeshElements.h"
 #include "meshedit/LoopSelection.h"
 #include "brush/BrushOps.h"
 #include "brush/CarvePolygon.h"

@@ -1,6 +1,6 @@
 #include "logic/LogicGraphReferences.h"
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "logic/LogicExitRows.h"
 #include "logic/LogicGraphOutline.h"
 #include "logic/LogicOutlets.h"

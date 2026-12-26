@@ -1,6 +1,6 @@
 #include "map/LogicGraphMapEdits.h"
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "logic/LogicGraphOutline.h"
 #include "logic/LogicOutlets.h"
 #include "map/LogicGraphMap.h"

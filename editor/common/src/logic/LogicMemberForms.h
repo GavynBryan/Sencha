@@ -1,6 +1,6 @@
 #pragma once
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "logic/LogicMemberRows.h"
 #include "properties/SettingProperties.h"
 

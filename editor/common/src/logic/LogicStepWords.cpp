@@ -1,6 +1,6 @@
 #include "logic/LogicStepWords.h"
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 
 #include <authored/AuthoredPhrase.h>
 #include <logic/graph/LogicGraphDesc.h>

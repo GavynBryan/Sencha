@@ -1,7 +1,6 @@
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
-#include "document/commands/ValueCommand.h"
 
 #include "CookedSmapReaders.h"
 
@@ -14,7 +13,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <sstream>
 #include <string>
 
 namespace
@@ -47,14 +45,6 @@ protected:
         std::ofstream(path, std::ios::trunc) << contents;
     }
 
-    [[nodiscard]] std::string Read(const fs::path& path) const
-    {
-        std::ifstream in(path);
-        std::ostringstream text;
-        text << in.rdbuf();
-        return text.str();
-    }
-
     fs::path Save(EditorDocument& doc, const std::string& rel)
     {
         const fs::path path = Root / rel;
@@ -84,30 +74,6 @@ protected:
 };
 } // namespace
 
-TEST_F(PresentationCookTest, ASceneLayerIsAnUndoableEditThatSurvivesASave)
-{
-    EditorDocument doc(Logging);
-    AuthorLamp(doc);
-    const fs::path path = Save(doc, "levels/street.sscene");
-    ASSERT_FALSE(doc.IsDirty());
-
-    const std::unique_ptr<ICommand> edit = MakeSetPresentationCommand(doc.GetPresentation(), Bloom(0.8f), doc);
-    edit->Execute();
-    EXPECT_TRUE(doc.IsDirty());
-    EXPECT_EQ(doc.GetPresentation(), Bloom(0.8f));
-    edit->Undo();
-    EXPECT_TRUE(doc.GetPresentation().IsEmpty());
-    edit->Execute();
-    ASSERT_TRUE(doc.Save());
-    EXPECT_NE(Read(path).find("presentation"), std::string::npos);
-
-    EditorDocument reloaded(Logging);
-    reloaded.SetContentRoots({ Root });
-    ASSERT_TRUE(reloaded.Load(path.generic_string()));
-    EXPECT_EQ(reloaded.GetPresentation(), Bloom(0.8f));
-    EXPECT_NE(Read(path).find("default_material"), std::string::npos);
-}
-
 TEST_F(PresentationCookTest, AnInvalidLayerRefusesTheLoadNamingIt)
 {
     EditorDocument doc(Logging);
@@ -126,13 +92,13 @@ TEST_F(PresentationCookTest, TheCookedSceneCarriesTheLayerAndAChangeDefeatsTheCa
     doc.SetPresentation(Bloom(0.8f));
     const fs::path path = Save(doc, "levels/street.sscene");
 
-    ASSERT_TRUE(CookDocument(path, Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(path, Root).Success);
     EXPECT_EQ(ReadCookedScene(Root / ".cooked/levels/street.smap").Presentation, Bloom(0.8f));
-    EXPECT_TRUE(CookDocument(path, Root, 16.0).CacheHit);
+    EXPECT_TRUE(CookDocument(path, Root).CacheHit);
 
     doc.SetPresentation(Bloom(0.3f));
     ASSERT_TRUE(doc.Save());
-    const DocumentCookResult recook = CookDocument(path, Root, 16.0);
+    const DocumentCookResult recook = CookDocument(path, Root);
     ASSERT_TRUE(recook.Success) << recook.Error;
     EXPECT_FALSE(recook.CacheHit);
     EXPECT_EQ(ReadCookedScene(Root / ".cooked/levels/street.smap").Presentation, Bloom(0.3f));
