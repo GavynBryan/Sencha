@@ -43,15 +43,16 @@ box when it leaves from an outlet. However many join the same two boxes, no two 
 other: they move closer together. Only two from the same outlet to the same box do.
 
 A straight arrow with other boxes on its way goes around them instead: over or under between
-boxes side by side, left or right between one over another, whichever is clear, and beside
-those that went around before it. After four on each side the next goes straight through.
+boxes side by side, left or right between one over another, on whichever side it is nearer
+clear of every box and of those that went around before it. Where its way out of or into a
+box is blocked on both sides, or eight levels on each were not clear, it goes straight through.
 One from an outlet keeps its curve.
 
 A label is written on up to four lines of 200 units. Its words are wrapped
 (`text/WrapWords`) by widths no letter exceeds, since text is measured only when it is drawn;
 a longer word is broken, and a label with no room for all of it ends in an ellipsis. The
-labels of arrows that join the same two boxes are stacked. A stack lies on its arrows where it
-is clear of every box and of the stacks before it, as near as that is to two fifths of the way.
+labels of arrows that join the same two boxes and run side by side are stacked. A stack lies on
+its arrows where it is clear of every box and of the stacks before it, as near as that is to two fifths of the way.
 Room is made for it where its arrows first leave a column or a row, so only boxes put by hand
 can leave it none; it then lies over them, and a press there is the box's.
 
@@ -80,8 +81,8 @@ selected arrow's label is lit with it.
 
 A map is laid out again when it is shown and while boxes are dragged. Placing the boxes takes
 time in proportion to boxes and arrows. Each arrow and each label is then held against every
-box, and a label whose usual place is taken tries up to 150 more along its arrow, against what
-is near it.
+box, a label also against the labels before it, and one whose usual place is taken tries up to
+150 more along its arrow, against what is near it.
 
 `MapSurface` takes a `MapDrawing`, not a `BoxMap`: plates and text, lines over those,
 and marks over the lines, each in one of five tones. Kyusu's world map is drawn by it

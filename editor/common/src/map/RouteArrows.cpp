@@ -14,8 +14,8 @@ constexpr float kBetweenArrows = 16.0f;
 constexpr float kBetweenRounds = 6.0f;
 // Between an arrow that goes around boxes and the nearest of them.
 constexpr float kFromBoxes = 22.0f;
-// As many arrows go around the same side of the same boxes; one more goes straight through.
-constexpr int kMostAround = 4;
+// As often a way around is moved further out before the arrow goes straight through.
+constexpr int kMostLevels = 8;
 
 // Which of the arrows that join the same two boxes one is.
 struct AmongAlike
@@ -68,6 +68,9 @@ public:
         , Boxes(boxes)
         , Alike(map.Arrows.size())
     {
+        Across.Boxes = boxes;
+        for (const Rect2d& box : boxes)
+            Upright.Boxes.push_back(Transposed(box));
         for (const std::vector<std::size_t>& group : groups)
         {
             // One from an outlet is kept apart by that.
@@ -98,77 +101,93 @@ public:
         const float aside = PlaceAlong(room, alike) - PlaceAlong(room, last) * 0.5f;
         // Each way is counted from the same side.
         std::vector<Vec2d> straight = RouteBetweenBoxes(from, to, arrow.From < arrow.To ? aside : -aside);
-        const std::vector<std::size_t> between = BoxesOn(straight, arrow);
-        return between.empty() ? straight : RouteAround(arrow, between, aside).value_or(straight);
+        return IsClear(straight, arrow) ? straight : RouteAround(arrow, aside).value_or(straight);
     }
 
 private:
-    std::vector<std::size_t> BoxesOn(const std::vector<Vec2d>& straight, const MapArrow& arrow) const
+    // Boxes, and what arrows took to go around them, as seen by those that go around over or under. One that
+    // goes left or right does the same in a map turned on its side.
+    struct Lanes
     {
-        std::vector<std::size_t> on;
+        std::vector<Rect2d> Boxes;
+        std::vector<Rect2d> Taken;
+    };
+
+    bool IsClear(const std::vector<Vec2d>& straight, const MapArrow& arrow) const
+    {
         for (std::size_t i = 0; i < Boxes.size(); ++i)
             if (i != arrow.From && i != arrow.To && PassesThrough(Boxes[i], straight.front(), straight.back()))
-                on.push_back(i);
-        return on;
+                return false;
+        return true;
     }
 
-    bool IsClear(const std::vector<Vec2d>& route) const
-    {
-        return std::ranges::none_of(Boxes, [&](const Rect2d& box) {
-            for (std::size_t piece = 1; piece < route.size(); ++piece)
-                if (PassesThrough(box, route[piece - 1], route[piece]))
-                    return true;
-            return false;
-        });
-    }
-
-    // Over or under what lies between boxes side by side, left or right of it between one over another,
-    // as near as it is clear of every box and of the arrows that went around before it.
-    std::optional<std::vector<Vec2d>> RouteAround(const MapArrow& arrow, const std::vector<std::size_t>& between, float aside)
+    // Over or under between boxes side by side, left or right between one over another, whichever is nearer.
+    std::optional<std::vector<Vec2d>> RouteAround(const MapArrow& arrow, float aside)
     {
         const Vec2d way = Boxes[arrow.To].Center() - Boxes[arrow.From].Center();
         const bool isUpright = std::abs(way.Y) > std::abs(way.X);
-        const auto turned = [&](std::size_t box) { return isUpright ? Transposed(Boxes[box]) : Boxes[box]; };
-        const Rect2d from = turned(arrow.From);
-        const Rect2d to = turned(arrow.To);
-        float low = std::min(from.Min().Y, to.Min().Y);
-        float high = std::max(from.Max().Y, to.Max().Y);
-        for (const std::size_t box : between)
+        Lanes& lanes = isUpright ? Upright : Across;
+        const Rect2d& from = lanes.Boxes[arrow.From];
+        const Rect2d& to = lanes.Boxes[arrow.To];
+        const float middle = (from.Center().Y + to.Center().Y) * 0.5f;
+        std::optional<std::vector<Vec2d>> nearest;
+        for (const float outwards : { -1.0f, 1.0f })
         {
-            low = std::min(low, turned(box).Min().Y);
-            high = std::max(high, turned(box).Max().Y);
+            std::optional<std::vector<Vec2d>> route = RouteOnSide(lanes, from, to, outwards, aside);
+            if (route && (!nearest || std::abs((*route)[1].Y - middle) < std::abs((*nearest)[1].Y - middle)))
+                nearest = std::move(route);
         }
-        for (int before = 0; before < kMostAround; ++before)
+        if (!nearest)
+            return std::nullopt;
+        lanes.Taken.push_back(AlongLevel(*nearest));
+        if (isUpright)
+            std::ranges::transform(*nearest, nearest->begin(), [](Vec2d point) { return Transposed(point); });
+        return nearest;
+    }
+
+    // Moved `outwards` past every box and every other arrow it would run through.
+    static std::optional<std::vector<Vec2d>> RouteOnSide(const Lanes& lanes, const Rect2d& from, const Rect2d& to,
+                                                         float outwards, float aside)
+    {
+        const auto past = [outwards](const Rect2d& box) {
+            return (outwards < 0.0f ? box.Min().Y : box.Max().Y) + outwards * kFromBoxes;
+        };
+        const auto further = [outwards](float a, float b) { return outwards < 0.0f ? std::min(a, b) : std::max(a, b); };
+        float level = further(past(from), past(to));
+        for (int tried = 0; tried < kMostLevels; ++tried)
         {
-            const float away = kFromBoxes + static_cast<float>(before) * kBetweenArrows;
-            for (const float level : { low - away, high + away })
+            const std::vector<Vec2d> route = RouteAtLevel(from, to, level, aside);
+            float clear = level;
+            for (const Rect2d& box : lanes.Boxes)
             {
-                std::vector<Vec2d> route = RouteAtLevel(from, to, level, aside);
-                if (isUpright)
-                    std::ranges::transform(route, route.begin(), [](Vec2d point) { return Transposed(point); });
-                const Rect2d along = AlongLevel(route[1], route[2]);
-                if (OverlapsAny(Levels, along) || !IsClear(route))
-                    continue;
-                Levels.push_back(along);
-                return route;
+                // No level further out is reached by a way that is blocked already.
+                if (PassesThrough(box, route[0], route[1]) || PassesThrough(box, route[2], route[3]))
+                    return std::nullopt;
+                if (PassesThrough(box, route[1], route[2]))
+                    clear = further(clear, past(box));
             }
+            if (clear == level && OverlapsAny(lanes.Taken, AlongLevel(route)))
+                clear += outwards * kBetweenArrows;
+            if (clear == level)
+                return route;
+            level = clear;
         }
         return std::nullopt;
     }
 
     // What no other arrow that goes around may run along.
-    static Rect2d AlongLevel(Vec2d start, Vec2d end)
+    static Rect2d AlongLevel(const std::vector<Vec2d>& route)
     {
+        const auto [left, right] = std::minmax(route[1].X, route[2].X);
         const Vec2d around(kBetweenArrows * 0.25f, kBetweenArrows * 0.25f);
-        const Vec2d low(std::min(start.X, end.X), std::min(start.Y, end.Y));
-        const Vec2d high(std::max(start.X, end.X), std::max(start.Y, end.Y));
-        return Rect2d::FromMinMax(low - around, high + around);
+        return Rect2d::FromMinMax(Vec2d(left, route[1].Y) - around, Vec2d(right, route[1].Y) + around);
     }
 
     const BoxMap& Map;
     const std::vector<Rect2d>& Boxes;
     std::vector<AmongAlike> Alike;
-    std::vector<Rect2d> Levels;
+    Lanes Across;
+    Lanes Upright;
 };
 } // namespace
 

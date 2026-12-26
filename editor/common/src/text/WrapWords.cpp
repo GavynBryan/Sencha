@@ -6,7 +6,7 @@ namespace
 {
 constexpr std::string_view kEllipsis = "\u2026";
 
-// Of Inter, whose widest lowercase letters and digits are 0.63 of its height, capitals 0.77 and the rest 1.
+// Of Inter, whose lowercase letters are at most 0.63 of its height, but for m and w, and capitals 0.77 and the rest 1.
 constexpr float kCapital = 1.25f;
 constexpr float kWide = 1.6f;
 
@@ -26,7 +26,7 @@ float WidthOfByte(char byte)
         return 0.0f;
     if (static_cast<unsigned char>(byte) >= 0x80 || IsOneOf("mwMW@%", byte))
         return kWide;
-    if ((byte >= 'A' && byte <= 'Z') || IsOneOf("+<=>~&$", byte))
+    if ((byte >= 'A' && byte <= 'Z') || IsOneOf("+<=>~&$#04", byte))
         return kCapital;
     return 1.0f;
 }

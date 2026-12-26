@@ -19,7 +19,7 @@ body
 .mark .words { white-space: nowrap; }
 
 .plate { border-width: 1dp; border-radius: 3dp; }
-.plate.live, .plate.failed, .plate.lit { border-width: 2dp; }
+.plate.live, .plate.failed, .plate.lit, .plate.hot { border-width: 2dp; }
 .title { font-weight: 600; text-overflow: ellipsis; }
 .text { font-size: 0.91em; text-overflow: ellipsis; }
 .outlet { font-size: 0.91em; text-align: right; text-overflow: ellipsis; }
