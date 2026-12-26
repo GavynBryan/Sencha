@@ -4599,7 +4599,7 @@ A decision state may have an empty list of tactics. `DecisionRunStats` gains `Al
 `Bound`, `DecisionAgents::GroupMembers` and `HasBound`, and both `CollectGroupMembersWithin` are gone; a fact a decision
 needs is a query. No save, wire or cooked format changes.
 
-## v263
+## v264
 
 **A fluid mirrors what is on screen first,** and its room's picture where the mirrored ray meets nothing there.
 `RenderPhase::Mirrored` comes between `MainColor` and `Blended`, so the values after it move, and `GpuScope` gains
