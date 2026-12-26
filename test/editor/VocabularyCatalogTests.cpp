@@ -108,6 +108,35 @@ TEST(VocabularyCatalog, EveryNameTheEngineDeclaresIsThereBeforeAnyModuleIs)
     EXPECT_EQ(sees->ArgumentCount, 2u);
 }
 
+TEST(VocabularyCatalog, EveryNameTheEngineDeclaresSaysItselfInAPhrase)
+{
+    const VocabularyCatalog catalog;
+    const AuthoringNames declared = catalog.Declared();
+    const auto expectPhrases = [](const auto& registry) {
+        for (const auto id : registry.Live())
+            EXPECT_FALSE(registry.Get(id)->Phrase.empty()) << registry.Get(id)->Name << " needs a SENCHA_PHRASE";
+    };
+    expectPhrases(*declared.Verbs);
+    expectPhrases(*declared.Queries);
+    expectPhrases(*declared.Events);
+}
+
+TEST(VocabularyCatalog, WhatAnswersForAnEventAfterwardsIsADeclaredQuery)
+{
+    const VocabularyCatalog catalog;
+    const AuthoringNames declared = catalog.Declared();
+    std::size_t answered = 0;
+    for (const AuthoredEventId id : declared.Events->Live())
+    {
+        const AuthoredEventDefinition& event = *declared.Events->Get(id);
+        if (event.AnsweredBy.empty())
+            continue;
+        ++answered;
+        EXPECT_NE(declared.Query(event.AnsweredBy), nullptr) << event.Name << " names '" << event.AnsweredBy << "'";
+    }
+    EXPECT_GT(answered, 0u);
+}
+
 TEST(VocabularyCatalog, ALoadedModulesNamesAppearBesideTheEnginesWithoutItsRuntime)
 {
     VocabularyCatalog catalog;

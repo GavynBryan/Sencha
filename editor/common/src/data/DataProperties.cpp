@@ -15,8 +15,7 @@
 #include "properties/SettingProperties.h"
 
 #include <core/assets/AssetRefCodec.h>
-#include <core/composition/CompositionPatch.h>
-#include <core/composition/JsonComposition.h>
+#include <core/composition/Composition.h>
 #include <core/metadata/DataSchema.h>
 
 #include <algorithm>
@@ -52,6 +51,12 @@ const DataFieldSchema* FieldAt(const DataFieldSchema& root, std::string_view pat
             return nullptr;
     }
     return field;
+}
+
+// A place on a map, which moving the element there sets.
+bool SetOnMap(const DataFieldSchema& field)
+{
+    return field.Editor.Widget == "map";
 }
 
 std::string ChoiceLabel(const DataEnumChoice& choice)
@@ -213,14 +218,12 @@ public:
     {
         for (const DataFieldSchema& member : record.Children)
         {
+            if (SetOnMap(member))
+                continue;
             const std::string memberPath = path + "." + member.Key;
             const JsonValue* held = value.IsObject() ? value.Find(member.Key) : nullptr;
-            if (held == nullptr && Composing != nullptr && Composing->IsRemoved(memberPath))
-            {
-                if (const JsonValue* inherited = Composing->InheritedAt(memberPath))
-                    RemovedRows(out, *inherited, member, memberPath, Label(member));
+            if (held == nullptr && AppendTakenAway(out, member, memberPath))
                 continue;
-            }
             if (const std::optional<ParameterList> list = ParametersIn(value, member, memberPath))
             {
                 PropertyNode settings = ParameterRows(*list, Composing);
@@ -305,6 +308,16 @@ private:
             node.Descriptor.Verbs.push_back({ .Id = "add", .Label = "Add", .Choices = std::move(absent) });
     }
 
+    // Whether the document takes away the member it inherits at `path`; what it was is then appended.
+    bool AppendTakenAway(std::vector<PropertyNode>& out, const DataFieldSchema& member, const std::string& path) const
+    {
+        if (Composing == nullptr || !Composing->IsRemoved(path))
+            return false;
+        if (const JsonValue* inherited = Composing->InheritedAt(path))
+            RemovedRows(out, *inherited, member, path, Label(member));
+        return true;
+    }
+
     // Whether the rule being laid out, if one is, has a use for the member at `path`.
     [[nodiscard]] bool SaysSomething(const std::string& path) const
     {
@@ -317,7 +330,7 @@ private:
     {
         std::vector<std::string> absent;
         for (const DataFieldSchema& member : record.Children)
-            if (!member.Required && (!value.IsObject() || value.Find(member.Key) == nullptr)
+            if (!member.Required && !SetOnMap(member) && (!value.IsObject() || value.Find(member.Key) == nullptr)
                 && !ParametersIn(value, member, path) && SaysSomething(path + "." + member.Key))
                 absent.push_back(DataFieldDisplayName(member));
         return absent;
@@ -735,12 +748,9 @@ PropertyEditResult DataProperties::TakeBackParameterAt(std::string_view key)
 
 PropertyEditResult DataProperties::Replace(JsonValue whole, DataEdit edit)
 {
-    return Rewrite([&](JsonValue& data, const DataDocument& document, const DataFieldSchema& root) {
-        data = ComposedOf(document) == nullptr
-            ? std::move(whole)
-            : PatchFrom(document.InheritedData(), whole, &root, &data).value_or(JsonValue(JsonValue::Object{}));
-        return PropertyEditResult::Applied;
-    }, edit);
+    DataDocument* document = Shown ? Shown() : nullptr;
+    return document != nullptr && Documents.ApplyWhole(*document, std::move(whole), edit) ? PropertyEditResult::Applied
+                                                                                         : PropertyEditResult::Gone;
 }
 
 bool DataProperties::BeginEdit(std::string_view key)

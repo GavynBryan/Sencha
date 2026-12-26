@@ -50,11 +50,11 @@ WorkspaceSelectionFacet SelectionOf(EditorWorkspace& workspace, ElementVerbs& ve
     {
         if (!workspace.World.IsWorld())
         {
-            WorkspaceSelectionFacet level{ .Title = "Scene", .Revision = workspace.Selection.Revision() };
+            WorkspaceSelectionFacet level{ .Title = "Scene" };
             level.Sections.push_back({ .Heading = {}, .Source = &scene });
             return level;
         }
-        WorkspaceSelectionFacet zone{ .Title = partition.Title(), .Revision = workspace.Selection.Revision() };
+        WorkspaceSelectionFacet zone{ .Title = partition.Title() };
         if (!zone.Title.empty())
             zone.Sections.push_back({ .Heading = {}, .Source = &partition });
         return zone;

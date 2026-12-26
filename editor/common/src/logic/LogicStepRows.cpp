@@ -40,18 +40,6 @@ bool WithMembersOf(const LogicStepKind* kind, const LogicStepPlace& place, Use&&
 }
 } // namespace
 
-std::string LogicStepTitle(const JsonValue& step, const AuthoringNames& names)
-{
-    const LogicStepKind* kind = LogicStepKindOf(step);
-    if (kind == nullptr)
-        return "Not a step";
-    if (kind->What.Form != LogicMemberForm::Verb && kind->What.Form != LogicMemberForm::Lease)
-        return std::string(kind->What.Label);
-    const std::string name = ReadMemberString(step, kind->What.Name);
-    const VerbDefinition* verb = names.Verb(name);
-    return verb != nullptr && !verb->DisplayName.empty() ? verb->DisplayName : name;
-}
-
 std::vector<LogicStepMember> LogicStepMembersAt(const LogicStepKind& kind, const LogicStepPlace& place)
 {
     std::vector<LogicStepMember> members(kind.Members.begin(), kind.Members.end());

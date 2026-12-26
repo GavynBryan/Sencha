@@ -1,5 +1,7 @@
 #pragma once
 
+#include "vocabulary/AuthoringNames.h"
+
 #include <authored/AuthoredEventRegistry.h>
 #include <authored/AuthoredQueryRegistry.h>
 #include <authored/VerbBinding.h>
@@ -47,6 +49,8 @@ public:
 
     [[nodiscard]] const VerbRegistry& Verbs() const;
     [[nodiscard]] const AuthoredQueryRegistry& Queries() const;
+    // What is declared, with nothing to read yet.
+    [[nodiscard]] AuthoringNames Declared() const;
     // Every registry named here, for resolving content against what it names.
     [[nodiscard]] const World& Names() const { return Metadata; }
     [[nodiscard]] std::span<const std::string> Errors() const { return Diagnostics; }

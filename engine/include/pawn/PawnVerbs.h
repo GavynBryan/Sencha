@@ -22,6 +22,7 @@ public:
     // following focus all see a teleport, not a walk.
     SENCHA_VERB("pawn.return_to_start")
     SENCHA_LABEL("Return to start")
+    SENCHA_PHRASE("Return {target} to its start")
     SENCHA_CATEGORY("Pawn")
     SENCHA_DESCRIPTION("Puts a character back on its level's player start, at rest.")
     VerbAdmission ReturnToStart(const VerbInvocation& invocation,

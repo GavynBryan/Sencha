@@ -10,7 +10,9 @@
 
 struct SENCHA_EVENT("navigation.arrived")
        SENCHA_EVENT_SOURCE(NavAgent)
+       SENCHA_EVENT_ANSWERED_BY("navigation.phase")
        SENCHA_LABEL("Arrived")
+       SENCHA_PHRASE("{source} arrives[ at {subject}]")
        SENCHA_CATEGORY("Navigation")
        SENCHA_DESCRIPTION("This agent reached where it was sent.")
 NavigationArrived
@@ -23,7 +25,9 @@ NavigationArrived
 
 struct SENCHA_EVENT("navigation.failed")
        SENCHA_EVENT_SOURCE(NavAgent)
+       SENCHA_EVENT_ANSWERED_BY("navigation.failure")
        SENCHA_LABEL("Failed to arrive")
+       SENCHA_PHRASE("{source} cannot arrive[ at {subject}][: {reason}]")
        SENCHA_CATEGORY("Navigation")
        SENCHA_DESCRIPTION("This agent cannot reach where it was sent, and has given up.")
 NavigationFailed

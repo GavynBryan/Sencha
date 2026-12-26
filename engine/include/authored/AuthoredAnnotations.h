@@ -15,6 +15,8 @@
 #define SENCHA_LEASE_RELEASE(identity) SENCHA_ANNOTATE("sencha.lease_release=" identity)
 #define SENCHA_LEASE_STANDING(identity) SENCHA_ANNOTATE("sencha.lease_standing=" identity)
 #define SENCHA_DESCRIPTION(text)     SENCHA_ANNOTATE("sencha.description=" text)
+// How it reads with what it is given: SENCHA_PHRASE("Launch {target}[ at {speed}]"). Also on an event.
+#define SENCHA_PHRASE(text)          SENCHA_ANNOTATE("sencha.phrase=" text)
 #define SENCHA_CATEGORY(text)        SENCHA_ANNOTATE("sencha.category=" text)
 #define SENCHA_COSMETIC              SENCHA_ANNOTATE("sencha.cosmetic")
 // An AuthoredPrediction enumerator: SENCHA_PREDICTION(Simulation).
@@ -55,6 +57,8 @@
 #define SENCHA_EVENT_SOURCE(type)    SENCHA_ANNOTATE("sencha.event_source=" #type)
 // The key of the entity field that is who is responsible: SENCHA_EVENT_INSTIGATOR("activator").
 #define SENCHA_EVENT_INSTIGATOR(key) SENCHA_ANNOTATE("sencha.event_instigator=" key)
+// The query that still answers for it once it is past: SENCHA_EVENT_ANSWERED_BY("sensor.occupants").
+#define SENCHA_EVENT_ANSWERED_BY(query) SENCHA_ANNOTATE("sencha.event_answered_by=" query)
 // A result of SENCHA_FIELD members, answered whole, or a record inside a data type.
 #define SENCHA_RECORD                SENCHA_ANNOTATE("sencha.record")
 // A structured-data asset type: SENCHA_DATA_TYPE("game.settings", 1). Takes

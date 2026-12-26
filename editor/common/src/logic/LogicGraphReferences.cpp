@@ -3,11 +3,13 @@
 #include "json/JsonObjectEdit.h"
 #include "logic/LogicExitRows.h"
 #include "logic/LogicGraphOutline.h"
+#include "logic/LogicOutlets.h"
 
 #include <logic/graph/LogicGraphDesc.h>
 #include <logic/steps/LogicStepKind.h>
 
 #include <functional>
+#include <ranges>
 #include <span>
 #include <string>
 
@@ -38,8 +40,7 @@ std::string_view ValueMemberOf(LogicReferenceKind kind)
     }
 }
 
-// Changes the name in a member, or answers false for the member to go.
-using ChangeName = std::function<bool(LogicMemberForm form, JsonValue& name)>;
+using ChangeName = std::function<void(LogicMemberForm form, JsonValue& name)>;
 
 void ChangeNamesIn(JsonValue& owner, std::span<const LogicStepMember> members, const ChangeName& change);
 
@@ -47,31 +48,28 @@ void ChangeNamesIn(JsonValue& owner, std::span<const LogicStepMember> members, c
 void ChangeEachIn(JsonValue& several, const LogicStepMember& member, const ChangeName& change)
 {
     if (member.Form == LogicMemberForm::RefusalExits && several.IsObject())
-        std::erase_if(several.AsObject(),
-                      [&](auto& exit) { return exit.second.IsString() && !change(LogicMemberForm::Exit, exit.second); });
+        for (auto& [reason, step] : several.AsObject())
+            if (step.IsString())
+                change(LogicMemberForm::Exit, step);
     if (member.Form != LogicMemberForm::List || !several.IsArray())
         return;
     const bool alone = member.Each.size() == 1 && member.Each.front().Name.empty();
-    if (alone)
-        std::erase_if(several.AsArray(), [&](JsonValue& name) {
-            return name.IsString() && !change(member.Each.front().Form, name);
-        });
-    else
-        for (JsonValue& each : several.AsArray())
+    for (JsonValue& each : several.AsArray())
+        if (!alone)
             ChangeNamesIn(each, member.Each, change);
+        else if (each.IsString())
+            change(member.Each.front().Form, each);
 }
 
 void ChangeNamesIn(JsonValue& owner, std::span<const LogicStepMember> members, const ChangeName& change)
 {
     for (const LogicStepMember& member : members)
-    {
-        JsonValue* written = FindMember(owner, member.Name);
-        if (written == nullptr)
-            continue;
-        ChangeEachIn(*written, member, change);
-        if (written->IsString() && !change(member.Form, *written))
-            EraseMember(owner, member.Name);
-    }
+        if (JsonValue* written = FindMember(owner, member.Name))
+        {
+            ChangeEachIn(*written, member, change);
+            if (written->IsString())
+                change(member.Form, *written);
+        }
 }
 
 void ChangeNamesInList(JsonValue& state, std::string_view list, const ChangeName& change)
@@ -121,7 +119,6 @@ void ReplaceLogicReferences(JsonValue& where, LogicReferenceKind kind, std::stri
     const ChangeName rename = [&](LogicMemberForm form, JsonValue& name) {
         if (Names(form, kind) && name.AsString() == from)
             name = JsonValue(std::string(to));
-        return true;
     };
     if (JsonValue* states = FindMember(where, "states"); states != nullptr && states->IsArray())
     {
@@ -138,10 +135,12 @@ void ReplaceLogicReferences(JsonValue& where, LogicReferenceKind kind, std::stri
 
 void LeadPastLogicStep(JsonValue& state, std::string_view key, std::string_view next)
 {
-    ChangeNamesInState(state, [&](LogicMemberForm form, JsonValue& name) {
-        if (form != LogicMemberForm::Exit || name.AsString() != key)
-            return true;
-        name = JsonValue(std::string(next));
-        return !next.empty();
-    });
+    JsonValue* steps = FindMember(state, kLogicFlowSteps);
+    if (steps == nullptr || !steps->IsArray())
+        return;
+    for (JsonValue& step : steps->AsArray())
+        // The last first: a branch with nowhere to lead goes, and those after it move up.
+        for (const LogicOutlet& outlet : std::views::reverse(LogicOutletsOf(step)))
+            if (outlet.To == key)
+                (void)LeadLogicOutlet(step, outlet.Key, next);
 }

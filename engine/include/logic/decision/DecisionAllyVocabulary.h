@@ -25,6 +25,7 @@ public:
 
     SENCHA_QUERY("decision.allies.count")
     SENCHA_LABEL("Allies")
+    SENCHA_PHRASE("how many allies {agent} has[ within {target_within} of its target][, {kind}][, {view}]")
     SENCHA_CATEGORY("Decision / Allies")
     SENCHA_DESCRIPTION("How many of the agent's group are in this fight near it.")
     std::optional<std::int32_t> Count(
@@ -37,6 +38,7 @@ public:
 
     SENCHA_QUERY("decision.allies.count_running")
     SENCHA_LABEL("Allies running a tactic")
+    SENCHA_PHRASE("how many of {agent}'s allies run a tactic tagged {tag}[, {kind}]")
     SENCHA_CATEGORY("Decision / Allies")
     SENCHA_DESCRIPTION("How many of its allies are running a tactic carrying the tag.")
     std::optional<std::int32_t> CountRunning(
@@ -46,6 +48,7 @@ public:
 
     SENCHA_QUERY("decision.allies.share_arrived")
     SENCHA_LABEL("Share arrived")
+    SENCHA_PHRASE("the share of {agent}'s group within {within} of where a tactic tagged {tag} sent it")
     SENCHA_CATEGORY("Decision / Allies")
     SENCHA_DESCRIPTION("The share of the agent and its allies, 0 to 1, that have reached where a tactic carrying the tag "
                        "sent them, while they run it or as it ends.")
@@ -57,6 +60,7 @@ public:
     SENCHA_QUERY("decision.allies.seconds_since_seen")
     SENCHA_UNITS("s")
     SENCHA_LABEL("Seconds since the group saw")
+    SENCHA_PHRASE("the time since {agent}'s group saw its target")
     SENCHA_CATEGORY("Decision / Allies")
     SENCHA_DESCRIPTION("Seconds since the agent or any ally saw its own target; 1000 if none has.")
     std::optional<float> SecondsSinceSeen(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent) const;
@@ -64,6 +68,7 @@ public:
     SENCHA_QUERY("decision.allies.target_distance")
     SENCHA_UNITS("m")
     SENCHA_LABEL("Nearest ally to the target")
+    SENCHA_PHRASE("how far {agent}'s target is from the ally nearest it[, of those within {target_within}][, {kind}][, {view}]")
     SENCHA_CATEGORY("Decision / Allies")
     SENCHA_DESCRIPTION("Metres from the target to the ally nearest it; unavailable when no ally qualifies.")
     std::optional<float> TargetDistance(
@@ -76,6 +81,7 @@ public:
 
     SENCHA_QUERY("decision.allies.nearest_target")
     SENCHA_LABEL("Where the nearest ally to the target is")
+    SENCHA_PHRASE("where the ally nearest {agent}'s target stands[, of those within {target_within}][, {kind}][, {view}]")
     SENCHA_CATEGORY("Decision / Allies")
     SENCHA_DESCRIPTION("Where the ally nearest the target stands; unavailable when no ally qualifies.")
     std::optional<Vec3d> NearestTarget(
@@ -88,6 +94,7 @@ public:
 
     SENCHA_QUERY("decision.allies.places")
     SENCHA_LABEL("Allies' places")
+    SENCHA_PHRASE("the places {agent}'s allies hold[, of those within {target_within} of its target][, {kind}][, {view}]")
     SENCHA_CATEGORY("Decision / Allies")
     SENCHA_DESCRIPTION("Where each ally is headed, or stands.")
     std::optional<std::vector<Vec3d>> Places(
@@ -100,6 +107,7 @@ public:
 
     SENCHA_QUERY("decision.allies.bearing")
     SENCHA_LABEL("Allies' bearing")
+    SENCHA_PHRASE("the way {agent}'s allies lie from its target")
     SENCHA_CATEGORY("Decision / Allies")
     SENCHA_DESCRIPTION("The way the allies' places lie from the target, which a flank goes around; unavailable when "
                        "they lie on every side.")
