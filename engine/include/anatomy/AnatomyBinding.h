@@ -16,6 +16,7 @@
 class DataAssetCache;
 class SkeletonCache;
 class World;
+struct SkeletonData;
 
 struct AnatomyBoundShape
 {
@@ -40,6 +41,9 @@ struct AnatomyBinding
     // Another for every rebuild, never zero.
     std::uint64_t Generation = 0;
 };
+
+// One over the scale each joint has in the bind pose: what takes its own units to metres.
+[[nodiscard]] std::vector<Vec3d> UnitsPerMetreOf(const SkeletonData& skeleton);
 
 // A World resource the host publishes with its data cache and replaces with an empty one before that cache goes
 // away. Unpublished, it resolves nothing.

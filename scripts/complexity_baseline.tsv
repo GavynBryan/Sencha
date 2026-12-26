@@ -26,8 +26,6 @@
 17	editor/ability_editor/src/authoring/AbilityPreviewSession.cpp	AbilityPreviewSession::RunTick
 18	editor/ability_editor/src/authoring/AbilityStrip.cpp	DropAbilityElement
 19	editor/animation_editor/src/AnimationWorkspace.cpp	AnimationWorkspace::DefineExplorers
-16	editor/animation_editor/src/AnimationWorkspace.cpp	AnimationWorkspace::DefineLensViews
-21	editor/animation_editor/src/AnimationWorkspace.cpp	AnimationWorkspace::HandlePlatformEvent
 16	editor/animation_editor/src/AnimationWorkspace.cpp	AnimationWorkspace::Selection
 19	editor/animation_editor/src/authoring/AnimationAdmissionProperties.cpp	AnimationAdmissionProperties::Nodes
 19	editor/animation_editor/src/authoring/AnimationBlendProperties.cpp	AnimationBlendProperties::Nodes
@@ -41,10 +39,10 @@
 16	editor/animation_editor/src/authoring/AnimationLabProperties.cpp	AnimationLabProperties::CommitEdit
 16	editor/animation_editor/src/authoring/AnimationLayerProperties.cpp	AnimationLayerProperties::Nodes
 20	editor/animation_editor/src/authoring/AnimationPredicateAuthoring.cpp	AnimationConditionAuthoring::Refine
+26	editor/animation_editor/src/authoring/AnimationPreviewRecord.cpp	SameAnimationPreviewTick
+19	editor/animation_editor/src/authoring/AnimationPreviewRecord.cpp	SameDecision
 25	editor/animation_editor/src/authoring/AnimationPreviewSession.cpp	AnimationPreviewSession::Apply
 19	editor/animation_editor/src/authoring/AnimationPreviewSession.cpp	AnimationPreviewSession::RunTick
-26	editor/animation_editor/src/authoring/AnimationPreviewSession.cpp	SameAnimationPreviewTick
-19	editor/animation_editor/src/authoring/AnimationPreviewSession.cpp	SameDecision
 19	editor/animation_editor/src/authoring/AnimationRequestProperties.cpp	AnimationRequestProperties::Act
 28	editor/animation_editor/src/authoring/AnimationRequestProperties.cpp	AnimationRequestProperties::CommitEdit
 35	editor/animation_editor/src/authoring/AnimationRigRecipe.cpp	PlanAnimationRig
@@ -64,7 +62,7 @@
 19	editor/common/src/data/DataPatch.cpp	Erase
 27	editor/common/src/data/DataPatch.cpp	LocateInPatch
 19	editor/common/src/data/DataPatch.cpp	RenameKeyedElement
-34	editor/common/src/data/DataProperties.cpp	DataProperties::Act
+33	editor/common/src/data/DataProperties.cpp	DataProperties::Act
 20	editor/common/src/data/DataProperties.cpp	DataProperties::Nodes
 20	editor/common/src/data/DataProperties.cpp	Parse
 20	editor/common/src/data/DataProperties.cpp	Text

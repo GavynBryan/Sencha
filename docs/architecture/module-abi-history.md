@@ -4697,3 +4697,13 @@ definition declares. `SENCHA_TITLED_BY` names the member a list's records are ti
 `CandidateMeasureDefinition` gains `KindOnceBound`. `DataReferenceConstraints` gains `NamedIn`, the catalog a String field
 names something in. A selection table or candidate evaluation that scored a yes or no by a curve, or by nothing, is refused
 and says to write `expect`. No save, wire or cooked format changes.
+
+## v270
+
+**An anatomy can be read before it is sound.** `ReadAnatomy` (`anatomy/AnatomyData.h`) turns an anatomy asset's `data` into an
+`AnatomyData` whatever is wrong with it, for an editor to draw. `FaultsOf` says what is wrong with one, as an `AnatomyFault` for each
+part and for the whole: a kind, the part, a sentence and the field. Loading refuses the first of them, which is what it refused
+before, in plainer words. `UnitsPerMetreOf`
+(`anatomy/AnatomyBinding.h`) and `JointInMetres` (`anatomy/PosedAnatomyShapes.h`) are the size the exporter left on a bone taken
+out, which was inside the binding. `math/geometry/3d/LongestAxis.h` and `SwingTwist.h` are new. Nothing is renamed or removed, and
+no save, wire, scene or cooked format changes.

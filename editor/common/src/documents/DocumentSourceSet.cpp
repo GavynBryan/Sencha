@@ -27,8 +27,22 @@ void DocumentSourceSet::Record(DocumentRef document)
 {
     assert(!Stepping && "a document recorded a new step while the journal was retaking one");
     Steps.resize(Cursor);
-    Steps.push_back(std::move(document));
+    if (Joining == 0)
+        ++LastAct;
+    Steps.push_back({ std::move(document), LastAct });
     ++Cursor;
+}
+
+DocumentSourceSet::JoinedSteps::JoinedSteps(DocumentSourceSet& journal)
+    : Journal(journal)
+{
+    if (Journal.Joining++ == 0)
+        ++Journal.LastAct;
+}
+
+DocumentSourceSet::JoinedSteps::~JoinedSteps()
+{
+    --Journal.Joining;
 }
 
 void DocumentSourceSet::ForgetDocument(const DocumentRef& document)
@@ -40,9 +54,9 @@ void DocumentSourceSet::ForgetDocument(const DocumentRef& document)
 
 void DocumentSourceSet::Rekey(const DocumentRef& document, std::string key)
 {
-    for (DocumentRef& step : Steps)
-        if (step == document)
-            step.Key = key;
+    for (TakenStep& step : Steps)
+        if (step.Document == document)
+            step.Document.Key = key;
     Report.Remove(document);
     ReportObservers.Notify(nullptr);
 }
@@ -56,7 +70,8 @@ void DocumentSourceSet::FileMoved(const MovedFile& moved)
 void DocumentSourceSet::Undo()
 {
     CancelEdits();
-    if (CanUndo())
+    const std::size_t act = CanUndo() ? Steps[Cursor - 1].Act : 0;
+    while (CanUndo() && Steps[Cursor - 1].Act == act)
     {
         --Cursor;
         Step(DocumentStep::Undo);
@@ -66,7 +81,8 @@ void DocumentSourceSet::Undo()
 void DocumentSourceSet::Redo()
 {
     CancelEdits();
-    if (CanRedo())
+    const std::size_t act = CanRedo() ? Steps[Cursor].Act : 0;
+    while (CanRedo() && Steps[Cursor].Act == act)
     {
         Step(DocumentStep::Redo);
         ++Cursor;
@@ -167,7 +183,7 @@ void DocumentSourceSet::Step(DocumentStep step)
 {
     // A copy: the observer may bring another workspace forward, and nothing it
     // runs may hold a reference into the journal.
-    const DocumentRef document = Steps[Cursor];
+    const DocumentRef document = Steps[Cursor].Document;
     if (StepObserver)
         StepObserver(document);
     Stepping = true;
@@ -179,6 +195,7 @@ template <typename Predicate>
 void DocumentSourceSet::EraseSteps(Predicate&& matches)
 {
     const auto taken = static_cast<std::ptrdiff_t>(Cursor);
-    Cursor -= static_cast<std::size_t>(std::count_if(Steps.begin(), Steps.begin() + taken, matches));
-    std::erase_if(Steps, matches);
+    const auto ofStep = [&](const TakenStep& step) { return matches(step.Document); };
+    Cursor -= static_cast<std::size_t>(std::count_if(Steps.begin(), Steps.begin() + taken, ofStep));
+    std::erase_if(Steps, ofStep);
 }

@@ -28,6 +28,9 @@ class DocumentSourceSet;
 // "move copy.profile.sdata".
 [[nodiscard]] std::string CopyPath(std::string_view from, const std::function<bool(const std::string&)>& taken);
 
+// Whether the path is of a file a step put away.
+[[nodiscard]] bool IsTrashedAsset(std::string_view assetPath);
+
 // What a file step did to the project's files, for whoever keeps a view of them
 // (the registry, the cook's cache, open documents, the shelf).
 struct ProjectFileChange
@@ -58,8 +61,8 @@ struct ProjectFileHooks
 
 //=============================================================================
 // ProjectFileSteps
-// Moving, renaming, duplicating and trashing content files, each one journal
-// step; the file keeps its sidecar and id, and the documents naming it follow
+// Making, moving, renaming, duplicating and trashing content files, each one
+// journal step; the file keeps its sidecar and id, and the documents naming it follow
 // (docs/assets/pipeline.md).
 //=============================================================================
 class ProjectFileSteps final : public DocumentSource
@@ -83,6 +86,10 @@ public:
     // A file from outside the project copied in as a new asset, its sidecar
     // (import settings) with it, into the first content root.
     [[nodiscard]] std::string Import(const std::filesystem::path& external, std::string_view toAssetPath);
+
+    // A file just written, on its first save, as a step: undone, it goes to the trash as it then is, and a document open
+    // on it follows it there and back.
+    [[nodiscard]] std::string RecordMade(std::string_view assetPath);
 
     // DocumentSource: a file step has no unsaved state of its own.
     void AppendChangedDocuments(std::vector<DocumentRef>&) override {}
@@ -126,6 +133,8 @@ private:
     };
     [[nodiscard]] std::string Refusal(std::string_view assetPath, OpenFiles open,
                                       std::optional<ProjectFile>& file) const;
+    // One folder a step, so two files of one name in it never meet.
+    [[nodiscard]] std::filesystem::path TrashFolder() const;
     [[nodiscard]] std::filesystem::path RootOf(const std::filesystem::path& file) const;
     [[nodiscard]] std::filesystem::path FileAt(const ProjectFile& source, std::string_view assetPath) const;
     // Adds to `step` the writes that put a copy of `from` at `target` as a new
@@ -134,6 +143,8 @@ private:
                                           const std::filesystem::path& target, std::string_view toAssetPath,
                                           bool asset) const;
     void Take(const Step& step, DocumentStep direction);
+    // Whoever keeps a view of the files that this step was done or undone.
+    void Tell(const Step& step, DocumentStep direction);
     void Record(Step step);
 
     std::vector<std::filesystem::path> Roots;

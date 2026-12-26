@@ -25,7 +25,7 @@ Snapshot `1c07c5170` (2026-12-24). Layer: gameplay simulation, above anim and ph
 
 ## 4. Central decisions
 
-- `Compile` (`engine/src/anatomy/AnatomyData.cpp`): accepts or refuses an authored anatomy.
+- `FaultsOf` (`engine/src/anatomy/AnatomyData.cpp`): what is wrong with an anatomy. `Compile` beside it refuses an authored one for the first of them, and the editor's Body lens shows them all.
 - `PosedHitBodySystem::Update` (`engine/src/anatomy/PosedHitBodySystem.cpp`): makes, places or takes away one character's parts.
 - `CharacterPartsBodies::Settle` (`engine/src/anatomy/CharacterPartsBodies.cpp`): whether shots strike a character's capsule or its parts, however many rigs it has.
 - `PlaceAnatomyShapes` (`engine/src/anatomy/PosedAnatomyShapes.cpp`): where the shapes are for a pose and a scale.
@@ -40,16 +40,19 @@ Snapshot `1c07c5170` (2026-12-24). Layer: gameplay simulation, above anim and ph
 - No body outlives its character, anatomy or zone: `PosedHitBody.NothingIsLeftWhenTheCharacterItsAnatomyOrItsZoneGoes` (`test/runtime/PosedHitBodyTests.cpp`).
 - Workers and a window change nothing: `PosedHitBody.TheSamePartsAreInTheSamePlacesWithOrWithoutAWindowForAnyWorkerCount` (`test/runtime/PosedHitBodyTests.cpp`).
 - A fault names the part: `AnatomyData.AFaultNamesThePart` (`test/runtime/AnatomyDataTests.cpp`).
+- Everything wrong is said of its part, and only a body with nothing wrong loads: `AnatomyData.EverythingWrongIsSaidOfItsPartAndABodyWithNothingWrongIsTheOneThatLoads` (`test/runtime/AnatomyDataTests.cpp`).
+- What no schema has checked is read without a fault: `AnatomyData.WhatNoSchemaHasCheckedReadsAsWhatItSaysAndNothingForTheRest` (`test/runtime/AnatomyDataTests.cpp`).
+- What the editor writes is what this loads, or its card says why not, after every act: `AnatomySoundnessTest` (`test/editor/AnatomySoundnessTests.cpp`). The format is read here and written in `editor/animation_editor/src/authoring/AnatomyWriting.cpp`, so a change to it touches both.
 - anim and physics do not include each other or this: rule N of `scripts/check_engine_layering.sh`.
 
 ### Unchecked
 
-- The file's joints and mass have no reader yet (`docs/plans/anatomy.md`, B5 and B8). Tests cover how they load.
+- Nothing in a game reads the file's joints and mass yet (`docs/plans/anatomy.md`, B8). The editor's Body lens draws and edits them, and tests cover how they load.
 
 ## 6. Size
 
-- 1,145 lines in 13 files.
-- CCN 12 `AnatomyBindings::Resolve` (`engine/src/anatomy/AnatomyBinding.cpp`); CCN 11 `PosedHitBodySystem::PosedAnatomyOf` (`engine/src/anatomy/PosedHitBodySystem.cpp`); CCN 10 `ReadParts` (`engine/src/anatomy/AnatomyData.cpp`).
+- 1,232 lines in 13 files.
+- CCN 12 `AnatomyBindings::Resolve` (`engine/src/anatomy/AnatomyBinding.cpp`); CCN 11 `PosedHitBodySystem::PosedAnatomyOf` (`engine/src/anatomy/PosedHitBodySystem.cpp`); CCN 10 `PosedHitBodySystem::Update` (`engine/src/anatomy/PosedHitBodySystem.cpp`).
 
 ## 7. Docs that contradict the code
 

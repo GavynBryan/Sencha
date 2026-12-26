@@ -96,9 +96,10 @@ std::string DataDocumentSheet::RevealedField() const
 void DataDocumentSheet::AppendOpen(WorkspaceDocumentFacet& facet) const
 {
     for (const DataDocument* document : Set.Documents())
-        facet.Open.push_back({ .Key = document->VirtualPath(),
-                               .Label = std::string(PathLeaf(document->VirtualPath())),
-                               .Changed = document->IsDirty() });
+        if (!IsTrashedAsset(document->VirtualPath()))
+            facet.Open.push_back({ .Key = document->VirtualPath(),
+                                   .Label = std::string(PathLeaf(document->VirtualPath())),
+                                   .Changed = document->IsDirty() });
 }
 
 std::optional<WorkspaceOpenDocument> DataDocumentSheet::ActiveEntry() const
