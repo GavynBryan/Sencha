@@ -227,15 +227,9 @@ private:
             const CompiledVerbBinding& binding = shows.Sustain[i];
             if (!Holds.Keep(Verbs, Entities, name))
                 Holds.Take(Verbs, name, binding, Cues.InputsOf(binding, occurrence), Cues.Source(occurrence.Actor));
-            else if (Updates(binding))
+            else
                 Holds.Follow(Verbs, name, binding, Cues.InputsOf(binding, occurrence), Cues.Source(occurrence.Actor));
         }
-    }
-
-    [[nodiscard]] bool Updates(const CompiledVerbBinding& binding) const
-    {
-        const VerbDefinition* lease = Verbs.Registry().Get(binding.Verb);
-        return lease != nullptr && lease->Updates;
     }
 
     World& Entities;
