@@ -95,6 +95,8 @@ constexpr Rule kRules[] = {
     { ".theme-frame.caution", [] { return Edge(EditorUi::Warning); } },
     // A point marked on a picture, and the one picked.
     { ".theme-dot", [] { return ShapeFill(EditorUi::Accent); } },
+    // A handle on an angle, in the colour of the fans and cones such angles are drawn as.
+    { ".theme-dot.angle", [] { return ShapeFill(EditorUi::Angle) + ShapeStroke(EditorUi::TextPrimary); } },
     { ".theme-dot.selected", [] { return ShapeFill(EditorUi::SelectedOutline); } },
     // A clock's playhead and the marks along it: cosmetic, gameplay, picked.
     { ".theme-playhead", [] { return Fill(EditorUi::SelectedOutline); } },

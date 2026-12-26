@@ -25,6 +25,14 @@ TEST(PictureLabels, OneThatWouldRunUnderTheCardEndsAtItsPoint)
     EXPECT_NEAR(placed[2].At.X, 0.0f, 20.0f);
 }
 
+TEST(PictureLabels, OneMeasuresWhatItsLettersTakeOnScreen)
+{
+    // 49 letters, 343 pixels as they are drawn, in a room of 360 with the 22 a label has around it and beside its point.
+    const PictureLabel label{ .At = { 0.0f, 50.0f }, .Text = "Keep the left and right shin, and what joins them" };
+    EXPECT_NE(LabelsWithin({ label }, Rect2d(0.0f, 0.0f, 360.0f, 100.0f)).front().At.X, 0.0f);
+    EXPECT_EQ(LabelsWithin({ label }, Rect2d(0.0f, 0.0f, 366.0f, 100.0f)).front().At.X, 0.0f);
+}
+
 TEST(PictureLabels, OnesSideBySideAllShowInTheOrderTheyCame)
 {
     const std::vector<PictureLabel> beside{ { .At = { 0.0f, 0.0f }, .Text = "20\xC2\xB0" },

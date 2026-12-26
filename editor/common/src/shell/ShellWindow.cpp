@@ -38,7 +38,6 @@ constexpr std::string_view kSelectionSurface = "selection";
 
 // The floating surfaces' gap from the window and the instruments, the step
 // free space is searched on, and the smallest a person can size one, in dp.
-constexpr float kSurfaceGapDp = 8.0f;
 constexpr float kSpaceStepDp = 16.0f;
 constexpr float kSurfaceMinimumWidthDp = 220.0f;
 constexpr float kSurfaceMinimumHeightDp = 140.0f;
@@ -648,7 +647,7 @@ void ShellWindow::FollowShelf()
         Transients.Close(ShelfTransient);
 
     const float dp = Services.Ui.GetSurfaceScale(SurfaceId);
-    (void)Services.Ui.SetValue(Screen, Ids.InstrumentsLift, UiValue(PixelLength(AssetShelf->Reach() + kSurfaceGapDp * dp)));
+    (void)Services.Ui.SetValue(Screen, Ids.InstrumentsLift, UiValue(PixelLength(AssetShelf->Reach() + EditorUi::kSurfaceGapDp * dp)));
     Deck->Lift(AssetShelf->Reach());
 }
 
@@ -722,7 +721,7 @@ void ShellWindow::PlaceFloatingSurfaces()
 {
     UiService& ui = Services.Ui;
     const float dp = ui.GetSurfaceScale(SurfaceId);
-    const float gap = kSurfaceGapDp * dp;
+    const float gap = EditorUi::kSurfaceGapDp * dp;
     const Rect2d window = FloatingBounds();
     const Rect2d bounds = Rect2d::FromMinMax(window.Min() + Vec2d(gap, gap), window.Max() - Vec2d(gap, gap));
 
@@ -1004,7 +1003,7 @@ void ShellWindow::PublishSelection(IWorkspace* workspace)
         const ActionContextStack::State state = Services.Actions.Query(id);
         if (definition == nullptr || !state.Claimed || !state.Enabled)
             continue;
-        UiRow verb{ definition->Label, Services.Catalog.ChordText(id), "" };
+        UiRow verb{ selection.LabelOf(*definition), Services.Catalog.ChordText(id), "" };
         verb.Key = id;
         verbs.push_back(std::move(verb));
     }

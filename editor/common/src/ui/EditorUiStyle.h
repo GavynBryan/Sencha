@@ -50,6 +50,8 @@ inline Vec4 MetalBase       = SrgbHexToLinear(0x1A222C);                // #1A22
 inline Vec4 MetalHighlight  = SrgbHexToLinear(0x3A4856);                // #3A4856 steel-blue
 inline Vec4 MetalShadow     = SrgbHexToLinear(0x03050A);                // #03050A
 inline Vec4 SelectedOutline = SrgbHexToLinear(0xFFB347);                // #FFB347 bright amber
+// A handle on an angle, apart from the cyan of one on a length.
+inline Vec4 Angle           = SrgbHexToLinear(0x4B91FF);                // #4B91FF blue
 // The mounted control under the cursor: a yellow apart from both the cyan of
 // focus and the amber of selection.
 inline Vec4 ControlHover    = SrgbHexToLinear(0xFFD84A);                // #FFD84A yellow
@@ -87,6 +89,7 @@ inline float Px(float designPx)
     return designPx * UiScale;
 }
 
-// Of the selection's card, which opens against the right of the content.
+// Of the selection's card, which opens against the right of the content, this far in from its edge.
 inline constexpr float kCardWidthDp = 300.0f;
+inline constexpr float kSurfaceGapDp = 8.0f;
 } // namespace EditorUi

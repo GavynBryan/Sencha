@@ -24,8 +24,8 @@ const UiModelRowsId kFrames = UiRowsIdAt(0);
 const UiModelRowsId kDots = UiRowsIdAt(1);
 const UiModelRowsId kLabels = UiRowsIdAt(2);
 
-// As .label in content_picture.rcss sets them, of one width whatever the letter.
-constexpr float kLabelLetterDp = 6.7f;
+// As .label in content_picture.rcss sets them, of one width whatever the letter: a letter takes whole pixels.
+constexpr float kLabelLetterDp = 7.0f;
 constexpr float kLabelAroundDp = 12.0f;
 constexpr float kLabelHeightDp = 17.0f;
 constexpr float kLabelBesideDp = 10.0f;
@@ -152,7 +152,7 @@ void ContentPicture::PublishDots()
     for (const PictureDot& dot : Dots)
     {
         const Vec2d corner = dot.Centre - Content.Position - Vec2d(dot.Radius, dot.Radius);
-        UiRow row{ "", "", "" };
+        UiRow row{ "", "", dot.OfAngle ? "angle" : "" };
         row.Selected = dot.Selected;
         row.Parts = { PixelLength(corner.X), PixelLength(corner.Y), PixelLength(dot.Radius * 2.0f) };
         rows.push_back(std::move(row));
@@ -186,7 +186,7 @@ std::vector<PictureLabel> LabelsWithin(std::vector<PictureLabel> labels, const R
 
 void ContentPicture::MarkLabels(std::vector<PictureLabel> labels)
 {
-    const Vec2d card{ EditorUi::Px(EditorUi::kCardWidthDp), 0.0f };
+    const Vec2d card{ EditorUi::Px(EditorUi::kCardWidthDp + EditorUi::kSurfaceGapDp), 0.0f };
     Labels = LabelsApart(LabelsWithin(std::move(labels), { Content.Position, Content.Size - card }));
     PublishLabels();
 }

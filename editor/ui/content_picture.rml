@@ -21,7 +21,7 @@
              data-style-width="frame.parts[2]" data-style-height="frame.parts[3]"></div>
         <!-- parts: left, top, diameter. -->
         <div class="dot_slot" data-for="dot : dots">
-            <sector class="dot theme-dot" data-class-selected="dot.selected"
+            <sector class="dot theme-dot" data-class-selected="dot.selected" data-class-angle="dot.detail == 'angle'"
                     data-style-left="dot.parts[0]" data-style-top="dot.parts[1]"
                     data-style-width="dot.parts[2]" data-style-height="dot.parts[2]"></sector>
         </div>

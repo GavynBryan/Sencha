@@ -1,6 +1,9 @@
 #pragma once
 
+#include "actions/ActionCatalog.h"
+
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -38,6 +41,8 @@ struct WorkspaceSelectionFacet
     // title only describes (three objects, five faces).
     PropertyRef TitleProperty = {};
     std::vector<std::string> Actions = {};
+    // By an action's id, what it does to this selection where its own label says too little: that both of a pair go.
+    std::map<std::string, std::string> ActionLabels = {};
     std::vector<PropertySection> Sections = {};
     // Everything else about it, for when it is looked at closely: an object's
     // components, each a top-level group.
@@ -52,4 +57,10 @@ struct WorkspaceSelectionFacet
     // palette -- rather than shown whenever something is selected; an edit
     // being staged still shows it, since that is how it applies.
     bool OnRequest = false;
+
+    [[nodiscard]] const std::string& LabelOf(const ActionDefinition& action) const
+    {
+        const auto own = ActionLabels.find(action.Id);
+        return own != ActionLabels.end() ? own->second : action.Label;
+    }
 };

@@ -244,7 +244,8 @@ The value shows beside the handle only with the pointer on it or while it change
 Letting go keeps the change as one step; a click that never moved keeps nothing.
 Escape, the window losing focus, undo and the selection moving on put it back.
 The Animation workspace's Body lens has the same handles on a character's parts, and a collider's shape and a part's are
-one set (`common/handles/CollisionShapeHandles`).
+one set (`common/handles/CollisionShapeHandles`). There a knob that changes an angle is blue and ringed and one that changes a
+length is cyan, since a limb's shape and its joint have knobs side by side.
 An angle seen along its own plane, as a cone looked down into is, follows the
 pointer by holding the edge's end; a length along an axis has no knob in a view
 straight down that axis (`common/handles/HandleShapes`).
@@ -287,7 +288,8 @@ sits ahead of the stack, so Delete in a field edits text, and the shelf's search
 field passes on what it has no use for; while it has the keys, the shelf's file
 verbs are a layer on the stack like any other. The shell's controls take no
 part in Tab traversal, so Tab is always the editor's. What Delete does with the
-selection is in `docs/editor/level-design.md`. The
+selection is in `docs/editor/level-design.md`. Where an action does more to this selection than its name says, the
+selection's card gives it another label there and on the wheel (`WorkspaceSelectionFacet::ActionLabels`). The
 catalog never holds callbacks, and every definition is also a console command
 of the same id.
 

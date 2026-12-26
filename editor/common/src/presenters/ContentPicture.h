@@ -36,6 +36,7 @@ struct PictureDot
     Vec2d Centre = {};
     float Radius = 3.0f;
     bool Selected = false;
+    bool OfAngle = false; // a handle that changes an angle and not a length
 };
 
 // Words beside a point on the picture, in window pixels.
