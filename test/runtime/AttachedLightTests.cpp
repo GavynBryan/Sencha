@@ -173,6 +173,31 @@ TEST(AttachedLight, OneFadingStaysOnTheBodyItWasLetGoOn)
     EXPECT_EQ(fx.State.Count(), 2u);
 }
 
+TEST(AttachedLight, OfTwoFadingOnABodyTheNewerIsGoneOnFrom)
+{
+    LightFixture fx;
+    AttachedLightSpec here = fx.Spec(0.0f, 1.0f);
+    here.PulseSeconds = 0.0f;
+    AttachedLightSpec elsewhere = here;
+    elsewhere.Attachment.Root = fx.MakeBody(attach_test::kElsewhere);
+    ASSERT_EQ(fx.State.Hold(fx.Entities, here, kStart, kTick, fx.Holder), AttachResult::Attached);
+    fx.State.Release(fx.Holder, kStart + 1, kTick);
+    const EntityId older = fx.Worn();
+    ASSERT_EQ(fx.State.Hold(fx.Entities, elsewhere, kStart + 2, kTick, fx.Holder), AttachResult::Attached);
+    ASSERT_EQ(fx.State.Hold(fx.Entities, here, kStart + 30, kTick, fx.Holder), AttachResult::Updated);
+    fx.State.Release(fx.Holder, kStart + 45, kTick);
+    ASSERT_EQ(fx.State.Hold(fx.Entities, here, kStart + 45, kTick, fx.Holder), AttachResult::Updated);
+    (void)fx.At(45 * kTick);
+    int steady = 0;
+    ForEachAttachment(fx.Entities, fx.Body, [&](EntityId light, const Attachment&) {
+        if (light != older)
+            steady += std::abs(fx.Entities.TryGet<PointLightComponent>(light)->Intensity - 4.0f) < 1e-3f;
+    });
+    EXPECT_EQ(steady, 1) << "the one that was held goes on";
+    (void)fx.At(3.0);
+    EXPECT_EQ(fx.State.Count(), 1u) << "and the older one ends";
+}
+
 TEST(AttachedLight, StandsStillWhileTheSimulationClockDoes)
 {
     LightFixture fx;

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ranges>
 
 float AttachedLightState::Held::IntensityAt(double elapsed) const
 {
@@ -16,13 +17,14 @@ float AttachedLightState::Held::IntensityAt(double elapsed) const
 
 AttachedLightState::Held* AttachedLightState::FindToTakeUp(const World& world, EntityId root, const LeaseOwner& holder)
 {
+    const auto newestFirst = std::views::reverse(Lights);
     auto found = std::ranges::find_if(
-        Lights, [&](const Held& light) { return light.Timing.Holder.IsSet() && light.Timing.Holder == holder; });
-    if (found == Lights.end())
-        found = std::ranges::find_if(Lights, [&](const Held& light) {
+        newestFirst, [&](const Held& light) { return light.Timing.Holder.IsSet() && light.Timing.Holder == holder; });
+    if (found == newestFirst.end())
+        found = std::ranges::find_if(newestFirst, [&](const Held& light) {
             return light.LastHolder == holder && world.TryGet<Attachment>(light.Entity)->Root == root;
         });
-    return found != Lights.end() ? &*found : nullptr;
+    return found != newestFirst.end() ? &*found : nullptr;
 }
 
 AttachResult AttachedLightState::Hold(World& world, AttachedLightSpec spec, std::uint64_t tick, double tickSeconds,

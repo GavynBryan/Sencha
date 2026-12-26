@@ -107,6 +107,18 @@ TEST(MeshSweeps, OneIsGoneOnceLetGoOrOnceItsMeshIs)
     EXPECT_EQ(scene.Sweeps.HeldCount(), 0u);
 }
 
+TEST(MeshSweeps, OneThatEndedBeforeTheNextFrameIsNotGoneOnFrom)
+{
+    SweepScene scene;
+    const LeaseOwner other{ .Entity = scene.Entities.CreateEntity(), .Key = 1 };
+    scene.Hold(1.0f, 1.0f, kStart);
+    scene.Sweeps.Release(scene.Holder, kStart + 30, kTick);
+    scene.Sweeps.Hold({ .Entity = scene.Wall, .Sweep = { .Amount = 0.25f } }, kStart + 31, kTick, other);
+    scene.Hold(1.0f, 1.0f, kStart + 31);
+    EXPECT_FLOAT_EQ(scene.At(31 * kTick).Amount, 0.0f) << "it starts from nothing, and over the other, which came before it";
+    EXPECT_NEAR(scene.At(31 * kTick + 0.5).Amount, 0.5f, 1e-4f);
+}
+
 TEST(MeshSweeps, OfTwoHoldersTheOneThatCameLastShows)
 {
     SweepScene scene;
