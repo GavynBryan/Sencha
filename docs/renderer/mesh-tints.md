@@ -27,8 +27,10 @@ covers half hides half of what is under it. Glows add up.
 
 **A hold taken again** by the same holder on the same entity eases from the tint it shows now to the new one over
 `attack`. That holds also where it was let go in the same tick, as it is when a logic graph comes back to the step that
-holds it. So a graph follows a changing value by taking its hold again with the new `amount`. Taken again and refused,
-the tint that was held stays.
+holds it. So a graph follows a changing value by taking its hold again with the new `amount`.
+
+A hold refused, as on an entity with no mesh, changes nothing by itself. A graph lets go before it takes again, so there
+the old tint fades out.
 
 A client shows every tint the host holds, also one that was held before it joined
 ([lasting-facts.md](../architecture/lasting-facts.md)), and eases it in from when it is told.

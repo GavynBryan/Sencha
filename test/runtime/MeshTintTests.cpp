@@ -257,13 +257,13 @@ struct TintVerbScene : TintScene
     FixedSimulationLoop Clock{ kTick };
     MeshTintOperations Operations{ Entities, Clock };
 
-    VerbAdmission Step(std::string_view name, LeaseStep step, EntityId target)
+    VerbAdmission Step(std::string_view name, LeaseStep step, EntityId target, double red = 1.0)
     {
         AuthoredArguments arguments;
         const bool held = step != LeaseStep::None;
         arguments.Resize(held ? 6 : 7);
         arguments.Set(0, AuthoredValue::Entity(target));
-        arguments.Set(1, AuthoredValue::Vector({ .Components = { 1.0, 0.0, 0.0, 0.0 }, .Length = 3 }));
+        arguments.Set(1, AuthoredValue::Vector({ .Components = { red, 0.0, 0.0, 0.0 }, .Length = 3 }));
         arguments.Set(2, AuthoredValue::Float(0.5));
         for (std::size_t i = 3; i < (held ? 6u : 7u); ++i)
             arguments.Set(i, AuthoredValue::Float(0.0));
@@ -304,4 +304,12 @@ TEST(MeshTintVerbs, AreRefusedOnAnEntityWithNoMeshAndKeepWhatWasHeld)
     EXPECT_EQ(scene.At(0.1), held) << "as every other machine still shows it";
     EXPECT_EQ(scene.Step(AuthoredApiDefinition<MeshTintOperations>::Name_Flash, LeaseStep::None, bare),
               VerbAdmission::Refused);
+}
+
+TEST(MeshTintVerbs, AreRefusedAColorBrighterThanWhite)
+{
+    TintVerbScene scene;
+    const std::string_view flash = AuthoredApiDefinition<MeshTintOperations>::Name_Flash;
+    EXPECT_EQ(scene.Step(flash, LeaseStep::None, scene.Wall, 1.5), VerbAdmission::InvalidArguments);
+    EXPECT_EQ(scene.At(0.0), PackedMeshTint{});
 }
