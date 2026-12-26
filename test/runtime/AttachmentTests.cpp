@@ -24,6 +24,7 @@
 #include <format>
 #include <iostream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -427,4 +428,43 @@ TEST(Attachments, ASocketsPresentedPoseIsWhereItsAttachmentIsDrawn)
 
     EXPECT_FALSE(PresentedSocketPose(fx.Entities, fx.Body, "no_such_socket", 0.25).has_value());
     EXPECT_FALSE(PresentedSocketPose(fx.Entities, rifle, "hand_r", 0.25).has_value()) << "a body with no rig";
+}
+
+TEST(Attachments, AStandInAnswersForTheSocketsItHasWhileItLasts)
+{
+    AttachFixture fx;
+    const World& reader = fx.Entities;
+    const EntityId rifle = fx.Mesh("hand_r");
+    const EntityId scope = fx.Entities.CreateEntity(kZone);
+    ASSERT_EQ(AttachToOrigin(fx.Entities, rifle, scope), AttachResult::Attached);
+    const EntityId standIn = fx.MakeBody(kElsewhere);
+    fx.Entities.TryGet<LocalTransform>(standIn)->Value.Position = Vec3d(0.0f, 10.0f, 0.0f);
+    fx.Entities.AddComponent<SocketStandIn>(fx.Body, SocketStandIn{ standIn });
+
+    PlaceAttachments(fx.Entities, 1.0);
+    (void)DispatchPartitionMoves(fx.Entities);
+    EXPECT_EQ(reader.TryGet<Parent>(rifle)->Entity, standIn) << "what was already worn goes to it";
+    EXPECT_EQ(reader.TryGet<PresentedWith>(scope)->Root, standIn) << "with what is mounted on it";
+    EXPECT_EQ(fx.Entities.GetEntityPartition(scope), kElsewhere);
+    EXPECT_EQ(fx.Worn(fx.Body).size(), 2u) << "and stays the body's";
+    ExpectNear(PresentedSocketPose(fx.Entities, fx.Body, "hand_r", 1.0)->Position, Vec3d(0.0f, 12.0f, 0.5f));
+
+    fx.Entities.DestroyEntity(standIn);
+    EXPECT_TRUE(IsAttached(fx.Entities, rifle));
+    PlaceAttachments(fx.Entities, 1.0);
+    (void)DispatchPartitionMoves(fx.Entities);
+    EXPECT_EQ(reader.TryGet<Parent>(rifle)->Entity, fx.Body);
+    EXPECT_EQ(reader.TryGet<PresentedWith>(scope)->Root, fx.Body);
+    EXPECT_EQ(fx.Entities.GetEntityPartition(scope), kZone);
+}
+
+TEST(Attachments, AStandInWithoutTheSocketLeavesItToTheBody)
+{
+    AttachFixture fx;
+    const EntityId bare = fx.Entities.CreateEntity(kZone);
+    (void)ComponentStorageTraits<LocalTransform>::Add(fx.Entities, bare, LocalTransform{});
+    fx.Entities.AddComponent<SocketStandIn>(fx.Body, SocketStandIn{ bare });
+    const EntityId rifle = fx.Mesh("hand_r");
+    PlaceAttachments(fx.Entities, 1.0);
+    EXPECT_EQ(std::as_const(fx.Entities).TryGet<Parent>(rifle)->Entity, fx.Body);
 }

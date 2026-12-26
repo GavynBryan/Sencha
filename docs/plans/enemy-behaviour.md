@@ -451,6 +451,17 @@ a place was found. The real evaluator runs, and the sheet shows what it does and
 that can see what it hunts, a movement profile, a group its tags agree with. Each with a button
 that fixes it where one can. The checks are step 1's, asked before play.
 
+*As built, where it differs:*
+
+- Tags and group no longer have to agree, so that is not asked. A claim's share was taken from whoever carried the
+  group's tag while allies came from `ObservationSharing`; both now come from `ObservationSharing`. What is asked is
+  that there is a group when a tactic claims a place or a rule asks about allies.
+- It also names a component that an ability acts on in its actor, and a navigation build profile that is missing.
+- A missing movement profile is said on the enemy, and is not a problem: the engine's defaults move it.
+- A component that itself has to be told something takes two buttons, one to add it and one to choose.
+
+*Removes:* the agents' own second way of counting their group (`GroupRoster`), and the sight warning that only play gave.
+
 **6.4 New enemy**, three ways: a blank one that works (a body, senses, health, and two states,
 idle and engage); a variant that extends another and keeps following it; a copy that does not. A
 new tag is declared from where it is named, as the animation workspace does.

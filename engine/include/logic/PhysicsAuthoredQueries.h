@@ -2,11 +2,14 @@
 
 #include <authored/AuthoredAnnotations.h>
 #include <authored/AuthoredApiDefinition.h>
+#include <core/metadata/EnumSchema.h>
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
 #include <physics/CollisionProfiles.h>
 #include <physics/PhysicsQueries.h>
 
+#include <array>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -14,7 +17,26 @@ class LocalCollisionSets;
 class PhysicsWorld;
 class World;
 
+// Which triggers end a trace.
+enum class TraceTriggers : std::uint8_t
+{
+    All,
+    Fluids,
+    None,
+};
+
+template <>
+struct EnumSchema<TraceTriggers>
+{
+    static constexpr std::array Values = {
+        EnumValue{ TraceTriggers::All, "all", "All", "Any trigger, where the ray enters it." },
+        EnumValue{ TraceTriggers::Fluids, "fluids", "Fluids", "A fluid volume, where the ray goes through its surface." },
+        EnumValue{ TraceTriggers::None, "none", "None", "No trigger: solid things alone." },
+    };
+};
+
 // What physics.trace answers. `Entity` may be invalid on a hit, for a body no entity owns.
+// `Point` on a miss is where the ray ended.
 // `Link` is the world link the ray passed through on its way, point and normal past it.
 struct SENCHA_RECORD PhysicsTraceAnswer
 {
@@ -47,8 +69,8 @@ struct SENCHA_RECORD PhysicsTraceAnswer
     GameplayTagId Region{};
 };
 
-// The physics queries, answered from a physics world. Triggers count for a trace and an
-// overlap, which report what is there; characters and triggers do not count for a clear path.
+// The physics queries, answered from a physics world. Triggers count for an overlap, and for a
+// trace unless it says otherwise; characters and triggers do not count for a clear path.
 // A trace continues through one world link `entities` resolves. A clear path does not:
 // it asks whether a line reaches its end, which a line through a link never does.
 class PhysicsQueryOperations
@@ -80,7 +102,29 @@ public:
         SENCHA_ARG("profile") SENCHA_LABEL("Collision profile")
             SENCHA_DESCRIPTION("What it asks as: Shot, Sight or a profile the content declares. It meets what that "
                                "meets and what meets that; left out, it meets everything.")
-            std::optional<CollisionProfileId> profile = std::nullopt) const;
+            std::optional<CollisionProfileId> profile = std::nullopt,
+        SENCHA_ARG("triggers") SENCHA_LABEL("Triggers") SENCHA_DESCRIPTION("Which triggers end the ray.")
+            TraceTriggers triggers = TraceTriggers::All) const;
+
+    SENCHA_QUERY("physics.ray_end")
+    SENCHA_LABEL("Ray end")
+    SENCHA_PHRASE("where a ray from {origin} along {direction} ends")
+    SENCHA_CATEGORY("Physics")
+    SENCHA_DESCRIPTION("Where a ray ends: at the first thing Trace would strike, or at its full range. For what is shown "
+                       "or done there whether or not anything was struck.")
+    std::optional<Vec3d> RayEnd(
+        SENCHA_ARG("origin") SENCHA_LABEL("Origin") SENCHA_HELD_POINT Vec3d origin,
+        SENCHA_ARG("direction") SENCHA_LABEL("Direction") Vec3d direction,
+        SENCHA_ARG("range") SENCHA_LABEL("Range") SENCHA_DESCRIPTION("How far the ray reaches, in meters.") SENCHA_MIN(0)
+            float range,
+        SENCHA_ARG("ignore") SENCHA_LABEL("Ignore") SENCHA_DESCRIPTION("An entity whose bodies the query passes through.")
+            std::optional<EntityId> ignore = std::nullopt,
+        SENCHA_ARG("profile") SENCHA_LABEL("Collision profile")
+            SENCHA_DESCRIPTION("What it asks as: Shot, Sight or a profile the content declares. It meets what that "
+                               "meets and what meets that; left out, it meets everything.")
+            std::optional<CollisionProfileId> profile = std::nullopt,
+        SENCHA_ARG("triggers") SENCHA_LABEL("Triggers") SENCHA_DESCRIPTION("Which triggers end the ray.")
+            TraceTriggers triggers = TraceTriggers::All) const;
 
     SENCHA_QUERY("physics.overlap")
     SENCHA_LABEL("Overlap")

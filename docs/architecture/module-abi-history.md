@@ -4804,6 +4804,31 @@ target is say their units. No type that was public changes, and no save, wire or
 
 ## v275
 
+**A trace says which triggers end it.** `physics.trace` and `PhysicsQueryOperations::Trace` take `triggers`
+(`TraceTriggers`) last: `all`, as before, `fluids`, for a fluid volume where the ray goes through its surface, or `none`.
+On a miss the answer's `point` is where the ray ended; it was zero. `physics.ray_end`
+(`PhysicsQueryOperations::RayEnd`) answers that point alone. `FluidQuery.h` gains `FluidSurfaceAlong`. No save,
+wire, scene or cooked format changes.
+
+**A view model answers for its body's sockets.** `sencha.socket_stand_in` (`SocketStandIn`) is a new runtime component,
+`Attachment::Mount` at a socket is the entity whose rig has it, and `Attachment.h` gains `WornOn`. `vfx.beam` and
+`vfx.beam_hold` take `without_socket` before `width`, and `BeamSpec` gains `WithoutSocket`.
+
+## v276
+
+**What an agent lacks can be asked before it decides.** `FindDecisionAgentLacks` (`logic/decision/DecisionAgentLacks.h`)
+holds an entity against its decision profile and names each thing missing. `AbilityDefinition` gains `ActorComponents`,
+the components its operations act on in whoever runs it.
+
+**A claim's share is of the agents in the group.** `DecisionAgents` counts them by `ObservationSharing`
+(`DecisionAllies::MembersOf`) and no longer by gameplay tag, so `GroupRoster` and `DecisionRunStats::GroupCounts` are
+gone. An enemy that carried a tag only to be counted needs it no more; `claims.hold` still counts by tag.
+
+`DecisionAgent` brings `ObservationMemory`, and `TargetAim` has it through the agent it brings. `SelectionContext` is now
+`SelectionRunInput`. No save, wire or cooked format changes.
+
+## v277
+
 **A polished floor mirrors what is on screen, as water does.** `PolishedMeshRenderFeature` draws the smooth opaque
 meshes again before anything blends over them, and adds what they mirror on screen in place of their room's picture.
 `MayBePolished` (`render/Material.h`) says which materials are, up to `kRoughestPolished`; `RenderQueueItem` carries it

@@ -303,7 +303,6 @@ struct DecisionAgentWorld
     {
         const EntityId entity = Entities.CreateEntity();
         Entities.AddComponent<DecisionAgent>(entity, DecisionAgent{});
-        Entities.AddComponent<ObservationMemory>(entity, ObservationMemory{});
         Entities.AddComponent<WorldTransform>(entity, WorldTransform{ Transform3f::Identity() });
         Entities.AddComponent<AbilityGrants>(entity, AbilityGrants{});
         for (const AbilityId ability : Granted)
@@ -379,21 +378,12 @@ private:
     }
 };
 
-inline void JoinSquad(DecisionAgentWorld& world, EntityId entity)
-{
-    if (!world.Entities.HasComponent<GameplayTagContainer>(entity))
-        world.Entities.AddComponent<GameplayTagContainer>(entity, GameplayTagContainer{});
-    const GameplayTagId squad = world.Entities.GetResource<GameplayTagRegistry>().FindTag(kSquad);
-    (void)world.Entities.TryGet<GameplayTagContainer>(entity)->Grant(squad);
-}
-
 inline std::vector<EntityId> SquadAgents(DecisionAgentWorld& world, int count)
 {
     std::vector<EntityId> agents;
     for (int i = 0; i < count; ++i)
     {
         const EntityId agent = agents.emplace_back(world.Agent());
-        JoinSquad(world, agent);
         world.Entities.AddComponent<ObservationSharing>(agent, ObservationSharing{ .Group = kSquad });
     }
     return agents;

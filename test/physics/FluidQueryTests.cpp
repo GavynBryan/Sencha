@@ -4,6 +4,7 @@
 
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <logic/PhysicsAuthoredQueries.h>
 #include <physics/FluidQuery.h>
 #include <physics/PhysicsQueries.h>
 #include <physics/PhysicsRegistration.h>
@@ -151,6 +152,75 @@ TEST(FluidQuery, ASurfaceOutOfReachIsNotFoundFromInsideItsFluid)
     const PhysicsQueries queries(pools.Physics);
     EXPECT_FALSE(FluidSurfaceNear(pools.Entities, queries, Vec3d(0.0f, -3.0f, 0.0f), 1.0f).has_value());
     EXPECT_TRUE(FluidSurfaceNear(pools.Entities, queries, Vec3d(0.0f, -0.9f, 0.0f), 1.0f).has_value());
+}
+
+namespace
+{
+// A pool 10 m across with its surface at y = 2, and a trigger that is no fluid above it.
+struct TracedPool : Pools
+{
+    EntityId Pool = AddPool(CollisionShape::MakeBox(Vec3d(5.0f, 2.0f, 5.0f)), ::At(Vec3d::Zero()));
+    EntityId Trigger = AddSensor(CollisionShape::MakeBox(Vec3d(5.0f, 0.5f, 5.0f)), ::At(Vec3d(0.0f, 4.0f, 0.0f)));
+
+    TracedPool() { Bind(); }
+
+    EntityId AddSolid(const Vec3d& half, const Vec3d& position)
+    {
+        const EntityId solid = AddSensor(CollisionShape::MakeBox(half), ::At(position));
+        Entities.TryGet<Collider>(solid)->IsTrigger = false;
+        Bind();
+        return solid;
+    }
+
+    [[nodiscard]] PhysicsTraceAnswer Trace(const Vec3d& from, const Vec3d& towards, TraceTriggers triggers)
+    {
+        return *PhysicsQueryOperations(Physics, Entities).Trace(from, towards, 20.0f, {}, {}, triggers);
+    }
+};
+} // namespace
+
+TEST(FluidTrace, EndsAtTheSurfaceAndPassesATriggerThatIsNoFluid)
+{
+    TracedPool pool;
+    const Vec3d slant = Vec3d(0.6f, -0.8f, 0.0f);
+    const PhysicsTraceAnswer met = pool.Trace(Vec3d(-2.0f, 6.0f, 0.0f), slant, TraceTriggers::Fluids);
+    ASSERT_TRUE(met.Hit);
+    EXPECT_EQ(met.Entity, pool.Pool);
+    EXPECT_LT((met.Point - Vec3d(1.0f, 2.0f, 0.0f)).Magnitude(), 1.0e-4f);
+    EXPECT_EQ(met.Normal, Vec3d::Up());
+
+    EXPECT_EQ(pool.Trace(Vec3d(-2.0f, 6.0f, 0.0f), slant, TraceTriggers::All).Entity, pool.Trigger);
+    EXPECT_FALSE(pool.Trace(Vec3d(-2.0f, 6.0f, 0.0f), slant, TraceTriggers::None).Hit);
+}
+
+TEST(FluidTrace, EndsAtTheSurfaceFromUnderIt)
+{
+    TracedPool pool;
+    const PhysicsTraceAnswer met = pool.Trace(Vec3d(0.0f, 0.0f, 0.0f), Vec3d::Up(), TraceTriggers::Fluids);
+    EXPECT_EQ(met.Entity, pool.Pool);
+    EXPECT_NEAR(met.Point.Y, 2.0f, 1.0e-4f);
+}
+
+TEST(FluidTrace, EndsAtWhatIsSolidBeforeTheSurface)
+{
+    TracedPool pool;
+    const EntityId lid = pool.AddSolid(Vec3d(1.0f, 0.1f, 1.0f), Vec3d(0.0f, 3.0f, 0.0f));
+    EXPECT_EQ(pool.Trace(Vec3d(0.0f, 6.0f, 0.0f), Vec3d::Down(), TraceTriggers::Fluids).Entity, lid);
+    EXPECT_EQ(pool.Trace(Vec3d(3.0f, 6.0f, 0.0f), Vec3d::Down(), TraceTriggers::Fluids).Entity, pool.Pool);
+}
+
+// Two boxes with one pool between them: neither the side of a box nor the lower one's top is a surface.
+TEST(FluidTrace, EndsAtNoFaceInsideThePool)
+{
+    TracedPool pool;
+    (void)pool.AddPool(CollisionShape::MakeBox(Vec3d(2.0f, 1.0f, 2.0f)), At(Vec3d(5.0f, 0.0f, 0.0f)));
+    pool.Bind();
+    const PhysicsTraceAnswer level = pool.Trace(Vec3d(-8.0f, 0.5f, 0.0f), Vec3d(1.0f, 0.0f, 0.0f), TraceTriggers::Fluids);
+    EXPECT_FALSE(level.Hit) << "it goes in and out by the sides";
+    EXPECT_LT((level.Point - Vec3d(12.0f, 0.5f, 0.0f)).Magnitude(), 1.0e-4f);
+    const PhysicsTraceAnswer up = pool.Trace(Vec3d(4.0f, 0.0f, 0.0f), Vec3d::Up(), TraceTriggers::Fluids);
+    EXPECT_EQ(up.Entity, pool.Pool);
+    EXPECT_NEAR(up.Point.Y, 2.0f, 1.0e-4f);
 }
 
 TEST(FluidQuery, AVolumeThatLeavesPhysicsHoldsNothing)
