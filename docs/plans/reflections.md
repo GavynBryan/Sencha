@@ -171,9 +171,9 @@ is not reflected at all.
   with the design.
 - **Differs from the plan:** the search is a pass of its own at half the size. In the water's own shader it made the whole
   shader run on 8 pixels at once instead of 16, which doubled the water's cost whatever the number of steps.
-- **Cost**, Intel integrated, 1920x1080, a view half full of water: the water takes 43% more seen low along it and 30% more
+- **Cost**, Intel integrated, 1920x1080, a view half full of water: the water takes 41% more seen low along it and 31% more
   looked down on, about 0.5 and 0.3 ms at full clock. Of the pass 70% is the search, a fifth the room's picture, and the
-  rest fixed. With it off, or in a view that has none, the water costs 1.6% less than before.
+  rest fixed. With it off, or in a view that has none, the water costs 1 to 2.5% less than before.
 - **Then decided from what it costs:** the same for floors and metal. They draw before those copies are made, so they would need
   the last frame's, or a pass of their own.
 
