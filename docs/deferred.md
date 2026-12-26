@@ -3089,8 +3089,9 @@ described in `docs/navigation/runtime.md`, "Agents".
   would be shown.
 - **Where:** `Reader::Op` and `CheckOp` (`engine/src/abilities/AbilityDefinitionData.cpp`); `AbilityPass::RunOp`,
   `PlaceOf` and `GivePulseCue`.
-- **Consumer:** any ability that strikes several at once and shows it on each: a blast, a chain, a sweep.
-- **Trigger:** due now, as the next change to what abilities show.
+- **Consumer:** an ability that fills an `entities` local from `physics.overlap`, applies an effect to each and shows a
+  spark on each.
+- **Trigger:** the change that puts each cue of a pulse at its own place (`AbilityPulseCues`) is on main.
 
 ## A projectile's crossing time when it stops in the tick
 

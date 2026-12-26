@@ -704,7 +704,7 @@ Three channels carry what happened, all in replicated state:
   different from what it was last given, so a beam's end follows the hit without
   starting again. A lease that declares none, such as `vfx.attach`, keeps the
   arguments it was acquired with until the phase changes.
-  What such a cue shows once falls as the actor did
+  A `present` entry's own cue, shown once as the phase begins, falls as the actor did
   when it entered the phase (`PhaseGravityFrame`). That is kept apart from a pulse's, since the actor may turn over in the phase
   and one snapshot may tell of both. What is held falls as what it is attached to does.
 

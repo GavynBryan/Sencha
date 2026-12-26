@@ -50,9 +50,11 @@ past an opening the instigator is not through starts on that side
 (`docs/zone/links.md`, "Which side a shot starts on"). What it meets is
 struck with `effect`, scaled by `hit_scale_query` if one is named, and told
 `projectile.hit` with `kind`. The cue `impact_cue` is appended where it meets
-something, facing out of the surface, and `cue` where the ray leaves the
-instigator's side, facing the way it went: where it ends, at range if it met
-nothing, or the aperture of the link it passed through. A tracer is drawn from
+something, facing out of the surface, and `cue` at the end of what is seen of
+the ray from the instigator's side, facing the way it went: where it ends, at
+range if it met nothing, or the aperture of the link it passed through. For one
+aimed from past an opening that is where it is aimed from. If it goes through
+another opening after, it is as far along the aim as that one is. A tracer is drawn from
 the muzzle to that point, so it never runs on through the wall behind the
 aperture; what was struck on the far side is at `impact_cue`. What `cue` shows
 falls the instigator's way, and what `impact_cue` shows the way something they
