@@ -51,7 +51,7 @@ private:
     struct HeldTint
     {
         EntityId Entity;
-        LeaseOwner LastHolder; // TakeUpHold
+        LeaseOwner LastHolder; // kept once it is let go, for TakeUpHold
         EffectTiming Timing{};
         MeshTint From{};
         MeshTint To{};

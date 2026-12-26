@@ -30,7 +30,7 @@ struct MeshSweepSpec
 {
     EntityId Entity;
     MeshSweep Sweep;
-    // To Sweep.Amount from what is shown, at one pace.
+    // To Sweep.Amount from what is shown, at one pace. Let go, it is gone at once.
     float Seconds = 0.0f;
 };
 
@@ -42,7 +42,7 @@ public:
     void Release(const LeaseOwner& holder, std::uint64_t tick, double tickSeconds);
     void Update(const World& world, const PresentationClock& now);
 
-    // Of several holders' on one mesh, the one first taken last.
+    // Where several holders sweep one mesh, that of the holder who came last.
     [[nodiscard]] MeshSweep On(EntityId entity) const;
     [[nodiscard]] std::size_t HeldCount() const { return HeldSweeps.size(); }
 
@@ -50,7 +50,7 @@ private:
     struct HeldSweep
     {
         EntityId Entity;
-        LeaseOwner LastHolder; // TakeUpHold
+        LeaseOwner LastHolder; // kept once it is let go, for TakeUpHold
         EffectTiming Timing{};
         float FromAmount = 0.0f;
         MeshSweep To{};

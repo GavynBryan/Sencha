@@ -10,8 +10,8 @@
 float AttachedLightState::Held::IntensityAt(double elapsed) const
 {
     const double pulse = PulseSeconds > 0.0f ? (PeakScale - 1.0) * std::exp(-elapsed / PulseSeconds) : 0.0;
-    return static_cast<float>(std::lerp(FromIntensity, Intensity * (1.0 + pulse), Timing.Risen(elapsed))
-                              * Timing.Remaining(elapsed));
+    const double held = SteadyIntensity * (1.0 + pulse);
+    return static_cast<float>(std::lerp(FromIntensity, held, Timing.Risen(elapsed)) * Timing.Remaining(elapsed));
 }
 
 AttachedLightState::Held* AttachedLightState::FindToTakeUp(const World& world, EntityId root, const LeaseOwner& holder)
@@ -54,7 +54,7 @@ AttachResult AttachedLightState::Hold(World& world, AttachedLightSpec spec, std:
             held->FromIntensity = held->IntensityAt(held->Timing.Elapsed(PresentationClock::JustAfter(tick, tickSeconds)));
             held->Timing = EffectTiming::Held(spec.Envelope, tick, holder);
         }
-        held->Intensity = steady;
+        held->SteadyIntensity = steady;
         held->PeakScale = spec.PeakScale;
         held->PulseSeconds = spec.PulseSeconds;
         return AttachResult::Updated;
@@ -66,7 +66,7 @@ AttachResult AttachedLightState::Hold(World& world, AttachedLightSpec spec, std:
         Lights.push_back({ .Entity = entity,
                            .LastHolder = holder,
                            .Timing = EffectTiming::Held(spec.Envelope, tick, holder),
-                           .Intensity = steady,
+                           .SteadyIntensity = steady,
                            .PeakScale = spec.PeakScale,
                            .PulseSeconds = spec.PulseSeconds });
     return result;

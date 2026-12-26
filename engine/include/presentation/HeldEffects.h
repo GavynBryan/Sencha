@@ -22,8 +22,8 @@ void ReleaseHeldEffects(std::vector<Effect>& effects, const LeaseOwner& holder, 
             effect.Timing.ReleaseAfter(tick, tickSeconds);
 }
 
-// For effects that name their Entity and keep their LastHolder once let go, so that one taken up again goes on from
-// what it shows. What `holder` holds on any other entity is let go.
+// Lets go of all that `holder` holds, and gives back its effect on `entity`, or a new one. The caller reads what that
+// still shows, to go on from there, and then gives it a Timing. For effects that keep an Entity and a LastHolder.
 template <typename Effect>
 Effect& TakeUpHold(std::vector<Effect>& effects, EntityId entity, const LeaseOwner& holder, std::uint64_t tick,
                    double tickSeconds)
@@ -36,7 +36,7 @@ Effect& TakeUpHold(std::vector<Effect>& effects, EntityId entity, const LeaseOwn
     return effects.emplace_back(Effect{ .Entity = entity, .LastHolder = holder });
 }
 
-// For one held or not. What the same holder held before is let go as this one starts. Past `capacity` the one
+// For an effect that is held or that ends by itself. What the same holder held before is let go as this one starts. Past `capacity` the one
 // least by `worth` gives way, and the rest keep their order.
 template <typename Effect, typename Worth>
 void StartEffectWithin(std::vector<Effect>& effects, std::size_t capacity, Effect effect, double tickSeconds,

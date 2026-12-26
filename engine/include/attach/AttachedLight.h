@@ -47,13 +47,14 @@ private:
         LeaseOwner LastHolder; // kept once Timing.Holder is let go
         EffectTiming Timing;
         float FromIntensity = 0.0f;
-        float Intensity = 0.0f;
+        float SteadyIntensity = 0.0f;
         float PeakScale = 1.0f;
         float PulseSeconds = 0.0f;
 
         [[nodiscard]] float IntensityAt(double elapsed) const;
     };
 
+    // What it holds now, on any body, or else what still fades on `root`.
     [[nodiscard]] Held* FindToTakeUp(const World& world, EntityId root, const LeaseOwner& holder);
 
     std::vector<Held> Lights;
