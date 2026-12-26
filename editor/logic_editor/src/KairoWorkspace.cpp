@@ -418,15 +418,16 @@ WorkspaceSelectionFacet KairoWorkspace::Selection()
     if (outline == nullptr)
         return {};
     const std::string graph(PathLeaf(Workbench->Graph()->VirtualPath()));
+    const std::uint64_t revision = Subjects.Of(std::format("{}#{}", Workbench->Subject(), Workbench->ShownPath()));
     if (const std::size_t count = Workbench->Selected().size(); count > 1)
         return { .Title = std::format("{} selected", count),
-                 .Revision = Workbench->Subject(),
+                 .Revision = revision,
                  .Subtitle = graph,
                  .Actions = { DeleteAction().Id } };
     if (const std::optional<LogicGraphElement> selected = Workbench->SelectedElement())
     {
         WorkspaceSelectionFacet facet{ .Title = LogicGraphElementTitle(*Workbench->Data(), *selected, *outline),
-                                       .Revision = Workbench->Subject(),
+                                       .Revision = revision,
                                        .Subtitle = graph,
                                        .Actions = { DuplicateAction().Id, DeleteAction().Id },
                                        .Sections = { { .Heading = {}, .Source = PartFields.get() } },
@@ -437,13 +438,13 @@ WorkspaceSelectionFacet KairoWorkspace::Selection()
     }
     if (const std::optional<std::size_t> state = Workbench->Inside())
         return { .Title = LogicGraphElementTitle(*Workbench->Data(), { .List = "states", .Index = *state }, *outline),
-                 .Revision = Workbench->Subject(),
+                 .Revision = revision,
                  .Subtitle = graph,
                  .Actions = { SaveAction().Id, ExplorerTable::ActionOf(kStepsExplorer) },
                  .Sections = { { .Heading = {}, .Source = PartFields.get() } },
                  .Focus = Workbench->Focus() };
     return { .Title = graph,
-             .Revision = Workbench->Subject(),
+             .Revision = revision,
              .Actions = { SaveAction().Id, std::string(kAddState), std::string(kClose) },
              .Sections = Sheet->Sections(),
              .Focus = Workbench->Focus() };

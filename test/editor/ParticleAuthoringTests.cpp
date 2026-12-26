@@ -231,13 +231,17 @@ TEST_F(ParticleAuthoringTest, TheSubjectIsAnotherOnlyWhenAnotherEmitterIsSelecte
     ASSERT_TRUE(applies([](JsonValue& list, const DataFieldSchema&) { return DeleteDataArrayElement(list, 0); }));
     Bench->SelectEmitter(0);
     EXPECT_NE(Bench->Subject(), first) << "another emitter where the deleted one stood";
+}
 
-    const std::uint64_t left = Bench->Subject();
+TEST_F(ParticleAuthoringTest, TheSubjectIsAnotherInAnotherEffect)
+{
+    const std::uint64_t sparks = Bench->Subject();
     WriteEffect("effects/smoke.sdata", kEffectData);
     (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
     std::string error;
     ASSERT_TRUE(Bench->Open("asset://effects/smoke.sdata", error)) << error;
-    EXPECT_NE(Bench->Subject(), left) << "another effect's";
+    ASSERT_EQ(Bench->SelectedEmitter(), 0u);
+    EXPECT_NE(Bench->Subject(), sparks) << "whose first emitter has no key either";
 }
 
 TEST_F(ParticleAuthoringTest, AFieldDraggedThroughTheSheetIsOneStep)

@@ -657,7 +657,7 @@ WorkspaceSelectionFacet AbilityWorkspace::Selection()
     const JsonValue* data = Workbench->AbilityData();
     if (const std::optional<AbilityElement> element = Workbench->SelectedElement(); element && data != nullptr)
         return { .Title = AbilityElementLabel(*data, *element, Workbench->Names().Declared()),
-                 .Revision = Subjects.Of(std::format("{}#{}", document->VirtualPath(), element->Key)),
+                 .Revision = Subjects.Of(std::format("{}#{}#{}", document->VirtualPath(), element->Key, element->Path)),
                  .Subtitle = std::string(PathLeaf(document->VirtualPath())),
                  .Actions = { DuplicateAction().Id, DeleteAction().Id },
                  .Sections = { { .Heading = {}, .Source = ElementFields.get() },

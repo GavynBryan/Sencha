@@ -6,6 +6,7 @@
 #include "map/BoxMapCanvas.h"
 #include "workspaces/ExplorerTable.h"
 #include "workspaces/IWorkspace.h"
+#include "workspaces/SelectionRevision.h"
 #include "workspaces/TreeOutline.h"
 
 #include <math/geometry/2d/Rect2d.h>
@@ -107,6 +108,7 @@ private:
     TreeOutline ElementOutline;
     TreeOutline StepOutline;
     CardSubject Subject = CardSubject::Graph;
+    SelectionRevision Subjects;
     // What was selected elsewhere than on the map is to be brought into view.
     bool Revealing = false;
     MapGround Ground{};

@@ -653,7 +653,7 @@ WorkspaceSelectionFacet ParticleWorkspace::Selection()
         if (!Curves->SelectedKeyPath().empty())
             sections.insert(sections.begin(), { .Heading = "Curve key", .Source = KeyFields.get() });
         return { .Title = ParticleEmitterLabel(*data, *emitter),
-                 .Revision = Workbench->Subject(),
+                 .Revision = Subjects.Of(std::format("{}#{}", Workbench->Subject(), *emitter)),
                  .Subtitle = std::string(PathLeaf(document->VirtualPath())),
                  .TitleProperty = { EmitterFields.get(), ParticleEmitterPath(*emitter) + ".name" },
                  .Sections = std::move(sections),
