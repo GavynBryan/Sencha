@@ -7,6 +7,7 @@
 #include <core/metadata/DataSchema.h>
 #include <logic/steps/LogicStepMember.h>
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -26,6 +27,9 @@ inline constexpr LogicStepMember kHeardWhen{ .Name = "when", .Form = LogicMember
                                              .Summary = "Every condition must hold for it to be heard." };
 inline constexpr LogicStepMember kHeardAs{ .Name = "as", .Form = LogicMemberForm::ResultName, .Label = "Call it",
                                            .Summary = "What conditions and later steps call what it carries." };
+// Said of the event, so of nothing where none is waited for.
+inline constexpr std::array<std::string_view, 4> kHeardOfEvent = { kHeardAt.Name, kHeardAnywhere.Name, kHeardWith.Name,
+                                                                   kHeardAs.Name };
 
 struct HeardEventDesc
 {

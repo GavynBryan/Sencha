@@ -72,6 +72,8 @@ public:
     [[nodiscard]] DataSourceRoot ReadRoot(std::string_view virtualPath) const;
     [[nodiscard]] std::vector<std::string> DataAssetPaths(std::string_view subtype,
                                                           DataAbstractPaths abstract = DataAbstractPaths::Exclude) const;
+    // What can be picked where an asset of `type` goes, its data as its documents stand.
+    [[nodiscard]] std::vector<std::string> AssetPaths(AssetType type, std::string_view dataSubtype) const;
     [[nodiscard]] bool IsAbstract(std::string_view virtualPath) const;
     [[nodiscard]] DataRootProvider RootProvider() const;
     [[nodiscard]] std::optional<JsonValue> ComposedData(std::string_view virtualPath) const;

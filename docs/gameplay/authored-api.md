@@ -795,7 +795,7 @@ and `k<n>`.
 | `c<n>.entity`, `.has`, `.tags.all`, `.tags.any`, `.tags.none` | an entity by what it has |
 | `c<n>.tag` and the same `.tags` | a tag by a tag query |
 | `c<n>.gone` | an entity that is gone |
-| `c<n>.query`, `.expect`, `.arguments.<name>.…` | a query that answers yes or no |
+| `c<n>.query`, `.arguments.<name>.…`, and `.expect` or `.require.min` and `.require.max` | a query that answers yes or no, or a number |
 | `c<n>.value`, `.is.<comparison>.compare`, `.is.<comparison>.source` and the rest of a value | a value, and each comparison made with it |
 | `c<n>.c<m>.…` | a condition within `all`, `any` or `not` |
 | `c<n>.unknown` | one that is no condition, shown as it is written |

@@ -7,6 +7,7 @@
 #include "properties/SettingProperties.h"
 
 #include <logic/graph/LogicGraphDesc.h>
+#include <logic/steps/HeardEvent.h>
 
 #include <algorithm>
 #include <format>
@@ -76,13 +77,20 @@ bool ActOnStep(const ElementAt& at, JsonValue& step, std::string_view part, std:
 
 // Exits.
 
+// What is said of an event has nothing to be about without one; where it is written so, it can still be cleared.
+bool HasUseFor(const JsonValue& exit, std::string_view member)
+{
+    return std::ranges::find(kHeardOfEvent, member) == kHeardOfEvent.end() || FindMember(exit, member) != nullptr
+        || FindMember(exit, "on_event") != nullptr;
+}
+
 // Calls `use` with what an exit is written with but where it leads, which is one row of its own here.
 template <typename Use>
 auto WithExitMembers(const ElementAt& at, const JsonValue& exit, Use&& use)
 {
     std::vector<LogicStepMember> members;
-    std::ranges::copy_if(LogicStateExitMembers(), std::back_inserter(members), [](const LogicStepMember& member) {
-        return member.Name != kLeadsTo && member.Name != kEnds;
+    std::ranges::copy_if(LogicStateExitMembers(), std::back_inserter(members), [&](const LogicStepMember& member) {
+        return member.Name != kLeadsTo && member.Name != kEnds && HasUseFor(exit, member.Name);
     });
     const LogicStepPlace place = at.Sheet.Outline.StepAt(at.Element.State, at.Element.List, {});
     AuthoringNames names = place.Names;

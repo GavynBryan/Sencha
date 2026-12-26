@@ -93,7 +93,8 @@ ProjectSession::~ProjectSession()
 
 void ProjectSession::Update()
 {
-    (void)WatchedSources.Poll(std::chrono::steady_clock::now());
+    if (WatchedSources.Poll(std::chrono::steady_clock::now()) != 0)
+        ContentNames.Forget();
     if (ListedContent)
         ListedContent->Update();
     UpdatePictures();

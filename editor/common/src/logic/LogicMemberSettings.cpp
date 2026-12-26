@@ -66,8 +66,10 @@ bool IsBlank(std::string_view text)
 
 bool SetNumberBy(const LogicMemberEdit& edit, std::string_view setting)
 {
+    const JsonValue* written = edit.View().Written();
+    const bool typed = written == nullptr || DataParameterName(*written) == nullptr;
     if (setting == kTyped)
-        return edit.Write(edit.View().Stays() ? JsonValue(1.0) : JsonValue());
+        return typed || edit.Write(edit.View().Stays() ? JsonValue(1.0) : JsonValue());
     const ReadableSource* settings = edit.Members.Names.Source(kSetBy);
     if (settings == nullptr)
         return false;

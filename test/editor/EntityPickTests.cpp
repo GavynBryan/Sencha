@@ -134,8 +134,10 @@ TEST_F(EntityPickTest, EscapeAnotherToolAndAnotherSelectionEachEndItWithNothingS
 
     Ask();
     SelectEntity(Lamp);
-    Click({ 0.0f, 0.0f, 0.0f });
-    EXPECT_EQ(InHand(), "select");
+    EXPECT_EQ(InHand(), "select") << "before the pointer moves";
+    Press({ 0.0f, 0.0f, 0.0f });
+    Release({ 0.0f, 0.0f, 0.0f });
+    EXPECT_EQ(Workspace.Selection.GetPrimarySelection().Entity, Gate) << "the click is the select tool's";
     EXPECT_FALSE(Target().IsValid()) << "the row it was for is no longer the one shown";
 }
 

@@ -27,7 +27,8 @@ constexpr std::string_view kAmbush = R"({
     "parameters": [{ "key": "delay", "default": 2.0 }, { "key": "waves", "default": 3 }],
     "slots": [{ "key": "gate", "label": "Gate", "component": "sencha.physics.collider" },
               { "key": "guards", "label": "Guards", "most": 2, "optional": true },
-              { "key": "relic", "component": "test.never_registered", "optional": true }],
+              { "key": "relic", "component": "test.never_registered", "optional": true },
+              { "key": "slot", "label": "Spare", "optional": true }],
     "states": [{ "key": "waiting" }] })";
 
 // A base, so that the level lets go of the graph before the graph goes.
@@ -124,6 +125,15 @@ TEST_F(PlacedLogicGraphTest, ASlotTakesOnlyWhatHasTheComponentItAsksFor)
     EXPECT_TRUE(EntitySlotsOf(Entities(), Director).empty()) << "a slot with nothing in it is not kept";
     Commands.Undo();
     EXPECT_EQ(In("gate"), std::vector{ IdOf(gate) });
+}
+
+TEST_F(PlacedLogicGraphTest, ASlotMadeByHandTakesNoNameTheGraphDeclaresThoughThatOneIsEmpty)
+{
+    ASSERT_EQ(Rows.Act("EntitySlots:slots", "add", {}), PropertyEditResult::Applied);
+    constexpr std::string_view kMade = "EntitySlots:slots.slot_2.name";
+    ASSERT_TRUE(Row(kMade).has_value());
+    EXPECT_EQ(Rows.CommitEdit(kMade, "gate"), PropertyEditResult::Refused);
+    EXPECT_EQ(Rows.CommitEdit(kMade, "bell"), PropertyEditResult::Applied);
 }
 
 TEST_F(PlacedLogicGraphTest, ASlotForAComponentThatIsNotThereTakesNothing)

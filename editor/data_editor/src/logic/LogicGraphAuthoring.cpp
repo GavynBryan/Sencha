@@ -10,7 +10,6 @@
 #include "logic/LogicGraphKeys.h"
 #include "logic/LogicGraphOutline.h"
 #include "logic/LogicStepRows.h"
-#include "properties/AssetCandidates.h"
 #include "properties/PropertyTree.h"
 #include "properties/SettingProperties.h"
 #include "vocabulary/ProjectVocabulary.h"
@@ -111,12 +110,10 @@ public:
         PropertyNode card{ .Key = std::string(key.substr(0, key.size() - at->Rest.size() - 1)), .Descriptor = {} };
         const LogicGraphOutline outline = OutlineOf(data);
         AppendLogicGraphElementRows(data, at->Element, SheetOf(outline), card);
-        std::vector<std::string> paths;
-        if (const PropertyNode* row = FindProperty(card.Children, key); row && row->Descriptor.Kind == PropertyKind::Asset)
-            for (AssetCandidate& candidate :
-                 FindAssetCandidates(Assets.Registry, row->Descriptor.Asset, row->Descriptor.DataSubtype))
-                paths.push_back(std::move(candidate.Path));
-        return paths;
+        const PropertyNode* row = FindProperty(card.Children, key);
+        return row != nullptr && row->Descriptor.Kind == PropertyKind::Asset
+            ? Documents.AssetPaths(row->Descriptor.Asset, row->Descriptor.DataSubtype)
+            : std::vector<std::string>{};
     }
 
 private:

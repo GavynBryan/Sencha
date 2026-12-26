@@ -445,6 +445,7 @@ TEST_F(EntityReferenceTest, AComponentsOwnFieldNamesAnyEntityInTheWorld)
     selection.SetSelection({ SelectableRef::EntitySelection(registry, lever.Entity),
                              SelectableRef::EntitySelection(registry, chain.Entity) });
     EXPECT_TRUE(row().Mixed);
+    EXPECT_TRUE(OffersVerb(row(), EntityReferenceVerbs::Clear)) << "one of them names something";
     ASSERT_EQ(source.CommitEdit(key, chain.Value), PropertyEditResult::Applied);
     EXPECT_EQ(std::as_const(components).TryGet<ReferenceProbe>(lever.Entity)->Target.Entity, chain.Entity);
     EXPECT_EQ(targetOf(lever), chain.Value);
@@ -454,6 +455,15 @@ TEST_F(EntityReferenceTest, AComponentsOwnFieldNamesAnyEntityInTheWorld)
     EXPECT_EQ(targetOf(chain), "");
 
     selection.SetSelection({ SelectableRef::EntitySelection(registry, lever.Entity) });
+    ASSERT_EQ(source.Act(key, EntityReferenceVerbs::Clear, {}), PropertyEditResult::Applied);
+    EXPECT_EQ(targetOf(lever), "");
+
+    // Selected last, so it is the primary, and it has no such field.
+    const Placed crate = Place(CellarDocument(), "Crate");
+    selection.SetSelection({ SelectableRef::EntitySelection(registry, lever.Entity),
+                             SelectableRef::EntitySelection(registry, crate.Entity) });
+    EXPECT_NE(Offered(source.ReferenceChoices(key), lamp.Value), nullptr);
+    ASSERT_EQ(source.CommitEdit(key, lamp.Value), PropertyEditResult::Applied);
     ASSERT_EQ(source.Act(key, EntityReferenceVerbs::Clear, {}), PropertyEditResult::Applied);
     EXPECT_EQ(targetOf(lever), "");
 }

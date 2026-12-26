@@ -28,8 +28,6 @@ constexpr std::array<LogicStepMember, 8> kExitMembers = { {
     kHeardAs,
 } };
 constexpr std::array<std::string_view, 1> kKeyed = { "key" };
-constexpr std::array<std::string_view, 4> kExitEventMembers = { kHeardAt.Name, kHeardAnywhere.Name, kHeardWith.Name,
-                                                                kHeardAs.Name };
 
 DataFieldSchema KeyField(std::string summary)
 {
@@ -122,7 +120,7 @@ bool ReadStateExit(const JsonValue& authored, const std::string& path, LogicStat
         return false;
     if (authored.Find("on_event") != nullptr)
         return ReadHeardEvent(authored, "on_event", where, out.Heard, reading);
-    for (const std::string_view member : kExitEventMembers)
+    for (const std::string_view member : kHeardOfEvent)
         if (authored.Find(member) != nullptr)
             return reading.Refuse(where, std::format("'{}' is about an 'on_event', and it has none", member));
     if (authored.Find("when") == nullptr)
