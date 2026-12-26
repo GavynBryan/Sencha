@@ -355,7 +355,7 @@ body { display: block; width: 100%; height: 100%; }
 void InstallFontFixture(const TempAssetRoot& root)
 {
     std::string error;
-    const std::vector<ContentRootAsset> shipped = ReadContentRoot(EngineContentRoot(), error);
+    const std::vector<ContentRootAsset> shipped = ReadContentRoot(EngineContentRoot(), error).Held;
     const auto face = std::ranges::find(shipped, "asset://ui/fonts/Inter-Regular.ttf",
                                         [](const ContentRootAsset& asset) { return asset.Entry.Path; });
     ASSERT_NE(face, shipped.end()) << error;

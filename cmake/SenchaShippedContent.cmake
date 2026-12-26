@@ -27,36 +27,35 @@ if(NOT _multi_config)
 endif()
 set(SENCHA_SHIPPED_FOLDER "${_library_folder}/share/sencha")
 
-if(NOT SENCHA_ENABLE_COOK)
+if(NOT SENCHA_ENABLE_COOK OR CMAKE_CROSSCOMPILING)
     set(SENCHA_ENGINE_CONTENT_PACKAGE "" CACHE FILEPATH
-        "An engine.spak built with the cook, for a build without it to use and install")
+        "An engine.spak from another build, for one that cannot run the sencha tool to use and install")
     if(SENCHA_ENGINE_CONTENT_PACKAGE)
         file(MAKE_DIRECTORY "${SENCHA_SHIPPED_FOLDER}")
         file(COPY_FILE "${SENCHA_ENGINE_CONTENT_PACKAGE}" "${SENCHA_SHIPPED_FOLDER}/engine.spak" ONLY_IF_DIFFERENT)
         install(FILES "${SENCHA_SHIPPED_FOLDER}/engine.spak" DESTINATION share/sencha)
     else()
-        message(STATUS "No engine content: SENCHA_ENABLE_COOK is OFF and SENCHA_ENGINE_CONTENT_PACKAGE names none")
+        message(STATUS "No engine content: this build cannot run the sencha tool, and SENCHA_ENGINE_CONTENT_PACKAGE names none")
     endif()
     return()
 endif()
 
-function(_sencha_folder_files folder out)
-    file(GLOB_RECURSE _files RELATIVE "${folder}" CONFIGURE_DEPENDS "${folder}/*")
-    list(FILTER _files EXCLUDE REGEX "(^|/)\\.")
-    list(TRANSFORM _files PREPEND "${folder}/")
-    set(${out} "${_files}" PARENT_SCOPE)
-endfunction()
-
 # sencha_ship_folder(<source> <name>): the folder's files, as share/sencha/<name>.
 function(sencha_ship_folder source name)
-    _sencha_folder_files("${source}" _files)
+    file(GLOB_RECURSE _files RELATIVE "${source}" CONFIGURE_DEPENDS "${source}/*")
+    list(FILTER _files EXCLUDE REGEX "(^|/)\\.")
     string(MAKE_C_IDENTIFIER "shipped_${name}" _target)
     set(_stamp "${CMAKE_CURRENT_BINARY_DIR}/${_target}.stamp")
+    # Rewritten only when it changes, which is how a file that is gone gets the folder made again.
+    set(_list "${CMAKE_CURRENT_BINARY_DIR}/${_target}.files")
+    list(JOIN _files "\n" _lines)
+    file(CONFIGURE OUTPUT "${_list}" CONTENT "${_lines}\n" @ONLY)
+    list(TRANSFORM _files PREPEND "${source}/")
     add_custom_command(OUTPUT "${_stamp}"
         COMMAND ${CMAKE_COMMAND} "-DSOURCE=${source}" "-DDESTINATION=${SENCHA_SHIPPED_FOLDER}/${name}"
-                -P "${CMAKE_SOURCE_DIR}/cmake/MirrorFolder.cmake"
+                "-DFILES=${_list}" -P "${CMAKE_SOURCE_DIR}/cmake/MirrorFolder.cmake"
         COMMAND ${CMAKE_COMMAND} -E touch "${_stamp}"
-        DEPENDS ${_files} "${CMAKE_SOURCE_DIR}/cmake/MirrorFolder.cmake"
+        DEPENDS ${_files} "${_list}" "${CMAKE_SOURCE_DIR}/cmake/MirrorFolder.cmake"
         COMMENT "Copying ${name}"
         VERBATIM)
     add_custom_target(${_target} DEPENDS "${_stamp}")
@@ -84,6 +83,7 @@ function(sencha_ship_package source name package)
     set(_folder "${SENCHA_SHIPPED_FOLDER}/${name}")
     # A stamp, because a package that comes out the same leaves its file as old as it was.
     add_custom_command(OUTPUT "${_stamp}"
+        BYPRODUCTS "${SENCHA_SHIPPED_FOLDER}/${package}"
         COMMAND ${_sencha} cook "${_folder}"
         COMMAND ${_sencha} package "${_folder}" "${SENCHA_SHIPPED_FOLDER}/${package}"
         COMMAND ${CMAKE_COMMAND} -E touch "${_stamp}"

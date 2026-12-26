@@ -90,3 +90,14 @@ TEST(ScanDataModelName, ReadsTheAttributeHoweverItIsQuoted)
     EXPECT_EQ(ScanDataModelName("<body>"), "");
     EXPECT_EQ(ScanDataModelName("<body data-model=>"), "");
 }
+
+TEST(DocumentLibrary, ADocumentReadFromAPackageIsCookedAndMarkedWhateverStandsBesideItsSource)
+{
+    Roots roots;
+    DocumentLibrary library;
+    library.AddPackageSources("Engine", (roots.Dir / "engine").generic_string());
+    library.Rescan();
+    ASSERT_EQ(library.Documents().size(), 1u);
+    EXPECT_TRUE(library.Documents()[0].Cooked);
+    EXPECT_TRUE(library.Documents()[0].FromPackage);
+}

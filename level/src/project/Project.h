@@ -28,6 +28,8 @@ struct ProjectDescriptor
 
     // The content roots with files to author, which one that is a package has not.
     [[nodiscard]] std::vector<std::filesystem::path> ContentFolders() const;
+    // The content roots that are packages.
+    [[nodiscard]] std::vector<std::filesystem::path> ContentPackages() const;
     // Where new files go; empty when there is no such root.
     [[nodiscard]] std::filesystem::path FirstContentFolder() const;
 

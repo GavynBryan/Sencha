@@ -144,6 +144,10 @@ bool AssetRegistry::Place(AssetRecord record)
     if (const auto held = Catalog.RecordsByPath.find(record.Path); held != Catalog.RecordsByPath.end())
         return PlaceAmongHolders(held->second, std::move(record));
 
+    // As if the package it is listed from were mounted, so that an asset goes by one id wherever it is known.
+    if (const auto listed = Catalog.OnlyListed.find(record.Path);
+        listed != Catalog.OnlyListed.end() && listed->second.Mount < record.Mount)
+        record.Id = listed->second.Id;
     if (!ChooseId(record))
         return false;
     const std::string path = record.Path;

@@ -161,8 +161,8 @@ void UiPreviewWorkspace::BuildLibrary(const ProjectDescriptor* project)
     AddShippedLibrary(kLibraryEditor, EditorUiRoot(), EditorUiSources());
     AddShippedLibrary(kLibraryEngine, EngineContentRoot(), EngineContentSources());
     if (project != nullptr)
-        for (const std::string& root : project->ContentRoots)
-            Library.AddRoot(kLibraryProject, root);
+        for (const std::filesystem::path& root : project->ContentFolders())
+            Library.AddRoot(kLibraryProject, root.string());
     Library.Rescan();
 }
 

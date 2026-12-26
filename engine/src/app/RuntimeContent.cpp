@@ -134,16 +134,12 @@ RuntimeContent::~RuntimeContent()
 
 void RuntimeContent::Mount()
 {
-    MountRoot(EngineContentRoot());
-    for (const std::string& root : Host.Config().Runtime.ContentRoots)
-        MountRoot(root);
-}
-
-void RuntimeContent::MountRoot(const std::filesystem::path& root)
-{
-    (void)MountContentRoot(root, *Assets_);
-    if (!IsPackageFile(root))
-        MountedFolders.push_back(root);
+    for (const std::filesystem::path& root : RootsAGameMounts(Host.Config().Runtime.ContentRoots))
+    {
+        (void)MountContentRoot(root, *Assets_);
+        if (!IsPackageFile(root))
+            MountedFolders.push_back(root);
+    }
 }
 
 void RuntimeContent::Publish(World& world)

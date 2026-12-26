@@ -1,5 +1,6 @@
 #pragma once
 
+#include <assets/package/PackageFormat.h>
 #include <core/assets/AssetContent.h>
 #include <core/assets/ContentManifest.h>
 
@@ -15,14 +16,17 @@
 struct ContentRootAsset
 {
     ContentManifestEntry Entry;
-    // Null when the root only lists it.
     std::shared_ptr<const IAssetContent> Content;
-    // The package group with its bytes, when the root only lists it.
-    std::string HeldByGroup{};
 };
 
-// Every asset of the root, those it only lists last. Nothing, with why in `error`, when it
-// cannot be read.
-[[nodiscard]] std::vector<ContentRootAsset> ReadContentRoot(const std::filesystem::path& root, std::string& error);
+struct ContentRootAssets
+{
+    std::vector<ContentRootAsset> Held;
+    // Known to a package of one group, and in the packages of the others.
+    std::vector<PackageGroupListing> OtherGroups;
+};
+
+// Nothing, with why in `error`, when the root cannot be read.
+[[nodiscard]] ContentRootAssets ReadContentRoot(const std::filesystem::path& root, std::string& error);
 
 [[nodiscard]] bool IsPackageFile(const std::filesystem::path& root);

@@ -221,10 +221,11 @@ another says so.
 SENCHA_ENGINE_CONTENT=$PWD/engine/assets SENCHA_EDITOR_RESOURCES=$PWD/editor kyusu
 ```
 
-Kyusu cooks a folder it mounts. A game does not, so run `sencha cook engine/assets` once before
+Kyusu cooks a folder it mounts, after the engine has reported that one never cooked has no manifest
+yet. A game does not, so run `sencha cook engine/assets` once before
 starting one. Both leave a `.cooked` there, which git ignores.
 
-**A build without the cook** (`SENCHA_ENABLE_COOK=OFF`) cannot make the package. Give it one from
+**A build without the cook** (`SENCHA_ENABLE_COOK=OFF`), and a cross build, cannot make the package. Give it one from
 a build that can, with `-DSENCHA_ENGINE_CONTENT_PACKAGE=<engine.spak>`; it is put in place and
 installed the same way. Without that the build has no engine content, and a game reports that
 when it starts.

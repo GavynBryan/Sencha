@@ -12,10 +12,12 @@
 #include <assets/runtime/EngineContentRoot.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
-#include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 
+#include <filesystem>
+#include <span>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -29,6 +31,15 @@ bool CookAndMount(const std::filesystem::path& root, RuntimeAssets& assets, Logg
         IsPackageFile(root) || ImportAssetsOnDemand(root.string(), importers.Registry(), logging);
     return MountContentRoot(root, assets).Error.empty() && cooked;
 }
+
+bool CookAndMountAll(std::span<const std::filesystem::path> roots, RuntimeAssets& assets, LoggingProvider& logging,
+                     JobSystem* jobs)
+{
+    bool mounted = true;
+    for (const std::filesystem::path& root : roots)
+        mounted &= CookAndMount(root, assets, logging, jobs);
+    return mounted;
+}
 } // namespace
 
 bool MountProjectContent(const ProjectDescriptor& project,
@@ -36,12 +47,8 @@ bool MountProjectContent(const ProjectDescriptor& project,
                          LoggingProvider& logging,
                          JobSystem* jobs)
 {
-    Logger& log = logging.GetLogger<ProjectDescriptor>();
-    bool imported = true;
-    for (const std::string& root : project.ContentRoots)
-        imported &= CookAndMount(root, assets, logging, jobs);
-    log.Info("assets: mounted {} content root(s)", project.ContentRoots.size());
-    return imported;
+    const std::vector<std::filesystem::path> roots(project.ContentRoots.begin(), project.ContentRoots.end());
+    return CookAndMountAll(roots, assets, logging, jobs);
 }
 
 void MountEngineContent(RuntimeAssets& assets, LoggingProvider& logging, JobSystem* jobs)
@@ -51,8 +58,7 @@ void MountEngineContent(RuntimeAssets& assets, LoggingProvider& logging, JobSyst
 
 bool MountEngineAndProjectContent(const ProjectDescriptor& project, RuntimeAssets& assets, LoggingProvider& logging)
 {
-    MountEngineContent(assets, logging);
-    return MountProjectContent(project, assets, logging);
+    return CookAndMountAll(RootsAGameMounts(project.ContentRoots), assets, logging, nullptr);
 }
 
 void MountEditorContent(RuntimeAssets& assets, LoggingProvider& logging, JobSystem* jobs)

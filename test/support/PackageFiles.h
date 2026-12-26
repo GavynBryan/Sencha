@@ -37,7 +37,7 @@ inline void WritePackageFile(const std::filesystem::path& file, const PackageCon
     RuntimeAssets assets(logging, serializers);
     EXPECT_EQ(MountContentRoot(root, assets).Error, "");
     std::string error;
-    return LayOutPackage(ReadContentRoot(root, error), assets);
+    return LayOutPackage(ReadContentRoot(root, error).Held, assets);
 }
 
 // A cooked root as a package for each of its groups, in `folder`: "shared.spak" and the rest.

@@ -583,6 +583,9 @@ foreach(_test_program IN LISTS SENCHA_TEST_TARGETS)
 endforeach()
 add_custom_target(engine_tests DEPENDS ${SENCHA_TEST_TARGETS})
 
+add_test(NAME sencha.MirrorsAFolder
+    COMMAND ${CMAKE_COMMAND} "-DSCRIPT=${CMAKE_SOURCE_DIR}/cmake/MirrorFolder.cmake"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/mirror" -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckMirrorFolder.cmake)
 if(TARGET sencha)
     add_test(NAME sencha.CooksAndPackages
         COMMAND ${CMAKE_COMMAND} "-DSENCHA=$<TARGET_FILE:sencha>" "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/sencha_tool"

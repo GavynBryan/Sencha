@@ -1,6 +1,5 @@
 #include <assets/runtime/ContentRoot.h>
 
-#include <assets/package/PackageFormat.h>
 #include <assets/package/PackageReader.h>
 #include <core/assets/ContentFolder.h>
 #include <core/assets/LooseFile.h>
@@ -31,7 +30,7 @@ namespace
         PackageBlobId Blob;
     };
 
-    std::vector<ContentRootAsset> ReadLooseRoot(const std::filesystem::path& root, std::string& error)
+    ContentRootAssets ReadLooseRoot(const std::filesystem::path& root, std::string& error)
     {
         std::vector<ContentManifestEntry> entries;
         std::vector<std::byte> bytes;
@@ -40,28 +39,27 @@ namespace
         else
             (void)DecodeContentManifest(bytes, entries, &error);
 
-        std::vector<ContentRootAsset> assets;
-        assets.reserve(entries.size());
+        ContentRootAssets assets;
+        assets.Held.reserve(entries.size());
         for (ContentManifestEntry& entry : entries)
         {
             std::shared_ptr<const IAssetContent> file = LooseFile(root / entry.Blob);
-            assets.push_back({ .Entry = std::move(entry), .Content = std::move(file) });
+            assets.Held.push_back({ .Entry = std::move(entry), .Content = std::move(file) });
         }
         return assets;
     }
 
-    std::vector<ContentRootAsset> ReadPackage(const std::filesystem::path& file, std::string& error)
+    ContentRootAssets ReadPackage(const std::filesystem::path& file, std::string& error)
     {
-        std::vector<ContentRootAsset> assets;
+        ContentRootAssets assets;
         const std::shared_ptr<const PackageReader> package = PackageReader::OpenFiles(file, error);
         if (package == nullptr)
             return assets;
         for (const ContentManifestEntry& entry : package->Entries())
-            assets.push_back({ .Entry = entry,
-                               .Content = std::make_shared<PackagedContent>(package, PackageBlobOf(entry).value()) });
-        for (const PackageGroupListing& other : package->OtherGroups())
-            for (const ContentManifestEntry& entry : other.Entries)
-                assets.push_back({ .Entry = entry, .Content = nullptr, .HeldByGroup = other.Group });
+            assets.Held.push_back(
+                { .Entry = entry,
+                  .Content = std::make_shared<PackagedContent>(package, PackageBlobOf(entry).value()) });
+        assets.OtherGroups.assign(package->OtherGroups().begin(), package->OtherGroups().end());
         return assets;
     }
 }
@@ -71,7 +69,7 @@ bool IsPackageFile(const std::filesystem::path& root)
     return root.extension() == kPackageExtension;
 }
 
-std::vector<ContentRootAsset> ReadContentRoot(const std::filesystem::path& root, std::string& error)
+ContentRootAssets ReadContentRoot(const std::filesystem::path& root, std::string& error)
 {
     return IsPackageFile(root) ? ReadPackage(root, error) : ReadLooseRoot(root, error);
 }

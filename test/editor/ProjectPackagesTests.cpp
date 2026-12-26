@@ -1,5 +1,6 @@
 // A project over a game's packages: they are mounted under its own folder, and only the folder is authored.
 
+#include "project/MaterialLibrary.h"
 #include "project/Project.h"
 #include "project/ProjectContentMount.h"
 #include "../support/PackageFiles.h"
@@ -89,6 +90,7 @@ TEST_F(ProjectPackages, ItsFolderIsMountedOverThePackagesNamedBeforeItAndIsTheOn
 
     EXPECT_EQ(Project.ContentFolders(), std::vector{ Folder / "assets" });
     EXPECT_EQ(Project.FirstContentFolder(), Folder / "assets");
+    EXPECT_EQ(Project.ContentPackages(), std::vector{ Folder / "game.spak" });
     ComponentSerializerRegistry serializers;
     RuntimeAssets assets(logging, serializers);
     EXPECT_TRUE(MountProjectContent(Project, assets, logging));
@@ -98,4 +100,10 @@ TEST_F(ProjectPackages, ItsFolderIsMountedOverThePackagesNamedBeforeItAndIsTheOn
     const AssetRecord* floor = assets.Registry.FindByPath("asset://materials/floor.smat");
     ASSERT_NE(floor, nullptr);
     EXPECT_TRUE(LooseFileOf(*floor).empty());
+
+    MaterialLibrary pickable;
+    pickable.Rescan(Project.ContentRoots);
+    ASSERT_EQ(pickable.Materials().size(), 2u);
+    EXPECT_EQ(pickable.Materials()[0].Path, "asset://materials/floor.smat");
+    EXPECT_EQ(pickable.Materials()[1].Path, "asset://materials/wall.smat");
 }

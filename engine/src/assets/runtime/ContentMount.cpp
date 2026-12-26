@@ -13,7 +13,7 @@
 
 namespace
 {
-    // An asset the root lists for the whole of a game and leaves to another of its packages.
+    // What a package of one group says of an asset in another's.
     class ContentOfAnotherGroup final : public IAssetContent
     {
     public:
@@ -32,16 +32,13 @@ namespace
         std::string Group;
     };
 
-    AssetRecord RecordOf(ContentRootAsset asset, ContentMountId mount)
+    AssetRecord RecordOf(ContentManifestEntry entry, std::shared_ptr<const IAssetContent> content, ContentMountId mount)
     {
-        ContentManifestEntry& entry = asset.Entry;
         AssetRecord record;
         record.Type = entry.Type;
         record.SourceKind = AssetSourceKind::File;
         record.Path = std::move(entry.Path);
-        record.Content = asset.Content != nullptr
-            ? std::move(asset.Content)
-            : std::make_shared<ContentOfAnotherGroup>(std::move(asset.HeldByGroup));
+        record.Content = std::move(content);
         record.Id = entry.Id;
         record.ContentHash = entry.ContentHash;
         record.Mount = mount;
@@ -62,7 +59,7 @@ ContentMountResult MountContentRoot(const std::filesystem::path& root, AssetRegi
     Logger& log = logging.GetLogger<ContentRootAsset>();
     const std::optional<ContentMountId> mount = registry.AddMount(root);
     ContentMountResult result;
-    std::vector<ContentRootAsset> assets;
+    ContentRootAssets assets;
     if (mount)
         assets = ReadContentRoot(root, result.Error);
     else
@@ -73,19 +70,19 @@ ContentMountResult MountContentRoot(const std::filesystem::path& root, AssetRegi
         return result;
     }
 
-    for (ContentRootAsset& asset : assets)
+    for (const PackageGroupListing& other : assets.OtherGroups)
+        for (const ContentManifestEntry& entry : other.Entries)
+            if (kinds.Find(entry.Type) != nullptr)
+                (void)registry.ListOnly(RecordOf(entry, std::make_shared<ContentOfAnotherGroup>(other.Group), *mount));
+
+    for (ContentRootAsset& asset : assets.Held)
     {
         const AssetKindRegistration* kind = kinds.Find(asset.Entry.Type);
         if (kind == nullptr)
             continue;
-        if (asset.Content == nullptr)
-        {
-            (void)registry.ListOnly(RecordOf(std::move(asset), *mount));
-            continue;
-        }
         const std::string path = asset.Entry.Path;
         const bool readable = kind->Reads.Reads(asset.Entry.Format);
-        if (!registry.RegisterOrUpdate(RecordOf(std::move(asset), *mount)))
+        if (!registry.RegisterOrUpdate(RecordOf(std::move(asset.Entry), std::move(asset.Content), *mount)))
             continue;
         ++result.Assets;
         if (!readable)

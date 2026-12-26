@@ -14,9 +14,11 @@
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/SceneSerializer.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
@@ -86,15 +88,15 @@ std::optional<PackageOrder> ReadPackageOrder(std::span<const std::string> argume
 std::optional<std::vector<std::filesystem::path>> RootsUpTo(const std::filesystem::path& root,
                                                             const ProjectDescriptor& project)
 {
-    std::vector<std::filesystem::path> roots{ EngineContentRoot() };
-    for (const std::string& own : project.ContentRoots)
-    {
-        roots.push_back(own);
+    std::vector<std::filesystem::path> roots = RootsAGameMounts(project.ContentRoots);
+    const auto last = std::ranges::find_if(roots, [&](const std::filesystem::path& mounted) {
         std::error_code ec;
-        if (std::filesystem::equivalent(own, root, ec))
-            return roots;
-    }
-    return std::nullopt;
+        return std::filesystem::equivalent(mounted, root, ec);
+    });
+    if (last == roots.end())
+        return std::nullopt;
+    roots.erase(std::next(last), roots.end());
+    return roots;
 }
 
 int Package(const PackageOrder& order, LoggingProvider& logging)
@@ -121,10 +123,10 @@ int Package(const PackageOrder& order, LoggingProvider& logging)
         if (!MountContentRoot(root, assets).Error.empty())
             return kFailed; // which the mount logged
 
-    std::vector<ContentRootAsset> held = ReadContentRoot(order.Root, error);
+    ContentRootAssets held = ReadContentRoot(order.Root, error);
     if (!error.empty())
         return FailWith(kFailed, std::format("'{}': {}", order.Root.string(), error));
-    std::vector<PackagedRun> runs = LayOutPackage(std::move(held), assets);
+    std::vector<PackagedRun> runs = LayOutPackage(std::move(held.Held), assets);
     const PackageContents contents = order.Group.empty()
         ? PackageContents{ .Runs = std::move(runs) }
         : ContentsOfGroup(std::move(runs), project.PackageGroups, order.Group);

@@ -55,3 +55,10 @@ std::filesystem::path EngineContentRoot()
         return given;
     return ShippedFolder() / "engine.spak";
 }
+
+std::vector<std::filesystem::path> RootsAGameMounts(std::span<const std::string> own)
+{
+    std::vector<std::filesystem::path> roots{ EngineContentRoot() };
+    roots.insert(roots.end(), own.begin(), own.end());
+    return roots;
+}

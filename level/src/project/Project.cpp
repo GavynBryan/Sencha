@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <utility>
 
@@ -72,6 +73,13 @@ std::vector<std::filesystem::path> ProjectDescriptor::ContentFolders() const
     std::vector<std::filesystem::path> folders(ContentRoots.begin(), ContentRoots.end());
     std::erase_if(folders, IsPackageFile);
     return folders;
+}
+
+std::vector<std::filesystem::path> ProjectDescriptor::ContentPackages() const
+{
+    std::vector<std::filesystem::path> packages(ContentRoots.begin(), ContentRoots.end());
+    std::erase_if(packages, std::not_fn(IsPackageFile));
+    return packages;
 }
 
 std::filesystem::path ProjectDescriptor::FirstContentFolder() const

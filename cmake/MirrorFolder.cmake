@@ -1,7 +1,8 @@
-# Makes DESTINATION hold the files SOURCE does, apart from dot-folders such as .cooked.
-# What was cooked from a file that is gone goes with it.
-file(GLOB_RECURSE _wanted RELATIVE "${SOURCE}" "${SOURCE}/*")
-list(FILTER _wanted EXCLUDE REGEX "(^|/)\\.")
+# Makes DESTINATION hold the files of SOURCE that FILES lists, one to a line, and no other
+# apart from dot-folders such as .cooked. What was cooked from a file that is gone goes with it.
+cmake_minimum_required(VERSION 3.21)
+
+file(STRINGS "${FILES}" _wanted)
 foreach(_file IN LISTS _wanted)
     get_filename_component(_folder "${DESTINATION}/${_file}" DIRECTORY)
     file(MAKE_DIRECTORY "${_folder}")

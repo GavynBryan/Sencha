@@ -342,11 +342,15 @@ void Shelf::Rescan()
     ++Offering;
     if (Sources.References == nullptr)
         return;
-    std::vector<ContentRootAsset> elsewhere;
+    std::vector<ContentManifestEntry> elsewhere;
     for (const std::filesystem::path& root : Sources.OtherRoots)
     {
         std::string unmounted; // reported when it was mounted
-        std::ranges::move(ReadContentRoot(root, unmounted), std::back_inserter(elsewhere));
+        ContentRootAssets assets = ReadContentRoot(root, unmounted);
+        for (ContentRootAsset& asset : assets.Held)
+            elsewhere.push_back(std::move(asset.Entry));
+        for (PackageGroupListing& group : assets.OtherGroups)
+            std::ranges::move(group.Entries, std::back_inserter(elsewhere));
     }
     Sources.References->Refresh(Files, elsewhere, ReadProjectFileText);
 }

@@ -75,7 +75,7 @@ private:
 };
 }
 
-void ReferenceIndex::Refresh(std::span<const ProjectFile> files, std::span<const ContentRootAsset> elsewhere,
+void ReferenceIndex::Refresh(std::span<const ProjectFile> files, std::span<const ContentManifestEntry> elsewhere,
                              const ReadText& read)
 {
     std::unordered_set<std::string_view> present;
@@ -97,9 +97,8 @@ void ReferenceIndex::Refresh(std::span<const ProjectFile> files, std::span<const
     NamedFiles named;
     for (const ProjectFile& file : files)
         named.Add(AssetIdOf(file), file.AssetPath);
-    for (const ContentRootAsset& asset : elsewhere)
-        named.Add(asset.Entry.Id.IsValid() ? asset.Entry.Id : AssetIdOfPath(asset.Entry.Path),
-                  ReferencedFile(asset.Entry.Path));
+    for (const ContentManifestEntry& asset : elsewhere)
+        named.Add(asset.Id.IsValid() ? asset.Id : AssetIdOfPath(asset.Path), ReferencedFile(asset.Path));
 
     UsesOf.clear();
     UsersOf.clear();

@@ -88,8 +88,8 @@ struct ShelfSources
 {
     // Where the open project's content is on disk; none without a project.
     std::vector<std::filesystem::path> ContentRoots = {};
-    // Content roots mounted beside the project (the engine's), which the project's
-    // files may name but the shelf does not show.
+    // Content roots with no file of the project's (the engine's, and packages), which
+    // its files may name but the shelf does not show.
     std::vector<std::filesystem::path> OtherRoots = {};
     // Without pictures, every file is shown by its kind's icon.
     AssetPictures* Pictures = nullptr;

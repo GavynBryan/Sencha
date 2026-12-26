@@ -180,6 +180,24 @@ TEST(PackageLayout, WhatTwoZonesUseStandsWithTheFirstOfThem)
                                          { "asset://1.smap", "asset://lamp.png" } }));
 }
 
+TEST(PackageLayout, OneWorldFollowsAnotherAndOnlyTheFirstHasWhatBothUse)
+{
+    HandMadeRoot root;
+    root.Add("asset://brick.png", AssetType::Texture);
+    for (const char* zone : { "a1", "a2", "b1" })
+        root.AddScene(std::format("asset://{}.smap", zone), { "asset://brick.png" });
+    HandMadeWorld first{ 1, 2 };
+    first.World.Zones[0].CookedSceneRef.Path = "asset://a1.smap";
+    first.World.Zones[1].CookedSceneRef.Path = "asset://a2.smap";
+    HandMadeWorld second{ 1 };
+    second.World.Zones[0].CookedSceneRef.Path = "asset://b1.smap";
+    root.AddWorld("asset://a.swmap", first);
+    root.AddWorld("asset://b.swmap", second);
+    EXPECT_EQ(root.Runs(), (std::vector<Paths>{ { "asset://a.swmap", "asset://b.swmap" },
+                                                { "asset://a1.smap", "asset://brick.png" }, { "asset://a2.smap" },
+                                                { "asset://b1.smap" } }));
+}
+
 TEST(PackageLayout, AZonesSidecarsStandWithIt)
 {
     HandMadeRoot root;

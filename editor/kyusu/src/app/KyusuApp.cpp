@@ -297,6 +297,15 @@ std::vector<std::filesystem::path> KyusuApp::ContentRoots() const
     return project != nullptr ? project->ContentFolders() : std::vector<std::filesystem::path>{};
 }
 
+std::vector<std::filesystem::path> KyusuApp::OtherRoots() const
+{
+    const ProjectDescriptor* project = Session != nullptr ? Session->Project() : nullptr;
+    std::vector<std::filesystem::path> roots =
+        project != nullptr ? project->ContentPackages() : std::vector<std::filesystem::path>{};
+    roots.push_back(EngineContentRoot());
+    return roots;
+}
+
 void KyusuApp::PublishAdoptionProblems()
 {
     std::vector<Problem> problems;
@@ -767,7 +776,7 @@ std::unique_ptr<ShellWindow> KyusuApp::MakeShell(SdlWindow& window, Presentation
         .CloseWindow = std::move(close),
         .Title = "Kyusu",
         .Content = { .ContentRoots = ContentRoots(),
-                     .OtherRoots = { EngineContentRoot() },
+                     .OtherRoots = OtherRoots(),
                      .Pictures = Session != nullptr ? &Session->Pictures() : nullptr,
                      .References = Session != nullptr ? &Session->References() : nullptr,
                      .Files = Session != nullptr ? Session->Files() : nullptr },

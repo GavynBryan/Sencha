@@ -2,6 +2,7 @@
 
 #include "text/PathLeaf.h"
 
+#include <assets/runtime/ContentRoot.h>
 #include <core/assets/AssetPath.h>
 #include <core/assets/ContentFolder.h>
 
@@ -37,17 +38,26 @@ void MaterialLibrary::Rescan(std::span<const std::string> roots)
     Entries.clear();
     ScannedRoots = std::move(scanned);
 
+    const auto list = [this](std::string path) {
+        std::string name = MaterialDisplayName(path);
+        Entries.push_back(MaterialAsset{ std::move(path), std::move(name) });
+    };
     for (const std::string& root : ScannedRoots)
     {
         if (root.empty())
             continue;
-
+        if (IsPackageFile(root))
+        {
+            std::string unmounted; // reported when it was mounted
+            const ContentRootAssets assets = ReadContentRoot(root, unmounted);
+            for (const ContentRootAsset& asset : assets.Held)
+                if (asset.Entry.Type == AssetType::Material)
+                    list(asset.Entry.Path);
+            continue;
+        }
         (void)VisitContentFiles(root, [&](const std::filesystem::path& file) {
-            if (file.extension() != ".smat")
-                return;
-            std::string path = AssetPathOf(file.lexically_relative(root).generic_string());
-            std::string name = MaterialDisplayName(path);
-            Entries.push_back(MaterialAsset{ std::move(path), std::move(name) });
+            if (file.extension() == ".smat")
+                list(AssetPathOf(file.lexically_relative(root).generic_string()));
         });
     }
 

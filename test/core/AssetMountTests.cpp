@@ -267,3 +267,20 @@ TEST(AssetMounts, ThereAreOnlySoManyAndTheEarlierOnesStand)
     EXPECT_EQ(m.Registry.Mounts().size(), kMaxContentMounts + 1) << "kNoMount's place and 256 more";
     EXPECT_EQ(m.Registry.AddMount("/content/game"), m.Game);
 }
+
+// A game's shared package lists what its client package holds: a mod's asset goes by the same id with either.
+TEST(AssetMounts, ALaterMountGoesByTheIdOfTheAssetAnEarlierOneOnlyLists)
+{
+    MountedRegistry m;
+    ASSERT_TRUE(m.Registry.ListOnly(Texture(m.Game, "asset://wall.png", "listed", AssetId{ 0xc1 })));
+    AssetRecord replacement = Texture(m.Mod, "asset://mine/wall.png", "mod");
+    replacement.Overrides = AssetId{ 0xc1 };
+    ASSERT_TRUE(m.Registry.Register(replacement));
+
+    EXPECT_EQ(TextAt(m.Registry, kWall), "mod");
+    EXPECT_EQ(m.Registry.FindByPath(kWall)->Id, AssetId{ 0xc1 });
+    EXPECT_FALSE(m.Registry.Contains("asset://mine/wall.png"));
+
+    ASSERT_TRUE(m.Registry.Unregister(kWall));
+    EXPECT_EQ(TextAt(m.Registry, kWall), "listed");
+}
