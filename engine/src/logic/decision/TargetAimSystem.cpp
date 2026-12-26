@@ -18,6 +18,7 @@
 #include <physics/PhysicsStepSystem.h>
 #include <physics/components/CharacterController.h>
 #include <projectile/ProjectileSystem.h>
+#include <time/ActorTimeSystem.h>
 #include <world/GravityFrame.h>
 #include <world/SimulationAuthority.h>
 
@@ -178,7 +179,8 @@ void TargetAimSystem::FixedLogic(FixedLogicContext& ctx)
             const ObservationMemoryEntry* target = FindRemembered(memories[row], agents[row].Target);
             if (const std::optional<AimAngles> wanted = Wanted(aimer, aim, target, ctx.Time))
             {
-                const AimAngles turned = StepAim({ look.Yaw, look.Pitch }, *wanted, aim.TurnRate * elapsed);
+                const float ownSeconds = elapsed * static_cast<float>(ActorScaleNow(world, self));
+                const AimAngles turned = StepAim({ look.Yaw, look.Pitch }, *wanted, aim.TurnRate * ownSeconds);
                 ApplyLook(look, turned.Yaw, turned.Pitch);
             }
         }

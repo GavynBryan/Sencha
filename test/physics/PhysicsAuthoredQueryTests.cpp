@@ -111,19 +111,6 @@ TEST_F(PhysicsAuthoredQueryTest, AMissIsAnAnswerNotAnAbsence)
     EXPECT_NEAR(point.Components[1], -5.0, 1e-4) << "where the ray ended";
 }
 
-TEST_F(PhysicsAuthoredQueryTest, ARayEndsAtWhatItStrikesOrAtItsRange)
-{
-    for (const auto& [x, end] : { std::pair{ 0.0, 1.0 }, std::pair{ 20.0, -5.0 } })
-    {
-        const AuthoredValue arguments[] = { Vector(x, 5, 0), Vector(0, -1, 0), AuthoredValue::Float(10.0), {}, {},
-                                        AuthoredValue::Enum("all") };
-        ASSERT_EQ(Ask(AuthoredApiDefinition<PhysicsQueryOperations>::Name_RayEnd, arguments), AuthoredQueryStatus::Value);
-        AuthoredVectorValue point;
-        ASSERT_TRUE(Result.TryGetVector(point));
-        EXPECT_NEAR(point.Components[1], end, 0.05);
-    }
-}
-
 TEST_F(PhysicsAuthoredQueryTest, ATracePassesThroughTheEntityItIgnores)
 {
     const AuthoredValue arguments[] = { Vector(0, 0, -5), Vector(0, 0, 1), AuthoredValue::Float(20.0),

@@ -4813,3 +4813,12 @@ wire, scene or cooked format changes.
 **A view model answers for its body's sockets.** `sencha.socket_stand_in` (`SocketStandIn`) is a new runtime component,
 `Attachment::Mount` at a socket is the entity whose rig has it, and `Attachment.h` gains `WornOn`. `vfx.beam` and
 `vfx.beam_hold` take `without_socket` before `width`, and `BeamSpec` gains `WithoutSocket`.
+
+## v276
+
+**An actor's time can be stopped from content.** An effect's `time_scale` and the `time.scale` lease take zero, and an
+effect that stops its target and ends by itself must count in the simulation's time. `IsActorStopped`
+(`time/ActorTimeSystem.h`) asks it and `AbilityRefusal::Stopped` is why such an actor starts nothing. `ability.cancel` may leave its `ability` out, which ends
+every one (`AbilityOperations::Cancel` takes an `optional`). `DecisionHooks::Turn` is given seconds of the agent's own
+time, and `TargetAim` turns in it. `physics.ray_end` (`PhysicsQueryOperations::RayEnd`) is gone: `physics.trace` answers
+the same point, struck or not, and what it struck. No save, wire, scene or cooked format changes.

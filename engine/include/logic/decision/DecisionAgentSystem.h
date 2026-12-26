@@ -61,7 +61,7 @@ struct DecisionHooks
 {
     // The profile the agent decides by, unchanged where it is until the pass ends; null leaves the agent alone.
     std::function<const DecisionProfile*(const World&, EntityId)> ProfileOf{};
-    // Every tick before its clocks run: the game's own clocks, and whether it decides.
+    // Every tick before its clocks run: the game's own clocks, and whether it decides. `elapsed` is in its own time.
     std::function<DecisionTurn(World&, EntityId, float elapsed)> Turn{};
     // It has a target again after having none.
     std::function<void(World&, EntityId)> TargetFound{};

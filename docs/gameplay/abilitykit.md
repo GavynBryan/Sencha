@@ -241,7 +241,8 @@ What the effect runtime guarantees today (`effects/EffectSystem.h`,
   them; an effect whose target is gone ends on the next lifetime pass, as does one
   whose owner is gone, whether or not a lease holds it. A definition that scales its
   target's time holds the target's clock lease from the effect's entity, so the
-  clock lets go the tick after the effect ends. An application and a restore from a save
+  clock lets go the tick after the effect ends. A `time_scale` of zero stops the target ("An actor whose time is
+  stopped"); such an effect has to count its seconds in the simulation's time. An application and a restore from a save
   (`RestoreEffect`) make the entity the same way.
 - **Owners, scale and removal.** `ApplyEffect` takes an optional `LeaseOwner`
   (an entity plus an opaque key), a scale that multiplies every modifier's
@@ -526,6 +527,8 @@ to an action or not), and of two at that priority the one granted first. Its
 optional `source` takes only a grant that source supplied. `ability.grant` takes
 the same optional `source`.
 
+A cancel request that names no ability ends every one the actor runs.
+
 The starts a pass turned away are in the World's `AbilityRequestRefusals`, each with
 its actor, ability and `AbilityRefusal`, until the next pass begins. An asker that
 runs before the ability pass reads there what became of last tick's requests.
@@ -539,6 +542,18 @@ source and parameter rules as any grant. It is refused when its source has gone
 has ended, the next pass's sweep takes it back, so the grant table never shifts
 under a pass that is walking it: the grant outlives its activation by at most
 one tick.
+
+### An actor whose time is stopped
+
+`IsActorStopped` (`time/ActorTimeSystem.h`) says that something holds its clock at zero. Until it runs again:
+
+- it starts no ability (`AbilityRefusal::Stopped`), and phases on its clock wait. A release still reaches what it
+  runs, so whatever stops it cancels what should not go on (`ability.cancel` with no ability);
+- it does not move, animate, follow its route or turn its body (`docs/gameplay/movement.md`, "Dilated characters");
+- an agent decides nothing and does not turn its look, while a player's look follows their input;
+- in a driving seat it lets the vehicle go, with the handbrake on.
+
+Its health, tags, effects in the simulation's time and what others do to it go on.
 
 ## Runtime
 

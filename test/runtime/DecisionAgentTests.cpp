@@ -673,3 +673,20 @@ TEST(DecisionAgents, ItHasArrivedOnceItStandsNearWhereItsOptionSentIt)
     EXPECT_EQ(world.Decisions.Arrived(agent), true);
     EXPECT_FALSE(world.Decisions.Arrived(world.Entities.CreateEntity()).has_value());
 }
+
+TEST(DecisionAgents, OneWhoseTimeIsStoppedDecidesNothingUntilItRunsAgain)
+{
+    DecisionAgentWorld world;
+    const EntityId agent = world.Agent();
+    world.Step(60);
+    world.Entities.TryGet<ActorTime>(agent)->ScaleQ16 = 0;
+    world.Mood.Eager = 0.0f;
+    const DecisionAgent before = world.StateOf(agent);
+    world.Step(120);
+    EXPECT_EQ(world.StateOf(agent).Decisions, before.Decisions);
+    EXPECT_EQ(world.StateOf(agent).OptionSeconds, before.OptionSeconds);
+
+    world.Entities.TryGet<ActorTime>(agent)->ScaleQ16 = kActorTimeOne;
+    world.Step(60);
+    EXPECT_EQ(world.StateOf(agent).Option, 1u) << world.Agents->Describe(agent);
+}

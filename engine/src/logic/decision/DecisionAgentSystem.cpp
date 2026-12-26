@@ -24,6 +24,7 @@
 #include <perception/PerceptionVocabulary.h>
 #include <spatial/candidates/CandidateEvaluator.h>
 #include <spatial/candidates/CandidateScratch.h>
+#include <time/ActorTimeSystem.h>
 #include <world/FocusPartitions.h>
 #include <world/RuntimeWorld.h>
 #include <world/SimulationAuthority.h>
@@ -710,7 +711,7 @@ struct DecisionAgents::State
         Act(world, self, agent, *runtime, result.Option, target, due.Position, tick, budget, record);
     }
 
-    // Its clocks run every tick; whether it may decide is the game's say and
+    // Its clocks run every tick, in its own time; whether it may decide is the game's say and
     // whether the option it holds lets go, and whether it is due the stagger's.
     // Nothing when the game leaves it alone this tick.
     std::optional<LiveAgent> Advance(World& world, const DecidingAgent& seen, float elapsed, bool frozen)
@@ -724,17 +725,19 @@ struct DecisionAgents::State
             agent.Started = true;
             agent.UntilDecision = Stagger(entity) * profile->DecisionSeconds;
         }
-        const DecisionTurn turn = Hooks.Turn ? Hooks.Turn(world, entity, elapsed) : DecisionTurn::Decide;
+        const float ownSeconds = elapsed * static_cast<float>(ActorScaleNow(world, entity));
+        const DecisionTurn turn = Hooks.Turn ? Hooks.Turn(world, entity, ownSeconds) : DecisionTurn::Decide;
         if (turn == DecisionTurn::Skip)
             return std::nullopt;
-        Tick(agent, elapsed);
+        Tick(agent, ownSeconds);
         if (const ObservationMemoryEntry* known = FindRemembered(memory, agent.Target))
             UpdateContact(agent, *known, world, entity);
         const BoundDecisionProfile* bound = SettledProfile(world, entity, profile);
         if (bound != nullptr && EndedWhatItWaitedFor(world, entity, agent, *bound))
             agent.UntilDecision = std::min(agent.UntilDecision, 0.0f);
         const bool held = bound != nullptr && IsHeld(world, entity, agent, *bound);
-        const bool mayDecide = !frozen && turn == DecisionTurn::Decide && !held;
+        const bool mayDecide =
+            !frozen && !IsActorStopped(world, entity) && turn == DecisionTurn::Decide && !held;
         return LiveAgent{ .Agent = seen, .Profile = profile, .MayDecide = mayDecide,
                           .Ready = mayDecide && agent.UntilDecision <= 0.0f };
     }

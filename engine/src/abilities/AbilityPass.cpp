@@ -10,6 +10,7 @@
 #include <authored/VerbDispatcher.h>
 #include <gameplay_tags/GameplayTagOverflow.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <time/ActorTimeSystem.h>
 #include <world/GravityFrame.h>
 
 #include <algorithm>
@@ -172,16 +173,9 @@ int AbilityPass::ClaimSlot(const AbilityActor& actor)
     return oldest;
 }
 
-AbilityRefusal AbilityPass::CanActivate(const AbilityActor& actor, const AbilityGrant& grant, std::uint16_t& failing)
+AbilityRefusal AbilityPass::RoomToRun(const AbilityActor& actor, AbilityId ability,
+                                      const AbilityDefinition& definition) const
 {
-    failing = kAbilityNoCondition;
-    Admitting = grant;
-    const AbilityDefinition* definition = Abilities != nullptr ? Abilities->Get(grant.Ability) : nullptr;
-    if (definition == nullptr || definition->Phases.empty())
-        return AbilityRefusal::Undefined;
-    if (!AllHold(actor, kAbilitySlotCapacity, *definition, definition->Activation, failing))
-        return AbilityRefusal::ActivationFailed;
-
     std::size_t live = 0;
     std::size_t instances = 0;
     const ActiveAbilities& active = actor.Active();
@@ -191,12 +185,27 @@ AbilityRefusal AbilityPass::CanActivate(const AbilityActor& actor, const Ability
         if (record.State != AbilityRecordState::Live || IsAbilityRecordShadowed(active, *actor.Activations, i))
             continue;
         ++live;
-        instances += record.Key.Ability == grant.Ability ? 1 : 0;
+        instances += record.Key.Ability == ability ? 1 : 0;
     }
-    if (instances >= definition->Instances)
+    if (instances >= definition.Instances)
         return AbilityRefusal::Instances;
-    if (live >= kAbilityLiveRecordCapacity)
-        return AbilityRefusal::Capacity;
+    return live >= kAbilityLiveRecordCapacity ? AbilityRefusal::Capacity : AbilityRefusal::None;
+}
+
+AbilityRefusal AbilityPass::CanActivate(const AbilityActor& actor, const AbilityGrant& grant, std::uint16_t& failing)
+{
+    failing = kAbilityNoCondition;
+    Admitting = grant;
+    const AbilityDefinition* definition = Abilities != nullptr ? Abilities->Get(grant.Ability) : nullptr;
+    if (definition == nullptr || definition->Phases.empty())
+        return AbilityRefusal::Undefined;
+    if (IsActorStopped(Entities, actor.Entity))
+        return AbilityRefusal::Stopped;
+    if (!AllHold(actor, kAbilitySlotCapacity, *definition, definition->Activation, failing))
+        return AbilityRefusal::ActivationFailed;
+
+    if (const AbilityRefusal refusal = RoomToRun(actor, grant.Ability, *definition); refusal != AbilityRefusal::None)
+        return refusal;
 
     const bool cooldown = definition->Cooldown && definition->Cooldown->Start == AbilityCooldownStart::OnStart;
     const bool costed = definition->StartGroups != 0 || cooldown;

@@ -385,7 +385,7 @@ an entity: the pass holds pointers to the agents it is deciding for.
 | Hook | Called |
 |---|---|
 | `ProfileOf` | for the profile an agent decides by |
-| `Turn` | every tick before its clocks run; returns Decide, Hold (clocks run; a decision that fell due is made as soon as the hold ends, and later ones at the times they would have been) or Skip (left alone) |
+| `Turn` | every tick before its clocks run, given the seconds that passed in its own time; returns Decide, Hold (clocks run; a decision that fell due is made as soon as the hold ends, and later ones at the times they would have been) or Skip (left alone) |
 | `TargetFound` | when it has a target again after having none |
 | `OptionEnded` | with the option's name and tags when its ability has ended; not for one refused its first start |
 | `OptionChosen` | with the option's name and tags when it was chosen, or a new place was for the one already held |

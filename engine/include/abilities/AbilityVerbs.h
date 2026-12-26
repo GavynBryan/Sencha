@@ -36,13 +36,13 @@ public:
 
     SENCHA_VERB("ability.cancel")
     SENCHA_LABEL("Cancel ability")
-    SENCHA_PHRASE("Stop {target} using {ability}")
+    SENCHA_PHRASE("Stop what {target} is doing[: {ability}]")
     SENCHA_CATEGORY("Abilities")
-    SENCHA_DESCRIPTION("Ends the actor's running activations of an ability.")
+    SENCHA_DESCRIPTION("Ends the actor's running activations of an ability; of every one, where none is named.")
     VerbAdmission Cancel(const VerbInvocation& invocation,
                          SENCHA_TARGET("target", AbilityGrants) SENCHA_LABEL("Target") SENCHA_DESCRIPTION("The actor.")
                              EntityId target,
-                         SENCHA_ARG("ability") SENCHA_LABEL("Ability") AbilityId ability);
+                         SENCHA_ARG("ability") SENCHA_LABEL("Ability") std::optional<AbilityId> ability = std::nullopt);
 
     SENCHA_VERB("ability.grant")
     SENCHA_LABEL("Grant ability")

@@ -13,6 +13,7 @@ std::string_view AbilityRefusalName(AbilityRefusal refusal)
     case AbilityRefusal::CostFailed: return "cannot pay";
     case AbilityRefusal::PredictionFull: return "too many guesses undecided";
     case AbilityRefusal::TagsFull: return "no room for its tags";
+    case AbilityRefusal::Stopped: return "its time is stopped";
     }
     return "unknown";
 }
