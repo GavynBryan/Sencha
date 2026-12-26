@@ -2,6 +2,7 @@
 
 #include <math/Mat.h>
 #include <math/geometry/3d/ApertureFrame.h>
+#include <render/CameraProjection.h>
 #include <render/RenderLight.h>
 #include <render/RenderQueue.h>
 #include <render/ShadowResidencyTypes.h>
@@ -36,11 +37,13 @@ struct RenderViewFrame
     // Surfaces drawn in this view are clamped to the nearest depth, not clipped by the near plane: a view
     // whose near plane is the camera's. A linked view's near plane is its exit plane.
     bool ClampsSurfaceDepth = false;
-    // Whether surfaces that show the scene behind them bent get a copy of it: a tunable, which persists.
+    // Whether surfaces that bend or mirror the scene on screen get a copy of it: a tunable, which persists.
     bool CopiesSceneColor = true;
-    // Whether those that mirror the room look for it on screen first, which needs that copy too. For the
+    // Whether blended surfaces that mirror the room look for it on screen first, which needs that copy too. For the
     // presentation's own view only, and a tunable, which persists.
     bool MirrorsSceneOnScreen = false;
+    // The same for polished opaque surfaces.
+    bool PolishedMirrorsSceneOnScreen = false;
 
     // Empties what extraction fills, keeping storage and tunables. The sky is
     // switched off, so a view nothing extracts draws no background through a
@@ -58,6 +61,9 @@ struct RenderViewFrame
         FlatApertures.clear();
         ClampsSurfaceDepth = false;
     }
+
+    // Whether what a surface mirrors can be looked for on screen: in the copy, along a ray that vanishes somewhere.
+    [[nodiscard]] bool ScreenCanBeSearched() const { return CopiesSceneColor && HasPerspective(Camera.Projection); }
 };
 
 inline constexpr std::size_t kMainRenderView = 0;

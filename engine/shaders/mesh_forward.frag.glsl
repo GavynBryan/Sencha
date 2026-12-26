@@ -28,13 +28,5 @@ void main()
         return;
     }
 
-    vec3 orm = SampleOrm();
-    LitSurface surface;
-    surface.BaseColor = baseColor.rgb;
-    surface.GeometricNormal = normalize(inWorldNormal);
-    surface.Normal = ResolveWorldNormal(surface.GeometricNormal);
-    surface.Occlusion = clamp(orm.r, 0.0, 1.0);
-    surface.Roughness = clamp(pushData.RoughnessFactor * orm.g, 0.0, 1.0);
-    surface.Metallic = clamp(pushData.MetallicFactor * orm.b, 0.0, 1.0);
-    outColor = MeshOutput(StandardLighting(surface), emission, baseColor.a);
+    outColor = MeshOutput(StandardLighting(SurfaceOfMaterial(baseColor.rgb)), emission, baseColor.a);
 }

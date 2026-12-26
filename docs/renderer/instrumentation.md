@@ -147,8 +147,9 @@ which is how the off path pays nothing.
 | `ParticleMeshes` | `ParticleMeshRenderFeature::OnDraw`, only on a frame with mesh particles to draw |
 | `LinkedViews` | `LinkedViewRenderFeature::OnDraw`, around every linked view together, only on a frame that draws one |
 | `FluidRipples` | `FluidRippleMapPass::Record`, only on a frame with waves on a fluid in view |
-| `SceneCopy` | `Renderer::CopySceneColor`, only on a frame whose blended surfaces read the scene's colour |
+| `SceneCopy` | `Renderer::CopySceneColor`, only on a frame in which a blended or a polished surface reads the scene's colour |
 | `Reflections` | `ReflectionCaptureFeature::OnDraw`, only on a frame that draws faces of a room's picture or puts it in its slot |
+| `ForwardPolished` | `PolishedMeshRenderFeature::OnDraw`, only on a frame with a polished surface in view of a reflection volume |
 
 Each scope is also wrapped in a `VK_EXT_debug_utils` label with the same name,
 so a RenderDoc or Nsight capture shows the same tree. Pipelines are given object

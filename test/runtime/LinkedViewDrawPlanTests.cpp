@@ -388,6 +388,21 @@ TEST(LinkedViewScratch, TheMainViewReservesWhatItMirrorsAsOptional)
     EXPECT_EQ(main.Optional, CombinedNeed(linked.Optional, MirroredScratchNeed(1, uniformAlignment)));
 }
 
+TEST(LinkedViewScratch, TheMainViewReservesItsPolishedItemsAsOptional)
+{
+    constexpr std::uint64_t uniformAlignment = 256;
+    RenderViewFrame view;
+    RenderQueueItem polished = ItemOfPass(ShaderPassId::ForwardOpaque);
+    polished.MayBePolished = true;
+    view.Queue.Add(polished);
+    view.Queue.Add(ItemOfPass(ShaderPassId::ForwardOpaque));
+    const LinkedViewScratchNeeds linked = ScratchNeedsOf(view, 0, uniformAlignment);
+    view.PolishedMirrorsSceneOnScreen = true;
+    const LinkedViewScratchNeeds main = ScratchNeedsOf(view, 0, uniformAlignment);
+    EXPECT_EQ(main.Essential, linked.Essential);
+    EXPECT_EQ(main.Optional, CombinedNeed(linked.Optional, MirroredScratchNeed(1, uniformAlignment)));
+}
+
 // The surfaces that read what is mirrored are drawn after it, and must not lose their own scratch to it.
 TEST(MirroredFits, OnlyWhereTheBlendedItemsKeepTheirRoom)
 {

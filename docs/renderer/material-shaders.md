@@ -55,6 +55,8 @@ material shader's surfaces with their own shaders.
 blended material that names the shader is in view. Either costs that frame a second scope over the scene, and the
 colour a copy of it ([frame.md](frame.md#scene-post-and-output)).
 
+### What a surface mirrors on screen
+
 A blended surface that mirrors the scene on screen brings a second fragment stage, `MirroredFragmentSpirv`, which draws
 what it mirrors beforehand, at half the size. Searching the scene in the surface's own shader made the fluid's too large
 for an Intel GPU to run on 16 pixels at once ([below](#what-is-held-through-the-lights)). The stage has the surface's inputs and vertex
@@ -63,6 +65,11 @@ stage, writes the light with `MirroredOutput`, and discards what the scene hides
 do without it elsewhere: a linked view, an editor one and one without perspective have no such image. Where there
 is one, `ReflectRoom` finds nothing in the surface's own shader, `StandardLighting`'s call included: the stage looks the room up. Both functions are in
 `scene_reflection.glsli`. `sencha_fluid_mirrored.frag.glsl` is one.
+
+An opaque surface brings `PolishedFragmentSpirv` for the same. It is drawn over the surface at full size and added to it, so it
+writes `PolishedOutput` of the `LitSurface` that its first stage gave `StandardLighting`, and discards what that one does.
+Without it the surface shows the room's picture alone. `mesh_polished.frag.glsl` is the built-in shading's. A
+polished stage needs nothing in `Reads`: having one is what asks for the scene, while such a surface is in view.
 
 ### The built-in lighting
 

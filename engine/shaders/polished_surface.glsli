@@ -1,0 +1,35 @@
+#ifndef SENCHA_POLISHED_SURFACE_GLSLI
+#define SENCHA_POLISHED_SURFACE_GLSLI
+
+// What a polished stage writes: docs/renderer/reflections.md, "Polished surfaces". Include standard_lighting.glsli,
+// scene_behind.glsli and scene_reflection.glsli first, and what they ask for.
+
+// A surface up to the first roughness mirrors what is on screen in full, and from the second on nothing of it:
+// the screen has no blurred picture to show. The second is kRoughestPolished in Material.h.
+const float SHARP_ROUGHNESS = 0.15;
+const float ROUGHEST_POLISHED = 0.45;
+
+// What is on screen less the room's picture, to be added to a surface that shows the picture.
+vec4 PolishedOutput(LitSurface surface)
+{
+    const vec4 NOTHING_ADDED = vec4(0.0);
+    vec3 viewDirection = normalize(frame.ViewPositionTime.xyz - inWorldPos);
+    vec3 mirrorward = reflect(-viewDirection, surface.Normal);
+    // A normal map may turn it into the surface itself.
+    bool leavesTheSurface =
+        dot(mirrorward, surface.GeometricNormal) * dot(viewDirection, surface.GeometricNormal) > 0.0;
+    vec3 reflectance = ReflectanceToward(surface, viewDirection);
+    float sharpness = 1.0 - smoothstep(SHARP_ROUGHNESS, ROUGHEST_POLISHED, surface.Roughness);
+    float screenShare = sharpness * PlainnessOf(BrightestOf(reflectance));
+    if (!leavesTheSurface || screenShare <= 0.0)
+        return NOTHING_ADDED;
+
+    RoomReflection room = ReflectRoom(inWorldPos, mirrorward, surface.Roughness);
+    if (room.Weight <= 0.0)
+        return NOTHING_ADDED;
+    SceneReflection scene = ReflectScene(inWorldPos, mirrorward);
+    vec3 difference = (scene.Radiance - room.Radiance) * (room.Weight * scene.Weight * screenShare);
+    return vec4(reflectance * difference * surface.Occlusion * SampleBakedAo(), 0.0);
+}
+
+#endif

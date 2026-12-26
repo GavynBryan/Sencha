@@ -174,10 +174,22 @@ is not reflected at all.
 - **Cost**, Intel integrated, 1920x1080, a view half full of water: the water takes 41% more seen low along it and 31% more
   looked down on, about 0.5 and 0.3 ms at full clock. Of the pass 70% is the search, a fifth the room's picture, and the
   rest fixed. With it off, or in a view that has none, the water costs 1 to 2.5% less than before.
-- **Then decided from what it costs:** the same for floors and metal. They draw before those copies are made, so they would need
-  the last frame's, or a pass of their own.
+- **Then decided from what it costs:** the same for floors and metal, which is R7.
 
-### R7. In Kyusu's viewports
+### R7. Polished surfaces look in the frame too (built)
+
+Asked for by the owner on seeing what a rough version showed and cost, 2026-12-26, with a setting of its own so that a slower
+machine can do without.
+
+- Smooth opaque surfaces are drawn again once the copy of the scene is made, and only what the search changes is added.
+  Brushed metal keeps the room's picture: the screen has no blurred one.
+- The search looks twice, 12 coarse steps and then the one that met something in five finer ones. That is as true as 48
+  steps for the price of 12. The water gains it too.
+- **Removes:** the mirrored stage's own pipeline builder and draw, now shared by both second stages, and the reading of a
+  material's roughness and metal in the mesh shader, now `SurfaceOfMaterial`.
+- **Cost:** COST_HERE
+
+### R8. In Kyusu's viewports
 
 - The same feature over the editor's own scene, so the designer sees it without pressing Play. An edit to a brush
   or a material in reach puts a volume out of date.

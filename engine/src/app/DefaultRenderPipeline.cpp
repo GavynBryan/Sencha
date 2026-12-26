@@ -25,6 +25,7 @@
 #include <render/feature/FluidRippleRenderFeature.h>
 #include <render/feature/MeshRenderFeature.h>
 #include <render/feature/MirroredMeshRenderFeature.h>
+#include <render/feature/PolishedMeshRenderFeature.h>
 #include <render/feature/OutlineRenderFeature.h>
 #include <render/feature/OutputRenderFeature.h>
 #include <render/feature/ParticleMeshRenderFeature.h>
@@ -195,13 +196,19 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
         FeatureRegistration{ .Id = kMesh, .DependsOn = kMeshDeps });
 
     static constexpr std::string_view kBlendedMeshes = "runtime_blended_meshes";
-    static constexpr std::array<std::string_view, 1> kBlendedMeshDeps{ kMesh };
+    static constexpr std::string_view kPolishedMeshes = "runtime_polished_meshes";
+    static constexpr std::array<std::string_view, 1> kDrawnThroughMeshDeps{ kMesh };
+    // What is seen through glass or water has its reflections first.
+    static constexpr std::array<std::string_view, 2> kBlendedMeshDeps{ kMesh, kPolishedMeshes };
+    graphics.MainRenderer.StageFeature(
+        std::make_unique<PolishedMeshRenderFeature>(main, *mesh),
+        FeatureRegistration{ .Id = kPolishedMeshes, .DependsOn = kDrawnThroughMeshDeps });
     BlendedMeshRenderFeature* blendedMeshes = graphics.MainRenderer.StageFeature(
         std::make_unique<BlendedMeshRenderFeature>(main, *mesh),
         FeatureRegistration{ .Id = kBlendedMeshes, .DependsOn = kBlendedMeshDeps });
     graphics.MainRenderer.StageFeature(
         std::make_unique<MirroredMeshRenderFeature>(main, *mesh),
-        FeatureRegistration{ .Id = "runtime_mirrored_meshes", .DependsOn = kBlendedMeshDeps });
+        FeatureRegistration{ .Id = "runtime_mirrored_meshes", .DependsOn = kDrawnThroughMeshDeps });
 
     // Takes the mesh feature's pass by reference, and writes its mask before the
     // post feature so the frame it leaves behind is the one the chain sees.
@@ -618,6 +625,7 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
         ApplyRendererTunables(Console, main.Lights);
         main.CopiesSceneColor = ReadCVarBool(Console, "render.refraction", true);
         main.MirrorsSceneOnScreen = ReadCVarBool(Console, "render.reflections.on_screen", true);
+        main.PolishedMirrorsSceneOnScreen = ReadCVarBool(Console, "render.reflections.polished_on_screen", true);
         Extraction.ExtractLights(world, ctx.Partitions, main, &ProbeVolumes);
         OutputTransformParams authored;
         ApplyOutputTransformCVars(Console, authored);

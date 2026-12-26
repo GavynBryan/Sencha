@@ -10,6 +10,12 @@ const float MIRRORED_PIXEL_WIDTH = 2.0;
 // Steps along the ray, a multiple of the four taken at once: waiting for each depth in turn costs three times as much.
 const uint SEARCH_STEPS = 12u;
 const float SEARCH_STRIDE = 1.0 / float(SEARCH_STEPS);
+// A step that goes behind something is taken again in this many: four new depths, and the fifth is the step's own.
+const float FINER_STEPS = 5.0;
+// How far behind a thing a ray may come out and have met it, as a wall that slopes towards the ray takes more than a
+// step: for a whole step in the depth that one covers, and for a finer in the depth that a finer covers.
+const float THICKNESS_IN_STEPS = 8.0;
+const float THICKNESS_IN_FINER_STEPS = 4.0;
 // Rays end just inside the screen, so that the last step still falls on a pixel.
 const float SCREEN_EDGE = 0.9999;
 // The band along the screen's edge, as a share of the screen, over which what is found fades into the room's picture.
@@ -52,29 +58,77 @@ float SceneDepthAlong(ScreenRay ray, float share, vec2 sceneSize)
     return texelFetch(BindlessTextures[frame.SceneDepthIndex], pixel, 0).r;
 }
 
+// How far the ray is behind the scene drawn there at each of four shares of it: below 0, in front.
+vec4 BehindSceneAt(ScreenRay ray, vec4 share, vec2 sceneSize)
+{
+    vec4 scene = vec4(SceneDepthAlong(ray, share.x, sceneSize), SceneDepthAlong(ray, share.y, sceneSize),
+                      SceneDepthAlong(ray, share.z, sceneSize), SceneDepthAlong(ray, share.w, sceneSize));
+    return scene - (ray.From.z + ray.Across.z * share);
+}
+
+// A step along a ray that goes behind the scene.
+struct Crossing
+{
+    float ShareAfter;
+    float BehindBefore;
+    float BehindAfter;
+};
+
+// The ray leaves its own surface, so it starts in front, by next to nothing.
+const float BEHIND_AT_START = -1e-9;
+const Crossing NO_CROSSING = Crossing(0.0, 0.0, 0.0);
+
+bool Crosses(float behindBefore, float behindAfter, float thickness)
+{
+    return behindBefore < 0.0 && behindAfter > 0.0 && behindAfter <= thickness;
+}
+
+// The step again in finer ones. What is thin there is met, and what is not the ray passes behind. 0 when it does.
+float ShareMetWithin(ScreenRay ray, Crossing coarse, float depthPerStep, vec2 sceneSize)
+{
+    const float STRIDE = SEARCH_STRIDE / FINER_STEPS;
+    float depthPerFinerStep = depthPerStep / FINER_STEPS;
+    float thickness = depthPerFinerStep * THICKNESS_IN_FINER_STEPS;
+    float from = coarse.ShareAfter - SEARCH_STRIDE;
+    vec4 behind = BehindSceneAt(ray, from + vec4(1.0, 2.0, 3.0, 4.0) * STRIDE, sceneSize);
+
+    Crossing met = NO_CROSSING;
+    if (Crosses(behind.w, coarse.BehindAfter, thickness))
+        met = Crossing(coarse.ShareAfter, behind.w, coarse.BehindAfter);
+    for (int i = 3; i >= 0; --i)
+    {
+        float before = i == 0 ? coarse.BehindBefore : behind[i - 1];
+        if (Crosses(before, behind[i], thickness))
+            met = Crossing(from + float(i + 1) * STRIDE, before, behind[i]);
+    }
+    if (met == NO_CROSSING)
+        return 0.0;
+    // Where the ray has just left its surface, as at the foot of a wall, the wall is taken to face the eye.
+    float gained = met.BehindBefore == BEHIND_AT_START ? depthPerFinerStep : met.BehindAfter - met.BehindBefore;
+    return max(met.ShareAfter - STRIDE * met.BehindAfter / gained, SEARCH_STRIDE * 1e-3);
+}
+
 // The share of the ray at which it goes behind what is drawn on screen; 0 when it does not.
 float ShareWhereSceneIsMet(ScreenRay ray)
 {
     vec2 sceneSize = SceneColorSize();
     float depthPerStep = -ray.Across.z * SEARCH_STRIDE;
-    float behindBefore = 0.0;
-    for (uint step = 0u; step < SEARCH_STEPS; step += 4u)
+    float behindBefore = BEHIND_AT_START;
+    for (uint first = 0u; first < SEARCH_STEPS; first += 4u)
     {
-        vec4 share = (float(step) + vec4(1.0, 2.0, 3.0, 4.0)) * SEARCH_STRIDE;
-        vec4 scene = vec4(SceneDepthAlong(ray, share.x, sceneSize), SceneDepthAlong(ray, share.y, sceneSize),
-                          SceneDepthAlong(ray, share.z, sceneSize), SceneDepthAlong(ray, share.w, sceneSize));
-        vec4 behind = scene - (ray.From.z + ray.Across.z * share);
-        vec4 before = vec4(behindBefore, behind.xyz);
-        bvec4 cameFromInFront = lessThan(before, vec4(0.0));
-        // Between the two steps, as far as each is off. A step that was not in front says nothing of where this
-        // thing begins, as at the foot of a wall, and the thing is taken to face the eye.
-        vec4 met = share - SEARCH_STRIDE * behind / mix(vec4(depthPerStep), behind - before, cameFromInFront);
-        // What lies in front of the ray by more is something it passes behind.
-        vec4 thickness = depthPerStep * mix(vec4(1.0), vec4(2.0), cameFromInFront);
+        float from = float(first) * SEARCH_STRIDE;
+        vec4 behind = BehindSceneAt(ray, from + vec4(1.0, 2.0, 3.0, 4.0) * SEARCH_STRIDE, sceneSize);
         for (uint i = 0u; i < 4u; ++i)
-            if (behind[i] > 0.0 && behind[i] <= thickness[i])
-                return met[i];
-        behindBefore = behind.w;
+        {
+            Crossing coarse = Crossing(from + float(i + 1u) * SEARCH_STRIDE, behindBefore, behind[i]);
+            if (Crosses(coarse.BehindBefore, coarse.BehindAfter, depthPerStep * THICKNESS_IN_STEPS))
+            {
+                float met = ShareMetWithin(ray, coarse, depthPerStep, sceneSize);
+                if (met > 0.0)
+                    return met;
+            }
+            behindBefore = behind[i];
+        }
     }
     return 0.0;
 }
@@ -98,6 +152,16 @@ SceneReflection ReflectScene(vec3 worldPos, vec3 direction)
     vec2 met = ray.From.xy + ray.Across.xy * share;
     float weight = WeightTowardsEdge(met) * smoothstep(0.0, SEARCH_TURNED_BACK_COSINE, clipDirection.w);
     return SceneReflection(textureLod(BindlessTextures[frame.SceneColorIndex], ScreenUvOf(met), 0.0).rgb, weight);
+}
+
+// How plainly a surface of that reflectance shows where a thing in it is: under the first nobody can tell, and the
+// screen need not be searched.
+const float TOO_FAINT_TO_PLACE = 0.03;
+const float PLAIN_TO_SEE = 0.05;
+
+float PlainnessOf(float reflectance)
+{
+    return smoothstep(TOO_FAINT_TO_PLACE, PLAIN_TO_SEE, reflectance);
 }
 
 float BrightestOf(vec3 colour)
