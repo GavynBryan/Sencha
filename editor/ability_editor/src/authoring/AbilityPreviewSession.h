@@ -4,6 +4,7 @@
 
 #include <abilities/AbilityId.h>
 #include <abilities/AbilityTrace.h>
+#include <abilities/AbilityTraceWords.h>
 #include <abilities/ActiveAbilities.h>
 #include <core/json/JsonValue.h>
 #include <ecs/EntityId.h>
@@ -141,8 +142,8 @@ public:
     [[nodiscard]] EntityId Fixture() const { return FixtureEntity; }
     [[nodiscard]] AbilityId Ability() const { return Shown; }
     [[nodiscard]] const AbilityDefinition* Definition() const;
-    // What an operated or skipped op answered, with its reason named by its verb's catalog entry.
-    [[nodiscard]] std::string DescribeAnswer(const AbilityTraceRecord& record) const;
+    // What its trace is told with, `called` answering an element's label by its key.
+    [[nodiscard]] AbilityTraceNames TraceNames(std::function<std::string(std::string_view key)> called) const;
     [[nodiscard]] const CharacterController* FixtureCapsule() const;
 
     static constexpr std::uint32_t kTickRate = 60;

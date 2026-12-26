@@ -12,7 +12,10 @@
 #include <logic/CommandOrder.h>
 #include <logic/EntitySlots.h>
 #include <logic/ResponsesSystem.h>
+#include <logic/graph/LogicGraphRecording.h>
 #include <logic/graph/LogicGraphWaiting.h>
+#include <recording/PlayRecordingSources.h>
+#include <recording/PlayRecordingWriter.h>
 #include <world/SimulationAuthority.h>
 #include <world/identity/PersistableRef.h>
 
@@ -266,6 +269,30 @@ void LogicGraphSystem::IndexListeners()
     }
 }
 
+namespace
+{
+// The end of each graph that a step of `run` runs, for those that do not come back with it.
+std::vector<LogicGraphRecord> EndsOfGraphsRunIn(const LogicGraphRun& run, const LogicGraphHost& host)
+{
+    std::vector<LogicGraphRecord> ends;
+    for (std::uint16_t part = 1; run.Graph != nullptr && part < run.Parts.size(); ++part)
+        if (run.Parts[part].Is == LogicPartRun::Status::Running)
+            ends.push_back({ .Tick = host.Tick, .Self = run.Self, .Graph = run.Graph, .Did = LogicGraphDid::Stopped,
+                             .Part = part, .Instance = run.Parts[part].Instance,
+                             .Stopped = LogicFlowStopped::GraphStopped });
+    return ends;
+}
+
+// Whether both are about what the same step ran, in one compile of a graph and the next.
+bool AreOfTheSameRun(const LogicGraphRecord& before, const LogicGraphRecord& after)
+{
+    const CompiledLogicGraphPart& was = before.Graph->Parts[before.Part];
+    const CompiledLogicGraphPart& is = after.Graph->Parts[after.Part];
+    return is.RunBy != kNoLogicStep && was.Asset == is.Asset && before.Instance == after.Instance
+        && before.Graph->Table.Steps[was.RunBy].Key == after.Graph->Table.Steps[is.RunBy].Key;
+}
+} // namespace
+
 void LogicGraphSystem::TakeCompile(Placed& placed, const LogicGraphHost& host)
 {
     LogicGraphRun& run = placed.Run;
@@ -281,9 +308,17 @@ void LogicGraphSystem::TakeCompile(Placed& placed, const LogicGraphHost& host)
         was = std::move(Progress.Loaded.extract(loaded).mapped());
     else
         was = SnapshotOf(run, host.Now() - 1, Entities, host.Verbs);
+    std::vector<LogicGraphRecord> ends = EndsOfGraphsRunIn(run, host);
     ResetLogicGraphRun(run, placed.Stored->Graph, placed.Seed);
     Restarts.clear();
     GoOnFromSnapshot(run, was, host, Scratch, Restarts);
+    std::erase_if(ends, [&](const LogicGraphRecord& end) {
+        return std::ranges::any_of(Scratch.Records, [&](const LogicGraphRecord& record) {
+            return record.Did == LogicGraphDid::CameBack && AreOfTheSameRun(end, record);
+        });
+    });
+    // They ended before anything that began since.
+    Scratch.Records.insert(Scratch.Records.begin(), ends.begin(), ends.end());
     for (const std::string& restart : Restarts)
         Log.Info("logic graph '{}' on {}: {}", placed.Stored->Path, EntityNameForLog(Entities, run.Self), restart);
     KeepRecords();
@@ -372,11 +407,31 @@ void LogicGraphSystem::KeepRecords()
 {
     for (const LogicGraphRecord& record : Scratch.Records)
     {
-        if (record.Failed || record.Did == LogicGraphDid::SlotEmpty || record.Did == LogicGraphDid::SlotOverfull)
+        if ((record.Failed && !record.Already) || record.Did == LogicGraphDid::SlotEmpty
+            || record.Did == LogicGraphDid::SlotOverfull)
             ReportFailure(record);
         Did.Push(record);
     }
     Scratch.Records.clear();
+}
+
+void LogicGraphSystem::WriteHistory(PlayRecordingWriter& out)
+{
+    const auto write = [&](const LogicGraphRecord& record) {
+        WriteLogicGraphRecord(record, Entities, Host.Verbs.Registry(), out);
+    };
+    std::uint64_t& seen = out.SeenOf(std::string(kLogicGraphLane));
+    const bool beginsLate = seen == 0 && !Following && Did.DroppedCount() > 0;
+    out.AddLost(kLogicGraphLane, Did.ForEachSince(seen, write));
+    if (!beginsLate)
+        return;
+    std::vector<LogicGraphRecord> standing;
+    const LogicGraphHost host = HostAt(Host.Clock.GetTickIndex(), Host.Clock.GetFixedDt());
+    for (const std::unique_ptr<Placed>& placed : Graphs)
+        if (placed->Run.Graph != nullptr)
+            RecordWhereLogicGraphIs(placed->Run, host, Scratch);
+    standing.swap(Scratch.Records);
+    std::ranges::for_each(standing, write);
 }
 
 void LogicGraphSystem::ReportLosses(std::uint64_t putOffBefore, std::uint64_t refusedBefore)
@@ -461,6 +516,7 @@ void LogicGraphSystem::ZoneResidency(ZoneResidencyContext& ctx)
 void LogicGraphSystem::Shutdown()
 {
     Receiving.Reset();
+    PlayRecordingSourcesOf(Entities).Remove(std::string(kLogicGraphLane));
     ByEntity.clear();
     Elsewhere.clear();
     Progress.Running.clear();
@@ -494,6 +550,10 @@ LogicGraphSystem& RegisterLogicGraphSystem(EngineSchedule& schedule, World& worl
     LogicGraphSystem& system =
         schedule.Register<LogicGraphSystem>(world, services, logging.GetLogger<LogicGraphSystem>());
     system.RegisterCVars(console);
+    PlayRecordingSourcesOf(world).Set({ .Kind = std::string(kLogicGraphLane),
+                                        .Write = [&system](World&, PlayRecordingWriter& out) {
+                                            system.WriteHistory(out);
+                                        } });
     return system;
 }
 

@@ -103,13 +103,15 @@ const AbilityDefinition* AbilityPreviewSession::Definition() const
     return Preview != nullptr && Shown.IsValid() ? Preview->GetResource<AbilityRegistry>().Get(Shown) : nullptr;
 }
 
-std::string AbilityPreviewSession::DescribeAnswer(const AbilityTraceRecord& record) const
+AbilityTraceNames AbilityPreviewSession::TraceNames(std::function<std::string(std::string_view key)> called) const
 {
-    const AbilityDefinition* definition = Definition();
-    const VerbRegistry* verbs = Preview != nullptr ? FindVerbRegistry(std::as_const(*Preview)) : nullptr;
-    if (verbs == nullptr || definition == nullptr || record.Element >= definition->Ops.size())
-        return VerbAdmissionName(record.Answer.Status);
-    return DescribeVerbAnswer(*verbs, definition->Ops[record.Element].Binding.Verb, record.Answer);
+    AbilityTraceNames names{ .Definition = Definition(), .Called = std::move(called) };
+    if (Preview != nullptr)
+    {
+        names.Tags = std::as_const(*Preview).TryGetResource<GameplayTagRegistry>();
+        names.Verbs = FindVerbRegistry(std::as_const(*Preview));
+    }
+    return names;
 }
 
 const CharacterController* AbilityPreviewSession::FixtureCapsule() const
