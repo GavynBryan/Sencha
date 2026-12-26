@@ -18,13 +18,13 @@ enum class PhrasePart : std::uint8_t
     Closes,
 };
 
-// Calls `use` with each part in turn. False when a brace is left open.
+// Calls `use` with each part in turn. False at a brace without its other.
 template <typename Use>
 bool ForEachPhrasePart(std::string_view phrase, Use&& use)
 {
     while (!phrase.empty())
     {
-        const std::size_t text = std::min(phrase.find_first_of("{[]"), phrase.size());
+        const std::size_t text = std::min(phrase.find_first_of("{}[]"), phrase.size());
         if (text > 0)
         {
             use(PhrasePart::Text, phrase.substr(0, text));
@@ -32,7 +32,7 @@ bool ForEachPhrasePart(std::string_view phrase, Use&& use)
             continue;
         }
         const std::size_t end = phrase.front() == '{' ? phrase.find('}') : 0;
-        if (end == std::string_view::npos)
+        if (end == std::string_view::npos || phrase.front() == '}')
             return false;
         if (end > 0)
             use(PhrasePart::Name, phrase.substr(1, end - 1));
@@ -92,8 +92,11 @@ void ValidateAuthoredPhrase(std::string_view phrase, const std::vector<AuthoredP
     bool inBrackets = false;
     bool paired = true;
     const bool closed = ForEachPhrasePart(phrase, [&](PhrasePart part, std::string_view text) {
-        if (part == PhrasePart::Opens || part == PhrasePart::Closes)
-            paired = paired && std::exchange(inBrackets, part == PhrasePart::Opens) == (part == PhrasePart::Closes);
+        const bool opens = part == PhrasePart::Opens;
+        const bool closes = part == PhrasePart::Closes;
+        if ((opens && inBrackets) || (closes && !inBrackets))
+            paired = false;
+        inBrackets = opens || (inBrackets && !closes);
         if (part != PhrasePart::Name)
             return;
         const auto name = std::ranges::find(names, text, &AuthoredPhraseName::Name);

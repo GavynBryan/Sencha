@@ -18,7 +18,7 @@ const AuthoredQueryDefinition* AnswersForWait(const JsonValue& step, const Autho
 {
     const LogicStepKind* kind = LogicStepKindOf(step);
     if (kind == nullptr || kind->Part != LogicStepPart::Wait || kind->What.Form != LogicMemberForm::Event
-        || FindMember(step, kHeardAnywhere.Name) != nullptr)
+        || IsHeardAnywhere(step))
         return nullptr;
     const AuthoredEventDefinition* event = names.Event(ReadMemberString(step, kind->What.Name));
     return event != nullptr ? names.Query(event->AnsweredBy) : nullptr;

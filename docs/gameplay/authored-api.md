@@ -228,6 +228,7 @@ SENCHA_PHRASE("Launch {target} along {direction}[ at {speed}]")
   or `{source}`, the entity it happens at.
 - `[ … ]` is said only when every name in it was given. A name that may be left
   out stands only in brackets, and on an event every field of the payload may be.
+  One with a default always has something to say, so it may stand outside them.
 - A verb or lease is an order ("Launch …"), a query with a yes or no is a
   clause ("{agent}'s order is over"), any other query is what it answers
   ("how {agent}'s order stands"), and an event is a clause ("{source} is

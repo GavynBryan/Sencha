@@ -70,7 +70,7 @@ std::string WordsForConstant(const JsonValue& value, const DataFieldSchema& fiel
 std::string WordsForReading(const AuthoredWording& wording, const JsonValue& value, const DataFieldSchema& field)
 {
     if (value.IsString())
-        return value.AsString();
+        return value.AsString().empty() ? std::string(kNothing) : value.AsString();
     const auto named = std::ranges::find_if(kNamedReadings, [&](const NamedReading& reading) {
         return FindMember(value, reading.Member) != nullptr;
     });
@@ -278,6 +278,11 @@ std::string WordsForCondition(const AuthoredWording& wording, const JsonValue& c
     if (form == nullptr)
         form = EntryByMember(kConditions, condition);
     return form != nullptr ? form->Say(wording, condition, *FindMember(condition, form->Member)) : std::string(kNothing);
+}
+
+bool IsUnconditional(const JsonValue* conditions)
+{
+    return conditions == nullptr || (conditions->IsArray() && conditions->AsArray().empty());
 }
 
 std::string WordsForConditions(const AuthoredWording& wording, const JsonValue* conditions, std::string_view between)

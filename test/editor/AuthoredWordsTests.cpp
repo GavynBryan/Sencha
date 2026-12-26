@@ -49,6 +49,7 @@ TEST_F(AuthoredWords, AConditionReadsAsWhatItAsks)
     EXPECT_EQ(Condition(R"({ "any": [{ "gone": "source" }, { "not": { "gone": "instigator" } }] })"),
               "(source is gone or not (instigator is gone))");
     EXPECT_EQ(Condition("{}"), "\xE2\x80\xA6") << "nothing chosen yet";
+    EXPECT_EQ(Condition(R"({ "gone": "" })"), "\xE2\x80\xA6 is gone");
 }
 
 TEST_F(AuthoredWords, AStepReadsAsASentence)
@@ -60,6 +61,10 @@ TEST_F(AuthoredWords, AStepReadsAsASentence)
     EXPECT_EQ(Step(R"({ "on_event": "sensor.enter" })"), "When this is entered") << "at the graph's own entity";
     EXPECT_EQ(Step(R"({ "on_event": "sensor.enter", "anywhere": true, "when": [{ "gone": "source" }] })"),
               "When anything is entered, if source is gone");
+    EXPECT_EQ(Step(R"({ "wait_for": "sensor.enter", "at": { "slot": "gate" }, "anywhere": false })"),
+              "Wait until North gate is entered");
+    EXPECT_EQ(Step(R"({ "on_event": "sensor.enter", "when": [] })"), "When this is entered") << "it asks for nothing";
+    EXPECT_EQ(Step(R"({ "if": [] })"), "If \xE2\x80\xA6");
     EXPECT_EQ(Step(R"({ "wait": { "const": 2.5 } })"), "Wait 2.5 s");
     EXPECT_EQ(Step(R"({ "wait": { "between": [1, 3] } })"), "Wait between 1 s and 3 s");
     EXPECT_EQ(Step(R"({ "for_each": "lamps", "as": "lamp", "in_turn": true })"), "For each lamp of lamps, one at a time");
@@ -76,6 +81,8 @@ TEST_F(AuthoredWords, AnExitReadsAsWhenItIsTaken)
 {
     EXPECT_EQ(Exit(R"({ "to": "shut", "on_event": "sensor.exit", "at": { "slot": "gate" } })"),
               "When North gate is left");
+    EXPECT_EQ(Exit(R"({ "to": "shut", "on_event": "sensor.exit", "when": [] })"), "When this is left");
+    EXPECT_EQ(Exit(R"({ "to": "shut", "when": [] })"), "Once \xE2\x80\xA6");
     EXPECT_EQ(Exit(R"({ "to": "shut", "when": [{ "gone": { "slot": "gate" } }, { "value": { "variable": "waves" }, "above": 3 }] })"),
               "Once North gate is gone and waves > 3");
 }

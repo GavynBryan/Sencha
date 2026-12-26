@@ -2,6 +2,7 @@
 
 #include "data/DataDocument.h"
 #include "data/DataDocumentStore.h"
+#include "logic/LogicGraphAdvice.h"
 #include "logic/LogicGraphCheck.h"
 #include "vocabulary/ProjectVocabulary.h"
 
@@ -29,6 +30,7 @@ std::shared_ptr<const LogicGraphReading> LogicGraphReadings::Of(const DataDocume
     auto reading = std::make_shared<LogicGraphReading>(LogicGraphReading{
         .Path = path, .Data = *data, .Outline = std::make_unique<LogicGraphOutline>(*data, names, LogicGraphsIn(Documents)),
         .Problems = CheckLogicGraph(*data, path, names.Names(), Assets.Registry, Documents),
+        .Advice = AdviseOnLogicGraph(*data, names.Names()),
         .Revision = document.Revision(), .Names = Vocabulary.Revision(), .Documents = Documents.Revision() });
     ByPath.insert_or_assign(path, reading);
     return reading;

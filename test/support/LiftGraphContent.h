@@ -24,7 +24,7 @@
 inline constexpr std::string_view kLift = "asset://graphs/lift.sdata";
 inline constexpr std::string_view kExpress = "asset://graphs/express.sdata";
 
-// One of every kind of step, and something that names each thing there is to name.
+// Most kinds of step, and something that names each thing there is to name.
 inline constexpr std::string_view kLiftData = R"({
   "parameters": [{ "key": "settle", "default": 1.5 }],
   "slots": [{ "key": "car", "component": "sencha.physics.joint" }, { "key": "doors", "most": 4 }, { "key": "button" }],

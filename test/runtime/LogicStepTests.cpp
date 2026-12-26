@@ -131,7 +131,11 @@ TEST(LogicStepKind, EachSaysItselfInAPhraseOverItsOwnMembers)
     for (const LogicStepKind* kind : LogicStepKinds())
         check(kind->Phrase, { { .Name = std::string(kind->What.Name) } }, kind->Members, kind->What.Name);
     for (const std::string_view exit : { R"({ "on_event": "test.rang" })", R"({ "when": [] })" })
-        check(LogicStateExitPhrase(*JsonParse(exit)), { { .Name = "on_event" }, { .Name = "when" } }, {}, exit);
+    {
+        const JsonValue written = *JsonParse(exit);
+        check(LogicStateExitPhrase(written), { { .Name = written.AsObject().front().first } }, LogicStateExitMembers(),
+              exit);
+    }
 }
 
 TEST(LogicStepKind, OneThatRunsInAResponseNeverNeedsItsFlowKept)

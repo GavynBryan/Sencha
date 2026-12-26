@@ -16,13 +16,14 @@ class DataDocumentStore;
 class ProjectVocabulary;
 struct RuntimeAssets;
 
-// A graph's document as it stood, with all it inherits, and what stops it from running.
+// A graph's document as it stood, with all it inherits, what stops it from running, and what it may still get wrong.
 struct LogicGraphReading
 {
     std::string Path;
     JsonValue Data;
     std::unique_ptr<LogicGraphOutline> Outline;
     std::vector<DataValidationError> Problems;
+    std::vector<DataValidationError> Advice;
 
     std::uint64_t Revision = 0;
     std::uint64_t Names = 0;

@@ -2,7 +2,6 @@
 
 #include "data/DataDocument.h"
 #include "json/JsonObjectEdit.h"
-#include "logic/LogicGraphAdvice.h"
 #include "logic/LogicGraphKeys.h"
 #include "logic/LogicOutlets.h"
 #include "map/LogicGraphMap.h"
@@ -77,8 +76,6 @@ const LogicGraphReading* LogicWorkbench::Read()
     if (now == Last)
         return Last.get();
     const std::shared_ptr<const LogicGraphReading> before = std::exchange(Last, std::move(now));
-    AdviceGiven = Last != nullptr ? AdviseOnLogicGraph(Last->Data, Last->Outline->Names())
-                                  : std::vector<DataValidationError>{};
     ForgetMap();
     WantNoStep();
     // It may be about another element by now.
@@ -116,6 +113,9 @@ void LogicWorkbench::Follow(const JsonValue& before)
                                 part->Outlet))
                 kept.push_back(LogicMapKey(now, *same, part->Outlet));
     std::erase_if(kept, [&](const std::string& key) { return !IsThere(key); });
+    // One that is gone; one that is only called something else is still what a sheet is about.
+    if (kept.size() != SelectedKeys.size())
+        ++SubjectShown;
     SelectedKeys = std::move(kept);
 }
 
@@ -209,7 +209,7 @@ bool LogicWorkbench::IsStateSelected()
 
 std::string LogicWorkbench::RowOf(const LogicGraphElement& element)
 {
-    return Graph()->Composes() ? LogicGraphElementPathByKey(*Data(), element) : LogicGraphElementPath(element);
+    return Graph()->Composes() ? LogicMapKey(*Data(), element) : LogicGraphElementPath(element);
 }
 
 std::string LogicWorkbench::ShownPath()
@@ -222,7 +222,8 @@ std::string LogicWorkbench::ShownPath()
 
 std::string LogicWorkbench::Focus()
 {
-    const std::optional<LogicMapPart> part = FocusPath.empty() && Selected().size() == 1
+    (void)Read();
+    const std::optional<LogicMapPart> part = FocusPath.empty() && SelectedKeys.size() == 1
         ? ParseLogicMapKey(*Data(), SelectedKeys.front())
         : std::nullopt;
     return part && !part->Outlet.empty() ? std::format("{}.{}", ShownPath(), part->Outlet) : FocusPath;
@@ -257,22 +258,20 @@ const LogicWorkbench::Shown& LogicWorkbench::Map()
     if (read == nullptr)
         return MapShown;
     const LogicMapSource graph{ .Data = *Data(), .Names = read->Outline->Names(), .Problems = read->Problems,
-                                .Advice = AdviceGiven, .Selected = SelectedKeys };
+                                .Advice = read->Advice, .Selected = SelectedKeys };
     MapShown.Map = InsideState ? MapLogicFlow(graph, *InsideState) : MapLogicStates(graph);
     return MapShown;
 }
 
 std::vector<Problem> LogicWorkbench::Advice()
 {
-    const LogicGraphReading* read = Read();
     std::vector<Problem> advice;
-    if (read == nullptr)
-        return advice;
-    const DocumentRef document = Documents.RefOf(*Graph());
-    const std::string_view name = PathLeaf(read->Path);
-    for (const DataValidationError& said : AdviceGiven)
-        advice.push_back({ .Severity = ProblemSeverity::Info, .Message = std::format("{}: {}", name, said.Message),
-                           .Location = said.Path, .Document = document });
+    for (const DataDocument* graph : Documents.Documents())
+        if (const std::shared_ptr<const LogicGraphReading> read = Readings.Of(*graph))
+            for (const DataValidationError& said : read->Advice)
+                advice.push_back({ .Severity = ProblemSeverity::Info,
+                                   .Message = std::format("{}: {}", PathLeaf(read->Path), said.Message),
+                                   .Location = said.Path, .Document = Documents.RefOf(*graph) });
     return advice;
 }
 
@@ -422,7 +421,7 @@ bool LogicWorkbench::CanLayOutAgain()
 void LogicWorkbench::LayOutAgain()
 {
     if (const std::vector<std::string> boxes = PutByHand(); !boxes.empty())
-        (void)Edit([&](JsonValue& data) { return LetGoOnLogicMap(data, boxes); });
+        (void)Edit([&](JsonValue& data) { return ForgetPlacesOnLogicMap(data, boxes); });
 }
 
 void LogicWorkbench::DuplicateSelected()

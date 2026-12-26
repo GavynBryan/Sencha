@@ -78,7 +78,7 @@ TEST(ExplorerTable, ADoubleClickWhereChoosingAddsIsOneChoice)
                 { .Id = "steps",
                   .Title = "Steps",
                   .Choose = [&](std::string_view key, ExplorerChoice, std::size_t) { added.emplace_back(key); },
-                  .TakesDoubleClickAsOne = true });
+                  .DoubleClick = ExplorerDoubleClick::PicksOnce });
     const auto doubleClick = [&](std::string_view key) {
         for (const ExplorerChoice choice : { ExplorerChoice::Pick, ExplorerChoice::Commit, ExplorerChoice::Pick })
             table.Choose("steps", key, choice, 0);
@@ -89,4 +89,22 @@ TEST(ExplorerTable, ADoubleClickWhereChoosingAddsIsOneChoice)
     EXPECT_EQ(added.size(), 2u) << "a click after it adds another";
     doubleClick("choose");
     EXPECT_EQ(added.size(), 3u);
+}
+
+TEST(ExplorerTable, ADoubleClickThatEndsInItsCommitIsPickedNoMoreAfterIt)
+{
+    ActionCatalog catalog;
+    ActionContext context;
+    ExplorerTable table;
+    std::vector<ExplorerChoice> heard;
+    table.Offer(catalog, context,
+                { .Id = "states",
+                  .Title = "States",
+                  .Choose = [&](std::string_view, ExplorerChoice choice, std::size_t) { heard.push_back(choice); },
+                  .DoubleClick = ExplorerDoubleClick::EndsInCommit });
+    for (const ExplorerChoice choice : { ExplorerChoice::Pick, ExplorerChoice::Commit, ExplorerChoice::Pick })
+        table.Choose("states", "moving", choice, 0);
+    EXPECT_EQ(heard, (std::vector<ExplorerChoice>{ ExplorerChoice::Pick, ExplorerChoice::Commit }));
+    table.Choose("states", "moving", ExplorerChoice::Pick, 0);
+    EXPECT_EQ(heard.size(), 3u) << "a click after it is one of its own";
 }

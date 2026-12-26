@@ -80,10 +80,8 @@ AbilityWorkspace::AbilityWorkspace(Engine& engine, const ProjectDescriptor& proj
     Workbench = std::make_unique<AbilityWorkbench>(engine.Content().Assets(), store, std::move(roots),
                                                    vocabulary);
     Sheet = std::make_unique<DataDocumentSheet>(Workbench->Documents, prompts, authorings, files);
-    if (authorings)
-        authorings(Authoring);
-    ElementFields = std::make_unique<DataProperties>(
-        Workbench->Documents, [this] { return Workbench->Ability(); }, &Authoring,
+    ElementFields = Sheet->FieldsWithin(
+        [this] { return Workbench->Ability(); },
         [this] {
             const std::optional<AbilityElement> element = Workbench->SelectedElement();
             return element ? element->Path : std::string{};
@@ -342,7 +340,7 @@ void AbilityWorkspace::DefineExplorers(ActionCatalog& catalog)
                              else
                                  InsertOp(key);
                          },
-                         .TakesDoubleClickAsOne = true,
+                         .DoubleClick = ExplorerDoubleClick::PicksOnce,
                          .Closed = [this] { InsertSlot.clear(); } });
 }
 
@@ -659,6 +657,7 @@ WorkspaceSelectionFacet AbilityWorkspace::Selection()
     const JsonValue* data = Workbench->AbilityData();
     if (const std::optional<AbilityElement> element = Workbench->SelectedElement(); element && data != nullptr)
         return { .Title = AbilityElementLabel(*data, *element, Workbench->Names().Declared()),
+                 .Revision = Subjects.Of(std::format("{}#{}", document->VirtualPath(), element->Key)),
                  .Subtitle = std::string(PathLeaf(document->VirtualPath())),
                  .Actions = { DuplicateAction().Id, DeleteAction().Id },
                  .Sections = { { .Heading = {}, .Source = ElementFields.get() },

@@ -43,6 +43,8 @@ struct AuthoredWording
 // "≥ 6", from the comparisons `condition` makes.
 [[nodiscard]] std::string WordsForComparisons(const AuthoredWording& wording, const JsonValue& condition);
 [[nodiscard]] std::string WordsForCondition(const AuthoredWording& wording, const JsonValue& condition);
+// None, or a list of none.
+[[nodiscard]] bool IsUnconditional(const JsonValue* conditions);
 // Those of a list, joined by `between`; one written alone is a list of it.
 [[nodiscard]] std::string WordsForConditions(const AuthoredWording& wording, const JsonValue* conditions,
                                              std::string_view between = " and ");

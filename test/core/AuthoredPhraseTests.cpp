@@ -56,6 +56,7 @@ TEST(AuthoredPhrase, OneThatCouldNotBeSaidIsRefused)
     EXPECT_EQ(WrongWith("Push {target").size(), 1u);
     EXPECT_EQ(WrongWith("Push {target}[ hard").size(), 1u);
     EXPECT_EQ(WrongWith("Push {target} hard]").size(), 1u);
+    EXPECT_EQ(WrongWith("Push {target}} hard").size(), 1u);
     EXPECT_EQ(WrongWith("Push [{target}[ at {speed}]]").size(), 1u) << "brackets do not nest";
 }
 

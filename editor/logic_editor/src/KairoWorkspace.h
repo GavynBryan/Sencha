@@ -94,7 +94,6 @@ private:
 
     std::unique_ptr<LogicWorkbench> Workbench;
     std::unique_ptr<DataDocumentSheet> Sheet;
-    DataSubtypeAuthoringRegistry Authoring;
     std::unique_ptr<DataProperties> PartFields;
     std::unique_ptr<DataCreation> Creation;
     BoxMapCanvas Canvas;

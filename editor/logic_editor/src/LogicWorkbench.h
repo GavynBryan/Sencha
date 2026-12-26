@@ -70,7 +70,7 @@ public:
         std::uint64_t Revision = 0;
     };
     [[nodiscard]] const Shown& Map();
-    // What the graph could do better; what stops it is the sheet's to say.
+    // What each open graph could do better; what stops one is the sheet's to say.
     [[nodiscard]] std::vector<Problem> Advice();
 
     // What a gesture on the map asks for. True when it still wants a step chosen, which AddStep then puts there.
@@ -99,7 +99,7 @@ private:
     // Keeps to the state and the elements looked at in `before` wherever they are in the graph now, or takes up
     // another graph from its start.
     void Follow(const JsonValue& before);
-    // The key its rows on a sheet begin with.
+    // The key its rows on a sheet begin with, or one of no rows where it is not told apart there.
     [[nodiscard]] std::string RowOf(const LogicGraphElement& element);
     [[nodiscard]] bool IsThere(std::string_view key) const;
     void GoTo(std::optional<std::size_t> state);
@@ -118,7 +118,6 @@ private:
 
     // As it was last read, to follow what is looked at into what it becomes. Null without a graph.
     std::shared_ptr<const LogicGraphReading> Last;
-    std::vector<DataValidationError> AdviceGiven;
     std::string Followed;
     std::optional<std::size_t> InsideState;
     std::uint64_t PlaceShown = 1;

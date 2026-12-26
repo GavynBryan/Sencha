@@ -4,6 +4,7 @@
 #include "workspaces/facets/ExplorerFacet.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -11,6 +12,16 @@
 #include <vector>
 
 class ActionContext;
+
+// What an explorer's item takes of a double click, which is sent as a pick, a commit and one more pick.
+enum class ExplorerDoubleClick : std::uint8_t
+{
+    AsSent,
+    // The pick and the commit, where a pick after it would undo what it did.
+    EndsInCommit,
+    // One pick, where picking an item adds it.
+    PicksOnce,
+};
 
 // One explorer a workspace offers: what it is called and opened by, what it
 // lists, and what choosing in it does.
@@ -26,9 +37,7 @@ struct ExplorerRow
     // What it is as of now beyond the above: for Files, the kinds it offers,
     // the one in use and the ones withheld.
     std::function<void(WorkspaceExplorerInfo&)> Describe = {};
-    // For one where choosing an item adds it: a double click, which chooses it with each press and as
-    // a commit besides, adds one.
-    bool TakesDoubleClickAsOne = false;
+    ExplorerDoubleClick DoubleClick = ExplorerDoubleClick::AsSent;
     // It was put away, whatever was chosen in it.
     std::function<void()> Closed = {};
 };

@@ -70,7 +70,7 @@ std::optional<std::string> SayVerb(const SaidMember& said)
 
 std::string WhereItHappens(const SaidMember& said)
 {
-    if (FindMember(said.Owner, kHeardAnywhere.Name) != nullptr)
+    if (IsHeardAnywhere(said.Owner))
         return "anything";
     const JsonValue* at = FindMember(said.Owner, kHeardAt.Name);
     return at != nullptr ? WordsForValue(said.Wording, *at) : std::string("this");
@@ -99,7 +99,8 @@ std::optional<std::string> SaySeconds(const SaidMember& said)
 
 std::optional<std::string> SayConditions(const SaidMember& said)
 {
-    return WordsForConditions(said.Wording, &said.Written);
+    return IsUnconditional(&said.Written) ? std::nullopt
+                                          : std::optional(WordsForConditions(said.Wording, &said.Written));
 }
 
 // The forms a phrase can say.

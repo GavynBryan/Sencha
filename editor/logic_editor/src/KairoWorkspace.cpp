@@ -70,11 +70,7 @@ KairoWorkspace::KairoWorkspace(Engine& engine, const ProjectDescriptor& project,
         roots.emplace_back(root);
     Workbench = std::make_unique<LogicWorkbench>(readings, store, std::move(roots));
     Sheet = std::make_unique<DataDocumentSheet>(Workbench->Documents, prompts, authorings, files);
-    if (authorings)
-        authorings(Authoring);
-    PartFields = std::make_unique<DataProperties>(
-        Workbench->Documents, [this] { return Workbench->Graph(); }, &Authoring,
-        [this] { return Workbench->ShownPath(); });
+    PartFields = Sheet->FieldsWithin([this] { return Workbench->Graph(); }, [this] { return Workbench->ShownPath(); });
     Creation = std::make_unique<DataCreation>(
         [] { return std::vector<std::string>{ "Logic graph" }; },
         [this](const std::string&, const std::string& path, std::string& error) {
@@ -174,7 +170,9 @@ void KairoWorkspace::DefineExplorers(ActionCatalog& catalog)
                                  return page;
                              },
                          .Choose = [this](std::string_view key, ExplorerChoice choice,
-                                          std::size_t) { ChooseElement(key, choice); } });
+                                          std::size_t) { ChooseElement(key, choice); },
+                         // A state is entered by the commit, and left again by picking it.
+                         .DoubleClick = ExplorerDoubleClick::EndsInCommit });
     ExplorerRows.Offer(catalog, ActionHandlers,
                        { .Id = std::string(kStepsExplorer), .Title = "Add a Step", .Icon = IconId::Add,
                          .Chords = { { SDLK_O, {} } },
@@ -201,7 +199,7 @@ void KairoWorkspace::DefineExplorers(ActionCatalog& catalog)
                              else
                                  Workbench->AddStep(chosen.Choice);
                          },
-                         .TakesDoubleClickAsOne = true,
+                         .DoubleClick = ExplorerDoubleClick::PicksOnce,
                          .Closed = [this] { Workbench->WantNoStep(); } });
 }
 
@@ -272,7 +270,7 @@ void KairoWorkspace::ShowMap()
         Canvas.Show(map.Map, Ground, EditorUi::UiScale);
         if (elsewhere)
             Canvas.FrameAll();
-        else if (Revealing && !Workbench->Selected().empty())
+        if (Revealing && !Workbench->Selected().empty())
             Canvas.BringIntoView(Workbench->Selected().front());
         Revealing = false;
         Shown = { .Map = map.Revision, .Place = Workbench->Place(), .Ground = Ground, .Scale = EditorUi::UiScale };

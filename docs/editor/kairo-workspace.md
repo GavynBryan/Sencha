@@ -32,11 +32,11 @@ the whole graph's.
 
 | | On the states | Inside a state |
 |---|---|---|
-| Double click | Opens the state, or the one an arrow's exit leads to | Opens the state an exit leads to, or the graph a step runs |
+| Double click | Opens the state, or the one an arrow leads to | Opens the state an exit or a step goes to, or the graph a step runs |
 | Drag a box | Puts it there | Puts it there |
 | Drag from a box or an outlet to a box | An exit between the two | A wire |
 | The same, let go on the ground | A new state with an exit to it | Asks which step goes there |
-| Drag an arrow's end to another box | The exit leads there | The wire leads there |
+| Drag an arrow's end to another box | The exit, or the step that goes to a state, leads there | The wire leads there |
 | The same, let go on the ground | Nothing | The wire is cut |
 | Delete | Deletes what is selected | The same; what led to a step leads to the one after it |
 
@@ -47,7 +47,7 @@ graph as an outline, and **Add a Step** (O) lists every kind of step, verb and l
 with what each does. A click adds one, and so does a double click. A step chosen there
 goes where a wire was let go, or on the selected wire, or after the selected step and
 before the one it led to, or on its own. Putting the list away forgets the wire.
-Something chosen in another list is brought into view, and the map is framed again only
+Something chosen in another list is brought into view, after the map is framed again
 for another state.
 
 A box that was put somewhere says so in the document, as the element's `drawn_at`. The
@@ -67,7 +67,7 @@ original, since exits are asked in order.
 What stops a graph from running is written on the box it is about, counted on its state
 and listed as a problem. Choosing the problem shows the box.
 
-Advice is listed as information and stops nothing. There is one kind: a flow that waits
+Advice is listed as information, for every open graph as its problems are, and stops nothing. There is one kind: a flow that waits
 for an event it can miss. An event that fires before the flow reaches its wait is gone,
 and the flow waits for the next. Where a query would still answer for it, the box names
 the query to wait on instead, unless the event is heard anywhere, since a query is asked of one
@@ -83,7 +83,7 @@ as the engine's are.
 | `map/LogicGraphMap` | The graph as a `BoxMap` |
 | `map/LogicMapKeys` | What each box and arrow is called: an element's path by keys, and its outlet; and which element one has become after a change |
 | `map/LogicGraphMapEdits` | What a finished gesture does to the document's data |
-| `logic/LogicGraphReadings` | Each open graph read once, with what is wrong with it, for the map and every sheet of it |
+| `logic/LogicGraphReadings` | Each open graph read once, with what is wrong with it and the advice on it, for the map and every sheet of it |
 | `logic/LogicGraphAdvice` | The advice above |
 | `logic/LogicGraphAuthoring` | A graph as a sheet, here and in the Data workspace |
 | `LogicExplorers` | The explorers' lists |

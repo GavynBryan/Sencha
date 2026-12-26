@@ -99,7 +99,7 @@ bool MoveOnLogicMap(JsonValue& data, std::span<const MapMove::Place> places)
     return moved;
 }
 
-bool LetGoOnLogicMap(JsonValue& data, std::span<const std::string> boxes)
+bool ForgetPlacesOnLogicMap(JsonValue& data, std::span<const std::string> boxes)
 {
     bool letGo = false;
     for (const std::string& box : boxes)

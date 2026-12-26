@@ -11,6 +11,7 @@
 #include "logic/LogicGraphCheck.h"
 #include "map/LogicMapKeys.h"
 
+#include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 #include <logic/graph/LogicGraphDesc.h>
 
@@ -315,6 +316,8 @@ TEST_F(LogicWorkbenchTest, AStateIsMadeWhereAnArrowIsLetGo)
     ASSERT_EQ(Bench->Data()->Find("states")->AsArray().size(), 3u);
     const std::string key = Bench->Data()->Find("states")->AsArray()[2].Find("key")->AsString();
     EXPECT_EQ(In(0, "exits").back().Find("to")->AsString(), key);
+    ASSERT_NE(BoxAt(Bench->Selected().front()), nullptr);
+    EXPECT_EQ(BoxAt(Bench->Selected().front())->At, Vec2d(300.0f, 300.0f));
     Bench->StartHere();
     EXPECT_EQ(Bench->Data()->Find("start")->AsString(), key);
     Bench->Take(MapReconnect{ .Arrow = "$.data.states{resting}.exits{called}", .To = std::string(kLogicMapEnd) });
@@ -592,6 +595,66 @@ TEST_F(LogicWorkbenchTest, AWaitForWhatCanBeMissedIsAdvisedOnOnceItsQueryIsKnown
     EXPECT_EQ(Bench->Advice().front().Location, StepPath("listen"));
 }
 
+TEST_F(LogicWorkbenchTest, EveryOpenGraphIsAdvisedOnWhicheverIsShown)
+{
+    Project.WriteExpress();
+    Open(kExpress);
+    const std::vector<Problem> advice = Bench->Advice();
+    ASSERT_EQ(advice.size(), 2u);
+    EXPECT_FALSE(advice[0].Document == advice[1].Document);
+}
+
+TEST_F(LogicWorkbenchTest, ACardIsOfWhatWasSelectedUntilThatIsGone)
+{
+    Bench->Enter(1);
+    Bench->AddStep("Wait");
+    ASSERT_EQ(Bench->Selected().size(), 1u);
+    const std::uint64_t added = Bench->Subject();
+    const std::size_t index = Bench->SelectedElement()->Index;
+    Change([&](JsonValue& data) {
+        SetMember(data.Find("states")->AsArray()[1].Find("steps")->AsArray()[index], "wait", JsonValue(7.0));
+    });
+    ASSERT_EQ(Bench->Selected().size(), 1u);
+    EXPECT_EQ(Bench->Subject(), added) << "it says something else now, and is the same step";
+    ASSERT_TRUE(Undo());
+    ASSERT_TRUE(Undo());
+    EXPECT_TRUE(Bench->Selected().empty());
+    EXPECT_NE(Bench->Subject(), added);
+}
+
+TEST_F(LogicWorkbenchTest, TheCardOfTheSecondOfAKeyIsNotTheFirstOnes)
+{
+    Project.WriteExpress();
+    Open(kExpress);
+    Change([](JsonValue& data) {
+        JsonValue::Array& steps = data.Find("states")->AsArray()[1].Find("steps")->AsArray();
+        *steps[2].Find("key") = JsonValue(std::string("count"));
+    });
+    Bench->Enter(1);
+    Bench->Select({ StepBox("start") });
+    EXPECT_EQ(Bench->ShownPath(), "$.data.states{moving}.steps{start}");
+    Bench->Select({ "$.data.states[1].steps[2]" });
+    EXPECT_EQ(Bench->ShownPath(), "$.data.states[1].steps[2]");
+}
+
+TEST_F(LogicWorkbenchTest, AnOptionThatAsksForNothingSaysNothingOfIt)
+{
+    const auto label = [&] { return BoxAt(StepBox("pick"))->Outlets.front().Label; };
+    const auto ask = [&](std::string_view when) {
+        Change([&](JsonValue& data) {
+            for (JsonValue& step : data.Find("states")->AsArray()[1].Find("steps")->AsArray())
+                if (JsonValue* options = step.Find("options"))
+                    SetMember(options->AsArray().front(), "when", *JsonParse(when));
+        });
+    };
+    Bench->Enter(1);
+    const std::string plain = label();
+    ask("[]");
+    EXPECT_EQ(label(), plain);
+    ask(R"([{ "gone": { "slot": "car" } }])");
+    EXPECT_EQ(label(), plain + ", if car is gone");
+}
+
 TEST_F(LogicWorkbenchTest, NoQueryIsAdvisedForWhatIsHeardAnywhereOrHasNone)
 {
     const auto listens = [&](const std::function<void(JsonValue& step)>& change) {
@@ -606,6 +669,12 @@ TEST_F(LogicWorkbenchTest, NoQueryIsAdvisedForWhatIsHeardAnywhereOrHasNone)
         EraseMember(step, "at");
         SetMember(step, "anywhere", JsonValue(true));
     });
+    Change([](JsonValue& data) {
+        for (JsonValue& step : data.Find("states")->AsArray()[1].Find("steps")->AsArray())
+            if (step.Find("wait_for") != nullptr)
+                SetMember(step, "anywhere", JsonValue(false));
+    });
+    EXPECT_EQ(Bench->Advice().size(), 1u) << "it hears one thing after all";
     listens([](JsonValue& step) {
         EraseMember(step, "anywhere");
         SetMember(step, "wait_for", JsonValue(std::string("interact.use")));

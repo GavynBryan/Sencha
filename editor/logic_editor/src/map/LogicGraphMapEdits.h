@@ -18,7 +18,7 @@ class LogicGraphOutline;
 // Puts elements where the map now draws them. False when none of them is one.
 [[nodiscard]] bool MoveOnLogicMap(JsonValue& data, std::span<const MapMove::Place> places);
 // Lets the map draw these boxes where it would. False when none was put anywhere.
-[[nodiscard]] bool LetGoOnLogicMap(JsonValue& data, std::span<const std::string> boxes);
+[[nodiscard]] bool ForgetPlacesOnLogicMap(JsonValue& data, std::span<const std::string> boxes);
 
 // An arrow drawn from a box to another: a wire between two steps, or an exit from one state to another.
 [[nodiscard]] std::optional<std::string> ConnectOnLogicMap(JsonValue& data, const MapConnect& arrow,

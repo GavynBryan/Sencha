@@ -43,14 +43,13 @@ void ExplorerTable::Choose(std::string_view explorer, std::string_view key, Expl
     const ExplorerRow* row = Find(explorer);
     if (row == nullptr || !row->Choose)
         return;
-    if (row->TakesDoubleClickAsOne)
+    if (row->DoubleClick != ExplorerDoubleClick::AsSent)
     {
-        if (choice == ExplorerChoice::Commit)
-        {
-            DoubleClicked = key;
-            return;
-        }
         if (choice == ExplorerChoice::Pick && key == doubleClicked)
+            return;
+        if (choice == ExplorerChoice::Commit)
+            DoubleClicked = key;
+        if (choice == ExplorerChoice::Commit && row->DoubleClick == ExplorerDoubleClick::PicksOnce)
             return;
     }
     row->Choose(key, choice, mark);

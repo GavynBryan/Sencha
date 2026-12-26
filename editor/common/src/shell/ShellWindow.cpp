@@ -960,13 +960,14 @@ void ShellWindow::PublishSelection(IWorkspace* workspace)
     const WorkspaceSelectionFacet selection = workspace != nullptr ? workspace->Selection() : WorkspaceSelectionFacet{};
     // Whatever was held, typed, dragged or renamed for what was selected
     // before no longer applies to anything.
-    if (selection.Revision != ShownRevision || selection.Title != ShownSelection)
+    const bool moved = !IsSameSelection(selection, ShownRevision, ShownSelection);
+    ShownRevision = selection.Revision;
+    ShownSelection = selection.Title;
+    if (moved)
     {
         Sheets->MovedOn(SheetId::Selection);
         Title = TitleEdit::Resting;
         Renaming = {};
-        ShownRevision = selection.Revision;
-        ShownSelection = selection.Title;
         if (Menus->Showing() == RailMenus::Popover::Color || Menus->Showing() == RailMenus::Popover::Choices)
             Menus->Show(RailMenus::Popover::None);
         // A drawer is about what was selected: nothing selected, nothing to show.

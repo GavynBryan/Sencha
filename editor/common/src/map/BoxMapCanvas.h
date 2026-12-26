@@ -34,11 +34,11 @@ public:
     [[nodiscard]] MapDrawing Draw() const;
 
 private:
-    enum class Seen : std::uint8_t
+    enum class Framing : std::uint8_t
     {
         NotYet,
-        // Framed, and not moved since.
-        Framed,
+        // And not moved since.
+        Whole,
         AsMoved,
     };
 
@@ -55,6 +55,6 @@ private:
     MapGround Ground;
     float PixelScale = 1.0f;
     MapView View;
-    Seen From = Seen::NotYet;
+    Framing Framed = Framing::NotYet;
     BoxMapPointer Pointer;
 };

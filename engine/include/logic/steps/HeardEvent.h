@@ -58,6 +58,7 @@ struct CompiledHeardEvent
     std::uint16_t InstigatorMember = kNoAuthoredMember;
 };
 
+[[nodiscard]] bool IsHeardAnywhere(const JsonValue& authored);
 // `member` names the event.
 bool ReadHeardEvent(const JsonValue& authored, std::string_view member, std::string_view where, HeardEventDesc& out,
                     const AuthoredDescReading& reading);

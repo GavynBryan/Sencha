@@ -27,7 +27,7 @@ void BoxMapCanvas::Show(BoxMap map, const MapGround& ground, float pixelScale)
     Ground = ground;
     PixelScale = pixelScale;
     LayOut();
-    if (!Given.Boxes.empty() && (From == Seen::NotYet || (From == Seen::Framed && moved)))
+    if (!Given.Boxes.empty() && (Framed == Framing::NotYet || (Framed == Framing::Whole && moved)))
         FrameAll();
 }
 
@@ -36,7 +36,7 @@ void BoxMapCanvas::FrameAll()
     const float margin = kMargin * PixelScale;
     const Rect2d area(Ground.Clear.Position + Vec2d(margin, margin), Ground.Clear.Size - Vec2d(margin, margin) * 2.0f);
     View = MapView::Framing(Laid.Bounds(), area, { .Least = MapBoxMetrics::kLeastFramedScale * PixelScale, .Most = PixelScale });
-    From = area.Size.X > 0.0f && area.Size.Y > 0.0f ? Seen::Framed : Seen::NotYet;
+    Framed = area.Size.X > 0.0f && area.Size.Y > 0.0f ? Framing::Whole : Framing::NotYet;
 }
 
 void BoxMapCanvas::BringIntoView(std::string_view key)
@@ -58,7 +58,7 @@ void BoxMapCanvas::BringIntoView(std::string_view key)
     if (by.Magnitude() <= 0.0f)
         return;
     View.Pan(by);
-    From = Seen::AsMoved;
+    Framed = Framing::AsMoved;
 }
 
 void BoxMapCanvas::Cancel()
@@ -101,7 +101,7 @@ BoxMapPointer::Took BoxMapCanvas::OnInput(const InputEvent& event)
     BoxMapPointer::Took took = Pointer.Take(event, { .Map = Map, .Laid = Laid, .View = View, .Zoom = Zoom(),
                                                      .Reach = kReach * PixelScale, .HasText = HasText() });
     if (!(View == before))
-        From = Seen::AsMoved;
+        Framed = Framing::AsMoved;
     if (wereMoving || Pointer.IsMovingBoxes())
         LayOut();
     return took;

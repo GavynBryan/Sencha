@@ -238,8 +238,8 @@ private:
         const auto when = std::ranges::find(outlet.Member->Each, LogicMemberForm::Conditions, &LogicStepMember::Form);
         const JsonValue* asked =
             when != outlet.Member->Each.end() ? FindMember(elements[*outlet.Index], when->Name) : nullptr;
-        return asked != nullptr ? std::format("{}, if {}", outlet.Label, WordsForConditions(Wording, asked))
-                                : outlet.Label;
+        return IsUnconditional(asked) ? outlet.Label
+                                      : std::format("{}, if {}", outlet.Label, WordsForConditions(Wording, asked));
     }
 
     void AddWires(const LogicGraphElement& element, const JsonValue& step)
