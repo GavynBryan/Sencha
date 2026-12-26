@@ -9,11 +9,13 @@
 
 #include <gtest/gtest.h>
 
+#include <render/CameraProjection.h>
 #include <render/EngineMaterialShaders.h>
 #include <render/MaterialCache.h>
 #include <render/MeshDrawInstance.h>
 #include <render/pass/MeshForwardPass.h>
 #include <render/RenderQueue.h>
+#include <render/feature/BlendedMeshRenderFeature.h>
 
 namespace
 {
@@ -192,6 +194,39 @@ TEST(MaterialPassDerivation, OpaqueAndMaskShareTheForwardPass)
     EXPECT_NE(SelectOpaquePipeline(masked), SelectOpaquePipeline(opaque));
 }
 
+// What is mirrored is drawn from the copy of the scene, so without that there is none of it either.
+TEST(BlendedSceneReads, AreHeldToTheViewsTunables)
+{
+    constexpr SceneReads all{ .Depth = true, .Color = true, .Mirrored = true };
+    struct Case
+    {
+        bool CopiesSceneColor;
+        bool MirrorsSceneOnScreen;
+        SceneReads Allowed;
+    };
+    for (const Case& c : { Case{ true, true, all },
+                           Case{ true, false, { .Depth = true, .Color = true } },
+                           Case{ false, true, { .Depth = true } } })
+    {
+        RenderViewFrame view;
+        view.Camera.Projection = MakeVulkanPerspective(1.0f, 1.0f, 0.1f, 100.0f);
+        view.CopiesSceneColor = c.CopiesSceneColor;
+        view.MirrorsSceneOnScreen = c.MirrorsSceneOnScreen;
+        EXPECT_EQ(AllowedSceneReads(all, view), c.Allowed) << c.CopiesSceneColor << c.MirrorsSceneOnScreen;
+        EXPECT_FALSE(AllowedSceneReads({}, view).Any());
+    }
+}
+
+// The search follows a ray to where it vanishes on screen, and without perspective it never does.
+TEST(BlendedSceneReads, MirrorNothingOnScreenWithoutPerspective)
+{
+    RenderViewFrame view;
+    view.MirrorsSceneOnScreen = true;
+    view.Camera.Projection = MakeVulkanOrthographic(-1.0f, 1.0f, -1.0f, 1.0f, 0.1f, 100.0f);
+    EXPECT_EQ(AllowedSceneReads({ .Depth = true, .Color = true, .Mirrored = true }, view),
+              (SceneReads{ .Depth = true, .Color = true }));
+}
+
 // The scene is drawn in two scopes instead of one, and copied, only on a frame that reads it.
 TEST(BlendedSceneReads, AreWhatTheShadersOfTheItemsInViewRead)
 {
@@ -214,7 +249,8 @@ TEST(BlendedSceneReads, AreWhatTheShadersOfTheItemsInViewRead)
     add(glass);
     EXPECT_FALSE(MeshForwardPass::BlendedReadsOfScene(queue, materials, lights).Any());
     add(water);
-    EXPECT_EQ(MeshForwardPass::BlendedReadsOfScene(queue, materials, lights), (SceneReads{ .Depth = true, .Color = true }));
+    EXPECT_EQ(MeshForwardPass::BlendedReadsOfScene(queue, materials, lights),
+              (SceneReads{ .Depth = true, .Color = true, .Mirrored = true }));
 
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     lights.DebugView = RenderDebugView::WorldNormals;

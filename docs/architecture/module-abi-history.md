@@ -4606,6 +4606,24 @@ scene that holds one is cooked again. No save or wire format changes.
 
 ## v264
 
+**A fluid mirrors what is on screen first,** and its room's picture where the mirrored ray meets nothing there.
+`RenderPhase::Mirrored` comes between `MainColor` and `Blended`, so the values after it move, and `GpuScope` gains
+`PhaseMirrored`. A material shader may bring a second fragment stage that draws what its surfaces mirror
+(`MaterialShaderDesc::MirroredFragmentSpirv`), which the SDK's new `scene_reflection.glsli` reads. `SceneReads` gains `Mirrored`,
+which registration sets, and `FrameContext` gains `MirroredBindless`.
+
+`RenderViewFrame` gains `MirrorsSceneOnScreen`, off by default: a host that fills its own view sets it to get the search, and
+registers `MirroredMeshRenderFeature`, without which its water mirrors the ambient light alone. A view without perspective is
+never searched. `ScratchTag` gains `MirroredViewUniforms` and `MirroredInstanceData`, so
+`ImmediateVertices` and the values after it move. `MeshDrawVariant::RoomReflections` is now `Reflections`, a `ReflectionSource`,
+and `kRoomReflectionVariantCount` is gone.
+
+In the shader includes `REFLECTS_ROOMS`, a bool, is now `REFLECTION_SOURCE`, one of three: a game's shader that tested
+`REFLECTS_ROOMS` now tests `REFLECTION_SOURCE == REFLECTS_ROOMS`. `render.reflections.on_screen` turns the search off. A render capture is
+of schema 22. No save, wire, scene or cooked format changes.
+
+## v265
+
 **Strikes are delivered in one place, and made by verbs.** `StrikeDelivery` (`strike/StrikeDelivery.h`) applies a
 strike's effects and announces `projectile.hit` for projectiles, contact lines and `strike.trace` alike, names the
 region struck with `HitRegionResolver::RegionStruck` and scales it; `ApplyStrikeEffect` and `TakesStrikeEffects` are the
