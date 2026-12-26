@@ -388,6 +388,7 @@ void RigidBodyBinding::MatchTouched(World& world)
     }
     if (!State->New.empty())
     {
+        WakeWhatNewSolidsMet();
         Owned.insert(Owned.end(), State->New.begin(), State->New.end());
         State->New.clear();
         std::ranges::sort(Owned, {}, &BodyRecord::Entity);
@@ -404,6 +405,21 @@ void RigidBodyBinding::MakeBody(const World& world, EntityId entity)
     State->New.push_back({ entity, id, source });
     State->Commands.AddComponent<PhysicsBodyLink>(entity, PhysicsBodyLink{ id });
     DrawWhatMoves(world, State->Commands, entity, source.Motion());
+}
+
+// What was made with them stays as it was authored, so a room of sleeping props loads asleep.
+void RigidBodyBinding::WakeWhatNewSolidsMet()
+{
+    if (Owned.empty())
+        return;
+    std::vector<PhysicsBodyId> met;
+    for (const BodyRecord& made : State->New)
+        if (!made.Made.Volume.IsTrigger && made.Made.MotionHere() != BodyMotion::Dynamic)
+            Simulation->CollectLooseBodies(Simulation->GetWorldBounds(made.Body), met);
+    for (const PhysicsBodyId body : met)
+        if (!Simulation->IsBodyActive(body)
+            && std::ranges::find(State->New, body, &BodyRecord::Body) == State->New.end())
+            Simulation->WakeBody(body);
 }
 
 void RigidBodyBinding::MatchBody(World& world, BodyRecord& record)
