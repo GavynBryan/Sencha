@@ -19,8 +19,6 @@ namespace
 constexpr float kStrokePixels = 1.0f;
 constexpr int kRingSegments = 64;
 constexpr float kFullTurn = 2.0f * std::numbers::pi_v<float>;
-// How long the edges of an angle with no length of its own are drawn, in design pixels.
-constexpr float kEdgeDp = 96.0f;
 // Where a fan's arc sits along its edges.
 constexpr float kArcAlongEdge = 0.35f;
 // A lower limit's knob stands nearer than an upper one's, so two at zero are both in reach.
@@ -33,7 +31,8 @@ template <typename Shape>
 concept HasKnob = requires(const Shape& shape, const PixelProjection& view) { shape.Knob(view); };
 
 template <typename Shape>
-concept MeasuresAnAngle = std::same_as<Shape, AngleFan> || std::same_as<Shape, TurnLimit>;
+concept MeasuresAnAngle = std::same_as<Shape, AngleFan> || std::same_as<Shape, TurnLimit>
+                         || std::same_as<Shape, AxisTurn>;
 
 Vec3d AcrossTheView(const Vec3d& axis, const PixelProjection& view)
 {
@@ -45,15 +44,36 @@ bool SeenEndOn(const Vec3d& axis, const PixelProjection& view)
     return axis.Cross(view.Forward()).Magnitude() < kLeastTilt;
 }
 
-float MetresOfDefaultEdge(const Vec3d& at, const PixelProjection& view)
+float MetresOf(float designPixels, const Vec3d& at, const PixelProjection& view)
 {
-    return view.WorldSizeForPixels(at, EditorUi::Px(kEdgeDp));
+    return view.WorldSizeForPixels(at, EditorUi::Px(designPixels));
+}
+
+Vec3d MiddleOfTurn(const auto& turn, const PixelProjection& view)
+{
+    return turn.Centre + turn.Axis * MetresOf(turn.AlongAxisDp, turn.Centre, view);
+}
+
+Vec3d KnobOfTurn(const auto& turn, float reachDp, const PixelProjection& view)
+{
+    const float radians = ToRadians(turn.Value);
+    return MiddleOfTurn(turn, view)
+         + (turn.Zero * std::cos(radians) + turn.Axis.Cross(turn.Zero) * std::sin(radians))
+               * MetresOf(reachDp, turn.Centre, view);
+}
+
+// In degrees, from minus half a turn to half a turn.
+std::optional<float> TurnUnder(const auto& turn, const PixelProjection& view, Vec2d pointer)
+{
+    const std::optional<double> radians = GizmoMath::AngleOnPlane(view.RayThroughPixel(pointer), MiddleOfTurn(turn, view),
+                                                                  turn.Axis, turn.Zero, turn.Axis.Cross(turn.Zero));
+    return radians ? std::optional(ToDegrees(static_cast<float>(*radians))) : std::nullopt;
 }
 
 // Where the line an AxisDistance's knob slides along starts.
 Vec3d SlideOrigin(const AxisDistance& slide, const PixelProjection& view)
 {
-    return slide.Origin + slide.KnobOffsetDp * view.WorldSizeForPixels(slide.Origin, EditorUi::Px(1.0f));
+    return slide.Origin + slide.KnobOffsetDp * MetresOf(1.0f, slide.Origin, view);
 }
 
 // An AngleFan as one view draws it.
@@ -70,7 +90,7 @@ struct OpenedFan
         , Axis(fan.Axis)
         , Across(fan.Across.value_or(AcrossTheView(fan.Axis, view)))
         , HalfRadians(ToRadians(fan.Measure == FanMeasure::EdgeToEdge ? fan.Value * 0.5f : fan.Value))
-        , Length(fan.EdgeLength > 0.0f ? fan.EdgeLength : MetresOfDefaultEdge(fan.Apex, view))
+        , Length(fan.EdgeLength > 0.0f ? fan.EdgeLength : MetresOf(kAngleEdgeDp, fan.Apex, view))
     {
     }
 
@@ -180,26 +200,38 @@ std::optional<float> AngleFan::ValueAt(const PixelProjection& view, Vec2d pointe
 
 std::optional<Vec3d> TurnLimit::Knob(const PixelProjection& view) const
 {
-    const float reach = MetresOfDefaultEdge(Centre, view) * (Side < 0.0f ? kLowerTurnReach : 1.0f);
-    const float radians = ToRadians(Value);
-    return Centre + (Zero * std::cos(radians) + Axis.Cross(Zero) * std::sin(radians)) * reach;
+    return KnobOfTurn(*this, EdgeDp * (Side < 0.0f ? kLowerTurnReach : 1.0f), view);
 }
 
 void TurnLimit::AppendStrokes(const PixelProjection& view, const Vec4& colour,
                               std::vector<EditorLineSegment>& out) const
 {
-    out.push_back({ Centre, *Knob(view), colour, kStrokePixels });
+    out.push_back({ MiddleOfTurn(*this, view), *Knob(view), colour, kStrokePixels });
 }
 
 std::optional<float> TurnLimit::ValueAt(const PixelProjection& view, Vec2d pointer) const
 {
-    const std::optional<double> angle =
-        GizmoMath::AngleOnPlane(view.RayThroughPixel(pointer), Centre, Axis, Zero, Axis.Cross(Zero));
-    if (!angle)
+    const std::optional<float> degrees = TurnUnder(*this, view, pointer);
+    if (!degrees)
         return std::nullopt;
-    const float outward = Side * ToDegrees(static_cast<float>(*angle));
+    const float outward = Side * *degrees;
     // The angle wraps to negative past half a turn: there the limit stays at its furthest.
     return Side * (outward < -90.0f ? 180.0f : std::max(0.0f, outward));
+}
+
+std::optional<Vec3d> AxisTurn::Knob(const PixelProjection& view) const
+{
+    return KnobOfTurn(*this, EdgeDp, view);
+}
+
+void AxisTurn::AppendStrokes(const PixelProjection& view, const Vec4& colour, std::vector<EditorLineSegment>& out) const
+{
+    out.push_back({ MiddleOfTurn(*this, view), *Knob(view), colour, kStrokePixels });
+}
+
+std::optional<float> AxisTurn::ValueAt(const PixelProjection& view, Vec2d pointer) const
+{
+    return TurnUnder(*this, view, pointer);
 }
 
 std::optional<Vec3d> AxisDistance::Knob(const PixelProjection& view) const

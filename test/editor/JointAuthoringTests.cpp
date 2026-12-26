@@ -125,7 +125,7 @@ TEST_F(JointAuthoringTest, AJointIsPlacedFromTheCreateListWithAMarkerOfItsOwn)
 
 TEST_F(JointAuthoringTest, OnlyTheRowsItsKindUsesAreShownInTheOrderTheyAreDeclared)
 {
-    EXPECT_EQ(Rows(), (std::vector<std::string>{ "kind", "a", "b", "ends_collide", "min_angle", "max_angle", "motor",
+    EXPECT_EQ(Rows(), (std::vector<std::string>{ "kind", "a", "b", "ends_collide", "min_angle", "max_angle", "friction", "motor",
                                                  "motor_max_force", "motor_acceleration", "break_force", "break_torque",
                                                  "valid" }));
     ASSERT_EQ(Inspector.CommitEdit("PhysicsJoint/kind", "pulley"), PropertyEditResult::Applied);
@@ -343,34 +343,52 @@ TEST_F(JointAuthoringTest, ALimitIsDraggedOnItsOwnSideOfZero)
     EXPECT_NEAR(Made().MaxPosition, 2.5f, 0.05f);
 }
 
-TEST_F(JointAuthoringTest, ASwingAndTwistsConeIsDrawnAndItsRimSetsHowFarItLeans)
+TEST_F(JointAuthoringTest, ASwingAndTwistsOvalConeIsDrawnAndEachWidthIsDraggedOnItsRim)
 {
     const Vec3d at(0.0f, 1.0f, 0.0f);
     PhysicsJoint joint = Made();
     joint.Kind = JointKind::SwingTwist;
-    joint.MaxSwing = ToRadians(30.0f);
+    joint.MaxSwing = ToRadians(50.0f);
+    joint.MaxSwingAcross = ToRadians(20.0f);
     Edit(joint);
     // Half a metre of cone leaning toward `side`.
     const auto rim = [&](float degrees, const Vec3d& side) {
         return at + (Vec3d::Up() * std::cos(ToRadians(degrees)) + side * std::sin(ToRadians(degrees))) * 0.5f;
     };
-    for (const Vec3d side : { Vec3d::Right(), -Vec3d::Right(), Vec3d::Forward(), -Vec3d::Forward() })
-        EXPECT_TRUE(IsDrawn(at, rim(30.0f, side)));
-
-    // From the side, then from above, looking down into it.
-    for (const ViewportOrientation orientation : { ViewportOrientation::Front, ViewportOrientation::Top })
+    for (const float way : { 1.0f, -1.0f })
     {
-        See(orientation);
+        EXPECT_TRUE(IsDrawn(at, rim(50.0f, Vec3d::Right() * way)));
+        EXPECT_TRUE(IsDrawn(at, rim(20.0f, Vec3d::Forward() * way)));
+    }
+
+    struct Width
+    {
+        float PhysicsJoint::* Of;
+        Vec3d Toward;
+        ViewportOrientation SeenFrom;
+    };
+    const Width widths[] = { { &PhysicsJoint::MaxSwing, Vec3d::Right(), ViewportOrientation::Front },
+                             { &PhysicsJoint::MaxSwing, Vec3d::Right(), ViewportOrientation::Top },
+                             { &PhysicsJoint::MaxSwingAcross, Vec3d::Forward(), ViewportOrientation::Right },
+                             { &PhysicsJoint::MaxSwingAcross, Vec3d::Forward(), ViewportOrientation::Top } };
+    for (const Width& width : widths)
+    {
+        const bool across = width.Of == &PhysicsJoint::MaxSwingAcross;
+        SCOPED_TRACE(testing::Message() << "across " << across << " seen from " << static_cast<int>(width.SeenFrom));
+        See(width.SeenFrom);
         const HandleMarks marks = Shown();
-        ASSERT_EQ(marks.Knobs.size(), 1u) << "a cone's one, and none of a hinge's";
-        const Vec3d knob = marks.Knobs[0].World;
-        const Vec3d side = (knob - at - Vec3d::Up() * (knob - at).Y).Normalized();
-        EXPECT_LT((knob - rim(30.0f, side)).Magnitude(), 1e-3f) << "the knob is on the rim that is drawn";
-        Drag(knob, rim(60.0f, side));
-        EXPECT_NEAR(ToDegrees(Made().MaxSwing), 60.0f, 1.0f);
-        EXPECT_TRUE(IsDrawn(at, rim(ToDegrees(Made().MaxSwing), Vec3d::Right())));
+        ASSERT_EQ(marks.Knobs.size(), 2u) << "a cone's two, and none of a hinge's";
+        const Vec3d knob = marks.Knobs[across ? 1 : 0].World;
+        EXPECT_LT((knob - rim(ToDegrees(joint.*width.Of), width.Toward)).Magnitude(), 1e-3f)
+            << "the knob is on the rim that is drawn";
+        Drag(knob, rim(60.0f, width.Toward));
+        PhysicsJoint expected = joint;
+        expected.*width.Of = Made().*width.Of;
+        EXPECT_NEAR(ToDegrees(Made().*width.Of), 60.0f, 1.0f);
+        EXPECT_EQ(Made(), expected) << "and the other width is as it was";
+        EXPECT_TRUE(IsDrawn(at, rim(ToDegrees(Made().*width.Of), width.Toward)));
         Commands.Undo();
-        EXPECT_FLOAT_EQ(Made().MaxSwing, joint.MaxSwing) << "one step";
+        EXPECT_EQ(Made(), joint) << "one step";
         EXPECT_FALSE(Commands.CanUndo());
     }
 
@@ -378,5 +396,23 @@ TEST_F(JointAuthoringTest, ASwingAndTwistsConeIsDrawnAndItsRimSetsHowFarItLeans)
     DragTo(Shown().Knobs[0].World, rim(120.0f, Vec3d::Right()));
     EXPECT_GT(ToDegrees(Made().MaxSwing), 90.0f) << "past flat";
     Escape();
-    EXPECT_FLOAT_EQ(Made().MaxSwing, joint.MaxSwing);
+    EXPECT_EQ(Made(), joint);
+}
+
+TEST_F(JointAuthoringTest, OnlyAJointThatMovesHasAGripAndABallThatGripsATorqueToBreakAt)
+{
+    for (const auto& [kind, grips] : { std::pair{ "ball", true }, { "hinge", true }, { "slider", true },
+                                       { "swing_twist", true }, { "fixed", false }, { "distance", false },
+                                       { "pulley", false } })
+    {
+        SCOPED_TRACE(kind);
+        (void)Inspector.CommitEdit("PhysicsJoint/kind", kind);
+        EXPECT_EQ(Shows("friction"), grips);
+        EXPECT_EQ(Shows("max_swing_across"), std::string_view(kind) == "swing_twist");
+    }
+    ASSERT_EQ(Inspector.CommitEdit("PhysicsJoint/kind", "ball"), PropertyEditResult::Applied);
+    EXPECT_FALSE(Shows("break_torque"));
+    ASSERT_EQ(Inspector.CommitEdit("PhysicsJoint/friction", "0.5"), PropertyEditResult::Applied);
+    EXPECT_FLOAT_EQ(Made().Friction, 0.5f);
+    EXPECT_TRUE(Shows("break_torque"));
 }

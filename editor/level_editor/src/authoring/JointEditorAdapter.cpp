@@ -18,7 +18,6 @@
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
-#include <numbers>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -30,6 +29,7 @@ namespace
 constexpr std::string_view kEndA = "a";
 constexpr std::string_view kEndB = "b";
 constexpr std::string_view kMotorTarget = "motor_target";
+constexpr std::string_view kBreakTorque = "break_torque";
 // Metres.
 constexpr float kAxisHalfLength = 0.5f;
 constexpr float kAnchorMark = 0.08f;
@@ -49,12 +49,14 @@ struct FieldUse
 
 constexpr std::uint32_t kDriven = Bit(JointKind::Hinge) | Bit(JointKind::Slider);
 constexpr std::uint32_t kTiedAtPoints = Bit(JointKind::Distance) | Bit(JointKind::Pulley);
+constexpr std::uint32_t kGripping = kDriven | Bit(JointKind::Ball) | Bit(JointKind::SwingTwist);
 constexpr FieldUse kUses[] = {
     { "min_angle", Bit(JointKind::Hinge) },
     { "max_angle", Bit(JointKind::Hinge) },
     { "min_position", Bit(JointKind::Slider) },
     { "max_position", Bit(JointKind::Slider) },
     { "max_swing", Bit(JointKind::SwingTwist) },
+    { "max_swing_across", Bit(JointKind::SwingTwist) },
     { "min_twist", Bit(JointKind::SwingTwist) },
     { "max_twist", Bit(JointKind::SwingTwist) },
     { "offset_a", kTiedAtPoints },
@@ -64,15 +66,25 @@ constexpr FieldUse kUses[] = {
     { "second_wheel", Bit(JointKind::Pulley) },
     { "ratio", Bit(JointKind::Pulley) },
     { "rope_length", Bit(JointKind::Pulley) },
+    { "friction", kGripping },
     { "motor", kDriven },
     { "motor_max_force", kDriven },
     { "motor_acceleration", kDriven },
-    { "break_torque", ~(kTiedAtPoints | Bit(JointKind::Ball)) },
+    { kBreakTorque, ~kTiedAtPoints },
     // Rows of the adapter's own stand for these.
     { kEndA, 0 },
     { kEndB, 0 },
     { kMotorTarget, 0 },
 };
+
+bool MeansSomethingTo(const PhysicsJoint& joint, std::string_view field)
+{
+    // A ball carries no torque until it grips.
+    if (field == kBreakTorque && joint.Kind == JointKind::Ball && joint.Friction == 0.0f)
+        return false;
+    const FieldUse* use = std::ranges::find(kUses, field, &FieldUse::Field);
+    return use == std::ranges::end(kUses) || (use->Kinds & Bit(joint.Kind)) != 0;
+}
 
 const PhysicsJoint* JointOn(const EditorScene& scene, EntityId entity)
 {
@@ -114,18 +126,6 @@ void DrawFrame(ViewportAffordanceOutput& output, const Transform3f& pose, JointK
         AppendArrow(output, at - pose.Up() * kAxisHalfLength, at + pose.Up() * kAxisHalfLength, pose.Right(), colour);
 }
 
-// The cone the joint may lean in, as a rim and four lines from its point.
-void DrawSwing(ViewportAffordanceOutput& output, const Transform3f& pose, float swing, Vec4 colour)
-{
-    const WireCircle rim{ .Centre = pose.Position + pose.Up() * (std::cos(swing) * kJointLimitRadius),
-                          .Zero = pose.Right(),
-                          .Quarter = pose.Up().Cross(pose.Right()),
-                          .Radius = std::sin(swing) * kJointLimitRadius };
-    AppendArc(output.Lines, rim, 0.0f, 2.0f * std::numbers::pi_v<float>, colour, EditorTheme::OverlayLinePixels);
-    for (const Vec3d side : { rim.Zero, -rim.Zero, rim.Quarter, -rim.Quarter })
-        AppendLine(output, pose.Position, rim.Centre + side * rim.Radius, colour);
-}
-
 void DrawLimits(ViewportAffordanceOutput& output, const Transform3f& pose, const PhysicsJoint& joint, Vec4 colour)
 {
     const Vec3d at = pose.Position;
@@ -147,7 +147,11 @@ void DrawLimits(ViewportAffordanceOutput& output, const Transform3f& pose, const
             AppendLine(output, at + up * position - right * kTrackTick, at + up * position + right * kTrackTick, colour);
     }
     if (joint.Kind == JointKind::SwingTwist)
-        DrawSwing(output, pose, joint.MaxSwing, colour);
+        AppendConeEdges(output.Lines,
+                        { .Apex = at, .Axis = up, .Toward = right,
+                          .Limit = { .Toward = joint.MaxSwing, .Across = joint.MaxSwingAcross },
+                          .Length = kJointLimitRadius },
+                        colour, EditorTheme::OverlayLinePixels);
 }
 
 Vec3d TiePoint(const Transform3f& joint, const PlacedJointEnd& end, const Vec3d& offset)
@@ -206,8 +210,7 @@ public:
     bool ShowsField(const EditorComponentInspectorContext& context, std::string_view field) const override
     {
         const PhysicsJoint* joint = JointOn(context.Scene, context.Entity);
-        const FieldUse* use = std::ranges::find(kUses, field, &FieldUse::Field);
-        return joint == nullptr || use == std::ranges::end(kUses) || (use->Kinds & Bit(joint->Kind)) != 0;
+        return joint == nullptr || MeansSomethingTo(*joint, field);
     }
 
     std::vector<PropertyNode> InspectorNodes(const EditorComponentInspectorContext& context) const override

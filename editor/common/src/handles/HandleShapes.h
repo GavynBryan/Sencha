@@ -30,6 +30,9 @@ struct RadiusRing
     [[nodiscard]] std::optional<float> ValueAt(const PixelProjection& view, Vec2d pointer) const;
 };
 
+// How long the edges of an angle are drawn, in design pixels, where nothing says.
+inline constexpr float kAngleEdgeDp = 96.0f;
+
 // How far a shape reaches out from an axis, across the view.
 struct AxisRadius
 {
@@ -78,6 +81,24 @@ struct TurnLimit
     Vec3d Zero;
     float Side = 1.0f;
     float Value = 0.0f;
+    // How far along the axis from `Centre` it is drawn, and how far out, in design pixels.
+    float AlongAxisDp = 0.0f;
+    float EdgeDp = kAngleEdgeDp;
+
+    [[nodiscard]] std::optional<Vec3d> Knob(const PixelProjection& view) const;
+    void AppendStrokes(const PixelProjection& view, const Vec4& colour, std::vector<EditorLineSegment>& out) const;
+    [[nodiscard]] std::optional<float> ValueAt(const PixelProjection& view, Vec2d pointer) const;
+};
+
+// A turn about `Axis` from `Zero`, any way, laid out as a TurnLimit is.
+struct AxisTurn
+{
+    Vec3d Centre;
+    Vec3d Axis;
+    Vec3d Zero;
+    float Value = 0.0f;
+    float AlongAxisDp = 0.0f;
+    float EdgeDp = kAngleEdgeDp;
 
     [[nodiscard]] std::optional<Vec3d> Knob(const PixelProjection& view) const;
     void AppendStrokes(const PixelProjection& view, const Vec4& colour, std::vector<EditorLineSegment>& out) const;
@@ -107,7 +128,8 @@ struct WheeledNumber
     float Value = 0.0f;
 };
 
-using HandleShape = std::variant<RadiusRing, AxisRadius, AngleFan, TurnLimit, AxisDistance, WheeledNumber>;
+using HandleShape = std::variant<RadiusRing, AxisRadius, AngleFan, TurnLimit, AxisTurn, AxisDistance,
+                                 WheeledNumber>;
 
 [[nodiscard]] bool MeasuresAngle(const HandleShape& shape);
 [[nodiscard]] std::optional<Vec3d> HandleKnobPoint(const HandleShape& shape, const PixelProjection& view);

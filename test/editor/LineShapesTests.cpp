@@ -1,4 +1,5 @@
 #include "render/LineShapes.h"
+#include "render/ShapeFills.h"
 
 #include <math/Angle.h>
 
@@ -76,4 +77,23 @@ TEST(LineShapes, ABoxsEdgesEndExactlyOnItsCorners)
             EXPECT_TRUE(end.Y == box.Min.Y || end.Y == box.Max.Y);
             EXPECT_TRUE(end.Z == box.Min.Z || end.Z == box.Max.Z);
         }
+}
+
+TEST(ShapeFills, AConesDomeIsAllThatItAllows)
+{
+    const WireCone cone{ .Apex = Vec3d(1.0f, 2.0f, 3.0f), .Axis = Vec3d::Up(), .Toward = Vec3d::Right(),
+                         .Limit = { .Toward = 1.9f, .Across = 0.4f }, .Length = 2.0f };
+    std::vector<ColoredVertex> triangles;
+    AppendConeMouthFill(triangles, cone, Vec4(1.0f, 1.0f, 1.0f, 0.5f));
+    float furthest = 0.0f;
+    for (const ColoredVertex& corner : triangles)
+    {
+        const Vec3d out = corner.Position - cone.Apex;
+        EXPECT_NEAR(out.Magnitude(), cone.Length, 1e-4f);
+        const float angle = std::acos(std::clamp(out.Y / cone.Length, -1.0f, 1.0f));
+        const float way = std::atan2(out.Dot(cone.Axis.Cross(cone.Toward)), out.X);
+        EXPECT_LE(angle, MostLean(cone.Limit, way) + 0.01f);
+        furthest = std::max(furthest, angle);
+    }
+    EXPECT_NEAR(furthest, cone.Limit.Toward, 1e-3f);
 }

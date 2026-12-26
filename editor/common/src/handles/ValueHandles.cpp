@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -33,19 +34,25 @@ const ValueHandle* HandleKeyed(std::span<const ValueHandle> handles, std::string
     return found != handles.end() ? &*found : nullptr;
 }
 
-bool Within(const PixelProjection& view, const Vec3d& point, Vec2d pointer, float designPixels)
+// In pixels. Endless for a point behind the view.
+float DistanceFrom(Vec2d pointer, const Vec3d& point, const PixelProjection& view)
 {
     const std::optional<ProjectedPoint> at = view.WorldToPixel(point);
-    return at && (at->Pixel - pointer).Magnitude() <= EditorUi::Px(designPixels);
+    return at ? (at->Pixel - pointer).Magnitude() : std::numeric_limits<float>::infinity();
 }
 
 const ValueHandle* KnobUnder(std::span<const ValueHandle> handles, const PixelProjection& view, Vec2d pointer)
 {
-    const auto found = std::ranges::find_if(handles, [&](const ValueHandle& handle) {
-        const std::optional<Vec3d> knob = HandleKnobPoint(handle.Shape, view);
-        return knob && Within(view, *knob, pointer, kKnobReachDp);
-    });
-    return found != handles.end() ? &*found : nullptr;
+    const ValueHandle* under = nullptr;
+    float nearest = EditorUi::Px(kKnobReachDp);
+    for (const ValueHandle& handle : handles)
+        if (const std::optional<Vec3d> knob = HandleKnobPoint(handle.Shape, view))
+            if (const float away = DistanceFrom(pointer, *knob, view); away < nearest)
+            {
+                nearest = away;
+                under = &handle;
+            }
+    return under;
 }
 } // namespace
 
@@ -160,7 +167,7 @@ InputConsumed ValueHandles::On(const WheelEvent& event, PointerCapture&)
     if (view == nullptr || wheeled == handles.end())
         return InputConsumed::No;
     const WheeledNumber& number = std::get<WheeledNumber>(wheeled->Shape);
-    if (!Within(view->Projection, number.Centre, Pointer, kWheelReachDp))
+    if (DistanceFrom(Pointer, number.Centre, view->Projection) > EditorUi::Px(kWheelReachDp))
         return InputConsumed::No;
     if (Now == Phase::Resting && !Begin(*wheeled, Phase::Wheeling))
         return InputConsumed::No;
