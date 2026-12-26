@@ -301,7 +301,10 @@ binding's shape setting its slots, and a slot picked or filled by pressing a
 control. The movement profile (`movement/MovementProfileAuthoring`) titles
 its rules and marks each live or off in a situation the author dials, with
 what that situation resolves to and how the profile feels as sections beside
-it (`MovementPreviewProperties`). Selectors and slot maps
+it (`MovementPreviewProperties`). Every subtype that holds a decision profile, whatever a game calls it, gets the
+situation lab (`decision/DecisionProfileAuthoring`): a moment set by hand (`DecisionSituation`, `SituationProperties`)
+and what an agent would do in it (`DecisionTrial`, `TrialVerdictProperties`, `TrialReasonProperties`), decided by the engine's own
+`ChooseTactic` (`docs/gameplay/decision-agent.md`, "The situation lab"). Selectors and slot maps
 (`animation_editor` `authoring/AnimationPredicateAuthoring`) title each
 condition row as it reads, add tests of the facts and requests the project's
 schemas declare, widen a row with an "or", and choose facts, intents and

@@ -1,12 +1,11 @@
 #pragma once
 
-#include "DecisionStateGraph.h"
-#include "LeasedBinding.h"
-#include "TacticTable.h"
-
 #include <abilities/AbilityId.h>
+#include <assets/data/LeasedBinding.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <logic/decision/DecisionAgentSystem.h>
+#include <logic/decision/DecisionStateGraph.h>
+#include <logic/decision/TacticTable.h>
 #include <logic/selection/SelectionTable.h>
 #include <spatial/candidates/CandidateEvaluation.h>
 

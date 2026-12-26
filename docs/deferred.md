@@ -3631,8 +3631,9 @@ described in `docs/navigation/runtime.md`, "Agents".
   40 from its own start, always split east 3, hub 3, north 1, west 2; from varied starts, about 2 in 100.
 - **Where:** `assets/data/combat/search_place.sdata` in Loss Function, whose `crowding` criterion spreads them, and
   `tests/HuntSmoke.cpp` there (its `fan` scenario). A heavier weight and a longer reach for visited places were tried and changed nothing.
-- **Trigger:** the situation lab (ticket 6.2 of `docs/plans/enemy-behaviour.md`), which shows what each soldier weighed
-  when it chose. Settle there whether the search or the test's bound is wrong.
+- **Trigger:** playback (ticket 6.8 of `docs/plans/enemy-behaviour.md`), which shows the places each soldier of a real
+  hunt weighed when it chose. Settle there whether the search or the test's bound is wrong. The situation lab does not
+  say: it takes a place as found or not, and the spread is decided by what each place was worth.
 - **Consumer:** the test, which until then may be run again when it fails with that split.
 
 ## An item's grant shows its settings as a plain list

@@ -1,4 +1,4 @@
-#include "DecisionStateGraph.h"
+#include <logic/decision/DecisionStateGraph.h>
 
 #include <authored/AuthoredQueryRegistry.h>
 #include <core/containers/GraphWalk.h>

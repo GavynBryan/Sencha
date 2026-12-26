@@ -1,9 +1,8 @@
 #pragma once
 
-#include "DecisionTransition.h"
-
 #include <ecs/EntityId.h>
 #include <logic/decision/DecisionAgentSystem.h>
+#include <logic/decision/DecisionTransition.h>
 #include <logic/selection/SelectionRun.h>
 #include <spatial/candidates/CandidateTrace.h>
 

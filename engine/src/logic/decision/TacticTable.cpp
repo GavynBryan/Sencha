@@ -1,4 +1,4 @@
-#include "TacticTable.h"
+#include <logic/decision/TacticTable.h>
 
 #include <assets/data/DataAssetCache.h>
 #include <authored/AuthoredQueryRegistry.h>
