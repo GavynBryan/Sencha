@@ -4594,6 +4594,55 @@ TEST(ReplicationIntroductions, AnOwnershipMoveIntroducesWholeComponentsAgainToWh
     }
 }
 
+// An owner has no answer of its own for a component it has never held, so the record that makes it there gives the
+// authority's. One it holds is newer than anything that comes back, sent again before its acknowledgement arrives too.
+TEST(ReplicationIntroductions, AnOwnerTakesItsOwnRunsOnlyFromTheRecordThatMakesTheComponent)
+{
+    Pair pair([](ComponentRegistrar& components) { components.Add<Audiences>(); });
+    const EntityId entity = pair.SpawnReplicated(Transform3f{});
+    pair.Authority.AddComponent<NetOwner>(entity, NetOwner{ .Peer = 5 });
+    pair.Authority.AddComponent<Audiences>(entity, Audiences{ .Everyone = 1, .OwnerAlone = 2, .AllButOwner = 3 });
+    pair.Acknowledge = false;
+    pair.Replicate(5);
+    const EntityId mirror = pair.Mirror(entity);
+    ASSERT_TRUE(mirror.IsValid());
+    EXPECT_EQ(pair.Client.TryGet<Audiences>(mirror)->AllButOwner, 3u);
+
+    pair.Client.TryGet<Audiences>(mirror)->AllButOwner = kUntouched;
+    pair.Authority.TryGet<Audiences>(entity)->AllButOwner = 4;
+    pair.Authority.TryGet<Audiences>(entity)->Everyone = 6;
+    pair.Replicate(5);
+    EXPECT_EQ(pair.Client.TryGet<Audiences>(mirror)->Everyone, 6u) << "introduced again";
+    EXPECT_EQ(pair.Client.TryGet<Audiences>(mirror)->AllButOwner, kUntouched);
+
+    pair.Acknowledge = true;
+    pair.Replicate(5);
+    pair.Replicate(5);
+    EXPECT_EQ(pair.Client.TryGet<Audiences>(mirror)->AllButOwner, kUntouched);
+}
+
+// A prefab can author what the authority's value has since left: the owner takes the authority's, its default too.
+TEST(ReplicationIntroductions, AnOwnersOwnRunAtItsDefaultReplacesWhatItsPrefabSet)
+{
+    Pair pair([](ComponentRegistrar& components) { components.Add<Audiences>(); });
+    constexpr AssetId kPrefab{ 0xA7u };
+    StubPrefabSpawner prefabs;
+    prefabs.Register(kPrefab, [](World& world, StoragePartitionId partition) {
+        const EntityId entity = world.CreateEntity(partition);
+        world.AddComponent<Audiences>(entity, Audiences{ .Everyone = 7, .OwnerAlone = 7, .AllButOwner = 7 });
+        return std::vector<EntityId>{ entity };
+    });
+    const EntityId entity = pair.SpawnReplicated(Transform3f{});
+    pair.Authority.AddComponent<NetSpawnPrefab>(entity, NetSpawnPrefab{ .Scene = kPrefab });
+    pair.Authority.AddComponent<NetOwner>(entity, NetOwner{ .Peer = 5 });
+    pair.Authority.AddComponent<Audiences>(entity, Audiences{ .Everyone = 1 });
+    pair.Replicate(5, &prefabs);
+    const Audiences& held = *pair.Client.TryGet<Audiences>(pair.Mirror(entity));
+    EXPECT_EQ(held.Everyone, 1u);
+    EXPECT_EQ(held.OwnerAlone, 0u);
+    EXPECT_EQ(held.AllButOwner, 0u);
+}
+
 //=============================================================================
 // A value that is not finite (docs/plans/networking.md, section 6.3)
 //=============================================================================

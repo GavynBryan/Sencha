@@ -197,6 +197,46 @@ namespace
         return request.Target->HasComponent(entity, column) ? request.Target->GetComponentRaw(entity, column) : nullptr;
     }
 
+    // What an introduction stages at its default, and the owner's own runs the receiver keeps over what it carries:
+    // the owner takes the authority's only where the record makes the component (docs/plans/networking.md, 6.3).
+    struct IntroducedRuns
+    {
+        std::uint64_t Staged = 0;
+        std::uint64_t KeptOwn = 0;
+    };
+
+    IntroducedRuns IntroducedRunsOf(const ReplicatedComponent& component, bool introduced, bool seesOwnerFields,
+                                    bool held)
+    {
+        if (!introduced)
+            return {};
+        const std::uint64_t shown = ReplicationShownFields(component, seesOwnerFields, true);
+        const std::uint64_t keptOwn = held ? shown & ~ReplicationVisibleFields(component, seesOwnerFields) : 0;
+        return { .Staged = shown & ~keptOwn, .KeptOwn = keptOwn };
+    }
+
+    // `held` is what the receiver had before decoding onto `target`.
+    void KeepOwnRuns(const ReplicatedComponent& component, std::uint64_t keptOwn, const void* held,
+                     std::span<std::byte> target, std::uint64_t& fieldMask)
+    {
+        if (keptOwn == 0)
+            return;
+        assert(held != nullptr && "a component held here is its own baseline");
+        ReplicationCopyRuns(component, keptOwn, std::span(static_cast<const std::byte*>(held), component.Size), target);
+        fieldMask &= ~keptOwn;
+    }
+
+    ReplicationDecodeError DecodeKeepingOwnRuns(const ReplicatedComponent& component, NetBitReader& reader,
+                                                ReplicationImage& staging, std::uint64_t keptOwn,
+                                                std::vector<std::byte>& ownHead, std::uint64_t& fieldMask)
+    {
+        if (keptOwn != 0)
+            ownHead.assign(staging.Head().begin(), staging.Head().end());
+        const ReplicationDecodeError error = ReplicationDecodeImage(component, reader, staging, &fieldMask);
+        KeepOwnRuns(component, keptOwn, ownHead.data(), staging.Head(), fieldMask);
+        return error;
+    }
+
     // What an entity is drawn with now: the default when it carries none.
     template <typename T>
     T DrawnValueOf(const World& world, EntityId entity)
@@ -1161,6 +1201,8 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
     // A codec component's local value, staged to translate to or from its image.
     std::vector<std::byte> codecLocal;
     std::optional<ReplicationImage> staging;
+    // A codec component's owner-local runs the receiver keeps over an introduction.
+    std::vector<std::byte> ownHead;
     planned.reserve(updatedCount);
 
     for (std::uint32_t i = 0; i < updatedCount; ++i)
@@ -1270,6 +1312,8 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
                                               component->Size);
             // A repeat inside one record is a delta on the first.
             const bool startsAtDefaults = introduced && earlier == nullptr;
+            const IntroducedRuns runs =
+                IntroducedRunsOf(*component, introduced, header.SeesOwnerFields, slot.PresentInWorld);
 
             if (component->ToWire != nullptr && slot.Sink == SnapshotSink::World)
             {
@@ -1305,9 +1349,9 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
                     component->ToWire(context, codecLocal, *staging);
                 }
                 if (startsAtDefaults)
-                    ReplicationStageDefaults(*component, header.SeesOwnerFields, *staging);
+                    ReplicationStageDefaults(*component, runs.Staged, *staging);
                 const ReplicationDecodeError decodeError =
-                    ReplicationDecodeImage(*component, reader, *staging, &slot.FieldMask);
+                    DecodeKeepingOwnRuns(*component, reader, *staging, runs.KeptOwn, ownHead, slot.FieldMask);
                 if (decodeError != ReplicationDecodeError::None)
                 {
                     result.Error = decodeError == ReplicationDecodeError::CountAboveMost
@@ -1342,13 +1386,14 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
                 return result;
             }
             const std::uint64_t atDefault =
-                startsAtDefaults ? ReplicationStageDefaults(*component, header.SeesOwnerFields, target) : 0;
+                startsAtDefaults ? ReplicationStageDefaults(*component, runs.Staged, target) : 0;
             if (!ReplicationDecodeComponent(*component, reader, target, &slot.FieldMask))
             {
                 result.Error = SnapshotApplyError::Truncated;
                 return result;
             }
             slot.FieldMask |= atDefault;
+            KeepOwnRuns(*component, runs.KeptOwn, baseline, target, slot.FieldMask);
             plannedComponents.push_back(slot);
         }
 
@@ -1578,16 +1623,7 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
                         entity, world.GetComponentIdByType(component.Type));
                     if (held != nullptr)
                         std::memcpy(merged.data(), held, component.Size);
-                    for (std::size_t f = 0; f < component.Fields.size(); ++f)
-                    {
-                        if ((slot.FieldMask & (std::uint64_t{ 1 } << f)) == 0)
-                            continue;
-                        const ReplicatedField& field = component.Fields[f];
-                        const std::size_t width =
-                            field.Size * static_cast<std::size_t>(field.Count);
-                        std::memcpy(merged.data() + field.Offset,
-                                    value.data() + field.Offset, width);
-                    }
+                    ReplicationCopyRuns(component, slot.FieldMask, value, merged);
                     writing = merged;
                 }
 

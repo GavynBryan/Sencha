@@ -4792,3 +4792,14 @@ runtime World carries (`beam/Beams.h`); `PlaceBeams` runs each frame before `Pla
 holder ends is let go by `ReleaseAbandoned`, as every hold is.
 
 No save or wire format changes.
+
+## v276
+
+**A turn the authority makes reaches the owner.** `FaceYaw` (`controller/Aim.h`) is a relocation in place and answers
+its `RelocationOutcome`, so the turn advances the serial and is recorded in `RelocationTurns`
+([relocation.md](../gameplay/relocation.md), "A turn in place"). `ReplicationStageDefaults` takes the runs to stage
+instead of whether the peer owns the entity; `ReplicationShownFields` names the runs an introduction shows, an
+owner's owner-local runs among them, and `ReplicationCopyRuns` copies runs between component heads.
+
+Protocol 27: an introduction to an entity's owner carries its owner-local runs (networking.md, section 6.3). No save or
+cooked format changes.

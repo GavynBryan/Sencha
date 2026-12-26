@@ -226,11 +226,22 @@ bool ReplicationSnapRunsToWire(std::span<const ReplicatedField> fields, std::spa
                                               std::span<std::byte> target,
                                               std::uint64_t* fieldMask = nullptr);
 
-// Puts every run a peer may see at its default, which is where one that an
-// introduction leaves out is. Answers those runs as a field mask.
-std::uint64_t ReplicationStageDefaults(const ReplicatedComponent& component, bool forOwner, std::span<std::byte> head);
-// The same for an image, whose lists the peer may see are emptied.
-void ReplicationStageDefaults(const ReplicatedComponent& component, bool forOwner, ReplicationImage& image);
+// Which runs a record shows a peer: those it may see, and when the record introduces the component to its owner,
+// its owner-local runs as well. Until the component is made on the owner's machine it has no answer of its own, so
+// it starts from the authority's; once it holds one, it keeps that over what an introduction carries
+// (docs/plans/networking.md, section 6.3). A list's owner-local element runs are not shown.
+[[nodiscard]] std::uint64_t ReplicationShownFields(const ReplicatedComponent& component, bool forOwner, bool introduces);
+
+// Copies the field runs in `runs` from one component head to another.
+void ReplicationCopyRuns(const ReplicatedComponent& component, std::uint64_t runs, std::span<const std::byte> from,
+                         std::span<std::byte> to);
+
+// Puts every run in `shown` at its default, which is where one that an introduction leaves out is. Answers those
+// runs as a field mask.
+std::uint64_t ReplicationStageDefaults(const ReplicatedComponent& component, std::uint64_t shown,
+                                       std::span<std::byte> head);
+// The same for an image, whose lists in `shown` are emptied.
+void ReplicationStageDefaults(const ReplicatedComponent& component, std::uint64_t shown, ReplicationImage& image);
 
 enum class ReplicationDecodeError : std::uint8_t
 {

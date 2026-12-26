@@ -3,8 +3,11 @@
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
 
+#include <cstdint>
+
 class World;
 struct LookOrientation;
+enum class RelocationOutcome : std::uint8_t;
 
 struct Aim
 {
@@ -24,5 +27,6 @@ struct Aim
 // `entity`'s LookOrientation, or for a body with none, level along the way it faces. In its gravity frame.
 [[nodiscard]] LookOrientation LookOf(const World& world, EntityId entity);
 
-// Turns `entity`'s aim and body to face `yaw` about its own up, its pitch kept.
-void FaceYaw(World& world, EntityId entity, float yaw);
+// Turns `entity`'s aim and body to face `yaw` about its own up, its pitch kept, by relocating it in place: a turn the
+// authority makes reaches the owner of the entity (docs/gameplay/relocation.md, "A turn in place").
+RelocationOutcome FaceYaw(World& world, EntityId entity, float yaw);
