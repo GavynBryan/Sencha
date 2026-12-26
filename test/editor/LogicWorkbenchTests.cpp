@@ -483,7 +483,7 @@ TEST_F(LogicWorkbenchTest, RevealingShowsTheRowAndMovesTheMapOnlyToAnotherState)
 
     Project.WriteExpress();
     Open(kExpress);
-    Bench->Reveal("$.data.states[1].steps[2].wait");
+    Bench->Reveal(StepPath("settle") + ".wait");
     EXPECT_EQ(Bench->Focus(), "$.data.states{moving}.steps{settle}.wait") << "as its sheet is keyed";
 }
 
