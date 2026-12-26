@@ -39,6 +39,20 @@ std::string KnownAs(const EditorDocument& document, EntityId entity)
         line += std::format("{}id {:016x}", line.empty() ? "" : " \xC2\xB7 ", id->Id.Value);
     return line;
 }
+
+void DescribeOneObject(WorkspaceSelectionFacet& facet, const EditorDocument& document, EntityId entity,
+                       const SelectionSources& sources)
+{
+    facet.Title = EntityLabel(document, entity);
+    facet.Subtitle = KnownAs(document, entity);
+    if (document.GetScene().GetRegistry().Components.HasComponent<EntityNameComponent>(entity))
+        facet.TitleProperty = { .Source = &sources.Components,
+                                .Key = sources.Components.KeyOf(ResolveComponentTypeId<EntityNameComponent>(), "value") };
+    if (sources.Decisions != nullptr && !sources.Decisions->Nodes().empty())
+        facet.Sections.push_back({ .Heading = "What it needs", .Source = sources.Decisions });
+    if (!sources.Lighting.Nodes().empty())
+        facet.Sections.push_back({ .Heading = "Lighting", .Source = &sources.Lighting });
+}
 } // namespace
 
 WorkspaceSelectionFacet SelectionOf(EditorWorkspace& workspace, const SelectionSources& sources)
@@ -97,21 +111,9 @@ WorkspaceSelectionFacet SelectionOf(EditorWorkspace& workspace, const SelectionS
         if (objects == 0)
             return {};
         const auto one = std::ranges::find_if(selected, [](const SelectableRef& ref) { return ref.IsEntity(); });
-        facet.Title = objects == 1
-            ? EntityLabel(workspace.World.FocusDocument(), one->Entity)
-            : Counted(objects, "object", "objects");
+        facet.Title = Counted(objects, "object", "objects");
         if (objects == 1)
-        {
-            const EditorDocument& document = workspace.World.FocusDocument();
-            facet.Subtitle = KnownAs(document, one->Entity);
-            if (document.GetScene().GetRegistry().Components.HasComponent<EntityNameComponent>(one->Entity))
-                facet.TitleProperty = { .Source = &sources.Components,
-                                        .Key = sources.Components.KeyOf(ResolveComponentTypeId<EntityNameComponent>(), "value") };
-            if (sources.Decisions != nullptr && !sources.Decisions->Nodes().empty())
-                facet.Sections.push_back({ .Heading = "What it needs", .Source = sources.Decisions });
-            if (!sources.Lighting.Nodes().empty())
-                facet.Sections.push_back({ .Heading = "Lighting", .Source = &sources.Lighting });
-        }
+            DescribeOneObject(facet, workspace.World.FocusDocument(), one->Entity, sources);
         facet.Details.push_back({ .Heading = {}, .Source = &sources.Components });
         if (!facet.Staged)
             for (std::string& verb : sources.Entities.Relevant())

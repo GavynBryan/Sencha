@@ -94,7 +94,7 @@
 26	editor/kyusu/src/app/SynthesizedInput.cpp	SynthesizedInput::Register
 21	editor/kyusu_batch/src/main.cpp	main
 17	editor/kyusu_client/src/main.cpp	main
-19	editor/level_editor/src/app/LevelWorkspace.cpp	LevelWorkspace::BuildUi
+16	editor/level_editor/src/app/LevelWorkspace.cpp	LevelWorkspace::BuildUi
 17	editor/level_editor/src/app/LevelWorkspace.cpp	LevelWorkspace::ProcessFrame
 17	editor/level_editor/src/authoring/BrushModifierEditorAdapter.cpp	AppendCutNotes
 19	editor/level_editor/src/authoring/BrushModifierEditorAdapter.cpp	BrushModifierEditorAdapter::EditSharedInspector
@@ -150,7 +150,7 @@
 16	editor/level_editor/src/workspace/PartitionOutline.cpp	PartitionOutline::OutlineNodes
 20	editor/level_editor/src/workspace/PartitionOutline.cpp	PartitionOutline::ZoneNodes
 32	editor/level_editor/src/workspace/PendingBridgeEdit.cpp	MakeSelectedEdgePath
-21	editor/level_editor/src/workspace/SelectionSummary.cpp	SelectionOf
+18	editor/level_editor/src/workspace/SelectionSummary.cpp	SelectionOf
 21	editor/particle_editor/src/ParticleWorkspace.cpp	ParticleWorkspace::HandlePlatformEvent
 21	editor/particle_editor/src/authoring/ParticleLifeCurves.cpp	ParticleLifeCurves::Refresh
 25	editor/particle_editor/src/authoring/ParticlePreviewControls.cpp	ParticlePreviewControls::CommitEdit
@@ -180,7 +180,6 @@
 16	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Phase
 31	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Root
 20	engine/src/abilities/AbilityDefinitionResolve.cpp	LocalTypeFor
-21	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::BindOperation
 16	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Condition
 25	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Op
 19	engine/src/abilities/AbilityGrantEntries.cpp	AbilityGrantEntries::Refresh

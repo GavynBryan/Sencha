@@ -553,13 +553,13 @@ void LevelWorkspace::BuildUi()
     // a dead renderer means anyway.
     if (RenderFeature != nullptr)
     {
-        if (UiService* ui = EnginePtr->TryUi(); ui != nullptr && ui->IsReady())
+        if (UiService* ui = engine.TryUi(); ui != nullptr && ui->IsReady())
+        {
             ViewSurface = std::make_unique<LevelViewSurface>(*ui, Workspace->Layout, Workspace->Interaction.Overlay,
                                                              Workspace->Interaction.Marquee, RenderFeature);
-        if (UiService* ui = EnginePtr->TryUi(); ui != nullptr && ui->IsReady())
             WheelScreen = std::make_unique<RadialMenuScreen>(*ui);
-        if (UiService* ui = EnginePtr->TryUi(); ui != nullptr && ui->IsReady())
             MapScreen = std::make_unique<MapSurface>(*ui);
+        }
     }
     else
     {
