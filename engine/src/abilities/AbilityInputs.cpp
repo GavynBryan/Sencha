@@ -49,13 +49,15 @@ std::uint64_t AbilityPhaseTicks(const AbilityActor& actor, const AbilityRecord& 
 }
 
 AbilityInputs::AbilityInputs(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
-                             const FixedSimTime& now, const AbilityGrant& admitting, EntityId target)
+                             const FixedSimTime& now, const AbilityGrant& admitting, EntityId target,
+                             const AbilityHeldPointFn& findHeldPoint)
     : Actor(actor)
     , Slot(slot)
     , Definition(definition)
     , Now(now)
     , Admitting(admitting)
     , Target(target)
+    , FindHeldPoint(findHeldPoint)
 {
 }
 
@@ -107,6 +109,12 @@ EntityId AbilityInputs::Source() const
     return grant != nullptr ? ResolvePersistableRef(*Actor.Entities, grant->Source) : EntityId{};
 }
 
+Vec3d AbilityInputs::AimStart() const
+{
+    const Vec3d origin = AimOf(*Actor.Entities, Actor.Entity).Origin;
+    return FindHeldPoint ? FindHeldPoint(*Actor.Entities, Actor.Entity, origin) : origin;
+}
+
 AuthoredValue AbilityInputs::PortValue(const AbilityInput& input) const
 {
     const World& world = *Actor.Entities;
@@ -121,6 +129,7 @@ AuthoredValue AbilityInputs::PortValue(const AbilityInput& input) const
     case AbilityPort::Target: return AuthoredValue::Entity(Target);
     case AbilityPort::Source: return AuthoredValue::Entity(Source());
     case AbilityPort::AimOrigin: return AuthoredValueTraits<Vec3d>::Encode(AimOf(world, Actor.Entity).Origin);
+    case AbilityPort::AimStart: return AuthoredValueTraits<Vec3d>::Encode(AimStart());
     case AbilityPort::AimDirection: return AuthoredValueTraits<Vec3d>::Encode(AimOf(world, Actor.Entity).Direction);
     case AbilityPort::TimeScale: return NumberAs(ActorScaleNow(world, Actor.Entity), input.As);
     case AbilityPort::PhaseTicks: return ofActivation(PhaseTicks());

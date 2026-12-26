@@ -165,6 +165,11 @@ std::vector<EntityId> GoldenTorchSystem::LitTorches() const
     return { EntityId{ .Index = 2, .Generation = 1 }, EntityId{ .Index = 3, .Generation = 1 } };
 }
 
+VerbAdmission GoldenTorchSystem::Throw(Vec3d, std::optional<Vec3d>)
+{
+    return VerbAdmission::Accepted;
+}
+
 void GoldenTorchSystem::Tick() {}
 
 namespace
@@ -334,7 +339,7 @@ TEST_F(GoldenAuthoredApiTest, AVerbReachesTheMethodWithEveryArgumentDecoded)
 {
     AuthoredApiBindings bindings = BindAuthoredApi(&*Verbs, &*Queries, Torches);
     EXPECT_TRUE(bindings.Unbound().empty());
-    EXPECT_EQ(bindings.BoundCount(), 14u);
+    EXPECT_EQ(bindings.BoundCount(), 15u);
 
     const EntityId torch = Entities.CreateEntity();
     const EntityId player = Entities.CreateEntity();
@@ -654,6 +659,11 @@ TEST_F(GoldenAuthoredApiTest, BoundsDescriptionsUnitsAndReferencesAreDeclaredOnT
     const DataFieldSchema& data = Verb("test.torch.fuel_with").Arguments.Children[0];
     EXPECT_EQ(data.Kind, DataFieldKind::DataAssetRef);
     EXPECT_EQ(data.Reference.DataSubtype, "test.fuel");
+
+    const std::vector<DataFieldSchema>& thrown = Verb("test.torch.throw").Arguments.Children;
+    EXPECT_TRUE(thrown[0].HeldPoint);
+    EXPECT_FALSE(thrown[1].HeldPoint) << "it is the value that is marked, not the option of one";
+    EXPECT_TRUE(UnwrapDataField(thrown[1]).HeldPoint);
 }
 
 TEST_F(GoldenAuthoredApiTest, AStringAndAnAssetAreReadInPlace)
