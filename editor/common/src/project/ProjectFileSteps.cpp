@@ -134,6 +134,11 @@ std::optional<std::string> NamingMovedAsset(std::string_view text, std::string_v
     return out;
 }
 
+bool IsTrashedAsset(std::string_view assetPath)
+{
+    return assetPath.starts_with(kAssetPathPrefix) && ContentRelativePath(assetPath).starts_with(kTrashFolder);
+}
+
 std::string CopyPath(std::string_view from, const std::function<bool(const std::string&)>& taken)
 {
     const std::size_t leaf = from.rfind('/') + 1;
@@ -334,6 +339,30 @@ std::string ProjectFileSteps::ArriveAsNew(Step& step, const std::filesystem::pat
     return {};
 }
 
+std::filesystem::path ProjectFileSteps::TrashFolder() const
+{
+    return std::filesystem::path(kTrashFolder) / std::to_string(Steps.size());
+}
+
+std::string ProjectFileSteps::RecordMade(std::string_view assetPath)
+{
+    const std::optional<ProjectFile> made = FindProjectFile(Roots, assetPath);
+    if (!made.has_value())
+        return std::format("{} is not one of the project's files.", assetPath);
+    const std::filesystem::path root = RootOf(made->FilePath);
+    const std::filesystem::path trashed = TrashFolder() / std::filesystem::relative(made->FilePath, root);
+
+    Step step;
+    step.Label = std::format("Make {}", PathLeaf(assetPath));
+    step.Renames.push_back({ root / trashed, made->FilePath });
+    step.Changes = { { ProjectFileChange::Kind::Appeared, std::string(assetPath), made->FilePath, root } };
+    step.Moved = MovedFile{ AssetPathOf(trashed.generic_string()), std::string(assetPath), root / trashed,
+                            made->FilePath };
+    Tell(step, DocumentStep::Redo);
+    Record(std::move(step));
+    return {};
+}
+
 std::string ProjectFileSteps::Trash(std::string_view assetPath)
 {
     std::optional<ProjectFile> source;
@@ -341,8 +370,7 @@ std::string ProjectFileSteps::Trash(std::string_view assetPath)
         return refused;
     const std::filesystem::path root = RootOf(source->FilePath);
     const std::filesystem::path relative = std::filesystem::relative(source->FilePath, root);
-    // One folder a step, so two trashings of one name never meet.
-    const std::filesystem::path trashed = root / kTrashFolder / std::to_string(Steps.size()) / relative;
+    const std::filesystem::path trashed = root / TrashFolder() / relative;
 
     Step step;
     step.Label = std::format("Trash {}", PathLeaf(assetPath));
@@ -409,21 +437,25 @@ void ProjectFileSteps::Take(const Step& step, DocumentStep direction)
         follow();
         write(step.Before);
     }
+    Tell(step, direction);
+}
+
+void ProjectFileSteps::Tell(const Step& step, DocumentStep direction)
+{
     ++Taken;
-    if (Hooks.Changed)
-    {
-        if (redo)
-            for (const ProjectFileChange& change : step.Changes)
-                Hooks.Changed(change);
-        else
-            for (auto it = step.Changes.rbegin(); it != step.Changes.rend(); ++it)
-            {
-                ProjectFileChange undone = *it;
-                undone.What = undone.What == ProjectFileChange::Kind::Gone ? ProjectFileChange::Kind::Appeared
-                                                                            : ProjectFileChange::Kind::Gone;
-                Hooks.Changed(undone);
-            }
-    }
+    if (!Hooks.Changed)
+        return;
+    if (direction == DocumentStep::Redo)
+        for (const ProjectFileChange& change : step.Changes)
+            Hooks.Changed(change);
+    else
+        for (auto it = step.Changes.rbegin(); it != step.Changes.rend(); ++it)
+        {
+            ProjectFileChange undone = *it;
+            undone.What = undone.What == ProjectFileChange::Kind::Gone ? ProjectFileChange::Kind::Appeared
+                                                                        : ProjectFileChange::Kind::Gone;
+            Hooks.Changed(undone);
+        }
 }
 
 void ProjectFileSteps::Record(Step step)

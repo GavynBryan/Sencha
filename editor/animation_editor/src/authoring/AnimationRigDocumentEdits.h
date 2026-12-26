@@ -5,12 +5,16 @@
 #include <cstddef>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct AnimMaskOp;
 class AnimationPreviewSession;
 class DataAssetCache;
 class DataDocumentSet;
+
+// The path of the asset of another kind that belongs to a rig: "man.tags.sdata" of "man.rig.sdata".
+[[nodiscard]] std::string AssetBesideRig(std::string_view rigPath, std::string_view kind);
 
 // One undo step on the rig document, opened if it is not; `edit` returns whether it changed anything.
 bool EditAnimationRig(DataDocumentSet& documents, const std::string& rigPath,

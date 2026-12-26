@@ -10,6 +10,8 @@
 #include "document/commands/RawComponentAddCommand.h"
 #include "document/commands/RawComponentRemoveCommand.h"
 #include "document/commands/ValueCommand.h"
+#include "handles/CollisionShapeHandles.h"
+#include "properties/CollisionShapeProperties.h"
 #include "properties/SettingProperties.h"
 #include "render/LineShapes.h"
 
@@ -36,18 +38,9 @@
 
 namespace
 {
-// Listed in the order a level designer reaches for them.
-constexpr std::array<std::string_view, 3> kShapes = { "Box", "Sphere", "Capsule" };
-constexpr std::array<CollisionShapeType, 3> kShapeTypes = { CollisionShapeType::Box, CollisionShapeType::Sphere,
-                                                            CollisionShapeType::Capsule };
 constexpr std::array<std::string_view, 3> kMotions = { "Static", "Kinematic", "Dynamic" };
 constexpr std::array<BodyMotion, 3> kMotionKinds = { BodyMotion::Static, BodyMotion::Kinematic, BodyMotion::Dynamic };
 constexpr float kSmallest = 0.001f;
-
-std::size_t ShapeIndex(CollisionShapeType type)
-{
-    return static_cast<std::size_t>(std::ranges::find(kShapeTypes, type) - kShapeTypes.begin());
-}
 
 const Collider* ColliderOf(const EditorScene& scene, EntityId entity)
 {
@@ -74,121 +67,9 @@ BodyMotion MotionOf(const EditorScene& scene, EntityId entity)
     return body != nullptr ? body->Motion : BodyMotion::Static;
 }
 
-std::array<double, 3> Doubles(const Vec3d& value)
-{
-    return { value.X, value.Y, value.Z };
-}
-
-std::optional<Vec3d> ParseVec3(std::string_view value)
-{
-    const std::optional<std::vector<double>> parts = ParseVector(value, 3);
-    if (!parts)
-        return std::nullopt;
-    return Vec3d(static_cast<float>((*parts)[0]), static_cast<float>((*parts)[1]), static_cast<float>((*parts)[2]));
-}
-
 std::string VectorText(const Vec3d& value)
 {
     return std::format("{}, {}, {}", NumberText(value.X), NumberText(value.Y), NumberText(value.Z));
-}
-
-// The shape sized to `bounds`, keeping its kind: a box fills them, a sphere
-// reaches their widest half, a capsule stands in them upright.
-CollisionShape FittedShape(CollisionShapeType type, const Aabb3d& bounds)
-{
-    const Vec3d half = bounds.HalfExtent();
-    CollisionShape shape;
-    switch (type)
-    {
-    case CollisionShapeType::Box:
-        shape = CollisionShape::MakeBox(Vec3d(std::max(half.X, kSmallest), std::max(half.Y, kSmallest),
-                                              std::max(half.Z, kSmallest)));
-        break;
-    case CollisionShapeType::Sphere:
-        shape = CollisionShape::MakeSphere(std::max({ half.X, half.Y, half.Z, kSmallest }));
-        break;
-    case CollisionShapeType::Capsule:
-    {
-        const float radius = std::max({ half.X, half.Z, kSmallest });
-        shape = CollisionShape::MakeCapsule(radius, std::max(half.Y - radius, 0.0f));
-        break;
-    }
-    }
-    shape.Center = bounds.Center();
-    return shape;
-}
-
-// The same room in another kind, when the kind is switched by hand.
-CollisionShape Reshaped(const CollisionShape& shape, CollisionShapeType type)
-{
-    Vec3d half = shape.HalfExtents;
-    if (shape.Type == CollisionShapeType::Sphere)
-        half = Vec3d(shape.Radius, shape.Radius, shape.Radius);
-    else if (shape.Type == CollisionShapeType::Capsule)
-        half = Vec3d(shape.Radius, shape.HalfHeight + shape.Radius, shape.Radius);
-    CollisionShape reshaped = FittedShape(type, Aabb3d::FromCenterHalfExtent(shape.Center, half));
-    reshaped.Orientation = shape.Orientation;
-    return reshaped;
-}
-
-std::optional<Vec3d> ParseSize(std::string_view value)
-{
-    const std::optional<Vec3d> size = ParseVec3(value);
-    return size && size->X > 0.0f && size->Y > 0.0f && size->Z > 0.0f ? size : std::nullopt;
-}
-
-PropertyEditResult EditShape(CollisionShape& shape, std::string_view key, std::string_view value)
-{
-    if (key == "shape")
-    {
-        const std::optional<std::size_t> index = ParseChoice(value, kShapes);
-        if (!index)
-            return PropertyEditResult::Refused;
-        if (kShapeTypes[*index] != shape.Type)
-            shape = Reshaped(shape, kShapeTypes[*index]);
-    }
-    else if (key == "size" && shape.Type == CollisionShapeType::Box)
-    {
-        const std::optional<Vec3d> size = ParseSize(value);
-        if (!size)
-            return PropertyEditResult::Refused;
-        shape.HalfExtents = *size * 0.5f;
-    }
-    else if (key == "radius" && shape.Type != CollisionShapeType::Box)
-    {
-        const std::optional<double> radius = ParseNumber(value, kSmallest);
-        if (!radius)
-            return PropertyEditResult::Refused;
-        shape = WithRadiusInLevel(shape, Vec3d::One(), static_cast<float>(*radius));
-    }
-    else if (key == "height" && shape.Type == CollisionShapeType::Capsule)
-    {
-        const std::optional<double> height = ParseNumber(value, kSmallest);
-        if (!height)
-            return PropertyEditResult::Refused;
-        shape.HalfHeight = std::max(static_cast<float>(*height) * 0.5f - shape.Radius, 0.0f);
-    }
-    else if (key == "offset")
-    {
-        const std::optional<Vec3d> offset = ParseVec3(value);
-        if (!offset)
-            return PropertyEditResult::Refused;
-        shape.Center = *offset;
-    }
-    else
-        return PropertyEditResult::Gone;
-    return PropertyEditResult::Applied;
-}
-
-void AppendColliderOutline(const PlacedCollisionShape& placed, Vec4 colour, std::vector<EditorLineSegment>& lines)
-{
-    if (placed.Shape.Type == CollisionShapeType::Box)
-        AppendBoxEdges(lines, placed.Centre, placed.Turn, placed.Shape.HalfExtents, colour,
-                       EditorTheme::OverlayLinePixels);
-    else
-        AppendCapsuleEdges(lines, placed.Centre, placed.Turn, placed.Shape.Radius,
-                           placed.Shape.Type == CollisionShapeType::Capsule ? placed.Shape.HalfHeight : 0.0f, colour,
-                           EditorTheme::OverlayLinePixels);
 }
 
 // `bounds` is in the box's own frame, so a drag of one face keeps the opposite one where it was.
@@ -218,7 +99,8 @@ public:
         Vec4 colour = collider->IsTrigger ? EditorTheme::VolumeEdge : EditorTheme::ColliderEdge;
         if (!context.Selected)
             colour.W = 0.45f;
-        AppendColliderOutline(PlaceCollisionShape(collider->Shape, context.Transform), colour, output.Lines);
+        AppendCollisionShapeEdges(output.Lines, PlaceCollisionShape(collider->Shape, context.Transform), colour,
+                                  EditorTheme::OverlayLinePixels);
         if (!context.Selected || collider->Shape.Type != CollisionShapeType::Box)
             return;
 
@@ -252,32 +134,12 @@ public:
         const CollisionShape& shape = collider->Shape;
         std::vector<PropertyNode> nodes;
 
-        PropertyNode kind = ChoiceProperty("shape", "Shape", kShapes, ShapeIndex(shape.Type),
-                                           "What the body collides as. Sizes are in the entity's own frame: "
-                                           "the collider scales with the entity, as its mesh does.");
+        for (PropertyNode& node : CollisionShapeProperties(shape))
+            nodes.push_back(std::move(node));
+        nodes.front().Descriptor.Tooltip = "What the body collides as. Sizes are in the entity's own frame: the "
+                                           "collider scales with the entity, as its mesh does.";
         if (MeshBounds(context.Document, context.Entity).has_value())
-            kind.Descriptor.Verbs.push_back({ .Id = "fit", .Label = "Fit to Mesh" });
-        nodes.push_back(std::move(kind));
-
-        switch (shape.Type)
-        {
-        case CollisionShapeType::Box:
-        {
-            const std::array<double, 3> size = Doubles(shape.HalfExtents * 2.0f);
-            nodes.push_back(VectorProperty("size", "Size", size, "Width, height and depth, before the entity's scale."));
-            break;
-        }
-        case CollisionShapeType::Sphere:
-            nodes.push_back(NumberProperty("radius", "Radius", shape.Radius, kSmallest, -1.0, 0.05));
-            break;
-        case CollisionShapeType::Capsule:
-            nodes.push_back(NumberProperty("radius", "Radius", shape.Radius, kSmallest, -1.0, 0.05));
-            nodes.push_back(NumberProperty("height", "Height", 2.0 * (shape.HalfHeight + shape.Radius), kSmallest,
-                                           -1.0, 0.05, "End to end, caps included, along the entity's up."));
-            break;
-        }
-        const std::array<double, 3> offset = Doubles(shape.Center);
-        nodes.push_back(VectorProperty("offset", "Offset", offset, "The shape's centre from the entity's origin."));
+            nodes.front().Descriptor.Verbs.push_back({ .Id = "fit", .Label = "Fit to Mesh" });
         if (shape.Orientation != Quatf::Identity())
         {
             PropertyNode turned = NoteProperty("turned", "Turned", "Against the entity, as a cook fitted it.");
@@ -348,7 +210,7 @@ public:
                 return PropertyEditResult::Refused;
             after.Profile = CollisionProfileId{ static_cast<std::uint32_t>(*index) };
         }
-        else if (const PropertyEditResult edited = EditShape(after.Shape, key, value);
+        else if (const PropertyEditResult edited = SetCollisionShapeProperty(after.Shape, key, value);
                  edited != PropertyEditResult::Applied)
             return edited;
         return Commit(context, *current, after);
@@ -366,7 +228,7 @@ public:
             const std::optional<Aabb3d> bounds = MeshBounds(context.Document, context.Entity);
             if (!bounds)
                 return PropertyEditResult::Refused;
-            after.Shape = FittedShape(current->Shape.Type, *bounds);
+            after.Shape = CollisionShapeIn(current->Shape.Type, *bounds);
         }
         else if (key == "turned" && verb == "straighten")
             after.Shape.Orientation = Quatf::Identity();
@@ -382,7 +244,7 @@ public:
         if (!bounds)
             return;
         EditAddedAs<Collider>(added, [&](Collider& collider) {
-            collider.Shape = FittedShape(CollisionShapeType::Box, *bounds);
+            collider.Shape = CollisionShapeIn(CollisionShapeType::Box, *bounds);
         });
     }
 

@@ -1,6 +1,6 @@
 # Bodies: hits that follow the pose, ragdolls, and feet that find the floor
 
-Date: 2026-12-23. Status: approved 2026-12-23, with B11 and B12 added that day. B1 to B4 are built; nothing after them is.
+Date: 2026-12-23. Status: approved 2026-12-23, with B11 and B12 added that day. B1 to B5 are built; nothing after them is.
 Scope: how a character's body is described, what reads that description, and how it is edited.
 Code read at `b22028b87` (ABI 221); Loss Function at `38d2897`. Numbers marked *est.* are not measured.
 A second reviewer read it against the code, then its author did; what changed is at the end.
@@ -57,9 +57,15 @@ Adding a ragdoll file, an IK file and a hit region list would describe the same 
 
 A throwaway script fitted capsules to his mesh with one set of rules and nothing tuned for him.
 
-- It made 18 parts from 62 bones. Between 85% and 100% of each part's vertices lie within 3 cm of
-  its capsule. The shins lean, the blade tips and the top of the head poke out, and the thighs
-  came out different sizes.
+- It made 18 parts from 62 bones. The shins lean, the blade tips and the top of the head poke out, and
+  the thighs came out different sizes.
+- **It weighed him by his vertices, and that misled it.** Between 85% and 100% of each part's vertices
+  lay within 3 cm of its capsule, yet from ahead a quarter of his outline had no shape on it: hips,
+  shoulders, inner legs and half of each blade. His vertices crowd into hands and spikes, so large
+  smooth skin barely counted. A fit is weighed by area of skin, and so is any figure for how good it is.
+- **The skin of his hips had no part.** A tenth of his skin moves with bones that stand at one place and
+  carry both spine and legs. It is the pelvis's, on the bone that holds them all (`Bone`).
+- One capsule does not follow a curved blade. The guess gives it one, and a designer splits it.
 - **His feet are not attached to his shins.** In his skeleton they hang from two control bones
   under the root. A ragdoll or a leg solver that trusts the skeleton leaves his feet behind.
 - All 62 bones are called `Bone.0xx`. A list of bone names is unreadable, for him at least.
@@ -95,7 +101,7 @@ designer can see and change, and the tool has to be the model rather than a list
     "skeleton": "asset://meshes/praying_man/praying_man.sskel",
     "mass": 90,
     "parts": [
-      { "name": "pelvis", "bone": "Bone.001", "region": "lf.region.torso",
+      { "name": "pelvis", "bone": "Bone", "region": "lf.region.torso",
         "shapes": [ { "type": "capsule", "radius": 0.16, "half_height": 0.03 } ] },
       { "name": "shin_l", "bone": "Bone.010", "hangs_from": "thigh_l", "region": "lf.region.leg",
         "shapes": [ { "type": "capsule", "radius": 0.06, "half_height": 0.16 } ],
@@ -130,7 +136,7 @@ without a rig.
 | What a limb reaches for | `PoseGoalSystem`, in `anatomy/` |
 | When and where each foot lifts and lands in a clip | A pure function in `anatomy/`: clip and anatomy in, steps out. Kept with the binding |
 | Where a planted foot is held | `PoseGoalSystem`, in the space of what the character stands on |
-| Fitting parts to a mesh | A pure function in the editor's authoring library: vertices in, parts out |
+| Fitting parts to a mesh | A pure function in the editor's authoring library: vertices, triangles, weights and skeleton in, parts out, all weighed by area of skin |
 | What happens at death | The game |
 
 `anim/` and `physics/` still do not know each other. `anatomy/` and `ragdoll/` sit above both, as
@@ -226,6 +232,10 @@ mesh loads. Both users take the tight one.
 ## The Body view
 
 A ninth lens beside Rules and Layers. The stage is the tool, and the card shows the part you clicked.
+
+Parts and joints are built (`docs/editor/animation-workspace.md`, "The Body lens"). Limbs come with B10 and *Go limp* with
+B8. Two things differ from the text below. A part's shape and its joint are dragged at the same time, with no switch
+between them. A cone is as wide every way until B6 lets a joint hold one that is not, so its rim is one handle.
 
 - **Parts.** Ghosts show the guess, with one slider from *few* to *many*. Click a ghost to keep it, or
   keep all. Drag a capsule's ends or its side. Click a bare limb to add a part there. With **Mirror**
