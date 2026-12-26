@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <format>
+#include <system_error>
 #include <utility>
 
 namespace
@@ -48,7 +49,7 @@ bool PlayRecorder::Start(std::optional<std::filesystem::path> file, std::string&
     if (!named && !(file = NextFileOf(Host.Files, ++Part, error)))
         return false;
     // One that cannot be begun leaves the one being made alone, unless it is to be in its place.
-    if (*file == Path)
+    if (IsWritingTo(*file))
         Stop();
     std::ofstream begun(*file, std::ios::out | std::ios::trunc | std::ios::binary);
     if (!begun)
@@ -80,6 +81,11 @@ void PlayRecorder::Stop()
 
 bool PlayRecorder::Save(const std::filesystem::path& file, std::string& error)
 {
+    if (IsWritingTo(file))
+    {
+        error = std::format("'{}' is being recorded to; name another file", file.string());
+        return false;
+    }
     PlayRecordingWriter writer(Host.Clock.GetFixedDt());
     WriteHistories(Host.Entities, writer);
     writer.Reach(Host.Clock.GetTickIndex());
@@ -108,6 +114,12 @@ void PlayRecorder::WriteOn()
     const std::string lines = Writer->Take();
     if (!lines.empty() && !Append(lines))
         EndFile();
+}
+
+bool PlayRecorder::IsWritingTo(const std::filesystem::path& file) const
+{
+    std::error_code notThere;
+    return Writer.has_value() && std::filesystem::equivalent(file, Path, notThere);
 }
 
 bool PlayRecorder::Append(const std::string& lines)

@@ -44,19 +44,21 @@ void LogicReplay::Advance(double wallSeconds)
 {
     if (!IsOpen())
         return;
-    if (File.ReadOn() == PlayRecordingFile::Added::Another)
+    const PlayRecordingFile::Added added = File.ReadOn();
+    SinceAdded = added == PlayRecordingFile::Added::Nothing ? SinceAdded + wallSeconds : 0.0;
+    if (added == PlayRecordingFile::Added::Another)
     {
         ++Openings;
+        LanesSeen = 0;
         TakeLane(std::nullopt);
         GoLive();
     }
+    FollowIntoNewLanes();
     if (Played)
         OfLane.Read(Recording(), *Played);
+    Show(Live ? Recording().LastTick() : At);
     if (Live)
-    {
-        Show(Recording().LastTick());
         return;
-    }
     if (!IsPlaying() || Recording().TickSeconds() <= 0.0)
         return;
     const std::uint64_t left = Recording().LastTick() - At;
@@ -71,18 +73,34 @@ void LogicReplay::ShowGraph(std::string_view asset)
     if (Played && lanes[*Played].Asset == asset)
         return;
     std::optional<std::uint32_t> best;
-    for (std::uint32_t lane = 0; lane < lanes.size(); ++lane)
+    bool isNear = false;
+    for (std::uint32_t lane = 0; lane < lanes.size() && !isNear; ++lane)
     {
         if (asset.empty() || lanes[lane].Kind != kLogicGraphLane || lanes[lane].Asset != asset)
             continue;
-        const bool isNear = Played && (lanes[lane].Within == Played || lanes[*Played].Within == lane);
+        isNear = Played && (lanes[lane].Within == Played || lanes[*Played].Within == lane);
         if (!best || isNear)
             best = lane;
-        if (isNear)
-            break;
     }
-    if (best != Played)
-        TakeLane(best);
+    if (best == Played)
+        return;
+    TakeLane(best);
+    if (best && !isNear)
+        LanesSeen = *best;
+}
+
+void LogicReplay::FollowIntoNewLanes()
+{
+    // A level loaded again gives an entity the name it had and another number, and so its graph another lane.
+    const std::vector<PlayLane>& lanes = Recording().Lanes();
+    std::optional<std::uint32_t> anew;
+    for (; LanesSeen < lanes.size(); ++LanesSeen)
+        if (const PlayLane& lane = lanes[LanesSeen]; Live && Played && LanesSeen > *Played
+            && lane.Kind == lanes[*Played].Kind && lane.Entity == lanes[*Played].Entity
+            && lane.Asset == lanes[*Played].Asset && lane.Label == lanes[*Played].Label)
+            anew = static_cast<std::uint32_t>(LanesSeen);
+    if (anew)
+        TakeLane(anew);
 }
 
 void LogicReplay::ChooseLane(std::uint32_t lane)

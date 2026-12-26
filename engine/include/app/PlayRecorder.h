@@ -49,6 +49,7 @@ public:
 
 private:
     // False once the recording has ended.
+    [[nodiscard]] bool IsWritingTo(const std::filesystem::path& file) const;
     [[nodiscard]] bool Append(const std::string& lines);
     void EndFile();
 

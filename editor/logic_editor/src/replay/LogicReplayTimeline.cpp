@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <format>
-#include <utility>
 
 namespace
 {
@@ -34,38 +33,20 @@ public:
 
     void Make()
     {
+        const std::uint64_t end = Replay.Recording().LastTick() + 1;
+        for (const LogicPlayback::Stay& stay : Replay.Playback().Stays())
+            Show(stay, stay.Until.value_or(end));
         for (const LogicPlayback::Happening& happening : Replay.Playback().Happenings())
-        {
-            const LogicGraphDid did = happening.Did;
-            if (did == LogicGraphDid::EnteredState && happening.Part != LogicPlayback::kNoPart)
-                Enter(happening);
-            else if (did == LogicGraphDid::LeftState || did == LogicGraphDid::Ended || did == LogicGraphDid::Stopped)
-                Leave(happening.Tick);
             // One that stood so already failed some time before.
             if (happening.Failed && !happening.Already)
                 MarkFailure(happening);
-        }
-        if (Entered)
-            Leave(Replay.Recording().LastTick() + 1);
     }
 
 private:
-    void Enter(const LogicPlayback::Happening& happening)
+    void Show(const LogicPlayback::Stay& stay, std::uint64_t until)
     {
-        // It was in it all along, through an edit or a save.
-        if (happening.Already && Entered && State == happening.Part)
-            return;
-        Leave(happening.Tick);
-        Entered = happening.Tick;
-        State = happening.Part;
-    }
-
-    void Leave(std::uint64_t tick)
-    {
-        if (!Entered)
-            return;
-        const double start = Replay.SecondsOf(*std::exchange(Entered, std::nullopt));
-        const double end = Replay.SecondsOf(tick);
+        const double start = Replay.SecondsOf(stay.Since);
+        const double end = Replay.SecondsOf(until);
         std::vector<TimelineSpan>& spans = Facet.Lanes.front().Spans;
         const bool isShort = end - start < Least;
         if (isShort && Together > 0 && end - spans.back().Start < 2.0 * Least)
@@ -74,8 +55,8 @@ private:
             spans.back().Label = std::format("{} states", ++Together);
             return;
         }
-        spans.push_back({ .Key = std::format("{}{}", kState, Replay.TickAt(start)), .Start = start, .End = end,
-                          .Label = std::string(NameInKey(Replay.Playback().Parts()[State].Key)) });
+        spans.push_back({ .Key = std::format("{}{}", kState, stay.Since), .Start = start, .End = end,
+                          .Label = std::string(NameInKey(Replay.Playback().Parts()[stay.Part].Key)) });
         Together = isShort ? 1 : 0;
     }
 
@@ -97,8 +78,6 @@ private:
     WorkspaceTimelineFacet& Facet;
     // Of the clock, that can be told apart.
     double Least;
-    std::optional<std::uint64_t> Entered;
-    std::size_t State = LogicPlayback::kNoPart;
     // How many states the last span stands for, when it is of short ones.
     std::size_t Together = 0;
     std::size_t Failures = 0;
@@ -127,8 +106,7 @@ WorkspaceTimelineFacet LogicReplayTimeline::Of(const LogicReplay& replay)
             LaneMaker(replay, Made).Make();
         }
     }
-    Seen = recording.LastTick();
-    Made.End = replay.SecondsOf(Seen + 1);
+    Made.End = replay.SecondsOf(recording.LastTick() + 1);
     Made.Time = replay.SecondsOf(replay.Moment());
     Made.Playing = replay.IsPlaying();
     Made.Live = replay.IsLive();
@@ -136,12 +114,12 @@ WorkspaceTimelineFacet LogicReplayTimeline::Of(const LogicReplay& replay)
     return Made;
 }
 
-// While a game writes on, only once what is new could be told apart; when it pauses, at once.
+// While a game writes on, only once what is new could be told apart; when it has stopped, whatever is new.
 bool LogicReplayTimeline::IsDue(const LogicReplay& replay) const
 {
     const std::uint64_t last = replay.Recording().LastTick();
     const bool isNew = last != Through || replay.Playback().Happenings().size() != OfHappenings;
-    return isNew && (last == Seen || last > Through + (last - replay.Recording().FirstTick()) / kMostApart);
+    return isNew && (!replay.IsGrowing() || last > Through + (last - replay.Recording().FirstTick()) / kMostApart);
 }
 
 std::optional<std::uint64_t> LogicReplayTimeline::TickOf(std::string_view key)

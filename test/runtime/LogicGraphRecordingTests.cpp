@@ -121,6 +121,15 @@ TEST(LogicGraphRecording, AnEditIsToldInTheLaneOfEachGraphThatGoesOn)
     ASSERT_EQ(recording.Lanes().size(), 2u);
     for (std::uint32_t lane = 0; lane < 2; ++lane)
         EXPECT_EQ(std::ranges::count(DidIn(recording, lane), "came_back"), 1) << lane;
+    EXPECT_EQ(std::ranges::count(DidIn(recording, 1), "stopped"), 0);
+
+    // The step that ran it is gone.
+    ASSERT_EQ(world.Load("asset://graphs/outer.sdata",
+                         R"({"states": [{"key": "only", "steps": [{"key": "begin", "on_enter": true, "next": "after"},
+                                                                  {"key": "after", "wait": 1}]}]})"),
+              "");
+    world.Tick();
+    EXPECT_EQ(DidIn(Recorded(*world.System), 1).back(), "stopped");
 }
 
 // Recording that starts long after the graphs did still says where they are.

@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 // Makes the lines of one recording from what sources tell it. Whoever records takes them and puts them somewhere.
 class PlayRecordingWriter
@@ -24,6 +25,8 @@ public:
         const PlayLane lane = describe();
         return Open(key, lane);
     }
+    // Of an earlier tick than the last of its lane, it is written as of that one: a client's clock is a guess at the
+    // server's, and may be put back.
     void Add(const PlayRecord& record);
     // `count` things of this kind happened that no history kept long enough.
     void AddLost(std::string_view kind, std::uint64_t count);
@@ -45,6 +48,8 @@ private:
 
     std::string Lines;
     std::map<std::string, std::uint32_t> Lanes;
+    // Of each lane, the tick of its last record.
+    std::vector<std::uint64_t> LaneTicks;
     std::map<std::string, std::uint64_t> Seen;
     std::uint64_t Reached = 0;
 };

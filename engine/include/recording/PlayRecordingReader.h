@@ -17,7 +17,8 @@ class PlayRecordingReader
 {
 public:
     // One that holds more than `most` is read as if it were cut short there.
-    explicit PlayRecordingReader(std::size_t most = kMostPlayRecordsRead)
+    PlayRecordingReader() = default;
+    explicit PlayRecordingReader(std::size_t most)
         : Most(most)
     {
     }
@@ -50,7 +51,7 @@ private:
     [[nodiscard]] bool ReadRecord(const JsonValue& line);
     void Reach(std::uint64_t tick);
 
-    std::size_t Most;
+    std::size_t Most = kMostPlayRecordsRead;
     std::string Unfinished;
     bool IsTooLong = false;
     std::string Refused;

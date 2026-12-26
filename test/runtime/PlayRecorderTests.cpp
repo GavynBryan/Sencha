@@ -193,6 +193,11 @@ TEST_F(PlayRecorderTest, SavingWritesWhatTheHistoriesHoldWhetherOrNotOneIsBeingM
     RunFrames(1);
     EXPECT_EQ(Read(running).Records().size(), 3u);
     EXPECT_EQ(Read(saved).Records().size(), 2u);
+
+    EXPECT_FALSE(Console.ExecuteLine(std::format("recording.save {}", (Root / "." / "running.playrec").string())).Succeeded());
+    Talks.Said.push_back("four");
+    RunFrames(1);
+    EXPECT_EQ(Read(running).Records().size(), 4u) << "the one being made is left alone";
 }
 
 TEST_F(PlayRecorderTest, AFileThatCannotBeMadeIsRefusedWithWhy)

@@ -38,6 +38,8 @@ struct LogicPartPlayed
 class LogicPlayback
 {
 public:
+    static constexpr std::size_t kNoPart = static_cast<std::size_t>(-1);
+
     // Takes what `lane` has done since this was last called.
     void Read(const PlayRecordingReader& recording, std::uint32_t lane);
     void Clear() { *this = {}; }
@@ -46,11 +48,25 @@ public:
 
     // By a step or an exit of its own.
     [[nodiscard]] bool HasEnded() const { return Ended; }
-    // The key of the state it is in; empty for none.
+    // The time it was in one state, from when it entered it until it left.
+    struct Stay
+    {
+        std::size_t Part = 0;
+        std::uint64_t Since = 0;
+        // Without it, it is there still.
+        std::optional<std::uint64_t> Until = {};
+        // It was in it already then, for longer than the recording knows.
+        bool Earlier = false;
+        // Places in Happenings() of what began and ended it.
+        std::size_t Begun = 0;
+        std::size_t Over = kNoPart;
+    };
+    // All of the recording's, in order.
+    [[nodiscard]] const std::vector<Stay>& Stays() const { return States; }
+    // The one it is in; null for none.
+    [[nodiscard]] const Stay* InState() const;
+    // Its key; empty for none.
     [[nodiscard]] std::string_view State() const;
-    [[nodiscard]] std::uint64_t InStateSince() const { return StateSince; }
-    // It was in it already then, for longer than the recording knows.
-    [[nodiscard]] bool WasInStateEarlier() const { return StateEarlier; }
     // The last tick, up to the moment, at which anything happened; what did so then has just happened.
     [[nodiscard]] std::uint64_t Latest() const { return LatestTick; }
     // Null for one that does nothing in the whole of the recording.
@@ -72,9 +88,10 @@ public:
         bool Failed = false;
         std::vector<std::uint16_t> Each = {};
     };
-    static constexpr std::size_t kNoPart = static_cast<std::size_t>(-1);
     // All that the lane did, in order.
     [[nodiscard]] const std::vector<Happening>& Happenings() const { return All; }
+    // Places in it of those about a part or a wire, in order.
+    [[nodiscard]] const std::vector<std::size_t>& HappenedTo(std::size_t part) const { return About[part]; }
     // How many of them were by the moment.
     [[nodiscard]] std::size_t HappenedByNow() const { return Next; }
 
@@ -82,22 +99,20 @@ private:
     [[nodiscard]] std::size_t PartOf(std::string_view key);
     void Rewind();
     void Take(const Happening& happening);
-    void MoveState(const Happening& happening);
+    void NoteStay(const Happening& happening);
+    void NoteFlow(const Happening& happening);
     void ForgetStanding();
     [[nodiscard]] bool BeginsAnew(const Happening& happening) const;
 
     std::vector<Happening> All;
     std::vector<LogicPartPlayed> Played;
-    // Of each part, whether anything read so far is about it.
-    std::vector<bool> IsTold;
+    std::vector<std::vector<std::size_t>> About;
+    std::vector<Stay> States;
     std::map<std::string, std::size_t, std::less<>> Places;
     // Of the recording's records, those looked at.
     std::size_t Looked = 0;
     std::size_t Next = 0;
     bool Ended = false;
     std::optional<std::uint64_t> CameBackAt;
-    std::size_t InState = kNoPart;
-    std::uint64_t StateSince = 0;
-    bool StateEarlier = false;
     std::uint64_t LatestTick = 0;
 };

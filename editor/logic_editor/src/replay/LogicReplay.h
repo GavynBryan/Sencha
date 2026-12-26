@@ -28,6 +28,9 @@ public:
     // Reads what was added to it, and plays on.
     void Advance(double wallSeconds);
 
+    // Whether anything was added to it within the last half second.
+    [[nodiscard]] bool IsGrowing() const { return SinceAdded < 0.5; }
+
     // The graph on show, by its asset. Of several lanes that ran it, one that the lane before it ran comes first.
     void ShowGraph(std::string_view asset);
     void ChooseLane(std::uint32_t lane);
@@ -67,10 +70,15 @@ public:
 private:
     void Show(std::uint64_t tick);
     void TakeLane(std::optional<std::uint32_t> lane);
+    // At the end of what is recorded, to the lane of what the one shown was of when that has come back anew.
+    void FollowIntoNewLanes();
 
     PlayRecordingFile File;
     std::optional<std::uint32_t> Played;
     LogicPlayback OfLane;
+    // Lanes looked at for one to follow into.
+    std::size_t LanesSeen = 0;
+    double SinceAdded = 0.0;
     std::uint64_t Changes = 1;
     std::uint64_t At = 0;
     std::uint64_t Openings = 0;

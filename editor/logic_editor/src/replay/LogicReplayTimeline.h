@@ -29,6 +29,4 @@ private:
     std::optional<std::uint32_t> Lane;
     std::uint64_t Through = 0;
     std::size_t OfHappenings = 0;
-    // The recording's end when it was last asked for.
-    std::uint64_t Seen = 0;
 };

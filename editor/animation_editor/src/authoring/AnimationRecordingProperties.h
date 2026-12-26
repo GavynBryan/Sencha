@@ -3,6 +3,7 @@
 #include "properties/PropertySource.h"
 #include "recording/PlayRecordingFile.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -25,7 +26,8 @@ public:
 
 private:
     [[nodiscard]] bool Read();
-    [[nodiscard]] PropertyNode DecisionsNode(std::uint32_t lane) const;
+    void FindMatching();
+    [[nodiscard]] PropertyNode DecisionsNode() const;
 
     std::function<void(const std::string& rig)> OpenRig;
     std::string File;
@@ -34,4 +36,6 @@ private:
     PlayRecordingFile Recording;
     // The lane shown; none while the recording holds no rig.
     std::optional<std::uint32_t> Shown;
+    // Places in the recording's records of what that one decided and the filter lets through.
+    std::vector<std::size_t> Matching;
 };

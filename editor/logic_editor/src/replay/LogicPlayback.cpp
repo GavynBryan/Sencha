@@ -3,6 +3,7 @@
 #include <logic/graph/LogicGraphRecording.h>
 
 #include <algorithm>
+#include <iterator>
 #include <optional>
 #include <utility>
 
@@ -100,7 +101,7 @@ std::size_t LogicPlayback::PartOf(std::string_view key)
     if (isNew)
     {
         Played.push_back({ .Key = std::string(key) });
-        IsTold.push_back(false);
+        About.emplace_back();
     }
     return found->second;
 }
@@ -126,10 +127,14 @@ void LogicPlayback::Read(const PlayRecordingReader& recording, std::uint32_t lan
                         .Failed = IsTrue(MemberOf(record, LogicGraphRecordMember::kFailed)),
                         .Each = PlacesOf(MemberOf(record, LogicGraphRecordMember::kEach)) });
         const Happening& happening = All.back();
+        NoteStay(happening);
+        if (happening.Wire != kNoPart)
+            About[happening.Wire].push_back(All.size() - 1);
         if (happening.Part == kNoPart)
             continue;
-        const bool isFirst = std::exchange(IsTold[happening.Part], true) == false;
-        Played[happening.Part].BeganUnseen = Played[happening.Part].BeganUnseen || (isFirst && happening.Already);
+        if (About[happening.Part].empty())
+            Played[happening.Part].BeganUnseen = happening.Already;
+        About[happening.Part].push_back(All.size() - 1);
     }
 }
 
@@ -153,9 +158,6 @@ void LogicPlayback::Rewind()
     Next = 0;
     Ended = false;
     CameBackAt.reset();
-    InState = kNoPart;
-    StateSince = 0;
-    StateEarlier = false;
     LatestTick = 0;
 }
 
@@ -169,19 +171,29 @@ void LogicPlayback::ForgetStanding()
     }
 }
 
-void LogicPlayback::MoveState(const Happening& happening)
+void LogicPlayback::NoteStay(const Happening& happening)
+{
+    const bool enters = happening.Did == LogicGraphDid::EnteredState;
+    if (!enters && happening.Did != LogicGraphDid::LeftState && happening.Did != LogicGraphDid::Ended
+        && happening.Did != LogicGraphDid::Stopped)
+        return;
+    if (!States.empty() && !States.back().Until)
+    {
+        // It was in it all along, through an edit or a save.
+        if (enters && happening.Already && States.back().Part == happening.Part)
+            return;
+        States.back().Until = happening.Tick;
+        States.back().Over = All.size() - 1;
+    }
+    if (enters && happening.Part != kNoPart)
+        States.push_back({ .Part = happening.Part, .Since = happening.Tick, .Earlier = happening.Already,
+                           .Begun = All.size() - 1 });
+}
+
+void LogicPlayback::NoteFlow(const Happening& happening)
 {
     switch (happening.Did)
     {
-    case LogicGraphDid::EnteredState:
-        // It was in it all along, through an edit or a save.
-        if (happening.Already && InState == happening.Part)
-            return;
-        InState = happening.Part;
-        StateSince = happening.Tick;
-        StateEarlier = happening.Already;
-        return;
-    case LogicGraphDid::LeftState: InState = kNoPart; return;
     case LogicGraphDid::CameBack: CameBackAt = happening.Tick; [[fallthrough]];
     case LogicGraphDid::Started:
         Ended = false;
@@ -190,11 +202,19 @@ void LogicPlayback::MoveState(const Happening& happening)
     case LogicGraphDid::Ended:
     case LogicGraphDid::Stopped:
         Ended = happening.Did == LogicGraphDid::Ended;
-        InState = kNoPart;
         ForgetStanding();
         return;
     default: return;
     }
+}
+
+const LogicPlayback::Stay* LogicPlayback::InState() const
+{
+    const auto later = std::ranges::upper_bound(States, Next, {}, [](const Stay& stay) { return stay.Begun + 1; });
+    if (later == States.begin())
+        return nullptr;
+    const Stay& last = *std::prev(later);
+    return last.Over >= Next ? &last : nullptr;
 }
 
 bool LogicPlayback::BeginsAnew(const Happening& happening) const
@@ -214,7 +234,7 @@ bool LogicPlayback::BeginsAnew(const Happening& happening) const
 void LogicPlayback::Take(const Happening& happening)
 {
     LatestTick = happening.Tick;
-    MoveState(happening);
+    NoteFlow(happening);
     if (happening.Part == kNoPart)
         return;
     LogicPartPlayed& part = Played[happening.Part];
@@ -239,7 +259,8 @@ void LogicPlayback::Take(const Happening& happening)
 
 std::string_view LogicPlayback::State() const
 {
-    return InState != kNoPart ? std::string_view(Played[InState].Key) : std::string_view();
+    const Stay* const stay = InState();
+    return stay != nullptr ? std::string_view(Played[stay->Part].Key) : std::string_view();
 }
 
 const LogicPartPlayed* LogicPlayback::Find(std::string_view key) const

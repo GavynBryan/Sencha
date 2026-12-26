@@ -508,6 +508,54 @@ TEST_F(LogicReplayTest, TheClockShowsItsStatesAndWhereItFailed)
     EXPECT_NEAR(Now(), 1.0, 1e-9);
 }
 
+TEST_F(LogicReplayTest, TheClockIsMadeAnewOnlyForWhatCouldBeToldApartWhileAGameWrites)
+{
+    Play play(Folder / "a.playrec");
+    const std::uint32_t lift = play.Lane(kLift);
+    play.Did(1, lift, LogicGraphDid::EnteredState, kResting);
+    play.Did(40000, lift, LogicGraphDid::EnteredState, kMoving);
+    play.Flush();
+    OpenIt(play);
+    ASSERT_EQ(Desk->Facet().Lanes[0].Spans.size(), 2u);
+    play.Did(40001, lift, LogicGraphDid::EnteredState, kResting);
+    play.Flush();
+    Desk->Advance(0.01);
+    EXPECT_EQ(Desk->Facet().Lanes[0].Spans.size(), 2u);
+    EXPECT_EQ(Desk->Facet().Lanes[0].Spans.size(), 2u) << "however often it is asked for";
+    EXPECT_NEAR(Desk->Facet().End, 4000.2, 1e-6) << "and its end is where the recording has come to";
+    EXPECT_EQ(Desk->Facet().Lanes[0].Spans.back().Label, "moving");
+    Desk->Advance(1.0);
+    EXPECT_EQ(Desk->Facet().Lanes[0].Spans.back().Label, "2 states") << "once nothing more comes";
+}
+
+// The entity of a level loaded again has its name and another number.
+TEST_F(LogicReplayTest, WhoeverFollowsAGameGoesOnWithALevelLoadedAgain)
+{
+    Play play(Folder / "a.playrec");
+    const auto laneOf = [&](std::string_view key) {
+        return play.Writer.Lane(std::string(key), [] {
+            return PlayLane{ .Kind = std::string(kLogicGraphLane), .Entity = "Lift", .Asset = std::string(kLift) };
+        });
+    };
+    play.Did(10, laneOf("first"), LogicGraphDid::EnteredState, kResting);
+    play.Flush();
+    OpenIt(play);
+    play.Did(20, laneOf("again"), LogicGraphDid::EnteredState, kMoving);
+    play.Flush();
+    Desk->Advance(0.0);
+    EXPECT_EQ(NoteOn(kMoving).Text, "Here since 2.00 s");
+
+    Explorers.Choose("logic_recordings", "lane:0", ExplorerChoice::Pick, 0);
+    Desk->Advance(0.0);
+    EXPECT_EQ(NoteOn(kResting).Text, "Here since 1.00 s") << "one that is chosen stays";
+
+    At(15);
+    play.Did(30, laneOf("and again"), LogicGraphDid::EnteredState, kMoving);
+    play.Flush();
+    Desk->Advance(0.0);
+    EXPECT_EQ(NoteOn(kResting).Text, "Here since 1.00 s") << "and so does whoever looks at an earlier moment";
+}
+
 // However long play went on, a deck is given no more than it can tell apart.
 TEST_F(LogicReplayTest, TheClockOfALongPlayStaysSmall)
 {

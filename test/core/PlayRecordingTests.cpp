@@ -153,3 +153,21 @@ TEST(PlayRecording, ALineTooLongIsPassedOverAndTheNextIsRead)
     EXPECT_EQ(reader.Records()[1].Did, "b");
     EXPECT_NE(ProblemOf(std::string(kLongestPlayRecordingLine + 1, 'x') + "\n"), "");
 }
+
+// A client's clock is a guess at the server's.
+TEST(PlayRecording, WhatALaneDidIsWrittenInOrderThoughTheClockIsPutBack)
+{
+    PlayRecordingWriter writer(0.5);
+    const auto lane = [&](const char* key) {
+        return writer.Lane(key, [] { return PlayLane{ .Kind = "k", .Entity = "1", .Asset = "a" }; });
+    };
+    for (const std::uint64_t tick : { 7u, 5u, 8u })
+        writer.Add({ .Tick = tick, .Lane = lane("one"), .Did = "a" });
+    writer.Add({ .Tick = 5, .Lane = lane("two"), .Did = "a" });
+    PlayRecordingReader reader;
+    reader.Read(writer.Take());
+    ASSERT_EQ(reader.Records().size(), 4u);
+    EXPECT_EQ(reader.Records()[1].Tick, 7u);
+    EXPECT_EQ(reader.Records()[2].Tick, 8u);
+    EXPECT_EQ(reader.Records()[3].Tick, 5u);
+}

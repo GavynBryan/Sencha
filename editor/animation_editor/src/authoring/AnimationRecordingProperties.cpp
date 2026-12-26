@@ -74,21 +74,31 @@ std::vector<PropertyNode> AnimationRecordingProperties::Nodes() const
     if (!recording.CutShort().empty())
         nodes.push_back(NoteProperty("cut_short", "Stopped early", recording.CutShort()));
     nodes.push_back(TextProperty("filter", "Filter", Filter, "By what a decision says"));
-    nodes.push_back(DecisionsNode(*Shown));
+    nodes.push_back(DecisionsNode());
     return nodes;
 }
 
-PropertyNode AnimationRecordingProperties::DecisionsNode(std::uint32_t lane) const
+void AnimationRecordingProperties::FindMatching()
+{
+    Matching.clear();
+    const std::vector<PlayRecord>& records = Recording.Recording().Records();
+    for (std::size_t i = 0; i < records.size(); ++i)
+        if (records[i].Lane == Shown && Says(records[i], Filter))
+            Matching.push_back(i);
+}
+
+PropertyNode AnimationRecordingProperties::DecisionsNode() const
 {
     PropertyNode rows = GroupProperty("rows", "Decisions");
-    std::size_t matched = 0;
-    for (const PlayRecord& record : Recording.Recording().Records())
-        if (record.Lane == lane && Says(record, Filter) && matched++ < kRowsShown)
-            rows.Children.push_back(NoteProperty(std::format("rows.{}", rows.Children.size()),
-                                                 std::format("{} {}", record.Tick, record.Did),
-                                                 DescribePlayRecord(record)));
-    rows.Descriptor.Label = matched > kRowsShown ? std::format("Decisions, the first {} of {}", kRowsShown, matched)
-                                                 : std::format("Decisions, {}", matched);
+    for (std::size_t i = 0; i < std::min(Matching.size(), kRowsShown); ++i)
+    {
+        const PlayRecord& record = Recording.Recording().Records()[Matching[i]];
+        rows.Children.push_back(NoteProperty(std::format("rows.{}", i), std::format("{} {}", record.Tick, record.Did),
+                                             DescribePlayRecord(record)));
+    }
+    rows.Descriptor.Label = Matching.size() > kRowsShown
+        ? std::format("Decisions, the first {} of {}", kRowsShown, Matching.size())
+        : std::format("Decisions, {}", Matching.size());
     return rows;
 }
 
@@ -107,6 +117,7 @@ bool AnimationRecordingProperties::Read()
         Error = "It holds no rig: tell anim.trace which entity to follow, then record.";
     else if (Error.empty())
         Shown = lanes.front();
+    FindMatching();
     return Shown.has_value();
 }
 
@@ -125,6 +136,8 @@ PropertyEditResult AnimationRecordingProperties::CommitEdit(std::string_view key
     }
     else
         return PropertyEditResult::Gone;
+    if (key != "file")
+        FindMatching();
     return PropertyEditResult::Applied;
 }
 

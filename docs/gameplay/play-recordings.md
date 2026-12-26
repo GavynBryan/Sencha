@@ -68,13 +68,15 @@ abilities and animation can each write into it without knowing of each other.
 - A **record** is one thing a lane did. `did` is a word of its kind's, for programs;
   `says` is for people. `at` is what of the asset did it: for a graph the key Kairo's map
   uses, with `#` and the outlet for the way that was taken; for an ability its element's
-  key. Any other member is its kind's own.
+  key. Any other member is its kind's own. A lane's ticks never go back: on a client, whose
+  clock may be put back, one is written as of the tick its lane had come to.
 - **`lost`** counts what happened and was gone from a history before it could be written:
   before the recording began, or more in one frame than the history keeps.
 - **`reached`** says how far time has come, once a second and as the recording ends.
 - **`cut_short`** is why a recording ends before play did.
 
-A line not yet whole is left for later. A member or a line that is not known is passed
+A line not yet whole is left for later. A member of a record that is not known is kept and
+shown with it, and one of anything else is passed over. A line that is not known is passed
 over and counted, never refused; another `version` is refused. So is a record of a tick
 before the last of its lane.
 

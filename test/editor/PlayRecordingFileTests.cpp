@@ -27,12 +27,12 @@ protected:
         std::ofstream(Path, std::ios::binary | how) << text;
     }
 
-    static std::string Recorded(std::uint64_t records)
+    static std::string Recorded(std::uint64_t records, std::uint64_t first = 1)
     {
         PlayRecordingWriter writer(0.1);
         const std::uint32_t lane =
             writer.Lane("a", [] { return PlayLane{ .Kind = "logic.graph", .Entity = "1", .Asset = "asset://a" }; });
-        for (std::uint64_t tick = 1; tick <= records; ++tick)
+        for (std::uint64_t tick = first; tick < first + records; ++tick)
             writer.Add({ .Tick = tick, .Lane = lane, .Did = "ran_step", .At = "$.data.states{a}.steps{b}" });
         return writer.Take();
     }
@@ -65,9 +65,8 @@ TEST_F(PlayRecordingFileTest, StartsOverWhenAnotherIsWrittenInItsPlace)
     Write(Recorded(2), std::ios::trunc);
     EXPECT_EQ(File.ReadOn(), Added::Another);
     EXPECT_EQ(File.Recording().Records().size(), 2u);
-    // A longer one, whose lines do not end where those of the last did.
-    Write(Recorded(70), std::ios::trunc);
-    EXPECT_EQ(File.ReadOn(), Added::Another);
+    Write(Recorded(70, 100), std::ios::trunc);
+    EXPECT_EQ(File.ReadOn(), Added::Another) << "a longer one is told by what it holds";
     EXPECT_EQ(File.Recording().Records().size(), 70u);
     EXPECT_EQ(File.Recording().NotUnderstood(), 0u);
 }

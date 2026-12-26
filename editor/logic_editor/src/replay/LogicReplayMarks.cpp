@@ -32,9 +32,8 @@ std::string InstancesText(const std::vector<std::vector<std::uint16_t>>& standin
 MapNote DescribeStanding(const LogicPlayback& played, const LogicPartPlayed& part,
                          const std::function<std::string(std::uint64_t)>& timeOf)
 {
-    if (played.State() == part.Key)
-        return { std::format("Here since {}{}", played.WasInStateEarlier() ? "before " : "",
-                             timeOf(played.InStateSince())),
+    if (const LogicPlayback::Stay* const stay = played.InState(); stay != nullptr && played.State() == part.Key)
+        return { std::format("Here since {}{}", stay->Earlier ? "before " : "", timeOf(stay->Since)),
                  MapTone::Live };
     if (!part.Waiting.empty())
         return { std::format("Waiting{}", InstancesText(part.Waiting)), MapTone::Live };

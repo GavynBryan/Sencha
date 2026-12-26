@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <format>
+#include <functional>
+#include <ranges>
 #include <string>
 
 namespace
@@ -91,15 +93,19 @@ std::vector<std::size_t> LogicReplayProperties::LatestOfSelected() const
         part = LogicMapKey(*Workbench.Data(), { .List = "states", .Index = *state });
 
     std::vector<std::size_t> latest;
-    for (std::size_t i = played.HappenedByNow(); i-- > 0 && latest.size() < kMostShown;)
-    {
-        const LogicPlayback::Happening& happening = played.Happenings()[i];
-        const auto isOf = [&](std::size_t place) {
-            return place != LogicPlayback::kNoPart && IsOfPart(played.Parts()[place].Key, part);
-        };
-        if (part.empty() || isOf(happening.Part) || isOf(happening.Wire))
-            latest.push_back(happening.Record);
-    }
+    const auto takeLast = [&](const auto& places, std::size_t count) {
+        for (std::size_t i = count; i-- > 0 && count - i <= kMostShown;)
+            latest.push_back(places[i]);
+    };
+    if (part.empty())
+        takeLast(std::views::iota(std::size_t{ 0 }), played.HappenedByNow());
+    for (std::size_t place = 0; !part.empty() && place < played.Parts().size(); ++place)
+        if (const std::vector<std::size_t>& about = played.HappenedTo(place); IsOfPart(played.Parts()[place].Key, part))
+            takeLast(about, static_cast<std::size_t>(std::ranges::lower_bound(about, played.HappenedByNow()) - about.begin()));
+    std::ranges::sort(latest, std::greater{});
+    latest.erase(std::ranges::unique(latest).begin(), latest.end());
+    latest.resize(std::min(latest.size(), kMostShown));
+    std::ranges::transform(latest, latest.begin(), [&](std::size_t i) { return played.Happenings()[i].Record; });
     return latest;
 }
 

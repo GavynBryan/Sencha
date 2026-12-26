@@ -29,6 +29,7 @@ std::uint32_t PlayRecordingWriter::Open(const std::string& key, const PlayLane& 
 {
     const std::uint32_t number = static_cast<std::uint32_t>(Lanes.size());
     Lanes.emplace(key, number);
+    LaneTicks.push_back(0);
     JsonValue::Object line{ { "lane", NumberValue(number) }, { "kind", JsonValue(lane.Kind) } };
     AppendText(line, "entity", lane.Entity);
     AppendText(line, "asset", lane.Asset);
@@ -42,9 +43,11 @@ std::uint32_t PlayRecordingWriter::Open(const std::string& key, const PlayLane& 
 
 void PlayRecordingWriter::Add(const PlayRecord& record)
 {
-    Reached = std::max(Reached, record.Tick);
+    std::uint64_t& tick = LaneTicks[record.Lane];
+    tick = std::max(tick, record.Tick);
+    Reached = std::max(Reached, tick);
     JsonValue::Object line{ { "in", NumberValue(record.Lane) },
-                            { "tick", NumberValue(record.Tick) },
+                            { "tick", NumberValue(tick) },
                             { "did", JsonValue(record.Did) } };
     AppendText(line, "at", record.At);
     AppendText(line, "says", record.Says);
