@@ -93,6 +93,29 @@ TEST(AnatomyChanges, APartChangedByHandSurvivesEveryDivisionAndTheRestFollow)
     EXPECT_EQ(HeldBy(coarser, "finger_l"), "forearm_l");
 }
 
+TEST(AnatomyChanges, AnOvalNarrowedOrTurnedIsNoGuessAndHalfATurnOfItIsNoChange)
+{
+    std::vector<AnatomyFit> fits{ FitTo(0.17f) };
+    AnatomyJoint& guess = fits[0].Parts[*fits[0].PartOn(PlainBody::IndexOf("forearm_l"))].Joint;
+    guess = RoundCone(Vec3d::Up(), -0.1f, 0.1f, 0.8f);
+    guess.SwingAcross = 0.3f;
+    AnatomyData body = AllKept(fits[0]);
+    const auto withJoint = [&](const AnatomyJoint& joint) {
+        Part(body, "forearm_l").Joint = joint;
+        return IsAsGuessed(body, *PartNamed(body, "forearm_l"), kSkeleton, fits);
+    };
+    EXPECT_TRUE(withJoint(guess));
+
+    AnatomyJoint changed = guess;
+    changed.SwingAcross = 0.2f;
+    EXPECT_FALSE(withJoint(changed));
+    changed = guess;
+    changed.Toward = guess.Axis.Cross(guess.Toward);
+    EXPECT_FALSE(withJoint(changed));
+    changed.Toward = -guess.Toward;
+    EXPECT_TRUE(withJoint(changed));
+}
+
 TEST(AnatomyChanges, OneSideIsMadeLikeTheOther)
 {
     AnatomyData body = AllKept(FitTo(0.17f));
