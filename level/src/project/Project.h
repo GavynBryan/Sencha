@@ -2,6 +2,8 @@
 
 #include "cook/CookProfile.h"
 
+#include <assets/package/PackageGroups.h>
+
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -14,18 +16,20 @@ struct ProjectDescriptor
     std::string Name;
     std::string Directory;                  // absolute dir containing the .senchaproj
     std::string GameModulePath;             // absolute path to the built game module
-    std::vector<std::string> ContentRoots;  // absolute content roots
+    std::vector<std::string> ContentRoots;  // absolute; folders or packages, in mount order
     std::vector<CookProfile> CookProfiles;  // project-defined profiles; built-ins are implicit
     std::string DefaultCookProfile{ kFullCookProfileId }; // what cooks when nobody names a profile
+    // How its content is divided into packages, beside the shared one.
+    std::vector<PackageGroup> PackageGroups = DefaultPackageGroups();
     JsonValue AsRead;                       // from the file, so a key this build does not know survives a save
 
     // The project's own content root, `assets/` beside the descriptor.
     [[nodiscard]] std::filesystem::path AssetsRoot() const { return std::filesystem::path(Directory) / "assets"; }
 
-    [[nodiscard]] std::vector<std::filesystem::path> ContentRootPaths() const
-    {
-        return { ContentRoots.begin(), ContentRoots.end() };
-    }
+    // The content roots with files to author, which one that is a package has not.
+    [[nodiscard]] std::vector<std::filesystem::path> ContentFolders() const;
+    // Where new files go; empty when there is no such root.
+    [[nodiscard]] std::filesystem::path FirstContentFolder() const;
 
     // Loads and resolves a descriptor. Returns false and sets *error on a missing
     // file, malformed JSON, or a missing required field.

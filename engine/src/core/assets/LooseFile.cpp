@@ -3,6 +3,7 @@
 #include <core/assets/AssetRecord.h>
 #include <core/io/FileBytes.h>
 
+#include <format>
 #include <utility>
 
 namespace
@@ -15,7 +16,13 @@ namespace
         {
         }
 
-        [[nodiscard]] bool Read(std::vector<std::byte>& out) const override { return ReadFileBytes(File, out); }
+        [[nodiscard]] bool Read(std::vector<std::byte>& out, std::string& error) const override
+        {
+            if (ReadFileBytes(File, out))
+                return true;
+            error = std::format("its file, '{}', could not be opened or read", File.generic_string());
+            return false;
+        }
 
         const std::filesystem::path File;
     };

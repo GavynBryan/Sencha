@@ -11,7 +11,9 @@ namespace
     // Two records made from one file hold different content objects, so the file and its hash decide.
     bool DescribeTheSameContent(const AssetRecord& a, const AssetRecord& b)
     {
-        const bool sameBytes = a.Content == b.Content || (a.ContentHash != 0 && LooseFileOf(a) == LooseFileOf(b));
+        const std::filesystem::path file = LooseFileOf(a);
+        const bool sameFile = a.ContentHash != 0 && !file.empty() && file == LooseFileOf(b);
+        const bool sameBytes = a.Content == b.Content || sameFile;
         return sameBytes && a.ContentHash == b.ContentHash && a.SourceKind == b.SourceKind && a.Data == b.Data;
     }
 
@@ -121,6 +123,19 @@ bool AssetRegistry::RegisterOrUpdate(const AssetRecord& record)
         Changed();
     }
     return !placed.Id.IsValid() || AssignIdFromMount(placed.Path, placed.Id, placed.Mount);
+}
+
+bool AssetRegistry::ListOnly(AssetRecord record)
+{
+    if (!IsRegistrable(record))
+        return false;
+    if (!record.Id.IsValid())
+        record.Id = AssetIdOfPath(record.Path);
+    Catalog.OnlyListedPaths.insert_or_assign(record.Id, record.Path);
+    const std::string path = record.Path;
+    Catalog.OnlyListed.insert_or_assign(path, std::move(record));
+    Changed();
+    return true;
 }
 
 bool AssetRegistry::Place(AssetRecord record)

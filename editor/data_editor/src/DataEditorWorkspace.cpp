@@ -5,19 +5,10 @@
 #include <algorithm>
 #include <vector>
 
-namespace
-{
-    std::filesystem::path FirstContentRoot(const ProjectDescriptor& project)
-    {
-        return project.ContentRoots.empty() ? std::filesystem::path{}
-                                            : std::filesystem::path(project.ContentRoots.front());
-    }
-}
-
 DataEditorWorkspace::DataEditorWorkspace(RuntimeAssets& assets, const ProjectDescriptor& project,
                                          DocumentSourceSet& sources, DataDocumentStore& store)
     : Assets(assets)
-    , ContentRoot(FirstContentRoot(project))
+    , ContentRoot(project.FirstContentFolder())
     , Sources(sources)
     , Documents(store, { .ContentRoot = ContentRoot, .Subtypes = {} })
 {

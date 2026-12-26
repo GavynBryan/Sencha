@@ -507,7 +507,8 @@ TEST(PngTextureImport, EndToEndThroughImportOnDemand)
 
     // The artifact is a well-formed usage-tagged .stex with a full mip chain.
     std::vector<std::byte> bytes;
-    ASSERT_TRUE(ReadAssetBytes(*record, bytes));
+    std::string why;
+    ASSERT_TRUE(ReadAssetBytes(*record, bytes, why));
     ASSERT_TRUE(LooksLikeStex(bytes.data(), bytes.size()));
 
     TextureData texture;
@@ -547,7 +548,8 @@ TEST(PngTextureImport, SuffixedSourcesCookToTaggedFormats)
     ASSERT_NE(record, nullptr);
 
     std::vector<std::byte> bytes;
-    ASSERT_TRUE(ReadAssetBytes(*record, bytes));
+    std::string why;
+    ASSERT_TRUE(ReadAssetBytes(*record, bytes, why));
 
     TextureData texture;
     std::string error;
@@ -730,7 +732,8 @@ TEST(SvgTextureImport, VectorArtCooksToAnUncompressedMippedTexture)
     EXPECT_EQ(record->Type, AssetType::Texture);
 
     std::vector<std::byte> bytes;
-    ASSERT_TRUE(ReadAssetBytes(*record, bytes));
+    std::string why;
+    ASSERT_TRUE(ReadAssetBytes(*record, bytes, why));
     TextureData texture;
     std::string error;
     ASSERT_TRUE(LoadStexFromBytes(bytes, texture, &error)) << error;

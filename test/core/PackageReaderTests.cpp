@@ -209,6 +209,37 @@ TEST(PackageReader, RefusesABlobPastTheLimitAndReadsTheOthers)
     EXPECT_TRUE(package.Open(error)->Read(PackageBlobId{ 1 }, read, error)) << error;
 }
 
+TEST(PackageReader, ReadsWhatTheOtherGroupsHold)
+{
+    MemoryPackage package = TwoVolumes();
+    PackageTable table = package.Table();
+    table.OtherGroups = { { .Group = "client", .Entries = { { .Path = "asset://p.png", .Type = AssetType::Texture } } },
+                          { .Group = "sound", .Entries = {} } };
+    package.Replace(table);
+    std::string error;
+    const std::shared_ptr<const PackageReader> reader = package.Open(error);
+    ASSERT_NE(reader, nullptr) << error;
+    EXPECT_EQ(reader->Entries().size(), kAssets.size());
+    ASSERT_EQ(reader->OtherGroups().size(), 2u);
+    EXPECT_EQ(reader->OtherGroups()[0].Group, "client");
+    ASSERT_EQ(reader->OtherGroups()[0].Entries.size(), 1u);
+    EXPECT_EQ(reader->OtherGroups()[0].Entries[0].Path, "asset://p.png");
+}
+
+TEST(PackageReader, RefusesEveryTruncationOfATableWithGroups)
+{
+    PackageTable table = TwoVolumes().Table();
+    table.OtherGroups = { { .Group = "client", .Entries = { { .Path = "asset://p.png", .Type = AssetType::Texture } } } };
+    const std::vector<std::byte> whole = EncodePackageTable(table);
+    for (std::size_t kept = 0; kept < whole.size(); ++kept)
+    {
+        PackageTable read;
+        std::string error;
+        EXPECT_FALSE(DecodePackageTable(std::span(whole).first(kept), read, error)) << kept;
+        EXPECT_FALSE(error.empty()) << kept;
+    }
+}
+
 TEST(PackageReader, RefusesABlobItDoesNotHave)
 {
     EXPECT_NE(WhyUnread(TwoVolumes(), PackageBlobId{ 4 }).find("no blob 4"), std::string::npos);

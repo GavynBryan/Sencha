@@ -9,6 +9,8 @@
 #include <app/RuntimeContent.h>
 #include <app/VocabularyCommands.h>
 #include <assets/cook/ContentManifestCook.h>
+#include <assets/runtime/EngineContentRoot.h>
+#include <assets/runtime/RuntimeAssets.h>
 #include <audio/AudioSourceRuntime.h>
 #include <core/assets/AssetStoreTable.h>
 #include <core/console/ConsoleService.h>
@@ -102,7 +104,7 @@ namespace
         {
             // The stack is still up here: this is the span in which a game is
             // allowed to hold references into it, and the last moment it may.
-            MountedRootCount = GetEngine().Content().Roots().size();
+            Mounts.assign_range(GetEngine().Content().Assets().Registry.Mounts().subspan(1));
             for (const std::string& line : AskAtTheEnd)
                 Answers.push_back(GetEngine().Console().ExecuteLine(line));
         }
@@ -111,7 +113,7 @@ namespace
         int Frames = 0;
         bool SawAssetStores = false;
         bool SawMixFader = false;
-        std::size_t MountedRootCount = 0;
+        std::vector<std::filesystem::path> Mounts;
         std::vector<std::string> AskAtTheEnd;
         std::vector<ConsoleResult> Answers;
     };
@@ -130,13 +132,9 @@ TEST(EmptyGameBoot, AGameThatDoesNothingStillBootsMountsAndFrames)
 
     EXPECT_EQ(app.Run(game), 0);
     EXPECT_GE(game.Frames, 8);
-    // The configured root, plus the engine's own content. The shell ships a
-    // default pause document and the face it draws with, mounted first so any
-    // configured root replaces it -- which is also why a game that ships nothing
-    // still has a menu. The engine invents no root beyond that one, and never
-    // asks the game for any.
-    EXPECT_EQ(game.MountedRootCount, 2u)
-        << "the engine mounts what it was configured to mount plus its own content";
+    // The engine's own content is first, so any configured root may replace it, which is why
+    // a game that ships nothing still has a menu.
+    EXPECT_EQ(game.Mounts, (std::vector<std::filesystem::path>{ EngineContentRoot(), root.String() }));
     EXPECT_TRUE(game.SawAssetStores)
         << "the asset stores are published before the first frame, not by the game";
     EXPECT_TRUE(game.SawMixFader) << "and so is what fades its mix states";

@@ -2,6 +2,8 @@
 
 #include <assets/material/MaterialFormat.h>
 
+#include <cstddef>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -25,6 +27,11 @@ struct MaterialParseError
 [[nodiscard]] bool ParseMaterialJson(const JsonValue& root,
                                      MaterialDescription& out,
                                      MaterialParseError* error = nullptr);
+
+// The bytes of a .smat, wherever they were read from.
+[[nodiscard]] bool DecodeMaterial(std::span<const std::byte> bytes,
+                                  MaterialDescription& out,
+                                  MaterialParseError* error = nullptr);
 
 // Read + parse a .smat file from disk.
 [[nodiscard]] bool LoadMaterialFromFile(std::string_view path,

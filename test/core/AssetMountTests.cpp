@@ -38,7 +38,8 @@ namespace
     {
         const AssetRecord* record = registry.FindByPath(path);
         std::vector<std::byte> bytes;
-        if (record == nullptr || !ReadAssetBytes(*record, bytes))
+        std::string why;
+        if (record == nullptr || !ReadAssetBytes(*record, bytes, why))
             return "nothing";
         return std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size());
     }
@@ -240,7 +241,8 @@ TEST(AssetMounts, ACopiedRecordIsReadableAfterTheRegistryDropsIt)
     ASSERT_TRUE(m.Registry.Unregister(kWall));
 
     std::vector<std::byte> bytes;
-    EXPECT_TRUE(ReadAssetBytes(copy, bytes));
+    std::string why;
+    EXPECT_TRUE(ReadAssetBytes(copy, bytes, why));
     EXPECT_EQ(bytes.size(), 4u);
 }
 

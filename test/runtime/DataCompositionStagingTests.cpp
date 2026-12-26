@@ -68,7 +68,7 @@ namespace
         {
         }
 
-        [[nodiscard]] bool Read(std::vector<std::byte>& out) const override
+        [[nodiscard]] bool Read(std::vector<std::byte>& out, std::string&) const override
         {
             Reads.Note();
             const std::lock_guard lock(Mutex);

@@ -1,9 +1,9 @@
 #pragma once
 
-#include <assets/runtime/ContentMount.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <world/serialization/SceneSerializationContext.h>
 
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <span>
@@ -46,7 +46,8 @@ public:
     RuntimeContent(const RuntimeContent&) = delete;
     RuntimeContent& operator=(const RuntimeContent&) = delete;
 
-    // Mounts every root in RuntimeConfig::ContentRoots, in order.
+    // Mounts the engine's own content, then every root in RuntimeConfig::ContentRoots, in
+    // order: each may replace what those before it hold.
     void Mount();
 
     // Publishes the stack: the world resources that read through it, the spawn
@@ -68,10 +69,12 @@ public:
     // The one context zone loads and scene spawns resolve handles through.
     [[nodiscard]] SceneSerializationContext& SceneContext();
 
-    // The roots Mount resolved, in configuration order.
-    [[nodiscard]] std::span<const ContentRootPaths> Roots() const;
+    // The mounted roots that are folders, in configuration order. A package has no source to watch.
+    [[nodiscard]] std::span<const std::filesystem::path> LooseRoots() const;
 
 private:
+    void MountRoot(const std::filesystem::path& root);
+
     Engine& Host;
     Logger& Log;
 
@@ -85,6 +88,6 @@ private:
     // Null when Sounds is.
     std::unique_ptr<MusicPlayer> Music;
 
-    std::vector<ContentRootPaths> MountedRoots;
+    std::vector<std::filesystem::path> MountedFolders;
     bool Published = false;
 };

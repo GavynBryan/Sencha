@@ -17,6 +17,9 @@ bool MountProjectContent(const ProjectDescriptor& project,
                          LoggingProvider& logging,
                          JobSystem* jobs = nullptr);
 
+// Mounts the engine's own content, cooked first when it is a folder (SENCHA_ENGINE_CONTENT).
+void MountEngineContent(RuntimeAssets& assets, LoggingProvider& logging, JobSystem* jobs = nullptr);
+
 // For a tool with no Engine to mount the engine's own content: that first, then the
 // project's over it, the order the runtime reads in. False when MountProjectContent is.
 bool MountEngineAndProjectContent(const ProjectDescriptor& project, RuntimeAssets& assets, LoggingProvider& logging);

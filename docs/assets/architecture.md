@@ -46,16 +46,51 @@ preloader, the hot reloader, the front door — read a record instead of branchi
 
 | Name | Role |
 |-------|------|
-| `IAssetContent` | One asset's bytes, wherever its mount keeps them: `Read(out)`. |
+| `IAssetContent` | One asset's bytes, wherever its mount keeps them: `Read(out, error)`. |
 | `LooseFile(path)` | Content that is a file of its own. |
-| `ReadAssetBytes(record, out)` | What a loader calls. |
+| `ReadAssetBytes(record, out, error)` | What anything that wants the bytes calls; a loader through `AssetStaging::ReadBytes`. |
 | `LooseFileOf(record)` | The file behind a record, for editors and hot reload. Empty when there is none. |
 
 Each `AssetRecord` carries its own content, so a loader is given a record and
 nothing else, and no loader sees a path into the filesystem. A task thread that
-holds a copy of a record can read it whatever the registry does meanwhile. A
-package adds a second kind of content and changes no loader; its files are described in
-`pipeline.md`, "Packages".
+holds a copy of a record can read it whatever the registry does meanwhile, and so can one
+that holds an asset of a package that has since been built again.
+
+A read that fails says why. The load it was for reports that once, with the asset's path:
+nothing below it logs.
+
+---
+
+## Content roots
+
+**Files:** `assets/runtime/ContentRoot.h`, `assets/runtime/ContentMount.h`,
+`assets/runtime/EngineContentRoot.h`
+
+A content root is a folder of authored files with the cook's output in its `.cooked`, or a
+package made of one (`pipeline.md`, "Packages"). A path that ends in `.spak` is a package and
+any other is a folder; nothing else about a root says which, and nothing past
+`ReadContentRoot` asks. That gives every asset the root lists and the content behind each, so
+a mount, the packager and Kyusu's index of what uses what all see one list.
+
+Development works on folders: Kyusu and a game it plays mount the project's folder, and Play
+never makes a package. A shipped game mounts packages, and may mount a folder too.
+
+**What a package only lists.** A package of one group (`pipeline.md`, "Package groups") lists
+the assets the game's other groups hold. The catalog keeps those apart from what is mounted:
+`Find`, `FindByPath` and `FindById` answer with one when no mount has the asset, and nothing that
+goes through the mounted assets sees it. So a server that mounts `shared` alone knows that a
+scene's texture is a texture it was not given. An asset of a kind the process cannot hold is
+passed over, as it is on a server with every file. One of a kind it can hold fails to load, and the reason names the group.
+
+**The engine's own content** is `share/sencha/engine.spak`, beside the folder the engine's
+library is in (`ShippedFolder`). A build tree, an installed SDK and a packaged game are all
+laid out so. `SENCHA_ENGINE_CONTENT` names another root in place of it, a package or a folder,
+and is taken as given: when nothing is there the mount says so, and the one that ships is not
+used instead. `docs/building.md`, "Sencha's own content", has how the build makes it and how
+to work on it.
+
+An asset in a package has no file. `LooseFileOf` is empty for it, hot reload does not watch
+it, and an editor that would change it says it is in a package.
 
 ---
 
@@ -103,8 +138,8 @@ root is in no mount (`kNoMount`), and every mount is read over it.
 **Files:** `core/assets/ContentManifest.h`, `assets/cook/ContentManifestCook.h`,
 `assets/runtime/ContentMount.h`
 
-A content root's manifest, `.cooked/manifest.sidx`, lists every asset in the root. It is
-the only file `MountContentRoot` reads: no folder is walked, no file is hashed and no
+A folder's manifest, `.cooked/manifest.sidx`, lists every asset in the root, and a package
+carries the same list. It is all `MountContentRoot` reads: no folder is walked, no file is hashed and no
 asset is opened to find out what it is.
 
 | An entry says | From |
@@ -144,9 +179,7 @@ files state no version, such as `.sogg`, is always taken as readable. A data ass
 belongs to its own type and is checked when it loads.
 
 The file is a hashed chunk file like the other cooked formats, sorted by path, and the same
-content gives the same bytes on every machine. `engine/assets` and `editor/ui` keep theirs
-in the repository with the rest of their cooked files; `ShippedContentManifest` fails when
-one is out of date.
+content gives the same bytes on every machine.
 
 ---
 

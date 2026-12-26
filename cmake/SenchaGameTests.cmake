@@ -19,12 +19,8 @@ function(_sencha_game_test_target target module)
     target_compile_definitions(${target} PRIVATE SENCHA_GAME_CONTENT_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 endfunction()
 
-# A test's program is in no install, so it is told where the engine's content is.
 function(_sencha_game_test_properties test)
     set_tests_properties(${test} PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
-    if(SENCHA_ENGINE_CONTENT_ROOT)
-        set_property(TEST ${test} APPEND PROPERTY ENVIRONMENT "SENCHA_ENGINE_CONTENT=${SENCHA_ENGINE_CONTENT_ROOT}")
-    endif()
 endfunction()
 
 # sencha_game_unit_tests(<test> MODULE <module> SOURCES <src>...)

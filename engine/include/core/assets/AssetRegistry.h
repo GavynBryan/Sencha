@@ -41,6 +41,10 @@ public:
     // too when only that id was refused.
     bool RegisterOrUpdate(const AssetRecord& record);
 
+    // Notes an asset of the game's that no mount has. Finding it says its kind, and
+    // reading it says why it cannot be read; it holds no path and replaces nothing.
+    bool ListOnly(AssetRecord record);
+
     // Drops a record and reads what it replaced again; the holders left go by the
     // earliest of them. A path no mount holds keeps answering by the id it had
     // (Find, Current), so what was read before a move keeps resolving.

@@ -76,10 +76,8 @@ AnimationWorkspace::AnimationWorkspace(Engine& engine, const ProjectDescriptor& 
     std::function<void(World&)> vocabulary;
     if (module != nullptr)
         vocabulary = [module](World& world) { module->OnRegisterVocabulary(world); };
-    const std::filesystem::path authoringRoot =
-        project.ContentRoots.empty() ? std::filesystem::path{} : std::filesystem::path(project.ContentRoots.front());
     Workspace = std::make_unique<AnimationPreviewWorkspace>(engine.Content().Assets(), sources, store,
-                                                            std::move(vocabulary), authoringRoot);
+                                                            std::move(vocabulary), project.FirstContentFolder());
     const auto openDocument = [this](const std::string& path) { (void)OpenDocument(path); };
     const auto openRig = [this](const std::string& path) { OpenRig(path); };
     Bone = std::make_unique<AnimationBoneProperties>(*Workspace);

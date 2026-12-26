@@ -1,6 +1,6 @@
 # Generated with LF and compared byte for byte by VocabularyReferenceTests.
 docs/reference/vocabulary.md text eol=lf
 
-# Their bytes are hashed into the committed content manifests.
+# Packed byte for byte, so one commit gives the same package on every machine.
 *.sdata text eol=lf
 *.smat text eol=lf

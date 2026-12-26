@@ -44,8 +44,14 @@ DataDocument* DataDocumentStore::Open(std::string_view virtualPath, std::string&
         error = std::format("'{}' is not a data asset registered in this project.", virtualPath);
         return nullptr;
     }
+    const std::filesystem::path file = LooseFileOf(*record);
+    if (file.empty())
+    {
+        error = std::format("'{}' is in a package, so it has no file to edit.", virtualPath);
+        return nullptr;
+    }
     std::unique_ptr<DataDocument> document =
-        DataDocument::Open(LooseFileOf(*record).string(), record->Path, Assets.DataTypes, Assets.DataSchemas, &error);
+        DataDocument::Open(file.string(), record->Path, Assets.DataTypes, Assets.DataSchemas, &error);
     if (document == nullptr)
         return nullptr;
     document->SetSourceRoots(RootProvider());

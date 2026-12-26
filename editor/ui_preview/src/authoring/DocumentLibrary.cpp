@@ -34,7 +34,12 @@ std::string ScanDataModelName(std::string_view markup)
 
 void DocumentLibrary::AddRoot(std::string library, std::string root)
 {
-    Roots.push_back({ std::move(library), std::move(root) });
+    Roots.push_back({ .Library = std::move(library), .Path = std::move(root) });
+}
+
+void DocumentLibrary::AddPackageSources(std::string library, std::string root)
+{
+    Roots.push_back({ .Library = std::move(library), .Path = std::move(root), .Packaged = true });
 }
 
 void DocumentLibrary::Rescan()
@@ -73,7 +78,8 @@ void DocumentLibrary::Rescan()
                 text << in.rdbuf();
                 entry.ModelName = ScanDataModelName(text.str());
             }
-            entry.Cooked = std::filesystem::exists(base / kCookedDir / (entry.RelPath + ".sui"), ec);
+            entry.FromPackage = root.Packaged;
+            entry.Cooked = root.Packaged || std::filesystem::exists(base / kCookedDir / (entry.RelPath + ".sui"), ec);
             entry.HasPreviewModel = std::filesystem::exists(UiPreviewModel::SidecarFor(it->path()), ec);
             Entries.push_back(std::move(entry));
         }

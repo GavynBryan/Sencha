@@ -80,8 +80,7 @@ ParticleWorkspace::ParticleWorkspace(Engine& engine, const ProjectDescriptor& pr
     , Problems(problems)
     , Prompts(prompts.MakeAsker())
 {
-    std::vector<std::filesystem::path> roots(project.ContentRoots.begin(), project.ContentRoots.end());
-    Workbench = std::make_unique<ParticleEffectWorkbench>(store, std::move(roots));
+    Workbench = std::make_unique<ParticleEffectWorkbench>(store, project.ContentFolders());
     Sheet = std::make_unique<DataDocumentSheet>(Workbench->Documents, prompts, authorings, files);
     RegisterParticleSubtypeAuthoring(Authoring, ParticleCurveFields::InLanes);
     EmitterFields = std::make_unique<DataProperties>(

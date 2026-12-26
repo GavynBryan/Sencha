@@ -1,15 +1,22 @@
 #include <assets/cook/SourceRoots.h>
 
+#include <assets/runtime/ContentRoot.h>
 #include <assets/runtime/EngineContentRoot.h>
 
 #include <system_error>
 
+std::filesystem::path EngineContentSources()
+{
+    const std::filesystem::path mounted = EngineContentRoot();
+    return IsPackageFile(mounted) ? ShippedFolder() / "content" : mounted;
+}
+
 SourceRoots::SourceRoots(const std::filesystem::path& assetsRoot)
     : Own(assetsRoot.lexically_normal())
 {
-    const std::filesystem::path engine = EngineContentRoot();
+    const std::filesystem::path engine = EngineContentSources();
     std::error_code ec;
-    if (!engine.empty() && !std::filesystem::equivalent(engine, assetsRoot, ec))
+    if (!std::filesystem::equivalent(engine, assetsRoot, ec))
         Engine = engine.lexically_normal();
 }
 

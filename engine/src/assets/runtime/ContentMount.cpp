@@ -1,12 +1,9 @@
 #include <assets/runtime/ContentMount.h>
 
+#include <assets/runtime/ContentRoot.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetKindRegistry.h>
 #include <core/assets/AssetRegistry.h>
-#include <core/assets/ContentFolder.h>
-#include <core/assets/ContentManifest.h>
-#include <core/assets/LooseFile.h>
-#include <core/io/FileBytes.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 
@@ -16,24 +13,35 @@
 
 namespace
 {
-    std::vector<ContentManifestEntry> ReadManifest(const ContentRootPaths& root, std::string& error)
+    // An asset the root lists for the whole of a game and leaves to another of its packages.
+    class ContentOfAnotherGroup final : public IAssetContent
     {
-        std::vector<ContentManifestEntry> entries;
-        std::vector<std::byte> bytes;
-        if (!ReadFileBytes(root.Cooked / kContentManifestFileName, bytes))
-            error = "it has no content manifest; cook the project, or open it in Kyusu";
-        else
-            (void)DecodeContentManifest(bytes, entries, &error);
-        return entries;
-    }
+    public:
+        explicit ContentOfAnotherGroup(std::string group)
+            : Group(std::move(group))
+        {
+        }
 
-    AssetRecord RecordOf(ContentManifestEntry entry, const ContentRootPaths& root, ContentMountId mount)
+        [[nodiscard]] bool Read(std::vector<std::byte>&, std::string& error) const override
+        {
+            error = std::format("it is in the package group '{}', which is not mounted", Group);
+            return false;
+        }
+
+    private:
+        std::string Group;
+    };
+
+    AssetRecord RecordOf(ContentRootAsset asset, ContentMountId mount)
     {
+        ContentManifestEntry& entry = asset.Entry;
         AssetRecord record;
         record.Type = entry.Type;
         record.SourceKind = AssetSourceKind::File;
         record.Path = std::move(entry.Path);
-        record.Content = LooseFile(root.Authored / entry.Blob);
+        record.Content = asset.Content != nullptr
+            ? std::move(asset.Content)
+            : std::make_shared<ContentOfAnotherGroup>(std::move(asset.HeldByGroup));
         record.Id = entry.Id;
         record.ContentHash = entry.ContentHash;
         record.Mount = mount;
@@ -43,44 +51,41 @@ namespace
     }
 }
 
-ContentRootPaths ResolveContentRoot(const std::filesystem::path& root)
-{
-    return ContentRootPaths{
-        .Authored = root,
-        .Cooked = root / kCookedCacheDirName,
-    };
-}
-
-ContentMountResult MountContentRoot(const ContentRootPaths& root, RuntimeAssets& assets)
+ContentMountResult MountContentRoot(const std::filesystem::path& root, RuntimeAssets& assets)
 {
     return MountContentRoot(root, assets.Registry, assets.Assets.Kinds(), assets.Logging);
 }
 
-ContentMountResult MountContentRoot(const ContentRootPaths& root, AssetRegistry& registry,
+ContentMountResult MountContentRoot(const std::filesystem::path& root, AssetRegistry& registry,
                                     const AssetKindRegistry& kinds, LoggingProvider& logging)
 {
-    Logger& log = logging.GetLogger<ContentManifestEntry>();
-    const std::optional<ContentMountId> mount = registry.AddMount(root.Authored);
+    Logger& log = logging.GetLogger<ContentRootAsset>();
+    const std::optional<ContentMountId> mount = registry.AddMount(root);
     ContentMountResult result;
-    std::vector<ContentManifestEntry> entries;
+    std::vector<ContentRootAsset> assets;
     if (mount)
-        entries = ReadManifest(root, result.Error);
+        assets = ReadContentRoot(root, result.Error);
     else
         result.Error = std::format("{} content roots are mounted, and no more can be", kMaxContentMounts);
     if (!result.Error.empty())
     {
-        log.Error("cannot mount '{}': {}", root.Authored.generic_string(), result.Error);
+        log.Error("cannot mount '{}': {}", root.generic_string(), result.Error);
         return result;
     }
 
-    for (ContentManifestEntry& entry : entries)
+    for (ContentRootAsset& asset : assets)
     {
-        const AssetKindRegistration* kind = kinds.Find(entry.Type);
+        const AssetKindRegistration* kind = kinds.Find(asset.Entry.Type);
         if (kind == nullptr)
             continue;
-        const bool readable = kind->Reads.Reads(entry.Format);
-        const std::string path = entry.Path;
-        if (!registry.RegisterOrUpdate(RecordOf(std::move(entry), root, *mount)))
+        if (asset.Content == nullptr)
+        {
+            (void)registry.ListOnly(RecordOf(std::move(asset), *mount));
+            continue;
+        }
+        const std::string path = asset.Entry.Path;
+        const bool readable = kind->Reads.Reads(asset.Entry.Format);
+        if (!registry.RegisterOrUpdate(RecordOf(std::move(asset), *mount)))
             continue;
         ++result.Assets;
         if (!readable)
@@ -88,7 +93,7 @@ ContentMountResult MountContentRoot(const ContentRootPaths& root, AssetRegistry&
     }
     if (!result.Unreadable.empty())
         log.Error("'{}' has {} assets in a format this build does not read, '{}' first; cook the project again",
-                  root.Authored.generic_string(), result.Unreadable.size(), result.Unreadable.front());
-    log.Info("mounted '{}' ({} assets)", root.Authored.generic_string(), result.Assets);
+                  root.generic_string(), result.Unreadable.size(), result.Unreadable.front());
+    log.Info("mounted '{}' ({} assets)", root.generic_string(), result.Assets);
     return result;
 }

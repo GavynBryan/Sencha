@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 #include "../support/LooseContent.h"
 
+#include <assets/runtime/ContentRoot.h>
+#include <assets/runtime/EngineContentRoot.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <assets/ui/UiPackage.h>
 #include <assets/ui/UiPackageSerializer.h>
@@ -348,24 +350,18 @@ body { display: block; width: 100%; height: 100%; }
     return package;
 }
 
-// The cooked face the repository already ships for UI tests, written where the
-// directory scan will find it. Cooked artifacts normally reach the registry
-// through .cooked/index.json under their authored path; these tests take the
-// simpler route the .sui packages here already take and put the runtime file at
-// the path the document names.
+// The face the engine ships, written where the directory scan will find it, at the path the
+// document names.
 void InstallFontFixture(const TempAssetRoot& root)
 {
-    const std::filesystem::path cookedFace =
-        std::filesystem::path(SENCHA_REPO_ROOT)
-        / "engine/assets/.cooked/ui/fonts/Inter-Regular.ttf.sfont";
-    std::ifstream cooked(cookedFace, std::ios::binary);
-    ASSERT_TRUE(cooked.is_open()) << "cooked font fixture missing: " << cookedFace;
-    const std::string bytes((std::istreambuf_iterator<char>(cooked)), {});
-    ASSERT_FALSE(bytes.empty());
-
-    root.WriteBytes("ui/fonts/Inter.sfont",
-                    std::span(reinterpret_cast<const std::byte*>(bytes.data()),
-                              bytes.size()));
+    std::string error;
+    const std::vector<ContentRootAsset> shipped = ReadContentRoot(EngineContentRoot(), error);
+    const auto face = std::ranges::find(shipped, "asset://ui/fonts/Inter-Regular.ttf",
+                                        [](const ContentRootAsset& asset) { return asset.Entry.Path; });
+    ASSERT_NE(face, shipped.end()) << error;
+    std::vector<std::byte> bytes;
+    ASSERT_TRUE(face->Content->Read(bytes, error)) << error;
+    root.WriteBytes("ui/fonts/Inter.sfont", bytes);
 }
 } // namespace
 

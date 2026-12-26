@@ -22,7 +22,10 @@
 #include <app/Engine.h>
 #include <app/GameContexts.h>
 #include <app/RuntimeContent.h>
+#include <assets/cook/SourceRoots.h>
 #include <assets/hotreload/SourceReloadRoots.h>
+#include <assets/runtime/ContentRoot.h>
+#include <assets/runtime/EngineContentRoot.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <authored/VerbBindingData.h>
 #include <core/assets/AssetLease.h>
@@ -155,22 +158,21 @@ void UiPreviewWorkspace::BuildLibrary(const ProjectDescriptor* project)
 {
     // The session has mounted and watches every root; the library only lists
     // the documents in them.
-    if (const std::filesystem::path editorUi = EditorUiDirectory(); !editorUi.empty())
-        Library.AddRoot(kLibraryEditor, editorUi.string());
+    AddShippedLibrary(kLibraryEditor, EditorUiRoot(), EditorUiSources());
+    AddShippedLibrary(kLibraryEngine, EngineContentRoot(), EngineContentSources());
     if (project != nullptr)
         for (const std::string& root : project->ContentRoots)
             Library.AddRoot(kLibraryProject, root);
-    for (const ContentRootPaths& root : EngineRef.Content().Roots())
-    {
-        std::error_code ec;
-        bool named = !EditorUiDirectory().empty() && std::filesystem::equivalent(root.Authored, EditorUiDirectory(), ec);
-        if (project != nullptr)
-            for (const std::string& projectRoot : project->ContentRoots)
-                named |= std::filesystem::equivalent(root.Authored, projectRoot, ec);
-        if (!named)
-            Library.AddRoot(kLibraryEngine, root.Authored.generic_string());
-    }
     Library.Rescan();
+}
+
+void UiPreviewWorkspace::AddShippedLibrary(const char* library, const std::filesystem::path& mounted,
+                                           const std::filesystem::path& sources)
+{
+    if (IsPackageFile(mounted))
+        Library.AddPackageSources(library, sources.generic_string());
+    else
+        Library.AddRoot(library, sources.generic_string());
 }
 
 void UiPreviewWorkspace::BuildUi()
@@ -244,7 +246,7 @@ void UiPreviewWorkspace::DefineActions(ActionCatalog& catalog)
                       if (const DocumentEntry* entry = OpenEntry())
                           OpenInEditor(*entry);
                   },
-                  .Enabled = [this] { return OpenEntry() != nullptr; } });
+                  .Enabled = [this] { return HasOpenSource(); } });
     OfferAction(catalog, ActionHandlers,
                 { .Id = "ui_preview.clear_problems", .Label = "Clear Preview Problems", .Category = "Edit" },
                 { .Invoke = [this] {
@@ -589,7 +591,7 @@ void UiPreviewWorkspace::LoadDocument(const std::string& packagePath)
     if (!Session->Open(packagePath, std::move(model)))
         Notices.Post(std::format("{} did not open; see the problems", packagePath), NoticeTone::Failed,
                      NoticeClockNow());
-    if (sidecar.empty())
+    if (entry == nullptr || entry->FromPackage)
         Model->Close();
     else
         Model->Open(std::move(sidecar), entry->SourcePath());
@@ -620,6 +622,12 @@ void UiPreviewWorkspace::RevertModel()
 
 void UiPreviewWorkspace::OpenInEditor(const DocumentEntry& entry)
 {
+    if (entry.FromPackage)
+    {
+        Notices.Post(std::format("{} is read from a package, so its source is not edited here", entry.RelPath),
+                     NoticeTone::Failed, NoticeClockNow());
+        return;
+    }
     // The author's editor: $VISUAL, then $EDITOR, then the desktop's handler.
     const char* editor = std::getenv("VISUAL");
     if (editor == nullptr || editor[0] == '\0')
@@ -635,6 +643,12 @@ void UiPreviewWorkspace::OpenInEditor(const DocumentEntry& entry)
 const DocumentEntry* UiPreviewWorkspace::OpenEntry() const
 {
     return Session && Session->IsOpen() ? Library.Find(Session->PackagePath()) : nullptr;
+}
+
+bool UiPreviewWorkspace::HasOpenSource() const
+{
+    const DocumentEntry* entry = OpenEntry();
+    return entry != nullptr && !entry->FromPackage;
 }
 
 WorkspaceDocumentFacet UiPreviewWorkspace::Document() const

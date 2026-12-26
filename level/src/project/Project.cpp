@@ -2,6 +2,7 @@
 
 #include "json/JsonObjectEdit.h"
 
+#include <assets/runtime/ContentRoot.h>
 #include <core/assets/ContentFolder.h>
 #include <core/io/FileBytes.h>
 #include <core/json/JsonParser.h>
@@ -37,7 +38,7 @@ namespace
     }
 
     // The profiles the project defines, and the one that cooks when nobody names one.
-    bool ReadCookSettings(const JsonValue& project, ProjectDescriptor& out, std::string& error)
+    bool ReadCookProfileSettings(const JsonValue& project, ProjectDescriptor& out, std::string& error)
     {
         if (const JsonValue* profiles = project.Find("cookProfiles");
             profiles != nullptr && !ReadCookProfiles(*profiles, out.CookProfiles, &error))
@@ -57,6 +58,26 @@ namespace
         error = "project defaultCookProfile names no cook profile '" + id + "'";
         return false;
     }
+
+    bool ReadCookAndPackageSettings(const JsonValue& project, ProjectDescriptor& out, std::string& error)
+    {
+        const JsonValue* groups = project.Find("packageGroups");
+        return ReadCookProfileSettings(project, out, error)
+            && (groups == nullptr || ReadPackageGroups(*groups, out.PackageGroups, error));
+    }
+}
+
+std::vector<std::filesystem::path> ProjectDescriptor::ContentFolders() const
+{
+    std::vector<std::filesystem::path> folders(ContentRoots.begin(), ContentRoots.end());
+    std::erase_if(folders, IsPackageFile);
+    return folders;
+}
+
+std::filesystem::path ProjectDescriptor::FirstContentFolder() const
+{
+    const std::vector<std::filesystem::path> folders = ContentFolders();
+    return folders.empty() ? std::filesystem::path{} : folders.front();
 }
 
 bool ProjectDescriptor::Load(const std::string& path, ProjectDescriptor& out, std::string* error)
@@ -102,7 +123,7 @@ bool ProjectDescriptor::Load(const std::string& path, ProjectDescriptor& out, st
             if (entry.IsString())
                 out.ContentRoots.push_back(ResolveAgainst(dir, entry.AsString()));
 
-    if (std::string wrong; !ReadCookSettings(*json, out, wrong))
+    if (std::string wrong; !ReadCookAndPackageSettings(*json, out, wrong))
         return setError(std::move(wrong));
 
     out.AsRead = std::move(*json);

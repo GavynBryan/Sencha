@@ -71,6 +71,8 @@ public:
 
 private:
     void BuildLibrary(const ProjectDescriptor* project);
+    void AddShippedLibrary(const char* library, const std::filesystem::path& mounted,
+                           const std::filesystem::path& sources);
     void BuildUi();
     void DefineActions(ActionCatalog& catalog);
     void DefineExplorers(ActionCatalog& catalog);
@@ -88,6 +90,8 @@ private:
     void SetPointerMode(UiPreviewSession::PointerMode mode);
     void SetZoom(PreviewZoom zoom);
     [[nodiscard]] const DocumentEntry* OpenEntry() const;
+    // Whether a document is open whose source can be edited here.
+    [[nodiscard]] bool HasOpenSource() const;
 
     // Per frame: the picture placed and marked, and the problems and notices
     // the session's histories add up to.

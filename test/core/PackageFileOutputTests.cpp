@@ -32,7 +32,7 @@ namespace
         {
             PackageFileOutput output(First());
             std::string error;
-            ASSERT_TRUE(WritePackage(runs, 1, output, error)) << error;
+            ASSERT_TRUE(WritePackage({ .Runs = runs }, 1, output, error)) << error;
         }
 
         // Every file here by name, and gives each a time no write would.
@@ -144,7 +144,7 @@ TEST_F(PackageFileOutputTest, AnOldVolumeThatCannotBeRemovedIsNamedAndFoundTheNe
     {
         PackageFileOutput output(First());
         std::string error;
-        EXPECT_FALSE(WritePackage(std::vector<PackagedRun>{ Zone("a", 1) }, 1, output, error));
+        EXPECT_FALSE(WritePackage({ .Runs = { Zone("a", 1) } }, 1, output, error));
         EXPECT_NE(error.find("game.002.spak"), std::string::npos) << error;
     }
     ExpectHolds({ Zone("a", 1) });
@@ -165,7 +165,7 @@ TEST_F(PackageFileOutputTest, APackageThatFailsChangesNothing)
     {
         PackageFileOutput output(First());
         std::string error;
-        EXPECT_FALSE(WritePackage(runs, 1, output, error));
+        EXPECT_FALSE(WritePackage({ .Runs = runs }, 1, output, error));
     }
     EXPECT_EQ(NamesWritten(), Names{});
     ExpectHolds({ Zone("a", 1), Zone("b", 2) });
@@ -177,7 +177,7 @@ TEST_F(PackageFileOutputTest, SaysWhichFileCouldNotBeWritten)
     fs::create_directories(Root / "game.001.spak");
     PackageFileOutput output(First());
     std::string error;
-    EXPECT_FALSE(WritePackage(std::vector{ Zone("c", 3), Zone("b", 2) }, 1, output, error));
+    EXPECT_FALSE(WritePackage({ .Runs = { Zone("c", 3), Zone("b", 2) } }, 1, output, error));
     EXPECT_NE(error.find("game.001.spak"), std::string::npos) << error;
     // The first file is put in place last, so the old package still opens.
     ExpectHolds({ Zone("a", 1) });

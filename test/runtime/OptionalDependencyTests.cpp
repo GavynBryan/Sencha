@@ -52,7 +52,7 @@ public:
     }
     explicit HeldContent(std::string_view text) { Write(text); }
 
-    [[nodiscard]] bool Read(std::vector<std::byte>& out) const override
+    [[nodiscard]] bool Read(std::vector<std::byte>& out, std::string&) const override
     {
         out = Bytes;
         return true;

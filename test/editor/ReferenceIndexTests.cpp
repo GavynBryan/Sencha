@@ -103,7 +103,8 @@ TEST(ReferenceIndex, WhatIsNamedButNowhereIsMissingUnlessItIsMountedElsewhere)
     disk.Text["/project/rigs/hero.sdata"] =
         R"({"type": "animation.rig", "facts": "asset://animation/engine.facts.sdata", "mask": "asset://rigs/gone.sdata"})";
     const std::vector<ProjectFile> files = { File("rigs/hero.sdata") };
-    const std::vector<ProjectFile> engine = { File("animation/engine.facts.sdata") };
+    std::vector<ContentRootAsset> engine(1);
+    engine[0].Entry.Path = "asset://animation/engine.facts.sdata";
     ReferenceIndex index;
     index.Refresh(files, engine, disk.Reader());
 

@@ -95,7 +95,7 @@ bool StageWorldEntry(const std::filesystem::path& assetsRoot, const std::string&
                      const std::filesystem::path& published, std::uint64_t contentHash,
                      CookArtifactTransaction& publication)
 {
-    const std::filesystem::path cooked = ResolveContentRoot(assetsRoot).Cooked;
+    const std::filesystem::path cooked = assetsRoot / kCookedCacheDirName;
     const std::filesystem::path indexFile = cooked / kCookedCacheIndexFileName;
     const std::string name = published.lexically_relative(cooked).generic_string();
     const std::string target = std::filesystem::path(name).replace_extension().generic_string();
@@ -368,7 +368,7 @@ WorldCookResult ExecuteWorldCook(WorldCookInput input,
         const AssetRef sceneRef{
             .Type = AssetType::Scene,
             .Path = AssetPathOf(fs::relative(cookedDocument.CookedScenePath,
-                                             ResolveContentRoot(assetsRoot).Cooked, ec).generic_string()),
+                                             assetsRoot / kCookedCacheDirName, ec).generic_string()),
         };
         if (document.ZoneIndex != static_cast<std::size_t>(-1))
         {

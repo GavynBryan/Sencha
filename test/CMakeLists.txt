@@ -245,19 +245,6 @@ if(LEVEL_COOK_TEST_SOURCES AND TARGET sencha_level)
     target_compile_definitions(level_cook_tests PRIVATE
         SENCHA_REPO_ROOT="${CMAKE_SOURCE_DIR}")
     list(APPEND SENCHA_TEST_TARGETS level_cook_tests)
-
-    # The engine's own content and Kyusu's, cooked into the artifacts a shipping
-    # build loads. Not checks -- generators: a shipped game has no cooker
-    # in it, so both .cooked folders are committed and this is how
-    # one is regenerated after editing the files beside it.
-    add_test(NAME CookEngineContent
-        COMMAND level_cook_tests --gtest_filter=CookContentRoot.Generate)
-    set_tests_properties(CookEngineContent PROPERTIES
-        ENVIRONMENT "SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/engine/assets")
-    add_test(NAME CookEditorUiContent
-        COMMAND level_cook_tests --gtest_filter=CookContentRoot.Generate)
-    set_tests_properties(CookEditorUiContent PROPERTIES
-        ENVIRONMENT "SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/editor/ui")
 endif()
 
 # The editor's commands, selection and view over a level.
@@ -529,6 +516,20 @@ if(TEMPLATE_TEST_SOURCES AND TARGET level_cook_tests)
             ENVIRONMENT
                 "SENCHA_COOK_WORLD=${CMAKE_SOURCE_DIR}/templates/fps/assets/carried_doorway.sworld;SENCHA_COOK_ROOT=${CMAKE_SOURCE_DIR}/templates/fps/assets")
     endif()
+    # The fps content as a shipped game has it: a package for each group.
+    if(TARGET fps_game)
+        set(_fps_packages "${CMAKE_CURRENT_BINARY_DIR}/packages/fps")
+        target_compile_definitions(template_tests PRIVATE TEST_FPS_PACKAGES="${_fps_packages}")
+        foreach(_group shared client)
+            add_test(NAME PackageFpsTemplate_${_group}
+                COMMAND sencha package "${CMAKE_SOURCE_DIR}/templates/fps/assets" "${_fps_packages}/${_group}.spak"
+                        --project "${CMAKE_SOURCE_DIR}/templates/fps/project.senchaproj" --group ${_group})
+            set_tests_properties(PackageFpsTemplate_${_group} PROPERTIES
+                FIXTURES_SETUP TemplateContent
+                RESOURCE_LOCK FpsTemplateCook
+                DEPENDS "CookFpsTemplateContent;CookFpsTemplateWorld;CookFpsTemplateOverlapWorld;CookFpsPortalDemoWorld;CookFpsFloorOpeningWorld;CookFpsMomentumWorld;CookFpsCarriedDoorwayWorld")
+        endforeach()
+    endif()
     foreach(_template platformer horror)
         if(TARGET ${_template}_game)
             add_test(NAME Cook${_template}TemplateContent
@@ -566,7 +567,7 @@ endforeach()
 
 if(WIN32)
     set(_programs "")
-    foreach(_program app kyusu kyusu_batch kyusu_client CubeDemo sencha-export-table)
+    foreach(_program app kyusu kyusu_batch kyusu_client CubeDemo sencha sencha-export-table)
         if(TARGET ${_program})
             list(APPEND _programs "$<TARGET_FILE:${_program}>")
         endif()
@@ -576,7 +577,17 @@ if(WIN32)
                 -P ${CMAKE_SOURCE_DIR}/cmake/CheckUtf8CodePage.cmake)
 endif()
 
+# Any of them may boot an engine, which mounts the engine's own content.
+foreach(_test_program IN LISTS SENCHA_TEST_TARGETS)
+    add_dependencies(${_test_program} sencha_shipped_content)
+endforeach()
 add_custom_target(engine_tests DEPENDS ${SENCHA_TEST_TARGETS})
+
+if(TARGET sencha)
+    add_test(NAME sencha.CooksAndPackages
+        COMMAND ${CMAKE_COMMAND} "-DSENCHA=$<TARGET_FILE:sencha>" "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/sencha_tool"
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckContentTool.cmake)
+endif()
 
 include(GoogleTest)
 gtest_discover_tests(core_tests

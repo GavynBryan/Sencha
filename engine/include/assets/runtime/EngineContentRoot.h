@@ -1,12 +1,11 @@
 #pragma once
 
 #include <filesystem>
-#include <string_view>
 
-// A directory Sencha ships: the one the environment variable `overrideName` names,
-// else share/sencha/<name> of the install this executable is in, else `source` in
-// the tree it was built from. Empty when none of them is there.
-[[nodiscard]] std::filesystem::path ShippedDirectory(const char* overrideName, std::string_view name,
-                                                     const std::filesystem::path& source);
+// Where Sencha keeps what it ships: share/sencha beside the folder the engine's library is
+// in, which is one rule for a build tree, an installed SDK and a packaged game.
+[[nodiscard]] std::filesystem::path ShippedFolder();
 
+// The engine's own content root: what SENCHA_ENGINE_CONTENT names, taken as given, else the
+// package in ShippedFolder(). Nothing here asks whether it exists; mounting it does.
 [[nodiscard]] std::filesystem::path EngineContentRoot();

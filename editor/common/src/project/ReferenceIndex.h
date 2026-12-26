@@ -2,6 +2,8 @@
 
 #include "project/ProjectFiles.h"
 
+#include <assets/runtime/ContentRoot.h>
+
 #include <cstddef>
 #include <functional>
 #include <optional>
@@ -34,7 +36,7 @@ class ReferenceIndex
 public:
     using ReadText = std::function<std::optional<std::string>(const std::filesystem::path&)>;
 
-    void Refresh(std::span<const ProjectFile> files, std::span<const ProjectFile> elsewhere, const ReadText& read);
+    void Refresh(std::span<const ProjectFile> files, std::span<const ContentRootAsset> elsewhere, const ReadText& read);
 
     // Each sorted by asset path.
     [[nodiscard]] std::span<const std::string> Uses(std::string_view assetPath) const;

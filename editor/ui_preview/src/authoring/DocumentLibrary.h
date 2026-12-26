@@ -29,8 +29,10 @@ struct DocumentEntry
     std::string PackagePath;
     // What `data-model="..."` names, or empty for a static document.
     std::string ModelName;
-    // Whether `<root>/.cooked/<rel>.sui` exists.
+    // Whether `<root>/.cooked/<rel>.sui` exists, or a package holds it.
     bool Cooked = false;
+    // Its cooked form is read from a package, so an edit to this source would show nowhere.
+    bool FromPackage = false;
     // Whether a `.preview.json` sits beside the source.
     bool HasPreviewModel = false;
 
@@ -41,6 +43,8 @@ class DocumentLibrary
 {
 public:
     void AddRoot(std::string library, std::string root);
+    // The sources a mounted package was cooked from.
+    void AddPackageSources(std::string library, std::string root);
     // Walks every root again. Documents are ordered by library, then path.
     void Rescan();
 
@@ -49,6 +53,7 @@ public:
     {
         std::string Library;
         std::string Path;
+        bool Packaged = false;
     };
     // Every root added, whether or not a document was found under it: a root
     // is watched for what may be created there, not for what is there now.
