@@ -706,6 +706,32 @@ namespace
             return static_cast<std::uint16_t>(Out.Conditions.size() - 1);
         }
 
+        [[nodiscard]] bool ReadsActor(const CompiledAuthoredValue& value) const
+        {
+            if (value.Source != AuthoredValueSource::Input)
+                return false;
+            const AbilityInput& input = Out.Inputs[value.Input];
+            return input.Kind == AbilityInputKind::Port && input.Port == AbilityPort::Actor;
+        }
+
+        // A component the operation needs on the entity it is given: the actor's to have, or another's to be guarded for.
+        void AskOfRecipient(const AbilityOpDecl& declared, const AbilityArgumentDecl& argument,
+                            const DataFieldSchema& expected, const std::string& path, const CompiledAuthoredValue& value)
+        {
+            const DataFieldSchema& field = UnwrapDataField(expected);
+            const std::string& component = field.Reference.ComponentIdentity;
+            if (component.empty() || Guarded(declared, argument.Value, component))
+                return;
+            const bool fromLocal = argument.Value.Source == AbilityValueSource::Local
+                || argument.Value.Port == AbilityPort::Target || argument.Value.Port == AbilityPort::Source;
+            if (fromLocal && field.Kind == DataFieldKind::Entity)
+                Error("unguarded_recipient", declared.Key, path,
+                      std::format("'{}' must have {}; add an 'entity' guard on it with has: [\"{}\"]", argument.Name,
+                                  component, component));
+            if (ReadsActor(value) && std::ranges::find(Out.ActorComponents, component) == Out.ActorComponents.end())
+                Out.ActorComponents.push_back(component);
+        }
+
         void BindOperation(const AbilityOpDecl& declared, AbilityOp& op)
         {
             const VerbRegistry* verbs = Env.Verbs.Verbs;
@@ -748,14 +774,7 @@ namespace
                 {
                     const std::string path = declared.Path + ".arguments." + input.Name;
                     (void)Value(argument->Value, destination.Expected, declared.Key, path, value);
-                    const std::string& identity = UnwrapDataField(destination.Expected).Reference.ComponentIdentity;
-                    const bool fromLocal = argument->Value.Source == AbilityValueSource::Local
-                        || argument->Value.Port == AbilityPort::Target || argument->Value.Port == AbilityPort::Source;
-                    if (!identity.empty() && fromLocal && UnwrapDataField(destination.Expected).Kind == DataFieldKind::Entity
-                        && !Guarded(declared, argument->Value, identity))
-                        Error("unguarded_recipient", declared.Key, path,
-                              std::format("'{}' must have {}; add an 'entity' guard on it with has: [\"{}\"]",
-                                          input.Name, identity, identity));
+                    AskOfRecipient(declared, *argument, destination.Expected, path, value);
                 }
                 op.Inputs.push_back(std::move(value));
             }

@@ -13,10 +13,10 @@
 // A table made with no World, for BindSelectionTable to bind into one.
 // Docs: docs/gameplay/selection.md.
 
-// As many as SelectionContext::Unavailable can rule out. Options after them can be asked about, not ruled out.
+// As many as SelectionRunInput::Unavailable can rule out. Options after them can be asked about, not ruled out.
 inline constexpr std::uint32_t kMaxSelectionOptions = 64;
 
-// What `option` is in SelectionContext::Unavailable.
+// What `option` is in SelectionRunInput::Unavailable.
 [[nodiscard]] constexpr std::uint64_t SelectionOptionBit(std::uint32_t option)
 {
     return option < kMaxSelectionOptions ? std::uint64_t{ 1 } << option : 0;

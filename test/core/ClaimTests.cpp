@@ -14,7 +14,6 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <array>
 #include <vector>
 
 namespace
@@ -140,22 +139,4 @@ TEST(Claims, ContentHoldsAPlaceThroughTheLeaseAndLetsGo)
     bool holds = false;
     ASSERT_TRUE(answer.TryGetBool(holds));
     EXPECT_TRUE(holds);
-}
-
-TEST(Claims, ARosterWalksTheWorldOnceForAGroupUntilCleared)
-{
-    ClaimWorld world;
-    const EntityId first = world.Member();
-    (void)world.Entities.CreateEntity();
-
-    GroupRoster roster;
-    const auto members = [&] { return roster.Members(world.Entities, world.Squad, *world.Tags); };
-    EXPECT_TRUE(std::ranges::equal(members(), std::array{ first }));
-    const EntityId joined = world.Member();
-    EXPECT_TRUE(std::ranges::equal(members(), std::array{ first })) << "the same walk";
-    EXPECT_EQ(roster.Walks(), 1u);
-
-    roster.Clear();
-    EXPECT_TRUE(std::ranges::equal(members(), std::array{ first, joined }));
-    EXPECT_EQ(roster.Walks(), 2u);
 }

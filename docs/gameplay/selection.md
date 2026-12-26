@@ -23,7 +23,7 @@ schedule itself, remember anything between runs, or replicate.
 
 A `SelectionTableDesc` has the names of the entities it asks about, the querier first, and its
 options: each a name, how long it is kept once chosen (`CommitSeconds`) and its considerations.
-A run can rule out only the first `kMaxSelectionOptions` of them (`SelectionContext::Unavailable`).
+A run can rule out only the first `kMaxSelectionOptions` of them (`SelectionRunInput::Unavailable`).
 Binding does not check that: whoever fills the table keeps the ones it may rule out first, and
 keeps each option to `kMaxSelectionConsiderations`, as `TacticTable` does for agents.
 

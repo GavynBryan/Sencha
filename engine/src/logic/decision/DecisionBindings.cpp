@@ -8,10 +8,10 @@
 #include <core/text/JoinText.h>
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <logic/decision/DecisionAgentLacks.h>
 #include <spatial/candidates/CandidateEvaluationData.h>
 #include <spatial/candidates/CandidateEvaluator.h>
 #include <spatial/candidates/CandidateScratch.h>
-#include <spatial/sight/SightComponents.h>
 
 #include <algorithm>
 #include <format>
@@ -201,18 +201,17 @@ bool DecisionBindings::IsGranted(const World& world, EntityId agent, BoundDecisi
     return false;
 }
 
-void DecisionBindings::WarnIfBlindToHostile(const World& world, EntityId agent, BoundDecisionProfile& profile) const
+void DecisionBindings::ReportLacks(const World& world, EntityId agent, BoundDecisionProfile& profile) const
 {
-    const SightSensor* sight = world.IsRegistered<SightSensor>() ? world.TryGet<SightSensor>(agent) : nullptr;
-    const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
-    if (sight == nullptr || tags == nullptr || !sight->LooksFor.IsValid() || !profile.Hostile.IsValid()
-        || tags->IsDescendantOf(profile.Hostile, sight->LooksFor) || tags->IsDescendantOf(sight->LooksFor, profile.Hostile)
-        || profile.WarnedBlind)
+    if (Use.Log == nullptr || profile.ReportedLacks)
         return;
-    profile.WarnedBlind = true;
-    if (Use.Log != nullptr)
-        Use.Log->Warn("{} is hostile to {}, but the sight sensor of its agent looks only for {}, so it never sees a target",
-                      DecisionProfileText(profile.Profile), tags->GetName(profile.Hostile), tags->GetName(sight->LooksFor));
+    for (const DecisionAgentLack& lack : FindDecisionAgentLacks(world, agent, profile.Profile, profile.Tactics))
+    {
+        if (lack.Kind == DecisionAgentLackKind::Ability || lack.Kind == DecisionAgentLackKind::UndefinedAbility)
+            continue;
+        Use.Log->Warn("{}: its agent {}", DecisionProfileText(profile.Profile), lack.Text);
+        profile.ReportedLacks = true;
+    }
 }
 
 DecisionBindings::BoundPlace* DecisionBindings::FindPlace(const DecisionAction& action)
