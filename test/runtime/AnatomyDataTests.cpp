@@ -178,6 +178,67 @@ TEST(AnatomyData, AFaultNamesThePart)
     EXPECT_EQ(definitions.FaultIn(root), "none");
 }
 
+TEST(AnatomyData, WhatNoSchemaHasCheckedReadsAsWhatItSaysAndNothingForTheRest)
+{
+    const auto part = [](std::string_view with) {
+        return std::format(R"({{ "skeleton": "s", "parts": [ {{ "name": "a", "bone": "b", {} }} ] }})", with);
+    };
+    const auto shape = [&](std::string_view with) {
+        return part(std::format(R"("shapes": [ {{ "type": "box", {} }} ])", with));
+    };
+    const std::string malformed[] = {
+        shape(R"("center": [])"),
+        shape(R"("center": [1])"),
+        shape(R"("center": [1, 2])"),
+        shape(R"("center": [1, 2, 3, 4])"),
+        shape(R"("center": [1, "2", 3])"),
+        shape(R"("center": "1 2 3")"),
+        shape(R"("center": { "x": 1 })"),
+        shape(R"("half_extents": [1, null, 1], "rotation": ["left"])"),
+        shape(R"("radius": "wide", "half_height": [1], "region": 7)"),
+        part(R"("shapes": [ 1, "box", null, [] ])"),
+        part(R"("shapes": { "0": {} })"),
+        part(R"("shapes": [], "joint": "hinge")"),
+        part(R"("shapes": [], "joint": { "type": 3, "axis": [1, 0], "min": "none", "max": null, "swing": {} })"),
+        part(R"("shapes": [], "hangs_from": 0)"),
+        part(R"("shapes": [], "hangs_from": [ "a" ])"),
+    };
+    for (const std::string& text : malformed)
+    {
+        SCOPED_TRACE(text);
+        const AnatomyData anatomy = ReadAnatomy(*JsonParse(text));
+        ASSERT_EQ(anatomy.Parts.size(), 1u);
+        EXPECT_EQ(anatomy.Parts[0].Name, "a");
+        EXPECT_EQ(anatomy.Parts[0].HangsFrom, kHangsFromNothing);
+        EXPECT_EQ(anatomy.Parts[0].Joint.Kind, AnatomyJointKind::Stiff);
+        for (const AnatomyShape& read : anatomy.Parts[0].Shapes)
+        {
+            EXPECT_EQ(read.Shape.Center, Vec3d::Zero());
+            EXPECT_EQ(read.Shape.HalfExtents, Vec3d::Zero());
+            EXPECT_EQ(read.Shape.Radius, 0.0f);
+        }
+    }
+    for (const char* axis : { "[]", "[1, 0]", R"([1, "0", 0])", R"("up")", "1" })
+    {
+        SCOPED_TRACE(axis);
+        const AnatomyData anatomy =
+            ReadAnatomy(*JsonParse(part(std::format(R"("joint": {{ "type": "hinge", "axis": {} }})", axis))));
+        EXPECT_EQ(anatomy.Parts[0].Joint.Kind, AnatomyJointKind::Hinge);
+        EXPECT_EQ(anatomy.Parts[0].Joint.Axis, Vec3d::Zero()) << "which the loader refuses by the part's name";
+    }
+    for (const char* text : { "null", "7", "[]", R"("anatomy")", R"({ "parts": "none" })", R"({ "mass": "heavy" })" })
+    {
+        SCOPED_TRACE(text);
+        const AnatomyData anatomy = ReadAnatomy(*JsonParse(text));
+        EXPECT_TRUE(anatomy.Parts.empty());
+        EXPECT_EQ(anatomy.Mass, AnatomyData{}.Mass);
+    }
+    const AnatomyData unnamed = ReadAnatomy(*JsonParse(R"({ "parts": [ null, 3, {}, { "name": "a", "hangs_from": "" } ] })"));
+    ASSERT_EQ(unnamed.Parts.size(), 4u);
+    for (const AnatomyPart& one : unnamed.Parts)
+        EXPECT_EQ(one.HangsFrom, kHangsFromNothing) << "a part without a name is not what the others hang from";
+}
+
 TEST(AnatomyData, HoldsAsManyPartsAndShapesAsItSaysAndNoMore)
 {
     Definitions definitions;

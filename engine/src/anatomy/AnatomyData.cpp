@@ -114,10 +114,15 @@ DataSchema MakeSchema()
     return schema;
 }
 
+bool IsThreeNumbers(const JsonValue& value)
+{
+    return value.IsArray() && value.AsArray().size() == 3 && std::ranges::all_of(value.AsArray(), &JsonValue::IsNumber);
+}
+
 Vec3d Vec3Or(const JsonValue& data, std::string_view key, const Vec3d& fallback)
 {
     const JsonValue* value = data.Find(key);
-    return value != nullptr && value->IsArray() ? ReadVec3(*value) : fallback;
+    return value != nullptr && IsThreeNumbers(*value) ? ReadVec3(*value) : fallback;
 }
 
 float NumberOr(const JsonValue& data, std::string_view key, float fallback)
@@ -320,8 +325,9 @@ AnatomyData ReadAnatomy(const JsonValue& data)
     for (const JsonValue& part : written)
         anatomy.Parts.push_back(ReadPart(part));
     for (std::size_t p = 0; p < written.size(); ++p)
-        if (const AnatomyPart* held = FindPart(anatomy.Parts, written[p].TextOr("hangs_from")))
-            anatomy.Parts[p].HangsFrom = static_cast<std::int16_t>(held - anatomy.Parts.data());
+        if (const std::string_view named = written[p].TextOr("hangs_from"); !named.empty())
+            if (const AnatomyPart* held = FindPart(anatomy.Parts, named))
+                anatomy.Parts[p].HangsFrom = static_cast<std::int16_t>(held - anatomy.Parts.data());
     return anatomy;
 }
 

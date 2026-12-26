@@ -61,6 +61,11 @@ A variant changes one part by naming it, and keeps the rest:
 
 Parts are a list where they are first written and a map where a variant patches them, as every keyed array is.
 
+The engine reads the format (`ReadAnatomy`, `anatomy/AnatomyData.h`) and only the editor writes it (`AnatomyWriting`,
+`editor/animation_editor/src/authoring/AnatomyWriting.h`), so **a change to the format touches both**.
+`ReadAnatomy` also reads a file no schema has checked, as one open in an editor is: what is missing or of the wrong kind reads
+as its default.
+
 ### What is refused
 
 Loading refuses these, naming the asset and the part, and an anatomy already loaded stays as it was:
