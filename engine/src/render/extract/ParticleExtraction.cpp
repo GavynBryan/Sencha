@@ -55,6 +55,14 @@ inline std::uint32_t SoftBits(const ParticleEmitterDefinition& emitter)
     return static_cast<std::uint32_t>(emitter.Soft * kParticleSoftSteps + 0.5f) << 24;
 }
 
+// Multiplied by its opacity last: one brightened past 1 is held to it first, or a faded particle would add light.
+inline std::uint32_t PackedColorOf(const ParticleEmitterDefinition& emitter, float life, const Vec3d& given, float opacity,
+                                   float alpha)
+{
+    const Vec3d color = emitter.ColorOverLife.Evaluate(life).ScaledBy(given);
+    return PackColor(Vec3d(std::min(color.X, 1.0f), std::min(color.Y, 1.0f), std::min(color.Z, 1.0f)) * opacity, alpha);
+}
+
 // The quad a particle of `facing` draws, as EmissiveShape's high half, its axis and its shape.
 struct ParticleQuad
 {
@@ -166,7 +174,7 @@ inline void WriteQuad(const QuadLook& look, const ParticleColumnsView& columns, 
     instance.Position[1] = position.Y;
     instance.Position[2] = position.Z;
     instance.HalfSize = look.Scale * ParticleHalfSize(emitter, seed, life);
-    instance.Color = PackColor(emitter.ColorOverLife.Evaluate(life).ScaledBy(look.Color) * opacity, opacity * look.Coverage);
+    instance.Color = PackedColorOf(emitter, life, look.Color, opacity, opacity * look.Coverage);
     float turn = 0.0f;
     if (look.Turns)
         turn = ParticleTurnAt(emitter, seed, look.Rests ? std::min(age, columns.RestAge[particle]) : age);
@@ -552,7 +560,7 @@ void ParticleExtractor::WriteRibbon(const ParticleRuntime& runtime, const WriteR
         instance.Position[1] = joint.Position.Y;
         instance.Position[2] = joint.Position.Z;
         instance.HalfSize = unit.Scale * ParticleHalfSize(emitter, joint.Seed, joint.Life);
-        instance.Color = PackColor(emitter.ColorOverLife.Evaluate(joint.Life).ScaledBy(unit.Color) * opacity, opacity * coverage);
+        instance.Color = PackedColorOf(emitter, joint.Life, unit.Color, opacity, opacity * coverage);
         instance.EmissiveShape = emissive | UnitShort(joint.Life) << 16;
         instance.AxisSoft = PackOctahedral(along) | soft;
         instance.Appearance = strip | (ends ? kParticleRibbonEnds : 0u);
@@ -583,7 +591,7 @@ void ParticleExtractor::WriteMeshes(const ParticleRuntime& runtime, const WriteR
         instance.Scale = unit.Scale * ParticleHalfSize(emitter, seed, life) / range.MeshRadius;
         instance.Rotation[0] = SnormShort(turn.X) | SnormShort(turn.Y) << 16;
         instance.Rotation[1] = SnormShort(turn.Z) | SnormShort(turn.W) << 16;
-        instance.Color = PackColor(emitter.ColorOverLife.Evaluate(life).ScaledBy(unit.Color), 0.0f);
+        instance.Color = PackedColorOf(emitter, life, unit.Color, 1.0f, 0.0f);
         instance.EmissiveTexture = look;
     });
 }

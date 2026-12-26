@@ -167,6 +167,22 @@ TEST(ParticleMesh, AnEffectsColorMultipliesWhatItsEmittersAuthored)
     }
 }
 
+TEST(ParticleMesh, AColorAboveOneIsHeldToOneBeforeItFades)
+{
+    ParticleTestContent content;
+    const DataAssetHandle effect = content.Add("asset://fx/smoke.sdata", R"({ "emitters": [ { "bursts": [ { "count": 4 } ],
+        "lifetime": [10, 10], "opacity_over_life": [ { "at": 0, "value": 0.5 } ],
+        "color_over_life": [ { "at": 0, "color": [0.8, 0.25, 1] } ] } ] })");
+    const ParticleEffectHandle handle = content.Hold(effect, Vec3d::Zero());
+    content.Advance(0.1);
+    content.Runtime.SetColor(handle, Vec3d(2.0f, 2.0f, 2.0f));
+    ParticleRenderFrame frame;
+    ParticleExtractor{}.Extract(content.Runtime, kView, nullptr, kEverything, frame, {});
+    ASSERT_EQ(frame.Instances.size(), 4u);
+    for (const ParticleRenderInstance& instance : frame.Instances)
+        EXPECT_EQ(instance.Color, PackColor(Vec3d(0.5f, 0.25f, 0.5f), 0.5f));
+}
+
 // A tumbling mesh turns by its spin about an axis of its own while it moves;
 // at rest it holds its turn (ParticleCollision.ARestingParticleHoldsItsTurn).
 TEST(ParticleMesh, ATumblingMeshTurnsWhileItMoves)
