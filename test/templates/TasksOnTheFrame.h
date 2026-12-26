@@ -14,7 +14,7 @@ public:
     static void Configure(EngineRuntimeConfig& config)
     {
         config.AsyncTaskThreadCount = 0;
-        config.AsyncCommitBudgetMs = 0.0; // no limit, which would be one of real time
+        config.AsyncCommitBudgetMs = 0.0; // a budget is wall time, so commits would depend on the machine
     }
 
     static void Register(Engine& engine) { engine.Schedule().Register<TasksOnTheFrame>().Host = &engine; }

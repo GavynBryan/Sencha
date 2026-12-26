@@ -32,9 +32,9 @@ public:
                                         .TargetFps = 1000.0,
                                         .Adjust = [adjust = std::move(adjust)](EngineConfig& config) {
                                             config.Debug.ConsoleLogging = false;
-                                            TasksOnTheFrame::Configure(config.Runtime);
                                             if (adjust)
                                                 adjust(config);
+                                            TasksOnTheFrame::Configure(config.Runtime);
                                         } })
     {
         if (!Runner.Loaded())

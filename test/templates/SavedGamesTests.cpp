@@ -498,6 +498,7 @@ TEST(SavedGames, AWriteRequestedDuringALevelChangeKeepsTheBody)
         }
         else if (stage == 1)
         {
+            EXPECT_TRUE(engine.LevelChanges().UnderWay()) << "the level had changed before the write was asked for";
             EXPECT_EQ(engine.Saves().RequestWrite(), SaveAdmission::Accepted);
             stage = 2;
         }
@@ -536,15 +537,19 @@ TEST(SavedGames, AWriteOnTheAsyncLaneAtQuitStillReachesTheDisk)
 {
     const std::filesystem::path root = RootFor("in_flight_at_quit");
     constexpr int kFrames = 120;
-    int requestedOn = 0;
+    int submittedOn = 0;
+    int lastFrame = 0;
     RunFps("levels/room_2", kFrames, root, [&](Engine& engine, World& world, int frame) {
-        if (frame >= kFrames - 2 && HasBody(world) && requestedOn == 0)
-        {
-            EXPECT_EQ(engine.Saves().RequestWrite(), SaveAdmission::Accepted);
-            requestedOn = frame;
-        }
+        lastFrame = frame;
+        if (frame < kFrames - 1 || !HasBody(world) || submittedOn != 0)
+            return;
+        EXPECT_EQ(engine.Saves().RequestWrite(), SaveAdmission::Accepted);
+        engine.Saves().Commit();
+        EXPECT_EQ(engine.Saves().WriteStatus(), SaveStatus::Working);
+        submittedOn = frame;
     });
-    ASSERT_NE(requestedOn, 0);
+    ASSERT_NE(submittedOn, 0);
+    ASSERT_EQ(submittedOn, lastFrame) << "a later frame ran the write, so none was waiting at the quit";
     EXPECT_TRUE(ReadSave(SlotFile(root, "default")).has_value()) << "the quit dropped the save";
     std::filesystem::remove_all(root);
 }
