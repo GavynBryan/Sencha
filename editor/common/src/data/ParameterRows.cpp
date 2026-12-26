@@ -30,6 +30,8 @@ std::string DefaultText(const AuthoredParameter& parameter)
 
 std::string TextOf(const JsonValue& value)
 {
+    if (const std::string* parameter = DataParameterName(value))
+        return std::format("parameter '{}'", *parameter);
     return value.IsNumber() ? std::format("{}", value.AsNumber()) : value.IsString() ? value.AsString() : std::string{};
 }
 

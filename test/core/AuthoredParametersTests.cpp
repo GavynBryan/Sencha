@@ -56,6 +56,8 @@ TEST(AuthoredParameters, ADeclarationIsRefusedWithWhereAndWhy)
              Case{ R"([ { "key": "a", "min": 3, "max": 2, "default": 3 } ])", "$.parameters[0]: 'min' exceeds 'max'" },
              Case{ R"([ { "key": "a", "min": 1 } ])", "$.parameters[0]: its default is 0, below its least of 1" },
              Case{ R"([ { "key": "a", "type": "tag", "max": 2 } ])", "$.parameters[0]: only a number has 'min', 'max'" },
+             Case{ R"([ { "key": "a", "default": 1, "min": 0.5, "whole": true } ])", "$.parameters[0]: a whole number's 'min'" },
+             Case{ R"([ { "key": "a", "default": 1.5, "whole": true } ])", "$.parameters[0]: its default is 1.5, not a whole" },
              Case{ R"([ { "key": "a", "type": "string", "units": "s" } ])", "$.parameters[0]: only a number has" },
          })
     {

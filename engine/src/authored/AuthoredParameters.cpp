@@ -9,15 +9,38 @@
 
 namespace
 {
+    [[nodiscard]] bool IsWhole(double value) { return value == std::floor(value); }
+
     // Empty, or why the parameter may not be the number `value`.
     std::string NumberProblem(const AuthoredParameter& parameter, double value)
     {
-        if (parameter.Whole && value != std::floor(value))
+        if (parameter.Whole && !IsWhole(value))
             return std::format("is {}, not a whole number", value);
         if (parameter.Min && value < *parameter.Min)
             return std::format("is {}, below its least of {}", value, *parameter.Min);
         if (parameter.Max && value > *parameter.Max)
             return std::format("is {}, above its most of {}", value, *parameter.Max);
+        return {};
+    }
+
+    std::string NumberDeclarationProblem(const AuthoredParameter& parameter)
+    {
+        if (!parameter.DefaultText.empty())
+            return "a number's default is 'default'";
+        if (parameter.Min && parameter.Max && *parameter.Min > *parameter.Max)
+            return "'min' exceeds 'max'";
+        if (parameter.Whole && (!IsWhole(parameter.Min.value_or(0.0)) || !IsWhole(parameter.Max.value_or(0.0))))
+            return "a whole number's 'min' and 'max' are whole";
+        const std::string problem = NumberProblem(parameter, parameter.Default);
+        return problem.empty() ? problem : "its default " + problem;
+    }
+
+    std::string TextDeclarationProblem(const AuthoredParameter& parameter)
+    {
+        if (parameter.Default != 0.0)
+            return "a string's or tag's default is 'default_text'";
+        if (parameter.Min || parameter.Max || parameter.Whole || !parameter.Units.empty())
+            return "only a number has 'min', 'max', 'whole' and 'units'";
         return {};
     }
 
@@ -84,18 +107,8 @@ namespace
 
 std::string AuthoredParameter::Finish(AuthoredParameter& parameter)
 {
-    if (parameter.Type == AuthoredParameterType::Number && !parameter.DefaultText.empty())
-        return "a number's default is 'default'";
-    if (parameter.Type != AuthoredParameterType::Number && parameter.Default != 0.0)
-        return "a string's or tag's default is 'default_text'";
-    if (parameter.Type != AuthoredParameterType::Number && (parameter.Min || parameter.Max || parameter.Whole || !parameter.Units.empty()))
-        return "only a number has 'min', 'max', 'whole' and 'units'";
-    if (parameter.Min && parameter.Max && *parameter.Min > *parameter.Max)
-        return "'min' exceeds 'max'";
-    if (const std::string problem = NumberProblem(parameter, parameter.Default);
-        parameter.Type == AuthoredParameterType::Number && !problem.empty())
-        return "its default " + problem;
-    return {};
+    return parameter.Type == AuthoredParameterType::Number ? NumberDeclarationProblem(parameter)
+                                                           : TextDeclarationProblem(parameter);
 }
 
 std::string AuthoredParameterValue::Finish(AuthoredParameterValue& value)
