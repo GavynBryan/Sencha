@@ -12,6 +12,7 @@
 #include "properties/PropertyTree.h"
 
 #include <core/json/JsonStringify.h>
+#include <logic/graph/LogicGraphDesc.h>
 #include <logic/steps/LogicStepKind.h>
 
 #include <gtest/gtest.h>
