@@ -161,15 +161,15 @@ DecisionAgentChecklist::Row DecisionAgentChecklist::RowFor(const DecisionAgentCh
     {
     case DecisionAgentLackKind::Senses:
     {
-        std::vector<Fix> fixes = Adding(ResolveComponentTypeId<SightSensor>());
-        std::ranges::move(Adding(ResolveComponentTypeId<HearingSensor>()), std::back_inserter(fixes));
+        std::vector<Fix> fixes = Adding(ResolveComponentTypeId<SightSensor>(), "Add Sight");
+        std::ranges::move(Adding(ResolveComponentTypeId<HearingSensor>(), "Add Hearing"), std::back_inserter(fixes));
         return { .Key = "senses", .Label = "Senses", .Text = text, .Fixes = std::move(fixes) };
     }
     case DecisionAgentLackKind::SightOfHostile:
         return { .Key = "sight",
                  .Label = "Sight",
                  .Text = text,
-                 .Fixes = { { .Verb = { .Id = "set", .Label = std::format("Look for {}", lack.Subject) },
+                 .Fixes = { { .Verb = { .Id = "set", .Label = "Set" },
                               .Does = Fix::Kind::Set,
                               .Target = Components.KeyOf(ResolveComponentTypeId<SightSensor>(), "looks_for"),
                               .Value = lack.Subject } } };
@@ -227,13 +227,13 @@ std::optional<DecisionAgentChecklist::Row> DecisionAgentChecklist::MovementRow(E
     return row;
 }
 
-std::vector<DecisionAgentChecklist::Fix> DecisionAgentChecklist::Adding(ComponentTypeId component) const
+std::vector<DecisionAgentChecklist::Fix> DecisionAgentChecklist::Adding(ComponentTypeId component, std::string_view label) const
 {
     const IComponentSerializer* serializer = EditorSceneSerializers().FindByType(component);
     if (serializer == nullptr || !serializer->Authorable() || !serializer->IsRemovable())
         return {};
     const std::string key(serializer->JsonKey());
-    return { { .Verb = { .Id = "add." + key, .Label = "Add " + HumanizeSchemaName(key) }, .Target = key } };
+    return { { .Verb = { .Id = "add." + key, .Label = std::string(label) }, .Target = key } };
 }
 
 std::vector<DecisionAgentChecklist::Fix> DecisionAgentChecklist::GroupFixes(EntityId entity) const

@@ -4801,3 +4801,16 @@ editor decides by the same code as the game. `ChooseTactic` is the exits, the ho
 `HoldsWhileItLives` says whether what an agent runs holds it, and `GoesOn` whether what it chose is what it already does.
 `SelectionOptionBit` is an option in `SelectionContext::Unavailable`. The questions about how far, how high and how fast a
 target is say their units. No type that was public changes, and no save, wire or cooked format does.
+
+## v275
+
+**What an agent lacks can be asked before it decides.** `FindDecisionAgentLacks` (`logic/decision/DecisionAgentLacks.h`)
+holds an entity against its decision profile and names each thing missing. `AbilityDefinition` gains `ActorComponents`,
+the components its operations act on in whoever runs it.
+
+**A claim's share is of the agents in the group.** `DecisionAgents` counts them by `ObservationSharing`
+(`DecisionAllies::MembersOf`) and no longer by gameplay tag, so `GroupRoster` and `DecisionRunStats::GroupCounts` are
+gone. An enemy that carried a tag only to be counted needs it no more; `claims.hold` still counts by tag.
+
+`DecisionAgent` brings `ObservationMemory`, and `TargetAim` has it through the agent it brings. `SelectionContext` is now
+`SelectionRunInput`. No save, wire or cooked format changes.

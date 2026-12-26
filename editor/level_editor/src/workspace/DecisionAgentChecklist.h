@@ -53,7 +53,7 @@ private:
     [[nodiscard]] Row RowFor(const DecisionAgentCheck& check, const DecisionAgentLack& lack) const;
     [[nodiscard]] std::optional<Row> MovementRow(EntityId entity) const;
     // None for a component no scene can be given.
-    [[nodiscard]] std::vector<Fix> Adding(ComponentTypeId component) const;
+    [[nodiscard]] std::vector<Fix> Adding(ComponentTypeId component, std::string_view label = "Add") const;
     [[nodiscard]] std::vector<Fix> GroupFixes(EntityId entity) const;
     [[nodiscard]] const std::vector<std::string>& BuildProfiles() const;
     [[nodiscard]] const World& Entities() const;
