@@ -273,6 +273,7 @@ There are no recompiles and no hardcoded constants behind them.
 | `render.tonemap` | true | shoulder on or off |
 | `render.tonemap.knee` | 0.8 | where the shoulder starts |
 | `render.refraction` | true | whether a fluid's surface bends what is seen through it, for one copy of the scene on a frame with one in view |
+| `render.reflections.on_screen` | true | whether a fluid mirrors what is on screen before its room's picture. Needs that copy ([reflections.md](reflections.md#looking-in-the-frame-first)) |
 | `render.shadow.darkness` | 1.0 | lerps filtered visibility toward 1.0 |
 | `render.shadow.softness` | 1.0 | global multiplier on per-light softness |
 | `render.shadow.bias_const` | 4.0 | depth bias constant factor (rebuilds shadow pipelines) |

@@ -257,6 +257,17 @@ namespace EngineConsoleBuiltins
                              "Faces drawn per frame of the pictures that surfaces in a reflection volume show; a room's "
                              "picture has six. 0 takes no new pictures.",
                              0.0, static_cast<double>(kReflectionCubeFaces));
+        registry.RegisterCVar({
+            .Name = "render.reflections.on_screen",
+            .Owner = "engine",
+            .Type = CVarType::Bool,
+            .DefaultValue = true,
+            .CurrentValue = true,
+            .Flags = CVarFlags::Archive,
+            .Help = "Whether a fluid mirrors what is on screen, moving things included, before the picture of the "
+                    "room. Needs render.refraction, whose copy of the scene it reads.",
+            .Source = { "renderer defaults" },
+        });
         registerRenderDouble("render.light_images.max", static_cast<double>(kMaxLightImages),
                              "Lights carried through links drawn per view. Past it the ones lighting least of the "
                              "screen are dropped and counted.",

@@ -30,7 +30,9 @@ struct RenderFrameHealth;
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
+#include <vector>
 
 // The families drawn over the opaque one, decal and blended, vary over its low two axes -- bit 0
 // double-sided, bit 1 unlit -- and never the mask bit, since the alpha modes
@@ -90,15 +92,25 @@ enum class MaterialComposite : std::uint32_t
     return MaterialComposite::Opaque;
 }
 
+// Where a draw's surfaces get what they reflect: REFLECTION_SOURCE in reflection_sampling.glsli.
+enum class ReflectionSource : std::uint32_t
+{
+    Nothing,
+    // The pictures of the view's rooms.
+    Rooms,
+    // The image the Mirrored phase drew, for a material shader with a mirrored stage.
+    MirroredImage,
+    Count,
+};
+
 // What a draw's shaders do beyond its layer and material, so that one that needs none of it runs none of it.
-// Each indexes an array: 0 without, 1 with. DrawnInPart is the item's (VariantOf), the others the view's.
+// The first two index an array: 0 without, 1 with. DrawnInPart is the item's (VariantOf), the others the view's.
 struct MeshDrawVariant
 {
     std::size_t DrawnInPart = 0;
     std::size_t LightImages = 0;
-    std::size_t RoomReflections = 0;
+    ReflectionSource Reflections = ReflectionSource::Nothing;
 };
-inline constexpr std::size_t kRoomReflectionVariantCount = 2;
 
 // The state one layer's pipeline has before it is given shaders, a layout and formats, by an OpaquePipelineId's bits.
 [[nodiscard]] GraphicsPipelineDesc MeshLayerPipelineState(MeshLayer layer, std::size_t pipelineId,
@@ -139,7 +151,7 @@ public:
         // writing this slot where the surface passes the scene's depth.
         std::uint8_t OutlineStyleSlot = 0;
     };
-    // The totals of one DrawOpaqueThenDecals or DrawBlended, counted by run.
+    // The totals of one DrawOpaqueThenDecals, DrawMirrored or DrawBlended, counted by run.
     struct DrawStats
     {
         uint32_t QueueItems = 0;
@@ -161,6 +173,9 @@ public:
     // items go over all of it.
     DrawStats DrawOpaqueThenDecals(const FrameContext& frame, std::span<const DrawContext> queues);
     DrawStats DrawBlended(const FrameContext& frame, const DrawContext& ctx);
+    // What the blended items mirror, by their shaders' mirrored stages, into a scope with no depth. Comes between the
+    // other two, on scratch DrawBlended can spare: without it nothing draws, which only the scratch counts.
+    DrawStats DrawMirrored(const FrameContext& frame, const DrawContext& ctx);
     // Both, for a host that draws its whole scene in one scope.
     void Draw(const FrameContext& frame, std::span<const DrawContext> queues);
 
@@ -186,6 +201,7 @@ private:
                                       std::span<const RenderQueueItem> items, std::span<const uint32_t> order,
                                       std::optional<VkDeviceSize> viewUniforms);
     void CountUndrawn(MeshLayer layer, uint32_t asked, uint32_t streamed);
+    void ForgetLastRecording();
     // False while the pass has nothing to draw with.
     [[nodiscard]] bool BeginRecording(const FrameContext& frame);
     [[nodiscard]] DrawStats FinishRecording();
@@ -230,10 +246,18 @@ private:
         variant.DrawnInPart = DrawnInPartFamily == OnDemandFamilyState::Ready && item.IsDrawnInPart() ? 1u : 0u;
         return variant;
     }
-    [[nodiscard]] std::optional<VkDeviceSize> UploadViewUniforms(const FrameContext& frame, const DrawContext& ctx);
+    [[nodiscard]] ScratchTag ViewUniformsTag() const
+    {
+        return ActiveOutlineSlot != 0 ? ScratchTag::OutlineViewUniforms : ScratchTag::ForwardViewUniforms;
+    }
+    [[nodiscard]] std::optional<VkDeviceSize> UploadViewUniforms(const FrameContext& frame, const DrawContext& ctx,
+                                                                 ScratchTag tag);
+    // What an instance stream is charged to, and how many of `asked` the layer may take.
+    [[nodiscard]] ScratchTag InstancesTag(MeshLayer layer) const;
+    [[nodiscard]] uint32_t InstancesAllowed(MeshLayer layer, uint32_t asked) const;
     // Returns how many instances the slice had room for. A short grant is a prefix of the draw
     // order: every run left over would need the space it just proved is gone.
-    [[nodiscard]] uint32_t BindInstanceStream(const FrameContext& frame, MeshLayer layer,
+    [[nodiscard]] uint32_t BindInstanceStream(const FrameContext& frame, ScratchTag tag,
                                               std::span<const RenderQueueItem> items,
                                               std::span<const uint32_t> order);
     void BindFrameState(const FrameContext& frame, VkDeviceSize uniformOffset);
@@ -248,10 +272,17 @@ private:
     [[nodiscard]] std::optional<ItemGeometry> GeometryOf(const DrawContext& ctx, const RenderQueueItem& item) const;
     void RecordItem(const FrameContext& frame, const DrawContext& ctx, const RenderQueueItem& item, MeshLayer layer,
                     uint32_t firstInstance, uint32_t instanceCount);
+    void SubmitItem(const FrameContext& frame, const DrawContext& ctx, const RenderQueueItem& item,
+                    const Material& material, VkPipeline pipeline, uint32_t firstInstance, uint32_t instanceCount);
     [[nodiscard]] VkPipeline SelectPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
                                             const Material& material, const RenderQueueItem& item, MeshLayer layer);
     [[nodiscard]] VkPipeline MaterialShaderPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
                                                     MaterialShaderId id, const RenderQueueItem& item, MeshLayer layer);
+    // One that clips itself is needed for an item cut by a plane, unless the pass cuts without the shader's help.
+    [[nodiscard]] bool DrawsWithMaterialShader(const Material& material, const RenderQueueItem& item) const;
+    [[nodiscard]] bool HasMirroredStage(const DrawContext& ctx, const RenderQueueItem& item) const;
+    [[nodiscard]] VkPipeline MirroredStagePipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
+                                                   MaterialShaderId id, const RenderQueueItem& item);
     void ReleaseMaterialShaderFamilies();
 
     VulkanBufferService* Buffers = nullptr;
@@ -354,9 +385,20 @@ private:
             return VK_NULL_HANDLE;
         }
     };
-    using LayerPipelinesByRoomReflections = std::array<LayerPipelines, kRoomReflectionVariantCount>;
-    // [LightImages][RoomReflections] of a MeshDrawVariant.
-    std::array<LayerPipelinesByRoomReflections, kLightImageVariantCount> ShadedPipelines;
+    // By the Reflections of a MeshDrawVariant.
+    class LayerPipelinesByReflections
+    {
+    public:
+        [[nodiscard]] LayerPipelines& operator[](ReflectionSource source)
+        {
+            return Pipelines[static_cast<std::size_t>(source)];
+        }
+
+    private:
+        std::array<LayerPipelines, static_cast<std::size_t>(ReflectionSource::Count)> Pipelines;
+    };
+    // [LightImages][Reflections] of a MeshDrawVariant.
+    std::array<LayerPipelinesByReflections, kLightImageVariantCount> ShadedPipelines;
     // Cull and mask axes, the same two the debug families vary over.
     ByClip<kDebugPipelineCount> OutlineMaskPipelines;
     // Discarding behind a plane needs the fragment code, so without clip distances a
@@ -366,10 +408,19 @@ private:
         ShaderHandle Fragment;
         // Of a shader with a vertex stage of its own.
         std::array<ShaderHandle, kClipVariantCount> Vertex;
-        LayerPipelinesByRoomReflections Pipelines;
+        LayerPipelinesByReflections Pipelines;
         bool Failed = false;
+        // Of a shader with a mirrored stage. If it fails, the surface mirrors only the ambient light.
+        ShaderHandle MirroredFragment;
+        ByClip<kOverOpaquePipelineCount> MirroredPipelines;
+        bool MirroredFailed = false;
     };
     std::vector<MaterialShaderFamily> MaterialShaderFamilies;
+    // Null for an id the catalog does not have.
+    [[nodiscard]] MaterialShaderFamily* MaterialFamilyOf(const MaterialShaderCatalog& shaders, MaterialShaderId id);
+    // Makes the module on first use. False when it could not be made.
+    [[nodiscard]] bool EnsureStage(ShaderHandle& stage, const std::vector<std::uint32_t>& spirv,
+                                   const std::string& name) const;
     // The shader's own vertex stage, or the mesh's where it has none.
     [[nodiscard]] ShaderHandle MaterialVertexStage(MaterialShaderFamily& family, const MaterialShaderType& type,
                                                    std::size_t inPart);
@@ -397,8 +448,8 @@ private:
     std::vector<SortedMeshLayer> DecalsByQueue;
     std::vector<DecalStretch> DecalStretches;
     std::vector<uint32_t> DecalsTaken;
-    // Frame scratch those queues' decals leave free, for the blended items drawn after them.
+    // Frame scratch those queues' decals and what is mirrored leave free, for the blended items drawn after them.
     ScratchNeed RoomKeptForBlended{};
-    // The DrawOpaqueThenDecals or DrawBlended being recorded.
+    // The DrawOpaqueThenDecals, DrawMirrored or DrawBlended being recorded.
     DrawStats Stats;
 };
