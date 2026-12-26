@@ -123,16 +123,16 @@ VerbAdmission EncodeAndRun(MarkingMachine& here, const Strike& strike, MarkingMa
                     EntityId struckThere = {})
 {
     constexpr NetEntityId kStruck{ 12 };
-    const NetVerbNames sender{ .IdOf = [&](EntityId entity) {
+    const NetWireNames sender{ .IdOf = [&](EntityId entity) {
         return struckHere.IsValid() && entity == struckHere ? kStruck : NetEntityId{};
     } };
-    const NetVerbNames receiver{ .EntityOf = [&](NetEntityId id) { return id == kStruck ? struckThere : EntityId{}; } };
+    const NetWireNames receiver{ .EntityOf = [&](NetEntityId id) { return id == kStruck ? struckThere : EntityId{}; } };
     std::vector<std::byte> bytes(1024);
     NetWriter writer(bytes);
     EXPECT_EQ(NetEncodeCosmeticVerb(here.Definition(), MarkingMachine::ArgumentsOf(strike), {}, sender, writer),
-              NetVerbEncode::Ok);
+              NetEncodeResult::Ok);
     NetCosmeticVerb received;
-    EXPECT_EQ(NetDecodeCosmeticVerb(writer.Written(), receiver, received), NetVerbDecode::Ok);
+    EXPECT_EQ(NetDecodeCosmeticVerb(writer.Written(), receiver, received), NetDecodeResult::Ok);
     return NetRunCosmeticVerb(received, *there.Verbs);
 }
 } // namespace

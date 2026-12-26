@@ -47,7 +47,7 @@ everything on both sides, as the light itself does.
 | `LightImageCasterFilter` | `render/LightImageCasters.h` | what blocks an image, in which room, cut where |
 | `ViewShadowRequests::LightImages`, `FinishFrame` | `render/ViewShadowRequests.h` | which images ask for a shadow in the frame, and the report of those that go without |
 | `ShadowResidency::UpdateLightImages` | `render/ShadowResidency.h`, `src/render/ShadowResidencyLightImages.cpp` | their tiles, after every other light's |
-| `LightImageReaches`, the second light loop | `light_reach.glsli`, `mesh_forward.frag.glsl`, `mesh_debug_view.frag.glsl` | the fragment test and shading |
+| `LightImageReaches`, the second light loop | `light_reach.glsli`, `standard_lighting.glsli`, `mesh_debug_view.frag.glsl` | the fragment test and shading |
 | `LightImageVariantOf`, the light image families | `render/pass/MeshForwardPass.h` | which shader variant a view draws with ([Cost](#cost)) |
 
 `RenderViewExtraction` drives it inside `Extract/LinkedViews`, after the main view's

@@ -46,7 +46,7 @@ not branches through the step.
 | Kind | Started by | Follows | Ends |
 |---|---|---|---|
 | `Transient` | `vfx.emit` | nothing: a point and a normal | when its emission has finished and its last particle expired |
-| `Held` | `vfx.attach`, while the lease lasts | an entity's drawn pose, or a socket of its rig, with an offset | its release policy when the lease is let go, which a dead holder's is; its loss policy when the entity is destroyed |
+| `Held` | `vfx.attach`, while the lease lasts | an entity's drawn pose, or a socket of its rig, with an offset | its release policy when the lease is let go, which a dead holder's is; its loss policy when the entity is destroyed, also when the lease is let go because of that |
 | `Placed` | `ParticleEmitterComponent` on an entity drawn this frame | that entity's drawn pose | its loss policy when the entity is destroyed or the component removed; retired once hidden and empty |
 
 An anchored instance (held or placed) is *presented* in a frame when
@@ -363,7 +363,8 @@ Which of them is told, and which each machine works out for itself:
 | What | Told by |
 |---|---|
 | a held or placed effect, a trail, a socket's | nobody: what it follows is replicated with its gravity frame, and is drawn there |
-| what a response, a logic graph, a reaction or an animation's gameplay event shows | the relayed verb, `NetCosmeticVerb::GravityFrame`. These run on the authority alone |
+| what a logic graph holds | nobody: the lease is told as a lasting fact without a gravity frame, and falls by what it is on (`docs/architecture/lasting-facts.md`) |
+| what a response, a logic graph, a reaction or an animation's gameplay event shows once | the relayed verb, `NetCosmeticVerb::GravityFrame`. These run on the authority alone |
 | a cue in an actor's log | the replicated entry. The owner's guess of it falls by the owner's own frame, and is matched with the authority's entry whichever way each falls |
 | an animation's cosmetic event, a footstep, a splash | nobody: every machine makes it for itself |
 | what a game shows on an authored event it hears | nobody: a client announces those its own simulation makes, and what it shows of them it shows alone |

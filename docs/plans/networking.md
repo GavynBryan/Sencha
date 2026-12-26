@@ -648,7 +648,8 @@ no migration; this list is what each version changed.
 | 21 | Which way is down for an entity is sent (`GravityFrame`, section 7.5). A record says which components it introduces, and leaves out their runs at the default (section 6.3). |
 | 22 | The owner is told how rough the ground under it is (`SupportState`). |
 | 23 | `RelocationTurns` also says after which relocations what is drawn of the body needs righting (`NeedsRightingBits`). |
-| 24 | A cue, a pulse, a phase that presents something and a relayed cosmetic verb say which way what they show falls, where that is turned (section 7.5). |
+| 24 | What lasts is told: a cosmetic lease the authority holds, and where a logic graph stands (`docs/architecture/lasting-facts.md`). |
+| 25 | A cue, a pulse, a phase that presents something and a relayed cosmetic verb say which way what they show falls, where that is turned (section 7.5). |
 
 ---
 

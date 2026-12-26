@@ -44,7 +44,7 @@ VerbAdmission ParticleOperations::Attach(const VerbInvocation& invocation, Autho
                                          onRelease, onTargetLost, seed);
     // A refused acquire holds nothing, including what this holder held before.
     if (admission != VerbAdmission::Accepted && runtime != nullptr)
-        (void)runtime->Release(invocation.Owner);
+        (void)runtime->Release(invocation.Owner, *Entities);
     return admission;
 }
 
@@ -82,7 +82,7 @@ VerbAdmission ParticleOperations::Hold(ParticleRuntime* runtime, const LeaseOwne
     // Acquired again with the same arguments, as a late joiner's first sight is, it keeps playing.
     if (runtime->Holds(holder, request))
         return VerbAdmission::Accepted;
-    (void)runtime->Release(holder);
+    (void)runtime->Release(holder, *Entities);
     return runtime->Enqueue(request) ? VerbAdmission::Accepted : VerbAdmission::QueueFull;
 }
 
@@ -91,6 +91,6 @@ VerbAdmission ParticleOperations::EndAttach(const VerbInvocation& invocation)
     ParticleRuntime* runtime = Entities->TryGetResource<ParticleRuntime>();
     if (runtime == nullptr)
         return VerbAdmission::Unavailable;
-    (void)runtime->Release(invocation.Owner);
+    (void)runtime->Release(invocation.Owner, *Entities);
     return VerbAdmission::Accepted;
 }

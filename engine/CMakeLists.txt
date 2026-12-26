@@ -1245,6 +1245,12 @@ endif()
 # The shader includes a module compiles into its own SPIR-V.
 set(_engine_module_shaders
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/post_effect.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/shadow_sampling.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/probe_sampling.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/lighting.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/light_reach.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/specular_lobe.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/standard_lighting.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_view.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_material.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_material_values.glsli"
@@ -1252,6 +1258,7 @@ set(_engine_module_shaders
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_position.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_instance.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/eye_relative_position.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reflection_sampling.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_behind.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_depth.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/clip_depth.glsli")

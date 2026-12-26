@@ -6,31 +6,31 @@
 
 #include <utility>
 
-namespace
+AuthoredArguments WithPlacedIdentities(const World* world, const AuthoredArguments& arguments)
 {
-// Its placed identity in place of an entity that has one.
-AuthoredValue WithPlacedIdentity(const World& world, const AuthoredValue& value)
-{
-    EntityId entity;
-    if (!value.TryGetEntity(entity) || !world.IsAlive(entity) || !HasAuthoredPersistentId(world, entity))
-        return value;
-    return AuthoredValue::PersistentEntity(world.TryGet<PersistentIdComponent>(entity)->Id);
+    AuthoredArguments placed = arguments;
+    if (world == nullptr)
+        return placed;
+    for (std::size_t slot = 0; slot < placed.Size(); ++slot)
+    {
+        AuthoredValue value = placed.At(slot);
+        value.ReplaceEntities([&](EntityId entity) {
+            return world->IsAlive(entity) && HasAuthoredPersistentId(*world, entity)
+                ? AuthoredValue::PersistentEntity(world->TryGet<PersistentIdComponent>(entity)->Id)
+                : AuthoredValue::Entity(entity);
+        });
+        placed.Set(slot, std::move(value));
+    }
+    return placed;
 }
-} // namespace
 
 void CosmeticVerbLog::Record(const World* world, VerbId verb, const AuthoredArguments& arguments, std::uint64_t tick,
                              const GravityFrame& gravityFrame)
 {
     if (Entries.size() >= kCapacity)
-    {
         ++Refused;
-        return;
-    }
-    CosmeticVerbRecord& record = Entries.emplace_back(CosmeticVerbRecord{ verb, arguments, tick, gravityFrame });
-    if (world == nullptr)
-        return;
-    for (std::size_t slot = 0; slot < arguments.Size(); ++slot)
-        record.Arguments.Set(slot, WithPlacedIdentity(*world, arguments.At(slot)));
+    else
+        Entries.push_back({ verb, WithPlacedIdentities(world, arguments), tick, gravityFrame });
 }
 
 std::uint64_t CosmeticVerbLog::TakeRefused()

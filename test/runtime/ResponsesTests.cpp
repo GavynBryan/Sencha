@@ -2333,6 +2333,18 @@ TEST_F(ResponsesFixture, AvailabilityCountsWhoListensAtTheEntityByNameAndNotWhoL
     EXPECT_EQ(Events->OccurrencesHeld(), 0u);
 }
 
+TEST_F(ResponsesFixture, AMachineThatIsNotTheAuthorityIsUnsureOnlyOfWhatSomethingListensFor)
+{
+    const EntityId bare = WorldState.CreateEntity();
+    const EntityId door = Place(Bindings({ Binding("open", "test.used", kRecordSelf) }));
+    ASSERT_EQ(SetEnabled(door, "open", false), VerbAdmission::Accepted);
+    WorldState.SetResource(SimulationAuthority{ .Authoritative = false });
+    EXPECT_TRUE(Events->Availability(bare, TestUsed{ door }).RuntimeStateKnown) << "nothing would answer it anywhere";
+    const AuthoredEventAvailability answer = Events->Availability(door, TestUsed{ door });
+    EXPECT_FALSE(answer.RuntimeStateKnown);
+    EXPECT_EQ(answer.Readiness, AuthoredEventReadiness::Available) << "it is not told what is switched off";
+}
+
 TEST_F(ResponsesFixture, AvailabilityDoesNotCountAListenerWhoseZoneRunsNoLogic)
 {
     const PersistentEntityId leverName{ 0x71 };
@@ -2985,14 +2997,14 @@ TEST_F(ResponsesFixture, WhatAResponseShowsFallsAsWhatAnsweredDoesOnEveryMachine
     ASSERT_EQ(log.Records().size(), 1u);
 
     const CosmeticVerbRecord& record = log.Records()[0];
-    const NetVerbNames names{ .IdOf = [](EntityId) { return NetEntityId{ 7 }; },
+    const NetWireNames names{ .IdOf = [](EntityId) { return NetEntityId{ 7 }; },
                               .EntityOf = [&](NetEntityId) { return bell; } };
     std::array<std::byte, 256> bytes;
     NetWriter writer(bytes);
     ASSERT_EQ(NetEncodeCosmeticVerb(*Verbs->Get(record.Verb), record.Arguments, record.GravityFrame, names, writer),
-              NetVerbEncode::Ok);
+              NetEncodeResult::Ok);
     NetCosmeticVerb arrived;
-    ASSERT_EQ(NetDecodeCosmeticVerb(writer.Written(), names, arrived), NetVerbDecode::Ok);
+    ASSERT_EQ(NetDecodeCosmeticVerb(writer.Written(), names, arrived), NetDecodeResult::Ok);
     ASSERT_EQ(NetRunCosmeticVerb(arrived, otherMachine), VerbAdmission::Accepted);
 
     ASSERT_EQ(here.Falls.size(), 1u);

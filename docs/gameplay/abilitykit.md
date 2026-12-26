@@ -684,8 +684,10 @@ discrete cues younger than `kAbilityCueWindowTicks`, so a late joiner neither
 replays an old fight nor misses the shot that was just fired. After that it
 presents each new log entry once, each record's new pulses as one occurrence with
 `count` (at most `kAbilityPulsesPerOccurrence`), and holds or releases a record's
-sustained leases as its phase changes. An actor with no record, none shown before and no new cue is only read, so its chunk is
-not marked as written. A log overrun is counted in
+sustained leases as its phase changes. It holds them through `PresentedHolds`, as the
+holds of the authority's content are on every other machine: there is no limit on how
+many a phase presents, and one on an entity that is not here is taken once it is. An actor with no record, none shown
+before and no new cue is only read, so its chunk is not marked as written. A log overrun is counted in
 `Overwritten`, and the cues lost to it are not presented.
 
 ## Replication

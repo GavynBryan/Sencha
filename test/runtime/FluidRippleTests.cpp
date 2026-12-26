@@ -3,11 +3,17 @@
 
 #include <gtest/gtest.h>
 
+#include <app/FluidRippleExtraction.h>
+#include <core/logging/LoggingProvider.h>
+#include <ecs/StoragePartitionSet.h>
+#include <ecs/World.h>
 #include <math/Angle.h>
 #include <render/FluidImpulses.h>
 #include <render/FluidRippleClock.h>
 #include <render/FluidRippleMap.h>
+#include <render/RenderViewRecords.h>
 #include <render/extract/Camera.h>
+#include <render/static_mesh/StaticMeshCache.h>
 #include <world/WorldGravity.h>
 
 #include <vector>
@@ -186,4 +192,70 @@ TEST(FluidRippleMap, ItsMiddleLiesAheadOfTheEyeAndUnderOneThatLooksDown)
     const Vec2d under = placeLooking(Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(-90.0f))).TexelOf(position);
     EXPECT_NEAR(under.X, half, 1.01f);
     EXPECT_NEAR(under.Y, half, 1.01f);
+}
+
+namespace
+{
+// A stirred world seen from two metres over its origin, whose view holds everything near it.
+struct RippledScene
+{
+    LoggingProvider Logging;
+    StaticMeshCache Meshes{ Logging, GpuBuffers{} };
+    World Entities;
+    RenderViewRecords Views;
+    StaticMeshHandle Slab;
+
+    RippledScene()
+    {
+        Entities.RegisterComponent<StaticMeshComponent>();
+        Entities.RegisterComponent<WorldTransform>();
+        Entities.RegisterComponent<FluidVolume>();
+        Entities.RegisterComponent<FluidSolidTile>();
+        Entities.AddResource<FluidImpulses>().Add(Push(0.5f));
+        Views.Main().Camera = EyeAt(Vec3d(0.0f, 2.0f, 0.0f), Quatf::Identity());
+        Views.Main().Camera.ViewProjection = Mat4::MakeTRS(Vec3d::Zero(), Vec3d::Zero(), Vec3d(0.01f, 0.01f, 0.01f));
+        GpuStaticMesh mesh;
+        mesh.LocalBounds = Aabb3d(Vec3d(-1.0f, -0.1f, -1.0f), Vec3d(1.0f, 0.1f, 1.0f));
+        Slab = Meshes.Adopt("slab", mesh);
+    }
+
+    template <typename Kind>
+    void Add()
+    {
+        const EntityId entity = Entities.CreateEntity();
+        Entities.AddComponent(entity, WorldTransform{});
+        StaticMeshComponent drawn;
+        drawn.Mesh = Slab;
+        Entities.AddComponent(entity, drawn);
+        Entities.AddComponent(entity, Kind{});
+    }
+
+    FluidRippleMap Extracted()
+    {
+        StoragePartitionSet all;
+        all.Add(StoragePartitionId::Default());
+        FluidRippleMap map;
+        FluidRippleExtraction{}.Extract(Entities, all, Meshes, Views, map);
+        return map;
+    }
+};
+} // namespace
+
+TEST(FluidRippleExtraction, WhatIsSolidOfASurfaceComesAfterItAndStopsItsWaves)
+{
+    RippledScene scene;
+    scene.Add<FluidSolidTile>();
+    scene.Add<FluidVolume>();
+    const FluidRippleMap map = scene.Extracted();
+    ASSERT_EQ(map.Surfaces.size(), 2u);
+    EXPECT_FALSE(map.Surfaces[0].IsSolid);
+    EXPECT_TRUE(map.Surfaces[1].IsSolid);
+    EXPECT_TRUE(map.IsSeen);
+}
+
+TEST(FluidRippleExtraction, WavesAreNotSeenWhereOnlyWhatIsSolidIs)
+{
+    RippledScene scene;
+    scene.Add<FluidSolidTile>();
+    EXPECT_FALSE(scene.Extracted().IsSeen);
 }

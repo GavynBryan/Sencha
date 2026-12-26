@@ -261,7 +261,7 @@
 28	engine/src/abilities/AbilityDefinitionData.cpp	Checker::CheckOp
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Condition
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Op
-17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Phase
+16	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Phase
 31	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Root
 20	engine/src/abilities/AbilityDefinitionResolve.cpp	LocalTypeFor
 21	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::BindOperation
@@ -351,7 +351,6 @@
 22	engine/src/assets/ui/UiPackageSerializer.cpp	LoadSuiFromBytes
 17	engine/src/attach/Attachment.cpp	Link
 25	engine/src/attach/Attachment.cpp	PlaceAttachments
-17	engine/src/attach/Attachment.cpp	UpdateMeshAttachment
 16	engine/src/authored/AuthoredSchema.cpp	AuthoredContractsMatch
 19	engine/src/authored/AuthoredSchema.cpp	DefaultMatchesKind
 31	engine/src/authored/AuthoredSchema.cpp	ValidateAuthoredField
@@ -444,7 +443,7 @@
 16	engine/src/net/ReplicationRuntime.cpp	ReplicationRuntime::ReleaseRevokedZone
 22	engine/src/net/ReplicationSnapshot.cpp	PlanEntity
 127	engine/src/net/ReplicationSnapshot.cpp	ReplicationApplySnapshot
-49	engine/src/net/ReplicationSnapshot.cpp	ReplicationWriteSnapshot
+47	engine/src/net/ReplicationSnapshot.cpp	ReplicationWriteSnapshot
 18	engine/src/particles/ParticleEffect.cpp	Appearance
 21	engine/src/particles/ParticleEffect.cpp	Emission
 26	engine/src/particles/ParticleRuntime.cpp	ParticleRuntime::FindApertures

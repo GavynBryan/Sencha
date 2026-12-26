@@ -4535,6 +4535,51 @@ cooked format changes.
 
 ## v258
 
+**What is solid of a fluid's surface is drawn.** A prefab that `fluid.solidify` takes may carry a `StaticMesh`, whose mesh
+`FluidSolidMeshSystem` replaces with the slab the tile collides as, and waves turn back at it. `FluidRippleSurface` gains
+`IsSolid`. `StaticMeshCache::Create` and `UploadMeshGeometryToGpu` take where the mesh's buffers live, device memory unless
+told.
+
+**A material shader can use the built-in lighting.** `standard_lighting.glsli` is new among the shader includes: a shader
+fills in a `LitSurface` and calls `StandardLighting`. No save, wire or cooked format changes.
+
+## v259
+
+**Lit surfaces and fluids in a reflection volume reflect the picture of their room.** The SDK installs
+`reflection_sampling.glsli`, with which a game's own material shader does the same (`ReflectRoom`, `RoomReflectance`), and
+`ReflectionVolume` is on Kyusu's create list. A shader that calls `StandardLighting` reflects too, and has to
+include `reflection_sampling.glsli`, after `probe_sampling.glsli`.
+
+A material with no ORM texture is as metallic as its `metallic_factor` says. It was never metallic before, whatever the
+factor, which is 0 unless a material sets it.
+
+A finished picture goes into its slot in the frame after its last face, as a job of its own: `ReflectionCaptureJob::FillsSlot`
+takes the place of `CompletesThePicture`, and `ConfirmJobDone` that of `ConfirmFacesDrawn`. `CubeOf` and
+`ReflectionCaptureExtraction::AppendPictured` take a `ViewDrawn`: whether the view is drawn before that job or after it.
+
+The mesh pass draws a view with `RenderLightSet::NeedsReflectionPipelines` by pipelines of their own.
+`MeshLayerPipelineState` takes a `MeshDrawVariant` where it took whether items are drawn in part. No save, wire, scene or cooked
+format changes.
+
+## v260
+
+**A client is told what lasts.** Network protocol 24. The authority names lasting facts (`NetFactPublisher`), and a client
+keeps the latest of each (`NetFactStore`), whenever it joined. Two things are told so: a cosmetic lease that is held,
+which a client holds as well (`PresentedHolds`, `NetHeldVerbPresenter`), and where a logic graph stands, so that a client can
+answer questions about it. `Engine::LastingFacts()` reaches both ends.
+
+**A cosmetic lease names what it is on.** One with an `EntityId` argument needs `SENCHA_TARGET` on it, and its provider
+an `AuthoredWorld()`, or the generator refuses it. `ParticleRuntime::Release` takes the World as well. `NetSession::Send`
+and `NetChannelSet::Send` take whose share of the reliable window a message comes out of (`NetReliableUse`).
+
+`NetVerbNames` is `NetWireNames`, with `Find` for a placed entity, in `net/NetAuthoredValue.h` with `NetWriteAuthoredValue`
+and `NetReadAuthoredValue`. `NetVerbEncode` and `NetVerbDecode` are `NetEncodeResult` and `NetDecodeResult`, which tell too long
+(`OverLimit`) from what never travels, and an entity that is not here (`Absent`) from a tag this build lacks (`Unknown`). An ability's
+sustained presentation is held through `PresentedHolds`, so `kAbilityMaxPhasePresents`, `kAbilityMaxSustainedPresentations`,
+`kAbilityNotSustained` and `SustainedPhase` are gone. No save or cooked format changes.
+
+## v261
+
 **What an effect falls by is told to every machine.** `AbilityCueEntry::GravityFrame` is a `GravityFrame` and no longer
 optional. `AppendAbilityCue` and `AppendSourcedCue` take it as an argument, and assert that the entry holds none.
 `AbilityRecord` gains `LastGravityFrame`, the actor's at its latest pulse, and `PhaseGravityFrame`, the actor's as it entered a
@@ -4546,4 +4591,4 @@ phase that presents something. The codecs of
 `VerbInvocation::GravityFrame` is set for each cosmetic verb it calls and each cosmetic lease it acquires, so an operation
 reads it and never asks the producer. `GravityFrameOfRoot` (`world/GravityFrame.h`) finds the frame of what an entity hangs
 from, `GravityFrameForEffect` leaves out a turn that is only about up, and `net/NetGravityFrame.h` puts a frame into a
-message. `kNetProtocolVersion` is 24 and the replication table hash moves. No save, scene or cooked format changes.
+message. `kNetProtocolVersion` is 25 and the replication table hash moves. No save, scene or cooked format changes.

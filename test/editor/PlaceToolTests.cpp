@@ -55,6 +55,7 @@ TEST_F(PlaceToolTest, ItsVariantsAreThePrefabInHandAnEmptyAndEveryPlaceableCompo
     EXPECT_EQ(variants[1].Icon, IconId::Empty);
     EXPECT_EQ(variants[IndexOf(place, "Point Light")].Icon, IconId::LightBulb);
     EXPECT_EQ(variants[IndexOf(place, "Spot Light")].Icon, IconId::LightSpot);
+    EXPECT_EQ(variants[IndexOf(place, "Reflection Volume")].Icon, IconId::Reflection);
     for (const ITool::Variant& variant : variants)
         EXPECT_NE(variant.Icon, IconId::None) << variant.Label;
 }

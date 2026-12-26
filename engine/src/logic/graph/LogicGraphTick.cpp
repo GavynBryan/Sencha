@@ -55,6 +55,7 @@ void LogicGraphTick::Record(LogicGraphRecord record)
     record.Self = Run.Self;
     record.Graph = Run.Graph;
     Scratch.Records.push_back(std::move(record));
+    ++Run.Changes;
 }
 
 bool LogicGraphTick::IsOver() const
@@ -355,6 +356,7 @@ void LogicGraphTick::GoTo(std::uint16_t flow, std::uint16_t state)
 void LogicGraphTick::EndFlow(std::uint16_t flow)
 {
     const LogicFlow ended = std::exchange(Run.Flows[flow], LogicFlow{});
+    ++Run.Changes;
     Holding.PassOn(flow, ended.Parent);
     if (ended.Parent != kNoLogicFlow)
         BranchEnded(ended.Parent, ended.Branch);
@@ -392,6 +394,7 @@ void LogicGraphTick::CancelFlowsOf(std::uint16_t part, LogicFlowStopped why)
 void LogicGraphTick::Keep(std::uint16_t flow, std::uint16_t step)
 {
     ++Steps;
+    ++Run.Changes;
     Run.Flows[flow].At = step;
     switch (Run.StepOf(step).Kind->Part)
     {

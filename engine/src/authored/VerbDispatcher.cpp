@@ -154,11 +154,15 @@ VerbInvocation VerbDispatcher::Begin(VerbId verb, const VerbInvocationSource& so
     return invocation;
 }
 
-bool VerbDispatcher::IsRelayed(const VerbDefinition& definition, const VerbInvocationSource& source,
-                               LeaseStep step) const
+bool VerbDispatcher::IsRelayed(const VerbDefinition& definition, const VerbInvocationSource& source) const
 {
-    return CosmeticLog != nullptr && source.RelayToPeers && step == LeaseStep::None
-        && definition.Scope == AuthoredScope::Cosmetic;
+    return CosmeticLog != nullptr && source.RelayToPeers && definition.Scope == AuthoredScope::Cosmetic;
+}
+
+void VerbDispatcher::LogForPeers(const VerbInvocation& invocation)
+{
+    if (invocation.Step == LeaseStep::None)
+        CosmeticLog->Record(SourceWorld, invocation.Verb, Scratch, invocation.Tick, *invocation.GravityFrame);
 }
 
 GravityFrame VerbDispatcher::GravityFrameShownWith(const VerbInvocationSource& source) const
@@ -203,7 +207,9 @@ VerbInvocationResult VerbDispatcher::AcquireLease(const CompiledVerbBinding& bin
     HeldLease held{ .Lease = binding.Verb, .Owner = owner };
     if (const std::optional<std::size_t> target = Verbs.Get(binding.Verb)->HeldOn)
         (void)Scratch.TryGetEntity(*target, held.Target);
-    Leases.Take(held);
+    if (source.RelayToPeers && Verbs.Get(binding.Verb)->Scope == AuthoredScope::Cosmetic)
+        held.ToRelay = std::make_shared<const AuthoredArguments>(WithPlacedIdentities(SourceWorld, Scratch));
+    Leases.Take(std::move(held));
     return result;
 }
 
@@ -251,8 +257,7 @@ LeaseStanding VerbDispatcher::StandingOf(const World& world, VerbId lease, const
     Implementation* entry = Find(lease);
     if (entry == nullptr || entry->Revision != Verbs.Revision(lease))
         return LeaseStanding::Failed;
-    if (const HeldLease* held = Leases.Find(lease, owner);
-        held != nullptr && held->Target.IsValid() && !world.IsAlive(held->Target))
+    if (IsHeld(lease, owner) && HasLostTarget(world, lease, owner))
         return LeaseStanding::Failed;
     VerbInvocation invocation;
     invocation.Verb = lease;
@@ -263,6 +268,12 @@ LeaseStanding VerbDispatcher::StandingOf(const World& world, VerbId lease, const
         return LeaseStanding::Held;
     return answer.Detail == VerbAnswerOf(LeaseStanding::Completed).Detail ? LeaseStanding::Completed
                                                                           : LeaseStanding::Failed;
+}
+
+bool VerbDispatcher::HasLostTarget(const World& world, VerbId lease, const LeaseOwner& owner) const
+{
+    const HeldLease* held = Leases.Find(lease, owner);
+    return held == nullptr || (held->Target.IsValid() && !world.IsAlive(held->Target));
 }
 
 void VerbDispatcher::ReleaseAbandoned(const World& world, std::uint64_t starting)
@@ -358,7 +369,7 @@ VerbInvocationResult VerbDispatcher::Dispatch(const CompiledVerbBinding& binding
         && !IsSimulationAuthority(*SourceWorld))
         return reject(VerbAdmission::NotAuthority);
 
-    const bool relayed = IsRelayed(definition, source, step);
+    const bool relayed = IsRelayed(definition, source);
     Implementation* entry = Find(binding.Verb);
     // An implementation bound against an older contract is not offered a newer
     // binding: the catalog moved, the content recompiled, and the code that
@@ -376,12 +387,12 @@ VerbInvocationResult VerbDispatcher::Dispatch(const CompiledVerbBinding& binding
         invocation.GravityFrame = &shownWith;
     }
     if (relayed)
-        CosmeticLog->Record(SourceWorld, binding.Verb, Scratch, source.Tick, shownWith);
+        LogForPeers(invocation);
 
     invocation.Arguments = &Scratch;
     invocation.Result = definition.Result.has_value() ? result : nullptr;
     VerbAnswer answer = implemented ? Call(*entry, invocation) : VerbAnswer(VerbAdmission::Unavailable);
-    // The other machines have it already, so a host that cannot present it itself did not fail.
+    // The other machines are told of it, so a host that cannot present it itself did not fail.
     if (relayed && answer.Status == VerbAdmission::Unavailable)
     {
         answer = VerbAdmission::Accepted;

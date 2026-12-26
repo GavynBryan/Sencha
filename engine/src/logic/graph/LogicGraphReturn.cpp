@@ -162,7 +162,7 @@ private:
                 continue;
             std::optional<LogicFlow> flow = FlowFrom(i, PartAt[saved]);
             if (!flow)
-                return std::format("step '{}' is gone", From.Flows[i].Step.Key);
+                return std::format("step '{}' is gone or changed", From.Flows[i].Step.Key);
             flows.emplace_back(i, std::move(*flow));
         }
         if (static_cast<std::size_t>(std::ranges::count(Run.Flows, LogicFlow::Status::Free, &LogicFlow::Is)) < flows.size())

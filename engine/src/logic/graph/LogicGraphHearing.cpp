@@ -15,23 +15,27 @@ AuthoredValue RecordOf(const AuthoredOccurrence& occurrence)
 }
 } // namespace
 
-bool LogicGraphHearing::HappenedThere(const CompiledHeardEvent& listens, const LogicHeardEvent& heard, LogicPlace place)
+ConditionAnswer LogicGraphHearing::HappenedThere(const CompiledHeardEvent& listens, const LogicHeardEvent& heard,
+                                                 LogicPlace place)
 {
+    const auto answer = [](bool there) { return there ? ConditionAnswer::Yes : ConditionAnswer::No; };
     if (listens.Anywhere)
-        return heard.Occurrence->At.HeardAnywhere;
+        return answer(heard.Occurrence->At.HeardAnywhere);
     const LogicGraphMemory memory(Run, Host.Entities, place);
     AuthoredValue at;
-    if (Scratch.Evaluator.ReadToKeep(listens.At, LogicReadContext(Host, memory), at).Value == nullptr)
-        return false;
+    const AuthoredReading read = Scratch.Evaluator.ReadToKeep(listens.At, LogicReadContext(Host, memory), at);
+    if (read.Value == nullptr)
+        return read.Absence == AuthoredAbsence::NotKnown ? ConditionAnswer::NotKnown : ConditionAnswer::No;
     EntityId entity;
     PersistentEntityId identity;
     if (at.TryGetPersistentEntity(identity))
-        return identity == heard.SourceIdentity;
+        return answer(identity == heard.SourceIdentity);
     if (!at.TryGetEntity(entity) || !entity.IsValid())
-        return false;
+        return ConditionAnswer::No;
     // One a save brought back may have been read before its entity was there.
-    return entity == heard.Occurrence->At.Source
-        || (heard.SourceIdentity.IsValid() && PersistableRefOf(Host.Entities, entity).Target == heard.SourceIdentity);
+    return answer(entity == heard.Occurrence->At.Source
+                  || (heard.SourceIdentity.IsValid()
+                      && PersistableRefOf(Host.Entities, entity).Target == heard.SourceIdentity));
 }
 
 bool LogicGraphHearing::Hears(const CompiledHeardEvent& listens, const LogicHeardEvent& heard, LogicPlace place)
@@ -44,7 +48,8 @@ std::optional<ConditionsSettled> LogicGraphHearing::Judge(const CompiledHeardEve
                                                           const LogicHeardEvent& heard, LogicPlace place)
 {
     const AuthoredEventAddress& at = heard.Occurrence->At;
-    if (listens.Event.Slot != at.Event || listens.Event.Contract != at.Contract || !HappenedThere(listens, heard, place))
+    if (listens.Event.Slot != at.Event || listens.Event.Contract != at.Contract
+        || HappenedThere(listens, heard, place) != ConditionAnswer::Yes)
         return std::nullopt;
     if (listens.When.empty())
         return ConditionsSettled{};
@@ -59,14 +64,16 @@ std::optional<ConditionsSettled> LogicGraphHearing::Judge(const CompiledHeardEve
     return Scratch.Evaluator.SettleAll(table, TermsOf(listens), context);
 }
 
-bool LogicGraphHearing::IsListenedFor(const LogicHeardEvent& heard)
+ConditionAnswer LogicGraphHearing::IsListenedFor(const LogicHeardEvent& heard)
 {
-    bool listened = false;
+    ConditionAnswer listened = ConditionAnswer::No;
     ForEachEventHeardInGraph(*Run.Graph, [&](const CompiledHeardEvent& listens, std::uint16_t frame) {
         if (listens.Event.Slot != heard.Occurrence->At.Event)
             return;
-        for (std::uint16_t i = 0; i < Run.Graph->Table.Frames[frame].Instances && !listened; ++i)
-            listened = HappenedThere(listens, heard, { .Frame = frame, .Instance = i });
+        for (std::uint16_t i = 0; i < Run.Graph->Table.Frames[frame].Instances && listened != ConditionAnswer::Yes; ++i)
+            if (const ConditionAnswer there = HappenedThere(listens, heard, { .Frame = frame, .Instance = i });
+                there != ConditionAnswer::No)
+                listened = there;
     });
     return listened;
 }

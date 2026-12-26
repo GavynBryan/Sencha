@@ -1012,19 +1012,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level with a current the player has to read. Until then a level can show it with
   particles or floating props.
 
-## Drawing a solid patch on a fluid
-
-- **What:** a patch `fluid.solidify` makes can be stood on and is not drawn, and waves run on under it.
-- **Where:** `FluidSolidTriangles` (`engine/src/physics/FluidSolidShape.cpp`) works out the slab, for collision alone.
-- **Consumer:** the next change to solid patches: a mesh of the same slab in the prefab's material, with the
-  fluid's waves and swell kept under it.
-- **Trigger:** the first game that calls `fluid.solidify` in a level a player sees.
-
 ## Waves that meet what stands in a fluid
 
-- **What:** the waves on a fluid turn back at the edge of its surface, and run through a post, a crate or a swimmer.
+- **What:** the waves on a fluid turn back at the edge of its surface and at a solid patch on it, and run through a post,
+  a crate or a swimmer.
 - **Where:** `FluidRippleMask` (`engine/src/graphics/vulkan/FluidRippleMask.cpp`) marks as water all that the surface's
-  mesh covers.
+  mesh covers, but for the meshes `FluidRippleExtraction` lists as solid.
 - **Missing prerequisite:** a cheap answer to where solid things cut the level plane. A brush standing in a volume could
   be cut out of its surface at the cook; what moves has to be drawn each time it does.
 - **Trigger:** a level whose water has pillars or moored boats the player watches the waves around.
@@ -2670,7 +2663,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   fade out an image whose contribution at the view is weak, and drop it before it takes
   a slot.
 - **Where:** `LightImageSelection::Select` (`render/LightImageSelection.h`) and the
-  image loop in `engine/shaders/lighting.glsli`, `mesh_forward.frag.glsl`;
+  image loop in `engine/shaders/standard_lighting.glsli`;
   costs in `docs/renderer/linked-lights.md`, "Cost".
 - **Consumer:** levels whose links carry live light (`WorldLink::CarriesLiveLight`).
   When every link carried it, play in a Debug build lost frame time enough that it became
@@ -3561,3 +3554,12 @@ described in `docs/navigation/runtime.md`, "Agents".
   crossfade is interrupted is what `StartInertialization` already samples.
 - **Trigger:** a rig seen to jump as a layer ends or is interrupted, or the next change to how layers blend.
 - **Consumer:** limbs, which are posed on top of the blended layers and would follow a jump.
+
+## The switch in Loss Function's use playground still destroys its gate
+
+- **What:** the gate should rise on a motor, as the graph playground's do. A client sees a destroyed entity go, and
+  does not see one the host moves, so until then it would walk into a doorway it sees as shut.
+- **Where:** `assets/levels/use_playground.sscene` in Loss Function; `prefabs/lift_gate.sscene` there is the gate to
+  place, and `UsePlaygroundSmoke.cpp` and `SaveStationSmoke.cpp` ask whether the old one is gone.
+- **Trigger:** clients follow the bodies the host simulates (Stage 4c of `docs/plans/physics-overhaul.md`).
+- **Consumer:** ticket 8 of `docs/plans/kairo.md`, which this is the rest of.
