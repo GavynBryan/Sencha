@@ -92,6 +92,8 @@ bool BindCandidateEvaluation(const CandidateEvaluationDesc& desc,
         }
         const CandidateMeasureDefinition& definition = *catalogs.Measures().Get(criterion.Handle.Slot);
         std::shared_ptr<const void> state = BindState(definition, criterion.Prepared, environment, subject, errors, ok);
+        if (state != nullptr && definition.KindOnceBound != nullptr)
+            ok = CriterionScores(criterion, definition.KindOnceBound(state.get()), subject, errors) && ok;
         bound.Criteria_.push_back({ criterion, definition.Measure, std::move(state) });
     }
 

@@ -1,22 +1,11 @@
-#include "data/DataDocumentSet.h"
-#include "data/DataProperties.h"
-#include "documents/DocumentSourceSet.h"
+#include "DataSheetFixture.h"
 #include "presenters/PropertySheet.h"
-#include "../support/LooseContent.h"
 
-#include <assets/runtime/RuntimeAssets.h>
-#include <core/assets/AssetRegistry.h>
 #include <core/json/JsonEquals.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
-#include <world/serialization/ComponentSerializerRegistry.h>
-
-#include <gtest/gtest.h>
 
 #include <algorithm>
-#include <filesystem>
-#include <fstream>
-#include <random>
 
 // The settings of an asset a record names, shown where the record gives them: every one it
 // declares by its label and unit, what is changed told from what is not, and a way back.
@@ -26,23 +15,10 @@ constexpr std::string_view kNear = "$.data.position_parameters{near}";
 constexpr std::string_view kFar = "$.data.position_parameters{far}";
 constexpr std::string_view kSchool = "$.data.position_parameters{school}";
 
-struct ParameterRowsTest : testing::Test
+struct ParameterRowsTest : DataSheetFixture
 {
-    std::filesystem::path Root = std::filesystem::temp_directory_path()
-        / ("sencha_parameter_rows_" + std::to_string(std::random_device{}()));
-    LoggingProvider Logging;
-    ComponentSerializerRegistry Serializers;
-    RuntimeAssets Assets{ Logging, Serializers };
-    DocumentSourceSet Sources;
-    DataDocumentStore Store{ Assets, Sources };
-    std::unique_ptr<DataDocumentSet> Set;
-    std::unique_ptr<DataProperties> Properties;
-    DataDocument* Document = nullptr;
-    mutable std::vector<PropertyNode> Nodes;
-
     void SetUp() override
     {
-        std::filesystem::create_directories(Root / "data");
         Write("ring.sdata", Ring(R"({ "key": "near", "label": "Nearest", "summary": "No closer than this.",
                                       "units": "m", "default": 3, "min": 0, "max": 20 },
                                     { "key": "far", "default": 9 },
@@ -52,21 +28,8 @@ struct ParameterRowsTest : testing::Test
             "ability": "asset://data/move.sdata", "position": "asset://data/ring.sdata" } })");
         Write("rush.sdata", R"({ "type": "decision.tactic", "version": 1, "extends": "asset://data/approach.sdata",
             "data": {} })");
-        (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
-        Set = std::make_unique<DataDocumentSet>(
-            Store, DataDocumentSetConfig{ .ContentRoot = Root,
-                                          .Subtypes = { "decision.tactic", "candidates.evaluation" } });
-        Properties = std::make_unique<DataProperties>(*Set, [this] { return Document; });
+        OpenContent({ "decision.tactic", "candidates.evaluation" });
         Show("approach");
-    }
-
-    void TearDown() override
-    {
-        Sources.DiscardAll();
-        Properties.reset();
-        Set.reset();
-        std::error_code ec;
-        std::filesystem::remove_all(Root, ec);
     }
 
     static std::string Ring(std::string_view parameters)
@@ -74,48 +37,6 @@ struct ParameterRowsTest : testing::Test
         return std::string(R"({ "type": "candidates.evaluation", "version": 1, "data": { "parameters": [ )")
              + std::string(parameters)
              + R"( ], "generators": [ { "generator": "candidates.generator.ring", "arguments": { "outer_radius": 5 } } ] } })";
-    }
-
-    void Write(const std::string& name, std::string_view text) const
-    {
-        std::ofstream(Root / "data" / name, std::ios::trunc) << text;
-    }
-
-    void Show(std::string_view name)
-    {
-        std::string error;
-        Document = Set->OpenOrFocus("asset://data/" + std::string(name) + ".sdata", error);
-        ASSERT_NE(Document, nullptr) << error;
-    }
-
-    static const PropertyNode* Within(const std::vector<PropertyNode>& nodes, std::string_view key)
-    {
-        for (const PropertyNode& node : nodes)
-        {
-            if (node.Key == key)
-                return &node;
-            if (const PropertyNode* child = Within(node.Children, key))
-                return child;
-        }
-        return nullptr;
-    }
-
-    [[nodiscard]] const PropertyNode* Find(std::string_view key) const
-    {
-        Nodes = Properties->Nodes();
-        return Within(Nodes, key);
-    }
-
-    [[nodiscard]] PropertyNode Row(std::string_view key) const
-    {
-        const PropertyNode* row = Find(key);
-        EXPECT_NE(row, nullptr) << key;
-        return row != nullptr ? *row : PropertyNode{};
-    }
-
-    PropertyEditResult Commit(std::string_view key, std::string_view value)
-    {
-        return Properties->BeginEdit(key) ? Properties->CommitEdit(key, value) : PropertyEditResult::Refused;
     }
 
     [[nodiscard]] static std::string WayBack(const PropertyNode& row)
@@ -264,7 +185,7 @@ TEST_F(ParameterRowsTest, AVariantThatTakesASettingAwayMaySetItAgain)
     ASSERT_EQ(Commit(kNear, "6"), PropertyEditResult::Applied);
     Write("calm.sdata", R"({ "type": "decision.tactic", "version": 1, "extends": "asset://data/approach.sdata",
         "data": { "position_parameters": { "near": null } } })");
-    (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
+    Scan();
     Show("calm");
     EXPECT_EQ(Row(kNear).Value, "3");
     EXPECT_EQ(WayBack(Row(kNear)), "Back to 6");
@@ -329,7 +250,7 @@ TEST_F(ParameterRowsTest, AVariantThatTakesTheWholeListAwayMayRestoreIt)
     ASSERT_EQ(Commit(kNear, "6"), PropertyEditResult::Applied);
     Write("calm.sdata", R"({ "type": "decision.tactic", "version": 1, "extends": "asset://data/approach.sdata",
         "data": { "position_parameters": null } })");
-    (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
+    Scan();
     Show("calm");
     EXPECT_EQ(Properties->Act("$.data.position_parameters", "restore", {}), PropertyEditResult::Applied);
     EXPECT_EQ(Row(kNear).Value, "6");
@@ -341,11 +262,27 @@ TEST_F(ParameterRowsTest, ASettingPassedOnIsWiredAndNotChanged)
         "parameters": [ { "key": "ring", "default": 5 } ],
         "ability": "asset://data/move.sdata", "position": "asset://data/ring.sdata",
         "position_parameters": [ { "key": "near", "value": { "param": "ring" } } ] } })");
-    (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
+    Scan();
     Show("wired");
     EXPECT_EQ(Row(kNear).Value, "parameter 'ring'");
     EXPECT_FALSE(Row(kNear).Descriptor.Changed);
     EXPECT_EQ(WayBack(Row(kNear)), "Always use 3");
+}
+
+TEST_F(ParameterRowsTest, AVariantThatStopsPassingASettingOnGoesBackToTheParameter)
+{
+    Write("wired.sdata", R"({ "type": "decision.tactic", "version": 1, "data": {
+        "parameters": [ { "key": "ring", "default": 5 } ],
+        "ability": "asset://data/move.sdata", "position": "asset://data/ring.sdata",
+        "position_parameters": [ { "key": "near", "value": { "param": "ring" } } ] } })");
+    Write("fixed.sdata", R"({ "type": "decision.tactic", "version": 1, "extends": "asset://data/wired.sdata",
+        "data": {} })");
+    Scan();
+    Show("fixed");
+    ASSERT_EQ(Commit(kNear, "8"), PropertyEditResult::Applied);
+    EXPECT_EQ(WayBack(Row(kNear)), "Back to parameter 'ring'");
+    EXPECT_EQ(Properties->Act(kNear, "revert", {}), PropertyEditResult::Applied);
+    EXPECT_EQ(Row(kNear).Value, "parameter 'ring'");
 }
 
 TEST_F(ParameterRowsTest, ADeclarationThatCannotBeReadSaysWhyTheListIsShownInstead)
@@ -364,7 +301,7 @@ TEST_F(ParameterRowsTest, AnAssetThatMovedIsFoundWhereItIsNow)
         "generators": [ { "generator": "candidates.generator.ring", "arguments": { "outer_radius": 5 } } ] } })");
     Write("stale.sdata", R"({ "type": "decision.tactic", "version": 1, "data": { "ability": "asset://data/move.sdata",
         "position": { "id": "00000000000000a1", "path": "asset://data/before.sdata" } } })");
-    (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
+    Scan();
     Show("stale");
     EXPECT_EQ(Row(kNear).Value, "4");
 }

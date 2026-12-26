@@ -194,12 +194,10 @@ namespace
             criterion.Handle = handle;
             criterion.Cost = definition.Cost;
             criterion.AppliesTo = definition.AppliesTo;
-            criterion.Value = definition.Value;
             criterion.AuthoredIndex = static_cast<std::uint32_t>(index);
 
-            const std::string_view missingCurve =
-                criterion.Value == CandidateValueKind::Scalar ? "scoring this measure needs a curve" : "";
-            if (!CompileConsiderationRule(step, missingCurve, criterion.Rule, subject, errors))
+            if (!CompileConsiderationRule(step, criterion.Rule, subject, errors)
+                || (definition.KindOnceBound == nullptr && !CriterionScores(criterion, definition.Value, subject, errors)))
             {
                 ok = false;
                 continue;
@@ -265,6 +263,15 @@ namespace
     }
 }
 
+bool CriterionScores(const CandidateCriterion& criterion, MeasuredKind kind, std::string_view subject,
+                     std::vector<std::string>& errors)
+{
+    const std::string problem = ConsiderationScoreProblem(criterion.Rule, kind);
+    if (!problem.empty())
+        errors.push_back(std::format("{}: what it measures {}", subject, problem));
+    return problem.empty();
+}
+
 bool CompileCandidateEvaluationDesc(const JsonValue& data,
                                     const CandidateCatalogs& catalogs,
                                     CandidateEvaluationDesc& out,
@@ -310,8 +317,10 @@ DataSchema MakeCandidateEvaluationSchema()
     generator.Children.push_back(ArgumentsField());
 
     DataFieldSchema criterion = MakeDataField(DataFieldKind::Record, "criterion", "Criterion");
-    criterion.Children.push_back(MakeDataField(DataFieldKind::String, "measure", "Measure",
-                                               "A candidates.measure.* operation."));
+    DataFieldSchema measure = MakeDataField(DataFieldKind::String, "measure", "Measure",
+                                            "A candidates.measure.* operation.");
+    measure.Reference.NamedIn = DataNamedIn::CandidateMeasures;
+    criterion.Children.push_back(std::move(measure));
     criterion.Children.push_back(ArgumentsField());
     for (DataFieldSchema& field : MakeConsiderationRuleFields("Score unmeasured candidates instead of rejecting them."))
         criterion.Children.push_back(std::move(field));

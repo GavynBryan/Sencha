@@ -45,7 +45,7 @@ never touches.
 | Slot | A named set of points or entities, filled by the query it names or by the caller. Slot 0 is always the querier, named `querier` | index from `FindSlot` |
 | Generator | Registered operation that appends candidates | `candidates.generator.*` |
 | Measure | Registered operation that computes one value and status per candidate | `candidates.measure.*` |
-| Criterion | A measure plus a mode: Require (gate) or Score (curve and weight) | `CandidateCriterion` |
+| Criterion | A measure plus a mode: Require (gate) or Score (a weight, by a curve or an expected answer) | `CandidateCriterion` |
 | Scratch | Caller-owned reusable storage | `CandidateScratch` |
 | Trace | Caller-owned record of one run | `CandidateTrace` |
 
@@ -57,11 +57,12 @@ Generators and measures live in two `AuthoredCatalog` instantiations,
 
 - **Ownership.** The host owns them, not a World. `RuntimeAssets::CandidateOperations` holds them, so every host (runtime, Kyusu, Data Editor) validates `candidates.evaluation` data the same way, in the load stage. They are filled with the engine's operations at construction and read-only afterwards.
 - **Not the authored vocabulary.** The authored vocabulary is the contract between game code and content. These catalogs are internal operations of one algorithm and are not part of it.
-- **What an entry carries.** Name, a `DataFieldSchema` for its arguments, cost class, applies-to, value kind, and three function pointers:
+- **What an entry carries.** Name, a `DataFieldSchema` for its arguments, cost class, applies-to, what its value is (`MeasuredKind`: a number, a fraction or a yes or no), and function pointers:
   - `Prepare`: argument JSON to a state, with no World.
   - `Bind`: optional; resolves a prepared state against a World on the owner thread.
+  - `KindOnceBound`: optional; what a bound state measures, for `authored_query`, whose query says.
   - `Measure` or `Generate`.
-- **Contract revisions** compare schema, cost class, applies-to and value kind, never the function pointer.
+- **Contract revisions** compare schema, cost class, applies-to and what the value is, never a function pointer.
 - **Game-defined questions** go through the `authored_query` measure, over the existing `AuthoredQueryDispatcher`. Native game-module operations are deferred (`docs/deferred.md`).
 
 ### Generators
@@ -142,7 +143,10 @@ against each operation's own schema when the asset loads.
 ```
 
 - Each criterion has exactly one of `require` (`min`/`max`, or `expect` for 0/1 values) and `score`.
-- A Scalar measure needs a scoring curve; UnitInterval measures score their value directly unless a curve is given.
+- What scores a value follows from what the value is, by the rule a selection table has too
+  (`docs/gameplay/selection.md`): a number needs a `curve`; a yes or no (`entity_tags`, `reachable`,
+  `backstop`) has `expect`, the answer that earns the weight, and no curve; a fraction (`visibility`,
+  `route_visibility`) scores as it is unless a curve is given.
 - `"unmeasured": { "score": s }` keeps candidates whose value could not be measured. They score `s`, or pass a Require. Without it they are rejected.
 
 ### Parameters

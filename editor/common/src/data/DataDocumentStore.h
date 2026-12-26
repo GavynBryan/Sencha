@@ -2,6 +2,7 @@
 
 #include "data/DataDocument.h"
 #include "data/DataResidentSync.h"
+#include "data/MeasuredNames.h"
 #include "documents/DocumentSource.h"
 
 #include <assets/data/DataDefinitionStaging.h>
@@ -61,6 +62,9 @@ public:
     [[nodiscard]] const DataSchema* SchemaOf(const DataDocument& document) const;
     [[nodiscard]] const DataSchema* SchemaOf(std::string_view subtype) const;
     [[nodiscard]] const DataAssetTypeRegistry& Types() const;
+    // The queries a document's rules may ask, held by whoever set them; null when none is known.
+    void SetQueries(const AuthoredQueryRegistry* queries) { Queries = queries; }
+    [[nodiscard]] MeasuredNames Measured() const;
     // Every asset there is now, for compiling a document's references.
     [[nodiscard]] std::shared_ptr<const AssetCatalog> CatalogSnapshot() const;
     // A reference as the catalog knows its asset now (AssetRegistry::Current).
@@ -125,6 +129,7 @@ private:
 
     RuntimeAssets& Assets;
     DocumentSourceSet& Sources;
+    const AuthoredQueryRegistry* Queries = nullptr;
     DataResidentSync Resident;
     std::vector<Entry> Open_;
     std::vector<std::pair<std::size_t, ChangeObserver>> ChangeObservers;

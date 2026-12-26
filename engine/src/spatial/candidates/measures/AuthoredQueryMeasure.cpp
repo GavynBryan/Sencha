@@ -21,6 +21,7 @@ namespace candidate_operation
         {
             AuthoredQueryCall Call;
             std::size_t EntitySlot = 0;
+            MeasuredKind Answers = MeasuredKind::Number;
         };
 
         CandidatePrepared PrepareAuthoredQuery(const JsonValue& arguments, const CandidatePrepareContext&,
@@ -30,11 +31,6 @@ namespace candidate_operation
             return Prepared(AuthoredQueryPrepared{ std::string(StringOr(arguments, "query", "")),
                                                    std::string(StringOr(arguments, "entity_argument", "")),
                                                    constants != nullptr ? *constants : JsonValue(JsonValue::Object{}) });
-        }
-
-        [[nodiscard]] bool IsNumericResult(const DataFieldSchema& result)
-        {
-            return result.Kind == DataFieldKind::Bool || IsNumberKind(result.Kind);
         }
 
         // The query's constants compile against its own declaration, exactly
@@ -53,14 +49,16 @@ namespace candidate_operation
             const bool ok = CompileAuthoredQueryCall(*environment.Queries, environment.Tags, authored.Query, authored.Constants,
                                                      std::span(&entityArgument, 1), std::span(&bound.EntitySlot, 1),
                                                      subject, bound.Call, errors);
-            if (bound.Call.Query.IsValid()
-                && !IsNumericResult(environment.Queries->Get(bound.Call.Query.Slot)->Result))
+            if (!ok)
+                return nullptr;
+            const std::optional<MeasuredKind> answers =
+                MeasuredKindOf(environment.Queries->Get(bound.Call.Query.Slot)->Result.Kind);
+            if (!answers)
             {
                 errors.push_back(std::format("{}: '{}' answers with a value no measure can rank", subject, authored.Query));
                 return nullptr;
             }
-            if (!ok)
-                return nullptr;
+            bound.Answers = *answers;
             return std::make_shared<const AuthoredQueryBound>(std::move(bound));
         }
 
@@ -79,17 +77,9 @@ namespace candidate_operation
             return CandidateMeasureStatus::Failed;
         }
 
-        [[nodiscard]] float NumericValue(const AuthoredValue& answer)
+        [[nodiscard]] MeasuredKind AnswerKind(const void* bound)
         {
-            bool flag = false;
-            std::int64_t whole = 0;
-            double number = 0.0;
-            if (answer.TryGetBool(flag))
-                return flag ? 1.0f : 0.0f;
-            if (answer.TryGetInt(whole))
-                return static_cast<float>(whole);
-            (void)answer.TryGetFloat(number);
-            return static_cast<float>(number);
+            return static_cast<const AuthoredQueryBound*>(bound)->Answers;
         }
 
         void MeasureAuthoredQuery(CandidateRun& run, const void* state, std::span<const std::uint32_t> rows,
@@ -114,7 +104,10 @@ namespace candidate_operation
                 statuses[row] = FromQuery(status);
                 if (statuses[row] == CandidateMeasureStatus::Stale)
                     run.MarkDefinitionStale();
-                values[row] = status == AuthoredQueryStatus::Value ? NumericValue(answer) : 0.0f;
+                double number = 0.0;
+                if (status == AuthoredQueryStatus::Value)
+                    (void)answer.TryGetNumber(number);
+                values[row] = static_cast<float>(number);
             }
         }
     }
@@ -136,9 +129,9 @@ namespace candidate_operation
         definition.OpenArguments = true;
         definition.Cost = CandidateCostClass::Entity;
         definition.AppliesTo = CandidateAppliesTo::Entity;
-        definition.Value = CandidateValueKind::Scalar;
         definition.Prepare = PrepareAuthoredQuery;
         definition.Bind = BindAuthoredQuery;
+        definition.KindOnceBound = AnswerKind;
         definition.Measure = MeasureAuthoredQuery;
         return definition;
     }

@@ -265,7 +265,11 @@ validation errors as notes beside their field and as problems; a list of
 `data/ParameterRows`: one row for each, by its label, unit and limits, whether or
 not the document gives it. A row that differs from what the document would have
 without its own changes, a setting's or an inherited value's, is
-`PropertyDescriptor::Changed`: its label is lit and a verb leads back),
+`PropertyDescriptor::Changed`: its label is lit and a verb leads back;
+a rule's question (`Reference.NamedIn`) picked from the names `data/MeasuredNames`
+lists, the queries of `ProjectSession`'s one `VocabularyCatalog` and the host's
+candidate measures, and its record offering only what can judge the answer, with a
+problem beside one that cannot),
 or its JSON through `DataSourceText` (View Source).
 A new asset is a `DataCreation` card; files move by their path property
 (`properties/FilePathProperty`, shared with Materials). Above the fields, `data/DataEnvelopeProperties` chooses what the

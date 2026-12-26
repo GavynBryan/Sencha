@@ -102,7 +102,7 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
         // The engine's and the editor's own documents are there without one.
         .RequiresProject = false,
         .Create = [&engine, &session, &prompts, &actions, &problems, &notices] {
-            return std::make_unique<UiPreviewWorkspace>(engine, session.Project(), session.Module(),
+            return std::make_unique<UiPreviewWorkspace>(engine, session.Project(), session.Vocabulary(),
                                                         session.Documents(), session.Sources(), prompts, actions,
                                                         problems, notices);
         },

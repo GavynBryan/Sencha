@@ -7,6 +7,7 @@
 #include "data/DataPatch.h"
 #include "data/DataPath.h"
 #include "data/DataSubtypeAuthoring.h"
+#include "data/MeasuredNames.h"
 #include "data/ParameterRows.h"
 #include "identity/RandomKey.h"
 #include "properties/PropertyMoveVerbs.h"
@@ -182,15 +183,32 @@ void Freeze(PropertyNode& node)
         Freeze(child);
 }
 
+// `rule` without the members that say nothing about what `kind` measures. One that `value` holds
+// stays, so it can be seen and removed.
+DataFieldSchema FittedToAnswer(DataFieldSchema rule, MeasuredKind kind, const JsonValue& value,
+                               const std::string& prefix = {})
+{
+    std::erase_if(rule.Children, [&](const DataFieldSchema& member) {
+        return !ConsiderationTakes(kind, prefix + member.Key) && (!value.IsObject() || value.Find(member.Key) == nullptr);
+    });
+    for (DataFieldSchema& member : rule.Children)
+        if (const JsonValue* held = value.IsObject() ? value.Find(member.Key) : nullptr;
+            held != nullptr && member.Kind == DataFieldKind::Record)
+            member = FittedToAnswer(std::move(member), kind, *held, prefix + member.Key + ".");
+    return rule;
+}
+
 class Layout
 {
 public:
-    // Without `parameters`, a list of given parameters is laid out as any other list.
+    // Without `parameters`, a list of given parameters is laid out as any other list; without
+    // `names`, a rule's question is plain text and every way to judge its answer is offered.
     Layout(std::span<const DataValidationError> errors, const DataInheritance* inheritance,
-           const DeclaredParameters* parameters)
+           const DeclaredParameters* parameters, const MeasuredNames* names)
         : Errors(errors)
         , Composing(inheritance)
         , Parameters(parameters)
+        , Names(names)
     {
     }
 
@@ -248,11 +266,7 @@ public:
         node.Descriptor.Label = std::move(label);
         Describe(node, field);
         if (field.Kind == DataFieldKind::Record)
-        {
-            Members(node.Children, value, field, path);
-            if (std::vector<std::string> absent = AbsentMembers(value, field, path); !absent.empty())
-                node.Descriptor.Verbs.push_back({ .Id = "add", .Label = "Add", .Choices = std::move(absent) });
-        }
+            Record(node, value, field, path);
         else if (field.Kind == DataFieldKind::Array)
             Elements(node, value, field, path);
         else
@@ -265,6 +279,31 @@ public:
     }
 
 private:
+    void Record(PropertyNode& node, const JsonValue& value, const DataFieldSchema& field, const std::string& path) const
+    {
+        const std::optional<MeasuredKind> answer = AnswerOf(value, field);
+        const DataFieldSchema fitted = answer ? FittedToAnswer(field, *answer, value) : DataFieldSchema{};
+        const DataFieldSchema& shown = answer ? fitted : field;
+        Members(node.Children, value, shown, path);
+        if (const std::string problem = answer ? ConsiderationScoreProblem(value, *answer) : std::string{}; !problem.empty())
+            node.Children.push_back(NoteProperty(path + ".answer" + kDataProblemSuffix, "Problem", "the answer " + problem));
+        if (std::vector<std::string> absent = AbsentMembers(value, shown, path); !absent.empty())
+            node.Descriptor.Verbs.push_back({ .Id = "add", .Label = "Add", .Choices = std::move(absent) });
+    }
+
+    // What the question `record` asks is answered with, when it asks one that is known.
+    [[nodiscard]] std::optional<MeasuredKind> AnswerOf(const JsonValue& record, const DataFieldSchema& field) const
+    {
+        const auto question = std::ranges::find_if(field.Children, [](const DataFieldSchema& member) {
+            return member.Reference.NamedIn != DataNamedIn::Nothing;
+        });
+        if (Names == nullptr || question == field.Children.end() || !record.IsObject())
+            return std::nullopt;
+        const JsonValue* asked = record.Find(question->Key);
+        return asked != nullptr && asked->IsString() ? Names->KindOf(question->Reference.NamedIn, asked->AsString())
+                                                     : std::nullopt;
+    }
+
     // The optional members `value` leaves out, by name; settings are always shown, so never absent.
     [[nodiscard]] std::vector<std::string> AbsentMembers(const JsonValue& value, const DataFieldSchema& record,
                                                          const std::string& path) const
@@ -306,7 +345,7 @@ private:
             : std::string{};
     }
 
-    static void Leaf(PropertyNode& node, const JsonValue& value, const DataFieldSchema& field)
+    void Leaf(PropertyNode& node, const JsonValue& value, const DataFieldSchema& field) const
     {
         const bool number = IsNumberKind(field.Kind);
         if (const std::string* parameter = number ? DataParameterName(value) : nullptr)
@@ -315,15 +354,16 @@ private:
             return;
         }
         node.Value = Text(value, field);
-        if (field.Kind == DataFieldKind::Enum)
-        {
-            for (const DataEnumChoice& choice : field.EnumChoices)
-                node.Descriptor.Choices.push_back(ChoiceLabel(choice));
-            // A value no choice names is offered as it is, so showing it
-            // changes nothing.
-            if (std::ranges::find(node.Descriptor.Choices, node.Value) == node.Descriptor.Choices.end())
-                node.Descriptor.Choices.push_back(node.Value);
-        }
+        for (const DataEnumChoice& choice : field.EnumChoices)
+            node.Descriptor.Choices.push_back(ChoiceLabel(choice));
+        if (Names != nullptr && field.Reference.NamedIn != DataNamedIn::Nothing)
+            node.Descriptor.Choices = Names->In(field.Reference.NamedIn);
+        if (!node.Descriptor.Choices.empty())
+            node.Descriptor.Kind = PropertyKind::Choice;
+        // A value no choice names is offered as it is, so showing it changes nothing.
+        if (node.Descriptor.Kind == PropertyKind::Choice
+            && std::ranges::find(node.Descriptor.Choices, node.Value) == node.Descriptor.Choices.end())
+            node.Descriptor.Choices.push_back(node.Value);
         if (field.Kind == DataFieldKind::DataAssetRef && !node.Value.empty())
             node.Descriptor.Verbs.push_back({ .Id = "open", .Label = "Open" });
     }
@@ -367,7 +407,7 @@ private:
                             const std::string& path, std::string label)
     {
         const std::size_t first = out.size();
-        Layout(std::span<const DataValidationError>{}, nullptr, nullptr).Field(out, value, field, path, std::move(label));
+        Layout(std::span<const DataValidationError>{}, nullptr, nullptr, nullptr).Field(out, value, field, path, std::move(label));
         for (std::size_t row = first; row < out.size(); ++row)
         {
             Freeze(out[row]);
@@ -447,6 +487,7 @@ private:
     std::span<const DataValidationError> Errors;
     const DataInheritance* Composing = nullptr;
     const DeclaredParameters* Parameters = nullptr;
+    const MeasuredNames* Names = nullptr;
 };
 
 PropertyEditResult RemoveComposed(JsonValue& data, const DataFieldSchema& root, const JsonValue* composed,
@@ -572,7 +613,8 @@ std::vector<PropertyNode> DataProperties::Nodes() const
     const std::optional<DataInheritance> inheritance = DataInheritance::Of(*document, *schema);
     const JsonValue& data = inheritance ? document->ComposedData() : *local;
     std::vector<PropertyNode> nodes;
-    const Layout layout(document->ValidationErrors(), inheritance ? &*inheritance : nullptr, &Parameters);
+    const MeasuredNames names = Documents.Store().Measured();
+    const Layout layout(document->ValidationErrors(), inheritance ? &*inheritance : nullptr, &Parameters, &names);
     if (const std::string scope = Scope ? Scope() : std::string{}; !scope.empty())
     {
         const DataFieldSchema* field = FieldAt(schema->Root, scope);

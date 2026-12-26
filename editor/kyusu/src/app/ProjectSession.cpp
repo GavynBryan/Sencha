@@ -58,6 +58,7 @@ ProjectSession::ProjectSession(Engine& engine, std::optional<std::string> projec
     // that holds them is scanned.
     RegisterLevelConventionsData(Assets().DataTypes, Assets().DataSchemas);
     LoadModule(modulePath);
+    DataDocumentFiles.SetQueries(&Declared->Queries());
     MountContent();
     if (!Descriptor)
         return;
@@ -74,6 +75,8 @@ ProjectSession::~ProjectSession()
 {
     if (ListedContent)
         ListedContent->Update();
+    DataDocumentFiles.SetQueries(nullptr);
+    Declared.reset();
     if (!GameModule.IsValid())
         return;
     (void)UnregisterGameDataAssets(Assets(), Host.Logging().GetLogger<ProjectSession>());
@@ -147,6 +150,7 @@ void ProjectSession::LoadModule(const std::string& modulePath)
     // What the engine loads names the game's components too: a prefab that data spawns.
     ModuleSerializers = LendModuleSerializers(*GameModule.Instance, Host.SceneSerializers());
     RegisterGameDataAssets(*GameModule.Instance, Assets());
+    Declared->InstallModuleVocabulary(*GameModule.Instance);
     GameModule.Instance->OnRegisterMaterialShaders(Host.MaterialShaders());
     for (const std::string& refusal : Host.MaterialShaders().Refusals())
         log.Warn("{}", refusal);

@@ -22,6 +22,11 @@ DataDocumentStore::DataDocumentStore(RuntimeAssets& assets, DocumentSourceSet& s
     Sources.AddSource(*this);
 }
 
+MeasuredNames DataDocumentStore::Measured() const
+{
+    return { Assets.CandidateOperations, Queries };
+}
+
 DataDocumentStore::~DataDocumentStore()
 {
     Sources.RemoveSource(*this);

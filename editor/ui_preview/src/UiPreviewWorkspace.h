@@ -33,7 +33,6 @@ class ActionCatalog;
 class ContentPicture;
 class DocumentSourceSet;
 class Engine;
-class Game;
 class NoticeQueue;
 class ProblemList;
 class SourceReloadRoots;
@@ -45,10 +44,10 @@ struct ProjectDescriptor;
 class UiPreviewWorkspace final : public IWorkspace
 {
 public:
-    // The module is loaded for its vocabulary alone and never started.
-    UiPreviewWorkspace(Engine& engine, const ProjectDescriptor* project, Game* module, DocumentSourceSet& sources,
-                       SourceReloadRoots& watch, PromptQueue& prompts, ActionCatalog& catalog, ProblemList& problems,
-                       NoticeQueue& notices);
+    // `vocabulary` is what documents may name, and outlives the workspace.
+    UiPreviewWorkspace(Engine& engine, const ProjectDescriptor* project, const VocabularyCatalog& vocabulary,
+                       DocumentSourceSet& sources, SourceReloadRoots& watch, PromptQueue& prompts,
+                       ActionCatalog& catalog, ProblemList& problems, NoticeQueue& notices);
     ~UiPreviewWorkspace() override;
 
     UiPreviewWorkspace(const UiPreviewWorkspace&) = delete;
@@ -102,7 +101,7 @@ private:
     SourceReloadRoots& Watch;
     ProblemList& Problems;
     NoticeQueue& Notices;
-    VocabularyCatalog Vocabulary;
+    const VocabularyCatalog& Vocabulary;
     DocumentLibrary Library;
     std::unique_ptr<UiPreviewSession> Session;
     // The open document's preview model, as its sidecar's journal document.

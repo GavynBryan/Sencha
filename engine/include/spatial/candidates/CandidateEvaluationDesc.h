@@ -47,13 +47,16 @@ struct CandidateCriterion
 
     CandidateCostClass Cost = CandidateCostClass::Geometric;
     CandidateAppliesTo AppliesTo = CandidateAppliesTo::Any;
-    CandidateValueKind Value = CandidateValueKind::Scalar;
 
     ConsiderationRule Rule;
 
     // Position in the authored list; scores sum in this order.
     std::uint32_t AuthoredIndex = 0;
 };
+
+// Whether the criterion's rule can score what its measure says, reporting why not.
+[[nodiscard]] bool CriterionScores(const CandidateCriterion& criterion, MeasuredKind kind, std::string_view subject,
+                                   std::vector<std::string>& errors);
 
 struct CandidateSelection
 {

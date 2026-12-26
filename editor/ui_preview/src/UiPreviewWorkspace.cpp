@@ -116,7 +116,8 @@ Vec3d PreviewGroundLinear()
 }
 } // namespace
 
-UiPreviewWorkspace::UiPreviewWorkspace(Engine& engine, const ProjectDescriptor* project, Game* module,
+UiPreviewWorkspace::UiPreviewWorkspace(Engine& engine, const ProjectDescriptor* project,
+                                       const VocabularyCatalog& vocabulary,
                                        DocumentSourceSet& sources, SourceReloadRoots& watch, PromptQueue& prompts,
                                        ActionCatalog& catalog, ProblemList& problems, NoticeQueue& notices)
     : EngineRef(engine)
@@ -125,13 +126,10 @@ UiPreviewWorkspace::UiPreviewWorkspace(Engine& engine, const ProjectDescriptor* 
     , Watch(watch)
     , Problems(problems)
     , Notices(notices)
+    , Vocabulary(vocabulary)
 {
-    if (module != nullptr)
-    {
-        Vocabulary.InstallModuleVocabulary(*module);
-        for (const std::string& diagnostic : Vocabulary.Errors())
-            Notices.Post("Vocabulary: " + diagnostic, NoticeTone::Failed, NoticeClockNow());
-    }
+    for (const std::string& diagnostic : Vocabulary.Errors())
+        Notices.Post("Vocabulary: " + diagnostic, NoticeTone::Failed, NoticeClockNow());
     BuildLibrary(project);
     BuildUi();
     DefineActions(catalog);
