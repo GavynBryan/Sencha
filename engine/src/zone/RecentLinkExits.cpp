@@ -69,20 +69,25 @@ void RecentLinkExits::ReportRefusals(Logger& log)
 
 void RecordLinkExit(World& world, EntityId root, const CrossingEnd& entered)
 {
-    RecentLinkExits* exits = world.TryGetResource<RecentLinkExits>();
     const DockSide exit = OtherSide(entered.Entered);
     if (!entered.Link.IsValid() || LetsTravellerIn(exit, entered.Directions))
     {
-        if (exits != nullptr)
-            exits->Forget(root);
+        ForgetLinkExit(world, root);
         return;
     }
-    if (exits == nullptr)
-        exits = &world.AddResource<RecentLinkExits>();
-    (void)exits->Record(root, entered.Link, exit);
+    (void)world.EnsureResource<RecentLinkExits>().Record(root, entered.Link, exit);
 }
 
-bool ShowsWayThroughTo(const ResolvedLink& link, DockSide near, EntityId root, const RecentLinkExits* exits)
+void ForgetLinkExit(World& world, EntityId root)
 {
-    return ShowsWayThrough(link, near) || (exits != nullptr && exits->CameOutOf(root, link.Id, near));
+    if (RecentLinkExits* exits = world.TryGetResource<RecentLinkExits>())
+        exits->Forget(root);
+}
+
+bool IsOpenTo(const ResolvedLink& link, DockSide near, EntityId root, LinkEntry entry, const RecentLinkExits* exits)
+{
+    if (Enters(entry, link, near))
+        return true;
+    const bool farZoneTakesPart = entry != LinkEntry::Travel || ExitInPhysics(link, near);
+    return farZoneTakesPart && exits != nullptr && exits->CameOutOf(root, link.Id, near);
 }

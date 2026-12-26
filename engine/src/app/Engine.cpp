@@ -122,6 +122,7 @@
 #include <movement/DilatedCharacterStepSystem.h>
 #include <physics/CharacterControllerSystem.h>
 #include <physics/SensorOverlapSystem.h>
+#include <zone/OwnedRay.h>
 #include <zone/ResolvedLinksSystem.h>
 #include <zone_rules/EngineZoneRules.h>
 
@@ -190,6 +191,15 @@ namespace
     {
         if (AbilityPresentationSystem* presenter = systems.Get<AbilityPresentationSystem>())
             presenter->SetPhysics(&physics);
+    }
+
+    // Without it `aim.start` is the aim's origin, whatever lies between that and the actor.
+    void LetAbilitiesHoldThroughOpenings(EngineSchedule& systems, const LocalCollisionSets* sets)
+    {
+        if (AbilitySystem* abilities = systems.Get<AbilitySystem>())
+            abilities->SetFindHeldPoint([sets](const World& world, EntityId actor, const Vec3d& point) {
+                return HeldPointFromOwner(world, actor, point, sets).Point;
+            });
     }
 
     // Where the game registered navigation agents.
@@ -1656,6 +1666,7 @@ int Engine::Run(Game& game)
             EngineSystems.Register<PhysicsBodyLinesSystem>(ConsoleState->Registry(), physics->GetSimulation(),
                                                            &LoggingState.GetLogger<PhysicsBodyLinesSystem>());
             LetAbilityCuesFindSurfaces(EngineSystems, physics->GetSimulation());
+            LetAbilitiesHoldThroughOpenings(EngineSystems, physics->GetCharacterMovers().LocalCollision());
             VocabularyBindings->BindJoints(physics->GetJoints(), *VerbDispatcherState, *QueryDispatcherState);
             VocabularyBindings->BindVehicles(physics->GetVehicles(), physics->GetSimulation(), *VerbDispatcherState,
                                              *QueryDispatcherState);
@@ -1703,7 +1714,8 @@ int Engine::Run(Game& game)
                 ContactLineSystem::Services{ .Physics = &physics->GetSimulation(),
                                              .Prefabs = NetPrefabState.get(),
                                              .Projectiles = &projectiles,
-                                             .Events = EventDispatcherState.get() });
+                                             .Events = EventDispatcherState.get(),
+                                             .LocalCollision = physics->GetCharacterMovers().LocalCollision() });
             EngineSystems.After<ContactLineSystem, ProjectileSystem>();
             if (EngineSystems.Has<AttributeResolveSystem>())
                 EngineSystems.After<AttributeResolveSystem, ContactLineSystem>();

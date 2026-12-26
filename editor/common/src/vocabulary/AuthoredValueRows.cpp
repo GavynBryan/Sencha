@@ -55,14 +55,17 @@ std::vector<ReadableValue> FittingFrom(const ReadableSource* source, const Autho
 {
     if (source == nullptr)
         return {};
-    const auto fits = [&](const DataFieldSchema& read) {
+    const auto fits = [&](const ReadableValue& readable) {
+        const DataFieldSchema& read = readable.Field;
         if (use.Compared)
             return AuthoredComparisonRefusal(use.Field, AuthoredCompare::Equals, read).empty();
+        if (source->FieldRefuses != nullptr && source->FieldRefuses(readable.Written, use.Field))
+            return false;
         const bool numbers = IsNumberKind(UnwrapDataField(use.Field).Kind) && IsNumberKind(read.Kind);
         return AuthoredFieldTakes(use.Field, read) || (source->AnyNumber && numbers);
     };
     std::vector<ReadableValue> fitting = source->Values;
-    std::erase_if(fitting, [&](const ReadableValue& readable) { return !fits(readable.Field); });
+    std::erase_if(fitting, [&](const ReadableValue& readable) { return !fits(readable); });
     return fitting;
 }
 

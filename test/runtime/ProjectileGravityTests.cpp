@@ -84,11 +84,13 @@ void ExpectNear(const Vec3d& actual, const Vec3d& expected)
 // One tick of a shot nothing touches: it gains a tick's fall along `down` and nothing else.
 void ExpectTickFalls(Shots& shots, EntityId shot, const Vec3d& down)
 {
+    ASSERT_TRUE(shots.Flying(shot));
     const Vec3d velocity = shots.Velocity(shot);
     const Vec3d position = shots.Pose(shot).Position;
     const float dt = static_cast<float>(kDt);
     const Vec3d gained = down * (kDefaultPull * dt);
     shots.Tick();
+    ASSERT_TRUE(shots.Flying(shot));
     ExpectNear(shots.Velocity(shot), velocity + gained);
     ExpectNear(shots.Pose(shot).Position, position + (velocity + gained * 0.5f) * dt);
 }
@@ -193,6 +195,21 @@ TEST(ProjectileGravity, WhoFallsAsTheWorldDoesGivesAShotNoFrame)
         ProjectileLaunch{ .Prefab = shots.Prefab, .Origin = kFarFromBothDoors, .Tick = shots.TickIndex + 1 });
     EXPECT_FALSE(shots.HasFrame(fromNobody));
     ExpectTickFalls(shots, fromNobody, -Vec3d::Up());
+}
+
+// Only a root carries a frame, so a gunner who hangs from something falls the way that does.
+TEST(ProjectileGravity, AShotFromAGunnerWhoHangsFromSomethingFallsAsThatDoes)
+{
+    Shots shots;
+    shots.StandShooter(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    const EntityId gunner = shots.Entities().CreateEntity(shots.Entities().GetEntityPartition(shots.Shooter));
+    shots.Entities().AddComponent<LocalTransform>(gunner, LocalTransform{});
+    shots.Entities().AddComponent<WorldTransform>(gunner, WorldTransform{ shots.Pose(shots.Shooter) });
+    shots.Entities().AddComponent<Parent>(gunner, Parent{ shots.Shooter });
+
+    const EntityId shot = shots.Launch(kFarFromBothDoors, gunner);
+    EXPECT_TRUE(SameFrameBytes(shots.Frame(shot), shots.Frame(shots.Shooter)));
+    ExpectTickFalls(shots, shot, -UpOf(shots.Entities(), shots.Shooter));
 }
 
 TEST(ProjectileGravity, AFrameItsPrefabWasGivenIsReplacedByItsLaunchers)
@@ -386,45 +403,46 @@ TEST(ProjectileGravity, RoundALoopOfDoorwaysItFallsTheSameWayToTheByte)
         }
 }
 
-// A muzzle ahead of its owner can be past an opening before they are, and one behind them short of the plane they have
-// passed. The shot starts on its owner's side of the link either way: it falls as its owner does, and a solid wall the
-// opening is set flat on stops it where it starts.
-TEST(ProjectileGravity, FromAMuzzlePastAnOpeningItsOwnerIsNotItStaysOnItsOwnersSide)
+// Through a link that carries gravity, with the muzzle past an opening its owner is not through. Going in, the shot
+// starts in the hall and never meets the link: it falls the hall's way from the first tick. Coming out, it starts in the
+// room, falls the room's way until it is through, which is one tick, and then as its owner does. The walls the openings
+// are set flat on stop neither.
+TEST(ProjectileGravity, AShotFromAMuzzlePastAnOpeningFallsTheWayOfTheSideItIsOn)
 {
-    struct OwnerAtADoor
-    {
-        const char* Name;
-        Quatf Ground;
-        Transform3f Door;
-        // Along the door's own axes, which it is entered along +Z of.
-        Vec3d Direction;
-    };
     const Rooms rooms{ "", Quatf::Identity(), TurnedByDegrees(0.0f, 0.0f, 90.0f) };
-    const OwnerAtADoor goingIn{ "going in", rooms.Room, rooms.RoomDoor(), Vec3d(0.0f, 0.0f, 1.0f) };
-    const OwnerAtADoor comingOut{ "coming out", rooms.Hall, rooms.HallDoor(), Vec3d(0.0f, 0.0f, -1.0f) };
-    for (const OwnerAtADoor& owner : { goingIn, comingOut })
-    {
-        SCOPED_TRACE(owner.Name);
-        const Vec3d behindTheOpening = owner.Door.TransformPoint(Vec3d(0.0f, 0.5f, 0.3f));
-        const Vec3d direction = owner.Door.Rotation.RotateVector(owner.Direction);
+    // In an opening's own axes: the owner's middle in front of its plane, and the muzzle behind it.
+    const Vec3d kAboveTheMiddle(0.0f, 0.5f, 0.0f);
+    const Vec3d kInFront(0.0f, 0.0f, -0.5f);
+    const Vec3d kBehind(0.0f, 0.0f, 0.3f);
+    const auto fire = [&](Shots& shots, const Transform3f& door, const Quatf& ground, const Vec3d& along) {
+        for (const Transform3f& wall : { rooms.RoomDoor(), rooms.HallDoor() })
+            (void)shots.Box(wall.TransformPoint(Vec3d(0.0f, 0.0f, 0.5f)), Vec3d(3.0f, 3.0f, 0.5f), wall.Rotation);
+        shots.BuildSets();
+        shots.StandShooter(ground);
+        shots.PlaceEntity(shots.Shooter, { door.TransformPoint(kAboveTheMiddle + kInFront), door.Rotation, Vec3d::One() });
+        return shots.Launch(door.TransformPoint(kAboveTheMiddle + kBehind), {}, door.Rotation.RotateVector(along));
+    };
+    const auto past = [](Shots& shots, DockSide entered) {
+        return GravityFramePast(*shots.Zones.Links().Find(kDoor), entered, shots.Frame(shots.Shooter));
+    };
 
-        Shots inTheOpen(rooms.RoomDoor(), rooms.HallDoor(), LinkGravity::Carried);
-        inTheOpen.StandShooter(owner.Ground);
-        const EntityId flies = inTheOpen.Launch(behindTheOpening, {}, direction);
-        for (int tick = 0; tick < 3; ++tick)
-            ExpectTickFalls(inTheOpen, flies, -UpOf(inTheOpen.Entities(), inTheOpen.Shooter));
-        EXPECT_EQ(inTheOpen.Crossings(flies), 0u);
+    Shots goingIn(rooms.RoomDoor(), rooms.HallDoor(), LinkGravity::Carried, DoorCollision::Met);
+    const EntityId ahead = fire(goingIn, rooms.RoomDoor(), rooms.Room, Vec3d(0.0f, 0.0f, 1.0f));
+    const GravityFrame inTheHall = past(goingIn, DockSide::A);
+    ExpectNear(UpOf(inTheHall), rooms.Hall.RotateVector(Vec3d::Up()));
+    EXPECT_TRUE(SameFrameBytes(goingIn.Frame(ahead), inTheHall));
+    ExpectNear(goingIn.Pose(ahead).Position, rooms.HallDoor().TransformPoint(kAboveTheMiddle - kBehind));
+    for (int tick = 0; tick < 3; ++tick)
+        ExpectTickFalls(goingIn, ahead, -UpOf(inTheHall));
+    EXPECT_EQ(goingIn.Crossings(ahead), 0u);
 
-        Shots onAWall(rooms.RoomDoor(), rooms.HallDoor(), LinkGravity::Carried, DoorCollision::Met);
-        const EntityId wall =
-            onAWall.Box(owner.Door.TransformPoint(Vec3d(0.0f, 0.0f, 0.5f)), Vec3d(3.0f, 3.0f, 0.5f), owner.Door.Rotation);
-        onAWall.BuildSets();
-        onAWall.StandShooter(owner.Ground);
-        const EntityId stopped = onAWall.Launch(behindTheOpening, {}, direction);
-        onAWall.Tick();
-        EXPECT_FALSE(onAWall.Flying(stopped));
-        EXPECT_FLOAT_EQ(onAWall.HealthOf(wall), 90.0f);
-        EXPECT_EQ(onAWall.Crossings(stopped), 0u);
-        ExpectNear(onAWall.Pose(stopped).Position, behindTheOpening);
-    }
+    Shots comingOut(rooms.RoomDoor(), rooms.HallDoor(), LinkGravity::Carried, DoorCollision::Met);
+    const EntityId behind = fire(comingOut, rooms.HallDoor(), rooms.Hall, Vec3d(0.0f, 0.0f, -1.0f));
+    EXPECT_TRUE(SameFrameBytes(comingOut.Frame(behind), past(comingOut, DockSide::B)));
+    ExpectNear(comingOut.Pose(behind).Position, rooms.RoomDoor().TransformPoint(kAboveTheMiddle - kBehind));
+    comingOut.Tick();
+    ASSERT_EQ(comingOut.Crossings(behind), 1u);
+    ExpectNear(UpOf(comingOut.Frame(behind)), UpOf(comingOut.Frame(comingOut.Shooter)));
+    for (int tick = 0; tick < 3; ++tick)
+        ExpectTickFalls(comingOut, behind, -UpOf(comingOut.Frame(comingOut.Shooter)));
 }
