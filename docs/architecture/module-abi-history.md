@@ -4710,6 +4710,15 @@ no save, wire, scene or cooked format changes.
 
 ## v271
 
+**Packages.** `assets/package/PackageFormat.h` and `PackageReader.h` read a content root packed into `.spak` files, over
+`core/io/ByteRange.h`, bytes read by position from any thread. `core/compression/Zstd.h` compresses and decompresses, and
+`core/io/StagedFile.h` writes a file in parts beside the one it replaces. Nothing mounts a package yet.
+
+`AssetRegistry::AddMount` answers nothing once `kMaxContentMounts` (256) roots are mounted, so what it returns is optional.
+No save, wire or cooked format changes.
+
+## v272
+
 **A mesh can wear a tint.** `mesh.tint` and `mesh.tint.hold` ([mesh-tints.md](../renderer/mesh-tints.md)) are new, over
 `MeshTints` (`render/MeshTints.h`). `MeshDrawInstance`, `RenderQueueItem` and `RenderExtractCaches` carry it, and
 `MeshPushConstants` grows by two words to 124 bytes. A material shader built against the old `mesh_material_values.glsli`

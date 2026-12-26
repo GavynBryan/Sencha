@@ -10,7 +10,7 @@
 // NetAddress
 //
 // A transport endpoint as a plain value: family, address bytes, port. Held this
-// way rather than as a platform sockaddr so the protocol, session, and test
+// way rather than as a platform address so the protocol, session, and test
 // layers can name an endpoint without any of them including a socket header.
 // The one place that converts to and from platform types is the UDP transport.
 //

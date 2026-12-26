@@ -21,6 +21,8 @@ struct ContentMountId
 // What is registered outside every mount; every mount is read over it.
 inline constexpr ContentMountId kNoMount{};
 
+inline constexpr std::uint32_t kMaxContentMounts = 256;
+
 // What a data asset says of itself before anything loads it. Empty for any other kind.
 struct DataAssetHeader
 {

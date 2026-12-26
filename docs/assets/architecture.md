@@ -14,7 +14,7 @@ materials, skeletons, animation clips, audio clips, scenes, data, UI packages,
 fonts), and a game module can register more. Every one of them needs the same lifecycle:
 
 1. Find the file (registry lookup).
-2. Read bytes from disk (or a pack file, eventually).
+2. Read bytes from disk or a package.
 3. Decode into CPU data (mesh geometry, image pixels, JSON parse, etc.).
 4. Upload to GPU or register in a CPU-side cache.
 5. Deduplicate by path — loading the same asset twice returns the same handle.
@@ -54,7 +54,8 @@ preloader, the hot reloader, the front door — read a record instead of branchi
 Each `AssetRecord` carries its own content, so a loader is given a record and
 nothing else, and no loader sees a path into the filesystem. A task thread that
 holds a copy of a record can read it whatever the registry does meanwhile. A
-package adds a second kind of content and changes no loader.
+package adds a second kind of content and changes no loader; its files are described in
+`pipeline.md`, "Packages".
 
 ---
 
@@ -84,6 +85,10 @@ holds them in order and is the one place that says which of two assets is read.
   asset dropped is the one whose id the path went by, the earliest holder left
   decides it, so a renamed asset keeps its own id: the state is the one a fresh
   start would reach.
+
+There can be 256. A root past that is not mounted, with an error that names it, and the mounts
+before it stand. A root whose manifest cannot be read keeps its place in the order, so it is not
+moved over a later one when it is cooked and mounted again.
 
 A file belongs to the innermost mount whose root holds it (`MountHolding`), so a
 file an editor or a cook adds joins the right mount. A file outside every

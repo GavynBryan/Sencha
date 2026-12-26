@@ -49,6 +49,9 @@ about what was built. `scripts/check_engine_holds_no_cook.sh` (`engine_holds_no_
 `scripts/check_level_opens_no_window.sh` (`level_opens_no_window`) looks for calls to SDL,
 Vulkan or the engine's own window and device types in the level and the cook.
 
+Third-party libraries and platform sockets are held to one place each by
+`cmake/CheckConfinement.cmake` (`docs/building.md`, "Confined libraries").
+
 ```sh
 bash scripts/check_engine_layering.sh .
 ```

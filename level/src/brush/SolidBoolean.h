@@ -10,7 +10,7 @@
 #include <vector>
 
 // Volume booleans on closed brush solids: the one place a solid boolean is
-// computed, behind which the solver stays (cmake/CheckSolidBooleanIsolation.cmake).
+// computed, behind which the solver stays (cmake/CheckConfinement.cmake).
 // Inputs and outputs are plain values in one shared frame chosen by the caller;
 // nothing here knows about pieces, entities or the cook.
 

@@ -329,7 +329,7 @@ Work:
   hash of both records, both transforms, visibility and the policy, and that hash joins
   `BrushPlacementKey`, so retained layers redraw when a cutter moves. The kernel is
   `SubtractFromBrush` (`BrushSubtract.h`) over `SolidBoolean.h`, the only file that may
-  include the solver (Manifold; `cmake/CheckSolidBooleanIsolation.cmake`). Surviving faces
+  include the solver (Manifold; `cmake/CheckConfinement.cmake`). Surviving faces
   keep their material and vertex bits; a reveal takes the cutter face's material seen from
   behind, or the target's largest face's material when the cutter face is unpainted. A
   failed cut leaves the whole brush as authored and reports a `SolidBooleanStatus` to the

@@ -3588,7 +3588,19 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `engine/include/particles/ParticleVerbs.h`, and `Scale` in `ParticleSpawnRequest`,
   `ParticleEffectInstance` and `ParticleStateStep` for the way it would take.
 - **Trigger:** the first two effects that differ in nothing but their colours, or one that takes its
-  colour from what set it off.
+  colour from what set it off. Met by the first consumer below: due as the next change to effects.
+- **Consumer:** Loss Function's `door_shards_red`, which extends `door_shards` for its colours alone.
+
+## Chunked zstd for streamed blobs
+
+- **What:** a package stores each asset as one zstd frame, so reading any of it decompresses all of it. A sound or a
+  texture streamed in parts needs frames that can be read apart, with an index of where each begins.
+- **Where:** `PackageCodec` (`engine/include/assets/package/PackageFormat.h`) keeps the value 2 for it. The reader refuses
+  that value today; `WritePackage` (`cook/src/assets/package/PackageWriter.cpp`) is what would choose it.
+- **Why not now:** the size of a chunk and who asks for a part depend on what streams, and everything the engine
+  loads today is read whole through `IAssetContent::Read`.
+- **Trigger:** streamed audio, or streaming of texture mips.
+- **Consumer:** that streaming.
 
 ## A hunting squad spreads unevenly between hallways
 

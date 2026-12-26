@@ -20,7 +20,7 @@ sencha_warnings(sencha_level)
 # Manifold: the solid boolean behind brush subtraction and hidden-face removal
 # (docs/plans/brush-subtract-and-cook-cleanup.md). Apache-2.0. STATIC and
 # PRIVATE, serial, with nothing downloaded; only brush/SolidBoolean.cpp may
-# include it (cmake/CheckSolidBooleanIsolation.cmake). The runtime never
+# include it (cmake/CheckConfinement.cmake). The runtime never
 # evaluates a boolean.
 include(FetchContent)
 set(MANIFOLD_PAR       OFF CACHE BOOL "" FORCE)
