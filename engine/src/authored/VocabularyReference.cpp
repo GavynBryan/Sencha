@@ -160,6 +160,10 @@ namespace
     {
         if (verb.Kind == VerbKind::Instant)
             return "instant";
+        if (verb.Completes && verb.Updates)
+            return "lease, completes, updates";
+        if (verb.Updates)
+            return "lease, updates";
         return verb.Completes ? "lease, completes" : "lease";
     }
 

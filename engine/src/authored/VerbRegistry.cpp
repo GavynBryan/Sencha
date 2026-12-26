@@ -26,13 +26,11 @@ std::vector<VerbRefusalReason> VerbRefusalsNamed(std::vector<VerbRefusalReason> 
     return reasons;
 }
 
-void VerbCatalogTraits::Validate(const VerbDefinition& definition, std::vector<std::string>& errors)
+namespace
 {
-    if (definition.Arguments.Kind != DataFieldKind::Record)
-        errors.push_back(std::format("'{}': the argument root is a record", definition.Name));
-    else
-        ValidateAuthoredField(definition.Arguments, definition.Name, errors);
-    ValidateAuthoredPhrase(definition.Phrase, AuthoredPhraseNamesOf(definition.Arguments), definition.Name, errors);
+// What a verb's scope, prediction and kind allow of each other.
+void ValidateClassification(const VerbDefinition& definition, std::vector<std::string>& errors)
+{
     const bool cosmetic = definition.Scope == AuthoredScope::Cosmetic;
     if (cosmetic && definition.Prediction == AuthoredPrediction::Simulation)
         errors.push_back(std::format("'{}': a cosmetic verb changes no simulation state to predict", definition.Name));
@@ -40,6 +38,19 @@ void VerbCatalogTraits::Validate(const VerbDefinition& definition, std::vector<s
         errors.push_back(std::format("'{}': a presentation-predicted verb is cosmetic", definition.Name));
     if (definition.Completes && definition.Kind != VerbKind::Lease)
         errors.push_back(std::format("'{}': only a lease is held long enough to complete", definition.Name));
+    if (definition.Updates && definition.Kind != VerbKind::Lease)
+        errors.push_back(std::format("'{}': only a lease is held to be updated", definition.Name));
+}
+} // namespace
+
+void VerbCatalogTraits::Validate(const VerbDefinition& definition, std::vector<std::string>& errors)
+{
+    if (definition.Arguments.Kind != DataFieldKind::Record)
+        errors.push_back(std::format("'{}': the argument root is a record", definition.Name));
+    else
+        ValidateAuthoredField(definition.Arguments, definition.Name, errors);
+    ValidateAuthoredPhrase(definition.Phrase, AuthoredPhraseNamesOf(definition.Arguments), definition.Name, errors);
+    ValidateClassification(definition, errors);
 
     for (std::size_t i = 0; i < definition.Refusals.size(); ++i)
     {

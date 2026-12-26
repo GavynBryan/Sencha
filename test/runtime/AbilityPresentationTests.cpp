@@ -84,6 +84,29 @@ struct Glow
     }
 };
 
+// A lease that updates: what it was acquired and updated with.
+struct Reach
+{
+    int Acquired = 0;
+    int Updated = 0;
+    int Released = 0;
+    float X = 0.0f;
+
+    VerbAdmission Invoke(const VerbInvocation& invocation)
+    {
+        if (invocation.Step == LeaseStep::Release)
+        {
+            ++Released;
+            return VerbAdmission::Accepted;
+        }
+        ++(invocation.Step == LeaseStep::Update ? Updated : Acquired);
+        AuthoredVectorValue where;
+        if (invocation.Arguments->TryGetVector(0, where))
+            X = static_cast<float>(where.Components[0]);
+        return VerbAdmission::Accepted;
+    }
+};
+
 class AbilityPresentation : public ::testing::Test
 {
 protected:
@@ -108,7 +131,7 @@ protected:
         Entities.RegisterComponent<InputActionSourceRef>();
         InstallAuthoredVocabulary(Entities);
         GameplayTagRegistry& tags = Entities.GetResource<GameplayTagRegistry>();
-        for (const char* name : { "cue.shot", "cue.muzzle", "cue.glow" })
+        for (const char* name : { "cue.shot", "cue.muzzle", "cue.glow", "cue.reach" })
             (void)tags.RegisterTag(name);
         {
             VerbRegistrationScope verbs(*FindVerbRegistry(Entities), "test");
@@ -130,6 +153,17 @@ protected:
             glow.Scope = AuthoredScope::Cosmetic;
             glow.Prediction = AuthoredPrediction::Presentation;
             (void)verbs.Declare(std::move(glow));
+            VerbDefinition reach;
+            reach.Name = "test.reach";
+            reach.Kind = VerbKind::Lease;
+            reach.Updates = true;
+            reach.Scope = AuthoredScope::Cosmetic;
+            reach.Prediction = AuthoredPrediction::Presentation;
+            DataFieldSchema to = MakeDataField(DataFieldKind::Vector, "where", "Where");
+            to.VectorLength = 3;
+            to.Required = false;
+            reach.Arguments.Children = { std::move(to) };
+            (void)verbs.Declare(std::move(reach));
             EXPECT_TRUE(verbs.Commit());
         }
         EXPECT_TRUE(InstallEngineVocabulary(Entities));
@@ -143,6 +177,7 @@ protected:
         Bindings = std::make_unique<EngineVocabularyBindings>(Entities, Clock, *Verbs);
         Tokens.push_back(Verbs->Bind(Verbs->Registry().Find("test.show"), Showings));
         Tokens.push_back(Verbs->Bind(Verbs->Registry().Find("test.glow"), Glows));
+        Tokens.push_back(Verbs->Bind(Verbs->Registry().Find("test.reach"), Reaches));
         Host = AbilityHost{ .Verbs = Verbs.get(), .Queries = Queries.get() };
         Presenter = std::make_unique<AbilityPresentationSystem>(Verbs.get());
 
@@ -227,6 +262,7 @@ protected:
     std::vector<VerbBindingToken> Tokens;
     Shown Showings;
     Glow Glows;
+    Reach Reaches;
     AbilityHost Host;
     AbilitySettings Settings;
     std::unique_ptr<AbilityPresentationSystem> Presenter;
@@ -245,6 +281,14 @@ constexpr std::string_view kAutomatic = R"({
     "input_default": { "action": "Input.PrimaryFire", "policy": "press_release" },
     "phases": [ { "key": "p_fire", "while": { "every": 2, "ops": [ { "key": "o_muzzle", "op": "cue", "cue": "cue.muzzle" } ] },
                   "then": [ { "key": "t_stop", "on": "release", "to": "end" } ] } ] })";
+
+// Held while the trigger is, striking where the actor aims from every other tick.
+constexpr std::string_view kReaching = R"({
+    "input_default": { "action": "Input.PrimaryFire", "policy": "press_release" },
+    "phases": [ { "key": "p_on", "present": [ { "key": "pr_reach", "cue": "cue.reach" } ],
+                  "while": { "every": 2, "ops": [ { "key": "o_hit", "op": "cue", "cue": "cue.muzzle",
+                                                    "at": { "port": "aim.origin" } } ] },
+                  "then": [ { "key": "t_off", "on": "release", "to": "end" } ] } ] })";
 
 constexpr std::string_view kGlowing = R"({
     "input_default": { "action": "Input.PrimaryFire", "policy": "press_release" },
@@ -454,6 +498,38 @@ TEST_F(AbilityPresentation, APresentEntryIsHeldWhileItsPhaseLasts)
     EXPECT_EQ(Glows.Acquired, 1) << "taken once, not every tick";
     Step({ { kFire, InputEdgeKind::Release } });
     EXPECT_EQ(Glows.Held, 0) << "let go when the phase ended";
+}
+
+// A held beam's end follows the last hit without starting again; a lease that
+// declares no update keeps what it was acquired with until the phase changes.
+TEST_F(AbilityPresentation, AHeldLeaseThatUpdatesFollowsWhatItReadsAndOneThatDoesNotIsLeftAlone)
+{
+    EXPECT_TRUE(Present(R"({ "cues": [ { "key": "k_reach", "cue": "cue.reach", "sustain": [
+        { "lease": "test.reach", "arguments": { "where": { "port": "point" } } }, { "lease": "test.glow" } ] } ] })",
+                        "asset://cues/reach.sdata")
+                    .empty());
+    Grant(kReaching);
+    Step({ { kFire, InputEdgeKind::Press } });
+    Steps(3);
+    EXPECT_EQ(Reaches.Acquired, 1);
+    EXPECT_NEAR(Reaches.X, 4.0f, 1.0e-4f) << "where the actor aims from";
+    const int settled = Reaches.Updated;
+    Steps(4);
+    EXPECT_EQ(Reaches.Updated, settled) << "new pulses at the same point change nothing it reads";
+
+    Entities.TryGet<LocalTransform>(Actor)->Value.Position = Vec3d(9.0f, 0.0f, 0.0f);
+    Steps(3);
+    EXPECT_EQ(Reaches.Acquired, 1) << "not taken again";
+    EXPECT_EQ(Reaches.Updated, settled + 1);
+    EXPECT_NEAR(Reaches.X, 9.0f, 1.0e-4f);
+    EXPECT_EQ(Glows.Acquired, 1) << "a lease without an update step is never sent one";
+    EXPECT_EQ(Glows.Held, 1);
+    EXPECT_FALSE(Verbs->Registry().Get(Verbs->Registry().Find("vfx.attach"))->Updates)
+        << "so a held particle effect keeps its acquire's arguments, as it always has";
+
+    Step({ { kFire, InputEdgeKind::Release } });
+    EXPECT_EQ(Reaches.Released, 1);
+    EXPECT_EQ(Glows.Held, 0);
 }
 
 TEST_F(AbilityPresentation, WhatALivePhaseHoldsIsKeptThoughNothingNewIsToBeShown)

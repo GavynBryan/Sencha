@@ -20,7 +20,9 @@
 #include <logic/decision/DecisionVocabulary.h>
 #include <movement/MovementVerbs.h>
 #include <navigation/NavigationVerbs.h>
+#include <beam/BeamVerbs.h>
 #include <particles/ParticleVerbs.h>
+#include <strike/StrikeVerbs.h>
 #include <fluid/FluidSolidSystem.h>
 #include <line/ContactLineSystem.h>
 #include <logic/ClaimVocabulary.h>
@@ -65,6 +67,7 @@ EngineVocabularyBindings::EngineVocabularyBindings(World& entities, const FixedS
     , FovScale(std::make_unique<CameraFovScaleOperations>(entities, clock))
     , Shake(std::make_unique<CameraShakeOperations>(entities, clock, verbs))
     , Particles(std::make_unique<ParticleOperations>(entities, verbs))
+    , Beams(std::make_unique<BeamOperations>(entities, clock, verbs))
     , Responses(std::make_unique<ResponseOperations>(entities, clock))
     , Perception(std::make_unique<PerceptionOperations>(entities))
     , Claims(std::make_unique<ClaimOperations>(entities))
@@ -88,6 +91,7 @@ EngineVocabularyBindings::EngineVocabularyBindings(World& entities, const FixedS
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *FovScale));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Shake));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Particles));
+    Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Beams));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Responses));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Perception));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Claims));
@@ -158,8 +162,19 @@ void EngineVocabularyBindings::BindGravity(VerbDispatcher& verbs, AuthoredQueryD
 
 void EngineVocabularyBindings::BindProjectiles(ProjectileSystem& projectiles, VerbDispatcher& verbs)
 {
-    Projectiles = std::make_unique<ProjectileOperations>(projectiles);
+    Projectiles = std::make_unique<ProjectileOperations>(Entities, projectiles);
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Projectiles));
+}
+
+void EngineVocabularyBindings::BindStrikes(const PhysicsWorld& physics, const LocalCollisionSets* sets,
+                                           AuthoredEventDispatcher* events, const AuthoredQueryDispatcher& queries,
+                                           VerbDispatcher& verbs)
+{
+    Strikes = std::make_unique<StrikeOperations>(
+        Entities, Clock,
+        StrikeOperations::Services{
+            .Physics = &physics, .LocalCollision = sets, .Events = events, .Queries = &queries });
+    Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Strikes));
 }
 
 void EngineVocabularyBindings::BindContactLines(ContactLineSystem& lines, VerbDispatcher& verbs,
