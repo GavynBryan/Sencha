@@ -68,7 +68,7 @@
         <span class="asset_name">{{row.parts.size > 0 ? row.parts[0] : row.value}}</span>
     </div>
     <div class="setting_plot theme-field" data-if="row.control == 'plot'">
-        <div class="plot_bar theme-fill" data-for="height : row.parts" data-style-height="height"></div>
+        <line class="plot theme-plot" unit="box" data-attr-points="row.parts.size > 0 ? row.parts[0] : ''"/>
     </div>
     <span class="setting_help theme-dim" data-if="${help} &amp;&amp; row.detail != ''">{{row.detail}}</span>
     <!-- What can be done about the row, at its right end: add as a plus, its
