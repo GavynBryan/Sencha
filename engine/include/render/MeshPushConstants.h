@@ -33,4 +33,7 @@ struct MeshPushConstants
     std::array<Vec4, kMaterialShaderParamCount> Params{};
     // RenderQueueItem::OpeningCutMask, read by the pipeline variants drawn in part only.
     std::uint32_t OpeningCutMask = 0;
+    // RenderQueueItem::Tint.
+    std::uint32_t TintCovering = 0;
+    std::uint32_t TintGlow = 0;
 };

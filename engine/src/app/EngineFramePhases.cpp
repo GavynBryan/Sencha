@@ -69,6 +69,7 @@
 #include <platform/PlatformServices.h>
 #include <platform/SdlWindow.h>
 #include <platform/SdlWindowService.h>
+#include <render/MeshTints.h>
 
 namespace
 {
@@ -1281,6 +1282,8 @@ void Engine::RegisterPresentationFramePhases(Game& game)
         PlaceContactLines(entities, ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
         PresentAttachedLights(entities, ctx.Runtime->GetSimulationClock(),
                               ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
+        PresentMeshTints(entities, ctx.Runtime->GetSimulationClock(),
+                         ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
 
         const PlatformServices* platform = engine.TryPlatform();
         const SdlWindow* window = platform != nullptr ? platform->Windows.GetPrimaryWindow() : nullptr;

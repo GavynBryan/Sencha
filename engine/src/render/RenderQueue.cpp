@@ -137,6 +137,7 @@ bool DrawTogether(const RenderQueueItem& a, const RenderQueueItem& b)
         && a.Pass == b.Pass
         && a.ClipPlane.has_value() == b.ClipPlane.has_value()
         && a.OpeningCutMask == b.OpeningCutMask
+        && a.Tint == b.Tint
         && a.LightmapTextureIndex == b.LightmapTextureIndex
         && a.AoTextureIndex == b.AoTextureIndex;
 }

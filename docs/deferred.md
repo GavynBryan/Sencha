@@ -1053,8 +1053,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** a transient post effect's weight is driven from C++ every frame, on whatever clock
   its writer picks, and `PostEffectContribution` carries its own `Held`/`Session` lifetime and
-  `RemainingWallSeconds`. Camera shakes already have an authored envelope and cosmetic verbs
-  (`CameraEffectTiming`, `CameraShakeVerbs`); post effects have neither. A standing look, such
+  `RemainingWallSeconds`. Camera shakes and mesh tints already have an authored envelope and cosmetic
+  verbs (`presentation/EffectTiming.h`, `CameraShakeVerbs`, `MeshTintVerbs`); post effects have neither. A standing look, such
   as a level's bloom, is authored already, as [presentation settings](renderer/presentation-settings.md);
   this is about effects that come and go.
 - **Where:** `engine/include/render/post/PostEffectContributions.h`,
@@ -1062,7 +1062,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Impact:** a fade or a hit flash is C++ in the game, not data a designer tunes.
 - **Trigger:** a second game effect that wants an envelope rather than a weight its own
   code drives. Give the contribution an envelope (attack, hold, release on wall or
-  simulation time) and add a cosmetic verb, sharing the camera effects' timing where the
+  simulation time) and add a cosmetic verb, sharing `EffectTiming` where the
   clocks agree.
 
 ## A scale on a lasting effect's duration

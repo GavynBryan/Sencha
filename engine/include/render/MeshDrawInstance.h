@@ -7,6 +7,7 @@
 #include <math/geometry/3d/Plane.h>
 #include <render/Material.h>
 #include <render/MaterialCache.h>
+#include <render/MeshTint.h>
 #include <render/static_mesh/GpuStaticMesh.h>
 #include <render/skinned_mesh/SkinnedMeshHandle.h>
 #include <render/static_mesh/StaticMeshHandle.h>
@@ -81,6 +82,8 @@ struct MeshDrawInstance
     std::optional<Plane> ClipPlane = std::nullopt;
     // Which of two overlapping decals lies on top, the higher. Sections of other materials ignore it.
     std::int32_t DecalOrder = 0;
+    // On its sections and not on the marks that lie on it.
+    PackedMeshTint Tint;
 };
 
 // Appends one item per section `instance.SectionMask` selects and returns how many. A slot past

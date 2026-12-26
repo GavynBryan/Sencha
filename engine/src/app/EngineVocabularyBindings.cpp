@@ -30,6 +30,7 @@
 #include <physics/VehicleVerbs.h>
 #include <projectile/ProjectileSystem.h>
 #include <projectile/ProjectileVerbs.h>
+#include <render/MeshTintVerbs.h>
 #include <render/decal_marks/DecalMarkVerbs.h>
 #include <runtime/spawn/SceneSpawnVerbs.h>
 #include <save/SavedGameVocabulary.h>
@@ -57,6 +58,7 @@ EngineVocabularyBindings::EngineVocabularyBindings(World& entities, const FixedS
     , Audio(std::make_unique<AudioOperations>(entities))
     , Attachments(std::make_unique<AttachmentOperations>(entities))
     , AttachedLights(std::make_unique<AttachedLightOperations>(entities, clock))
+    , Tints(std::make_unique<MeshTintOperations>(entities, clock))
     , FovScale(std::make_unique<CameraFovScaleOperations>(entities, clock))
     , Shake(std::make_unique<CameraShakeOperations>(entities, clock, verbs))
     , Particles(std::make_unique<ParticleOperations>(entities, verbs))
@@ -77,6 +79,7 @@ EngineVocabularyBindings::EngineVocabularyBindings(World& entities, const FixedS
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Audio));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Attachments));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *AttachedLights));
+    Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Tints));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *FovScale));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Shake));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Particles));

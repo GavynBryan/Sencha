@@ -38,6 +38,7 @@ void main()
 | Camera position and time | `frame.ViewPositionTime`: simulation seconds in a game, which stand still while it is paused; the editor's clock in a viewport |
 | A world position's place in clip space | `frame.EyeRelativeViewProjection * vec4(p - frame.ViewPositionTime.xyz, 1.0)`; the block holds no matrix that takes `p` itself ([shaders.md](shaders.md#projecting-from-the-eye)) |
 | The material's factors and four texture slots | `pushData`, with `SampleBaseColor`, `ResolveEmission` and the other samplers |
+| The [tint](mesh-tints.md) the mesh wears | in `SampleBaseColor` and `ResolveEmission` already; a shader with colours of its own passes them through `TintedSurface` and `TintedEmission` |
 | Two `vec4`s that mean whatever the shader says | `pushData.Params`, from the material's `shader_params` |
 | The room, in a reflection volume | `ReflectRoom(worldPos, direction, roughness)` in `reflection_sampling.glsli`, with its `Weight`, 0 outside every volume; `RoomReflectance` for how much of it a surface shows ([reflections.md](reflections.md#what-a-surface-shows-of-it)) |
 | How far the opaque scene lies behind a blended pixel | `MetresToSceneBehind()` in `scene_behind.glsli`, for a shader registered with `SceneReads::Depth`. 10 km where the view has no depth to sample, as in a linked view |

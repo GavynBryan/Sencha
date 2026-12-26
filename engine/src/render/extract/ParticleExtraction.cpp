@@ -9,6 +9,7 @@
 #include <particles/ParticleRuntime.h>
 #include <particles/ParticleSampling.h>
 #include <render/BackToFrontOrder.h>
+#include <render/PackedColor.h>
 #include <render/extract/Camera.h>
 #include <render/static_mesh/GpuStaticMesh.h>
 #include <render/static_mesh/StaticMeshCache.h>
@@ -21,11 +22,6 @@ namespace
 {
 constexpr std::uint32_t kUnresolvedTexture = 0xFFFFFFFFu;
 
-inline std::uint32_t UnitByte(float value)
-{
-    return static_cast<std::uint32_t>(std::clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f);
-}
-
 inline std::uint32_t UnitShort(float value)
 {
     return static_cast<std::uint32_t>(std::clamp(value, 0.0f, 1.0f) * 65535.0f + 0.5f);
@@ -35,12 +31,6 @@ inline std::uint32_t SnormShort(float value)
 {
     const float scaled = std::clamp(value, -1.0f, 1.0f) * 32767.0f;
     return static_cast<std::uint16_t>(static_cast<std::int16_t>(scaled + std::copysign(0.5f, scaled)));
-}
-
-inline std::uint32_t PackColor(const Vec3d& premultiplied, float alpha)
-{
-    return UnitByte(std::sqrt(std::max(premultiplied.X, 0.0f))) | UnitByte(std::sqrt(std::max(premultiplied.Y, 0.0f))) << 8
-         | UnitByte(std::sqrt(std::max(premultiplied.Z, 0.0f))) << 16 | UnitByte(alpha) << 24;
 }
 
 inline std::uint32_t PackTurn(float radians)

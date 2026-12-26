@@ -40,6 +40,7 @@ std::uint32_t EmitMeshSections(const MeshDrawInstance& instance,
         return 0;
 
     RenderQueueItem item = ItemPlacedAs(instance, mesh);
+    item.Tint = instance.Tint;
     std::uint32_t emitted = 0;
     const auto sectionCount = static_cast<std::uint32_t>(mesh.Sections.size());
     for (std::uint32_t sectionIndex = 0; sectionIndex < sectionCount; ++sectionIndex)

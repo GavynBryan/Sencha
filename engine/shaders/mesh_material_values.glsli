@@ -21,6 +21,8 @@ layout(push_constant) uniform MeshPush
     float AlphaCutoff;
     vec4 Params[2];
     uint OpeningCutMask; // one bit for each of frame.OpeningCuts the mesh touches
+    uint TintCovering; // PackColor, already multiplied by its alpha
+    uint TintGlow; // RGB9E5
 } pushData;
 
 layout(set = 1, binding = 0) uniform sampler2D BindlessTextures[1024];

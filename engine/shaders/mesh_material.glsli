@@ -37,12 +37,39 @@ float SampleBakedAo()
     return texture(BindlessTextures[pushData.AoTextureIndex], inLightmapUv).r;
 }
 
+vec4 TintCovering()
+{
+    vec4 packed = unpackUnorm4x8(pushData.TintCovering);
+    return vec4(packed.rgb * packed.rgb, packed.a);
+}
+
+vec3 TintGlow()
+{
+    uint packed = pushData.TintGlow;
+    vec3 mantissas = vec3(packed & 0x1FFu, (packed >> 9) & 0x1FFu, (packed >> 18) & 0x1FFu);
+    return mantissas * exp2(float(packed >> 27) - 24.0);
+}
+
+// A shader whose colours are its own takes them through these two: mesh-tints.md.
+vec3 TintedSurface(vec3 color)
+{
+    vec4 covering = TintCovering();
+    return color * (1.0 - covering.a) + covering.rgb;
+}
+
+vec3 TintedEmission(vec3 emission)
+{
+    vec4 covering = TintCovering();
+    float brightness = max(emission.r, max(emission.g, emission.b));
+    return emission * (1.0 - covering.a) + covering.rgb * brightness + TintGlow();
+}
+
 vec4 SampleBaseColor()
 {
     vec4 color = pushData.BaseColor;
     if (pushData.BaseColorTextureIndex != 0xFFFFFFFFu)
         color *= texture(BindlessTextures[pushData.BaseColorTextureIndex], inUv0);
-    return color;
+    return vec4(TintedSurface(color.rgb), color.a);
 }
 
 vec3 SampleOrm()
@@ -83,9 +110,9 @@ vec3 ResolveEmission()
     if (pushData.EmissiveTextureIndex != 0xFFFFFFFFu)
         emissiveTexture = texture(
             BindlessTextures[pushData.EmissiveTextureIndex], inUv0).rgb;
-    return pushData.EmissiveFactor.rgb
-         * max(pushData.EmissiveFactor.a, 0.0)
-         * emissiveTexture;
+    return TintedEmission(pushData.EmissiveFactor.rgb
+                          * max(pushData.EmissiveFactor.a, 0.0)
+                          * emissiveTexture);
 }
 
 // A face whose normal is within 60 degrees of the opening's normal lies along its plane.

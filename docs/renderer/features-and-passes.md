@@ -414,7 +414,7 @@ its place ([constraints.md](constraints.md#decals)).
 
 ### Push constants
 
-`MeshPushConstants`, 116 bytes, visible to both stages. One
+`MeshPushConstants`, 124 bytes, visible to both stages. One
 `vkCmdPushConstants` per run. `MaterialSwitches` counts these; it equals
 `DrawCalls` until the pass starts skipping redundant material state, and the
 counter exists to show exactly that.

@@ -821,6 +821,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/presentation/EffectTiming.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/projectile/ProjectileHit.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/projectile/ProjectileVerbs.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/render/MeshTintVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/PresentationSettings.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/decal_marks/DecalMarkDefinition.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/decal_marks/DecalMarkVerbs.h"

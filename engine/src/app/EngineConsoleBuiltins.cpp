@@ -21,6 +21,7 @@
 
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
 #include <profiling/RenderCapture.h>
+#include <render/MeshTints.h>
 
 #include <charconv>
 #include <fstream>
@@ -756,12 +757,14 @@ namespace EngineConsoleBuiltins
                 .DefaultValue = false,
                 .CurrentValue = false,
                 .Flags = CVarFlags::Archive,
-                .Help = "Takes the sudden pulse out of lights worn by bodies, slows their fades, and stills the "
-                        "sway of the view under a fluid.",
+                .Help = "Takes the sudden pulse out of lights worn by bodies and the glow out of flashes on "
+                        "meshes, slows both, and stills the sway of the view under a fluid.",
                 .Source = { "player settings" },
                 .OnChange = [world](const CVarChangeContext& ctx) {
                     if (AttachedLightState* state = world->TryGetResource<AttachedLightState>())
                         state->Settings.ReducedFlashing = std::get<bool>(ctx.NewValue);
+                    if (MeshTints* tints = world->TryGetResource<MeshTints>())
+                        tints->ReducedFlashing = std::get<bool>(ctx.NewValue);
                 },
             });
         }

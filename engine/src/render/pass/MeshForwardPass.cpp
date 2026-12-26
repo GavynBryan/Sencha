@@ -183,6 +183,8 @@ namespace
         push.AlphaCutoff = material.AlphaCutoff;
         push.Params = material.ShaderParams;
         push.OpeningCutMask = item.OpeningCutMask;
+        push.TintCovering = item.Tint.Covering;
+        push.TintGlow = item.Tint.Glow;
         return push;
     }
 } // namespace
@@ -230,7 +232,9 @@ static_assert(offsetof(MeshPushConstants, AoTextureIndex) == 72);
 static_assert(offsetof(MeshPushConstants, AlphaCutoff) == 76);
 static_assert(offsetof(MeshPushConstants, Params) == 80);
 static_assert(offsetof(MeshPushConstants, OpeningCutMask) == 112);
-static_assert(sizeof(MeshPushConstants) == 116);
+static_assert(offsetof(MeshPushConstants, TintCovering) == 116);
+static_assert(offsetof(MeshPushConstants, TintGlow) == 120);
+static_assert(sizeof(MeshPushConstants) == 124);
 static_assert(sizeof(MeshPushConstants) <= kGuaranteedPushConstantBytes);
 
 static_assert(offsetof(MeshInstanceData, World) == 0);

@@ -223,3 +223,27 @@ TEST(RenderQueueRuns, MaterialsSharingATruncatedSortKeyStillDrawInSeparateRuns)
     }
     EXPECT_EQ(covered, 4u);
 }
+
+TEST(RenderQueueRuns, OnlyMeshesOfOneTintDrawTogether)
+{
+    RenderQueue queue;
+    for (const std::uint32_t covering : { 0u, 0xFF0000FFu, 0u, 0xFF0000FFu, 0xFF00FF00u })
+    {
+        RenderQueueItem item = HalfOf(5, false);
+        item.Tint.Covering = covering;
+        item.CameraDepth = static_cast<float>(covering & 0xFFu);
+        queue.Add(item);
+    }
+    queue.Sort();
+
+    std::uint32_t drawn = 0;
+    for (const RenderQueueRun& run : queue.SortedOpaque().Runs)
+    {
+        const PackedMeshTint lead = queue.Opaque()[queue.SortedOpaque().Order[run.First]].Tint;
+        for (std::uint32_t i = 0; i < run.Count; ++i)
+            EXPECT_EQ(queue.Opaque()[queue.SortedOpaque().Order[run.First + i]].Tint, lead);
+        drawn += run.Count;
+    }
+    EXPECT_EQ(drawn, 5u);
+    EXPECT_GE(queue.SortedOpaque().Runs.size(), 3u);
+}

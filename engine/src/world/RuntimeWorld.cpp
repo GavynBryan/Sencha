@@ -11,6 +11,7 @@
 #include <ecs/Query.h>
 #include <ecs/WorldComponentSchema.h>
 #include <effects/AppliedEffects.h>
+#include <render/MeshTints.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/held/HeldRecords.h>
 #include <world/identity/PersistentEntityIndex.h>
@@ -81,6 +82,7 @@ RuntimeWorld::RuntimeWorld(const WorldComponentSchema& schema)
     Entities_.AddResource<CameraTiltState>();
     Entities_.AddResource<CameraRightingState>();
     Entities_.AddResource<AttachedLightState>();
+    Entities_.AddResource<MeshTints>();
 
     // Every driven world can resolve persistent identities; the identity
     // component's hooks maintain the index as zones import and detach.
