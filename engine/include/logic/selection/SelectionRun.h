@@ -30,7 +30,7 @@ enum class SelectionDecision : std::uint8_t
     WithinMargin,
 };
 
-struct SelectionContext
+struct SelectionRunInput
 {
     // In the table's entity order; index 0 is the querier.
     std::span<const EntityId> Entities;
@@ -138,7 +138,7 @@ struct SelectionGroup
 
 // What a run found of each option it weighed in `group`, a line each: unavailable, its score, or what
 // disqualified it and the value that had. `table` is the one the trace was filled from. Nothing for a
-// context that did not fit.
+// input that did not fit.
 [[nodiscard]] std::string DescribeSelectionTrace(const SelectionTrace& trace, const SelectionTable& table,
                                                  const SelectionGroup& group);
 [[nodiscard]] std::string DescribeSelectionOption(const SelectionTrace& trace, const SelectionTable& table,
@@ -149,16 +149,16 @@ struct SelectionGroup
 
 // One run of a table: weighs each option the first time something asks about it, and asks
 // each question once however many options need it, unless told to ask one again. Owner thread; a pure read of
-// the queries it asks. Keeps references to all it is given but the context.
+// the queries it asks. Keeps references to all it is given but the input.
 class SelectionRun
 {
 public:
     SelectionRun(const AuthoredQueryDispatcher* queries, const SelectionTable& table,
-                 const SelectionContext& context, SelectionScratch& scratch, SelectionTrace* trace = nullptr);
+                 const SelectionRunInput& input, SelectionScratch& scratch, SelectionTrace* trace = nullptr);
 
-    // False when the context has too few entities for the table, or a current option it does not have.
-    [[nodiscard]] bool Fits() const { return ContextFits; }
-    // Whether the option could be chosen. Only while the context fits.
+    // False when the input has too few entities for the table, or a current option it does not have.
+    [[nodiscard]] bool Fits() const { return InputFits; }
+    // Whether the option could be chosen. Only while the input fits.
     [[nodiscard]] bool Qualifies(std::uint32_t option) { return Weigh(option).Qualified; }
 
     // Chooses from `group`. The current option is held only if it is in it.
@@ -176,8 +176,8 @@ private:
 
     const AuthoredQueryDispatcher* Queries;
     const SelectionTable& Table;
-    SelectionContext Context;
+    SelectionRunInput Input;
     SelectionScratch& Scratch;
     SelectionTrace* Trace;
-    bool ContextFits;
+    bool InputFits;
 };

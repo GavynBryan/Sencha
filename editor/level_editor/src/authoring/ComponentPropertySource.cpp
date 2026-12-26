@@ -297,6 +297,12 @@ std::string ComponentPropertySource::KeyOf(ComponentTypeId type, std::string_vie
     return {};
 }
 
+std::string ComponentPropertySource::AdapterKeyOf(ComponentTypeId type, std::string_view property) const
+{
+    const IComponentSerializer* serializer = EditorSceneSerializers().FindByType(type);
+    return serializer != nullptr ? std::format("{}{}{}", serializer->JsonKey(), kAdapterSeparator, property) : std::string();
+}
+
 std::vector<PropertyNode> ComponentPropertySource::Nodes() const
 {
     std::vector<PropertyNode> nodes;

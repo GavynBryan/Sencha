@@ -4813,3 +4813,33 @@ wire, scene or cooked format changes.
 **A view model answers for its body's sockets.** `sencha.socket_stand_in` (`SocketStandIn`) is a new runtime component,
 `Attachment::Mount` at a socket is the entity whose rig has it, and `Attachment.h` gains `WornOn`. `vfx.beam` and
 `vfx.beam_hold` take `without_socket` before `width`, and `BeamSpec` gains `WithoutSocket`.
+
+## v276
+
+**What an agent lacks can be asked before it decides.** `FindDecisionAgentLacks` (`logic/decision/DecisionAgentLacks.h`)
+holds an entity against its decision profile and names each thing missing. `AbilityDefinition` gains `ActorComponents`,
+the components its operations act on in whoever runs it.
+
+**A claim's share is of the agents in the group.** `DecisionAgents` counts them by `ObservationSharing`
+(`DecisionAllies::MembersOf`) and no longer by gameplay tag, so `GroupRoster` and `DecisionRunStats::GroupCounts` are
+gone. An enemy that carried a tag only to be counted needs it no more; `claims.hold` still counts by tag.
+
+`DecisionAgent` brings `ObservationMemory`, and `TargetAim` has it through the agent it brings. `SelectionContext` is now
+`SelectionRunInput`. No save, wire or cooked format changes.
+
+## v277
+
+**A content root is a folder or a package.** `MountContentRoot` takes one path, and `ReadContentRoot`
+(`assets/runtime/ContentRoot.h`) lists what is there; `ContentRootPaths` and `ResolveContentRoot` are gone.
+`RuntimeContent::Roots` is `LooseRoots`, the mounted folders. `AssetRegistry::RegisterListed` notes an asset that a
+package lists and another holds, and `PackageReader::OtherGroups` gives them. The package table is version 2, so a
+package written before has to be written again.
+
+**A failed read says why.** `IAssetContent::Read` and `ReadAssetBytes` take the string the reason goes in.
+`AssetStaging::ReadBytes` reads a stage's record and words its error.
+
+**The engine's content is `share/sencha/engine.spak`** beside the folder the engine's library is in (`ShippedFolder`),
+or what `SENCHA_ENGINE_CONTENT` names, which is no longer passed over when nothing is there. `RootsAGameMounts` is the
+order a game mounts in. `DecodeMaterial` reads a material from bytes, and `AssetsNamedBy` lists what a cooked scene names.
+
+No save, wire, scene or cooked format changes.

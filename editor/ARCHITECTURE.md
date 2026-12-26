@@ -218,7 +218,7 @@ Level editor (`editor/level_editor/src/`):
 | Directory | Owns | Extension seam |
 | --- | --- | --- |
 | `app/` | The composition root (`LevelWorkspace`) and `EditorCookRuntime` (the cook session, the player it feeds, and the serials that hand one to the other). | -- |
-| `workspace/` | The per-document authoring hub (`EditorWorkspace`, which owns the `LevelTarget`; `BrushManipulationSink`) plus the mechanisms it composes: `WorkspaceInteractionRuntime`, `PendingBridgeEdit`, `PendingElementEdit`, `SelectionActions`, `GridEditing`, `EscapePolicy`, and `ProposalTray` (the Proposals explorer: open drafts with what they change, unopened `.proposals` files, and `proposal.accept` / `proposal.reject` on the draft shown), and `SpawnedPrefabChecks` (what a prefab the game spawns whole is held to). | -- |
+| `workspace/` | The per-document authoring hub (`EditorWorkspace`, which owns the `LevelTarget`; `BrushManipulationSink`) plus the mechanisms it composes: `WorkspaceInteractionRuntime`, `PendingBridgeEdit`, `PendingElementEdit`, `SelectionActions`, `GridEditing`, `EscapePolicy`, and `ProposalTray` (the Proposals explorer: open drafts with what they change, unopened `.proposals` files, and `proposal.accept` / `proposal.reject` on the draft shown), `SpawnedPrefabChecks` (what a prefab the game spawns whole is held to), and `DecisionAgentChecks` with `DecisionAgentChecklist` (what an entity still needs for its decision profile to work on it: a problem each, and rows whose verbs edit through `ComponentPropertySource`; `docs/gameplay/decision-agent.md`). | -- |
 | `input/` | Viewport-coupled input (`ViewportNavigation`, `ViewportToolDispatcher`, `SdlEventTranslation`). | -- |
 | `editmodes/` | Transform gizmos and manipulator sessions (`TranslateManipulator`, `BoundsManipulator`, `EditSessionHost`). | manipulators |
 | `meshedit/` | Polygon mesh-editing verbs (`MeshEditService`). | `IMeshEditTarget` |
@@ -306,7 +306,8 @@ binding's shape setting its slots, and a slot picked or filled by pressing a
 control. The movement profile (`movement/MovementProfileAuthoring`) titles
 its rules and marks each live or off in a situation the author dials, with
 what that situation resolves to and how the profile feels as sections beside
-it (`MovementPreviewProperties`). Every subtype that holds a decision profile, whatever a game calls it, gets the
+it (`MovementPreviewProperties`). Every subtype that holds a decision profile, whatever a game calls it
+(`HoldsDecisionProfile`, `decision/DecisionProfileData` in `common`), gets the
 situation lab (`decision/DecisionProfileAuthoring`): a moment set by hand (`DecisionSituation`, `SituationProperties`)
 and what an agent would do in it (`DecisionTrial`, `TrialVerdictProperties`, `TrialReasonProperties`), decided by the engine's own
 `ChooseTactic` (`docs/gameplay/decision-agent.md`, "The situation lab"). Selectors and slot maps
