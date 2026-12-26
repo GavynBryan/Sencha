@@ -172,7 +172,9 @@ void LogicReplayDesk::GoToRecord(std::size_t record)
     GoToMoment(chosen.Tick);
     if (Replay.Recording().Lanes()[chosen.Lane].Kind != kLogicGraphLane)
         return;
-    ShowLane(chosen.Lane);
+    // Chosen again, it would be kept to when its level was loaded anew meanwhile.
+    if (Replay.Lane() != chosen.Lane)
+        ShowLane(chosen.Lane);
     const std::string part = chosen.At.substr(0, chosen.At.find('#'));
     if (Replay.Lane() == chosen.Lane && !part.empty())
         Around.Reveal(part);
