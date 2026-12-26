@@ -358,7 +358,8 @@ private:
     // half its size then. A flat quad lies in the plane of the floor it rests on.
     [[nodiscard]] float ContactRadius(std::uint32_t seed, float life) const
     {
-        if (Definition.Render == ParticleRenderMode::Billboard && Definition.Facing == ParticleFacing::Flat)
+        if (Definition.Render == ParticleRenderMode::Billboard && Definition.Facing == ParticleFacing::Flat
+            && Definition.FacingAxis == ParticleFacingAxis::Up)
             return 0.0f;
         return Scale * ParticleHalfSize(Definition, seed, life);
     }
@@ -932,6 +933,12 @@ const GravityFrame& ParticleInstanceLinks::StateGravityFrame(std::uint32_t slot)
                                        : Table[Instance.Linked].States[slot - kMaxParticleEmitters].GravityFrame;
 }
 
+const Vec3d& ParticleInstanceLinks::StateAxis(std::uint32_t slot) const
+{
+    return slot < kMaxParticleEmitters ? Instance.Frame.Axis
+                                       : Table[Instance.Linked].States[slot - kMaxParticleEmitters].Axis;
+}
+
 const ResolvedLink& ParticleInstanceLinks::Find(LinkId link) const
 {
     const auto found = std::ranges::lower_bound(Links, link.Value, {}, [](const ResolvedLink& each) { return each.Id.Value; });
@@ -962,6 +969,7 @@ std::uint32_t ParticleInstanceLinks::Destination(std::uint32_t from, const Resol
         .Entered = entered,
         .Emitter = emitter,
         .GravityFrame = past,
+        .Axis = MappingFrom(link, entered).Rotation.RotateVector(StateAxis(from)),
         .State = { .StripBroken = true },
     };
     return kMaxParticleEmitters + linked.Count++;

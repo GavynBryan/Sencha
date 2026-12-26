@@ -169,20 +169,21 @@ namespace
         return pipeline;
     }
 
-    MeshPushConstants MakePushConstants(const Material& material, const RenderQueueItem& item, Vec4 tint,
-                                        const TargetTextureTable& targets)
+    MeshPushConstants MakePushConstants(const Material& material, const RenderQueueItem& item, Vec4 scale,
+                                        const MaterialCache& materials)
     {
         MeshPushConstants push{};
         // A decal's glow is scaled by its alpha as its colour is, so a fading mark loses both together.
         const float opacity = item.Mark.has_value() ? item.Mark->Opacity : 1.0f;
-        push.BaseColor = Vec4{ material.BaseColor.X * tint.X, material.BaseColor.Y * tint.Y,
-                               material.BaseColor.Z * tint.Z, material.BaseColor.W * tint.W * opacity };
+        push.BaseColor = Vec4{ material.BaseColor.X * scale.X, material.BaseColor.Y * scale.Y,
+                               material.BaseColor.Z * scale.Z, material.BaseColor.W * scale.W * opacity };
         push.EmissiveFactor = Vec4(material.EmissiveFactor.X, material.EmissiveFactor.Y,
                                    material.EmissiveFactor.Z, material.EmissiveStrength);
         push.NormalScale = material.NormalScale;
         push.RoughnessFactor = material.RoughnessFactor;
         push.MetallicFactor = material.MetallicFactor;
         push.SpecularIntensity = material.SpecularIntensity;
+        const TargetTextureTable& targets = materials.TargetTextures();
         // A slot naming a target samples what its writer published this frame.
         push.BaseColorTextureIndex = targets.Resolve(material.BaseColorTextureIndex);
         push.NormalTextureIndex = targets.Resolve(material.NormalTextureIndex);
@@ -192,8 +193,10 @@ namespace
         push.LightmapTextureIndex = item.LightmapTextureIndex;
         push.AoTextureIndex = item.AoTextureIndex;
         push.AlphaCutoff = material.AlphaCutoff;
-        push.Params = material.ShaderParams;
+        push.Params = ShaderParamsOf(material, materials.Shaders().Get(material.Shader), item.Sweep);
         push.OpeningCutMask = item.OpeningCutMask;
+        push.TintCovering = item.Tint.Covering;
+        push.TintGlow = item.Tint.Glow;
         return push;
     }
 } // namespace
@@ -241,7 +244,9 @@ static_assert(offsetof(MeshPushConstants, AoTextureIndex) == 72);
 static_assert(offsetof(MeshPushConstants, AlphaCutoff) == 76);
 static_assert(offsetof(MeshPushConstants, Params) == 80);
 static_assert(offsetof(MeshPushConstants, OpeningCutMask) == 112);
-static_assert(sizeof(MeshPushConstants) == 116);
+static_assert(offsetof(MeshPushConstants, TintCovering) == 116);
+static_assert(offsetof(MeshPushConstants, TintGlow) == 120);
+static_assert(sizeof(MeshPushConstants) == 124);
 static_assert(sizeof(MeshPushConstants) <= kGuaranteedPushConstantBytes);
 
 static_assert(offsetof(MeshInstanceData, World) == 0);
@@ -888,7 +893,7 @@ void MeshForwardPass::SubmitItem(const FrameContext& frame, const DrawContext& c
         return;
 
     // Layout-scoped, so independent of whatever the submitter decides to rebind.
-    const MeshPushConstants push = MakePushConstants(material, item, ctx.Tint, ctx.Materials.TargetTextures());
+    const MeshPushConstants push = MakePushConstants(material, item, ctx.BaseColorScale, ctx.Materials);
     vkCmdPushConstants(frame.Cmd, PipelineLayout, kPushStages, 0, sizeof(push), &push);
     ++Stats.MaterialSwitches;
 

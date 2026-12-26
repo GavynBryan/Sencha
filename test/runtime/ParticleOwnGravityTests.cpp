@@ -711,6 +711,31 @@ TEST(ParticleOwnGravity, UprightAndFlatQuadsStandAndLieByTheWayUpOfWhereTheyAre)
     }
 }
 
+// Gravity that is not carried leaves the way up alone, and the way the effect faces turns with the link all the same.
+TEST(ParticleOwnGravity, QuadsOnTheNormalTurnWithTheLinkTheyPass)
+{
+    constexpr std::string_view quads = R"({ "bursts": [ { "count": 1 } ], "lifetime": [30, 30], "shape": "cone",
+        "angle": 0, "speed": [4, 4], "size": [0.2, 0.2], "facing": "upright", "facing_axis": "normal" })";
+    for (const Passing& passing : EveryPassing())
+    {
+        SCOPED_TRACE(passing.Name);
+        const Doorway doorway(passing.Room, passing.Hall, passing.Gravity);
+        const Vec3d into = doorway.Into(passing.Entered);
+        ParticleTestContent content;
+        (void)Emit(content, quads, doorway.Along(passing.Entered, -1.0f), into, GroundAt(passing, passing.Entered));
+        content.Runtime.Update(content.Effects, 0.5, Through(doorway.Link));
+        ASSERT_EQ(content.Runtime.LastUpdate().Crossings, 1u);
+        ParticleExtractor extractor;
+        ParticleRenderFrame frame;
+        extractor.Extract(content.Runtime,
+                          ParticleTestContent::CameraLooking(Vec3d(20.0f, 1.0f, 100.0f), Vec3d(20.0f, 1.0f, 0.0f)),
+                          nullptr, std::numeric_limits<std::uint32_t>::max(), frame);
+        ASSERT_EQ(frame.Instances.size(), 1u);
+        EXPECT_GT(AxisOf(frame.Instances[0]).Dot(MappingFrom(doorway.Link, passing.Entered).Rotation.RotateVector(into)),
+                  0.99999f);
+    }
+}
+
 // What a particle's contact plays falls the way the particle did where it struck, past a link too.
 TEST(ParticleOwnGravity, AContactEffectFallsTheWayTheParticleThatStruckDid)
 {

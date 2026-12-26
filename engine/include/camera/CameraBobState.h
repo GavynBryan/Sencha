@@ -1,6 +1,6 @@
 #pragma once
 
-#include <camera/CameraEffectTiming.h>
+#include <camera/CameraEffectStep.h>
 #include <camera/CameraViewOffset.h>
 #include <ecs/EntityId.h>
 
@@ -26,7 +26,7 @@ public:
     CameraBobSettings Settings;
 
     // Reads the camera's CameraBob and its subject's StrideCycle at `now`.
-    void Update(const World& world, EntityId camera, const CameraEffectClock& now);
+    void Update(const World& world, EntityId camera, const PresentationClock& now);
     void Clear()
     {
         Presented = {};

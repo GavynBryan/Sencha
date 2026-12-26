@@ -32,7 +32,7 @@ namespace
 constexpr double kTick = 1.0 / 60.0;
 constexpr const char* kProfilePath = "asset://shakes/test.sdata";
 
-CameraEffectClock At(std::uint64_t tick, double alpha = 0.0)
+PresentationClock At(std::uint64_t tick, double alpha = 0.0)
 {
     return { .Tick = tick, .Alpha = alpha, .TickSeconds = kTick };
 }
@@ -67,7 +67,7 @@ CameraShakeProfile Noisy()
 
 CameraShakeInstance OnceAt(std::uint64_t tick, EntityId subject = {}, CameraShakeProfile profile = Noisy())
 {
-    return { .Timing = CameraEffectTiming::Once(profile.Envelope, tick, subject),
+    return { .Timing = EffectTiming::Once(profile.Envelope, tick), .Subject = subject,
              .Profile = profile,
              .Scale = 1.0f,
              .Seed = 7,
@@ -100,13 +100,13 @@ struct Views
     CameraShakeState& Shake() { return Entities.GetResource<CameraShakeState>(); }
     CameraFovScaleState& Fov() { return Entities.GetResource<CameraFovScaleState>(); }
 
-    CameraViewOffset ShakeAt(const CameraEffectClock& now)
+    CameraViewOffset ShakeAt(const PresentationClock& now)
     {
         Shake().Update(Entities, Camera, Vec3d::Zero(), now);
         return Shake().OffsetFor(Camera);
     }
 
-    float FovAt(const CameraEffectClock& now)
+    float FovAt(const PresentationClock& now)
     {
         Fov().Update(Entities, Camera, now);
         return Fov().ScaleFor(Camera);
@@ -173,9 +173,9 @@ TEST(CameraShakeProfile, RefusesWhatCannotBePresented)
     EXPECT_FALSE(ReadDataType(data, profile, error));
 }
 
-TEST(CameraEffectTiming, RisesHoldsAndReleasesOnSmoothRamps)
+TEST(EffectTiming, RisesHoldsAndReleasesOnSmoothRamps)
 {
-    const CameraEffectTiming timing = CameraEffectTiming::Once({ .Attack = 0.1f, .Hold = 0.2f, .Release = 0.4f }, 10, {});
+    const EffectTiming timing = EffectTiming::Once({ .Attack = 0.1f, .Hold = 0.2f, .Release = 0.4f }, 10);
     EXPECT_FLOAT_EQ(timing.Level(0.0), 0.0f);
     EXPECT_FLOAT_EQ(timing.Level(0.05), 0.5f);
     EXPECT_FLOAT_EQ(timing.Level(0.2), 1.0f);
@@ -187,9 +187,9 @@ TEST(CameraEffectTiming, RisesHoldsAndReleasesOnSmoothRamps)
     EXPECT_NEAR(timing.Elapsed(At(13, 0.5)), 2.5 * kTick, 1e-12);
 }
 
-TEST(CameraEffectTiming, AHeldEffectStaysUntilLetGoThenReleasesFromWhereItWas)
+TEST(EffectTiming, AHeldEffectStaysUntilLetGoThenReleasesFromWhereItWas)
 {
-    CameraEffectTiming timing = CameraEffectTiming::Held({ .Attack = 1.0f, .Hold = 0.0f, .Release = 0.5f }, 0, {},
+    EffectTiming timing = EffectTiming::Held({ .Attack = 1.0f, .Hold = 0.0f, .Release = 0.5f }, 0,
                                                          LeaseOwner{ EntityId{}, 1 });
     EXPECT_FLOAT_EQ(timing.Level(100.0), 1.0f);
     EXPECT_FALSE(timing.Expired(100.0));
@@ -338,7 +338,7 @@ TEST(CameraShake, AHoldLetGoSettles)
     profile.Kick.Translation = Vec3d(0.0f, 0.1f, 0.0f);
     profile.Envelope = { .Attack = 0.0f, .Hold = 0.0f, .Release = 0.1f };
     const LeaseOwner holder{ views.Pawn, 9 };
-    views.Shake().Start({ .Timing = CameraEffectTiming::Held(profile.Envelope, 100, {}, holder), .Profile = profile, .Scale = 1.0f, .Seed = 0,
+    views.Shake().Start({ .Timing = EffectTiming::Held(profile.Envelope, 100, holder), .Profile = profile, .Scale = 1.0f, .Seed = 0,
                           .Point = std::nullopt },
                         At(101));
     EXPECT_FLOAT_EQ(views.ShakeAt(At(400)).Translation.Y, 0.1f) << "held, it does not end";
@@ -399,7 +399,7 @@ TEST(PresentedView, IsTheViewTheFrameIsDrawnWith)
     profile.Envelope.Hold = 1.0f;
     views.Shake().Start(OnceAt(100, {}, profile), At(101));
     (void)views.ShakeAt(At(110));
-    views.Fov().Start({ .Timing = CameraEffectTiming::Once({ .Hold = 1.0f }, 100, {}), .Scale = 0.5f }, At(101));
+    views.Fov().Start({ .Timing = EffectTiming::Once({ .Hold = 1.0f }, 100), .Scale = 0.5f }, At(101));
     (void)views.FovAt(At(110));
 
     CameraRenderData data;
@@ -443,8 +443,8 @@ TEST(PresentedView, ADirectionBehindTheViewLandsNowhere)
 TEST(CameraFovScale, PulsesMultiplyTheCamerasOwnFieldOfView)
 {
     Views views;
-    views.Fov().Start({ .Timing = CameraEffectTiming::Once({ .Hold = 1.0f }, 100, views.Pawn), .Scale = 1.2f }, At(101));
-    views.Fov().Start({ .Timing = CameraEffectTiming::Once({ .Hold = 1.0f }, 100, {}), .Scale = 0.5f }, At(101));
+    views.Fov().Start({ .Timing = EffectTiming::Once({ .Hold = 1.0f }, 100), .Subject = views.Pawn, .Scale = 1.2f }, At(101));
+    views.Fov().Start({ .Timing = EffectTiming::Once({ .Hold = 1.0f }, 100), .Scale = 0.5f }, At(101));
     EXPECT_FLOAT_EQ(views.FovAt(At(110)), 0.6f);
 
     views.Entities.TryGet<CameraComponent>(views.Camera)->FovYRadians = ToRadians(90.0f);
@@ -463,7 +463,7 @@ TEST(CameraFovScale, PulsesMultiplyTheCamerasOwnFieldOfView)
 TEST(CameraFovScale, EasesInAndOutOnItsEnvelope)
 {
     Views views;
-    views.Fov().Start({ .Timing = CameraEffectTiming::Once({ .Attack = 0.1f, .Hold = 0.0f, .Release = 0.1f }, 100, {}),
+    views.Fov().Start({ .Timing = EffectTiming::Once({ .Attack = 0.1f, .Hold = 0.0f, .Release = 0.1f }, 100),
                        .Scale = 1.5f },
                       At(101));
     EXPECT_FLOAT_EQ(views.FovAt(At(101)), 1.0f);
@@ -477,10 +477,10 @@ TEST(CameraFovScale, EasesInAndOutOnItsEnvelope)
 TEST(CameraFovScale, ZeroIntensityAndOtherViewsKeepTheCamerasOwn)
 {
     Views views;
-    views.Fov().Start({ .Timing = CameraEffectTiming::Once({ .Hold = 1.0f }, 100, views.Remote), .Scale = 1.3f },
+    views.Fov().Start({ .Timing = EffectTiming::Once({ .Hold = 1.0f }, 100), .Subject = views.Remote, .Scale = 1.3f },
                       At(101));
     EXPECT_FLOAT_EQ(views.FovAt(At(110)), 1.0f) << "not this view's";
-    views.Fov().Start({ .Timing = CameraEffectTiming::Once({ .Hold = 1.0f }, 100, views.Pawn), .Scale = 1.3f },
+    views.Fov().Start({ .Timing = EffectTiming::Once({ .Hold = 1.0f }, 100), .Subject = views.Pawn, .Scale = 1.3f },
                       At(101));
     EXPECT_FLOAT_EQ(views.FovAt(At(110)), 1.3f);
     views.Fov().Settings.Intensity = 0.0f;
@@ -493,7 +493,7 @@ TEST(CameraEffects, AHoldTakenAgainTakesThePlaceOfTheOneBefore)
     const LeaseOwner holder{ views.Pawn, 1 };
     const LeaseOwner other{ views.Pawn, 2 };
     const auto held = [](std::uint64_t tick, const LeaseOwner& by) {
-        return CameraEffectTiming::Held({ .Release = 0.05f }, tick, {}, by);
+        return EffectTiming::Held({ .Release = 0.05f }, tick, by);
     };
     CameraShakeProfile profile;
     profile.Kick.Translation = Vec3d(0.0f, 0.1f, 0.0f);

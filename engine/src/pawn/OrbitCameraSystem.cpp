@@ -142,7 +142,7 @@ SpringArmReach BoomReach(const Transform3f& boom, float distance, const Vec3d& s
 }
 
 SpringArmReach OrbitReach(const World& world, const OrbitCameraState& orbit, OrbitRighting& righting, EntityId body,
-                          EntityId camera, const CameraEffectClock& now)
+                          EntityId camera, const PresentationClock& now)
 {
     // Where the body is drawn this frame, not where it last ticked: a camera
     // that followed the tick pose would step while the body it follows glides.
@@ -203,7 +203,7 @@ void OrbitCameraSystem::FrameUpdate(FrameUpdateContext& ctx)
         return;
 
     FollowRelocations(*orbit, world, Body);
-    const CameraEffectClock now = CameraEffectClock::At(ctx.Runtime.GetSimulationClock(), ctx.Presentation.Alpha);
+    const PresentationClock now = PresentationClock::At(ctx.Runtime.GetSimulationClock(), ctx.Presentation.Alpha);
     // The engine's presentation runs a righting for this camera too; with no parent it never leans there.
     const SpringArmReach reach = OrbitReach(world, *orbit, Righting, Body, Camera, now);
     const PhysicsQueries queries(*Physics);

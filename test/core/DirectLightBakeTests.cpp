@@ -9,19 +9,10 @@
 #include <math/spatial/TriangleBvh.h>
 #include <assets/cook/DirectLightBake.h>
 #include <math/Mat.h>
+#include <math/Rgb9e5.h>
 
 namespace
 {
-    // Mirror of the sampler's RGB9E5 texel decode (E5B9G9R9_UFLOAT_PACK32).
-    Vec3d DecodeBakedDirect(std::uint32_t packed)
-    {
-        const float scale = std::exp2(static_cast<float>(
-            static_cast<int>(packed >> 27) - 15 - 9));
-        return Vec3d(static_cast<float>(packed & 0x1FFu),
-                     static_cast<float>((packed >> 9) & 0x1FFu),
-                     static_cast<float>((packed >> 18) & 0x1FFu)) * scale;
-    }
-
     // A quad (two triangles) centered at `center`, in the XZ plane (normal +Y),
     // spanning +/- half on X and Z. A blocker between a sample and a light
     // above it.
@@ -34,38 +25,6 @@ namespace
         tris.push_back({ a, b, c });
         tris.push_back({ a, c, d });
     }
-}
-
-TEST(BakedDirectRgb9e5, ZeroRadiancePacksToNeutral)
-{
-    EXPECT_EQ(EncodeBakedDirectRgb9e5(Vec3d(0.0f, 0.0f, 0.0f)), 0u);
-}
-
-TEST(BakedDirectRgb9e5, RoundTripsWithinQuantization)
-{
-    // 9-bit mantissas under the shared exponent: every channel within one
-    // step of 2^(exp-24) of the exact value, across dim and bright texels.
-    for (const Vec3d& radiance : { Vec3d(1.5f, 0.75f, 0.25f),
-                                   Vec3d(0.0631f, 0.0592f, 0.0305f),
-                                   Vec3d(15.9f, 14.9f, 7.7f) })
-    {
-        const Vec3d decoded = DecodeBakedDirect(EncodeBakedDirectRgb9e5(radiance));
-        const float maxComponent =
-            std::max(radiance.X, std::max(radiance.Y, radiance.Z));
-        const float step = maxComponent / 256.0f;
-        EXPECT_NEAR(decoded.X, radiance.X, step);
-        EXPECT_NEAR(decoded.Y, radiance.Y, step);
-        EXPECT_NEAR(decoded.Z, radiance.Z, step);
-    }
-}
-
-TEST(BakedDirectRgb9e5, ClampsToRepresentableMax)
-{
-    const Vec3d decoded = DecodeBakedDirect(
-        EncodeBakedDirectRgb9e5(Vec3d(1.0e6f, 1.0e6f, 1.0e6f)));
-    EXPECT_NEAR(decoded.X, kBakedDirectMax, 1.0f);
-    EXPECT_NEAR(decoded.Y, kBakedDirectMax, 1.0f);
-    EXPECT_NEAR(decoded.Z, kBakedDirectMax, 1.0f);
 }
 
 TEST(DirectLightBake, UnoccludedSampleMatchesAnalyticModel)
@@ -113,7 +72,7 @@ TEST(DirectLightBake, OccludedSampleReceivesNothing)
     const Vec3d radiance = EvaluateBakedDirectRadiance(
         Vec3d(0.0f, 0.0f, 0.0f), Vec3d(0.0f, 1.0f, 0.0f), lights, bvh,
         DirectLightBakeParams{});
-    EXPECT_EQ(EncodeBakedDirectRgb9e5(radiance), 0u);
+    EXPECT_EQ(EncodeRgb9e5(radiance), 0u);
 }
 
 TEST(DirectLightBake, BeyondRangeReceivesNothing)
@@ -128,7 +87,7 @@ TEST(DirectLightBake, BeyondRangeReceivesNothing)
     const Vec3d radiance = EvaluateBakedDirectRadiance(
         Vec3d(0.0f, 0.0f, 0.0f), Vec3d(0.0f, 1.0f, 0.0f), lights, empty,
         DirectLightBakeParams{});
-    EXPECT_EQ(EncodeBakedDirectRgb9e5(radiance), 0u);
+    EXPECT_EQ(EncodeRgb9e5(radiance), 0u);
 }
 
 TEST(DirectLightBake, IsDeterministic)
@@ -151,7 +110,7 @@ TEST(DirectLightBake, IsDeterministic)
             position, Vec3d(0.0f, 1.0f, 0.0f), lights, bvh, DirectLightBakeParams{});
         const Vec3d b = EvaluateBakedDirectRadiance(
             position, Vec3d(0.0f, 1.0f, 0.0f), lights, bvh, DirectLightBakeParams{});
-        EXPECT_EQ(EncodeBakedDirectRgb9e5(a), EncodeBakedDirectRgb9e5(b));
+        EXPECT_EQ(EncodeRgb9e5(a), EncodeRgb9e5(b));
     }
 }
 

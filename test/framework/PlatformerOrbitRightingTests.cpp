@@ -183,7 +183,7 @@ namespace
         {
             Entities().GetResource<CameraRightingState>().Settings.Seconds = seconds;
         }
-        CameraEffectClock Clock(double alpha) const { return { .Tick = Ticks, .Alpha = alpha, .TickSeconds = kDt }; }
+        PresentationClock Clock(double alpha) const { return { .Tick = Ticks, .Alpha = alpha, .TickSeconds = kDt }; }
         PoseLean Lean() const { return Righting.View.LeanFor(Camera); }
 
         void Tick()

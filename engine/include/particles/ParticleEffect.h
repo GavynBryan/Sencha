@@ -71,10 +71,18 @@ enum class ParticleFacing : std::uint8_t
     Camera,
     // Long along its velocity by the distance it covers in Stretch seconds, at most MaxStretch.
     Velocity,
-    // Stands along the up of whatever emitted it, turning only about that.
+    // Stands along its ParticleFacingAxis, turning only about that.
     Upright,
-    // Lies across the up of whatever emitted it.
+    // Lies across its ParticleFacingAxis.
     Flat,
+};
+
+enum class ParticleFacingAxis : std::uint8_t
+{
+    // The up of whatever emitted it.
+    Up,
+    // The way the effect faces: out of the surface it was played on.
+    Normal,
 };
 
 // What an emitter's particles are drawn as (docs/renderer/particles.md).
@@ -187,6 +195,7 @@ struct ParticleEmitterDefinition
     std::string Mesh;
     ParticleMeshOrient Orient = ParticleMeshOrient::Tumble;
     ParticleFacing Facing = ParticleFacing::Camera;
+    ParticleFacingAxis FacingAxis = ParticleFacingAxis::Up;
     // Seconds of travel a velocity-facing quad is drawn longer by.
     float Stretch = 0.05f;
     // The most a velocity-facing quad is drawn longer by, in metres.

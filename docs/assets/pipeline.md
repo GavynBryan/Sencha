@@ -1299,10 +1299,9 @@ and the zone attaches only when they are resident.
   because the driver knows what a material is. Edges are cycle-checked before
   they are recorded, so a mutually-referencing pair fails both loads instead
   of deadlocking.
-- `AssetPreload` — the per-request tracker. Its handles are scaffolding:
-  they keep assets alive (and deduplicated) between commit and the moment
-  finalize's entities take their own references through component traits,
-  then `ReleaseAll()` lets go. Failures are advisory and count toward
+- `AssetPreload` — the per-request tracker. Its handles keep assets alive
+  (and deduplicated) between commit and the moment the zone is attached,
+  which then takes them for as long as it stays. Failures are advisory and count toward
   completion — preload is an optimization; correctness always rests on the
   synchronous fallback.
 - `AsyncZoneLoader::BeginLoadScene` attaches a zone once the assets its scene

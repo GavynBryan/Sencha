@@ -1,9 +1,11 @@
 #pragma once
 
-#include <camera/CameraEffectTiming.h>
+#include <presentation/EffectTiming.h>
 
 #include <cstddef>
 #include <vector>
+
+class World;
 
 // Narrowest and widest a presented field of view may become, as a multiple of
 // the camera's own: several pulses multiply, and the product stays inside.
@@ -19,7 +21,9 @@ struct CameraFovScaleSettings
 
 struct CameraFovPulse
 {
-    CameraEffectTiming Timing;
+    EffectTiming Timing;
+    // Only the view this entity owns presents it; none means every view.
+    EntityId Subject{};
     // The multiple of the camera's field of view at full strength.
     float Scale = 1.0f;
 };
@@ -36,9 +40,9 @@ public:
     CameraFovScaleSettings Settings;
 
     // When full, the pulse furthest from 1 at `now` is kept over the nearest.
-    void Start(CameraFovPulse pulse, const CameraEffectClock& now);
+    void Start(CameraFovPulse pulse, const PresentationClock& now);
     void Release(const LeaseOwner& holder, std::uint64_t tick, double tickSeconds);
-    void Update(const World& world, EntityId camera, const CameraEffectClock& now);
+    void Update(const World& world, EntityId camera, const PresentationClock& now);
     void Clear() { Pulses.clear(); Presented = 1.0f; PresentedCamera = {}; }
 
     [[nodiscard]] std::size_t Count() const { return Pulses.size(); }

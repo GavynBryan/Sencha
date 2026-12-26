@@ -1,6 +1,6 @@
 #pragma once
 
-#include <camera/CameraEffectTiming.h>
+#include <camera/CameraEffectStep.h>
 #include <core/logging/RepeatedFailureLog.h>
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/Transform3d.h>
@@ -40,9 +40,9 @@ class ViewRighting
 {
 public:
     // A camera that hangs from its rig: the top of its chain of parents, with the view where it is drawn.
-    void UpdateHanging(const World& world, EntityId camera, float duration, const CameraEffectClock& now);
+    void UpdateHanging(const World& world, EntityId camera, float duration, const PresentationClock& now);
     // A camera whose own system places it, from where that system puts the view.
-    void Update(const World& world, const PlacedView& view, float duration, const CameraEffectClock& now);
+    void Update(const World& world, const PlacedView& view, float duration, const PresentationClock& now);
     void Clear();
 
     // This frame's lean for `camera`; settled for any other camera.
@@ -67,10 +67,10 @@ private:
     };
 
     [[nodiscard]] bool Followable(const World& world, EntityId camera, float duration) const;
-    void Follow(const World& world, const PlacedView& view, float duration, const CameraEffectClock& now);
+    void Follow(const World& world, const PlacedView& view, float duration, const PresentationClock& now);
     void StartOver(const World& world, const PlacedView& view, const PlaceOnRig& place);
     void QueueCrossings(const World& world, const PlacedView& view, const PlaceOnRig& place, float duration,
-                        const CameraEffectClock& now);
+                        const PresentationClock& now);
     void DropAndFollowFrom(std::uint32_t serial);
     void RememberPlaceOncePastCrossings(const PlaceOnRig& place, std::uint32_t drawnSerial);
 
@@ -93,7 +93,7 @@ class CameraRightingState
 public:
     CameraRightingSettings Settings;
 
-    void Update(const World& world, EntityId camera, const CameraEffectClock& now);
+    void Update(const World& world, EntityId camera, const PresentationClock& now);
     [[nodiscard]] PoseLean LeanFor(EntityId camera) const { return ActiveHangingCamera.LeanFor(camera); }
 
     // Once a frame; logs each end of a run of frames with crossings past the limit.

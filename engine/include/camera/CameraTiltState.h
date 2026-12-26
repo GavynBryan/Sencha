@@ -1,6 +1,6 @@
 #pragma once
 
-#include <camera/CameraEffectTiming.h>
+#include <camera/CameraEffectStep.h>
 #include <camera/CameraViewOffset.h>
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
@@ -30,7 +30,7 @@ public:
     // Reads the camera's CameraTilt, and how far its subject is drawn from where it
     // was drawn last frame, measured along the camera's right. A frame across which
     // the subject's drawn RelocationSerial changed is a jump, not motion.
-    void Update(const World& world, EntityId camera, const CameraEffectClock& now);
+    void Update(const World& world, EntityId camera, const PresentationClock& now);
     void Clear()
     {
         Presented = {};

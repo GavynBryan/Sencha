@@ -113,8 +113,6 @@ public:
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
-    void Release(const VerbInvocation& invocation);
-
     World* Entities;
     const FixedSimulationLoop* Clock;
     PresentationWriterId WriterId;

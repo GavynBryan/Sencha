@@ -1,3 +1,5 @@
+#include "EmptyRoot.h"
+
 #include <gtest/gtest.h>
 
 #include <app/Engine.h>
@@ -15,7 +17,6 @@
 #include <SDL3/SDL.h>
 
 #include <cstdint>
-#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -25,26 +26,6 @@
 
 namespace
 {
-class EmptyRoot
-{
-public:
-    EmptyRoot()
-        : Path(std::filesystem::temp_directory_path() / "sencha-attribute-crossed-frame-root")
-    {
-        std::filesystem::remove_all(Path);
-        std::filesystem::create_directories(Path);
-    }
-    ~EmptyRoot()
-    {
-        std::error_code ec;
-        std::filesystem::remove_all(Path, ec);
-    }
-    [[nodiscard]] std::string String() const { return Path.string(); }
-
-private:
-    std::filesystem::path Path;
-};
-
 struct StrikeOnce
 {
     Engine* Host = nullptr;

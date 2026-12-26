@@ -141,7 +141,7 @@ its projection. A player can turn either off without the other
 (`camera.shake.scale`, `camera.fov_scale.intensity`, both player settings), so
 something a game makes readable through one still reads when the other is off.
 
-**The envelope** (`camera/CameraEffectTiming.h`) is shared: `attack`, `hold`
+**The envelope** (`presentation/EffectTiming.h`) is shared: `attack`, `hold`
 and `release` seconds on smoothstep ramps. A held effect rises over `attack`,
 stays at full strength for as long as its lease is held (`hold` does not
 apply), and on release falls from wherever it had reached.

@@ -21,8 +21,17 @@ layout(push_constant) uniform MeshPush
     float AlphaCutoff;
     vec4 Params[2];
     uint OpeningCutMask; // one bit for each of frame.OpeningCuts the mesh touches
+    uint TintCovering; // PackColor, already multiplied by its alpha
+    uint TintGlow; // RGB9E5
 } pushData;
 
 layout(set = 1, binding = 0) uniform sampler2D BindlessTextures[1024];
+
+// Where in the world a sweep of this mesh started, and in w how far it has gone, 0 to 1. Only in a shader
+// registered with ReadsSweep: any other has its own parameters here. mesh-sweeps.md.
+vec4 MeshSweep()
+{
+    return pushData.Params[1];
+}
 
 #endif

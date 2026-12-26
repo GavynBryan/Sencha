@@ -1,7 +1,7 @@
 #pragma once
 
 #include <authored/AuthoredAnnotations.h>
-#include <camera/CameraEffectTiming.h>
+#include <presentation/EffectTiming.h>
 #include <math/DistanceFalloff.h>
 #include <math/Vec.h>
 
@@ -46,7 +46,7 @@ CameraShakeProfile
     float Frequency = 0.0f;
 
     SENCHA_INLINE
-    CameraEnvelope Envelope;
+    EffectEnvelope Envelope;
 
     SENCHA_FIELD("falloff") SENCHA_LABEL("Falloff") SENCHA_TOOLTIP("How it weakens away from the point it is given.")
     std::optional<DistanceFalloff> Falloff;

@@ -29,6 +29,7 @@
 #include <runtime/spawn/NetPrefabSpawner.h>
 #include <runtime/spawn/SceneSpawnService.h>
 #include <world/RuntimeWorld.h>
+#include <zone/ZoneSceneAssets.h>
 
 #include <cassert>
 #include <string>
@@ -198,11 +199,19 @@ void RuntimeContent::RegisterSystems(EngineSchedule& schedule)
     schedule.Register<ReloadFollowUpSystem>(*this, Host.GetRenderPipeline(), Log);
 }
 
-void RuntimeContent::Disconnect(World& world)
+void RuntimeContent::Disconnect(RuntimeWorld& runtime)
 {
     if (!Published)
         return;
     Published = false;
+    World& world = runtime.Entities();
+
+    // The level took its own zones with it; a game may have loaded others.
+    std::vector<ZoneId> zones;
+    runtime.AppendResidentZones(zones);
+    for (const ZoneId zone : zones)
+        if (ZoneSceneAssets* assets = runtime.FindZone(zone)->Resources.TryGet<ZoneSceneAssets>())
+            assets->Held.clear();
 
     // The world-resource binding caches hold leases into the data-asset cache;
     // every reference must drop before the stack goes away. A lease that

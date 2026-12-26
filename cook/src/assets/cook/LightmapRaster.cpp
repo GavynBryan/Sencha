@@ -1,5 +1,6 @@
 #include <assets/cook/LightmapRaster.h>
 
+#include <math/Rgb9e5.h>
 #include <math/spatial/TriangleBvh.h>
 
 #include <algorithm>
@@ -104,7 +105,7 @@ void BakeDirectLightmapChart(const LightmapSurfaceSamples& samples,
             const Texel& texel = texels[static_cast<std::size_t>(y) * rect.Width + x];
             const std::size_t atlasIndex =
                 static_cast<std::size_t>(rect.Y + y) * atlasWidth + rect.X + x;
-            atlasPixels[atlasIndex] = EncodeBakedDirectRgb9e5(texel.Radiance);
+            atlasPixels[atlasIndex] = EncodeRgb9e5(texel.Radiance);
         }
 }
 
