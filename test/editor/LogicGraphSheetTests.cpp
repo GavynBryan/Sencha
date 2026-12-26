@@ -8,9 +8,11 @@
 #include "data/DataProperties.h"
 #include "data/DataSubtypeAuthoring.h"
 #include "logic/LogicGraphAuthoring.h"
+#include "logic/LogicGraphCheck.h"
 #include "prompts/PromptQueue.h"
 #include "properties/PropertyTree.h"
 
+#include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 #include <logic/graph/LogicGraphDesc.h>
 #include <logic/steps/LogicStepKind.h>
@@ -386,9 +388,9 @@ TEST_F(LogicGraphSheetTest, WhatOneThatInheritsChangedCanBeRevertedToWhatItInher
 
 TEST_F(LogicGraphSheetTest, WhatOneThatInheritsClearedCanBeRevertedToWhatItInherits)
 {
-    DataDocument& express = Show("express", std::string(kExpressDocument));
+    DataDocument& express = ShowExpress();
     constexpr std::string_view tell = "$.data.states{moving}.steps{tell}";
-    ASSERT_EQ(Give(std::string(tell) + ".next", "None"), PropertyEditResult::Applied);
+    ASSERT_EQ(Give(std::string(tell) + ".next", "Ends"), PropertyEditResult::Applied);
     ASSERT_NE(Said(*express.Data()).find("null"), std::string::npos) << "it says only that there is none";
     ASSERT_TRUE(Offers(Row(tell), "revert"));
     ASSERT_EQ(Properties->Act(tell, "revert", {}), PropertyEditResult::Applied);
@@ -426,13 +428,21 @@ TEST_F(LogicGraphSheetTest, ATypedNumberIsKeptWhenItIsSetByNothingAgain)
 
 TEST_F(LogicGraphSheetTest, AProblemIsAtTheSlotOrStepItNamesAndNotOneNamedAlike)
 {
-    Show("alike", LogicGraphDocument(R"({
+    const auto problemsAt = [this](std::string_view data) {
+        std::vector<std::string> at;
+        for (const DataValidationError& problem :
+             CheckLogicGraph(*JsonParse(data), kLift, Project.Vocabulary.Names().Names(), Project.Assets.Registry,
+                             Project.Store))
+            at.push_back(problem.Path);
+        return at;
+    };
+    EXPECT_EQ(problemsAt(R"({
         "slots": [{ "key": "car" }, { "key": "gate", "component": "test.never_registered" }],
-        "states": [{ "key": "shut", "steps": [{ "key": "pause", "wait": 1.0 }, { "key": "pause-2", "wait": 1.0 }] }] })"));
-    std::set<std::string> at;
-    for (const DataValidationError& problem : Lift->ValidationErrors())
-        at.insert(problem.Path);
-    EXPECT_EQ(at, (std::set<std::string>{ "$.data.slots[1]", "$.data.states[0].steps[0]", "$.data.states[0].steps[1]" }));
+        "states": [{ "key": "shut" }] })"),
+              std::vector<std::string>{ "$.data.slots[1]" });
+    EXPECT_EQ(problemsAt(R"({
+        "states": [{ "key": "shut", "steps": [{ "key": "pause", "wait": 1.0 }, { "key": "pause-2", "wait": 1.0 }] }] })"),
+              (std::vector<std::string>{ "$.data.states[0].steps[0]", "$.data.states[0].steps[1]" }));
 }
 
 TEST_F(LogicGraphSheetTest, ANameGivenAgainIsOneStepToUndo)
@@ -455,7 +465,7 @@ TEST_F(LogicGraphSheetTest, ANewGraphIsMadeEditedSavedAndReadAgainAsItWas)
     ASSERT_EQ(Give("$.data.states[0].key", "ringing"), PropertyEditResult::Applied);
     const std::string edited = Said(*Lift->Data());
     ASSERT_FALSE(Lift->IsSemanticallyValid());
-    EXPECT_NE(Lift->ValidationErrors().front().Message.find("nothing leads to this step"), std::string::npos)
+    EXPECT_NE(Lift->ValidationErrors().front().Message.find("nothing leads to it"), std::string::npos)
         << Lift->ValidationErrors().front().Message;
     ASSERT_EQ(Project.Sources.Save(Set->RefOf(*Lift)).Status, DocumentSaveStatus::SavedWithProblems)
         << "nothing leads to its one step yet";

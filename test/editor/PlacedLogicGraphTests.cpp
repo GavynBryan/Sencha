@@ -165,7 +165,7 @@ TEST_F(PlacedLogicGraphTest, AListTakesAsManyAsItsGraphSaysInTheOrderPutThere)
 TEST_F(PlacedLogicGraphTest, ASlotItsResponsesReadIsAddedNamedAndRemovedByHand)
 {
     ASSERT_EQ(Rows.Act("EntitySlots:slots", "add", {}), PropertyEditResult::Applied);
-    ASSERT_EQ(Rows.CommitEdit("EntitySlots:slots.slot.name", "bell"), PropertyEditResult::Applied);
+    ASSERT_EQ(Rows.CommitEdit("EntitySlots:slots.slot_2.name", "bell"), PropertyEditResult::Applied);
     EXPECT_NE(FindEntitySlot(EntitySlotsOf(Entities(), Director), "bell"), nullptr);
     EXPECT_EQ(Rows.CommitEdit("EntitySlots:slots.bell.name", "Not A Key"), PropertyEditResult::Refused);
     EXPECT_FALSE(Row("EntitySlots:slots.gate.name").has_value()) << "its graph names that one";

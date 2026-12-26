@@ -1,6 +1,16 @@
 #include <render/feature/BlendedMeshRenderFeature.h>
 
 #include <profiling/CpuScopeTimings.h>
+#include <render/CameraProjection.h>
+
+SceneReads AllowedSceneReads(SceneReads wanted, const RenderViewFrame& view)
+{
+    const bool color = wanted.Color && view.CopiesSceneColor;
+    return { .Depth = wanted.Depth,
+             .Color = color,
+             .Mirrored = wanted.Mirrored && color && view.MirrorsSceneOnScreen
+                      && HasPerspective(view.Camera.Projection) };
+}
 
 BlendedMeshRenderFeature::BlendedMeshRenderFeature(const RenderViewFrame& view, MeshRenderFeature& meshes)
     : View(view)
@@ -16,9 +26,7 @@ bool BlendedMeshRenderFeature::Setup(const RenderFeatureServices& services)
 
 SceneReads BlendedMeshRenderFeature::ReadsOfScene() const
 {
-    SceneReads reads = Meshes.BlendedReadsOfScene(View);
-    reads.Color = reads.Color && View.CopiesSceneColor;
-    return reads;
+    return AllowedSceneReads(Meshes.BlendedReadsOfScene(View), View);
 }
 
 void BlendedMeshRenderFeature::OnDraw(const RenderFrame& frame)
