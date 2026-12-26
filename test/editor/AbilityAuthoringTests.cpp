@@ -223,7 +223,7 @@ TEST(AbilityChecks, APulseWithMoreCuesThanARecordHasPlacesForIsAProblemAtItsPhas
         std::vector<AbilityDiagnostic> diagnostics =
             CheckAbilityData(data, "asset://abilities/automatic.sdata", names.Names());
         std::erase_if(diagnostics, [](const AbilityDiagnostic& diagnostic) { return diagnostic.Code != "capacity"; });
-        return AbilityProblems(diagnostics, data, DocumentRef{});
+        return AbilityProblems(diagnostics, data, names.Declared(), DocumentRef{});
     };
     EXPECT_TRUE(problemsOf(kAbilityPulseCueCapacity).empty());
     const std::vector<Problem> problems = problemsOf(kAbilityPulseCueCapacity + 1);

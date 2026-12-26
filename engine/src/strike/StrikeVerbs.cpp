@@ -6,13 +6,12 @@
 #include <ecs/World.h>
 #include <effects/EffectRegistry.h>
 #include <math/geometry/3d/ConeScatter.h>
-#include <physics/LinkedPhysicsQueries.h>
 #include <physics/PhysicsQueries.h>
 #include <strike/ShotSeeds.h>
 #include <strike/StrikeArea.h>
 #include <time/SimClock.h>
 #include <world/GravityFrame.h>
-#include <zone/ResolvedLinks.h>
+#include <zone/OwnedRay.h>
 
 #include <algorithm>
 #include <array>
@@ -33,10 +32,13 @@ StrikeOperations::StrikeOperations(World& world, const FixedSimulationLoop& cloc
     Reach.reserve(kMostAreaStrikes);
 }
 
-StrikeOperations::TraceEnd StrikeOperations::EndOf(const LinkedRaycastHit& traced, const Vec3d& origin,
+StrikeOperations::TraceEnd StrikeOperations::EndOf(const OwnedRaycastHit& owned, const Vec3d& origin,
                                                    const Vec3d& direction, float range)
 {
-    TraceEnd end{ .Hit = traced.Hit, .LegFrom = origin, .LegDirection = direction };
+    const LinkedRaycastHit& traced = owned.Ray;
+    TraceEnd end{
+        .Hit = traced.Hit, .LegFrom = origin, .LegDirection = direction, .GravityFrame = owned.GravityFrame
+    };
     float travelled = 0.0f;
     if (traced.Through)
     {
@@ -67,13 +69,6 @@ AuthoredQueryHandle StrikeOperations::ScaleQuery(std::string_view name)
         ScaleQueryName = name;
     }
     return ScaleQueryHandle;
-}
-
-void StrikeOperations::Cue(EntityId instigator, std::uint16_t family, GameplayTagId cue, const Vec3d& point,
-                           const Vec3d& normal, EntityId target, std::uint64_t tick)
-{
-    AppendSourcedCue(*Entities, instigator, family, instigator, GravityFrameOfRoot(*Entities, instigator),
-                     AbilityCueEntry{ .Cue = cue, .Tick = tick, .Point = point, .Normal = normal, .Target = target });
 }
 
 void StrikeOperations::StrikeAlong(EntityId instigator, EffectId effect, AuthoredQueryHandle scaleQuery,
@@ -120,8 +115,8 @@ VerbAnswer StrikeOperations::Trace(const VerbInvocation& invocation, EntityId in
     const Vec3d direction = ScatterInCone(aim.Direction, spread, NextShotSeed(world, instigator, invocation.Tick));
     const std::array<EntityId, 1> ignored{ instigator };
     const PhysicsQueryFilter filter{ .IncludeTriggers = false, .IgnoreEntities = ignored, .Collision = kShotQuery };
-    const TraceEnd end = EndOf(RaycastThroughLinks(PhysicsQueries(*Host.Physics), ActiveLinksOf(world),
-                                                   Host.LocalCollision, aim.Origin, direction, range, filter),
+    const TraceEnd end = EndOf(RaycastFromOwner(world, instigator, PhysicsQueries(*Host.Physics), Host.LocalCollision,
+                                                aim.Origin, direction, range, filter),
                                aim.Origin, direction, range);
     ++TraceCount;
     if (end.Hit.Hit)
@@ -129,10 +124,19 @@ VerbAnswer StrikeOperations::Trace(const VerbInvocation& invocation, EntityId in
         if (world.IsAlive(end.Hit.Entity))
             StrikeAlong(instigator, applied, scaleQuery, kind.value_or(GameplayTagId{}), end,
                         Clock->TimeOfTick(invocation.Tick));
-        Cue(instigator, kTraceCues, impactCue.value_or(GameplayTagId{}), end.Point, end.Hit.Normal, end.Hit.Entity,
-            invocation.Tick);
+        AppendSourcedCue(world, instigator, kTraceCues, instigator, end.GravityFrame,
+                         AbilityCueEntry{ .Cue = impactCue.value_or(GameplayTagId{}),
+                                          .Tick = invocation.Tick,
+                                          .Point = end.Point,
+                                          .Normal = end.Hit.Normal,
+                                          .Target = end.Hit.Entity });
     }
-    Cue(instigator, kTraceCues, cue.value_or(GameplayTagId{}), end.Leaves, direction, EntityId{}, invocation.Tick);
+    AppendSourcedCue(world, instigator, kTraceCues, instigator, GravityFrameOfRoot(world, instigator),
+                     AbilityCueEntry{ .Cue = cue.value_or(GameplayTagId{}),
+                                      .Tick = invocation.Tick,
+                                      .Point = end.Leaves,
+                                      .Normal = direction,
+                                      .Target = EntityId{} });
     return VerbAnswer{};
 }
 
@@ -149,7 +153,12 @@ VerbAdmission StrikeOperations::Area(const VerbInvocation& invocation, EntityId 
     const Vec3d up = normal.value_or(Vec3d::Up());
     ++AreaCount;
     // Shown whatever it reaches, or whether anything can be struck at all.
-    Cue(instigator, kAreaCues, cue.value_or(GameplayTagId{}), point, up, EntityId{}, invocation.Tick);
+    AppendSourcedCue(world, instigator, kAreaCues, instigator, GravityFrameOfRoot(world, instigator),
+                     AbilityCueEntry{ .Cue = cue.value_or(GameplayTagId{}),
+                                      .Tick = invocation.Tick,
+                                      .Point = point,
+                                      .Normal = up,
+                                      .Target = EntityId{} });
     FindStruckInArea(*Host.Physics, world,
                      StrikeArea{ .Point = point,
                                  .Normal = up,

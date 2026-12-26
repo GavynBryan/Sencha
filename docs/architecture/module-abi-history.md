@@ -4815,6 +4815,7 @@ a cue at `aim.start` shows falls the way of the side it is on. `HeldPoint` and `
 `PhysicsTraceAnswer` gains `Up`, and `physics.trace` answers it as `up`: which way is up at the hit. A query of a game's own that
 fills a hit local may answer it too. `AbilityLocalValue` keeps it as `GravityFrame`, for a cue at the hit or at a local set
 from its point, `AbilityHitLayout` gains `Up`, and `AbilityHitField` too, authored `field: up`.
+`strike.trace` starts on the side of an opening the aim's origin is on, and its `impact_cue` falls the way things do where it struck.
 
 `IsReplicated` answers alike on a client: a snapshot marks what it makes or recognises there with `NetReplicated`, and
 `UnmarkReplicated` takes the mark off what the client keeps and has no name for any longer.

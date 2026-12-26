@@ -10,6 +10,7 @@
 #include <math/Vec.h>
 #include <physics/PhysicsQueries.h>
 #include <strike/StrikeDelivery.h>
+#include <world/GravityFrame.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -20,7 +21,7 @@
 
 class AuthoredEventDispatcher;
 class AuthoredQueryDispatcher;
-struct LinkedRaycastHit;
+struct OwnedRaycastHit;
 struct FixedSimTime;
 class FixedSimulationLoop;
 class LocalCollisionSets;
@@ -120,8 +121,8 @@ public:
     [[nodiscard]] std::uint64_t BeyondMost() const { return BeyondMostCount; }
 
 private:
-    // Where a ray ended: what it met, where it left the instigator's side, where
-    // its last leg set out from, which way, and how far along that leg.
+    // Where a ray ended: what it met, where it left the instigator's side, where its last leg
+    // set out from, which way, how far along that leg, and which way something falls at its end.
     struct TraceEnd
     {
         RaycastHit Hit;
@@ -130,16 +131,15 @@ private:
         Vec3d LegFrom = Vec3d::Zero();
         Vec3d LegDirection = Vec3d::Forward();
         float LegDistance = 0.0f;
+        ::GravityFrame GravityFrame{};
     };
 
-    [[nodiscard]] static TraceEnd EndOf(const LinkedRaycastHit& traced, const Vec3d& origin, const Vec3d& direction,
+    [[nodiscard]] static TraceEnd EndOf(const OwnedRaycastHit& owned, const Vec3d& origin, const Vec3d& direction,
                                         float range);
     void StrikeAlong(EntityId instigator, EffectId effect, AuthoredQueryHandle scaleQuery, GameplayTagId kind,
                      const TraceEnd& end, const FixedSimTime& now);
     [[nodiscard]] EffectId EffectOf(AuthoredDataRef effect) const;
     [[nodiscard]] AuthoredQueryHandle ScaleQuery(std::string_view name);
-    void Cue(EntityId instigator, std::uint16_t family, GameplayTagId cue, const Vec3d& point, const Vec3d& normal,
-             EntityId target, std::uint64_t tick);
 
     World* Entities;
     const FixedSimulationLoop* Clock;
