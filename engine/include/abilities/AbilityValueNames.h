@@ -30,8 +30,9 @@ inline constexpr std::array<AbilityNamed<AbilityLocalType>, 7> kAbilityLocalType
     { "entities", AbilityLocalType::Entities },
 } };
 
-inline constexpr std::array<AbilityNamed<AbilityHitField>, 3> kAbilityHitFieldNames{ {
+inline constexpr std::array<AbilityNamed<AbilityHitField>, 4> kAbilityHitFieldNames{ {
     { "entity", AbilityHitField::Entity },
     { "point", AbilityHitField::Point },
     { "normal", AbilityHitField::Normal },
+    { "up", AbilityHitField::Up },
 } };

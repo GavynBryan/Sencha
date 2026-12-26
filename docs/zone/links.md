@@ -1369,7 +1369,7 @@ It is opt-in per call site. Every caller takes the sets from
 `CharacterMoverPool::LocalCollision`, the one route characters use:
 `ProjectileSystem::Services::LocalCollision` and `PhysicsQueryOperations`, both
 given them by the engine, and so are `InteractUseOperations` and the platformer's camera. `physics.trace` uses it and answers `link`, the
-`WorldLink` entity it came through. `physics.clear_path` does not: it asks
+`WorldLink` entity it came through, and `up`, which way is up past it. `physics.clear_path` does not: it asks
 whether a line reaches its end, which a line through a link never does, so a
 line into an aperture meets whatever stands behind it and is not clear. A projectile's
 sweep uses it and relocates the projectile through the link
@@ -1420,7 +1420,7 @@ The reach is longer than an arm and what it holds, and no longer than it has to 
 | Asks | For |
 |---|---|
 | `ProjectileSystem::Launch`, and so `projectile.launch` | where a shot starts, which way it falls and the zone it is in |
-| `physics.trace`, `physics.overlap` | the origin, when it has an `ignore`: that is taken for whose it is |
+| `physics.trace`, `physics.overlap` | the origin, when it has an `ignore`: that is taken for whose it is. A trace answers which way is `up` at its hit as well, and with no `ignore` that is the World's as the link changes it |
 | `FindUseCandidate`, and so `interact.use` | the activator's ray |
 | `CarryReachOf`, and a hold through a link | the carrier's eye |
 | `ContactLineSystem` | which opening a line has to begin at (`docs/gameplay/contact-lines.md`) |

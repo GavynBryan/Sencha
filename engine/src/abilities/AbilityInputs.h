@@ -33,10 +33,13 @@ public:
 
     // Where a shot of the actor's sets out, found once however many values read it.
     [[nodiscard]] const AbilityHeldPoint& AimStart() const;
+    // Which way something falls that is let go of at the place `place` reads. None where it was not found with the place.
+    [[nodiscard]] std::optional<GravityFrame> GravityFrameOfPlace(const CompiledAuthoredValue& place) const;
 
 private:
     [[nodiscard]] AuthoredValue PortValue(const AbilityInput& input) const;
     [[nodiscard]] AuthoredValue LocalValue(const AbilityInput& input) const;
+    [[nodiscard]] AuthoredValue HitFieldValue(const AbilityLocalValue& hit, AbilityHitField field) const;
     [[nodiscard]] AuthoredValue ParameterValue(const AbilityInput& input) const;
     [[nodiscard]] AuthoredReading LocalIfSet(const AbilityInput& input, AuthoredValue& scratch) const;
     [[nodiscard]] AuthoredReading Attribute(const AbilityInput& input, AuthoredValue& scratch) const;

@@ -1290,6 +1290,80 @@ TEST_F(AbilityReplication, WhatIsShownAtAMuzzlePastAnOpeningFallsTheFarSidesWayA
     }
 }
 
+// The trace went through an opening and says which way is up there. A point copied from its hit is as far through.
+TEST_F(AbilityReplication, WhatIsShownAtAHitFallsTheWayTheTraceSaysAndAsTheActorWhereItSaysNothing)
+{
+    constexpr std::string_view kImpacts = R"({
+        "input_default": { "action": "Input.PrimaryFire" },
+        "locals": [ { "key": "l_hit", "type": "hit" }, { "key": "l_struck", "type": "vec3" } ],
+        "phases": [ { "key": "p_fire", "enter": [
+            { "key": "o_trace", "op": "query", "query": "test.trace", "into": "l_hit" },
+            { "key": "o_copy", "op": "set", "local": "l_struck", "when": { "key": "w_copy", "hit": "l_hit" },
+              "from": { "local": "l_hit", "field": "point" } },
+            { "key": "o_whole", "op": "cue", "cue": "cue.impact", "when": { "key": "w_whole", "hit": "l_hit" },
+              "at": { "local": "l_hit" } },
+            { "key": "o_point", "op": "cue", "cue": "cue.impact", "when": { "key": "w_point", "hit": "l_hit" },
+              "at": { "local": "l_hit", "field": "point" } },
+            { "key": "o_up", "op": "cue", "cue": "cue.muzzle", "when": { "key": "w_up", "hit": "l_hit" },
+              "at": { "local": "l_hit", "field": "up" } },
+            { "key": "o_copied", "op": "cue", "cue": "cue.impact", "at": { "local": "l_struck" } } ],
+          "while": { "every": 1, "ops": [
+            { "key": "o_pulse", "op": "cue", "cue": "cue.impact", "when": { "key": "w_pulse", "hit": "l_hit" },
+              "at": { "local": "l_hit" } },
+            { "key": "o_pulse_copied", "op": "cue", "cue": "cue.impact", "at": { "local": "l_struck" } } ] },
+          "then": [ { "key": "t_end", "to": "end" } ] } ] })";
+    const GravityFrame ceiling = GravityFrameTurnedBy(TurnedByDegrees(180.0f, 0.0f, 0.0f));
+    Grant(kImpacts, "asset://abilities/impacts.sdata");
+    Authority.Entities.AddComponent<GravityFrame>(Actor, ceiling);
+    StepShownEverywhere();
+    for (const auto& [up, falls] : { std::pair{ UpOf(kPastTheOpening), kPastTheOpening },
+                                     std::pair{ Vec3d::Zero(), ceiling } })
+    {
+        Authority.Trace.Struck = kStruck;
+        Authority.Trace.Struck->Up = up;
+        Authority.Impacts = {};
+        Client.Impacts = {};
+        Authority.Showings = {};
+        Client.Showings = {};
+        StepShownEverywhere({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } });
+        for (const Machine* machine : { &Authority, &Client })
+        {
+            SCOPED_TRACE(machine == &Authority ? "the authority" : "an observer");
+            ExpectEachFalls(machine->Impacts, 5, falls);
+            ExpectShownAt(machine->Showings, { UpOf(falls) });
+        }
+    }
+}
+
+// Who set it has stepped back by then, and the end of their gun with them.
+TEST_F(AbilityReplication, WhatIsShownAtAMuzzleKeptFromAnEarlierPhaseIsWhereItWasAndFallsAsThingsDoThere)
+{
+    Grant(R"({
+        "input_default": { "action": "Input.PrimaryFire", "policy": "press_release" },
+        "locals": [ { "key": "l_muzzle", "type": "vec3" } ],
+        "phases": [
+          { "key": "p_aim", "enter": [ { "key": "o_set", "op": "set", "local": "l_muzzle", "from": { "port": "aim.start" } } ],
+            "then": [ { "key": "t_go", "on": "release", "to": "p_fire" } ] },
+          { "key": "p_fire",
+            "enter": [ { "key": "o_shot", "op": "cue", "cue": "cue.impact", "at": { "local": "l_muzzle" } } ],
+            "while": { "every": 1, "ops": [
+              { "key": "o_pulse", "op": "cue", "cue": "cue.impact", "at": { "local": "l_muzzle" } } ] },
+            "then": [ { "key": "t_end", "to": "end" } ] } ] })",
+          "asset://abilities/kept.sdata");
+    StepShownEverywhere();
+    Authority.Host.FindHeldPoint = PastTheOpening;
+    StepShownEverywhere({ { kFire, InputEdgeKind::Press } });
+    const Vec3d kept = MuzzleOf(Authority.Entities, Actor);
+    Authority.Host.FindHeldPoint = {};
+    WalkOn({ { kFire, InputEdgeKind::Release } });
+    for (const Machine* machine : { &Authority, &Client })
+    {
+        SCOPED_TRACE(machine == &Authority ? "the authority" : "an observer");
+        ExpectShownAt(machine->Impacts, { kept, kept });
+        ExpectEachFalls(machine->Impacts, 2, kPastTheOpening);
+    }
+}
+
 TEST_F(AbilityReplication, TheOwnerSeesTheirMuzzlePastAnOpeningFlashAsTheFarSideFalls)
 {
     Client.Host.FindHeldPoint = PastTheOpening;

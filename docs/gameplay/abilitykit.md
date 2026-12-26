@@ -359,8 +359,8 @@ An ability is content: an `ability.definition` data asset
   Arguments come from a constant (the verb-binding forms: `const`, `tag`, `data`,
   `asset`, `entity`), a `port` (`actor`, `instigator`, `aim.origin`,
   `aim.start`, `aim.direction`, `phase.progress`, `phase.ticks`, `pulse`, `time.scale`,
-  `source`, and `target` inside an op with `targets`), a `local` (with `field`
-  on a hit), or a `param`. `source` is the entity the activation's grant came from (below);
+  `source`, and `target` inside an op with `targets`), a `local` (on a hit with a
+  `field`: `entity`, `point`, `normal`, or `up`, which way is up there), or a `param`. `source` is the entity the activation's grant came from (below);
   like `target` and entity locals, it may be dead or absent, so an operation
   that needs a component on it needs an `entity` guard.
   `aim.start` is where a shot of the actor's sets out: `aim.origin`, or past an opening of a link that the
@@ -368,8 +368,15 @@ An ability is content: an `ability.definition` data asset
   or the sound of a shot goes there. An argument that finds that place itself, a `held vector3` in the
   [vocabulary](../reference/vocabulary.md), is given `aim.origin`: `aim.start`, or a local that any `set` takes from it, would
   go through an opening twice there and is refused (`past_openings_twice`). It is read once, as its op runs. A lease that is
-  given it, such as an `audio.loop` at a `point`, stays at that place and does not follow the gun. What a cue there shows, or
-  at a local that any `set` takes from it, falls the way of the side the muzzle is on as the cue is given.
+  given it, such as an `audio.loop` at a `point`, stays at that place and does not follow the gun. What a cue there shows
+  falls the way of the side the muzzle is on.
+- **Which way things fall at a place.** A hit local, and a `vec3` local that a `set` takes from `aim.start`, from a hit's
+  `point` or from another such local, keeps which way something falls there with the place, as it was when the place was found. A
+  cue at it, in this phase or a later one, shows what it shows falling that way. For a hit it is what the query answers as `up`.
+  `physics.trace` answers it for whoever holds the origin, changed by every opening between them and the hit, so sparks past a
+  link that carries gravity fall as things do there. On the actor's own side it is the actor's own frame to the bit. A game's
+  query that fills a hit may answer an `up` too (a `vector3`). For one that does not, and at any other place, what a cue shows
+  falls as the actor does.
 - **Cues of a pulse.** The pulse of a phase gives up to `kAbilityPulseCueCapacity` (4) cues, each with a condition and a
   place of its own; a fifth is refused (`capacity`). Each one costs every record its place in memory and every pulse
   its bits on the wire. Four is enough because a cue is needed only where the place or the condition differs: a shot has
@@ -853,7 +860,7 @@ Per actor with grants, 1,468 bytes on its row: `AbilityCueLog` 712,
 `AbilityPresentationState` 624, `ActiveAbilities` 96 (a handle per slot),
 `AbilityGrants` 20 (a handle, counts of all, effect-held and transient grants,
 and the next id) and `ActorTime` 16. Each
-grant adds 48 in `AbilityGrantLists`, and each running or lingering activation 816
+grant adds 48 in `AbilityGrantLists`, and each running or lingering activation 1,008
 in `AbilityActivations`. The 712 bytes of `AbilityPredictedCues` are only on the
 actor a client predicts.
 

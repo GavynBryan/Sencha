@@ -34,6 +34,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -47,11 +48,14 @@ namespace
 constexpr std::string_view kShot = R"({
     "input_default": { "action": "Input.PrimaryFire" },
     "prediction": "simulation",
-    "locals": [ { "key": "l_hit", "type": "hit" }, { "key": "l_muzzle", "type": "vec3" } ],
+    "locals": [ { "key": "l_hit", "type": "hit" }, { "key": "l_muzzle", "type": "vec3" },
+                { "key": "l_struck", "type": "vec3" } ],
     "phases": [ { "key": "p_fire", "while": { "every": 1, "ops": [
         { "key": "o_muzzle", "op": "set", "local": "l_muzzle", "from": { "port": "aim.start" } },
         { "key": "o_pulse_flash", "op": "cue", "cue": "cue.flash", "at": { "local": "l_muzzle" } },
-        { "key": "o_pulse_eye", "op": "cue", "cue": "cue.eye", "at": { "port": "aim.origin" } } ] },
+        { "key": "o_pulse_eye", "op": "cue", "cue": "cue.eye", "at": { "port": "aim.origin" } },
+        { "key": "o_pulse_impact", "op": "cue", "cue": "cue.impact", "when": { "key": "w_pulse_struck", "hit": "l_hit" },
+          "at": { "local": "l_hit" } } ] },
       "enter": [
         { "key": "o_flash", "op": "cue", "cue": "cue.flash", "at": { "port": "aim.start" } },
         { "key": "o_eye", "op": "cue", "cue": "cue.eye", "at": { "port": "aim.origin" } },
@@ -59,7 +63,10 @@ constexpr std::string_view kShot = R"({
           "arguments": { "origin": { "port": "aim.origin" }, "direction": { "port": "aim.direction" },
                          "range": { "const": 30.0 }, "ignore": { "port": "actor" } } },
         { "key": "o_impact", "op": "cue", "cue": "cue.impact", "when": { "key": "w_struck", "hit": "l_hit" },
-          "at": { "local": "l_hit" } } ],
+          "at": { "local": "l_hit" } },
+        { "key": "o_struck", "op": "set", "local": "l_struck", "when": { "key": "w_copied", "hit": "l_hit" },
+          "from": { "local": "l_hit", "field": "point" } },
+        { "key": "o_at_copy", "op": "cue", "cue": "cue.at_copy", "at": { "local": "l_struck" } } ],
       "then": [ { "key": "t_end", "to": "end" } ] } ] })";
 
 enum class Runs : std::uint8_t
@@ -85,7 +92,7 @@ struct Shooting : OpeningsInWalls
         world.EnsureResource<AbilityPredictionJournal>();
         world.EnsureResource<AbilityActivations>();
         InstallAuthoredVocabulary(world);
-        for (const char* cue : { "cue.flash", "cue.eye", "cue.impact" })
+        for (const char* cue : { "cue.flash", "cue.eye", "cue.impact", "cue.at_copy" })
             (void)world.GetResource<GameplayTagRegistry>().RegisterTag(cue);
         EXPECT_TRUE(InstallEngineVocabulary(world));
         Actions.Rebuild(std::vector<InputActionDefinition>{ { .Name = "Input.PrimaryFire" } });
@@ -160,7 +167,7 @@ struct Shooting : OpeningsInWalls
         ++Now;
     }
 
-    // What the pulse of the shot made last gave: a flash at a copy of the muzzle's place, then a cue at the eye.
+    // What the pulse of the shot made last gave: a flash at a copy of the muzzle's place, a cue at the eye, an impact.
     AbilityPulseCues LastPulse()
     {
         const auto records = AbilityRecordsOf(Entities(), Shooter);
@@ -388,7 +395,19 @@ TEST(AbilityAimStart, AnImpactHasTheNormalOfWhatItStruckAndNamesNoTarget)
     }
 }
 
-// The far side's way is that of the same shooter once they have gone through.
+namespace
+{
+// The way the same shooter falls once they have gone through.
+GravityFrame FrameOfOneGoneThrough(const OpeningPair& door)
+{
+    Shooting through(Runs::AsTheAuthority, kGunLength, DockDirectionBoth, door);
+    through.Entities().AddComponent<GravityFrame>(through.Shooter, GravityFrame{});
+    through.FaceTheDoorFrom(0.0f);
+    through.GoThrough(DockSide::A);
+    return GravityFrameOf(through.Entities(), through.Shooter);
+}
+} // namespace
+
 TEST(AbilityAimStart, WhatIsShownThereFallsTheWayOfTheSideItIsOn)
 {
     int fallsAnotherWayThere = 0;
@@ -417,15 +436,59 @@ TEST(AbilityAimStart, WhatIsShownThereFallsTheWayOfTheSideItIsOn)
             expectFalls(here, here);
 
             scene.FaceTheDoorFrom(kGunLength - 0.3f);
-            Shooting through(Runs::AsTheAuthority, kGunLength, DockDirectionBoth, door);
-            through.Entities().AddComponent<GravityFrame>(through.Shooter, GravityFrame{});
-            through.FaceTheDoorFrom(0.0f);
-            through.GoThrough(DockSide::A);
-            const GravityFrame there = GravityFrameOf(through.Entities(), through.Shooter);
+            const GravityFrame there = FrameOfOneGoneThrough(door);
             fallsAnotherWayThere += FallAlike(here, there) ? 0 : 1;
             expectFalls(there, here);
         }
     EXPECT_GT(fallsAnotherWayThere, 0);
+}
+
+// Each impact, its pulse's and one at a copy of its point.
+void ExpectImpactsFall(Shooting& scene, const std::function<bool(const GravityFrame&)>& asExpected)
+{
+    scene.AbilityTick(InputEdgeKind::Press);
+    const std::optional<AbilityCueEntry> impact = scene.LastCue("cue.impact");
+    const std::optional<AbilityCueEntry> atCopy = scene.LastCue("cue.at_copy");
+    ASSERT_TRUE(impact && atCopy);
+    EXPECT_TRUE(asExpected(impact->GravityFrame)) << impact->GravityFrame.Rotation;
+    EXPECT_TRUE(asExpected(atCopy->GravityFrame)) << atCopy->GravityFrame.Rotation;
+    const AbilityPulseCue pulse = scene.LastPulse().Cues[2];
+    ASSERT_EQ(pulse.Given, 1u);
+    EXPECT_TRUE(asExpected(pulse.Place.GravityFrame)) << pulse.Place.GravityFrame.Rotation;
+}
+
+// The end of the gun is past the opening already, or the ray goes through it.
+TEST(AbilityAimStart, AnImpactPastAnOpeningFallsTheWayOfTheSideItIsOn)
+{
+    for (const OpeningPair& door : EveryPairOfOpenings())
+    {
+        const GravityFrame there = FrameOfOneGoneThrough(door);
+        for (const Runs runs : { Runs::AsTheAuthority, Runs::AsTheOwner })
+            for (const float eyeShortOfTheDoor : { -0.3f, 0.3f })
+            {
+                SCOPED_TRACE(door.Name + (runs == Runs::AsTheOwner ? ", as the owner " : ", as the authority ")
+                             + std::to_string(eyeShortOfTheDoor));
+                Shooting scene(runs, kGunLength, DockDirectionBoth, door);
+                scene.Entities().AddComponent<GravityFrame>(scene.Shooter, GravityFrame{});
+                scene.FaceTheDoorFrom(kGunLength + eyeShortOfTheDoor);
+                ExpectImpactsFall(scene, [&](const GravityFrame& falls) { return FallAlike(falls, there); });
+            }
+    }
+}
+
+TEST(AbilityAimStart, AnImpactOnTheActorsOwnSideFallsAsTheyDoToTheBit)
+{
+    for (const Quatf& ground : { Quatf::Identity(), Turned(180.0f, 0.0f), Turned(37.0f, 71.0f) })
+    {
+        SCOPED_TRACE(ground);
+        Shooting scene(Runs::AsTheAuthority, kGunLength, DockDirectionBoth,
+                       { "", Quatf::Identity(), Turned(90.0f, 0.0f), LinkGravity::Carried });
+        scene.Entities().AddComponent<GravityFrame>(scene.Shooter, GravityFrame{});
+        ASSERT_TRUE(SetGravityFrame(scene.Entities(), scene.Shooter, ground, { "test" }));
+        const GravityFrame held = GravityFrameOf(scene.Entities(), scene.Shooter);
+        scene.Stand(scene.RoomDoor, 1.0f);
+        ExpectImpactsFall(scene, [&](const GravityFrame& falls) { return SameFrameBytes(falls, held); });
+    }
 }
 
 TEST(AbilityAimStart, WithNoOpeningBetweenItIsTheAimsOriginToTheBit)

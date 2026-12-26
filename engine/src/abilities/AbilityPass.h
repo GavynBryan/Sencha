@@ -164,8 +164,10 @@ private:
     [[nodiscard]] bool AuthorityRuns(const AbilityActor& actor, const AbilityRecord& guess) const;
     // Whether a client's guess runs `op` at its ability's prediction level.
     [[nodiscard]] bool Predicts(const AbilityDefinition& definition, const AbilityOp& op) const;
-    void Write(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition, std::uint8_t local,
-               const AuthoredValue* answer, const AbilityHitLayout& hit = {});
+    // Writes what a query or a set found, or that it found nothing, into the local of `op`. `atPlace` is which way things
+    // fall at the place a set copies.
+    void Write(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition, const AbilityOp& op,
+               const AuthoredValue* found, const std::optional<GravityFrame>& atPlace);
     int ClaimSlot(const AbilityActor& actor);
     [[nodiscard]] std::uint8_t NextCueOrdinal(EntityId actor, std::uint64_t activation, std::uint16_t op,
                                               EntityId target);

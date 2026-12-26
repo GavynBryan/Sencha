@@ -3061,17 +3061,20 @@ described in `docs/navigation/runtime.md`, "Agents".
   past it is in its Physics set. Keep the zones past the links near a predicted pawn in
   Physics on its machine.
 
-## A traced impact past a link that carries gravity
+## What a discrete cue at a hit struck
 
-- **What:** a cue at the hit of a `physics.trace` that went through an opening is given on the far side, and what it shows
-  falls as the actor does. Past a link that carries gravity, the sparks of a hitscan weapon fall the shooter's way and not
-  the wall's. A projectile's impact falls as the projectile did, which is right.
-- **Where:** `AbilityPass::PlaceOf` (`engine/src/abilities/AbilityPass.cpp`), which takes the muzzle's frame for a cue at
-  `aim.start` and the actor's for any other. A hit local keeps no word of the openings: the trace answers `link`, the last
-  one, and `AbilityLocalValue` drops it.
-- **Consumer:** a hitscan weapon with an impact cue, fired through such a link.
-- **Trigger:** the first of those. Have the trace answer the frame there (`GravityFrameOfOwnerPast` over the path it took),
-  keep it in the hit local, and give it to the cue as `aim.start`'s is.
+- **What:** a discrete cue at a hit says where it struck and the normal there, and not what it struck, so nothing its
+  presentation plays can be put on that entity. A cue of a pulse does say it, and so does one given over a target list, which
+  names the target.
+- **Why:** the owner's guess of a cue and the authority's entry for it are one occurrence when their targets agree
+  (`AbilityCueOccurrence`). With what was struck as the target, a shot the owner guessed would hit one thing and the authority
+  had hit another would be shown twice, once at each.
+- **Where:** `AbilityPass::GiveCue` (`engine/src/abilities/AbilityPass.cpp`), `AbilityCueEntry`
+  (`engine/include/abilities/AbilityCueLog.h`) and its wire.
+- **What it takes:** a field of its own in the entry for what was struck, which `AbilityCueOccurrence` leaves out, sent as a wire
+  entity (64 bits an entry, only where it is set) and handed to the presentation as its `target` where the entry has none. That
+  changes the protocol.
+- **Trigger:** the first cue of a single shot whose presentation is given its `target`, such as a mark that stays on what it struck.
 
 ## A projectile's crossing time when it stops in the tick
 

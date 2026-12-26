@@ -75,7 +75,7 @@ TEST_F(PhysicsAuthoredQueryTest, ATraceAnswersWhatItStruckAndWhere)
 {
     const AuthoredValue arguments[] = { Vector(0, 5, 0), Vector(0, -1, 0), AuthoredValue::Float(10.0), {}, {} };
     ASSERT_EQ(Ask(AuthoredApiDefinition<PhysicsQueryOperations>::Name_Trace, arguments), AuthoredQueryStatus::Value);
-    ASSERT_EQ(Result.Children().size(), 7u);
+    ASSERT_EQ(Result.Children().size(), 8u);
     bool hit = false;
     EntityId entity;
     AuthoredVectorValue point;
@@ -94,6 +94,9 @@ TEST_F(PhysicsAuthoredQueryTest, ATraceAnswersWhatItStruckAndWhere)
     GameplayTagId region{ 9 };
     ASSERT_TRUE(Result.Children()[6].TryGetTag(region));
     EXPECT_FALSE(region.IsValid()) << "a box has no regions";
+    AuthoredVectorValue up;
+    ASSERT_TRUE(Result.Children()[7].TryGetVector(up));
+    EXPECT_EQ(up.Components[1], 1.0) << "nobody holds the origin, so the World's";
 }
 
 TEST_F(PhysicsAuthoredQueryTest, AMissIsAnAnswerNotAnAbsence)

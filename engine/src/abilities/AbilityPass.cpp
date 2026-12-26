@@ -23,6 +23,28 @@ bool AsksIfTargetIsLost(const AbilityDefinition& definition, std::uint16_t condi
     const std::uint16_t input = definition.Conditions[condition].Subject.Input;
     return input < definition.Inputs.size() && definition.Inputs[input].Kind == AbilityInputKind::TargetLost;
 }
+
+// Which way something falls where a query says `up` is up: as the actor does, to the bit, where their up is the same.
+std::optional<GravityFrame> GravityFrameWhereUpIs(const AuthoredValue& up, const GravityFrame& ofActor)
+{
+    Vec3d direction;
+    if (!AuthoredValueTraits<Vec3d>::Decode(up, direction) || direction.SqrMagnitude() == 0.0f)
+        return std::nullopt;
+    return direction == UpOf(ofActor) ? ofActor : GravityFrameWithUp(direction.Normalized());
+}
+
+void WriteHit(AbilityLocalValue& local, std::span<const AuthoredValue> answer, const AbilityHitLayout& hit,
+              const GravityFrame& ofActor)
+{
+    if (answer.size() <= std::max({ hit.Hit, hit.Entity, hit.Point, hit.Normal, hit.Up.value_or(0) }))
+        return;
+    local.Set = answer[hit.Hit].TryGetBool(local.Hit);
+    (void)answer[hit.Entity].TryGetEntity(local.Entity);
+    (void)AuthoredValueTraits<Vec3d>::Decode(answer[hit.Point], local.Point);
+    (void)AuthoredValueTraits<Vec3d>::Decode(answer[hit.Normal], local.Normal);
+    if (hit.Up)
+        local.GravityFrame = GravityFrameWhereUpIs(answer[*hit.Up], ofActor);
+}
 } // namespace
 
 AbilityPass::AbilityPass(World& world, AbilityPassBuffers& buffers, const AbilityHost& host, const FixedSimTime& now,
@@ -444,8 +466,8 @@ AbilityCuePlace AbilityPass::PlaceOf(const AbilityActor& actor, std::size_t slot
                                      const AbilityInputs& inputs)
 {
     AbilityCuePlace place;
-    place.GravityFrame = GravityFrameForEffect(op.AtAimStart ? inputs.AimStart().GravityFrame
-                                                             : GravityFrameOfRoot(Entities, actor.Entity));
+    const std::optional<GravityFrame> there = op.At ? inputs.GravityFrameOfPlace(*op.At) : std::nullopt;
+    place.GravityFrame = GravityFrameForEffect(there ? *there : GravityFrameOfRoot(Entities, actor.Entity));
     if (op.AtHit != kAbilityNoLocal)
     {
         const AbilityLocalValue& hit = actor.Locals(slot).Values[op.AtHit];
@@ -607,13 +629,14 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
     case AbilityOpKind::Query:
     {
         const bool answered = Evaluator.Read(op.From, reading, Scratch);
-        Write(actor, slot, definition, op.Local, answered ? &Scratch : nullptr, op.HitFields);
+        Write(actor, slot, definition, op, answered ? &Scratch : nullptr, std::nullopt);
         traced.Answer = answered ? VerbAdmission::Accepted : VerbAdmission::Unavailable;
         Trace(traced);
         return Live(actor, slot);
     }
     case AbilityOpKind::Set:
-        Write(actor, slot, definition, op.Local, Evaluator.Read(op.From, reading, Scratch) ? &Scratch : nullptr);
+        Write(actor, slot, definition, op, Evaluator.Read(op.From, reading, Scratch) ? &Scratch : nullptr,
+              inputs.GravityFrameOfPlace(op.From));
         return true;
     case AbilityOpKind::Commit:
         if (Commit(actor, slot, definition, op.Groups).Paid || !op.EndsOnFail)
@@ -631,21 +654,20 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
 }
 
 void AbilityPass::Write(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
-                        std::uint8_t local, const AuthoredValue* found, const AbilityHitLayout& hit)
+                        const AbilityOp& op, const AuthoredValue* found, const std::optional<GravityFrame>& atPlace)
 {
-    if (local == kAbilityNoLocal)
+    if (op.Local == kAbilityNoLocal)
         return;
     AbilityRecordLocals& locals = actor.Locals(slot);
-    AbilityLocalValue& value = locals.Values[local];
+    AbilityLocalValue& value = locals.Values[op.Local];
     value = AbilityLocalValue{};
-    const AbilityLocalType type = definition.Locals[local].Type;
+    const AbilityLocalType type = definition.Locals[op.Local].Type;
     if (type == AbilityLocalType::Entities)
         locals.EntityCount = 0;
     if (found == nullptr)
         return;
     const AuthoredValue& answer = *found;
 
-    const auto vector = [](const AuthoredValue& from, Vec3d& to) { return AuthoredValueTraits<Vec3d>::Decode(from, to); };
     bool truth = false;
     std::int64_t whole = 0;
     switch (type)
@@ -665,22 +687,15 @@ void AbilityPass::Write(const AbilityActor& actor, std::size_t slot, const Abili
             value.Set = answer.TryGetFloat(value.Number);
         break;
     case AbilityLocalType::Vec3:
-        value.Set = vector(answer, value.Point);
+        value.Set = AuthoredValueTraits<Vec3d>::Decode(answer, value.Point);
+        value.GravityFrame = atPlace;
         break;
     case AbilityLocalType::Entity:
         value.Set = answer.TryGetEntity(value.Entity);
         break;
     case AbilityLocalType::Hit:
-    {
-        const std::span<const AuthoredValue> fields = answer.Children();
-        if (fields.size() <= std::max({ hit.Hit, hit.Entity, hit.Point, hit.Normal }))
-            break;
-        value.Set = fields[hit.Hit].TryGetBool(value.Hit);
-        (void)fields[hit.Entity].TryGetEntity(value.Entity);
-        (void)vector(fields[hit.Point], value.Point);
-        (void)vector(fields[hit.Normal], value.Normal);
+        WriteHit(value, answer.Children(), op.HitFields, GravityFrameOfRoot(Entities, actor.Entity));
         break;
-    }
     case AbilityLocalType::Entities:
         for (const AuthoredValue& element : answer.Children())
         {

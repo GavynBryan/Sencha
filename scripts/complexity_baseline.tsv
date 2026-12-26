@@ -198,7 +198,7 @@
 18	engine/src/abilities/AbilityPass.cpp	AbilityPass::Run
 24	engine/src/abilities/AbilityPass.cpp	AbilityPass::Sweep
 28	engine/src/abilities/AbilityPass.cpp	AbilityPass::TryStart
-17	engine/src/abilities/AbilityPass.cpp	AbilityPass::Write
+16	engine/src/abilities/AbilityPass.cpp	AbilityPass::Write
 25	engine/src/abilities/AbilitySystem.cpp	Press
 36	engine/src/abilities/AbilitySystem.cpp	RunAbilityPass
 26	engine/src/abilities/AbilitySystem.cpp	SyncEffectGrants

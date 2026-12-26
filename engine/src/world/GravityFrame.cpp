@@ -3,6 +3,7 @@
 #include <ecs/World.h>
 #include <math/UnitRotation.h>
 #include <math/geometry/3d/RigidMapping.h>
+#include <math/geometry/3d/ShortestTurnFromUp.h>
 #include <world/transform/PresentationPose.h>
 #include <world/transform/TransformComponents.h>
 
@@ -176,6 +177,8 @@ GravityFrame CarriedGravityFrame(const GravityFrame& frame, const Quatf& worldTu
 {
     return { CanonicalGravityFrame(worldTurn * UnitRotationOf(frame)).value_or(frame.Rotation) };
 }
+
+GravityFrame GravityFrameWithUp(const Vec3d& up) { return CarriedGravityFrame(GravityFrame{}, ShortestTurnFromUp(up)); }
 
 Quatf StandingRotation(const GravityFrame& frame, float yaw)
 {

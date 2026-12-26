@@ -121,6 +121,36 @@ const AbilityHeldPoint& AbilityInputs::AimStart() const
     return *FoundAimStart;
 }
 
+std::optional<GravityFrame> AbilityInputs::GravityFrameOfPlace(const CompiledAuthoredValue& place) const
+{
+    if (place.Source != AuthoredValueSource::Input || place.Input >= Definition.Inputs.size())
+        return std::nullopt;
+    const AbilityInput& input = Definition.Inputs[place.Input];
+    if (input.Kind == AbilityInputKind::Local)
+        return Local(input).GravityFrame;
+    if (input.Kind == AbilityInputKind::Port && input.Port == AbilityPort::AimStart)
+        return AimStart().GravityFrame;
+    return std::nullopt;
+}
+
+AuthoredValue AbilityInputs::HitFieldValue(const AbilityLocalValue& hit, AbilityHitField field) const
+{
+    switch (field)
+    {
+    case AbilityHitField::Entity: return AuthoredValue::Entity(hit.Entity);
+    case AbilityHitField::Normal: return AuthoredValueTraits<Vec3d>::Encode(hit.Normal);
+    case AbilityHitField::Up:
+    {
+        const World& world = *Actor.Entities;
+        const GravityFrame falls = hit.GravityFrame ? *hit.GravityFrame : GravityFrameOfRoot(world, Actor.Entity);
+        return AuthoredValueTraits<Vec3d>::Encode(UpOf(falls));
+    }
+    case AbilityHitField::Point:
+    case AbilityHitField::None: break;
+    }
+    return AuthoredValueTraits<Vec3d>::Encode(hit.Point);
+}
+
 AuthoredValue AbilityInputs::PortValue(const AbilityInput& input) const
 {
     const World& world = *Actor.Entities;
@@ -157,10 +187,7 @@ AuthoredValue AbilityInputs::LocalValue(const AbilityInput& input) const
     case AbilityLocalType::Float: return NumberAs(local.Number, input.As);
     case AbilityLocalType::Vec3: return AuthoredValueTraits<Vec3d>::Encode(local.Point);
     case AbilityLocalType::Entity: return AuthoredValue::Entity(local.Entity);
-    case AbilityLocalType::Hit:
-        return input.Field == AbilityHitField::Entity ? AuthoredValue::Entity(local.Entity)
-            : input.Field == AbilityHitField::Normal  ? AuthoredValueTraits<Vec3d>::Encode(local.Normal)
-                                                      : AuthoredValueTraits<Vec3d>::Encode(local.Point);
+    case AbilityLocalType::Hit: return HitFieldValue(local, input.Field);
     case AbilityLocalType::Entities: break;
     }
     return AuthoredValue{};

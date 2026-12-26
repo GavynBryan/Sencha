@@ -88,7 +88,8 @@ namespace
             if (!struck || !entity || !point || !normal)
                 return std::nullopt;
             if (hit != nullptr)
-                *hit = AbilityHitLayout{ .Hit = *struck, .Entity = *entity, .Point = *point, .Normal = *normal };
+                *hit = AbilityHitLayout{ .Hit = *struck, .Entity = *entity, .Point = *point, .Normal = *normal,
+                                         .Up = member("up", DataFieldKind::Vector) };
             return AbilityLocalType::Hit;
         }
         default: return std::nullopt;
@@ -765,7 +766,6 @@ namespace
         void PlaceCue(const AbilityValueDecl& at, const AbilityOpDecl& declared, AbilityOp& op)
         {
             op.At = Reads(InputFor(at, DataFieldKind::Vector));
-            op.AtAimStart = ReadsAimStart(at);
             const std::optional<Shape> shape = ShapeOf(at);
             if (shape == Shape::Hit)
                 op.AtHit = LocalSlot(at.Local);

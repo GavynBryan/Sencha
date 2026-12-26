@@ -399,7 +399,8 @@ struct WindowFacingTheDoor : RaysAtOpenings
     static constexpr float kDoorToWindow = 0.5f;
     static constexpr float kAnnexFace = 4.0f;
 
-    WindowFacingTheDoor()
+    explicit WindowFacingTheDoor(const OpeningPair& door = {}, LinkGravity windowGravity = LinkGravity::Preserved)
+        : RaysAtOpenings(door)
     {
         constexpr PersistentEntityId kHallWindow{ 0x62 };
         constexpr PersistentEntityId kAnnexWindow{ 0x63 };
@@ -410,7 +411,9 @@ struct WindowFacingTheDoor : RaysAtOpenings
         EXPECT_TRUE(ImportPackageIntoPartition(Entities(), Zones.Schema, ZoneWith({ { kHallWindow, window } }),
                                                Zones.PartitionOf(kHall), ZoneStateScope{}, &error))
             << error.Message;
-        Zones.Author({ Link(kWindow, kHall, kHallWindow, kAnnex, kAnnexWindow) });
+        WorldLink link = Link(kWindow, kHall, kHallWindow, kAnnex, kAnnexWindow);
+        link.Gravity = windowGravity;
+        Zones.Author({ link });
         Zones.Resolve();
         BuildSets();
         const Vec3d half(1.0f, 1.0f, 0.25f);
@@ -569,6 +572,94 @@ TEST(ShotPastOpening, ARayThatStartsPastAsManyOpeningsAsArePassedSaysWhichWasThe
         EXPECT_FLOAT_EQ(ray.Through->Distance, 0.0f);
         ExpectAt(ray.Through->Exit, alongTheRow(kBeyond), "as far behind the fifth as the gun reaches past it");
     }
+}
+
+namespace
+{
+// `scene`'s shooter standing on `ground`, and the frame they fall by.
+GravityFrame StandOn(OpeningsInWalls& scene, const Quatf& ground)
+{
+    World& world = scene.Entities();
+    world.AddComponent<GravityFrame>(scene.Shooter, GravityFrame{});
+    EXPECT_TRUE(SetGravityFrame(world, scene.Shooter, ground, { "test" }));
+    return GravityFrameOf(world, scene.Shooter);
+}
+
+void ExpectUpAtTheHit(const std::optional<PhysicsTraceAnswer>& trace, EntityId struck, const GravityFrame& falls)
+{
+    ASSERT_TRUE(trace && trace->Hit);
+    EXPECT_EQ(trace->Entity, struck);
+    EXPECT_TRUE(SameBytes(trace->Up, UpOf(falls))) << trace->Up << " and not " << UpOf(falls);
+}
+} // namespace
+
+TEST(ShotPastOpening, ATraceSaysWhichWayIsUpForItsOwnerWhereItStruck)
+{
+    for (const OpeningPair& pair : EveryPairOfOpenings())
+        for (const Quatf& ground : { Quatf::Identity(), Turned(180.0f, 0.0f), Turned(37.0f, 71.0f) })
+        {
+            SCOPED_TRACE(pair.Name);
+            OpeningsInWalls scene(pair);
+            const GravityFrame here = StandOn(scene, ground);
+            const GravityFrame there = GravityFramePast(scene.Door(), DockSide::A, here);
+            scene.Stand(scene.RoomDoor, 0.5f);
+            ExpectUpAtTheHit(scene.Trace(kGunAhead, kIn), scene.HallTarget, there);
+            ExpectUpAtTheHit(scene.Trace(kIn * 0.4f, kIn), scene.HallTarget, there);
+            ExpectUpAtTheHit(scene.Trace(kGunAhead, kOut), scene.RoomTarget, here);
+            ExpectUpAtTheHit(scene.Trace(kIn * 0.4f, kOut), scene.RoomTarget, here);
+
+            const std::optional<PhysicsTraceAnswer> missed = scene.Trace(kIn * 0.4f, Vec3d(0.0f, 1.0f, 0.0f));
+            ASSERT_TRUE(missed && !missed->Hit);
+            EXPECT_EQ(missed->Up, Vec3d::Zero());
+
+            const PhysicsQueryOperations queries(scene.Physics, scene.Entities(), &scene.Sets);
+            ExpectUpAtTheHit(queries.Trace(scene.Muzzle(kIn * 0.4f), scene.Toward(kIn), 30.0f), scene.HallTarget,
+                             GravityFramePast(scene.Door(), DockSide::A, GravityFrame{}));
+        }
+}
+
+TEST(ShotPastOpening, ATracePastTwoOpeningsHasTheUpThatBothMake)
+{
+    for (const LinkGravity ofTheDoor : { LinkGravity::Carried, LinkGravity::Preserved })
+        for (const LinkGravity ofTheWindow : { LinkGravity::Carried, LinkGravity::Preserved })
+        {
+            SCOPED_TRACE(ofTheDoor == LinkGravity::Carried ? "the door carries it" : "the door does not");
+            SCOPED_TRACE(ofTheWindow == LinkGravity::Carried ? "the window carries it" : "the window does not");
+            WindowFacingTheDoor scene({ "", Quatf::Identity(), Turned(90.0f, 0.0f), ofTheDoor }, ofTheWindow);
+            const GravityFrame here = StandOn(scene, Turned(0.0f, 90.0f) * Turned(37.0f, 0.0f));
+            const GravityFrame inTheHall = GravityFramePast(scene.Door(), DockSide::A, here);
+            const GravityFrame inTheAnnex =
+                GravityFramePast(*scene.Zones.Links().Find(scene.kWindow), DockSide::A, inTheHall);
+            scene.Stand(scene.RoomDoor, 0.3f);
+            ExpectUpAtTheHit(scene.Trace(kGunAhead, kIn), scene.AnnexTarget, inTheAnnex);
+            ExpectUpAtTheHit(scene.Trace(kIn * 0.6f, kIn), scene.AnnexTarget, inTheAnnex);
+            ExpectUpAtTheHit(scene.Trace(kGunAhead, kOut), scene.HallWall, inTheHall);
+            ExpectUpAtTheHit(scene.Trace(kIn * 0.6f, kOut), scene.RoomTarget, here);
+        }
+}
+
+// The row of openings above, with each turning what goes through a quarter about the way it goes.
+TEST(ShotPastOpening, ARayOnPastAsManyOpeningsAsAGunReachesHasTheUpThatAllOfThemMake)
+{
+    constexpr float kApart = 0.5f;
+    constexpr float kFromTheDoor = 0.1f;
+    const Vec3d in(0.0f, 0.0f, 1.0f);
+    const Vec3d middle(0.0f, 1.0f, -kFromTheDoor);
+    const Transform3f end{ Vec3d(0.0f, 1.0f, -kApart), Turned(0.0f, 180.0f) * Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f)),
+                           Vec3d::One() };
+    BoltThroughLink scene(At(Vec3d(0.0f, 1.0f, 0.0f)), end, DoorCollision::Ignored, kDt, LinkGravity::Carried);
+    scene.PlaceEntity(scene.Shooter, At(middle));
+    const EntityId ahead = scene.Box(Vec3d(0.0f, 1.0f, 1.0f), Vec3d(0.5f, 0.5f, 0.05f));
+    const ResolvedLink& door = *scene.Zones.Links().Find(kDoor);
+
+    GravityFrame expected{};
+    for (std::size_t passed = 0; passed <= kMostOpeningsToAHeldPoint; ++passed)
+        expected = GravityFramePast(door, DockSide::A, expected);
+    ASSERT_FALSE(FallAlike(expected, GravityFrame{}));
+
+    const float reach = kFromTheDoor + kApart * static_cast<float>(kMostOpeningsToAHeldPoint - 1) + 0.1f;
+    const PhysicsQueryOperations queries(scene.Physics, scene.Entities());
+    ExpectUpAtTheHit(queries.Trace(middle + in * reach, in, 30.0f, scene.Shooter), ahead, expected);
 }
 
 // Two openings back to back in a thin wall, so that a point past them is still near its owner in plain space.
