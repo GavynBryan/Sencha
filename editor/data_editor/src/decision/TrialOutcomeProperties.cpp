@@ -85,12 +85,17 @@ PropertyNode OverRules(std::string key, const std::string& what, const std::stri
     return node;
 }
 
-std::string TacticText(const SelectionTraceOption& traced)
+std::string TacticText(const SelectionTraceOption& traced, TacticBar bar)
 {
+    switch (bar)
+    {
+    case TacticBar::ClaimFull:    return "no room for it";
+    case TacticBar::ClaimUnknown: return "never runs, its claim is not a tag of the project's";
+    case TacticBar::NowhereToGo:  return "finds nowhere to go";
+    case TacticBar::None:         break;
+    }
     if (!traced.Weighed)
         return "not looked at";
-    if (traced.Unavailable)
-        return "no room for it";
     return traced.Qualified ? std::format("scores {:.2f}", traced.Score) : std::string("cannot run");
 }
 
@@ -179,19 +184,31 @@ bool WasJudged(DecisionExitOutcome outcome)
         || outcome == DecisionExitOutcome::NothingToRun;
 }
 
-PropertyNode ExitsOf(const DecisionTrial& trial, const TrialStep& step)
+PropertyNode ExitsOf(const DecisionTrial& trial, const TrialStep& step, const std::string& group)
 {
-    PropertyNode exits = GroupProperty("trial.exits", std::format("Ways out of {}", StateName(trial, step.From)));
+    PropertyNode exits = GroupProperty(group, std::format("Ways out of {}", StateName(trial, step.From)));
     const std::vector<BoundDecisionExit>& ways = trial.Graph().States[step.From].Exits;
     for (std::size_t index = 0; index < ways.size(); ++index)
     {
-        const std::string key = std::format("trial.exit:{}", index);
+        const std::string key = std::format("{}:{}", group, index);
         std::vector<PropertyNode> rules;
         if (WasJudged(step.Exits[index]) && ways[index].Condition)
             rules = RuleNodes(trial, step.Trace, *ways[index].Condition, key);
         exits.Children.push_back(OverRules(key, ExitLabel(trial, ways[index]), ExitText(step.Exits[index]), std::move(rules)));
     }
     return exits;
+}
+
+// Of each decision that left a state, or of the first when none did.
+std::vector<PropertyNode> WaysOut(const DecisionTrial& trial, std::span<const TrialStep> steps)
+{
+    std::vector<PropertyNode> ways;
+    for (std::size_t index = 0; index < steps.size(); ++index)
+        if (steps[index].Outcome.Exit)
+            ways.push_back(ExitsOf(trial, steps[index], std::format("trial.exits:{}", index)));
+    if (ways.empty() && !steps.front().Exits.empty())
+        ways.push_back(ExitsOf(trial, steps.front(), "trial.exits:0"));
+    return ways;
 }
 
 PropertyNode TacticsOf(const DecisionTrial& trial, const TrialStep& step)
@@ -202,7 +219,7 @@ PropertyNode TacticsOf(const DecisionTrial& trial, const TrialStep& step)
     for (std::uint32_t option = state.Tactics.First; state.Tactics.Contains(option); ++option)
     {
         const std::string key = std::format("trial.tactic:{}", option);
-        tactics.Children.push_back(OverRules(key, TacticName(trial, option), TacticText(step.Trace.Options[option]),
+        tactics.Children.push_back(OverRules(key, TacticName(trial, option), TacticText(step.Trace.Options[option], step.Bars[option]),
                                              RuleNodes(trial, step.Trace, option, key)));
     }
     return tactics;
@@ -214,8 +231,8 @@ std::vector<PropertyNode> TrialOutcomeProperties::Nodes() const
     if (!Trial.IsBound() || Steps.empty())
         return {};
     std::vector<PropertyNode> nodes = VerdictOf(Trial, Steps);
-    if (!Steps.front().Exits.empty())
-        nodes.push_back(ExitsOf(Trial, Steps.front()));
+    for (PropertyNode& exits : WaysOut(Trial, Steps))
+        nodes.push_back(std::move(exits));
     if (!Steps.back().Outcome.Held && Trial.Graph().States[Steps.back().State].Tactics.Count > 0)
         nodes.push_back(TacticsOf(Trial, Steps.back()));
     return nodes;

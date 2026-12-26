@@ -40,10 +40,20 @@ std::optional<std::uint32_t> TakeExit(const DecisionStateGraph& graph, DecisionA
                                       const DecisionProgress& progress, SelectionRun& run,
                                       std::vector<DecisionExitOutcome>& outcomes);
 
-// Whether an ability that commits holds the agent to `running`, the action of its option: until it ends, or an
-// exit takes the agent out of the state that lists it.
-[[nodiscard]] bool IsHeldTo(const DecisionStateGraph& graph, const DecisionAgent& agent, const DecisionAction* running,
-                            bool abilityLives);
+// Whether `running`, the action of the agent's option, holds it for as long as its ability lives. One that an exit
+// has taken the agent away from does not.
+[[nodiscard]] bool HoldsWhileItLives(const DecisionStateGraph& graph, const DecisionAgent& agent, const DecisionAction* running);
+
+// An option and what it does; no action for no option.
+struct OptionAction
+{
+    std::uint32_t Option = 0;
+    const DecisionAction* Action = nullptr;
+};
+
+// Whether an agent that turns from `had` to `chosen`, a tactic of `state`, goes on with what it does. A tactic another
+// state lists goes on as its like in this one; two alike in one state are two.
+[[nodiscard]] bool GoesOn(const BoundDecisionState& state, OptionAction had, OptionAction chosen);
 
 struct DecisionOutcome
 {

@@ -9,21 +9,22 @@
 #include <span>
 #include <vector>
 
-// Answers a selection table's questions with numbers set by hand, in place of the queries they ask. What asks them
-// cannot tell the difference. The table, dispatcher and entities must outlive it.
+// Answers a selection table's questions, those taken with numbers set by hand and the rest as `others` does. What asks
+// them cannot tell the difference. The table, `others` and the entities must outlive it.
 class HandSetAnswers
 {
 public:
     // `entities` stand for the table's, in its order.
-    HandSetAnswers(AuthoredQueryDispatcher& dispatcher, const SelectionTable& table, std::span<const EntityId> entities);
+    HandSetAnswers(const AuthoredQueryDispatcher& others, const SelectionTable& table, std::span<const EntityId> entities);
 
     HandSetAnswers(const HandSetAnswers&) = delete;
     HandSetAnswers& operator=(const HandSetAnswers&) = delete;
 
-    // By hand from here on; until then its query is asked as the dispatcher had it.
     void Take(std::uint32_t question);
-    // A yes is 1 and a no is 0; nothing is no answer.
+    // For a question taken. A yes is 1 and a no is 0; nothing is no answer.
     void Set(std::uint32_t question, std::optional<double> value);
+
+    [[nodiscard]] const AuthoredQueryDispatcher* Queries() const { return &Dispatcher; }
 
 private:
     struct Taken
@@ -32,21 +33,22 @@ private:
         std::uint32_t Question = 0;
         AuthoredValue Answer;
     };
-    // Every question taken of one query, which tells them apart by their arguments.
-    struct TakenQuery
+    // One query, whose questions differ by their arguments.
+    struct AskedQuery
     {
-        AuthoredQueryId Query;
-        std::vector<Taken> Questions;
+        AuthoredQueryHandle Query;
+        const AuthoredQueryDispatcher* Others = nullptr;
+        std::vector<Taken> ByHand;
         AuthoredQueryBindingToken Binding;
     };
 
-    static AuthoredQueryStatus Answer(const TakenQuery& query, std::span<const AuthoredValue> arguments,
-                                      AuthoredValue& result);
-    [[nodiscard]] TakenQuery& Of(AuthoredQueryId query);
+    static AuthoredQueryStatus Evaluate(const AskedQuery& query, std::span<const AuthoredValue> arguments,
+                                        AuthoredValue& result);
+    [[nodiscard]] AskedQuery& QueryOf(std::uint32_t question);
 
-    AuthoredQueryDispatcher& Dispatcher;
+    AuthoredQueryDispatcher Dispatcher;
     const SelectionTable& Table;
     std::span<const EntityId> Entities;
     // Each at an address of its own, which its binding holds.
-    std::vector<std::unique_ptr<TakenQuery>> Queries;
+    std::vector<std::unique_ptr<AskedQuery>> Asked;
 };

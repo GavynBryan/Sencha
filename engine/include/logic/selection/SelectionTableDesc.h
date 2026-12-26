@@ -15,6 +15,12 @@
 
 // As many as SelectionContext::Unavailable can rule out. Options after them can be asked about, not ruled out.
 inline constexpr std::uint32_t kMaxSelectionOptions = 64;
+
+// What `option` is in SelectionContext::Unavailable.
+[[nodiscard]] constexpr std::uint64_t SelectionOptionBit(std::uint32_t option)
+{
+    return option < kMaxSelectionOptions ? std::uint64_t{ 1 } << option : 0;
+}
 inline constexpr std::uint32_t kMaxSelectionConsiderations = 32;
 
 // A query argument that takes one of the table's entities rather than a constant.

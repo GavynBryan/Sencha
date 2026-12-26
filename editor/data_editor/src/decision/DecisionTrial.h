@@ -48,6 +48,17 @@ struct TrialQuestion
 // that no such tactic has run. None is no answer.
 [[nodiscard]] std::optional<double> AnswerIn(const DecisionSituation& situation, const TrialQuestion& question);
 
+// Why a tactic could not be chosen, whatever it needs.
+enum class TacticBar : std::uint8_t
+{
+    None,
+    ClaimFull,
+    // It claims a tag the project does not declare, and so never runs.
+    ClaimUnknown,
+    // The step before chose it, and it found no place.
+    NowhereToGo,
+};
+
 // One decision. A trial takes more than one when what it chose found nowhere to go.
 struct TrialStep
 {
@@ -56,11 +67,13 @@ struct TrialStep
     std::vector<DecisionExitOutcome> Exits;
     // The state it chose in.
     std::uint32_t State = 0;
+    // For each tactic of the profile.
+    std::vector<TacticBar> Bars;
     SelectionTrace Trace;
     DecisionOutcome Outcome;
     // The tactic it comes to run; none when nothing can.
     std::optional<std::uint32_t> Does;
-    // It was running that already.
+    // It goes on with what it was running.
     bool GoesOn = false;
     bool NowhereToGo = false;
 };
@@ -76,7 +89,7 @@ public:
     void Update(const DecisionProfile& profile);
     void Clear();
 
-    [[nodiscard]] bool IsBound() const { return Answers != nullptr; }
+    [[nodiscard]] bool IsBound() const { return ByHand != nullptr; }
     // Why it is not bound.
     [[nodiscard]] const std::string& Problem() const { return Problem_; }
 
@@ -101,8 +114,9 @@ private:
     [[nodiscard]] const GameplayTagRegistry* Tags() const;
     void GiveAnswers(const DecisionSituation& situation);
     [[nodiscard]] DecisionAgent AgentIn(const DecisionSituation& situation) const;
-    [[nodiscard]] std::uint64_t RuledOut(const DecisionSituation& situation) const;
-    [[nodiscard]] TrialStep DecideOnce(const DecisionSituation& situation, DecisionAgent& agent, DecisionProgress progress);
+    [[nodiscard]] std::vector<TacticBar> BarsIn(const DecisionSituation& situation) const;
+    [[nodiscard]] TrialStep DecideOnce(const DecisionSituation& situation, DecisionAgent& agent, DecisionProgress progress,
+                                       std::vector<TacticBar> bars);
 
     RuntimeAssets& Assets;
     ProjectVocabulary& Vocabulary;
@@ -117,8 +131,8 @@ private:
     World Scene;
     std::array<EntityId, 2> Entities{};
     DecisionQueries OfAgent{ Scene };
-    std::unique_ptr<AuthoredQueryDispatcher> Dispatcher;
+    std::unique_ptr<AuthoredQueryDispatcher> AgentQueries;
     AuthoredApiBindings OfAgentBound;
-    std::unique_ptr<HandSetAnswers> Answers;
+    std::unique_ptr<HandSetAnswers> ByHand;
     SelectionScratch Scratch;
 };

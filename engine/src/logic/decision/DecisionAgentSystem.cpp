@@ -81,8 +81,6 @@ namespace
         Vec3d TargetAt = Vec3d::Zero();
     };
 
-    [[nodiscard]] std::uint64_t Bit(std::uint32_t option) { return option < 64 ? std::uint64_t{ 1 } << option : 0; }
-
     void Request(World& world, AbilityRequestKind kind, EntityId actor, AbilityId ability)
     {
         if (AbilityRequestQueue* queue = world.TryGetResource<AbilityRequestQueue>())
@@ -155,7 +153,7 @@ namespace
     [[nodiscard]] bool IsCommitted(const World& world, EntityId self, const DecisionAgent& agent,
                                    const BoundDecisionProfile& runtime)
     {
-        return IsHeldTo(runtime.Graph, agent, runtime.ActionOf(agent.Option), IsAbilityLive(world, self, agent.Running));
+        return HoldsWhileItLives(runtime.Graph, agent, runtime.ActionOf(agent.Option)) && IsAbilityLive(world, self, agent.Running);
     }
 
     // Committed, with no exit that could cut it short.
@@ -398,14 +396,14 @@ struct DecisionAgents::State
             const BoundDecisionOption& candidate = runtime.Options[index];
             if (!candidate.Usable || !Bindings.IsGranted(world, self, runtime, index))
             {
-                unavailable |= Bit(index);
+                unavailable |= SelectionOptionBit(index);
                 continue;
             }
             const GameplayTagId claim = candidate.ClaimTag;
             if (claim.IsValid() && Group.IsValid() && board != nullptr
                 && !board->CanTake(Group, claim, LeaseOwner{ self, kClaimKey },
                                    ClaimCapacityFor(world, candidate.Action.Claim)))
-                unavailable |= Bit(index);
+                unavailable |= SelectionOptionBit(index);
         }
         return unavailable;
     }
@@ -492,16 +490,15 @@ struct DecisionAgents::State
     // carries on under that state's index rather than starting again.
     void CarryOn(EntityId self, DecisionAgent& agent, const BoundDecisionProfile& runtime, std::uint32_t chosen)
     {
-        const SelectionGroup& tactics = runtime.Graph.At(agent.State)->Tactics;
-        const auto isTheSame = [&](std::uint32_t option) {
-            const DecisionAction* action = runtime.ActionOf(option);
-            return action != nullptr && !tactics.Contains(option) && *action == *runtime.ActionOf(chosen);
+        const BoundDecisionState& state = *runtime.Graph.At(agent.State);
+        const auto goesOn = [&](std::uint32_t option) {
+            return GoesOn(state, { option, runtime.ActionOf(option) }, { chosen, runtime.ActionOf(chosen) });
         };
         for (std::uint32_t* held : { &agent.Option, &agent.PlaceOption })
-            if (isTheSame(*held))
+            if (goesOn(*held))
                 *held = chosen;
         for (PlaceWaiter& waiter : Waiters)
-            if (waiter.Entity == self && isTheSame(waiter.Option))
+            if (waiter.Entity == self && goesOn(waiter.Option))
                 waiter.Option = chosen;
     }
 
@@ -521,7 +518,7 @@ struct DecisionAgents::State
 
     static void RuleOut(DecisionAgent& agent, const BoundDecisionProfile& runtime, std::uint32_t option)
     {
-        agent.Unavailable |= Bit(option);
+        agent.Unavailable |= SelectionOptionBit(option);
         agent.UnavailableSeconds = runtime.Profile.UnavailableSeconds;
         agent.UntilDecision = 0.0f;
     }
@@ -808,7 +805,7 @@ struct DecisionAgents::State
     {
         const BoundDecisionProfile* runtime = SettledProfile(world, waiter.Entity, seen.Profile);
         const DecisionAction* action = runtime != nullptr ? runtime->ActionOf(waiter.Option) : nullptr;
-        if (action == nullptr || (seen.Agent.Agent->Unavailable & Bit(waiter.Option)) != 0)
+        if (action == nullptr || (seen.Agent.Agent->Unavailable & SelectionOptionBit(waiter.Option)) != 0)
             return false;
         const ObservationMemoryEntry* target = ChooseTarget(world, *runtime, *seen.Agent.Memory, seen.Agent.Position);
         const EntityId chosen = target != nullptr ? target->Subject : EntityId{};

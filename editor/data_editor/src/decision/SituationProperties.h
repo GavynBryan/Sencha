@@ -25,7 +25,7 @@ private:
     [[nodiscard]] PropertyNode Doing() const;
     [[nodiscard]] PropertyNode Knows() const;
     [[nodiscard]] PropertyNode Allowed() const;
-    PropertyEditResult Answer(std::string_view question, std::string_view value);
+    PropertyEditResult CommitAnswer(std::string_view key, std::string_view value);
 
     const DecisionTrial& Trial;
     DecisionSituation& Situation;

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace
 {
@@ -16,23 +17,28 @@ AuthoredValue ValueOf(DataFieldKind kind, double number)
 }
 } // namespace
 
-HandSetAnswers::HandSetAnswers(AuthoredQueryDispatcher& dispatcher, const SelectionTable& table,
+HandSetAnswers::HandSetAnswers(const AuthoredQueryDispatcher& others, const SelectionTable& table,
                                std::span<const EntityId> entities)
-    : Dispatcher(dispatcher)
+    : Dispatcher(others.Registry())
     , Table(table)
     , Entities(entities)
 {
+    for (const SelectionQuestion& question : Table.Questions())
+    {
+        const AuthoredQueryHandle& query = question.Call.Query;
+        if (std::ranges::any_of(Asked, [&](const auto& asked) { return asked->Query.Slot == query.Slot; }))
+            continue;
+        AskedQuery& asked = *Asked.emplace_back(std::make_unique<AskedQuery>());
+        asked.Query = query;
+        asked.Others = &others;
+        asked.Binding = Dispatcher.Bind<&HandSetAnswers::Evaluate>(query.Slot, asked);
+    }
 }
 
-HandSetAnswers::TakenQuery& HandSetAnswers::Of(AuthoredQueryId query)
+HandSetAnswers::AskedQuery& HandSetAnswers::QueryOf(std::uint32_t question)
 {
-    const auto found = std::ranges::find_if(Queries, [&](const auto& taken) { return taken->Query == query; });
-    if (found != Queries.end())
-        return **found;
-    TakenQuery& taken = *Queries.emplace_back(std::make_unique<TakenQuery>());
-    taken.Query = query;
-    taken.Binding = Dispatcher.Bind<&HandSetAnswers::Answer>(query, taken);
-    return taken;
+    const AuthoredQueryId query = Table.Questions()[question].Call.Query.Slot;
+    return **std::ranges::find_if(Asked, [&](const auto& asked) { return asked->Query.Slot == query; });
 }
 
 void HandSetAnswers::Take(std::uint32_t question)
@@ -41,26 +47,26 @@ void HandSetAnswers::Take(std::uint32_t question)
     AuthoredArguments arguments = asked.Call.Arguments;
     for (std::size_t index = 0; index < asked.EntitySlots.size(); ++index)
         arguments.Set(asked.EntitySlots[index], AuthoredValue::Entity(Entities[asked.Entities[index]]));
-    Of(asked.Call.Query.Slot).Questions.push_back({ .Arguments = std::move(arguments), .Question = question, .Answer = {} });
+    QueryOf(question).ByHand.push_back({ .Arguments = std::move(arguments), .Question = question, .Answer = {} });
 }
 
 void HandSetAnswers::Set(std::uint32_t question, std::optional<double> value)
 {
-    const AuthoredQueryId query = Table.Questions()[question].Call.Query.Slot;
-    std::vector<Taken>& questions = Of(query).Questions;
-    const auto taken = std::ranges::find(questions, question, &Taken::Question);
-    if (taken != questions.end())
-        taken->Answer = value ? ValueOf(Dispatcher.Registry().Get(query)->Result.Kind, *value) : AuthoredValue{};
+    AskedQuery& query = QueryOf(question);
+    const DataFieldKind kind = Dispatcher.Registry().Get(query.Query.Slot)->Result.Kind;
+    std::ranges::find(query.ByHand, question, &Taken::Question)->Answer = value ? ValueOf(kind, *value) : AuthoredValue{};
 }
 
-AuthoredQueryStatus HandSetAnswers::Answer(const TakenQuery& query, std::span<const AuthoredValue> arguments,
-                                           AuthoredValue& result)
+AuthoredQueryStatus HandSetAnswers::Evaluate(const AskedQuery& query, std::span<const AuthoredValue> arguments,
+                                             AuthoredValue& result)
 {
-    const auto asked = std::ranges::find_if(query.Questions, [&](const Taken& taken) {
-        return std::ranges::equal(taken.Arguments.Values(), arguments);
+    const auto taken = std::ranges::find_if(query.ByHand, [&](const Taken& each) {
+        return std::ranges::equal(each.Arguments.Values(), arguments);
     });
-    if (asked == query.Questions.end() || asked->Answer.IsNone())
+    if (taken == query.ByHand.end())
+        return query.Others->Evaluate(query.Query, arguments, result);
+    if (taken->Answer.IsNone())
         return AuthoredQueryStatus::Unavailable;
-    result = asked->Answer;
+    result = taken->Answer;
     return AuthoredQueryStatus::Value;
 }

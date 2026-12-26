@@ -336,12 +336,15 @@ What can be set comes from the profile itself:
   question may also have no answer, as when there is no target to measure to. Until it is set it reads no, or nought;
   how long ago a tactic ended reads as it does when none has. What the agent runs, and how long it has been in its
   state, are said above and not asked again.
+  Each answer stands alone: "has a target" at no does not take away the distance to one, which in a game would have no
+  answer.
 - **There is room for it**: whether others leave it a place in each claim, and whether each tactic that goes somewhere
   finds a place to go.
 
 The answer is the game's own. `ChooseTactic` (`logic/decision/DecisionTransition.h`) is the whole of a decision once
 its questions can be answered: the exits, the hold of a tactic that commits, and the choice. `DecisionAgents` calls it
-for each agent, and `DecisionTrial` in the editor calls it with answers set by hand. When what it chose finds nowhere to
+for each agent, and `DecisionTrial` in the editor calls it with answers set by hand. `GoesOn`, beside it, says for both
+whether what was chosen is what the agent does already. When what it chose finds nowhere to
 go it decides again without that tactic, as an agent does, and the sheet says what it tried first.
 
 The situation is the editor's and is never saved. It goes by names, so it stands while the profile, or a tactic it uses,
@@ -349,8 +352,11 @@ is edited, and the answer follows each edit.
 
 What it does not cover:
 
-- The agent holds every ability its tactics run. Whether an enemy's prefab grants them is not asked.
+- The agent holds every ability its tactics run, and has a group. Whether an enemy's prefab gives it either is not asked.
 - A place is found or it is not. Which place, and what each was worth, is not shown.
+- A tactic already running has its place, and keeps it. In a game the place grows stale, is chosen again, and may then
+  not be found.
+- An agent that runs nothing has held nothing: `option_seconds` reads 0, where a game counts from the last start.
 - An ability that refuses to start is not shown.
 
 ## Slots

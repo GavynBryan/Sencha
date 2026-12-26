@@ -84,6 +84,7 @@ public:
     std::optional<bool> Engaged(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent) const;
 
     SENCHA_QUERY("decision.target_distance")
+    SENCHA_UNITS("m")
     SENCHA_LABEL("Target distance")
     SENCHA_PHRASE("how far {agent}'s target is")
     SENCHA_CATEGORY("Decision")
@@ -91,6 +92,7 @@ public:
     std::optional<float> TargetDistance(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent) const;
 
     SENCHA_QUERY("decision.target_height")
+    SENCHA_UNITS("m")
     SENCHA_LABEL("Target height")
     SENCHA_PHRASE("how far above {agent} its target is")
     SENCHA_CATEGORY("Decision")
@@ -98,6 +100,7 @@ public:
     std::optional<float> TargetHeight(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent) const;
 
     SENCHA_QUERY("decision.target_speed")
+    SENCHA_UNITS("m/s")
     SENCHA_LABEL("Target speed")
     SENCHA_PHRASE("how fast {agent}'s target moves")
     SENCHA_CATEGORY("Decision")
@@ -105,6 +108,7 @@ public:
     std::optional<float> TargetSpeed(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent) const;
 
     SENCHA_QUERY("decision.target_closing_speed")
+    SENCHA_UNITS("m/s")
     SENCHA_LABEL("Target closing speed")
     SENCHA_PHRASE("how fast {agent}'s target comes at it")
     SENCHA_CATEGORY("Decision")

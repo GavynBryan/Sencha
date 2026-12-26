@@ -84,23 +84,28 @@ std::optional<std::uint32_t> AskedAt(const DecisionTrial& trial, std::string_vie
     return whole && index < trial.Questions().size() ? std::optional(index) : std::nullopt;
 }
 
-// An answer as it is typed or chosen, which may be that there is none; nothing when it is no answer at all.
-std::optional<std::optional<double>> AnswerFromYesNo(std::string_view value)
+struct GivenAnswer
+{
+    // None when the question is given to have no answer.
+    std::optional<double> Value;
+};
+
+std::optional<GivenAnswer> AnswerFromYesNo(std::string_view value)
 {
     const std::optional<std::size_t> choice = ParseChoice(value, kYesNoChoices);
     if (!choice)
         return std::nullopt;
     const auto said = static_cast<YesNo>(*choice);
-    return said == YesNo::NoAnswer ? std::optional<double>() : std::optional(said == YesNo::Yes ? 1.0 : 0.0);
+    return said == YesNo::NoAnswer ? GivenAnswer{} : GivenAnswer{ said == YesNo::Yes ? 1.0 : 0.0 };
 }
 
-std::optional<std::optional<double>> AnswerFromNumber(const DataNumericConstraints& limits, std::string_view value)
+std::optional<GivenAnswer> AnswerFromNumber(const DataNumericConstraints& limits, std::string_view value)
 {
     const std::optional<double> number = ParseNumber(value);
     if (!number)
         return std::nullopt;
     constexpr double kEndless = std::numeric_limits<double>::infinity();
-    return std::optional(std::clamp(*number, limits.Minimum.value_or(-kEndless), limits.Maximum.value_or(kEndless)));
+    return GivenAnswer{ std::clamp(*number, limits.Minimum.value_or(-kEndless), limits.Maximum.value_or(kEndless)) };
 }
 
 PropertyEditResult SetSeconds(float& seconds, std::string_view value)
@@ -137,8 +142,9 @@ PropertyNode SituationProperties::Doing() const
         for (const BoundDecisionState& each : graph.States)
             states.push_back(each.Name);
         doing.Children.push_back(ChoiceProperty(std::string(kState), "In state", states, Trial.StateOf(Situation)));
-        doing.Children.push_back(NumberProperty(std::string(kStateSeconds), "For (s)", Situation.StateSeconds, 0.0, kMostSeconds, 0.1));
     }
+    if (graph.States.size() > 1 || !graph.StateTimeQuestions.empty())
+        doing.Children.push_back(NumberProperty(std::string(kStateSeconds), "In its state for (s)", Situation.StateSeconds, 0.0, kMostSeconds, 0.1));
     std::vector<std::string_view> tactics{ kNothing };
     for (std::uint32_t option = state.Tactics.First; state.Tactics.Contains(option); ++option)
         tactics.push_back(graph.Tactics[option].Name);
@@ -204,17 +210,17 @@ std::vector<PropertyNode> SituationProperties::Nodes() const
     return nodes;
 }
 
-PropertyEditResult SituationProperties::Answer(std::string_view key, std::string_view value)
+PropertyEditResult SituationProperties::CommitAnswer(std::string_view key, std::string_view value)
 {
     const std::optional<std::uint32_t> asked = AskedAt(Trial, key);
     if (!asked)
         return PropertyEditResult::Gone;
     const TrialQuestion& question = Trial.Questions()[*asked];
-    const std::optional<std::optional<double>> answer =
+    const std::optional<GivenAnswer> answer =
         question.Kind == DataFieldKind::Bool ? AnswerFromYesNo(value) : AnswerFromNumber(question.Limits, value);
     if (!answer)
         return PropertyEditResult::Refused;
-    Situation.Answers[question.Words] = *answer;
+    Situation.Answers[question.Words] = answer->Value;
     return PropertyEditResult::Applied;
 }
 
@@ -248,7 +254,7 @@ PropertyEditResult SituationProperties::CommitEdit(std::string_view key, std::st
         return SwitchUnlisted(Situation.FullClaims, key.substr(kClaimPrefix.size()), value);
     if (key.starts_with(kPlacePrefix))
         return SwitchUnlisted(Situation.NowhereToGo, key.substr(kPlacePrefix.size()), value);
-    return Answer(key, value);
+    return CommitAnswer(key, value);
 }
 
 PropertyEditResult SituationProperties::Act(std::string_view key, std::string_view verb, std::string_view)

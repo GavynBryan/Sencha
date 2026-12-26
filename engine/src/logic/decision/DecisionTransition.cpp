@@ -74,11 +74,18 @@ std::optional<std::uint32_t> TakeExit(const DecisionStateGraph& graph, DecisionA
     return std::nullopt;
 }
 
-bool IsHeldTo(const DecisionStateGraph& graph, const DecisionAgent& agent, const DecisionAction* running, bool abilityLives)
+bool HoldsWhileItLives(const DecisionStateGraph& graph, const DecisionAgent& agent, const DecisionAction* running)
 {
     const BoundDecisionState* state = graph.At(agent.State);
     const bool left = state != nullptr && !state->Tactics.Contains(agent.Option);
-    return !left && running != nullptr && running->Commits && abilityLives;
+    return !left && running != nullptr && running->Commits;
+}
+
+bool GoesOn(const BoundDecisionState& state, OptionAction had, OptionAction chosen)
+{
+    if (had.Action == nullptr || chosen.Action == nullptr)
+        return false;
+    return had.Option == chosen.Option || (!state.Tactics.Contains(had.Option) && *had.Action == *chosen.Action);
 }
 
 DecisionOutcome ChooseTactic(const DecisionStateGraph& graph, DecisionAgent& agent, const DecisionProgress& progress,

@@ -7,23 +7,19 @@
 #include <gameplay_tags/GameplayTagRegistry.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace
 {
-using AgentQueries = AuthoredApiDefinition<DecisionQueries>;
-
-[[nodiscard]] std::uint64_t Bit(std::uint32_t option)
-{
-    return option < kMaxSelectionOptions ? std::uint64_t{ 1 } << option : 0;
-}
+using QueriesOfAgent = AuthoredApiDefinition<DecisionQueries>;
 
 [[nodiscard]] TrialAnswerSource SourceOf(const SelectionQuestion& question)
 {
     const bool aboutAgent = question.Entities.size() == 1 && question.Entities.front() == 0;
-    if (aboutAgent && question.Query == AgentQueries::Name_SecondsSinceTactic)
+    if (aboutAgent && question.Query == QueriesOfAgent::Name_SecondsSinceTactic)
         return TrialAnswerSource::TacticClock;
-    const bool agentSays = question.Query == AgentQueries::Name_StateSeconds || question.Query == AgentQueries::Name_OptionSeconds
-                        || question.Query == AgentQueries::Name_RunningTactic;
+    const bool agentSays = question.Query == QueriesOfAgent::Name_StateSeconds || question.Query == QueriesOfAgent::Name_OptionSeconds
+                        || question.Query == QueriesOfAgent::Name_RunningTactic;
     return aboutAgent && agentSays ? TrialAnswerSource::Agent : TrialAnswerSource::Situation;
 }
 
@@ -43,6 +39,15 @@ using AgentQueries = AuthoredApiDefinition<DecisionQueries>;
         if (const GameplayTagId id = tags != nullptr ? tags->FindTag(tag) : GameplayTagId{}; id.IsValid())
             found.push_back(id);
     return found;
+}
+
+[[nodiscard]] std::uint64_t RuledOutBy(std::span<const TacticBar> bars)
+{
+    std::uint64_t ruledOut = 0;
+    for (std::uint32_t option = 0; option < bars.size(); ++option)
+        if (bars[option] != TacticBar::None)
+            ruledOut |= SelectionOptionBit(option);
+    return ruledOut;
 }
 } // namespace
 
@@ -73,9 +78,9 @@ const GameplayTagRegistry* DecisionTrial::Tags() const
 
 void DecisionTrial::ReleaseQuestions()
 {
-    Answers.reset();
+    ByHand.reset();
     OfAgentBound.Reset();
-    Dispatcher.reset();
+    AgentQueries.reset();
     Questions_.clear();
 }
 
@@ -108,14 +113,14 @@ void DecisionTrial::BindQuestions()
 {
     Graph_ = Tactics->StateGraph();
     FindStateTimeQuestions(Graph_, Table());
-    Dispatcher = std::make_unique<AuthoredQueryDispatcher>(Vocabulary.Names().Queries());
-    OfAgentBound = BindAuthoredApi(nullptr, Dispatcher.get(), OfAgent);
-    Answers = std::make_unique<HandSetAnswers>(*Dispatcher, Table(), Entities);
+    AgentQueries = std::make_unique<AuthoredQueryDispatcher>(Vocabulary.Names().Queries());
+    OfAgentBound = BindAuthoredApi(nullptr, AgentQueries.get(), OfAgent);
+    ByHand = std::make_unique<HandSetAnswers>(*AgentQueries, Table(), Entities);
     for (std::uint32_t index = 0; index < Table().Questions().size(); ++index)
     {
         Questions_.push_back(Describe(Table().Questions()[index]));
         if (Questions_.back().Source == TrialAnswerSource::Situation)
-            Answers->Take(index);
+            ByHand->Take(index);
     }
 }
 
@@ -177,32 +182,39 @@ void DecisionTrial::GiveAnswers(const DecisionSituation& situation)
 {
     for (std::uint32_t index = 0; index < Questions_.size(); ++index)
         if (Questions_[index].Source == TrialAnswerSource::Situation)
-            Answers->Set(index, AnswerIn(situation, Questions_[index]));
+            ByHand->Set(index, AnswerIn(situation, Questions_[index]));
 }
 
-std::uint64_t DecisionTrial::RuledOut(const DecisionSituation& situation) const
+std::vector<TacticBar> DecisionTrial::BarsIn(const DecisionSituation& situation) const
 {
     const std::optional<std::uint32_t> running = RunningIn(situation);
     const std::string held = running && situation.Ability == RunningAbility::Lives ? ActionOf(*running).Claim.Tag : std::string();
-    std::uint64_t ruledOut = 0;
-    for (std::uint32_t option = 0; option < Graph_.Tactics.size(); ++option)
+    std::vector<TacticBar> bars(Graph_.Tactics.size(), TacticBar::None);
+    for (std::uint32_t option = 0; option < bars.size(); ++option)
     {
         const std::string& claim = ActionOf(option).Claim.Tag;
-        if (situation.FullClaims.contains(claim) && claim != held)
-            ruledOut |= Bit(option);
+        if (claim.empty())
+            continue;
+        if (const GameplayTagRegistry* tags = Tags(); tags == nullptr || !tags->FindTag(claim).IsValid())
+            bars[option] = TacticBar::ClaimUnknown;
+        else if (situation.FullClaims.contains(claim) && claim != held)
+            bars[option] = TacticBar::ClaimFull;
     }
-    return ruledOut;
+    return bars;
 }
 
-TrialStep DecisionTrial::DecideOnce(const DecisionSituation& situation, DecisionAgent& agent, DecisionProgress progress)
+TrialStep DecisionTrial::DecideOnce(const DecisionSituation& situation, DecisionAgent& agent, DecisionProgress progress,
+                                    std::vector<TacticBar> bars)
 {
     const std::optional<std::uint32_t> current = agent.Option != kNoDecisionOption ? std::optional(agent.Option) : std::nullopt;
-    progress.Committed = IsHeldTo(Graph_, agent, current ? &ActionOf(*current) : nullptr, current.has_value());
+    const DecisionAction* running = current ? &ActionOf(*current) : nullptr;
+    progress.Committed = HoldsWhileItLives(Graph_, agent, running);
     TrialStep step;
     step.From = agent.State;
-    SelectionRun run(Dispatcher.get(), Table(),
+    step.Bars = std::move(bars);
+    SelectionRun run(ByHand->Queries(), Table(),
                      SelectionContext{ .Entities = Entities, .Current = current, .CurrentSeconds = agent.OptionSeconds,
-                                       .Unavailable = agent.Unavailable, .Seed = situation.Draw },
+                                       .Unavailable = RuledOutBy(step.Bars), .Seed = situation.Draw },
                      Scratch, &step.Trace);
     step.Outcome = ChooseTactic(Graph_, agent, progress, run, step.Exits);
     step.State = agent.State;
@@ -213,7 +225,7 @@ TrialStep DecisionTrial::DecideOnce(const DecisionSituation& situation, Decision
     if (!step.Does)
         return step;
     const DecisionAction& action = ActionOf(*step.Does);
-    step.GoesOn = current && ActionOf(*current) == action;
+    step.GoesOn = GoesOn(Graph_.States[step.State], { agent.Option, running }, { *step.Does, &action });
     step.NowhereToGo = !step.GoesOn && !action.Position.empty() && situation.NowhereToGo.contains(PlaceName(*step.Does));
     return step;
 }
@@ -223,7 +235,6 @@ std::vector<TrialStep> DecisionTrial::Decide(const DecisionSituation& situation)
     GiveAnswers(situation);
     DecisionAgent& agent = *Scene.TryGet<DecisionAgent>(Entities.front());
     agent = AgentIn(situation);
-    agent.Unavailable = RuledOut(situation);
     DecisionProgress progress;
     if (agent.Option != kNoDecisionOption && situation.Ability == RunningAbility::JustEnded)
     {
@@ -231,11 +242,12 @@ std::vector<TrialStep> DecisionTrial::Decide(const DecisionSituation& situation)
         agent.Option = kNoDecisionOption;
         agent.SinceTactics.End();
     }
-    std::vector<TrialStep> steps{ DecideOnce(situation, agent, progress) };
+    std::vector<TrialStep> steps{ DecideOnce(situation, agent, progress, BarsIn(situation)) };
     while (steps.back().NowhereToGo)
     {
-        agent.Unavailable |= Bit(*steps.back().Does);
-        steps.push_back(DecideOnce(situation, agent, {}));
+        std::vector<TacticBar> bars = steps.back().Bars;
+        bars[*steps.back().Does] = TacticBar::NowhereToGo;
+        steps.push_back(DecideOnce(situation, agent, {}, std::move(bars)));
     }
     return steps;
 }
