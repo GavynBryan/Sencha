@@ -1,5 +1,7 @@
 #include <authored/VerbRegistry.h>
 
+#include <authored/AuthoredPhrase.h>
+
 #include <algorithm>
 #include <cassert>
 #include <format>
@@ -47,6 +49,7 @@ void VerbCatalogTraits::Validate(const VerbDefinition& definition, std::vector<s
         errors.push_back(std::format("'{}': the argument root is a record", definition.Name));
     else
         ValidateAuthoredField(definition.Arguments, definition.Name, errors);
+    ValidateAuthoredPhrase(definition.Phrase, AuthoredPhraseNamesOf(definition.Arguments), definition.Name, errors);
     ValidateClassification(definition, errors);
 
     for (std::size_t i = 0; i < definition.Refusals.size(); ++i)

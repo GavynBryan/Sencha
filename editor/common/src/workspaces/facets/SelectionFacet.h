@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class IPropertySource;
@@ -31,6 +32,7 @@ struct WorkspaceSelectionFacet
     std::string Title = {};
     // Moves on whenever what is selected does, so anything held for the last
     // selection ends; 0 where selections are told apart by their title alone.
+    // With one, a title may change as what it describes is edited.
     std::uint64_t Revision = 0;
     // A line under it: how the selection is known, where it came from.
     std::string Subtitle = {};
@@ -53,3 +55,9 @@ struct WorkspaceSelectionFacet
     // being staged still shows it, since that is how it applies.
     bool OnRequest = false;
 };
+
+// Whether `now` is about what was shown under `revision` and `title`.
+[[nodiscard]] inline bool IsSameSelection(const WorkspaceSelectionFacet& now, std::uint64_t revision, std::string_view title)
+{
+    return now.Revision == revision && (revision != 0 || now.Title == title);
+}

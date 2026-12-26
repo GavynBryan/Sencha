@@ -29,7 +29,8 @@
 #      subsystems below it stay independent of it.
 #
 #   E. Workspaces never include one another. Each workspace tree (the level,
-#      material, data, animation and UI preview editors, the project browser)
+#      material, data, animation, ability, logic, particle and UI preview editors,
+#      the project browser)
 #      depends on editor_common and the engine only; the one tree that sees
 #      them all is the Kyusu application, which composes them. A quoted include
 #      that names a header existing only in another workspace tree is a
@@ -98,7 +99,7 @@ fi
 # E. No workspace tree includes another's headers. An include resolves against
 # its own tree or editor_common first; one that only another tree can satisfy
 # is a reach across workspaces.
-WORKSPACES="level_editor material_editor ui_preview data_editor animation_editor ability_editor particle_editor project_browser"
+WORKSPACES="level_editor material_editor ui_preview data_editor animation_editor ability_editor logic_editor particle_editor project_browser"
 for ws in $WORKSPACES; do
     own="$ROOT/editor/$ws/src"
     [ -d "$own" ] || continue

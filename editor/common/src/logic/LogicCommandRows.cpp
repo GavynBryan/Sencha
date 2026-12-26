@@ -4,6 +4,7 @@
 #include "json/JsonObjectEdit.h"
 #include "logic/LogicExitRows.h"
 #include "logic/LogicStepRows.h"
+#include "logic/LogicStepWords.h"
 #include "properties/PropertyMoveVerbs.h"
 #include "properties/PropertyTree.h"
 #include "properties/SettingProperties.h"
@@ -96,7 +97,7 @@ void AppendCommandRows(const std::string& prefix, const JsonValue* commands, con
     {
         const std::string key = std::format("{}k{}", prefix, i);
         PropertyNode& row = into.Children.emplace_back(
-            GroupProperty(key, std::format("{}. {}", i + 1, LogicStepTitle(each[i], list.Names))));
+            GroupProperty(key, std::format("{}. {}", i + 1, LogicStepSentence(each[i], { .Names = list.Names }))));
         AppendLogicStepRows(key, each[i], PlaceOf(list, i), row);
         AppendMoveVerbs(row.Descriptor.Verbs, i, each.size());
         row.Descriptor.Verbs.push_back({ .Id = "remove", .Label = "Remove", .Removes = true });

@@ -28,6 +28,7 @@ const LogicStepKind kSignalStep{
               .Label = "Signal a graph",
               .Summary = "Starts whatever an entity's graph does when it is signalled by this name." },
     .Part = LogicStepPart::Act,
+    .Phrase = "Signal {at}: {signal}",
     .Members = kMembers,
     .InCommands = true,
     .Read = ReadSignalStep,

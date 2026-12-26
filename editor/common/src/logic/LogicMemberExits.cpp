@@ -9,7 +9,6 @@
 
 namespace
 {
-constexpr std::string_view kAnyReason = "*";
 constexpr std::string_view kEnds = "Ends";
 constexpr std::string_view kGoesOn = "Goes on";
 
@@ -58,7 +57,7 @@ std::vector<RefusalReason> ReasonsOf(const LogicMemberView& view)
         for (const VerbRefusalReason& reason : verb->Refusals)
             reasons.push_back({ reason.Name, reason.DisplayName.empty() ? reason.Name : reason.DisplayName,
                                 reason.Description });
-    reasons.push_back({ std::string(kAnyReason), "Any other failure", {} });
+    reasons.push_back({ std::string(kLogicAnyReason), "Any other failure", {} });
     if (const JsonValue* written = view.Written(); written != nullptr && written->IsObject())
         for (const auto& [name, exit] : written->AsObject())
             if (std::ranges::find(reasons, name, &RefusalReason::Name) == reasons.end())
@@ -101,13 +100,8 @@ bool ChangeRefusal(const LogicMemberEdit& edit, Change&& change)
                                            dot != std::string_view::npos ? edit.Part.substr(dot + 1) : std::string_view());
     if (!exit)
         return false;
-    const JsonValue* written = FindMember(edit.Owner, edit.Member.Name);
-    JsonValue exits = written != nullptr && written->IsObject() ? *written : JsonValue(JsonValue::Object{});
-    if (exit->IsNull())
-        EraseMember(exits, reason->Name);
-    else
-        SetMember(exits, reason->Name, std::move(*exit));
-    return edit.Write(exits.AsObject().empty() ? JsonValue() : std::move(exits));
+    SetMemberIn(edit.Owner, edit.Member.Name, reason->Name, std::move(*exit));
+    return true;
 }
 
 bool SetRefusal(const LogicMemberEdit& edit, std::string_view value)

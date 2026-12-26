@@ -58,6 +58,8 @@ public:
     // and by its place while it has no key.
     [[nodiscard]] std::optional<std::size_t> SelectedEmitter() const;
     void SelectEmitter(std::optional<std::size_t> index);
+    // Another number whenever another emitter is selected, and the same one while its place or its key changes.
+    [[nodiscard]] std::uint64_t Subject() const { return SubjectShown; }
     // Its path, empty when none is selected.
     [[nodiscard]] std::string SelectedEmitterPath() const;
 
@@ -81,4 +83,5 @@ private:
     std::string SelectedKey;
     // Where the selected emitter stood when it was selected or keyed, for while it has no key.
     std::optional<std::size_t> UnkeyedPlace;
+    std::uint64_t SubjectShown = 0;
 };

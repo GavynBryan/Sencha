@@ -22,6 +22,7 @@ const LogicStepKind kOnEventStep{
               .Label = "When something happens",
               .Summary = "Begins a flow when an event happens at an entity, or anywhere." },
     .Part = LogicStepPart::Start,
+    .Phrase = kHeardPhrase,
     .Members = kMembers,
     .InCommands = false,
     .Read = ReadOnEventStep,

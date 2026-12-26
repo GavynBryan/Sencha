@@ -72,6 +72,7 @@ const LogicStepKind kIfStep{
               .Label = "If",
               .Summary = "Goes one way when its conditions hold and another when they do not." },
     .Part = LogicStepPart::Act,
+    .Phrase = "If {if}",
     .Members = kMembers,
     .InCommands = true,
     .Read = ReadIfStep,

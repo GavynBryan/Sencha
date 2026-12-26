@@ -1483,7 +1483,6 @@ const JsonValue&)`, declared before the destructor, so every later slot moves;
 `CaptureEntityPatch` asks it before writing a baseline component, and the
 responses serializer answers it. One bump covers the whole series: ABI 62.
 
-
 ## v63
 
 A verb answers a reason. `VerbAnswer` (`authored/VerbInvocation.h`) is a
@@ -4675,6 +4674,15 @@ entity is described by `EntityReferenceField.h`, so `PersistableRef` needs no ad
 `EntityReference`, which changes its layout. No save, wire or cooked format changes.
 
 ## v268
+
+**What a name means can be read as a sentence.** `SENCHA_PHRASE` on a verb, a query, an event or a kind of step says how it
+reads with its arguments in place, and `SENCHA_EVENT_ANSWERED_BY` names the query that still answers for an event once it is
+over. The definitions gain both, component codegen checks them, and its format version moves. `SayAuthoredPhrase` writes
+one out. A logic graph's elements may say where their box was drawn (`drawn_at`), which nothing that runs reads.
+`kLogicAnyReason` is the exit taken for any refusal, and `IsHeardAnywhere` tells an event heard anywhere from one heard at
+something. No save, wire or cooked format changes.
+
+## v269
 
 **Strikes are delivered in one place, and made by verbs.** `StrikeDelivery` (`strike/StrikeDelivery.h`) applies a
 strike's effects and announces `projectile.hit` for projectiles, contact lines and `strike.trace` alike, names the

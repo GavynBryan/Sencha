@@ -28,6 +28,7 @@ public:
 
     SENCHA_VERB("projectile.launch")
     SENCHA_LABEL("Launch projectile")
+    SENCHA_PHRASE("Launch {projectile} from {instigator}")
     SENCHA_CATEGORY("Projectiles")
     SENCHA_DESCRIPTION("Launches a projectile prefab from the instigator's aim, or from an origin along a direction. "
                        "The authority flies it and decides what it strikes.")

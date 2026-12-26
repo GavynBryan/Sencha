@@ -1,6 +1,7 @@
 #pragma once
 
 #include "SteppedFrameClock.h"
+#include "TasksOnTheFrame.h"
 
 #include <app/Engine.h>
 #include <app/EngineSchedule.h>
@@ -48,6 +49,7 @@ void RunFpsLevel(LevelReference level, double framesPerSecond, const std::functi
     config.Runtime.JobWorkerCount = jobWorkers;
     // What a probe decides after one tick reaches the next, even at a frame rate no higher than the tick rate.
     config.Runtime.MaxFixedTicksPerFrame = 1;
+    TasksOnTheFrame::Configure(config.Runtime);
     config.Console.UiEnabled = false;
     config.Debug.ConsoleLogging = false;
 
@@ -57,6 +59,7 @@ void RunFpsLevel(LevelReference level, double framesPerSecond, const std::functi
     engine.emplace(std::move(config));
     engine->SetStartupScript(std::move(startup));
     StepFramesAtTheTargetRate(*engine);
+    TasksOnTheFrame::Register(*engine);
     Probe& probe = engine->Schedule().Register<Probe>();
     probe.Host = &*engine;
     prepare(probe);

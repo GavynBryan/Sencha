@@ -8,6 +8,7 @@
 #include "viewport/OrbitCamera.h"
 #include "workspaces/ExplorerTable.h"
 #include "workspaces/IWorkspace.h"
+#include "workspaces/SelectionRevision.h"
 #include "workspaces/TreeOutline.h"
 #include "workspaces/WorkspaceTimeline.h"
 
@@ -112,6 +113,7 @@ private:
     std::unique_ptr<ParticleEffectWorkbench> Workbench;
     std::unique_ptr<DataDocumentSheet> Sheet;
     DataSubtypeAuthoringRegistry Authoring;
+    SelectionRevision Subjects;
     std::unique_ptr<DataProperties> EmitterFields;
     std::unique_ptr<DataProperties> KeyFields;
     std::unique_ptr<ParticleLifeCurves> Curves;
@@ -132,7 +134,6 @@ private:
     DocumentSourceSet& Sources;
     ProblemList& Problems;
     PromptQueue::Asker Prompts;
-    std::string ProblemSignature;
     ActionContext ActionHandlers;
     ExplorerTable ExplorerRows;
     TreeOutline EffectOutline;

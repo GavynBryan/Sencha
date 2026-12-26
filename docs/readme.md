@@ -49,6 +49,7 @@ test/       GoogleTest-based engine tests.
   editing, curves over life and the preview on the real runtime;
   `docs/editor/curve-editing.md` is the shared key-curve math and lanes, and
   `docs/editor/boxes-and-arrows.md` the shared map of boxes joined by arrows.
+- `docs/editor/kairo-workspace.md` is the workspace for logic graphs (Kairo).
 
 ## Code Checks
 

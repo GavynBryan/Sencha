@@ -51,6 +51,7 @@ public:
 
     SENCHA_VERB("strike.trace")
     SENCHA_LABEL("Strike along a ray")
+    SENCHA_PHRASE("Strike what {instigator}'s aim meets within {range} with {effect}")
     SENCHA_CATEGORY("Strikes")
     SENCHA_DESCRIPTION("Strikes the first thing a ray from the instigator's aim meets, scattered within the spread, "
                        "through a world link for one hop.")
@@ -84,6 +85,7 @@ public:
 
     SENCHA_VERB("strike.area")
     SENCHA_LABEL("Strike an area")
+    SENCHA_PHRASE("Have {instigator} strike within {radius} of {point} with {effect}")
     SENCHA_CATEGORY("Strikes")
     SENCHA_DESCRIPTION("Applies an effect to everything within a radius of a point, as a splash does, pushing outward "
                        "from it. Not a strike of each: nothing is told projectile.hit.")

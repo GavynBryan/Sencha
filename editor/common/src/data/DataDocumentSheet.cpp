@@ -32,6 +32,12 @@ DataDocumentSheet::DataDocumentSheet(DataDocumentSet& documents, PromptQueue& pr
         authorings(Authoring);
 }
 
+std::unique_ptr<DataProperties> DataDocumentSheet::FieldsWithin(std::function<DataDocument*()> document,
+                                                                std::function<std::string()> scope)
+{
+    return std::make_unique<DataProperties>(Set, std::move(document), &Authoring, std::move(scope));
+}
+
 IDataSubtypeAuthoring* DataDocumentSheet::ActiveAuthoring(const DataDocument*& document)
 {
     document = Set.Active();

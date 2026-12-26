@@ -32,6 +32,7 @@ const LogicStepKind kEndStep{
               .Label = "End the graph",
               .Summary = "Ends the graph. It does not start again." },
     .Part = LogicStepPart::Finish,
+    .Phrase = "End the graph",
     .Members = {},
     .InCommands = false,
     .Read = ReadEndStep,

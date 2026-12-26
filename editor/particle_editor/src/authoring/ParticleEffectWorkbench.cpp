@@ -21,15 +21,10 @@ EmitterEditResult EmitterEditResultOf(DataArrayEditResult result)
     return EmitterEditResult::OutOfRange;
 }
 
-DataDocumentSetConfig ConfigFor(const std::vector<std::filesystem::path>& roots)
-{
-    return { .ContentRoot = roots.empty() ? std::filesystem::path{} : roots.front(),
-             .Subtypes = { std::string(kParticleEffectType) } };
-}
 } // namespace
 
 ParticleEffectWorkbench::ParticleEffectWorkbench(DataDocumentStore& store, std::vector<std::filesystem::path> roots)
-    : Documents(store, ConfigFor(roots))
+    : Documents(store, DataDocumentsUnder(roots, { std::string(kParticleEffectType) }))
     , Roots(std::move(roots))
 {
     RefreshAssets();
@@ -71,6 +66,7 @@ void ParticleEffectWorkbench::FollowActive()
     if (active == nullptr || active->Subtype() != kParticleEffectType || active->VirtualPath() == EffectPath)
         return;
     EffectPath = active->VirtualPath();
+    ++SubjectShown;
     SelectEmitter(ParticleEmitterCount(*active->Data()) > 0 ? std::optional<std::size_t>(0) : std::nullopt);
 }
 
@@ -91,8 +87,12 @@ std::optional<std::size_t> ParticleEffectWorkbench::SelectedEmitter() const
 void ParticleEffectWorkbench::SelectEmitter(std::optional<std::size_t> index)
 {
     const JsonValue* data = EffectData();
+    const std::string key = SelectedKey;
+    const std::optional<std::size_t> place = UnkeyedPlace;
     UnkeyedPlace = data != nullptr && index && *index < ParticleEmitterCount(*data) ? index : std::nullopt;
     SelectedKey = UnkeyedPlace ? ParticleEmitterKey(*data, *UnkeyedPlace) : std::string{};
+    if (SelectedKey != key || (key.empty() && UnkeyedPlace != place))
+        ++SubjectShown;
 }
 
 std::string ParticleEffectWorkbench::SelectedEmitterPath() const

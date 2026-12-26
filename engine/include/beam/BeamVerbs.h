@@ -48,6 +48,7 @@ public:
 
     SENCHA_VERB("vfx.beam")
     SENCHA_LABEL("Show beam")
+    SENCHA_PHRASE("Show a beam from {from} to {point}")
     SENCHA_CATEGORY("Particles")
     SENCHA_DESCRIPTION("Shows a beam from a socket of `from` to a point, for a moment.")
     SENCHA_COSMETIC
@@ -71,6 +72,7 @@ public:
 
     SENCHA_LEASE("vfx.beam_hold")
     SENCHA_LABEL("Hold beam")
+    SENCHA_PHRASE("Hold a beam from {from}[ to {point}][ to {end_target}]")
     SENCHA_CATEGORY("Particles")
     SENCHA_DESCRIPTION("Shows a beam from a socket of `from` while held; changed arguments move it without starting it "
                        "again.")

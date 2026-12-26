@@ -8,7 +8,7 @@
 
 namespace
 {
-constexpr std::array<std::string_view, 2> kWiredMembers = { "key", "next" };
+constexpr std::array kWiredMembers = { std::string_view("key"), std::string_view("next"), kLogicDrawnAt };
 
 std::string KindsTaken(const LogicStepReading& reading)
 {

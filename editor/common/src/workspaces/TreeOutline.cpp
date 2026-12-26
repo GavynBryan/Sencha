@@ -89,7 +89,8 @@ ExplorerPage TreeOutline::Explore(std::span<const OutlineNode> nodes, const Expl
                                              : open ? ExplorerBranch::Open
                                                     : ExplorerBranch::Closed,
                                    .Current = node.Current,
-                                   .Marks = node.Marks });
+                                   .Marks = node.Marks,
+                                   .Note = node.Note });
         i = open ? i + 1 : end;
     }
     return page;

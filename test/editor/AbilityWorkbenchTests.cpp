@@ -260,7 +260,7 @@ TEST_F(AbilityWorkbenchTest, AnUnguardedRecipientIsFixedWithOneStep)
     const std::vector<PropertyNode> nodes = problems.Nodes();
     const auto fixable = std::ranges::find_if(nodes, [](const PropertyNode& node) { return !node.Descriptor.Verbs.empty(); });
     ASSERT_NE(fixable, nodes.end()) << "the recipient problem offers its guard";
-    EXPECT_EQ(fixable->Descriptor.Verbs.front().Label, "Guard with 'entity(Hit.entity) has sencha.attribute_set'");
+    EXPECT_EQ(fixable->Descriptor.Verbs.front().Label, "Guard with 'Hit's entity has sencha.attribute_set'");
     ASSERT_EQ(problems.Act(fixable->Key, "fix", {}), PropertyEditResult::Applied);
     for (const AbilityDiagnostic& diagnostic : Bench->Diagnostics())
         EXPECT_NE(diagnostic.Code, "unguarded_recipient") << diagnostic.Message;
@@ -289,7 +289,7 @@ TEST_F(AbilityWorkbenchTest, TheOverviewReadsTheBindingWithItsDefaults)
     EXPECT_EQ(Find(nodes, "overview.input")->Value,
               "Input.PrimaryFire \xC2\xB7 press_release \xC2\xB7 priority 100 \xC2\xB7 exclusive \xC2\xB7 consume "
               "when blocked \xC2\xB7 cancel on interrupt");
-    EXPECT_EQ(Find(nodes, "overview.activation")->Value, "not State.Stunned, Weapon.Reloading, Cooldown.Charge");
+    EXPECT_EQ(Find(nodes, "overview.activation")->Value, "has no State.Stunned, Weapon.Reloading, Cooldown.Charge");
     EXPECT_EQ(Find(nodes, "overview.problems")->Value, "none");
 }
 
