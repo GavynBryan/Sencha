@@ -1,4 +1,4 @@
-#include "meshedit/MeshElements.h"
+#include "brush/MeshElements.h"
 
 #include "brush/BrushOps.h"
 

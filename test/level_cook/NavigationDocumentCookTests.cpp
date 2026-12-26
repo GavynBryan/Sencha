@@ -3,7 +3,7 @@
 // reads. Headless: no asset system, no graphics.
 
 #include "document/BrushComponents.h"
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 
@@ -105,7 +105,7 @@ protected:
     {
         DocumentCookOptions options;
         options.ForceRebuild = force;
-        return CookDocument(levelPath, Root, 16.0, nullptr, nullptr, {}, options);
+        return CookDocument(levelPath, Root, nullptr, nullptr, options);
     }
 
     fs::path NavigationPath() const { return Root / ".cooked/levels/nav/navigation.snav"; }

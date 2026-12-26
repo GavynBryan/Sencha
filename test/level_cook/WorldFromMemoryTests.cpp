@@ -5,7 +5,7 @@
 
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
-#include "document/WorldCook.h"
+#include "cook/WorldCook.h"
 #include "document/WorldDocument.h"
 
 #include "../support/CapturedLog.h"
@@ -170,7 +170,7 @@ struct CookedHalls
         EXPECT_TRUE(world.SetFocusZone(Second));
         AddLitFloor(world.FocusDocument(), 105);
         EXPECT_TRUE(world.SaveWorldAs((root / "test.sworld").string()));
-        const WorldCookResult cooked = CookWorld(world, root, 16.0, logging, nullptr);
+        const WorldCookResult cooked = CookWorld(world, root, logging, nullptr);
         EXPECT_TRUE(cooked.Success) << cooked.Error;
 
         RuntimeAssets assets(logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});

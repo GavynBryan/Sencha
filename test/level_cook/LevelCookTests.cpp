@@ -1,9 +1,10 @@
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/EditorDocument.h"
-#include "document/LinkCook.h"
+#include "cook/LinkCook.h"
 #include "CookedSmapReaders.h"
 #include "document/DocumentSerialization.h"
 #include "../support/CookedContent.h"
+#include "../support/WavBytes.h"
 
 #include <assets/cook/CookPrune.h>
 #include <assets/cook/CookedCache.h>
@@ -13,6 +14,7 @@
 #include <core/assets/AssetManifest.h>
 #include <core/assets/AssetKindRegistry.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/io/FileBytes.h>
 #include <core/json/JsonValue.h>
 #include <core/logging/LoggingProvider.h>
 #include <jobs/AsyncTaskQueue.h>
@@ -82,7 +84,7 @@ TEST_F(LevelCookTest, CooksPerCellMeshesAndScene)
 {
     const fs::path levelPath = AuthorTwoBrushLevel();
 
-    const DocumentCookResult result = CookDocument(levelPath, Root, /*cellSize*/ 16.0);
+    const DocumentCookResult result = CookDocument(levelPath, Root);
     ASSERT_TRUE(result.Success) << result.Error;
 
     // Two far-apart brushes -> two cells -> two Generated meshes, each on disk.
@@ -114,6 +116,30 @@ TEST_F(LevelCookTest, CooksPerCellMeshesAndScene)
     EXPECT_EQ(staticMeshEntities, 2u);
 }
 
+TEST_F(LevelCookTest, ALevelsCookMakesTheClipOfASoundBesideIt)
+{
+    fs::create_directories(Root / "audio");
+    ASSERT_TRUE(WriteFileBytes(Root / "audio/beep.wav", MakeWavBytes(8000, 1, std::vector<std::int16_t>{ 0, 8000, 0, -8000 })));
+    const DocumentCookResult result = CookDocument(AuthorTwoBrushLevel(), Root);
+    ASSERT_TRUE(result.Success) << result.Error;
+    EXPECT_TRUE(fs::exists(Root / ".cooked/audio/beep.wav.sclip"));
+}
+
+TEST_F(LevelCookTest, TheProfileSaysHowLargeACellIs)
+{
+    const fs::path level = AuthorTwoBrushLevel();
+    const auto meshes = [&](double cellSize) {
+        CookProfile profile = BuiltInCookProfiles().front();
+        profile.Bake.CellSize = cellSize;
+        const DocumentCookResult result = CookDocument(level, Root, nullptr, nullptr, { .Profile = &profile });
+        EXPECT_TRUE(result.Success) << result.Error;
+        EXPECT_FALSE(result.CacheHit);
+        return ReadCookedScene(Root / ".cooked/levels/test.smap").Entities.size();
+    };
+    EXPECT_EQ(meshes(16.0), 2u);
+    EXPECT_EQ(meshes(1024.0), 1u);
+}
+
 TEST_F(LevelCookTest, CooksLiveDocumentWithoutSavingOrMutatingIt)
 {
     // A never-saved document: a brush plus a non-brush entity (a camera) that must
@@ -124,7 +150,7 @@ TEST_F(LevelCookTest, CooksLiveDocumentWithoutSavingOrMutatingIt)
     const EntityId camera = doc.GetScene().CreateCamera(Vec3d{ 0, 2, 5 });
     const std::size_t entityCountBefore = doc.GetScene().GetAllEntities().size();
 
-    const DocumentCookResult result = CookDocument(doc, "live", Root, /*cellSize*/ 16.0, Logging);
+    const DocumentCookResult result = CookDocument(doc, "live", Root, Logging);
     ASSERT_TRUE(result.Success) << result.Error;
     EXPECT_EQ(result.CellCount, 1u);
 
@@ -158,7 +184,7 @@ TEST_F(LevelCookTest, ImmutableCookInputRunsThroughAsyncTaskHandoff)
 
     std::string error;
     std::optional<DocumentCookInput> input = CollectLevelCookInput(
-        document, Root, 16.0, Logging, nullptr, {}, {}, &error);
+        document, Root, Logging, nullptr, {}, &error);
     ASSERT_TRUE(input.has_value()) << error;
 
     auto inputBox = std::make_shared<std::optional<DocumentCookInput>>(
@@ -193,11 +219,11 @@ TEST_F(LevelCookTest, ImmutableCookInputRunsThroughAsyncTaskHandoff)
 TEST_F(LevelCookTest, ReusesMatchingCookAndRecooksWhenArtifactIsMissing)
 {
     const fs::path levelPath = AuthorTwoBrushLevel();
-    const DocumentCookResult first = CookDocument(levelPath, Root, 16.0);
+    const DocumentCookResult first = CookDocument(levelPath, Root);
     ASSERT_TRUE(first.Success) << first.Error;
     EXPECT_FALSE(first.CacheHit);
 
-    const DocumentCookResult cached = CookDocument(levelPath, Root, 16.0);
+    const DocumentCookResult cached = CookDocument(levelPath, Root);
     ASSERT_TRUE(cached.Success) << cached.Error;
     EXPECT_TRUE(cached.CacheHit);
     EXPECT_EQ(cached.ContentHash, first.ContentHash);
@@ -209,7 +235,7 @@ TEST_F(LevelCookTest, ReusesMatchingCookAndRecooksWhenArtifactIsMissing)
         std::string("asset://").size());
     fs::remove(Root / ".cooked" / rel);
 
-    const DocumentCookResult repaired = CookDocument(levelPath, Root, 16.0);
+    const DocumentCookResult repaired = CookDocument(levelPath, Root);
     ASSERT_TRUE(repaired.Success) << repaired.Error;
     EXPECT_FALSE(repaired.CacheHit);
     EXPECT_TRUE(fs::exists(Root / ".cooked" / rel));
@@ -222,30 +248,30 @@ TEST_F(LevelCookTest, ALevelCookedAsAZoneDoesNotStandInForItsOwnCook)
     const fs::path levelPath = AuthorTwoBrushLevel();
     const DocumentCookOptions asZone{ .OutputNamespace = "_world-generations/world/1" };
 
-    const DocumentCookResult alone = CookDocument(levelPath, Root, 16.0);
+    const DocumentCookResult alone = CookDocument(levelPath, Root);
     ASSERT_TRUE(alone.Success) << alone.Error;
-    const DocumentCookResult zone = CookDocument(levelPath, Root, 16.0, nullptr, nullptr, {}, asZone);
+    const DocumentCookResult zone = CookDocument(levelPath, Root, nullptr, nullptr, asZone);
     ASSERT_TRUE(zone.Success) << zone.Error;
     EXPECT_FALSE(zone.CacheHit);
     EXPECT_TRUE(fs::exists(zone.CookedScenePath));
     EXPECT_NE(zone.CookedScenePath, alone.CookedScenePath);
 
     std::ofstream(alone.CookedScenePath, std::ios::trunc) << "stale";
-    const DocumentCookResult again = CookDocument(levelPath, Root, 16.0);
+    const DocumentCookResult again = CookDocument(levelPath, Root);
     ASSERT_TRUE(again.Success) << again.Error;
     EXPECT_FALSE(again.CacheHit);
     EXPECT_GT(fs::file_size(alone.CookedScenePath), std::string_view("stale").size());
 
-    const DocumentCookResult cached = CookDocument(levelPath, Root, 16.0);
+    const DocumentCookResult cached = CookDocument(levelPath, Root);
     EXPECT_TRUE(cached.CacheHit);
-    EXPECT_TRUE(CookDocument(levelPath, Root, 16.0, nullptr, nullptr, {}, asZone).CacheHit)
+    EXPECT_TRUE(CookDocument(levelPath, Root, nullptr, nullptr, asZone).CacheHit)
         << "nor did the level's cook replace the zone's record";
 }
 
 TEST_F(LevelCookTest, ACookedSceneGoesByTheIdItsSourceStates)
 {
     const fs::path levelPath = AuthorTwoBrushLevel();
-    ASSERT_TRUE(CookDocument(levelPath, Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(levelPath, Root).Success);
     LoggingProvider logging;
     AssetRegistry registry(logging);
     (void)MountContentRoot(ResolveContentRoot(Root), registry, BuiltinAssetKindRegistry(), logging);
@@ -262,7 +288,7 @@ TEST_F(LevelCookTest, ACookedSceneGoesByTheIdItsSourceStates)
 TEST_F(LevelCookTest, EverythingACookedSceneNamesIsMounted)
 {
     const fs::path levelPath = AuthorTwoBrushLevel();
-    ASSERT_TRUE(CookDocument(levelPath, Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(levelPath, Root).Success);
 
     LoggingProvider logging;
     AssetRegistry registry(logging);
@@ -297,9 +323,9 @@ TEST_F(LevelCookTest, RecookKeepsStableIds)
         std::ranges::sort(ids);
         return ids;
     };
-    ASSERT_TRUE(CookDocument(levelPath, Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(levelPath, Root).Success);
     const auto first = idsOf();
-    ASSERT_TRUE(CookDocument(levelPath, Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(levelPath, Root).Success);
     EXPECT_EQ(idsOf(), first);
     EXPECT_NE(std::ranges::find(first, std::string("asset://levels/test/cell_0_0_0.smesh"),
                                 &std::pair<std::string, AssetId>::first),
@@ -311,7 +337,7 @@ TEST_F(LevelCookTest, ACellALevelNoLongerHasTakesItsMeshWithIt)
     const fs::path level = AuthorTwoBrushLevel();
     RuntimeAssets assets(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
     ListAndMount(Root, assets, Logging);
-    const DocumentCookResult before = CookDocument(level, Root, 16.0, &Logging, &assets);
+    const DocumentCookResult before = CookDocument(level, Root, &Logging, &assets);
     ASSERT_TRUE(before.Success) << before.Error;
     ASSERT_EQ(before.GeneratedMeshPaths.size(), 2u);
     WriteFile(".cooked/levels/test/mine.smesh.bak", "kept by hand");
@@ -322,7 +348,7 @@ TEST_F(LevelCookTest, ACellALevelNoLongerHasTakesItsMeshWithIt)
         doc.GetScene().CreateBrush(Vec3d{ 0, 0, 0 });
         ASSERT_TRUE(doc.SaveAs(level.generic_string()));
     }
-    const DocumentCookResult after = CookDocument(level, Root, 16.0, &Logging, &assets);
+    const DocumentCookResult after = CookDocument(level, Root, &Logging, &assets);
     ASSERT_TRUE(after.Success) << after.Error;
     ASSERT_EQ(after.GeneratedMeshPaths.size(), 1u);
 
@@ -338,7 +364,7 @@ TEST_F(LevelCookTest, ACellALevelNoLongerHasTakesItsMeshWithIt)
 TEST_F(LevelCookTest, PruneRemovesArtifactsWhenLevelDeleted)
 {
     const fs::path levelPath = AuthorTwoBrushLevel();
-    const DocumentCookResult result = CookDocument(levelPath, Root, 16.0);
+    const DocumentCookResult result = CookDocument(levelPath, Root);
     ASSERT_TRUE(result.Success);
 
     fs::remove(levelPath); // the level was deleted from the project

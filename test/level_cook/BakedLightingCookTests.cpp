@@ -4,8 +4,8 @@
 // that changes the lightmap restales the cook hash. Headless: no AssetSystem,
 // no graphics.
 
-#include "document/CookedLeftovers.h"
-#include "document/DocumentCook.h"
+#include "cook/CookedLeftovers.h"
+#include "cook/DocumentCook.h"
 #include "CookedSmapReaders.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
@@ -45,6 +45,22 @@
 namespace
 {
 namespace fs = std::filesystem;
+
+CookProfile BakedWith(double CookBakeSettings::*setting, double value)
+{
+    CookProfile profile = BuiltInCookProfiles().front();
+    profile.Bake.*setting = value;
+    return profile;
+}
+
+CookProfile WithoutOcclusion()
+{
+    CookProfile profile = BuiltInCookProfiles().front();
+    for (CookOutputPolicy& policy : profile.OutputPolicies)
+        if (policy.Family == CookOutputFamilies::AmbientOcclusion)
+            policy.Disposition = CookOutputDisposition::Withdraw;
+    return profile;
+}
 
 class BakedLightingCookTest : public ::testing::Test
 {
@@ -365,7 +381,7 @@ protected:
 TEST_F(BakedLightingCookTest, DirectLightBakesAtlasAndVertexUvs)
 {
     const fs::path levelPath = AuthorFloorWithLight(LightBakeContribution::Direct);
-    const DocumentCookResult result = CookDocument(levelPath, Root, /*cellSize*/ 16.0);
+    const DocumentCookResult result = CookDocument(levelPath, Root);
     ASSERT_TRUE(result.Success) << result.Error;
     ASSERT_FALSE(result.GeneratedMeshPaths.empty());
 
@@ -380,7 +396,7 @@ TEST_F(BakedLightingCookTest, DirectLightBakesAtlasAndVertexUvs)
 TEST_F(BakedLightingCookTest, NonBakedLightLeavesNoAtlas)
 {
     const fs::path levelPath = AuthorFloorWithLight(LightBakeContribution::None);
-    const DocumentCookResult result = CookDocument(levelPath, Root, /*cellSize*/ 16.0);
+    const DocumentCookResult result = CookDocument(levelPath, Root);
     ASSERT_TRUE(result.Success) << result.Error;
 
     EXPECT_EQ(result.DirectLightCount, 0u);
@@ -395,7 +411,7 @@ TEST_F(BakedLightingCookTest, AoPlaneBakesBesideTheAtlas)
     // The seam-wall fixture stands a wall on the floor: its base darkens the
     // nearby floor texels while open floor stays fully visible.
     const DocumentCookResult result =
-        CookDocument(AuthorSeamWall("test"), Root, 16.0);
+        CookDocument(AuthorSeamWall("test"), Root);
     ASSERT_TRUE(result.Success) << result.Error;
 
     TextureData ao;
@@ -426,11 +442,10 @@ TEST_F(BakedLightingCookTest, AoPlaneBakesBesideTheAtlas)
 
 TEST_F(BakedLightingCookTest, AoDisabledCooksNoPlane)
 {
-    LightingCookParams noAo{};
-    noAo.Ao.Enabled = false;
+    const CookProfile noAo = WithoutOcclusion();
     const DocumentCookResult result = CookDocument(
-        AuthorFloorWithLight(LightBakeContribution::Direct), Root, 16.0,
-        nullptr, nullptr, noAo);
+        AuthorFloorWithLight(LightBakeContribution::Direct), Root,
+        nullptr, nullptr, { .Profile = &noAo });
     ASSERT_TRUE(result.Success) << result.Error;
 
     EXPECT_TRUE(fs::exists(Root / ".cooked/levels/test/lightmap.stex"));
@@ -444,14 +459,14 @@ TEST_F(BakedLightingCookTest, AoDisabledCooksNoPlane)
 TEST_F(BakedLightingCookTest, NoLightingProfileWithdrawsPublishedLighting)
 {
     const fs::path level = AuthorFloorWithLight(LightBakeContribution::Direct);
-    const DocumentCookResult full = CookDocument(level, Root, 16.0);
+    const DocumentCookResult full = CookDocument(level, Root);
     ASSERT_TRUE(full.Success) << full.Error;
     ASSERT_TRUE(fs::exists(Root / ".cooked/levels/test/lightmap.stex"));
     ASSERT_TRUE(fs::exists(Root / ".cooked/levels/test/ao.stex"));
 
     const CookProfile& noLighting = BuiltInCookProfiles()[2];
     const DocumentCookResult unlit = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {},
+        level, Root, nullptr, nullptr,
         DocumentCookOptions{ .Profile = &noLighting });
     ASSERT_TRUE(unlit.Success) << unlit.Error;
     EXPECT_EQ(unlit.ProfileId, "no_lighting");
@@ -464,26 +479,26 @@ TEST_F(BakedLightingCookTest, NoLightingProfileWithdrawsPublishedLighting)
 TEST_F(BakedLightingCookTest, OpeningTheProjectLeavesALivingLevelNothingToBakeAgain)
 {
     const fs::path level = AuthorFloorWithLight(LightBakeContribution::Direct);
-    ASSERT_TRUE(CookDocument(level, Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(level, Root).Success);
     LoggingProvider logging;
     (void)ClearAndHoldCookedFolders({ &Root, 1 }, logging.GetLogger<BakedLightingCookTest>());
 
-    EXPECT_TRUE(CookDocument(level, Root, 16.0).CacheHit);
+    EXPECT_TRUE(CookDocument(level, Root).CacheHit);
     const DocumentCookResult rebuilt =
-        CookDocument(level, Root, 16.0, nullptr, nullptr, {}, DocumentCookOptions{ .Profile = &BuiltInCookProfiles()[2] });
+        CookDocument(level, Root, nullptr, nullptr, DocumentCookOptions{ .Profile = &BuiltInCookProfiles()[2] });
     ASSERT_TRUE(rebuilt.Success) << rebuilt.Error;
-    const DocumentCookResult relit = CookDocument(level, Root, 16.0);
+    const DocumentCookResult relit = CookDocument(level, Root);
     EXPECT_NE(std::ranges::find(relit.ReusedSteps, CookStepIds::DirectLightmap), relit.ReusedSteps.end());
 }
 
 TEST_F(BakedLightingCookTest, LightingIsWithdrawnWithoutARecordOfTheLastCook)
 {
     const fs::path level = AuthorFloorWithLight(LightBakeContribution::Direct);
-    ASSERT_TRUE(CookDocument(level, Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(level, Root).Success);
     ASSERT_TRUE(fs::exists(Root / ".cooked/levels/test/lightmap.stex"));
     fs::remove(Root / ".cooked/index.json");
 
-    const DocumentCookResult unlit = CookDocument(level, Root, 16.0, nullptr, nullptr, {},
+    const DocumentCookResult unlit = CookDocument(level, Root, nullptr, nullptr,
                                                   DocumentCookOptions{ .Profile = &BuiltInCookProfiles()[2] });
     ASSERT_TRUE(unlit.Success) << unlit.Error;
     EXPECT_FALSE(fs::exists(Root / ".cooked/levels/test/lightmap.stex"));
@@ -497,7 +512,7 @@ TEST_F(BakedLightingCookTest, LightingIsWithdrawnWithoutARecordOfTheLastCook)
 TEST_F(BakedLightingCookTest, PreserveLightingKeepsSceneReferencingTheAtlas)
 {
     const fs::path level = AuthorFloorWithLight(LightBakeContribution::Direct);
-    ASSERT_TRUE(CookDocument(level, Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(level, Root).Success);
     ASSERT_TRUE(fs::exists(Root / ".cooked/levels/test/lightmap.stex"));
     const std::vector<std::byte> baseLightmap =
         ReadBytes(Root / ".cooked/levels/test/lightmap.stex");
@@ -511,7 +526,7 @@ TEST_F(BakedLightingCookTest, PreserveLightingKeepsSceneReferencingTheAtlas)
     preserveLighting.TargetSteps = { std::string(CookStepIds::RenderMeshes) };
 
     const DocumentCookResult preserved = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {},
+        level, Root, nullptr, nullptr,
         DocumentCookOptions{ .Profile = &preserveLighting });
     ASSERT_TRUE(preserved.Success) << preserved.Error;
 
@@ -528,7 +543,7 @@ TEST_F(BakedLightingCookTest, PreserveLightingKeepsSceneReferencingTheAtlas)
 TEST_F(BakedLightingCookTest, MissingPreservedLightmapFailsBeforeCommit)
 {
     const fs::path level = AuthorFloorWithLight(LightBakeContribution::Direct);
-    ASSERT_TRUE(CookDocument(level, Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(level, Root).Success);
     ASSERT_TRUE(fs::exists(Root / ".cooked/levels/test/lightmap.stex"));
 
     // The index still lists the atlas, but its file is gone.
@@ -540,7 +555,7 @@ TEST_F(BakedLightingCookTest, MissingPreservedLightmapFailsBeforeCommit)
     preserveLighting.TargetSteps = { std::string(CookStepIds::RenderMeshes) };
 
     const DocumentCookResult preserved = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {},
+        level, Root, nullptr, nullptr,
         DocumentCookOptions{ .Profile = &preserveLighting });
     EXPECT_FALSE(preserved.Success);
     EXPECT_NE(preserved.Error.find("preserved cook artifact is missing"),
@@ -552,7 +567,7 @@ TEST_F(BakedLightingCookTest, MissingPreservedLightmapFailsBeforeCommit)
 TEST_F(BakedLightingCookTest, PreserveLightingIsCumulativeAcrossStructureCooks)
 {
     const fs::path level = AuthorFloorWithLight(LightBakeContribution::Direct);
-    ASSERT_TRUE(CookDocument(level, Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(level, Root).Success);
     const std::vector<std::byte> baseLightmap =
         ReadBytes(Root / ".cooked/levels/test/lightmap.stex");
 
@@ -564,7 +579,7 @@ TEST_F(BakedLightingCookTest, PreserveLightingIsCumulativeAcrossStructureCooks)
     for (int pass = 0; pass < 2; ++pass)
     {
         const DocumentCookResult preserved = CookDocument(
-            level, Root, 16.0, nullptr, nullptr, {},
+            level, Root, nullptr, nullptr,
             DocumentCookOptions{ .Profile = &structureOnly });
         ASSERT_TRUE(preserved.Success) << preserved.Error;
         EXPECT_TRUE(CookedZoneLightmap().has_value());
@@ -575,7 +590,7 @@ TEST_F(BakedLightingCookTest, PreserveLightingIsCumulativeAcrossStructureCooks)
 TEST_F(BakedLightingCookTest, LightingProfileRestoresWithdrawnStepArtifacts)
 {
     const fs::path level = AuthorFloorWithLight(LightBakeContribution::Direct);
-    const DocumentCookResult full = CookDocument(level, Root, 16.0);
+    const DocumentCookResult full = CookDocument(level, Root);
     ASSERT_TRUE(full.Success) << full.Error;
     const std::vector<std::byte> originalLightmap =
         ReadBytes(Root / ".cooked/levels/test/lightmap.stex");
@@ -584,14 +599,14 @@ TEST_F(BakedLightingCookTest, LightingProfileRestoresWithdrawnStepArtifacts)
 
     const CookProfile& noLighting = BuiltInCookProfiles()[2];
     const DocumentCookResult unlit = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {},
+        level, Root, nullptr, nullptr,
         DocumentCookOptions{ .Profile = &noLighting });
     ASSERT_TRUE(unlit.Success) << unlit.Error;
     ASSERT_FALSE(fs::exists(Root / ".cooked/levels/test/lightmap.stex"));
 
     const CookProfile& lightingOnly = BuiltInCookProfiles()[1];
     const DocumentCookResult restored = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {},
+        level, Root, nullptr, nullptr,
         DocumentCookOptions{ .Profile = &lightingOnly });
     ASSERT_TRUE(restored.Success) << restored.Error;
     EXPECT_FALSE(restored.CacheHit);
@@ -613,16 +628,15 @@ TEST_F(BakedLightingCookTest, LightingProfileRestoresWithdrawnStepArtifacts)
 TEST_F(BakedLightingCookTest, AoParameterChangeReusesDirectAtlas)
 {
     const fs::path level = AuthorSeamWall("test");
-    ASSERT_TRUE(CookDocument(level, Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(level, Root).Success);
     const std::vector<std::byte> baseLightmap =
         ReadBytes(Root / ".cooked/levels/test/lightmap.stex");
     const std::vector<std::byte> baseAo =
         ReadBytes(Root / ".cooked/levels/test/ao.stex");
 
-    LightingCookParams widerAo{};
-    widerAo.Ao.MaxDistance = 2.0f;
+    const CookProfile widerAo = BakedWith(&CookBakeSettings::OcclusionReach, 2.0);
     const DocumentCookResult again =
-        CookDocument(level, Root, 16.0, nullptr, nullptr, widerAo);
+        CookDocument(level, Root, nullptr, nullptr, { .Profile = &widerAo });
     ASSERT_TRUE(again.Success) << again.Error;
     EXPECT_FALSE(again.CacheHit);
     EXPECT_NE(std::find(again.ReusedSteps.begin(), again.ReusedSteps.end(),
@@ -643,7 +657,7 @@ TEST_F(BakedLightingCookTest, DirectLightChangeReusesAoPlane)
 {
     const fs::path level =
         AuthorFloorWithLight(LightBakeContribution::Direct, Vec3d{ 0, 4, 0 }, 40.0f);
-    ASSERT_TRUE(CookDocument(level, Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(level, Root).Success);
     const std::vector<std::byte> baseLightmap =
         ReadBytes(Root / ".cooked/levels/test/lightmap.stex");
     const std::vector<std::byte> baseAo =
@@ -652,7 +666,7 @@ TEST_F(BakedLightingCookTest, DirectLightChangeReusesAoPlane)
     // Re-author the same floor and light position with a brighter light: the
     // surface samples and occlusion are unchanged, so AO reuses.
     AuthorFloorWithLight(LightBakeContribution::Direct, Vec3d{ 0, 4, 0 }, 80.0f);
-    const DocumentCookResult again = CookDocument(level, Root, 16.0);
+    const DocumentCookResult again = CookDocument(level, Root);
     ASSERT_TRUE(again.Success) << again.Error;
     EXPECT_FALSE(again.CacheHit);
     EXPECT_NE(std::find(again.ReusedSteps.begin(), again.ReusedSteps.end(),
@@ -669,23 +683,20 @@ TEST_F(BakedLightingCookTest, DirectLightChangeReusesAoPlane)
 
 TEST_F(BakedLightingCookTest, RestalesOnAoTuningOnlyWhenLightsExist)
 {
-    LightingCookParams base{};
-    LightingCookParams widerReach{};
-    widerReach.Ao.MaxDistance = 2.0f;
-    LightingCookParams disabled{};
-    disabled.Ao.Enabled = false;
+    const CookProfile widerReach = BakedWith(&CookBakeSettings::OcclusionReach, 2.0);
+    const CookProfile disabled = WithoutOcclusion();
 
     const fs::path lit = AuthorFloorWithLight(LightBakeContribution::Direct);
-    const uint64_t litBase = CookDocument(lit, Root, 16.0, nullptr, nullptr, base).ContentHash;
-    const uint64_t litReach = CookDocument(lit, Root, 16.0, nullptr, nullptr, widerReach).ContentHash;
-    const uint64_t litOff = CookDocument(lit, Root, 16.0, nullptr, nullptr, disabled).ContentHash;
+    const uint64_t litBase = CookDocument(lit, Root).ContentHash;
+    const uint64_t litReach = CookDocument(lit, Root, nullptr, nullptr, { .Profile = &widerReach }).ContentHash;
+    const uint64_t litOff = CookDocument(lit, Root, nullptr, nullptr, { .Profile = &disabled }).ContentHash;
     EXPECT_NE(litBase, litReach);
     EXPECT_NE(litBase, litOff);
 
     const fs::path unlit = AuthorFloorWithLight(LightBakeContribution::None);
-    const uint64_t unlitBase = CookDocument(unlit, Root, 16.0, nullptr, nullptr, base).ContentHash;
-    const uint64_t unlitReach = CookDocument(unlit, Root, 16.0, nullptr, nullptr, widerReach).ContentHash;
-    const uint64_t unlitOff = CookDocument(unlit, Root, 16.0, nullptr, nullptr, disabled).ContentHash;
+    const uint64_t unlitBase = CookDocument(unlit, Root).ContentHash;
+    const uint64_t unlitReach = CookDocument(unlit, Root, nullptr, nullptr, { .Profile = &widerReach }).ContentHash;
+    const uint64_t unlitOff = CookDocument(unlit, Root, nullptr, nullptr, { .Profile = &disabled }).ContentHash;
     EXPECT_EQ(unlitBase, unlitReach);
     EXPECT_EQ(unlitBase, unlitOff);
 }
@@ -694,31 +705,28 @@ TEST_F(BakedLightingCookTest, RestalesOnLightMove)
 {
     const uint64_t before = CookDocument(
         AuthorFloorWithLight(LightBakeContribution::Direct, Vec3d{ 0, 4, 0 }),
-        Root, 16.0).ContentHash;
+        Root).ContentHash;
     const uint64_t after = CookDocument(
         AuthorFloorWithLight(LightBakeContribution::Direct, Vec3d{ 1, 4, 0 }),
-        Root, 16.0).ContentHash;
+        Root).ContentHash;
     EXPECT_NE(before, after);
 }
 
 TEST_F(BakedLightingCookTest, RestalesOnLightmapTuningOnlyWhenLightsExist)
 {
-    LightingCookParams fine{};
-    LightingCookParams coarse{};
-    coarse.LuxelSize = 0.5f;
-    LightingCookParams wideCone{};
-    wideCone.ConeDegrees = 80.0f;
+    const CookProfile coarse = BakedWith(&CookBakeSettings::LightmapTexelSize, 0.5);
+    const CookProfile wideCone = BakedWith(&CookBakeSettings::LightmapConeDegrees, 80.0);
 
     const fs::path lit = AuthorFloorWithLight(LightBakeContribution::Direct);
-    const uint64_t litFine = CookDocument(lit, Root, 16.0, nullptr, nullptr, fine).ContentHash;
-    const uint64_t litCoarse = CookDocument(lit, Root, 16.0, nullptr, nullptr, coarse).ContentHash;
-    const uint64_t litCone = CookDocument(lit, Root, 16.0, nullptr, nullptr, wideCone).ContentHash;
+    const uint64_t litFine = CookDocument(lit, Root).ContentHash;
+    const uint64_t litCoarse = CookDocument(lit, Root, nullptr, nullptr, { .Profile = &coarse }).ContentHash;
+    const uint64_t litCone = CookDocument(lit, Root, nullptr, nullptr, { .Profile = &wideCone }).ContentHash;
     EXPECT_NE(litFine, litCoarse);
     EXPECT_NE(litFine, litCone);
 
     const fs::path unlit = AuthorFloorWithLight(LightBakeContribution::None);
-    const uint64_t unlitFine = CookDocument(unlit, Root, 16.0, nullptr, nullptr, fine).ContentHash;
-    const uint64_t unlitCoarse = CookDocument(unlit, Root, 16.0, nullptr, nullptr, coarse).ContentHash;
+    const uint64_t unlitFine = CookDocument(unlit, Root).ContentHash;
+    const uint64_t unlitCoarse = CookDocument(unlit, Root, nullptr, nullptr, { .Profile = &coarse }).ContentHash;
     EXPECT_EQ(unlitFine, unlitCoarse);
 }
 
@@ -727,17 +735,17 @@ TEST_F(BakedLightingCookTest, RestalesOnCoplanarSoftEdgeToggle)
     // The two-quad sheet is geometrically identical either way; only the
     // chart grouping changes, so this passes only if chart identity is part
     // of the cook hash.
-    const uint64_t hard = CookDocument(AuthorCoplanarPair(false), Root, 16.0).ContentHash;
-    const uint64_t soft = CookDocument(AuthorCoplanarPair(true), Root, 16.0).ContentHash;
+    const uint64_t hard = CookDocument(AuthorCoplanarPair(false), Root).ContentHash;
+    const uint64_t soft = CookDocument(AuthorCoplanarPair(true), Root).ContentHash;
     EXPECT_NE(hard, soft);
 }
 
 TEST_F(BakedLightingCookTest, SplitCoplanarMeshesBakeWithoutChartOrDiagonalSeams)
 {
     const DocumentCookResult original = CookDocument(
-        AuthorSplitReceiver(false, "split_original"), Root, 16.0);
+        AuthorSplitReceiver(false, "split_original"), Root);
     const DocumentCookResult opposite = CookDocument(
-        AuthorSplitReceiver(true, "split_opposite"), Root, 16.0);
+        AuthorSplitReceiver(true, "split_opposite"), Root);
     ASSERT_TRUE(original.Success) << original.Error;
     ASSERT_TRUE(opposite.Success) << opposite.Error;
 
@@ -768,7 +776,7 @@ TEST_F(BakedLightingCookTest, WallOnMeshSeamKeepsShadowSideDark)
     // into the shared boundary texels renders as a bright fringe hugging the
     // wall on its shadow side.
     const DocumentCookResult result = CookDocument(
-        AuthorSeamWall("seam_wall"), Root, 16.0);
+        AuthorSeamWall("seam_wall"), Root);
     ASSERT_TRUE(result.Success) << result.Error;
 
     const std::array<Vec3d, 2> seam =
@@ -803,7 +811,7 @@ TEST_F(BakedLightingCookTest, ACutWallAndACleanedLevelBakeTheirLightmap)
     fs::create_directories(level.parent_path());
     ASSERT_TRUE(doc.SaveAs(level.generic_string()));
 
-    const DocumentCookResult cleaned = CookDocument(level, Root, 16.0);
+    const DocumentCookResult cleaned = CookDocument(level, Root);
     ASSERT_TRUE(cleaned.Success) << cleaned.Error;
     EXPECT_GT(cleaned.LightmapAtlasWidth, 0u);
     EXPECT_TRUE(AnyCellVertexHasLightmapUv());
@@ -816,7 +824,7 @@ TEST_F(BakedLightingCookTest, ACutWallAndACleanedLevelBakeTheirLightmap)
     asAuthored.BuiltIn = false;
     asAuthored.BrushCleanup = { false, false, false };
     const DocumentCookResult authored = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {}, DocumentCookOptions{ .Profile = &asAuthored });
+        level, Root, nullptr, nullptr, DocumentCookOptions{ .Profile = &asAuthored });
     ASSERT_TRUE(authored.Success) << authored.Error;
     EXPECT_GT(authored.LightmapAtlasWidth, 0u);
 }

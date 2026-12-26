@@ -1,7 +1,7 @@
 #include "LevelWithMeshesFixture.h"
 
-#include "document/CookSourceFiles.h"
-#include "document/DocumentCook.h"
+#include "cook/CookSourceFiles.h"
+#include "cook/DocumentCook.h"
 #include "document/EditorScene.h"
 
 #include <gtest/gtest.h>

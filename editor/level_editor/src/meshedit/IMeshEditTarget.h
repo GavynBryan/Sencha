@@ -1,6 +1,6 @@
 #pragma once
 
-#include "MeshElements.h"
+#include "brush/MeshElements.h"
 
 #include "commands/ICommand.h"
 #include "brush/BrushMesh.h"

@@ -45,7 +45,7 @@ public:
     void Cancel();
     // Saves, cooks what the level can load with the selected profile, and
     // launches it when the cook is done.
-    void Play() { (void)Loop.Play(PlayTopology::Alone, SelectedProfile); }
+    void Play() { (void)Loop.Play(PlayTopology::Alone, SelectedProfileId()); }
     [[nodiscard]] bool IsActive() const { return Session.IsActive(); }
 
     [[nodiscard]] const CookSession::Record* LastRecord() const { return Session.LastRecord(); }
@@ -53,8 +53,12 @@ public:
     [[nodiscard]] PieDriver& Player() { return Driver; }
     [[nodiscard]] const PlayLoop& GetPlayLoop() const { return Loop; }
 
-    [[nodiscard]] const std::string& SelectedProfileId() const { return SelectedProfile; }
-    void SelectProfile(std::string id) { SelectedProfile = std::move(id); }
+    // The profile chosen since the editor started, or the project's default.
+    [[nodiscard]] std::string SelectedProfileId() const
+    {
+        return ChosenProfile.empty() ? Session.DefaultProfileId() : ChosenProfile;
+    }
+    void SelectProfile(std::string id) { ChosenProfile = std::move(id); }
 
     // The panel listing profiles, so the toolbar's profile menu and the panel
     // agree on the selection. Non-owning; the UI feature owns the panel.
@@ -64,7 +68,7 @@ private:
     PieDriver   Driver;
     PlayLoop    Loop;
 
-    std::string        SelectedProfile = "full";
+    std::string        ChosenProfile;
     std::uint64_t      PreviewSerial = 0;
     std::optional<CookSession::Publication> PreviewShown; // what the preview last loaded
 };

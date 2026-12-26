@@ -6,7 +6,7 @@
 #include "LevelWithMeshesFixture.h"
 
 #include "document/DecalComponent.h"
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/EditorScene.h"
 
 #include "../support/ReadBytes.h"
@@ -102,7 +102,7 @@ protected:
 
     CookedLevel Cook(const DocumentCookOptions& options = {})
     {
-        return ReadLevel(CookDocument(Document, "hall", Root, 16.0, Logging, &Assets, {}, options));
+        return ReadLevel(CookDocument(Document, "hall", Root, Logging, &Assets, options));
     }
 
     CookedLevel ReadLevel(DocumentCookResult result)

@@ -5,9 +5,9 @@
 #include "../support/QuadGltf.h"
 #include "../support/ScopedEnv.h"
 
-#include "document/CookSourceFiles.h"
-#include "document/DocumentCook.h"
-#include "document/DocumentCookSnapshot.h"
+#include "cook/CookSourceFiles.h"
+#include "cook/DocumentCook.h"
+#include "cook/DocumentCookSnapshot.h"
 #include "document/PlacedMeshes.h"
 
 #include <assets/cook/ContentImporters.h>
@@ -77,7 +77,7 @@ TEST_F(CookSourceFilesTest, EveryPlacedCopyAndEveryCollectionShareOneReading)
     CookSourceFiles files(Root, Logging);
     EXPECT_EQ(CollectBakeHalo(Document, files, &Assets).Triangles.size(), 2u);
     std::filesystem::remove(Root / "meshes/panel.smesh");
-    const std::optional<DocumentCookInput> input = CollectDocumentCookInput(Document, files, 16.0, Logging, &Assets);
+    const std::optional<DocumentCookInput> input = CollectDocumentCookInput(Document, files, Logging, &Assets);
     ASSERT_TRUE(input.has_value());
     const std::vector<LightmapPlacement>& placements = input->Snapshot().Placements;
     ASSERT_EQ(placements.size(), 2u);

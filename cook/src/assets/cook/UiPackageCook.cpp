@@ -307,7 +307,7 @@ ImportResult UiPackageImporter::Import(const ImportInput& input, ICookOutputWrit
 
     CookedArtifact artifact;
     artifact.Path = AssetPathOf(rootRelPath);
-    artifact.FileRelPath = ".cooked/" + rootRelPath + ".sui";
+    artifact.FileRelPath = CookedFilePath(rootRelPath) + ".sui";
     artifact.Type = AssetType::UiPackage;
 
     if (!output.WriteBytes(artifact.FileRelPath, suiBytes))

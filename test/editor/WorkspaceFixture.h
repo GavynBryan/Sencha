@@ -3,7 +3,7 @@
 #include "commands/CommandStack.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorScene.h"
-#include "meshedit/MeshElements.h"
+#include "meshedit/ElementRefs.h"
 #include "meshedit/MeshElementKind.h"
 #include "selection/SelectableRef.h"
 #include "workspace/EditorWorkspace.h"
@@ -54,7 +54,7 @@ protected:
         EXPECT_NE(transform, nullptr);
         if (mesh == nullptr || transform == nullptr)
             return {};
-        return MeshElements::AllRefs(*mesh, *transform, Registry(), entity, kind);
+        return RefsToAllElements(*mesh, *transform, Registry(), entity, kind);
     }
 
     void Select(std::vector<SelectableRef> refs)

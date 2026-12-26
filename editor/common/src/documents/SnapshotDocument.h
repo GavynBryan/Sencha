@@ -3,7 +3,7 @@
 #include "commands/CommandStack.h"
 #include "documents/DocumentSource.h"
 #include "documents/DocumentSourceSet.h"
-#include "documents/FileBaseline.h"
+#include "project/FileBaseline.h"
 
 #include <filesystem>
 #include <functional>

@@ -11,7 +11,7 @@
 //
 // Skipped unless SENCHA_BAKED_STRESS_ROOT names the assets root to cook into.
 
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 
@@ -72,8 +72,9 @@ TEST(BakedLightingStress, Generate)
     fs::create_directories(levelPath.parent_path());
     ASSERT_TRUE(doc.SaveAs(levelPath.generic_string()));
 
-    const DocumentCookResult result = CookDocument(
-        levelPath, root, /*cellSize*/ 64.0, nullptr, nullptr, LightingCookParams{});
+    CookProfile profile = BuiltInCookProfiles().front();
+    profile.Bake.CellSize = 64.0;
+    const DocumentCookResult result = CookDocument(levelPath, root, nullptr, nullptr, { .Profile = &profile });
     ASSERT_TRUE(result.Success) << result.Error;
     EXPECT_EQ(result.DirectLightCount, static_cast<std::size_t>(kCols * kRows));
     EXPECT_GT(result.LightmapAtlasWidth, 0u);
