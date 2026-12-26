@@ -19,7 +19,8 @@ struct ProjectDescriptor
     std::vector<std::string> ContentRoots;  // absolute; folders or packages, in mount order
     std::vector<CookProfile> CookProfiles;  // project-defined profiles; built-ins are implicit
     std::string DefaultCookProfile{ kFullCookProfileId }; // what cooks when nobody names a profile
-    // How its content is divided into packages, beside the shared one.
+    // How its content is divided into packages, beside the shared one. Read, and never written:
+    // a save keeps what the file says.
     std::vector<PackageGroup> PackageGroups = DefaultPackageGroups();
     JsonValue AsRead;                       // from the file, so a key this build does not know survives a save
 

@@ -125,7 +125,7 @@ bool AssetRegistry::RegisterOrUpdate(const AssetRecord& record)
     return !placed.Id.IsValid() || AssignIdFromMount(placed.Path, placed.Id, placed.Mount);
 }
 
-bool AssetRegistry::ListOnly(AssetRecord record)
+bool AssetRegistry::RegisterListed(AssetRecord record)
 {
     if (!IsRegistrable(record))
         return false;

@@ -4,6 +4,7 @@
 #include "../support/CookedContent.h"
 #include "../support/MemoryPackage.h"
 #include "../support/PackageFiles.h"
+#include "../support/TemporaryFolder.h"
 
 #include <assets/package/PackageFormat.h>
 #include <assets/package/PackageReader.h>
@@ -20,8 +21,6 @@
 
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
-#include <random>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -31,33 +30,6 @@ namespace
 {
     constexpr std::string_view kMaterial = "asset://materials/wall.smat";
     constexpr std::string_view kTexture = "asset://textures/wall.stex";
-
-    class TemporaryFolder
-    {
-    public:
-        TemporaryFolder()
-            : Folder(std::filesystem::temp_directory_path()
-                     / ("sencha_package_mount_" + std::to_string(std::random_device{}())))
-        {
-            std::filesystem::create_directories(Folder);
-        }
-        ~TemporaryFolder()
-        {
-            std::error_code ec;
-            std::filesystem::remove_all(Folder, ec);
-        }
-        TemporaryFolder(const TemporaryFolder&) = delete;
-        TemporaryFolder& operator=(const TemporaryFolder&) = delete;
-
-        void Write(std::string_view relative, std::string_view text) const
-        {
-            const std::filesystem::path file = Folder / relative;
-            std::filesystem::create_directories(file.parent_path());
-            std::ofstream(file, std::ios::binary | std::ios::trunc) << text;
-        }
-
-        std::filesystem::path Folder;
-    };
 
     struct HeadlessGame
     {
@@ -296,6 +268,9 @@ TEST(PackageMount, MountingAPackageThatWasBuiltAgainReadsTheNewOneWhileOthersFin
     }
     EXPECT_EQ(oldReads, 200);
     std::string error;
+    std::vector<std::byte> old;
+    EXPECT_TRUE(ReadAssetBytes(held, old, error)) << error;
+    EXPECT_EQ(old.size(), std::string_view("picture old").size());
     EXPECT_EQ(game.BytesOf(kTexture, error), "picture new") << error;
     EXPECT_NE(game.BytesOf(kMaterial, error).find("surface.new"), std::string::npos) << error;
 }

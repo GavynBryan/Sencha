@@ -61,7 +61,9 @@ namespace
             }
             else if (level.PlayZone() == zones[Visited].Id && level.Residency() == LevelResidency::Resident
                      && ++Visited < Zones)
+            {
                 EXPECT_TRUE(level.FocusZone(zones[Visited].Id).Succeeded());
+            }
         }
     };
 

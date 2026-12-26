@@ -220,6 +220,26 @@ TEST(PackageLayout, APrefabStandsWithTheLevelThatPlacesItAndSoDoesWhatItPlaces)
     EXPECT_EQ(root.Runs(), (std::vector<Paths>{ { "asset://level.smap", "asset://lamp.smap", "asset://bulb.smap" } }));
 }
 
+// The registry has it at the path of the one it replaced.
+TEST(PackageLayout, WhatReplacesAnotherMountsAssetStandsWithTheLevelsThatUseIt)
+{
+    HandMadeRoot root;
+    const ContentMountId base = root.Mounted.Registry.AddMount("/base").value();
+    const ContentMountId mod = root.Mounted.Registry.AddMount("/mod").value();
+    ASSERT_TRUE(root.Mounted.Registry.Register({ .Type = AssetType::Material, .SourceKind = AssetSourceKind::File,
+                                                 .Path = "asset://wall.smat", .Id = AssetId{ 0xc1 }, .Mount = base }));
+    const std::shared_ptr<const IAssetContent> wall =
+        MemoryContent(std::string_view(R"({ "version": 2, "base_color_texture": "asset://new.png" })"));
+    ASSERT_TRUE(root.Mounted.Registry.Register({ .Type = AssetType::Material, .SourceKind = AssetSourceKind::File,
+                                                 .Path = "asset://mine.smat", .Content = wall, .Mount = mod,
+                                                 .Overrides = AssetId{ 0xc1 } }));
+    root.Assets.push_back({ .Entry = { .Path = "asset://mine.smat", .Type = AssetType::Material,
+                                       .Overrides = AssetId{ 0xc1 } }, .Content = wall });
+    root.Add("asset://new.png", AssetType::Texture);
+    root.AddScene("asset://level.smap", { "asset://wall.smat" });
+    EXPECT_EQ(root.Runs(), (std::vector<Paths>{ { "asset://level.smap", "asset://mine.smat", "asset://new.png" } }));
+}
+
 TEST(PackageLayout, WhatNoLevelNamesComesFirst)
 {
     HandMadeRoot root;
@@ -246,7 +266,7 @@ TEST(PackageLayout, EveryAssetIsPackagedOnceWhateverItSaysItUses)
     EXPECT_EQ(root.Log.Count(LogLevel::Warning, "do not say what they use"), 1u) << "said once, however many there are";
 }
 
-TEST(PackageLayout, TheSameRootIsAlwaysLaidOutTheSame)
+TEST(PackageLayout, AssetsFollowInTheOrderTheirUserNamesThem)
 {
     HandMadeWorld world{ 4, 2, 9, 7 };
     world.Door(4, 7);
@@ -257,5 +277,7 @@ TEST(PackageLayout, TheSameRootIsAlwaysLaidOutTheSame)
     root.Add("asset://b.png", AssetType::Texture);
     root.Add("asset://a.png", AssetType::Texture);
     root.AddWorld("asset://w.swmap", world);
-    EXPECT_EQ(root.Runs(), root.Runs());
+    EXPECT_EQ(root.Runs(), (std::vector<Paths>{ { "asset://w.swmap" },
+                                                { "asset://4.smap", "asset://a.png", "asset://b.png" },
+                                                { "asset://7.smap" }, { "asset://2.smap" }, { "asset://9.smap" } }));
 }

@@ -158,11 +158,11 @@ void UiPreviewWorkspace::BuildLibrary(const ProjectDescriptor* project)
 {
     // The session has mounted and watches every root; the library only lists
     // the documents in them.
-    AddShippedLibrary(kLibraryEditor, EditorUiRoot(), EditorUiSources());
     AddShippedLibrary(kLibraryEngine, EngineContentRoot(), EngineContentSources());
     if (project != nullptr)
         for (const std::filesystem::path& root : project->ContentFolders())
             Library.AddRoot(kLibraryProject, root.string());
+    AddShippedLibrary(kLibraryEditor, EditorUiRoot(), EditorUiSources());
     Library.Rescan();
 }
 

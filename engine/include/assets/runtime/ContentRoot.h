@@ -21,6 +21,7 @@ struct ContentRootAsset
 
 struct ContentRootAssets
 {
+    // Those whose bytes the root has.
     std::vector<ContentRootAsset> Held;
     // Known to a package of one group, and in the packages of the others.
     std::vector<PackageGroupListing> OtherGroups;

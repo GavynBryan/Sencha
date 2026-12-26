@@ -56,7 +56,7 @@ ContentMountResult MountContentRoot(const std::filesystem::path& root, RuntimeAs
 ContentMountResult MountContentRoot(const std::filesystem::path& root, AssetRegistry& registry,
                                     const AssetKindRegistry& kinds, LoggingProvider& logging)
 {
-    Logger& log = logging.GetLogger<ContentRootAsset>();
+    Logger& log = logging.GetLogger<ContentMountResult>();
     const std::optional<ContentMountId> mount = registry.AddMount(root);
     ContentMountResult result;
     ContentRootAssets assets;
@@ -73,7 +73,7 @@ ContentMountResult MountContentRoot(const std::filesystem::path& root, AssetRegi
     for (const PackageGroupListing& other : assets.OtherGroups)
         for (const ContentManifestEntry& entry : other.Entries)
             if (kinds.Find(entry.Type) != nullptr)
-                (void)registry.ListOnly(RecordOf(entry, std::make_shared<ContentOfAnotherGroup>(other.Group), *mount));
+                (void)registry.RegisterListed(RecordOf(entry, std::make_shared<ContentOfAnotherGroup>(other.Group), *mount));
 
     for (ContentRootAsset& asset : assets.Held)
     {

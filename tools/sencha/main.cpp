@@ -3,6 +3,7 @@
 #include <assets/cook/ContentImporters.h>
 #include <assets/cook/ImportOnDemand.h>
 #include <assets/package/PackageFileOutput.h>
+#include <assets/package/PackageFormat.h>
 #include <assets/package/PackageGroups.h>
 #include <assets/package/PackageLayout.h>
 #include <assets/runtime/ContentMount.h>
@@ -101,6 +102,9 @@ std::optional<std::vector<std::filesystem::path>> RootsUpTo(const std::filesyste
 
 int Package(const PackageOrder& order, LoggingProvider& logging)
 {
+    if (!IsPackageFile(order.File))
+        return FailWith(kBadArguments, std::format("a package's name ends in {}, which '{}' does not", kPackageExtension,
+                                                   order.File.string()));
     std::string error;
     ProjectDescriptor project;
     std::vector<std::filesystem::path> roots{ order.Root };

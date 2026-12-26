@@ -4,3 +4,5 @@ docs/reference/vocabulary.md text eol=lf
 # Packed byte for byte, so one commit gives the same package on every machine.
 *.sdata text eol=lf
 *.smat text eol=lf
+*.rml text eol=lf
+*.rcss text eol=lf

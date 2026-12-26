@@ -104,7 +104,8 @@ namespace
         {
             // The stack is still up here: this is the span in which a game is
             // allowed to hold references into it, and the last moment it may.
-            Mounts.assign_range(GetEngine().Content().Assets().Registry.Mounts().subspan(1));
+            const auto ownRoots = GetEngine().Content().Assets().Registry.Mounts().subspan(1);
+            Mounts.assign(ownRoots.begin(), ownRoots.end());
             for (const std::string& line : AskAtTheEnd)
                 Answers.push_back(GetEngine().Console().ExecuteLine(line));
         }

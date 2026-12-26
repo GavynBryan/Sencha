@@ -4,6 +4,7 @@
 #include "ScriptedGame.h"
 
 #include "../support/PackageFiles.h"
+#include "../support/TemporaryFolder.h"
 
 #include <app/Engine.h>
 #include <app/RuntimeContent.h>
@@ -14,40 +15,27 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
-#include <filesystem>
-#include <random>
 #include <string>
 #include <vector>
 
 namespace
 {
 // The halls by package group, and nothing else of them on disk.
-struct PackagedHalls
+struct PackagedHalls : TemporaryFolder
 {
     PackagedHalls()
-        : Folder(std::filesystem::temp_directory_path()
-                 / ("sencha_packaged_halls_" + std::to_string(std::random_device{}())))
     {
-        std::filesystem::create_directories(Folder);
         const CookedHalls halls;
         First = halls.First;
         Second = halls.Second;
         PackageByGroup(halls.Root, DefaultPackageGroups(), Folder);
     }
-    ~PackagedHalls()
-    {
-        std::error_code ec;
-        std::filesystem::remove_all(Folder, ec);
-    }
-    PackagedHalls(const PackagedHalls&) = delete;
-    PackagedHalls& operator=(const PackagedHalls&) = delete;
 
     [[nodiscard]] std::string Package(std::string_view group) const
     {
         return (Folder / (std::string(group) + ".spak")).string();
     }
 
-    std::filesystem::path Folder;
     ZoneId First;
     ZoneId Second;
 };

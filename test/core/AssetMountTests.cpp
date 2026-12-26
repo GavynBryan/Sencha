@@ -272,7 +272,7 @@ TEST(AssetMounts, ThereAreOnlySoManyAndTheEarlierOnesStand)
 TEST(AssetMounts, ALaterMountGoesByTheIdOfTheAssetAnEarlierOneOnlyLists)
 {
     MountedRegistry m;
-    ASSERT_TRUE(m.Registry.ListOnly(Texture(m.Game, "asset://wall.png", "listed", AssetId{ 0xc1 })));
+    ASSERT_TRUE(m.Registry.RegisterListed(Texture(m.Game, "asset://wall.png", "listed", AssetId{ 0xc1 })));
     AssetRecord replacement = Texture(m.Mod, "asset://mine/wall.png", "mod");
     replacement.Overrides = AssetId{ 0xc1 };
     ASSERT_TRUE(m.Registry.Register(replacement));

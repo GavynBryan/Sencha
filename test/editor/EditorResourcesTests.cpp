@@ -12,6 +12,7 @@
 
 TEST(EditorResources, ATestRunFindsWhatTheBuildShips)
 {
+    const ScopedEnv unset("SENCHA_EDITOR_RESOURCES", nullptr);
     EXPECT_EQ(EditorUiRoot(), ShippedFolder() / "editor/ui.spak");
     EXPECT_TRUE(std::filesystem::is_regular_file(EditorUiRoot()));
     EXPECT_TRUE(std::filesystem::is_regular_file(EditorUiSources() / "shell.rml"));

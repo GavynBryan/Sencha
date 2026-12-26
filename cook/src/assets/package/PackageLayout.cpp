@@ -67,7 +67,10 @@ public:
         , Taken(Assets.size(), false)
     {
         for (AssetIndex at = 0; at < Assets.size(); ++at)
-            ByPath.emplace(Assets[at].Entry.Path, at);
+        {
+            const AssetRecord* record = RecordOf(Assets[at].Entry);
+            ByPath.emplace(record != nullptr ? record->Path : Assets[at].Entry.Path, at);
+        }
     }
 
     std::vector<PackagedRun> Runs() &&
@@ -75,7 +78,7 @@ public:
         for (AssetIndex at = 0; at < Assets.size(); ++at)
             FindUses(at);
         ReportUnread();
-        AddUnnamedScenes();
+        AddScenesNothingUses();
 
         std::vector<std::vector<AssetIndex>> runs{ TakeWhatNoLevelNeeds() };
         for (const AssetIndex level : Levels)
@@ -94,6 +97,13 @@ public:
     }
 
 private:
+    // An asset that replaces another goes by the path of the one it replaced.
+    const AssetRecord* RecordOf(const ContentManifestEntry& entry) const
+    {
+        const AssetRecord* record = Mounted.Registry.FindByPath(entry.Path);
+        return record != nullptr ? record : Mounted.Registry.FindById(entry.Overrides);
+    }
+
     std::optional<AssetIndex> Find(const AssetRef& ref) const
     {
         const AssetRecord* record = Mounted.Registry.Find(ref);
@@ -104,7 +114,7 @@ private:
     void FindUses(AssetIndex at)
     {
         const ContentManifestEntry& entry = Assets[at].Entry;
-        const AssetRecord* record = Mounted.Registry.FindByPath(entry.Path);
+        const AssetRecord* record = RecordOf(entry);
         const AssetKindRegistration* kind = Mounted.Assets.Kinds().Find(entry.Type);
         if (record == nullptr || kind == nullptr)
             return;
@@ -167,7 +177,7 @@ private:
                 Uses[at].push_back(*used);
     }
 
-    void AddUnnamedScenes()
+    void AddScenesNothingUses()
     {
         std::vector<bool> named(Assets.size(), false);
         for (const std::vector<AssetIndex>& uses : Uses)
