@@ -1,0 +1,120 @@
+#include "authoring/PrefabCreation.h"
+
+#include "project/ProjectFileSteps.h"
+#include "properties/SettingProperties.h"
+#include "text/PathLeaf.h"
+
+#include <core/assets/AssetPath.h>
+
+#include <algorithm>
+#include <array>
+#include <format>
+#include <utility>
+
+namespace
+{
+constexpr std::string_view kSceneExtension = ".sscene";
+constexpr std::string_view kDataExtension = ".sdata";
+constexpr std::string_view kDefinitionKey = "own:";
+constexpr std::array<std::string_view, 2> kDerivations{ "Variant", "Copy" };
+
+std::string_view FolderPart(std::string_view assetPath)
+{
+    return assetPath.substr(0, assetPath.size() - PathLeaf(assetPath).size());
+}
+
+std::string_view WithoutExtension(std::string_view path, std::string_view extension)
+{
+    return path.ends_with(extension) ? path.substr(0, path.size() - extension.size()) : path;
+}
+} // namespace
+
+void PrefabCreation::Begin(std::string original, AssetId originalId, std::vector<NamedDefinition> definitions)
+{
+    Original = std::move(original);
+    OriginalId = originalId;
+    Definitions = std::move(definitions);
+    How = PrefabDerivation::Variant;
+    Path = std::string(WithoutExtension(ContentRelativePath(Original), kSceneExtension)) + "_new";
+    Problem.clear();
+}
+
+PrefabOrder PrefabCreation::Order() const
+{
+    const std::string scene = RenamedPath(Original, WithoutExtension(Path, kSceneExtension));
+    PrefabOrder order{ .How = How, .Scene = { Original, OriginalId, scene }, .Along = {} };
+    const std::string_view name = WithoutExtension(PathLeaf(scene), kSceneExtension);
+    for (const NamedDefinition& definition : Definitions)
+    {
+        if (!definition.ComesAlong)
+            continue;
+        const std::string_view folder = FolderPart(definition.AssetPath);
+        std::string to = std::format("{}{}{}", folder, name, kDataExtension);
+        // Two of one folder cannot both take the prefab's name.
+        if (std::ranges::find(order.Along, to, &DerivedAsset::To) != order.Along.end())
+            to = std::format("{}{}_{}", folder, name, PathLeaf(definition.AssetPath));
+        order.Along.push_back({ definition.AssetPath, definition.Id, std::move(to) });
+    }
+    return order;
+}
+
+std::vector<PropertyNode> PrefabCreation::Nodes() const
+{
+    PropertyNode prefab = GroupProperty("prefab", std::format("From {}", PathLeaf(Original)));
+    prefab.Descriptor.Verbs.push_back({ .Id = "create", .Label = "Create" });
+    prefab.Children.push_back(TextProperty("path", "Name", Path, "Where it goes in the project: a slash puts it in another folder"));
+    prefab.Children.push_back(ChoiceProperty(
+        "how", "Make a", kDerivations, static_cast<std::size_t>(How),
+        "A variant follows later changes to the original, except where you change it. A copy stands alone."));
+    std::vector<PropertyNode> nodes{ std::move(prefab) };
+    if (!Definitions.empty())
+    {
+        PropertyNode own = GroupProperty("own", "Give it its own");
+        for (const NamedDefinition& definition : Definitions)
+            own.Children.push_back(ToggleProperty(std::string(kDefinitionKey) + definition.AssetPath,
+                                                  std::string(PathLeaf(definition.AssetPath)), definition.ComesAlong,
+                                                  "Off, both prefabs use the same file and a change to it changes both"));
+        nodes.push_back(std::move(own));
+    }
+    if (!Problem.empty())
+        nodes.push_back(NoteProperty("problem", "Not created", Problem));
+    return nodes;
+}
+
+PropertyEditResult PrefabCreation::CommitEdit(std::string_view key, std::string_view value)
+{
+    if (key == "path")
+    {
+        Path = std::string(value);
+        return PropertyEditResult::Applied;
+    }
+    if (key == "how")
+    {
+        const std::optional<std::size_t> chosen = ParseChoice(value, kDerivations);
+        if (!chosen)
+            return PropertyEditResult::Refused;
+        How = static_cast<PrefabDerivation>(*chosen);
+        return PropertyEditResult::Applied;
+    }
+    if (!key.starts_with(kDefinitionKey))
+        return PropertyEditResult::Gone;
+    const auto definition =
+        std::ranges::find(Definitions, key.substr(kDefinitionKey.size()), &NamedDefinition::AssetPath);
+    if (definition == Definitions.end())
+        return PropertyEditResult::Gone;
+    definition->ComesAlong = value == "true";
+    return PropertyEditResult::Applied;
+}
+
+PropertyEditResult PrefabCreation::Act(std::string_view key, std::string_view verb, std::string_view)
+{
+    if (key != "prefab" || verb != "create")
+        return PropertyEditResult::Gone;
+    Problem.clear();
+    const PrefabOrder order = Order();
+    if (order.Scene.To.empty())
+        Problem = "Give it a name.";
+    else if (std::string error; !Create(order, error))
+        Problem = error.empty() ? std::string("The prefab could not be made.") : std::move(error);
+    return Problem.empty() ? PropertyEditResult::Applied : PropertyEditResult::Refused;
+}

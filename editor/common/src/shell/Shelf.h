@@ -57,9 +57,6 @@ struct ShelfPick
 // keys (and Delete, when there is nothing to delete), and with Ctrl only
 // selecting, the clipboard and moving or deleting by word.
 [[nodiscard]] bool SearchFieldKeeps(const KeyChord& chord, bool empty);
-// Where `written` -- a place in the project without its scheme or extension,
-// as a rename asks for it -- puts the file at `from`; empty for nowhere.
-[[nodiscard]] std::string RenamedPath(std::string_view from, std::string_view written);
 
 // A wheel the shelf asks its window for, and where in the window: the chosen
 // file's actions, or what can be made new.

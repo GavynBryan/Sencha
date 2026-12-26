@@ -28,6 +28,10 @@ class DocumentSourceSet;
 // "move copy.profile.sdata".
 [[nodiscard]] std::string CopyPath(std::string_view from, const std::function<bool(const std::string&)>& taken);
 
+// Where `written` -- a place in the project without its scheme or extension,
+// as a rename asks for it -- puts the file at `from`; empty for nowhere.
+[[nodiscard]] std::string RenamedPath(std::string_view from, std::string_view written);
+
 // Whether the path is of a file a step put away.
 [[nodiscard]] bool IsTrashedAsset(std::string_view assetPath);
 
@@ -59,6 +63,13 @@ struct ProjectFileHooks
     std::function<void(const ProjectFileChange&)> Changed = {};
 };
 
+// A content document not yet in the project: where it goes and what it says, without its id.
+struct NewAssetFile
+{
+    std::string AssetPath;
+    std::string Text;
+};
+
 //=============================================================================
 // ProjectFileSteps
 // Making, moving, renaming, duplicating and trashing content files, each one
@@ -86,6 +97,9 @@ public:
     // A file from outside the project copied in as a new asset, its sidecar
     // (import settings) with it, into the first content root.
     [[nodiscard]] std::string Import(const std::filesystem::path& external, std::string_view toAssetPath);
+
+    // New assets with the texts given, as one step called `label`: all of them are made, or none.
+    [[nodiscard]] std::string Make(std::string label, std::span<const NewAssetFile> made);
 
     // A file just written, on its first save, as a step: undone, it goes to the trash as it then is, and a document open
     // on it follows it there and back.
@@ -137,8 +151,12 @@ private:
     [[nodiscard]] std::filesystem::path TrashFolder() const;
     [[nodiscard]] std::filesystem::path RootOf(const std::filesystem::path& file) const;
     [[nodiscard]] std::filesystem::path FileAt(const ProjectFile& source, std::string_view assetPath) const;
-    // Adds to `step` the writes that put a copy of `from` at `target` as a new
-    // asset stating the id it is born with; why it cannot, or empty.
+    // Adds to `step` the write of a document at `target` as a new asset stating
+    // the id it is born with; why it cannot, or empty.
+    [[nodiscard]] static std::string ArriveAsNewDocument(Step& step, std::string_view text,
+                                                         const std::filesystem::path& target,
+                                                         std::string_view toAssetPath);
+    // The same for a copy of the file at `from`, with its sidecar if it has one.
     [[nodiscard]] std::string ArriveAsNew(Step& step, const std::filesystem::path& from,
                                           const std::filesystem::path& target, std::string_view toAssetPath,
                                           bool asset) const;

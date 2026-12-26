@@ -196,6 +196,28 @@ TEST(ProjectFileSteps, ACopyIsANewAssetAndUndoTakesItAway)
     EXPECT_FALSE(project.Exists("m/stone copy.smat"));
 }
 
+TEST(ProjectFileSteps, FilesMadeTogetherAreOneStepAndNoneIsMadeWhenOneCannotBe)
+{
+    Project project;
+    project.Write("m/taken.smat", "{}");
+    Fixture files(project);
+    const NewAssetFile guard{ "asset://p/guard.sscene", "{ format_version: 3, entities: [] }" };
+    const NewAssetFile profile{ "asset://d/guard.sdata", "{ \"id\": \"00000000000000a1\", \"data\": {} }" };
+
+    EXPECT_NE(files.Steps.Make("New", std::vector{ guard, NewAssetFile{ "asset://m/taken.smat", "{}" } }), "");
+    EXPECT_NE(files.Steps.Make("New", std::vector{ guard, guard }), "") << "two files cannot go to one place";
+    EXPECT_FALSE(project.Exists("p/guard.sscene"));
+
+    ASSERT_EQ(files.Steps.Make("New", std::vector{ guard, profile }), "");
+    EXPECT_EQ(ReadStatedAssetId(project.Root / "p/guard.sscene"), AssetIdOfPath(guard.AssetPath));
+    EXPECT_EQ(ReadStatedAssetId(project.Root / "d/guard.sdata"), AssetIdOfPath(profile.AssetPath));
+    EXPECT_EQ(files.Changes, (std::vector<std::string>{ "+asset://p/guard.sscene", "+asset://d/guard.sdata" }));
+
+    files.Journal.Undo();
+    EXPECT_FALSE(project.Exists("p/guard.sscene"));
+    EXPECT_FALSE(project.Exists("d/guard.sdata"));
+}
+
 TEST(ProjectFileSteps, ATrashedFileLeavesTheProjectUntilUndone)
 {
     Project project;
@@ -347,6 +369,13 @@ TEST(ProjectFileSteps, TheAssetStackFollowsAStep)
     ASSERT_NE(assets.Registry.FindByPath("asset://t/checker.png"), nullptr);
     EXPECT_EQ(assets.Registry.FindByPath("asset://t/checker.png")->Id, AssetIdOfPath("asset://t/checker.png"));
     EXPECT_TRUE(indexed("t/checker.png"));
+}
+
+TEST(RenamedPath, ARenameKeepsTheKindAndASlashMovesIt)
+{
+    EXPECT_EQ(RenamedPath("asset://materials/stone.smat", "materials/rock"), "asset://materials/rock.smat");
+    EXPECT_EQ(RenamedPath("asset://materials/stone.smat", " walls/stone/ "), "asset://walls/stone.smat");
+    EXPECT_EQ(RenamedPath("asset://materials/stone.smat", " / "), "");
 }
 
 TEST(CopyPath, TheFirstFreeNameBesideIt)

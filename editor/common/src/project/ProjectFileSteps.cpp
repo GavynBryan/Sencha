@@ -38,6 +38,12 @@ bool IsPathMember(std::string_view text, std::size_t quote)
     return at + 1 >= key.size() && text.substr(at + 1 - key.size(), key.size()) == key;
 }
 
+// A new asset's text states the id it is born with, never one it came with.
+std::optional<std::string> StatingBirthId(std::string_view text, std::string_view assetPath, bool json5)
+{
+    return StatingAssetId(WithoutStatedId(text, json5).value_or(std::string(text)), AssetIdOfPath(assetPath));
+}
+
 std::string Reference(AssetId id, std::string_view path)
 {
     return std::format("{{ \"id\": \"{}\", \"path\": \"{}\" }}", AssetIdToString(id), path);
@@ -137,6 +143,16 @@ std::optional<std::string> NamingMovedAsset(std::string_view text, std::string_v
 bool IsTrashedAsset(std::string_view assetPath)
 {
     return assetPath.starts_with(kAssetPathPrefix) && ContentRelativePath(assetPath).starts_with(kTrashFolder);
+}
+
+std::string RenamedPath(std::string_view from, std::string_view written)
+{
+    const std::size_t first = written.find_first_not_of(" /");
+    if (first == std::string_view::npos)
+        return {};
+    const std::size_t last = written.find_last_not_of(" /");
+    return AssetPathOf(written.substr(first, last - first + 1))
+           + std::filesystem::path(from).extension().string();
 }
 
 std::string CopyPath(std::string_view from, const std::function<bool(const std::string&)>& taken)
@@ -307,6 +323,41 @@ std::string ProjectFileSteps::Import(const std::filesystem::path& external, std:
     return {};
 }
 
+std::string ProjectFileSteps::Make(std::string label, std::span<const NewAssetFile> made)
+{
+    if (Roots.empty() || made.empty())
+        return "There is nowhere in the project to make it.";
+    Step step;
+    step.Label = std::move(label);
+    for (const NewAssetFile& file : made)
+    {
+        if (!file.AssetPath.starts_with(kAssetPathPrefix))
+            return "Name it somewhere in the project.";
+        const std::filesystem::path target =
+            (Roots.front() / std::string(ContentRelativePath(file.AssetPath))).lexically_normal();
+        const auto same = [&](const ProjectFileChange& change) { return change.File == target; };
+        std::error_code ec;
+        if (std::filesystem::exists(target, ec) || std::ranges::any_of(step.Changes, same))
+            return std::format("{} already exists.", file.AssetPath);
+        if (std::string refused = ArriveAsNewDocument(step, file.Text, target, file.AssetPath); !refused.empty())
+            return refused;
+        step.Changes.push_back({ ProjectFileChange::Kind::Appeared, file.AssetPath, target, Roots.front() });
+    }
+    Take(step, DocumentStep::Redo);
+    Record(std::move(step));
+    return {};
+}
+
+std::string ProjectFileSteps::ArriveAsNewDocument(Step& step, std::string_view text,
+                                                  const std::filesystem::path& target, std::string_view toAssetPath)
+{
+    std::optional<std::string> stated = StatingBirthId(text, toAssetPath, ExtensionOf(target) == kSceneSource);
+    if (!stated.has_value())
+        return std::format("{} would not be a document that can be read.", PathLeaf(toAssetPath));
+    step.After.push_back({ target, std::nullopt, std::move(stated) });
+    return {};
+}
+
 std::string ProjectFileSteps::ArriveAsNew(Step& step, const std::filesystem::path& from,
                                           const std::filesystem::path& target, std::string_view toAssetPath,
                                           bool asset) const
@@ -319,23 +370,11 @@ std::string ProjectFileSteps::ArriveAsNew(Step& step, const std::filesystem::pat
         step.After.push_back({ target, std::nullopt, bytes });
         return {};
     }
-    // A new asset: it states the id it is born with, never one it came with.
-    const AssetId id = AssetIdOfPath(toAssetPath);
-    const std::string extension = ExtensionOf(target);
-    const auto stated = [&](const std::string& text) {
-        return StatingAssetId(WithoutStatedId(text, extension == kSceneSource).value_or(text), id);
-    };
-    if (StatesIdInside(extension))
-    {
-        const std::optional<std::string> copy = stated(*bytes);
-        if (!copy.has_value())
-            return std::format("{} is not a document that can be copied.", PathLeaf(from.generic_string()));
-        step.After.push_back({ target, std::nullopt, copy });
-        return {};
-    }
+    if (StatesIdInside(ExtensionOf(target)))
+        return ArriveAsNewDocument(step, *bytes, target, toAssetPath);
     step.After.push_back({ target, std::nullopt, bytes });
-    const std::optional<std::string> sidecar = ReadProjectFileText(SidecarOf(from));
-    step.After.push_back({ SidecarOf(target), std::nullopt, stated(sidecar.value_or(std::string{})) });
+    const std::string sidecar = ReadProjectFileText(SidecarOf(from)).value_or(std::string{});
+    step.After.push_back({ SidecarOf(target), std::nullopt, StatingBirthId(sidecar, toAssetPath, false) });
     return {};
 }
 
