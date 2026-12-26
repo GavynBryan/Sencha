@@ -9,10 +9,10 @@
 // <Name>-<date>-<time>-<process>-<part><Extension>, so runs side by side never share one.
 struct FileSeries
 {
-	std::filesystem::path Directory;
-	std::string Name;
+	std::filesystem::path Directory = {};
+	std::string Name = {};
 	// With its dot.
-	std::string Extension;
+	std::string Extension = {};
 	std::size_t MaxFiles = 10;
 };
 

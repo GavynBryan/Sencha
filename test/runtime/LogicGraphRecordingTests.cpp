@@ -71,7 +71,7 @@ TEST(LogicGraphRecording, AGraphAStepRunsIsALaneWithinItsOwn)
                                                                  {"key": "rest", "wait": 5}]}]})"),
               "");
     const std::array doors{ world.Entities.CreateEntity(), world.Entities.CreateEntity() };
-    (void)world.Place(R"({"states": [{"key": "only", "steps": [
+    (void)world.Place(R"({"slots": [{"key": "doors", "most": 4}], "states": [{"key": "only", "steps": [
         {"key": "begin", "on_enter": true, "next": "each"},
         {"key": "each", "for_each": "doors", "as": "one", "do": "inside"},
         {"key": "inside", "graph": {"data": "asset://graphs/inner.sdata"}}]}]})",

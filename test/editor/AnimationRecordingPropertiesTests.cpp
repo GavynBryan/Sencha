@@ -46,7 +46,7 @@ protected:
 TEST_F(AnimationRecordingPropertiesTest, ShowsTheDecisionsOfOneRigAtATime)
 {
     PlayRecordingWriter writer(1.0 / 60.0);
-    const std::uint32_t graph = writer.Lane("g", [] { return PlayLane{ .Kind = "logic.graph", .Entity = "9:0" }; });
+    const std::uint32_t graph = writer.Lane("g", [] { return PlayLane{ .Kind = "logic.graph", .Entity = "9:0", .Asset = {} }; });
     writer.Add({ .Tick = 1, .Lane = graph, .Did = "started" });
     for (std::uint64_t tick = 0; tick < 5; ++tick)
         writer.Add({ .Tick = tick, .Lane = RigLane(writer, "3:1"),

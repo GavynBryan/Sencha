@@ -34,7 +34,7 @@ struct Talker
     {
         std::uint64_t& seen = out.SeenOf("talker");
         for (; seen < Said.size(); ++seen)
-            out.Add({ .Lane = out.Lane("talker", [] { return PlayLane{ .Kind = "talker", .Entity = "1:0" }; }),
+            out.Add({ .Lane = out.Lane("talker", [] { return PlayLane{ .Kind = "talker", .Entity = "1:0", .Asset = {} }; }),
                       .Did = "said", .Says = Said[seen] });
     }
 };

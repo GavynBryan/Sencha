@@ -1,6 +1,7 @@
 #pragma once
 
 #include <abilities/AbilityTrace.h>
+#include <authored/VerbRegistry.h>
 
 #include <functional>
 #include <string>
@@ -8,7 +9,6 @@
 
 class GameplayTagRegistry;
 class PlayRecordingWriter;
-class VerbRegistry;
 class World;
 struct AbilityDefinition;
 

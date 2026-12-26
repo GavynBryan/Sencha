@@ -133,6 +133,17 @@ TEST(AnimDecisionRecording, DecisionsCarryResolvedNames)
     EXPECT_TRUE(HasOne(recording, "content", "asset://anim/walk.sanim"));
 }
 
+namespace
+{
+AnimDecisionRecord RequestAddedAt(AnimTick tick)
+{
+    AnimDecisionRecord record;
+    record.Tick = tick;
+    record.Cause = AnimDecisionCause::RequestAdded;
+    return record;
+}
+} // namespace
+
 TEST(AnimDecisionRecording, WhatTheRingDroppedIsCountedAndTheRestIsWrittenOnce)
 {
     TraceFixture fixture;
@@ -140,7 +151,7 @@ TEST(AnimDecisionRecording, WhatTheRingDroppedIsCountedAndTheRestIsWrittenOnce)
     AnimDecisionLog& log = *fixture.Fx.Entities.TryGet<AnimDecisionLog>(walker);
     const std::uint64_t before = log.Written;
     for (std::uint64_t tick = before; tick < kAnimDecisionLogCapacity + 6; ++tick)
-        log.Append({ .Tick = tick, .Cause = AnimDecisionCause::RequestAdded });
+        log.Append(RequestAddedAt(tick));
     PlayRecordingWriter writer(1.0 / 60.0);
     WriteAnimDecisions(fixture.Fx.Entities, writer);
     const PlayRecordingReader recording = Recorded(writer);
@@ -149,7 +160,7 @@ TEST(AnimDecisionRecording, WhatTheRingDroppedIsCountedAndTheRestIsWrittenOnce)
 
     WriteAnimDecisions(fixture.Fx.Entities, writer);
     EXPECT_TRUE(writer.Take().empty());
-    log.Append({ .Tick = 200, .Cause = AnimDecisionCause::RequestAdded });
+    log.Append(RequestAddedAt(200));
     WriteAnimDecisions(fixture.Fx.Entities, writer);
     EXPECT_NE(writer.Take().find("\"tick\":200"), std::string::npos);
 }
