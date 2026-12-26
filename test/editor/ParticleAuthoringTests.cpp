@@ -10,7 +10,7 @@
 #include "data/DataDocumentSheet.h"
 #include "data/DataProperties.h"
 #include "data/DataSubtypeAuthoring.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "prompts/PromptQueue.h"
 
 #include <core/json/JsonParser.h>

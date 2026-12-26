@@ -28,7 +28,7 @@ into a cube map. Until a volume's cube is ready its surfaces look as they do wit
 |---|---|
 | The cook traces them on the CPU | The bake's triangles carry no texture, material or glow (`TriangleBvh`), and every surface bounces 0.35. A mirror would show a grey room. Giving the cook materials writes the mesh shader a second time |
 | The cook draws them on a GPU | Cooks run without Vulkan, and what they write is hashed and must come out the same on every machine |
-| Reflections found in the finished picture (screen space) | A pool mostly reflects its ceiling, which is off the screen |
+| Reflections found in the finished picture (screen space) | A pool mostly reflects its ceiling, which is off the screen. R6 adds it for what is on it |
 | The room drawn again, mirrored | Costs the opaque pass once more for each flat surface, and serves no other |
 
 It needs no new file and no cook step, and shows the lightmaps, materials and sky the game shows.
@@ -146,13 +146,38 @@ removes.
 
 ### R5. Surfaces that reflect
 
-- `reflection_sampling.glsli` in the mesh shader and the fluid; goldens of rough and smooth metal, a floor
-  and water; old goldens exact. Measured on the Intel GPU. The volume joins Kyusu's create list, now that it does
-  something.
-- **From the review of R3.** In the frame that fills a slot, the views were given the capture point of the picture
-  before. They have to agree by the time a surface shows it, or a volume that moved is drawn out of place for a frame.
+- **Done.** The mesh shader and the fluid reflect the room by `reflection_sampling.glsli`, which a game's own shaders may
+  include too, with goldens of a mirror, brushed metal, a floor and water. The volume is on Kyusu's create list.
+- **From the review of R3.** A picture goes into its slot in a frame of its own, so that the views of that frame already say
+  where it was taken from.
+- **Removes:** the fluid's own rise of reflectance towards grazing, now `SchlickRise`. And a material without an ORM texture
+  was never metal, whatever its `metallic_factor`; it is now as metallic as that says.
+- **Differs from the plan:** a rough surface's reflectance rises to `1 - roughness` and not to 1, or a painted wall would be a
+  mirror at its far end.
+- **Measured** on the Intel GPU at 1080p, against the shaders before it at the same clock: the lit surfaces of a view that is
+  all inside a volume take 17% more, 0.27 ms of 1.6 ms at full clock, and a fluid's surface 7% more. A level with no
+  volume takes nothing more, having shaders without the reflecting, and looks the same to the last bit.
 
-### R6. In Kyusu's viewports
+### R6. Water looks in the frame first (built)
+
+Asked for by the owner on seeing R5, 2026-12-25: what stands in the middle of a room is reflected out of place, and what moves
+is not reflected at all.
+
+- The fluid follows its mirrored ray through the scene's depth, and takes the scene's colour where the ray meets something
+  on screen. It already reads copies of both for what lies under it. Elsewhere, and towards the edges of the screen, it
+  shows the room's picture.
+- In a view with no copies, a linked view or an editor one, it shows the room's picture alone.
+- Goldens of a post and a moving thing standing at a pool. Measured on the Intel GPU before it merges, and its limit set
+  with the design.
+- **Differs from the plan:** the search is a pass of its own at half the size. In the water's own shader it made the whole
+  shader run on 8 pixels at once instead of 16, which doubled the water's cost whatever the number of steps.
+- **Cost**, Intel integrated, 1920x1080, a view half full of water: the water takes 41% more seen low along it and 31% more
+  looked down on, about 0.5 and 0.3 ms at full clock. Of the pass 70% is the search, a fifth the room's picture, and the
+  rest fixed. With it off, or in a view that has none, the water costs 1 to 2.5% less than before.
+- **Then decided from what it costs:** the same for floors and metal. They draw before those copies are made, so they would need
+  the last frame's, or a pass of their own.
+
+### R7. In Kyusu's viewports
 
 - The same feature over the editor's own scene, so the designer sees it without pressing Play. An edit to a brush
   or a material in reach puts a volume out of date.

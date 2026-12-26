@@ -53,6 +53,13 @@ inline constexpr float kFrameTurnSnapRadians = 1.0e-5f;
 // Asks about the whole turn, for what is measured in the frame: nothing in this one differs from the world.
 [[nodiscard]] constexpr bool TurnsNothing(const GravityFrame& frame) { return frame.Rotation == Quatf::Identity(); }
 
+// The frame an effect is given, on the machine that starts it and on every other. An effect goes by the up alone, so one
+// that only turns about up is given as none.
+[[nodiscard]] constexpr GravityFrame GravityFrameForEffect(const GravityFrame& frame)
+{
+    return FallsAsTheWorldDoes(frame) ? GravityFrame{} : frame;
+}
+
 // True for an entity without a frame.
 [[nodiscard]] bool FallsAsTheWorldDoes(const World& world, EntityId entity);
 
@@ -101,6 +108,8 @@ inline constexpr float kFallAlikeRadians = 1.0e-5f;
 
 // One that turns nothing for an entity without a frame.
 [[nodiscard]] GravityFrame GravityFrameOf(const World& world, EntityId entity);
+// The frame `entity` falls by, whatever it hangs from: only a root carries one.
+[[nodiscard]] GravityFrame GravityFrameOfRoot(const World& world, EntityId entity);
 // The same in a loop over a chunk, whose `frames` are empty when its entities carry none.
 [[nodiscard]] constexpr GravityFrame GravityFrameAt(std::span<const GravityFrame> frames, std::size_t row)
 {

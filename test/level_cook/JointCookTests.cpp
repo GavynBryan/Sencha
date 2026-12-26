@@ -2,7 +2,7 @@
 
 #include "../physics/AuthoredJointScene.h"
 #include "CookedSmapReaders.h"
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
@@ -57,7 +57,7 @@ protected:
 
     void CookInto(AuthoredJointScene& level, const std::string& name)
     {
-        const DocumentCookResult result = CookDocument(Root / "levels" / name, Root, 16.0, &Logging);
+        const DocumentCookResult result = CookDocument(Root / "levels" / name, Root, &Logging);
         ASSERT_TRUE(result.Success) << result.Error;
         const SmapContents contents = ReadCookedScene(result.CookedScenePath);
         EntityBuildPackage package;

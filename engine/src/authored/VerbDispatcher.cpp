@@ -4,11 +4,20 @@
 #include <authored/CosmeticVerbLog.h>
 #include <core/logging/Logger.h>
 #include <ecs/World.h>
+#include <world/GravityFrame.h>
 #include <world/SimulationAuthority.h>
 #include <world/identity/PersistentEntityIndex.h>
 
 #include <cassert>
 #include <utility>
+
+namespace
+{
+bool ShowsOnce(const VerbDefinition& definition)
+{
+    return definition.Kind == VerbKind::Instant && definition.Scope == AuthoredScope::Cosmetic;
+}
+} // namespace
 
 const char* VerbAdmissionName(VerbAdmission admission)
 {
@@ -149,9 +158,20 @@ VerbInvocation VerbDispatcher::Begin(VerbId verb, const VerbInvocationSource& so
     invocation.Parent = source.Parent;
     invocation.Producer = source.Producer;
     invocation.Instigator = source.Instigator;
-    invocation.GravityFrame = source.GravityFrame;
     invocation.Tick = source.Tick;
     return invocation;
+}
+
+bool VerbDispatcher::IsRelayed(const VerbDefinition& definition, const VerbInvocationSource& source) const
+{
+    return CosmeticLog != nullptr && source.RelayToPeers && definition.Scope == AuthoredScope::Cosmetic;
+}
+
+GravityFrame VerbDispatcher::GravityFrameShownWith(const VerbInvocationSource& source) const
+{
+    if (source.GravityFrame != nullptr)
+        return GravityFrameForEffect(*source.GravityFrame);
+    return SourceWorld != nullptr ? GravityFrameForEffect(GravityFrameOfRoot(*SourceWorld, source.Producer)) : GravityFrame{};
 }
 
 VerbAnswer VerbDispatcher::Call(Implementation& entry, const VerbInvocation& invocation)
@@ -189,7 +209,9 @@ VerbInvocationResult VerbDispatcher::AcquireLease(const CompiledVerbBinding& bin
     HeldLease held{ .Lease = binding.Verb, .Owner = owner };
     if (const std::optional<std::size_t> target = Verbs.Get(binding.Verb)->HeldOn)
         (void)Scratch.TryGetEntity(*target, held.Target);
-    Leases.Take(held);
+    if (source.RelayToPeers && Verbs.Get(binding.Verb)->Scope == AuthoredScope::Cosmetic)
+        held.ToRelay = std::make_shared<const AuthoredArguments>(WithPlacedIdentities(SourceWorld, Scratch));
+    Leases.Take(std::move(held));
     return result;
 }
 
@@ -237,8 +259,7 @@ LeaseStanding VerbDispatcher::StandingOf(const World& world, VerbId lease, const
     Implementation* entry = Find(lease);
     if (entry == nullptr || entry->Revision != Verbs.Revision(lease))
         return LeaseStanding::Failed;
-    if (const HeldLease* held = Leases.Find(lease, owner);
-        held != nullptr && held->Target.IsValid() && !world.IsAlive(held->Target))
+    if (IsHeld(lease, owner) && HasLostTarget(world, lease, owner))
         return LeaseStanding::Failed;
     VerbInvocation invocation;
     invocation.Verb = lease;
@@ -249,6 +270,12 @@ LeaseStanding VerbDispatcher::StandingOf(const World& world, VerbId lease, const
         return LeaseStanding::Held;
     return answer.Detail == VerbAnswerOf(LeaseStanding::Completed).Detail ? LeaseStanding::Completed
                                                                           : LeaseStanding::Failed;
+}
+
+bool VerbDispatcher::HasLostTarget(const World& world, VerbId lease, const LeaseOwner& owner) const
+{
+    const HeldLease* held = Leases.Find(lease, owner);
+    return held == nullptr || (held->Target.IsValid() && !world.IsAlive(held->Target));
 }
 
 void VerbDispatcher::ReleaseAbandoned(const World& world, std::uint64_t starting)
@@ -340,12 +367,11 @@ VerbInvocationResult VerbDispatcher::Dispatch(const CompiledVerbBinding& binding
         return reject(VerbAdmission::InvalidArguments);
     if (source.Scope == AuthoredScope::Cosmetic && definition.Scope != AuthoredScope::Cosmetic)
         return reject(VerbAdmission::ScopeMismatch);
-    if (definition.Prediction == AuthoredPrediction::AuthorityOnly && Authority != nullptr
-        && !IsSimulationAuthority(*Authority))
+    if (definition.Prediction == AuthoredPrediction::AuthorityOnly && SourceWorld != nullptr
+        && !IsSimulationAuthority(*SourceWorld))
         return reject(VerbAdmission::NotAuthority);
 
-    const bool relayed = CosmeticLog != nullptr && source.RelayToPeers && step == LeaseStep::None
-        && definition.Scope == AuthoredScope::Cosmetic;
+    const bool relayed = IsRelayed(definition, source);
     Implementation* entry = Find(binding.Verb);
     // An implementation bound against an older contract is not offered a newer
     // binding: the catalog moved, the content recompiled, and the code that
@@ -356,13 +382,19 @@ VerbInvocationResult VerbDispatcher::Dispatch(const CompiledVerbBinding& binding
 
     if (const VerbAnswer resolved = ResolveArguments(binding, inputs); !resolved.Accepted())
         return reject(resolved);
-    if (relayed)
-        CosmeticLog->Record(Authority, binding.Verb, Scratch, source.Tick);
+    GravityFrame shownWith;
+    if (ShowsOnce(definition))
+    {
+        shownWith = GravityFrameShownWith(source);
+        invocation.GravityFrame = &shownWith;
+        if (relayed)
+            CosmeticLog->Record(SourceWorld, binding.Verb, Scratch, source.Tick, shownWith);
+    }
 
     invocation.Arguments = &Scratch;
     invocation.Result = definition.Result.has_value() ? result : nullptr;
     VerbAnswer answer = implemented ? Call(*entry, invocation) : VerbAnswer(VerbAdmission::Unavailable);
-    // The other machines have it already, so a host that cannot present it itself did not fail.
+    // The other machines are told of it, so a host that cannot present it itself did not fail.
     if (relayed && answer.Status == VerbAdmission::Unavailable)
     {
         answer = VerbAdmission::Accepted;

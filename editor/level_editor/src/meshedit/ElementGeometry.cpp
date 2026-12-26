@@ -1,6 +1,6 @@
 #include "ElementGeometry.h"
 
-#include "MeshElements.h"
+#include "brush/MeshElements.h"
 
 std::vector<std::uint32_t> ElementVertexIndices(const BrushMesh& mesh,
                                                 const Transform3f& transform,

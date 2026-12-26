@@ -26,7 +26,7 @@ namespace
     {
         CookedArtifact artifact;
         artifact.Path = AssetPathOf(input.SourceRelPath) + std::string(fragment);
-        artifact.FileRelPath = ".cooked/" + std::string(input.SourceRelPath) + std::string(fileSuffix);
+        artifact.FileRelPath = CookedFilePath(input.SourceRelPath) + std::string(fileSuffix);
         artifact.Type = type;
         if (!output.WriteBytes(artifact.FileRelPath, bytes))
         {

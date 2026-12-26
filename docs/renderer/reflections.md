@@ -1,8 +1,10 @@
 # Reflections
 
-A **reflection volume** is a box a designer fits to a room. Its surfaces are to reflect a picture of
-that room, taken by the running game. The pictures are taken; so far only the debug views
-`reflections` and `reflection_blur` of `render.debug.view` show them.
+A **reflection volume** is a box a designer fits to a room. Every lit mesh and fluid in it reflects a picture of that
+room, taken by the running game: smooth metal is a mirror, rough metal shows a blur, and a painted or stone surface
+shows it the more the flatter it is looked along. Particles reflect nothing. A surface outside every volume looks as it
+would without them. In Kyusu it is **Reflection Volume** on the create list. Its viewports do not show reflections:
+press Play.
 
 ## The volume
 
@@ -24,18 +26,74 @@ same calls give the same answers, whatever order the volumes are listed in.
 
 - **Slots.** Eight volumes hold a cube each, those nearest the eye. One that holds a slot counts as a
   quarter nearer than it is, so two as far away do not trade it. The rest are counted
-  (`VolumesWithoutSlot`), and are to look as they would with no volume.
-- **One picture at a time**, a few faces a frame, into a working cube that goes into the slot when its
-  sixth face is drawn. A slot holds a whole picture or none. All six faces are taken from the place the
+  (`VolumesWithoutSlot`), and look as they would with no volume.
+- **One picture at a time**, a few faces a frame, into a working cube that goes into the slot in the frame
+  after the last of them. A slot holds a whole picture or none. All six faces are taken from the place the
   volume had at the first. Until that one is drawn, another volume may still go before it.
+- **Filling the slot is a job of its own**, `FillsSlot`. Views are built before anything is drawn, and say where each
+  picture was taken from. Drawing faces may still be put off after that; filling a slot may not. So the frame that fills
+  a slot already shows the new picture from its own place. What is seen through a link is drawn before the slot is filled,
+  and shows the old picture from the old place (`ViewDrawn`). A first picture shows from the frame after.
 - **Whose turn.** Volumes with no picture yet go first, the nearest before the others. Then those out of
   date, the one with the oldest picture first, so one that never settles cannot keep the rest waiting.
-- **Drawn or not.** The faces come again next frame unless `ConfirmFacesDrawn` is called, so a frame with
+- **Done or not.** The job comes again next frame unless `ConfirmJobDone` is called, so a frame with
   no room for them loses nothing.
 - **Fading in.** A volume's first picture fades in over a quarter of a second. A later one replaces it.
   The weight is in the view's block; the debug view leaves it out and shows the picture whole.
 - **Leaving.** A volume that is no longer listed gives up its slot, and the picture under way if it is
   its own.
+
+## What a surface shows of it
+
+`reflection_sampling.glsli` holds all of it, for the mesh shader, the fluid's and a game's own.
+
+- **Where to look.** The eye's ray, mirrored by the surface, is followed to the side of the box it meets
+  (`PointOnBoxAlong`), and the picture is read towards that point from the place it was taken. So a lamp shows in the floor
+  under it, not where a far-off one would. This is exact for the room's sides. What stands in the middle of the
+  room is shown as if it were painted on the wall behind it, and so out of place, as is a room that is no box. A fluid
+  looks in the frame first, which has neither fault.
+- **How blurred.** By the surface's roughness, from the slot's levels.
+- **How strongly.** `RoomReflectance`: 4% straight on, or a metal's own colour, rising along the surface to all of it. A
+  rough surface rises less, to `1 - roughness`, or every painted wall would be a mirror at its far end. A material's
+  `specular_factor` scales it as it does the lights' highlights, so a full mirror needs it at 1. At its default of 0.5
+  metal shows half of the room. Its occlusion, painted and baked, darkens it.
+- **Metal loses its diffuse light** in a volume, ambient and lights' alike, since real metal has none. Outside one it
+  keeps it, having nothing to reflect. As the first picture fades in, the one gives way to the other.
+- **A fluid** seen from above shows the room where it would show the ambient colour. From below it mirrors its own depths, as before.
+
+### Looking in the frame first
+
+A fluid seen from above mirrors what is on screen where its mirrored ray meets something there: in its place, and moving
+things included, which no picture holds. Elsewhere it shows the room's picture. `ReflectScene` in
+`scene_reflection.glsli` follows the ray over the scene's depth in 12 steps, and takes the colour from the copy of the
+scene that the fluid has for what lies under it.
+
+- **The picture takes over** towards the edges of the screen, and for a ray that turns back towards the eye, so that nothing
+  is cut off sharply as it leaves the view.
+- **Behind things.** The depth tells where a thing begins and not how thick it is. A ray that comes out more than two steps
+  behind one has passed behind it, and goes on. If the step before was not in front of anything either, as at the foot of a wall,
+  one step is allowed, and the wall is taken to face the eye.
+- **Faint.** Looked down on, water mirrors 2 to 3% of the room, and there it is not searched for.
+- **Half size.** What the fluid mirrors is drawn beforehand, in the `Mirrored` phase, at half the scene's width and height, by
+  a stage of the fluid's own shader ([material-shaders.md](material-shaders.md)). Ripples hide the difference, but
+  for glints: a lamp caught by one pixel of the small image would show as a square that sparkles as the water moves. So the
+  image holds light squeezed to below 1, which is stretched out again after filtering (`MirroredOutput`, `MirroredHere`).
+- **Pools behind pools.** The image holds one surface a pixel, the nearest by the order they are drawn in. A pool seen
+  through another, or a crest through a crest, shows what that one mirrors.
+- **Not on screen, not mirrored:** the ceiling over a pool comes from the picture, and so does the far side of a thing, as
+  does anything blended, which is drawn after. A view without perspective is not searched. `render.reflections.on_screen` turns the search off, and it needs
+  `render.refraction`, whose copy it reads.
+
+The first volume whose box holds the point counts, and the box ends sharply. Fit it to the walls and let the boxes of two rooms
+meet in the doorway: a floor that runs on through shows a line where they do.
+
+A lamp shows twice in a smooth surface: its mesh, if it has one that glows, in the picture, and the light itself as a
+highlight. They fall on the same place when the light is at its mesh.
+
+A view with no volume runs shaders that hold none of this, so it pays nothing for it. The mesh pass keeps the others
+beside them (`MeshDrawVariant::Reflections`), and draws with those from the first frame a volume stands in the view's
+partitions (`RenderLightSet::NeedsReflectionPipelines`), before it is pictured: that frame builds the pipelines, which takes tens of
+milliseconds, and the frame that first shows the picture builds none.
 
 ## What a picture shows
 
@@ -61,26 +119,27 @@ A picture reflects nothing itself: metal seen in it is lit but dull.
 
 `ReflectionCaptureFeature` draws a face with an ordinary camera (`ReflectionFaceCamera`) into a target in the scene's own
 formats, so the scene's pipelines serve it. A cube's faces are seen from outside, so `ReflectionCaptureRecorder` copies the
-image into the working cube mirrored left to right. When the sixth is in, the whole cube is blurred into the slot's
+image into the working cube mirrored left to right. The frame after the last, the whole cube is blurred into the slot's
 layers of the cube array of the lighting set ([features-and-passes.md](features-and-passes.md#the-lighting-set)). One queue
 orders this after the frames that still read the slot, so nothing waits for a frame to retire.
 
 The faces are drawn only in a frame whose scratch holds them beside everything the main view draws, and in which no
 shadow was dropped. Otherwise they wait for the next one, which is logged when it starts and ends.
-`render.reflections.faces_per_frame` is how many a frame draws; 0 takes no new pictures. A frame draws all of its faces or
-none, so a level that keeps them waiting needs a smaller number or a larger scratch.
+`render.reflections.faces_per_frame` is how many a frame draws; 0 draws none, though a picture already drawn still goes
+into its slot. A frame draws all of its faces or none, so a level that keeps them waiting needs a smaller number or a
+larger scratch.
 
 A view's block holds the volumes standing in its partitions that have a picture, in order of precedence. A shader takes the first
-whose box a point is in (`ReflectionVolumeAt`). The box reaches a centimetre past its sides (`kVolumeEdgeMargin`), so
+whose box a point is in (`HoldsPoint`). The box reaches a centimetre past its sides (`kVolumeEdgeMargin`), so
 walls fitted to it are inside.
 
 ## The blur
 
 A slot has seven levels, from 128 texels a side to 2. The first is the picture as it was drawn, for a mirror. Each further
 one is the picture as a rougher surface shows it, the last at roughness 1; a shader reads between two of them at
-`roughness * (levels - 1)` (`SampleReflectionToward`).
+`roughness * (REFLECTION_CUBE_LEVELS - 1)` (`SampleReflectionToward`).
 
-`ReflectionBlurPass` writes all seven in one go, in the frame that draws the sixth face. A texel of a blurred level is a
+`ReflectionBlurPass` writes all seven in one go, in the frame that fills the slot. A texel of a blurred level is a
 weighted mean of up to 32 directions, spread as the lights' highlight is at that roughness (`SpecularExponent`), so a lamp's
 highlight and the lamp's reflection are as wide as each other. A direction behind the surface is left out, and the others
 count by the cosine of their angle to the surface's normal.
@@ -105,13 +164,14 @@ low x side to 1 at its high one.
 
 ## Out of date
 
-A picture is out of date once `HashReflectedContent` gives another number than when its first face was
-drawn. One that changes while it is being taken is finished and taken again, even if the change is undone
-meanwhile, since some of its faces show it. The number covers the box and the capture point, the still lights whose range
-reaches the box, whether each has had its shadow yet, the lighting settings and probe volumes of the main view
-(`RenderLightSet`), and the visible zones within 200 m (`kReflectionReach`, `ZonePlacement::ZoneHeldIn`). A light that loses its
-shadow slot changes nothing until a picture is taken in which it has none; from then on it counts as never having had
-one. So does a light whose shadow was pictured out of date, as one behind the camera is after something near it changed. Which shadow slot a light holds does not count, nor the order anything is listed in.
+A picture is out of date once `HashReflectedContent` gives another number than when its first face was drawn. One that
+changes while it is being taken is finished and taken again, even if the change is undone meanwhile, since some of its
+faces show it. The number covers the box and the capture point, the still lights whose range reaches the box, whether
+each has had its shadow yet, the lighting settings and probe volumes of the main view (`RenderLightSet`), and the
+visible zones within 200 m (`kReflectionReach`, `ZonePlacement::ZoneHeldIn`). A light that loses its shadow slot changes
+nothing until a picture is taken in which it has none; from then on it counts as never having had one. So does a light
+whose shadow was pictured out of date, as one behind the camera is after something near it changed. Which shadow slot a
+light holds does not count, nor the order anything is listed in.
 
 It does not cover a light that shines only on what is seen past the room, through a doorway say: the
 picture shows that as it was. If it counted, one blinking lamp within 200 m would keep every room being pictured for good.

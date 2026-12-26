@@ -1,20 +1,71 @@
 // The pictures of rooms that reflection volumes show. Requires mesh_view.glsli.
 layout(set = 2, binding = 3) uniform samplerCubeArray ReflectionCubes;
 
-// Of frame.ReflectionVolumes, the one that counts at a point, or frame.ReflectionVolumeCount for none.
-uint ReflectionVolumeAt(vec3 worldPos)
+// Where a surface gets what it reflects: ReflectionSource. Whatever is not named is compiled out.
+layout(constant_id = 4) const uint REFLECTION_SOURCE = 0u;
+const uint REFLECTS_NOTHING = 0u;
+const uint REFLECTS_ROOMS = 1u;
+const uint REFLECTS_MIRRORED_IMAGE = 2u;
+
+bool HoldsPoint(GpuReflectionVolume volume, vec3 worldPos)
 {
-    uint covering = 0u;
-    for (; covering < frame.ReflectionVolumeCount; ++covering)
-        if (all(greaterThanEqual(worldPos, frame.ReflectionVolumes[covering].BoxMinSlot.xyz))
-            && all(lessThanEqual(worldPos, frame.ReflectionVolumes[covering].BoxMaxWeight.xyz)))
-            break;
-    return covering;
+    return all(greaterThanEqual(worldPos, volume.BoxMinSlot.xyz)) && all(lessThanEqual(worldPos, volume.BoxMaxWeight.xyz));
 }
 
 // What a surface of that roughness shows of a world point in the room, by the volume's picture.
 vec3 SampleReflectionToward(GpuReflectionVolume volume, vec3 worldPos, float roughness)
 {
-    float level = roughness * float(textureQueryLevels(ReflectionCubes) - 1);
+    float level = roughness * float(REFLECTION_CUBE_LEVELS - 1u);
     return textureLod(ReflectionCubes, vec4(worldPos - volume.CapturePoint.xyz, volume.BoxMinSlot.w), level).rgb;
+}
+
+// Where a ray from a point in the volume meets the box: the wall it reflects, if the box fits the room.
+vec3 PointOnBoxAlong(GpuReflectionVolume volume, vec3 worldPos, vec3 direction)
+{
+    vec3 side = mix(volume.BoxMinSlot.xyz, volume.BoxMaxWeight.xyz, greaterThan(direction, vec3(0.0)));
+    // A 0 in the direction puts that axis's sides infinitely far. Guarding the division costs lit surfaces 2%, and only
+    // a point exactly on a min side, with the direction exactly along that side, divides 0 by 0.
+    vec3 lengthToSide = abs((side - worldPos) / direction);
+    return worldPos + direction * min(lengthToSide.x, min(lengthToSide.y, lengthToSide.z));
+}
+
+// The weight is 0 outside every volume, and rises to 1 as a volume's first picture fades in.
+struct RoomReflection
+{
+    vec3 Radiance;
+    float Weight;
+};
+
+// The first volume that holds the point counts. It is sampled inside the loop, as carrying it out, or its index,
+// makes reflecting cost over half as much again.
+RoomReflection ReflectRoom(vec3 worldPos, vec3 direction, float roughness)
+{
+    if (REFLECTION_SOURCE != REFLECTS_ROOMS)
+        return RoomReflection(vec3(0.0), 0.0);
+    for (uint index = 0u; index < frame.ReflectionVolumeCount; ++index)
+    {
+        GpuReflectionVolume volume = frame.ReflectionVolumes[index];
+        if (!HoldsPoint(volume, worldPos))
+            continue;
+        vec3 onTheWall = PointOnBoxAlong(volume, worldPos, direction);
+        return RoomReflection(SampleReflectionToward(volume, onTheWall, roughness), volume.BoxMaxWeight.w);
+    }
+    return RoomReflection(vec3(0.0), 0.0);
+}
+
+// How far a surface's reflectance has risen: from 0 seen straight on to 1 seen along it.
+float SchlickRise(float cosine)
+{
+    float grazing = 1.0 - clamp(cosine, 0.0, 1.0);
+    float squared = grazing * grazing;
+    return squared * squared * grazing;
+}
+
+// The share of the room a surface shows, by colour. It rises towards grazing, the less the rougher the surface.
+vec3 RoomReflectance(vec3 baseColor, float metallic, float roughness, float cosine)
+{
+    const float DIELECTRIC_FACING = 0.04;
+    vec3 facing = mix(vec3(DIELECTRIC_FACING), baseColor, metallic);
+    vec3 along = max(vec3(1.0 - roughness), facing);
+    return mix(facing, along, SchlickRise(cosine));
 }

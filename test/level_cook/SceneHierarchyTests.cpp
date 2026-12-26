@@ -4,7 +4,7 @@
 // exactly why these need their own coverage -- every other editor test would
 // still pass with the composition removed.
 
-#include "document/BrushCookInput.h"
+#include "cook/BrushCookInput.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"

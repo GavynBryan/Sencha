@@ -1,9 +1,9 @@
 #include "ScriptedGame.h"
 
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
-#include "document/WorldCook.h"
+#include "cook/WorldCook.h"
 #include "document/WorldDocument.h"
 
 #include "../support/CapturedLog.h"
@@ -119,7 +119,7 @@ protected:
         const fs::path level = Root / "levels/nav.json";
         fs::create_directories(level.parent_path());
         ASSERT_TRUE(doc.SaveAs(level.generic_string()));
-        const DocumentCookResult cooked = CookDocument(level, Root, 16.0);
+        const DocumentCookResult cooked = CookDocument(level, Root);
         ASSERT_TRUE(cooked.Success) << cooked.Error;
     }
 
@@ -140,7 +140,7 @@ protected:
         world.NewWorld("TestWorld");
         documentOf(world).GetScene().CreateBrush(Vec3d{ 5, -0.5f, 5 }, Vec3d{ 5, 0.5f, 5 });
         ASSERT_TRUE(world.SaveWorldAs((Root / "test.sworld").string()));
-        const WorldCookResult cooked = CookWorld(world, Root, 16.0, logging, nullptr);
+        const WorldCookResult cooked = CookWorld(world, Root, logging, nullptr);
         ASSERT_TRUE(cooked.Success) << cooked.Error;
     }
 

@@ -3,7 +3,7 @@
 #include "LevelJson.h"
 
 #include "document/EditorDocument.h"
-#include "document/NavigationCookInput.h"
+#include "cook/NavigationCookInput.h"
 #include "operations/LevelTarget.h"
 #include "viewport/Picking.h"
 

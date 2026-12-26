@@ -3,6 +3,7 @@
 // lasts, and a short activation shown through its linger -- only ever through
 // cosmetic operations.
 
+#include <abilities/AbilityActivations.h>
 #include <abilities/AbilityCapacity.h>
 #include <abilities/AbilityDefinitionData.h>
 #include <abilities/AbilityDefinitionResolve.h>
@@ -14,12 +15,14 @@
 #include <app/EngineVocabularyBindings.h>
 #include <attach/Attachment.h>
 #include <audio/AudioVerbs.h>
+#include <camera/CameraFovScale.h>
 #include <authored/AuthoredQueryDispatcher.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/WorldVocabulary.h>
 #include <controller/LookOrientation.h>
 #include <core/assets/AssetStoreTable.h>
 #include <core/json/JsonParser.h>
+#include <ecs/Query.h>
 #include <input/InputActionRegistry.h>
 #include <input/InputActionSource.h>
 #include <input/InputActionState.h>
@@ -38,10 +41,13 @@
 
 #include <gtest/gtest.h>
 
+#include "../support/TurnedUps.h"
+
 #include "CountedPathStore.h"
 #include "ParticleTestContent.h"
 
 #include <memory>
+#include <utility>
 
 namespace
 {
@@ -98,6 +104,7 @@ protected:
         stores.Add(AssetType::Material, AssetArity::List, MaterialSets);
         Entities.SetResource(stores);
         Entities.RegisterComponent<LookOrientation>();
+        Entities.RegisterComponent<GravityFrame>();
         Entities.RegisterComponent<InputActionSourceRef>();
         InstallAuthoredVocabulary(Entities);
         GameplayTagRegistry& tags = Entities.GetResource<GameplayTagRegistry>();
@@ -131,6 +138,7 @@ protected:
         Entities.AddResource<InputActionState>().Configure(1);
 
         Verbs = std::make_unique<VerbDispatcher>(*FindVerbRegistry(Entities));
+        Verbs->SetWorld(&Entities);
         Queries = std::make_unique<AuthoredQueryDispatcher>(*FindAuthoredQueryRegistry(Entities));
         Bindings = std::make_unique<EngineVocabularyBindings>(Entities, Clock, *Verbs);
         Tokens.push_back(Verbs->Bind(Verbs->Registry().Find("test.show"), Showings));
@@ -276,7 +284,7 @@ TEST_F(AbilityPresentation, AnImpactIsPresentedByWhatItStruck)
                     .empty());
     Step();
     for (const float height : { 1.0f, 30.0f })
-        AppendSourcedCue(Entities, Actor, 1, Actor,
+        AppendSourcedCue(Entities, Actor, 1, Actor, {},
                          AbilityCueEntry{ .Cue = impact, .Tick = Now, .Point = Vec3d(0.0f, height, 0.0f),
                                           .Normal = Vec3d::Up(), .Target = {} });
     Step();
@@ -285,18 +293,118 @@ TEST_F(AbilityPresentation, AnImpactIsPresentedByWhatItStruck)
     EXPECT_EQ(Showings.Calls[1].first, 8) << "on nothing";
 }
 
-TEST_F(AbilityPresentation, AnImpactIsToldWhichWayTheShotFellAndTheActorsOwnCueIsNot)
+// The actor turns over after the tick of the cue and before it is presented.
+TEST_F(AbilityPresentation, ACueFallsAsWhatMadeItDidWhenItWasMade)
 {
-    const GravityFrame wall{ *CanonicalGravityFrame(Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f))) };
+    const Quatf onTheFloor = Quatf::Identity();
+    const GravityFrame ceiling = GravityFrameTurnedBy(TurnedByDegrees(180.0f, 0.0f, 0.0f));
+    Entities.AddComponent<GravityFrame>(Actor, ceiling);
+    const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
     const GameplayTagId shot = Entities.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
+    Grant(kShot);
     Step();
-    AppendSourcedCue(Entities, Actor, 1, Actor, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {}, .GravityFrame = wall });
-    AppendSourcedCue(Entities, Actor, 1, Actor, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {} });
+    AppendSourcedCue(Entities, Actor, 1, Actor, wall, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {} });
+    Step({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } }, false);
+    ASSERT_TRUE(SetGravityFrame(Entities, Actor, onTheFloor, { "test" }));
     Step();
     ASSERT_EQ(Showings.GravityFrames.size(), 2u);
-    ASSERT_TRUE(Showings.GravityFrames[0].has_value());
-    EXPECT_TRUE(SameFrameBytes(*Showings.GravityFrames[0], wall));
-    EXPECT_FALSE(Showings.GravityFrames[1].has_value());
+    ASSERT_TRUE(Showings.GravityFrames[0].has_value() && Showings.GravityFrames[1].has_value());
+    EXPECT_TRUE(SameFrameBytes(*Showings.GravityFrames[0], wall)) << "a shot's impact, as the shot fell";
+    EXPECT_TRUE(SameFrameBytes(*Showings.GravityFrames[1], ceiling)) << "the ability's own, as the actor fell";
+}
+
+// The actor turns over after the tick of the pulse and before it is presented.
+TEST_F(AbilityPresentation, APulseFallsAsTheActorDidWhenItWasMade)
+{
+    const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    Entities.AddComponent<GravityFrame>(Actor, wall);
+    Grant(kAutomatic);
+    Step({ { kFire, InputEdgeKind::Press } });
+    Steps(2, false);
+    ASSERT_TRUE(SetGravityFrame(Entities, Actor, Quatf::Identity(), { "test" }));
+    Step();
+    Step();
+    ASSERT_EQ(Showings.GravityFrames.size(), 2u);
+    ASSERT_TRUE(Showings.GravityFrames[0].has_value() && Showings.GravityFrames[1].has_value());
+    EXPECT_TRUE(SameFrameBytes(*Showings.GravityFrames[0], wall)) << "on tick 2, on the wall";
+    EXPECT_TRUE(SameFrameBytes(*Showings.GravityFrames[1], GravityFrame{})) << "on tick 4, back on the floor";
+}
+
+// As attaching a mesh to an actor that carries none does: it moves to another chunk, and another takes its place.
+TEST_F(AbilityPresentation, EveryCueIsShownOnceThoughShowingTheFirstMovesItsActorInMemory)
+{
+    struct MovesItsActor
+    {
+        World& Entities;
+        EntityId Actor;
+        std::vector<float> Places;
+
+        VerbAdmission Invoke(const VerbInvocation& invocation)
+        {
+            AuthoredVectorValue where;
+            (void)invocation.Arguments->TryGetVector(0, where);
+            Places.push_back(static_cast<float>(where.Components[0]));
+            if (!Entities.HasComponent<AttachmentSet>(Actor))
+                Entities.AddComponent<AttachmentSet>(Actor);
+            return VerbAdmission::Accepted;
+        }
+    } moves{ Entities, Actor, {} };
+    // What was the actor's row is then another's, with a log of its own.
+    const EntityId behind = Entities.CreateEntity();
+    Entities.AddComponent<LocalTransform>(behind, LocalTransform{});
+    Entities.AddComponent<LookOrientation>(behind, LookOrientation{});
+    Entities.AddComponent<InputActionSourceRef>(behind, InputActionSourceRef{});
+    Entities.AddComponent<AbilityGrants>(behind, AbilityGrants{});
+    Step();
+    const VerbBindingToken moving = Verbs->Bind(Verbs->Registry().Find("test.show"), moves);
+
+    const GameplayTagId shot = Entities.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
+    for (const float place : { 1.0f, 2.0f, 3.0f })
+        AppendSourcedCue(Entities, Actor, 1, Actor, {},
+                         AbilityCueEntry{ .Cue = shot, .Tick = Now, .Point = Vec3d(place, 0.0f, 0.0f), .Target = {} });
+    Steps(3);
+    EXPECT_EQ(moves.Places, (std::vector<float>{ 1.0f, 2.0f, 3.0f }));
+}
+
+TEST_F(AbilityPresentation, AnActorThatDoesNothingIsNotWrittenToFollowIt)
+{
+    Grant(kShot);
+    Query<Changed<AbilityPresentationState>> written(Entities);
+    const auto isWrittenBy = [&](std::vector<InputActionEdge> edges) {
+        const std::uint32_t before = Entities.CurrentFrame();
+        Entities.AdvanceFrame();
+        Step(std::move(edges));
+        bool any = false;
+        written.ForEachChunk([&](auto&) { any = true; }, before);
+        return any;
+    };
+    EXPECT_TRUE(isWrittenBy({})) << "seen for the first time";
+    EXPECT_FALSE(isWrittenBy({}));
+    EXPECT_TRUE(isWrittenBy({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } }));
+    for (std::uint32_t tick = 0; tick <= Settings.LingerTicks; ++tick)
+        Step();
+    ASSERT_EQ(AbilityRecordsOf(Entities, Actor)[0].State, AbilityRecordState::Free);
+    EXPECT_FALSE(isWrittenBy({})) << "all of it shown and gone";
+    const GameplayTagId shot = Entities.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
+    AppendSourcedCue(Entities, Actor, 1, Actor, {}, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {} });
+    EXPECT_TRUE(isWrittenBy({})) << "a cue it made while it did nothing";
+    EXPECT_EQ(Showings.Calls.size(), 2u);
+}
+
+// As a snapshot takes away a record whose linger was lost: nothing new comes with it.
+TEST_F(AbilityPresentation, WhatARecordHeldIsLetGoWhenTheActorsLastRecordGoes)
+{
+    Grant(kGlowing);
+    Step({ { kFire, InputEdgeKind::Press } });
+    ASSERT_EQ(Glows.Held, 1);
+    const AbilityRecord gone = AbilityRecordsOf(Entities, Actor)[0];
+    AbilityActivations& activations = Entities.GetResource<AbilityActivations>();
+    activations.Free(*Entities.TryGet<ActiveAbilities>(Actor), 0);
+    Presenter->Present(Entities, Now);
+    EXPECT_EQ(Glows.Held, 0);
+    const AbilityPresentationState& state = *std::as_const(Entities).TryGet<AbilityPresentationState>(Actor);
+    EXPECT_EQ(state.Records[0].Activation, 0u);
+    EXPECT_EQ(state.Departed[0].Activation, gone.Identity) << "kept, in case the wire brings it back";
 }
 
 TEST_F(AbilityPresentation, PulsesSinceTheLastLookAreOneOccurrenceWithTheirCount)
@@ -346,6 +454,82 @@ TEST_F(AbilityPresentation, APresentEntryIsHeldWhileItsPhaseLasts)
     EXPECT_EQ(Glows.Acquired, 1) << "taken once, not every tick";
     Step({ { kFire, InputEdgeKind::Release } });
     EXPECT_EQ(Glows.Held, 0) << "let go when the phase ended";
+}
+
+TEST_F(AbilityPresentation, WhatALivePhaseHoldsIsKeptThoughNothingNewIsToBeShown)
+{
+    Grant(kGlowing);
+    Step({ { kFire, InputEdgeKind::Press } });
+    for (std::uint64_t tick = 0; tick < 2 * kRefusedHoldRetryTicks; ++tick)
+    {
+        Step();
+        ASSERT_EQ(Glows.Held, 1) << "after " << tick << " ticks";
+    }
+    EXPECT_EQ(Glows.Acquired, 1);
+}
+
+// As taking a mesh off an actor may: what is held goes with what it is on, and the row the actor leaves is another's.
+TEST_F(AbilityPresentation, WhatIsShownOfAnActorStaysItsOwnThoughLettingGoMovesItInMemory)
+{
+    struct MovesItsWearer
+    {
+        World& Entities;
+        EntityId Wearer;
+        int Held = 0;
+
+        VerbAdmission Invoke(const VerbInvocation& invocation)
+        {
+            if (invocation.Step == LeaseStep::Release)
+            {
+                --Held;
+                Entities.AddComponent<AttachmentSet>(Wearer);
+                return VerbAdmission::Accepted;
+            }
+            EntityId target;
+            (void)invocation.Arguments->TryGetEntity(0, target);
+            if (!Entities.IsAlive(target))
+                return VerbAdmission::UnresolvedReference;
+            ++Held;
+            return VerbAdmission::Accepted;
+        }
+    } halo{ Entities, Actor };
+    {
+        VerbRegistrationScope verbs(*FindVerbRegistry(Entities), "halo");
+        VerbDefinition definition;
+        definition.Name = "test.halo";
+        definition.Kind = VerbKind::Lease;
+        definition.Scope = AuthoredScope::Cosmetic;
+        definition.Prediction = AuthoredPrediction::Presentation;
+        definition.Arguments.Children.push_back(MakeDataField(DataFieldKind::Entity, "target", "Target"));
+        definition.HeldOn = 0;
+        (void)verbs.Declare(std::move(definition));
+        ASSERT_TRUE(verbs.Commit());
+    }
+    const VerbBindingToken worn = Verbs->Bind(Verbs->Registry().Find("test.halo"), halo);
+    ASSERT_TRUE(Present(R"({ "cues": [ { "key": "k_halo", "cue": "cue.glow", "sustain": [
+        { "lease": "test.halo", "arguments": { "target": { "port": "target" } } } ] } ] })", "asset://cues/halo.sdata")
+                    .empty());
+    const EntityId struck = Entities.CreateEntity();
+    Grant(kGlowing);
+    Step({ { kFire, InputEdgeKind::Press } }, false);
+    AbilityActivations& activations = Entities.GetResource<AbilityActivations>();
+    activations.Record(*std::as_const(Entities).TryGet<ActiveAbilities>(Actor), 0).LastTarget = struck;
+    Steps(static_cast<int>(kAbilityCueWindowTicks) + 2);
+    ASSERT_EQ(halo.Held, 1);
+
+    // Not seen yet, and its one cue is too old to show then. Taken for one already followed, it would show it.
+    const EntityId behind = Entities.CreateEntity();
+    Entities.AddComponent<LocalTransform>(behind, LocalTransform{});
+    Entities.AddComponent<LookOrientation>(behind, LookOrientation{});
+    Entities.AddComponent<InputActionSourceRef>(behind, InputActionSourceRef{});
+    Entities.AddComponent<AbilityGrants>(behind, AbilityGrants{});
+    const GameplayTagId shot = Entities.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
+    AppendSourcedCue(Entities, behind, 1, behind, {}, AbilityCueEntry{ .Cue = shot, .Tick = 0, .Target = {} });
+    Entities.DestroyEntity(struck);
+    Step();
+    EXPECT_EQ(halo.Held, 0);
+    EXPECT_TRUE(Entities.HasComponent<AttachmentSet>(Actor));
+    EXPECT_TRUE(Showings.Calls.empty());
 }
 
 TEST_F(AbilityPresentation, AShortActivationIsPresentedThroughItsLinger)
@@ -437,6 +621,19 @@ TEST_F(AbilityPresentation, ACueSpawnsParticlesWhereItHappened)
     Verbs->SetDataAssets(nullptr);
 }
 
+TEST_F(AbilityPresentation, ACueThatStruckNothingIsPresentedAsOneThatNamesNoTarget)
+{
+    CameraFovScaleState& views = Entities.AddResource<CameraFovScaleState>();
+    const std::vector<std::string> errors = Present(R"({ "cues": [ { "key": "k_wide", "cue": "cue.glow",
+        "sustain": [ { "lease": "camera.fov_scale.hold", "arguments": { "scale": { "const": 1.5 },
+            "subject": { "port": "target" } } } ] } ] })",
+                                                  "asset://cues/wide.sdata");
+    ASSERT_TRUE(errors.empty()) << errors.front();
+    Grant(kGlowing);
+    Step({ { kFire, InputEdgeKind::Press } });
+    EXPECT_EQ(views.Count(), 1u);
+}
+
 // A sustained entry holds an effect on its actor for exactly as long as the
 // phase presents it, and lets it go by its release policy.
 TEST_F(AbilityPresentation, APhaseHoldsAParticleEffectOnItsActorForAsLongAsItLasts)
@@ -471,14 +668,19 @@ TEST_F(AbilityPresentation, APhaseHoldsAParticleEffectOnItsActorForAsLongAsItLas
     Verbs->SetDataAssets(nullptr);
 }
 
-TEST_F(AbilityPresentation, ACueSustainingMoreThanALeaseKeyCanNameIsReported)
+TEST_F(AbilityPresentation, ACueSustainsAsManyAsItsContentNames)
 {
+    constexpr int kMany = 300;
     std::string bindings;
-    for (std::size_t i = 0; i <= kAbilityMaxSustainedPresentations; ++i)
+    for (int i = 0; i < kMany; ++i)
         bindings += std::string(i == 0 ? "" : ", ") + R"({ "lease": "test.glow" })";
-    const std::vector<std::string> errors = Present(
-        std::string(R"({ "cues": [ { "key": "k_many", "cue": "cue.glow", "sustain": [ )") + bindings + " ] } ] }",
-        "asset://cues/many.sdata");
-    ASSERT_FALSE(errors.empty());
-    EXPECT_NE(errors.back().find("at most"), std::string::npos) << errors.back();
+    EXPECT_TRUE(Present(std::string(R"({ "cues": [ { "key": "k_many", "cue": "cue.glow", "sustain": [ )") + bindings
+                            + " ] } ] }",
+                        "asset://cues/many.sdata")
+                    .empty());
+    Grant(kGlowing);
+    Step({ { kFire, InputEdgeKind::Press } });
+    EXPECT_EQ(Glows.Held, kMany + 1);
+    Step({ { kFire, InputEdgeKind::Release } });
+    EXPECT_EQ(Glows.Held, 0);
 }

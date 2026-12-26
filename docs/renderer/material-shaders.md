@@ -39,6 +39,7 @@ void main()
 | A world position's place in clip space | `frame.EyeRelativeViewProjection * vec4(p - frame.ViewPositionTime.xyz, 1.0)`; the block holds no matrix that takes `p` itself ([shaders.md](shaders.md#projecting-from-the-eye)) |
 | The material's factors and four texture slots | `pushData`, with `SampleBaseColor`, `ResolveEmission` and the other samplers |
 | Two `vec4`s that mean whatever the shader says | `pushData.Params`, from the material's `shader_params` |
+| The room, in a reflection volume | `ReflectRoom(worldPos, direction, roughness)` in `reflection_sampling.glsli`, with its `Weight`, 0 outside every volume; `RoomReflectance` for how much of it a surface shows ([reflections.md](reflections.md#what-a-surface-shows-of-it)) |
 | How far the opaque scene lies behind a blended pixel | `MetresToSceneBehind()` in `scene_behind.glsli`, for a shader registered with `SceneReads::Depth`. 10 km where the view has no depth to sample, as in a linked view |
 | What the opaque scene looks like at another pixel of the view | `SceneColorAt(pixel)` there, for a shader registered with `SceneReads::Color`, and only where `HasSceneColor()`: never in a linked view or an editor one |
 | Lit, masked, blended and decal variants | the `MATERIAL_UNLIT`, `MATERIAL_ALPHA_MASK` and `MATERIAL_COMPOSITE` constants |
@@ -51,6 +52,32 @@ material shader's surfaces with their own shaders.
 `Reads` on the `MaterialShaderDesc` (`graphics/SceneReads.h`) asks for the scene's depth, its colour or both while a
 blended material that names the shader is in view. Either costs that frame a second scope over the scene, and the
 colour a copy of it ([frame.md](frame.md#scene-post-and-output)).
+
+A blended surface that mirrors the scene on screen brings a second fragment stage, `MirroredFragmentSpirv`, which draws
+what it mirrors beforehand, at half the size. Searching the scene in the surface's own shader made the fluid's too large
+for an Intel GPU to run on 16 pixels at once ([below](#what-is-held-through-the-lights)). The stage has the surface's inputs and vertex
+stage, writes the light with `MirroredOutput`, and discards what the scene hides, since no depth is tested. The surface reads it with
+`MirroredHere()`, whose alpha is 0 where nothing was drawn, where `REFLECTION_SOURCE` is `REFLECTS_MIRRORED_IMAGE`, and must
+do without it elsewhere: a linked view, an editor one and one without perspective have no such image. Where there
+is one, `ReflectRoom` finds nothing in the surface's own shader, `StandardLighting`'s call included: the stage looks the room up. Both functions are in
+`scene_reflection.glsli`. `sencha_fluid_mirrored.frag.glsl` is one.
+
+### The built-in lighting
+
+A shader that only decides what a surface is like leaves the lights to the engine: it fills in a `LitSurface` and calls
+`StandardLighting`, which is what a material without a shader draws with. It takes these includes in this order:
+
+```glsl
+#include "mesh_view.glsli"
+#include "shadow_sampling.glsli"
+#include "probe_sampling.glsli"
+#include "reflection_sampling.glsli"
+#include "mesh_material.glsli"
+#include "lighting.glsli"
+#include "standard_lighting.glsli"
+```
+
+A material shader has no variant that draws light carried through links.
 
 ### Moving the mesh
 

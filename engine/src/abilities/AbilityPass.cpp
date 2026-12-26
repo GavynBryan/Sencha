@@ -10,6 +10,7 @@
 #include <authored/VerbDispatcher.h>
 #include <gameplay_tags/GameplayTagOverflow.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <world/GravityFrame.h>
 
 #include <algorithm>
 #include <cassert>
@@ -303,6 +304,8 @@ void AbilityPass::EnterPhase(const AbilityActor& actor, std::size_t slot, const 
     record.PhaseStart = AbilityClock(actor, entered.Domain, Now);
     record.Pulse = 0;
     record.NextPulse = entered.PulseFirstOnEntry ? 0 : entered.PulseEvery;
+    if (!entered.Present.empty())
+        record.PhaseGravityFrame = GravityFrameForEffect(GravityFrameOfRoot(Entities, actor.Entity));
 
     if (!RunOps(actor, slot, definition, entered.Hold) || !RunOps(actor, slot, definition, entered.Enter))
         return;
@@ -528,18 +531,20 @@ Vec3d AbilityPass::GiveCue(const AbilityActor& actor, std::size_t slot, const Ab
     if (op.At && Evaluator.Read(*op.At, reading, Scratch))
         place = PlaceOf(Scratch);
     AbilityRecord& running = actor.Record(slot);
+    const GravityFrame gravityFrame = GravityFrameOfRoot(Entities, actor.Entity);
     if (op.Pulsed)
     {
         running.LastPoint = place.Point;
         running.LastNormal = place.Normal;
         running.LastTarget = place.Target;
+        running.LastGravityFrame = GravityFrameForEffect(gravityFrame);
     }
     else if (AbilityCueLog* log = Predicting ? &Entities.TryGet<AbilityPredictedCues>(actor.Entity)->Log
                                              : Entities.TryGet<AbilityCueLog>(actor.Entity))
-        (void)AppendAbilityCue(*log, { .Cue = op.Cue, .Activation = running.Identity, .Op = index,
-                                       .Tick = Now.TickIndex, .Point = place.Point, .Normal = place.Normal,
-                                       .Target = place.Target,
-                                       .Ordinal = NextCueOrdinal(actor.Entity, running.Identity, index, place.Target) });
+        (void)AppendAbilityCue(*log, gravityFrame,
+                               { .Cue = op.Cue, .Activation = running.Identity, .Op = index, .Tick = Now.TickIndex,
+                                 .Point = place.Point, .Normal = place.Normal, .Target = place.Target,
+                                 .Ordinal = NextCueOrdinal(actor.Entity, running.Identity, index, place.Target) });
     return place.Point;
 }
 

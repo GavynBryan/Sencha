@@ -714,6 +714,6 @@ TEST(ParticleCollision, ReleasingNoHolderLeavesQueuedTransientRequestsAlone)
     ParticleTestContent content;
     const DataAssetHandle effect = content.Add("asset://burst.sdata", Aimed(1, 1.0f, ""));
     EXPECT_TRUE(content.Runtime.Enqueue({ .Effect = effect, .Seed = 1 }));
-    EXPECT_EQ(content.Runtime.Release(LeaseOwner{}), 0u);
+    EXPECT_EQ(content.Runtime.Release(LeaseOwner{}, World{}), 0u);
     EXPECT_EQ(content.Runtime.PendingRequests(), 1u) << "a vfx.emit or contact effect request belongs to no holder";
 }

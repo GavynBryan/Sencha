@@ -564,7 +564,7 @@ Nothing else changes until a designer sets `Blocks`.
 ## 8. Stage 4: bodies and characters in multiplayer
 
 Status: the owner agreed to all four recommendations under "What the owner decides" on 2026-12-23. 4a (#386) and 4b (#410)
-merged on 2026-12-24. 4c is next.
+merged on 2026-12-24. Of 4c, following is built, and the field that gives debris to each machine is next.
 
 Goal: every player sees the same crates in the same places, a player's own push answers at once, and what characters and
 bodies do to each other follows from their mass.
@@ -637,14 +637,15 @@ the field and the role, so it needs no component and no list. A game of one play
 
 - The host marks shared dynamic bodies `NetReplicated` as they appear. The mark exists; nothing sets it for a level's bodies.
 - On a client a followed body is kinematic from its first tick and is moved to its interpolated pose, as a platform is.
-  Whoever stands on it or is pushed by it feels its real speed.
+  Whoever stands on it feels its real speed. Unlike a platform it shoves nobody. The host settles a blow by mass, and a
+  client that ploughed its player along at the crate's speed would be corrected each time.
 - `SyncFromPhysics` writes back only bodies this machine simulates.
 - Pose is the only thing sent to follow a body. Its speed comes from its movement, and a body at rest sends nothing. The
   first version of this plan sent velocity and sleep to everyone. 4f sends them for the few bodies a player can touch.
 - What moves a body runs on the server alone: buoyancy, joints, carrying, driving. A client makes no joint between bodies it
   follows.
 - A followed body in a portal still needs its local collision set and its image on the far side.
-  `PhysicsWorld::CollectDynamicBodies`, which finds bodies near an opening, has to find followed ones too.
+  `PhysicsWorld::CollectLooseBodies`, which finds bodies near an opening, finds followed ones too.
 - Being placed and being moved are different (8e). A crossing or a correction places a body and gives it no speed. Travel
   moves it. `RelocationSerial` already says when a pose is a crossing.
 - A level's crate is one entity on each machine: the server's record carries its authored id, and the client binds it to the copy
@@ -652,7 +653,7 @@ the field and the role, so it needs no component and no list. A game of one play
 
 **Bandwidth.** Position and rotation are 28 bytes, so a moving crate costs roughly 1 KB a second for each player at 30
 snapshots a second. The budget is about 140 KB a second for each player, so on the order of a hundred bodies can move at once
-before some wait a snapshot. Sleeping ones cost nothing. 4c measures it.
+before some wait a snapshot. Sleeping ones cost nothing. Measured in 4c: 590 bytes a second for each that moves and turns.
 
 ### Characters and bodies
 
@@ -754,7 +755,8 @@ Each is its own pull request, or two. The owner can play 4a and 4b alone, with n
 |---|---|---|
 | 4a | Blows by mass | Both |
 | 4b | Characters block each other | Both |
-| 4c | One simulator for each body: the field, following with the split of placing and moving (8e), portals, carried crates that follow their carrier | Multiplayer |
+| 4c-1 | Following: one simulator for each body, the split of placing and moving (8e), portals, carried crates | Multiplayer |
+| 4c-2 | The field, and debris that each machine simulates for itself | Both |
 | 4d | The gate, with no engine wiring. The session's jerks as measured above, and a prediction world reset from only what would be sent | Test |
 | 4e | The rewrites 8b and 8d, and the smoothing 8g | Smoother corrections |
 | 4f | The prediction world for a player on foot | Multiplayer |
@@ -770,8 +772,9 @@ twenty stand-ins costs over 1 ms on the baseline machine. 4a to 4c stand without
 
 ### Tests and done condition
 
-- On two machines, every shared crate of a scene is within 1 cm of the server's pose for the tick shown, and at rest it
-  is equal. A crate that each machine owns stops no character on either.
+- On two machines, every shared crate of a scene is where the server had it on each tick that was sent, to half a
+  millimetre, and at rest it is equal. Between two that were sent playback draws a straight line, so one that bounces there
+  is up to 4 cm off for a tick (measured, snapshots every second tick). A crate that each machine owns stops no character on either.
 - Blows: 5 kg and 60 kg at 10 m/s, from the front, the side and above, with a wall behind, between two crates, and
   through a link at 0, 90 and 180 degrees. Momentum is kept within 5%, the character is never inside the crate once
   the tick ends, and the knock is along the blow.

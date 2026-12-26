@@ -135,6 +135,7 @@ which is how the off path pays nothing.
 |---|---|
 | `PhaseOffscreen` | `Renderer::DrawFrameScheduled` around the offscreen bucket |
 | `PhaseMainColor` | `Renderer::RecordScenePhases` around the opaque scene bucket |
+| `PhaseMirrored` | `Renderer::RecordMirrored` around the mirrored bucket, only on a frame whose blended surfaces read what it draws |
 | `PhaseBlended` | `Renderer::RecordScenePhases` around the blended bucket, in whichever scope it records |
 | `PhasePost` | `Renderer::RecordPostPhase` around the post bucket |
 | `PhaseOutput` | `Renderer::RecordSwapchainPhases` around the present draw |
@@ -147,7 +148,7 @@ which is how the off path pays nothing.
 | `LinkedViews` | `LinkedViewRenderFeature::OnDraw`, around every linked view together, only on a frame that draws one |
 | `FluidRipples` | `FluidRippleMapPass::Record`, only on a frame with waves on a fluid in view |
 | `SceneCopy` | `Renderer::CopySceneColor`, only on a frame whose blended surfaces read the scene's colour |
-| `Reflections` | `ReflectionCaptureFeature::OnDraw`, only on a frame that draws faces of a room's picture |
+| `Reflections` | `ReflectionCaptureFeature::OnDraw`, only on a frame that draws faces of a room's picture or puts it in its slot |
 
 Each scope is also wrapped in a `VK_EXT_debug_utils` label with the same name,
 so a RenderDoc or Nsight capture shows the same tree. Pipelines are given object

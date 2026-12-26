@@ -38,6 +38,9 @@ struct RenderViewFrame
     bool ClampsSurfaceDepth = false;
     // Whether surfaces that show the scene behind them bent get a copy of it: a tunable, which persists.
     bool CopiesSceneColor = true;
+    // Whether those that mirror the room look for it on screen first, which needs that copy too. For the
+    // presentation's own view only, and a tunable, which persists.
+    bool MirrorsSceneOnScreen = false;
 
     // Empties what extraction fills, keeping storage and tunables. The sky is
     // switched off, so a view nothing extracts draws no background through a

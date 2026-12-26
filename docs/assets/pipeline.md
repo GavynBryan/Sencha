@@ -407,7 +407,9 @@ fingerprint covers all the step read, so any target that needs the same bake
 copies it instead of baking again. The four used last of each step are kept
 (`kMaxKeptBakes`); a level that needs an older one bakes it again.
 
-A saved prefab recooks the scenes composed from it that are cooked by themselves.
+A saved prefab recooks the scenes composed from it that are cooked by themselves, each
+with the profile it was last cooked with, or the project's default when that is gone. An
+output the profile preserves is remade too, since it was made from what the save replaced.
 A scene cooked only as a world's zone waits for the world's next cook.
 
 #### What is deleted, and when
@@ -912,8 +914,8 @@ An optional `shader` names a registered material shader, and `shader_params`
 holds up to two four-number arrays for it (`docs/renderer/material-shaders.md`).
 An optional `surface` is the gameplay tag of what it is made of (`docs/physics/rigid-bodies.md`).
 Every texture slot is optional with a defined **neutral default** (white for
-base color, flat +Z for normal, occlusion 1 / roughness 1 / metallic 0 for
-ORM, black for emissive) — a material with no textures is still a complete
+base color, flat +Z for normal, black for emissive, and 1 in every channel for
+ORM, so that the factors count alone; metallic is 0 unless a material sets it) — a material with no textures is still a complete
 PBR material. `AlphaMode::Blend` maps to the reserved Transparent phase,
 which has no pipeline yet: the cook accepts it, and the runtime **warns and
 renders opaque** until that phase exists — content keeps authoring,

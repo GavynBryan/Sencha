@@ -1012,19 +1012,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level with a current the player has to read. Until then a level can show it with
   particles or floating props.
 
-## Drawing a solid patch on a fluid
-
-- **What:** a patch `fluid.solidify` makes can be stood on and is not drawn, and waves run on under it.
-- **Where:** `FluidSolidTriangles` (`engine/src/physics/FluidSolidShape.cpp`) works out the slab, for collision alone.
-- **Consumer:** the next change to solid patches: a mesh of the same slab in the prefab's material, with the
-  fluid's waves and swell kept under it.
-- **Trigger:** the first game that calls `fluid.solidify` in a level a player sees.
-
 ## Waves that meet what stands in a fluid
 
-- **What:** the waves on a fluid turn back at the edge of its surface, and run through a post, a crate or a swimmer.
+- **What:** the waves on a fluid turn back at the edge of its surface and at a solid patch on it, and run through a post,
+  a crate or a swimmer.
 - **Where:** `FluidRippleMask` (`engine/src/graphics/vulkan/FluidRippleMask.cpp`) marks as water all that the surface's
-  mesh covers.
+  mesh covers, but for the meshes `FluidRippleExtraction` lists as solid.
 - **Missing prerequisite:** a cheap answer to where solid things cut the level plane. A brush standing in a volume could
   be cut out of its surface at the cook; what moves has to be drawn each time it does.
 - **Trigger:** a level whose water has pillars or moored boats the player watches the waves around.
@@ -1269,7 +1262,7 @@ described in `docs/navigation/runtime.md`, "Agents".
     that owns the root.
 - **Where:**
   - the resolver: `ComposeLayers` in
-    `editor/common/src/scene_source/SceneComposition.cpp`;
+    `level/src/scene_source/SceneComposition.cpp`;
   - the local save: `EditorDocument::BuildSceneSource`.
 - **Trigger:** the first prefab that includes a fragment without extending a
   base.
@@ -1302,7 +1295,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   their patches are edited, not diffed. A keyed list's order is kept: a
   reordered list is harvested whole (`PatchFrom`).
 - **Where:** `SceneInstanceProjection::Harvest` and its
-  `PatchFromBaseline` (`editor/level_editor/src/document/SceneInstanceProjection.cpp`).
+  `PatchFromBaseline` (`level/src/document/SceneInstanceProjection.cpp`).
 - **Trigger:** the first prefab that must keep a value its base later changes.
 
 ## Recomposing resident children while their base is edited
@@ -1848,7 +1841,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   from an entity that outlives a level (a body, a world record) to a level
   entity resolves by id against whatever is live and could find the twin.
   Nothing holds such a reference today, and no cook pass sees every level.
-- **Where:** `editor/level_editor/src/document/WorldCook.cpp` (the world cook
+- **Where:** `level/src/cook/WorldCook.cpp` (the world cook
   checks only within a world).
 - **Trigger:** the first component on a body or a world record that references
   a level entity by `PersistableRef`.
@@ -1957,7 +1950,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   entity removal as `"<path>": null` in `patch` would retire `suppress` and
   leave one member for every edit a placement makes.
 - **Where:** `SceneInstanceRecord::Suppressed`
-  (`editor/common/src/scene_source/SceneSourceDocument.h`), the resolver's
+  (`level/src/scene_source/SceneSourceDocument.h`), the resolver's
   `ApplyOverrides` and the harvest's suppression.
 - **Consumer:** none yet.
 - **Trigger:** a plan that needs "this authored entity is gone" in the same
@@ -2094,8 +2087,8 @@ described in `docs/navigation/runtime.md`, "Agents".
   warning (`partition.link.exit_rise_too_low`) for 1.8 m. The figure Kyusu draws
   where somebody arrives is that character's size too. `world.reachable` already reads the
   height of the navigation profile it is asked about.
-- **Where:** `kDefaultCharacter` (`editor/level_editor/src/document/LinkCook.h`), passed to `ExpectedArrivalAt`
-  (`document/LinkArrival.h`) and, for its height, by `JudgeAuthoredLinks` (`document/LinkCook.cpp`) to
+- **Where:** `kDefaultCharacter` (`level/src/cook/LinkCook.h`), passed to `ExpectedArrivalAt`
+  (`document/LinkArrival.h`) and, for its height, by `JudgeAuthoredLinks` (`cook/LinkCook.cpp`) to
   `ValidateAuthoredLinks` (`cook/src/zone/WorldLinkValidation.cpp`).
 - **Trigger:** the first game with a character of another height. Loss Function is the
   consumer. Pass the height of that game's character in place of the default.
@@ -2244,8 +2237,8 @@ described in `docs/navigation/runtime.md`, "Agents".
   holds links, and its world keeps the last cooked scene until the next world cook.
   A level without a world compiles its own links and is not affected.
 - **Where:** `BuildLinkedBakeHalo` (`cook/src/assets/cook/LinkedLightTransport.cpp`),
-  `CookAuthoredLinks` in `editor/level_editor/src/document/LinkCook.cpp`,
-  `editor/level_editor/src/document/DocumentRecook.cpp`;
+  `CookAuthoredLinks` in `level/src/cook/LinkCook.cpp`,
+  `level/src/cook/DocumentRecook.cpp`;
   the rules are in `docs/renderer/baked-lighting.md`, "Light through links".
 - **Trigger:** a source room whose look through an aperture depends on a
   neighbouring zone's geometry, a visible AO seam at an aperture, a designer
@@ -2336,20 +2329,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first such effect authored. Add an authored axis choice (that up, or the instance's normal,
   `ParticleEmitterFrame::Axis`, taken when the particle is drawn) and pack that in `PackedUpFor`; a flat quad on a normal keeps
   its turn in the high half of `EmissiveShape`, so the record does not grow.
-
-## Which way an effect falls on another machine
-
-- **What:** two ways an effect reaches another machine say nothing of which way it falls. A shot's impact cue is shown there
-  falling as whoever fired it does, which is wrong once the shot went through a link that carries gravity, or once its
-  launcher has turned over. A cosmetic verb that a response runs is sent with its arguments alone, so its effect falls the
-  World's way there though what ran it stands on a wall. The machine that hosts the game is right in both, and
-  so is every machine for a held or placed effect, a shot's trail among them.
-- **Where:** `AbilityCueEntry::GravityFrame`, which `AbilityCueLogWire` leaves out; `VerbDispatcher::Dispatch`, whose
-  `CosmeticVerbLog` record holds no gravity, and `NetCosmeticRelay` (`docs/plans/networking.md`).
-- **Why not now:** each needs a field on the wire. What a client has already does not answer it: the entry names no shot,
-  and the gravity frame of a mirrored shot is the one of the tick it is drawn at, which is behind the cue.
-- **Trigger:** the first game with players on several machines and a link that carries gravity.
-- **Consumer:** that game.
 
 ## The aperture test for emitters far from every link
 
@@ -2668,7 +2647,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   fade out an image whose contribution at the view is weak, and drop it before it takes
   a slot.
 - **Where:** `LightImageSelection::Select` (`render/LightImageSelection.h`) and the
-  image loop in `engine/shaders/lighting.glsli`, `mesh_forward.frag.glsl`;
+  image loop in `engine/shaders/standard_lighting.glsli`;
   costs in `docs/renderer/linked-lights.md`, "Cost".
 - **Consumer:** levels whose links carry live light (`WorldLink::CarriesLiveLight`).
   When every link carried it, play in a Debug build lost frame time enough that it became
@@ -2822,7 +2801,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** the Subtract modifier is the only solid boolean a mapper can
   author. There is no Intersect (keep only where a brush overlaps another).
-- **Where:** `editor/level_editor/src/brush/SolidBoolean.h` already wraps the
+- **Where:** `level/src/brush/SolidBoolean.h` already wraps the
   solver for any operation; a new modifier kind beside `SubtractModifier`
   would route through `BrushCuts` the same way.
 - **Consumer:** the Subtract modifier's kind table.
@@ -2837,7 +2816,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   but keeps its own faces on the far side, because an open brush has no
   inside to hide them in. A closed room hides them.
 - **Where:** `SubtractCutter::Flush` handling in `SubtractFromBrush`,
-  `editor/level_editor/src/brush/BrushSubtract.cpp`.
+  `level/src/brush/BrushSubtract.cpp`.
 - **Consumer:** the Subtract modifier on an Inner brush.
 - **Trigger:** a mapper who pushes passages into open rooms rather than
   drawing them flush, and sees the passage's end standing in the room.
@@ -2847,7 +2826,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** a cutter cuts every visible solid brush in its zone document that
   it overlaps, except its own descendants. A mapper cannot name which brushes
   it cuts.
-- **Where:** `BrushCuts::Reaching` in `editor/level_editor/src/document/BrushCuts.cpp`.
+- **Where:** `BrushCuts::Reaching` in `level/src/document/BrushCuts.cpp`.
 - **Consumer:** the Subtract modifier, as a field on `SubtractModifier`.
 - **Trigger:** a cutter that must pass through one brush and cut the next,
   where parenting the first brush to the cutter is not an answer.
@@ -2858,7 +2837,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   touches, but leaves any outward solid brush it passes through whole, and
   draws its own faces inside that solid.
 - **Where:** `BrushCuts::Reaching` in
-  `editor/level_editor/src/document/BrushCuts.cpp`, which pairs only brushes
+  `level/src/document/BrushCuts.cpp`, which pairs only brushes
   of the same orientation.
 - **Consumer:** the Subtract modifier on an Inner brush.
 - **Trigger:** a level that mixes outward detail brushes with rooms and runs a
@@ -2870,7 +2849,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** cook cleanup merges coplanar faces that draw alike only within one
   brush piece. Two brushes' faces in one plane stay separate faces.
 - **Where:** `MergeRedundantFaces` in
-  `editor/level_editor/src/brush/BrushCleanup.cpp`. Cells own whole pieces, so
+  `level/src/brush/BrushCleanup.cpp`. Cells own whole pieces, so
   a merged face spanning pieces has no owner; only a merge bounded by the cell
   could exist, and it would change material boundaries and lightmap charts.
 - **Consumer:** the cell cook.
@@ -2882,7 +2861,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** cook cleanup shares seam vertices only within one zone document.
   Where two zones' brushes meet at a dock, their seam can keep T-junctions.
 - **Where:** `ResolveTJunctions` in
-  `editor/level_editor/src/brush/BrushCleanup.cpp`, run per document from
+  `level/src/brush/BrushCleanup.cpp`, run per document from
   `CollectCookBrushes`.
 - **Consumer:** the world cook.
 - **Trigger:** a visible crack at a dock between two zones.
@@ -2894,21 +2873,11 @@ described in `docs/navigation/runtime.md`, "Agents".
   solver refuses, or one past the budget, cooks with all its faces and the
   cook warns `brush.cleanup.uncleaned`. Results are not cached between cooks.
 - **Where:** `RemoveHiddenFaces` in
-  `editor/level_editor/src/brush/BrushCleanup.cpp`.
+  `level/src/brush/BrushCleanup.cpp`.
 - **Consumer:** cook cleanup.
 - **Trigger:** a level that warns `brush.cleanup.uncleaned` for a budget, or a
   measured cook where the union dominates the time. Then split islands by
   cell or cache each island by content hash.
-
-## Cook profile keys this editor does not know
-
-- **What:** `ReadCookProfiles` reads only the keys it knows and
-  `WriteCookProfiles` writes only those, so saving a project drops a profile
-  key a newer editor wrote.
-- **Where:** `editor/common/src/project/CookProfile.cpp`.
-- **Consumer:** project files shared between editor versions.
-- **Trigger:** a second editor version in use on one project, or a profile
-  key added after `brushCleanup`.
 
 ## Navigation preview reads uncleaned brushes
 
@@ -2930,7 +2899,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   conventions asset may carry them, and the schema and those assets should
   change together, in one versioned step.
 - **Where:** `LevelConventionsSchema` and `LevelConventionsFrom` in
-  `editor/level_editor/src/document/LevelConventions.cpp`.
+  `level/src/document/LevelConventions.cpp`.
 - **Consumer:** `conventions.get` and the Data workspace's conventions sheet.
 - **Trigger:** the next change to the `level.conventions` schema (drop them in
   the same version step, with an upgrade that strips them), or a new tool that
@@ -3225,7 +3194,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   nothing can be dragged, and one with no collider, no dynamic body or no definition is only refused in
   the log once it plays.
 - **Where:** beside the joint's adapter and its warnings, `editor/level_editor/src/authoring/JointEditorAdapter.cpp`
-  and `editor/level_editor/src/document/JointAuthoring.cpp`.
+  and `level/src/document/JointAuthoring.cpp`.
 - **Trigger:** the first car somebody other than its author tunes, or the first hour lost to a wheel in the
   wrong place.
 
@@ -3367,7 +3336,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** a world is cooked to `asset://worlds/<name>.swmap`, by its file's name alone, so `north/hall.sworld` and
   `south/hall.sworld` in one project are cooked to the same file and the later cook replaces the earlier.
-- **Where:** `CookWorld` (`editor/level_editor/src/document/WorldCook.cpp`), which takes the stem of the world's file.
+- **Where:** `CookWorld` (`level/src/cook/WorldCook.cpp`), which takes the stem of the world's file.
 - **Impact:** the game loads whichever was cooked last. A mod's world of a name the game also uses replaces the
   game's, which may be meant.
 - **Fix:** name a cooked world by its path in the project, as a scene is. `CookedAssetOf` already takes a name with
@@ -3379,7 +3348,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** a cook bakes acoustics on one thread. `BakeAcousticZone` takes a `JobSystem` and gives the same bytes with
   one, but no step of the document cook has any to give.
-- **Where:** `BakeAcoustics` (`editor/level_editor/src/document/AcousticCookInput.cpp`), and who runs a cook.
+- **Where:** `BakeAcoustics` (`level/src/cook/AcousticCookInput.cpp`), and who runs a cook.
 - **Trigger:** a level whose acoustic bake takes over 10 s in an optimised build, or another cook step that wants
   workers. A hall with 400 placed crates takes 4.4 s.
 - **Consumer:** every bake step of the document cook.
@@ -3417,7 +3386,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** a cook profile that targets only render meshes keeps the lightmap of an earlier cook, but
   lays out no charts, so the cells it writes, and the decals cut from them, have no lightmap
   coordinates and do not read it.
-- **Where:** `BakesLightmap` (`document/DocumentCookSnapshot.h`), which `CollectDocumentCookInput`
+- **Where:** `BakesLightmap` (`cook/DocumentCookSnapshot.h`), which `CollectDocumentCookInput`
   asks before it charts the brushes.
 - **Impact:** a level cooked that way shows without its baked light until it is cooked in full.
 - **Trigger:** the first cook profile, built in or a project's own, that targets render meshes without
@@ -3457,7 +3426,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** a placed decal on a mesh cooks to a mesh entity of its own, the mesh's child, with its own
   visibility. Hiding the mesh leaves the decal drawn.
-- **Where:** `EmitDecals` (`document/DecalCook.cpp`); `docs/renderer/decals.md`, "Placed decals".
+- **Where:** `EmitDecals` (`cook/DecalCook.cpp`); `docs/renderer/decals.md`, "Placed decals".
 - **Trigger:** the first game that hides a mesh while it runs that wears a placed decal.
 - **Consumer:** that game's props, such as a pickup or a breakable with a label.
 
@@ -3465,7 +3434,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** each zone's cook cuts its decals from its own surfaces. A box that crosses a zone's border
   takes nothing on the other side, and a mesh on several zones' borders gets its own zone's decals only.
-- **Where:** `CollectDecals` (`document/DecalCookInput.cpp`), which sees one zone's document.
+- **Where:** `CollectDecals` (`cook/DecalCookInput.cpp`), which sees one zone's document.
 - **Trigger:** the first level that wants one picture across a border between two zones.
 - **Consumer:** designers of worlds split into zones.
 
@@ -3569,7 +3538,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **What:** a cook reads materials from the content root it cooks and from the engine's. A project may have more roots;
   a material of another one is not found, so its decals are left out and its cut-out faces block light as if solid.
   Meshes are read as the registry knows them and do not have this fault.
-- **Where:** `CookSourceFiles::FileOf` (`editor/level_editor/src/document/CookSourceFiles.cpp`). Reading materials
+- **Where:** `CookSourceFiles::FileOf` (`level/src/cook/CookSourceFiles.cpp`). Reading materials
   through their asset records too would remove it and the `SourceRoots` member.
 - **Why not now:** `FindMaterial` also serves cooks that have no registry; what those should read is a decision of its own.
 - **Trigger:** a project with a second content root that holds a decal or cut-out material, or the next change to how a
@@ -3579,7 +3548,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** the light bake turns a placed mesh's normals with the placement's matrix, which is wrong when its scale
   differs from axis to axis: the baked light then falls as if the surface leaned another way.
-- **Where:** `GatherChartTriangles` (`editor/level_editor/src/document/DocumentLightmapBake.cpp`), placements only.
+- **Where:** `GatherChartTriangles` (`level/src/cook/DocumentLightmapBake.cpp`), placements only.
 - **Why not now:** it changes the baked light of levels that already place such meshes, so it wants pictures of its own.
 - **Trigger:** a stretched mesh with a lightmap UV set looking wrong once baked, or the next change to the placement bake.
 
@@ -3606,3 +3575,23 @@ described in `docs/navigation/runtime.md`, "Agents".
   crossfade is interrupted is what `StartInertialization` already samples.
 - **Trigger:** a rig seen to jump as a layer ends or is interrupted, or the next change to how layers blend.
 - **Consumer:** limbs, which are posed on top of the blended layers and would follow a jump.
+
+## The authored level's types are still named for the editor
+
+- **What:** `EditorDocument`, `EditorScene` and `EditorSceneSerializers` are the authored model of a level, in a library
+  that includes nothing of the editor. Their names say otherwise.
+- **Where:** `level/src/document/`.
+- **Why not now:** the names are used about 2,000 times in some 390 files. Renaming them with the move would hide what
+  moved, and would collide with every open branch that touches a level.
+- **Fix:** a rename and nothing else, in a change of its own. `LevelDocument` and `AuthoredScene` are free.
+- **Trigger:** P12 of `docs/plans/deployment-packaging.md`, whose tool uses these types with no editor beside it.
+- **Consumer:** that tool.
+
+## The switch in Loss Function's use playground still destroys its gate
+
+- **What:** the gate should rise on a motor, as the graph playground's do. A client sees a destroyed entity go, and
+  does not see one the host moves, so until then it would walk into a doorway it sees as shut.
+- **Where:** `assets/levels/use_playground.sscene` in Loss Function; `prefabs/lift_gate.sscene` there is the gate to
+  place, and `UsePlaygroundSmoke.cpp` and `SaveStationSmoke.cpp` ask whether the old one is gone.
+- **Trigger:** clients follow the bodies the host simulates (Stage 4c of `docs/plans/physics-overhaul.md`).
+- **Consumer:** ticket 8 of `docs/plans/kairo.md`, which this is the rest of.

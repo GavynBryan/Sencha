@@ -46,7 +46,7 @@ ImportResult FontFaceImporter::Import(const ImportInput& input, ICookOutputWrite
 
     CookedArtifact artifact;
     artifact.Path = AssetPathOf(input.SourceRelPath);
-    artifact.FileRelPath = ".cooked/" + std::string(input.SourceRelPath) + ".sfont";
+    artifact.FileRelPath = CookedFilePath(input.SourceRelPath) + ".sfont";
     artifact.Type = AssetType::Font;
 
     if (!output.WriteBytes(artifact.FileRelPath, sfontBytes))

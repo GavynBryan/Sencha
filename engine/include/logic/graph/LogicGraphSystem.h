@@ -11,6 +11,7 @@
 #include <logic/graph/LogicGraphProgress.h>
 #include <logic/graph/LogicGraphRunner.h>
 #include <logic/graph/LogicGraphStore.h>
+#include <net/NetLastingFacts.h>
 #include <time/SimClock.h>
 
 #include <algorithm>
@@ -28,6 +29,7 @@ class EngineSchedule;
 class Logger;
 class LoggingProvider;
 class SystemOrder;
+struct NetWireNames;
 struct FixedLogicContext;
 struct ZoneResidencyContext;
 
@@ -39,8 +41,12 @@ struct LogicGraphCounters
     std::uint64_t EventsRefused = 0;
 };
 
-// Runs every LogicGraph in the World, on the authority only, once each tick after the
-// responses and before anything moves. docs/gameplay/logic-graphs.md, "Running".
+// How far a logic graph has got.
+inline constexpr NetFactKind kLogicGraphFact{ 2 };
+
+// Runs every LogicGraph in the World on the authority, once each tick after the responses
+// and before anything moves. Any other machine only follows how far each has got.
+// docs/gameplay/logic-graphs.md, "Running" and "On other machines".
 class LogicGraphSystem
 {
 public:
@@ -72,6 +78,12 @@ public:
     void SetLogRefusals(bool on) { Refusals.SetOn(on); }
     void RegisterCVars(ConsoleRegistry& console);
 
+    // Authority: names, within a pass of `facts`, how far each graph has got. `tick` is the last that ran.
+    void NameFacts(const NetWireNames& names, const NetZoneOfEntity& zoneOf, std::uint64_t tick, NetFactPublisher& facts);
+    // Every other machine, once a frame: each graph here stands where the authority's did when it last told of it.
+    // `tick` is the authority's.
+    void Follow(const NetFactStore& facts, const NetWireNames& names, std::uint64_t tick);
+
     [[nodiscard]] const LogicGraphCounters& Counters() const { return Counts; }
     [[nodiscard]] const LogicGraphHistory& History() const { return Did; }
     // Null for an entity that runs none.
@@ -99,6 +111,10 @@ private:
         // Since which tick its turn has not come.
         std::uint64_t TurnDueSince = kNotPutOff;
         bool Still = false;
+        // The fact that tells how far it has got, on a machine that follows; 0 while none does.
+        std::uint64_t ToldBy = 0;
+        // What it was told last could not be read, and was logged.
+        bool Unreadable = false;
         LogicGraphRun Run;
     };
 
@@ -115,7 +131,9 @@ private:
     void Offer(Placed& placed, AuthoredAnnouncement& announcement, PersistentEntityId source,
                AuthoredEventReceipt& receipt);
     void Judge(AuthoredAnnouncement& announcement, AuthoredEventAvailability& answer);
-    [[nodiscard]] AuthoredEventReadiness ReadinessOf(Placed& placed, const LogicHeardEvent& asked);
+    void JudgeRun(Placed& placed, const LogicHeardEvent& asked, AuthoredEventAvailability& answer);
+    // Fills Asked.
+    void CollectAsked(const AuthoredEventAddress& at, PersistentEntityId source);
     void CollectListeners(const AuthoredEventAddress& at, PersistentEntityId source, std::vector<Placed*>& out);
 
     [[nodiscard]] LogicGraphHost HostAt(std::uint64_t tick, double seconds);
@@ -131,6 +149,11 @@ private:
     void RunAll(const FixedLogicContext& ctx, const LogicGraphHost& host);
     void PutOff(Placed& placed, std::uint64_t tick);
     void StopAll(const LogicGraphHost& host);
+    // Whether this machine runs graphs or follows them. Changing over begins again.
+    void SettleRole(const LogicGraphHost& host);
+    void StopRun(Placed& placed, const LogicGraphHost& host);
+    void ForgetTold(Placed& placed);
+    void FollowFact(const NetFactStore::Fact& fact, const NetWireNames& names, std::uint64_t tick);
     void KeepRecords();
     void ReportFailure(const LogicGraphRecord& record);
     void ReportLosses(std::uint64_t putOffBefore, std::uint64_t refusedBefore);
@@ -146,6 +169,12 @@ private:
     std::unordered_map<AuthoredEventId, std::vector<Placed*>> Elsewhere;
     LogicGraphProgress& Progress;
     std::uint64_t PlacementsSeen = 0;
+    // How many graphs were ever placed.
+    std::uint64_t Placements = 0;
+    bool Following = false;
+    // The newest fact followed.
+    std::uint64_t LastTold = 0;
+    std::uint64_t Follows = 0;
     std::uint64_t Unnamed = 0;
     DormantZones Dormant;
 

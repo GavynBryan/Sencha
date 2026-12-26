@@ -5,6 +5,7 @@
 #include <ecs/World.h>
 
 #include <array>
+#include <span>
 
 namespace
 {
@@ -25,16 +26,19 @@ const AbilityRegistry* AbilitiesOf(const ReplicationWireContext& context)
 }
 
 void ReplicationCodec<ActiveAbilities>::ToWire(const ReplicationWireContext& context, const ActiveAbilities& active,
-                                               ActiveAbilitiesWire& wire)
+                                               ReplicationImage& image)
 {
     const AbilityRegistry* abilities = AbilitiesOf(context);
     const AbilityActivations* activations =
         context.Entities != nullptr ? context.Entities->TryGetResource<AbilityActivations>() : nullptr;
-    const auto records = RecordsOf(wire);
+    const std::span<ActiveAbilityWireFrames> frames =
+        image.Resize<ActiveAbilityWireFrames>(0, kAbilityRecordCapacity);
+    const auto records = RecordsOf(image.HeadAs<ActiveAbilitiesWire>());
     for (std::size_t i = 0; i < kAbilityRecordCapacity; ++i)
     {
         ActiveAbilityWireRecord& out = *records[i];
         out = ActiveAbilityWireRecord{};
+        frames[i] = ActiveAbilityWireFrames{};
         if (activations == nullptr)
             continue;
         const AbilityRecord& record = activations->Record(active, i);
@@ -54,10 +58,11 @@ void ReplicationCodec<ActiveAbilities>::ToWire(const ReplicationWireContext& con
         out.LastPoint = record.LastPoint;
         out.LastNormal = record.LastNormal;
         out.LastTarget = context.WireEntity(record.LastTarget);
+        frames[i] = { .Last = record.LastGravityFrame, .Phase = record.PhaseGravityFrame };
     }
 }
 
-void ReplicationCodec<ActiveAbilities>::FromWire(const ReplicationWireContext& context, const ActiveAbilitiesWire& wire,
+void ReplicationCodec<ActiveAbilities>::FromWire(const ReplicationWireContext& context, const ReplicationImage& image,
                                                  ActiveAbilities& active)
 {
     const AbilityRegistry* abilities = AbilitiesOf(context);
@@ -65,7 +70,8 @@ void ReplicationCodec<ActiveAbilities>::FromWire(const ReplicationWireContext& c
         context.Receiving != nullptr ? context.Receiving->TryGetResource<AbilityActivations>() : nullptr;
     if (activations == nullptr)
         return;
-    const auto records = RecordsOf(wire);
+    const auto records = RecordsOf(image.HeadAs<ActiveAbilitiesWire>());
+    const std::span<const ActiveAbilityWireFrames> frames = image.List<ActiveAbilityWireFrames>(0);
     for (std::size_t i = 0; i < kAbilityRecordCapacity; ++i)
     {
         const ActiveAbilityWireRecord& in = *records[i];
@@ -92,5 +98,10 @@ void ReplicationCodec<ActiveAbilities>::FromWire(const ReplicationWireContext& c
         record.LastPoint = in.LastPoint;
         record.LastNormal = in.LastNormal;
         record.LastTarget = context.LocalEntity(in.LastTarget);
+        if (i < frames.size())
+        {
+            record.LastGravityFrame = frames[i].Last;
+            record.PhaseGravityFrame = frames[i].Phase;
+        }
     }
 }

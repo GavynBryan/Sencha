@@ -8,18 +8,6 @@
 #include <math/IsFinite.h>
 #include <particles/ParticleRuntime.h>
 #include <world/GravityFrame.h>
-#include <world/transform/PresentationPose.h>
-
-namespace
-{
-GravityFrame GravityFrameWhereItHappened(const World& world, const VerbInvocation& invocation)
-{
-    // Only a root carries a frame.
-    return invocation.GravityFrame != nullptr
-             ? *invocation.GravityFrame
-             : GravityFrameOf(world, PresentationRootOf(world, invocation.Producer));
-}
-} // namespace
 
 VerbAdmission ParticleOperations::Emit(const VerbInvocation& invocation, AuthoredDataRef effect, Vec3d point,
                                        std::optional<Vec3d> normal, std::int64_t seed, float scale)
@@ -39,7 +27,8 @@ VerbAdmission ParticleOperations::Emit(const VerbInvocation& invocation, Authore
                                         .Normal = normal.value_or(Vec3d::Zero()),
                                         .Seed = static_cast<std::uint64_t>(seed),
                                         .Scale = scale,
-                                        .GravityFrame = GravityFrameWhereItHappened(*Entities, invocation) };
+                                        .GravityFrame = invocation.GravityFrame != nullptr ? *invocation.GravityFrame
+                                                                                    : GravityFrame{} };
     return runtime->Enqueue(request) ? VerbAdmission::Accepted : VerbAdmission::QueueFull;
 }
 
@@ -55,7 +44,7 @@ VerbAdmission ParticleOperations::Attach(const VerbInvocation& invocation, Autho
                                          onRelease, onTargetLost, seed);
     // A refused acquire holds nothing, including what this holder held before.
     if (admission != VerbAdmission::Accepted && runtime != nullptr)
-        (void)runtime->Release(invocation.Owner);
+        (void)runtime->Release(invocation.Owner, *Entities);
     return admission;
 }
 
@@ -93,7 +82,7 @@ VerbAdmission ParticleOperations::Hold(ParticleRuntime* runtime, const LeaseOwne
     // Acquired again with the same arguments, as a late joiner's first sight is, it keeps playing.
     if (runtime->Holds(holder, request))
         return VerbAdmission::Accepted;
-    (void)runtime->Release(holder);
+    (void)runtime->Release(holder, *Entities);
     return runtime->Enqueue(request) ? VerbAdmission::Accepted : VerbAdmission::QueueFull;
 }
 
@@ -102,6 +91,6 @@ VerbAdmission ParticleOperations::EndAttach(const VerbInvocation& invocation)
     ParticleRuntime* runtime = Entities->TryGetResource<ParticleRuntime>();
     if (runtime == nullptr)
         return VerbAdmission::Unavailable;
-    (void)runtime->Release(invocation.Owner);
+    (void)runtime->Release(invocation.Owner, *Entities);
     return VerbAdmission::Accepted;
 }

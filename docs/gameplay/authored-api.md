@@ -96,7 +96,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_DECLARED_KEY` | data member | The same, for a key declared elsewhere that this record names: a copy of the record keeps it. |
 | `SENCHA_STEP(x)` | data member | How far one nudge moves a number in an editor. |
 | `SENCHA_ARG(key)` | parameter | An argument, by its persisted key. |
-| `SENCHA_TARGET(key[, C])` | parameter | An entity argument, optionally expected to carry `C`. On a verb or lease, a target that is not alive is refused before the method runs. |
+| `SENCHA_TARGET(key[, C])` | parameter | An entity argument, optionally expected to carry `C`. On a verb or lease, a target that is not alive is refused before the method runs. A lease is held on its first one: a cosmetic lease with an entity argument must have one. |
 | `SENCHA_OMIT_UNREPLICATED` | `std::optional<EntityId>` parameter of a cosmetic verb | See "Left out for other machines". |
 | `SENCHA_HELD_POINT` | `Vec3d` parameter, optional or not | See "A place somebody holds". |
 | `SENCHA_RANGE(min, max)` | parameter, data member | The numeric range the value accepts. |
@@ -448,10 +448,15 @@ change to any of them moves its revision.
   that a hold on an entity that has ended, by the lease's first `SENCHA_TARGET`,
   has failed whatever its provider would say. A lease that does not complete is
   always `Held` and is never probed; `Completes` is part of the contract.
+- **Taken again.** An owner that acquires a lease it already holds has the new one in
+  place of the old, never both. Refused, a provider may keep the old one or drop it.
 - **Scope.** `Gameplay` or `Cosmetic`. A producer states its own scope in
   `VerbInvocationSource::Scope`, and a cosmetic producer that names a gameplay
   verb is refused (`ScopeMismatch`): presentation can never change simulation.
   A gameplay producer may ask for cosmetic operations.
+  One that only the authority runs sets `RelayToPeers`: every other machine then
+  runs the verb too, or holds the same lease for as long
+  (`docs/gameplay/responses.md`, "Authority and the network").
 - **Prediction.** `AuthorityOnly`, `Presentation` or `Simulation`: whether a
   predicting client may run the operation for its own pawn, never, wherever
   presentation runs, or as a journaled state change that replay repeats. A
@@ -540,8 +545,10 @@ VerbResult<T, E = VerbNoReason>    // a value, or E's reason, or a status; needs
 accepted and a producer asked for it. The adapter also answers the common cases
 before the method runs: an argument that does not decode is `InvalidArguments`
 naming its slot, and a `SENCHA_TARGET` entity that is not alive is
-`UnresolvedReference` naming it (a present optional target is checked, an absent
-one is not). For that check a provider whose verbs take a target answers
+`UnresolvedReference` naming it. An optional target is checked when it names an
+entity. One that names none, as a cue's `target` does when nothing was hit, reaches
+the method, which refuses it or shows it on no entity: a sound at its point, a
+camera effect in every view. For that check a provider whose verbs take a target answers
 `const World& AuthoredWorld() const`; the companion refuses to compile one that
 does not. Queries keep answering `Unavailable` for a target that does not apply.
 
@@ -560,7 +567,7 @@ The dispatcher checks kind, range and choice from the schema and resolves
 entities named by persistent identity; everything else is the verb's.
 
 The dispatcher also checks authority once, for every verb: a host tells it which
-World it answers for (`VerbDispatcher::SetAuthority`, which the engine sets to
+World it answers for (`VerbDispatcher::SetWorld`, which the engine sets to
 its runtime World), and an `AuthorityOnly` verb invoked where that World's
 `SimulationAuthority` says it is not the authority answers `NotAuthority` before
 any provider runs, a lease's acquire included. Both producers already withhold
@@ -568,8 +575,10 @@ such verbs on a client (a predicting ability pass skips them, responses run only
 on the authority), so this guards a direct call: a console line or game C++. A
 verb body does not check authority again; a domain function that other code
 calls keeps its own check (`Inventory`, `SavedGames`, `LevelChange`,
-`WriteCounter`). A dispatcher no host told about authority admits every verb, as
-an editor preview's does.
+`WriteCounter`). A dispatcher given no World admits every verb, as
+an editor preview's does. The same World is where the dispatcher reads which way
+a cosmetic verb's producer falls (`docs/particles/runtime.md`, "Which way they
+fall").
 
 ## The engine's vocabulary
 

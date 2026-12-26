@@ -1,3 +1,5 @@
+#include "NetContentPhases.h"
+
 #ifdef SENCHA_ENABLE_UI
 #include <profiling/CpuScopeTimings.h>
 #include <app/PauseMenu.h>
@@ -38,13 +40,11 @@
 #include <core/console/ConsoleService.h>
 #include <core/console/ConsoleTranscript.h>
 #include <core/logging/RepeatedFailureLog.h>
-#include <gameplay_tags/GameplayTagRegistry.h>
 #include <net/NetCVarSync.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/components/CharacterMoverLink.h>
 #include <net/NetMessageRouter.h>
 #include <net/NetOwnership.h>
-#include <net/NetReplicationComponents.h>
 #include <net/NetSession.h>
 #include <net/ReplicationSnapshot.h>
 #include <participant/LocalControl.h>
@@ -156,40 +156,6 @@ namespace
         menu.Update();
     }
 
-    NetVerbNames VerbNamesOf(Engine& engine)
-    {
-        const ReplicationRuntime& replication = engine.Replication();
-        const World& world = engine.World().Entities();
-        return NetVerbNames{
-            .Tags = world.TryGetResource<GameplayTagRegistry>(),
-            .IdOf = [&replication](EntityId entity) { return replication.AuthorityEntities().TryFind(entity); },
-            .WillBeNamed = [&world](EntityId entity) { return IsReplicated(world, entity); },
-            .EntityOf = [&replication](NetEntityId id) { return replication.ClientEntities().TryResolve(id); },
-        };
-    }
-
-    void PublishCosmetics(Engine& engine, NetSession& session, const FixedSimulationLoop& clock, Logger& log)
-    {
-        const VerbDispatcher* verbs = engine.TryVerbs();
-        if (verbs == nullptr)
-            return;
-        const NetCosmeticRelay::PublishStats sent =
-            engine.Cosmetics().Publish(session, verbs->Registry(), VerbNamesOf(engine),
-                                       { .Index = clock.GetTickIndex(), .SecondsPerTick = clock.GetFixedDt() });
-        if (sent.Messages > 0)
-            engine.NetTraffic().RecordOut(NetTrafficKind::Cosmetic, sent.BytesQueued, sent.Messages);
-        engine.Cosmetics().ReportLosses(log);
-    }
-
-    void ReceiveCosmetics(Engine& engine, std::span<const std::byte> payload, double tickSeconds, Logger& log)
-    {
-        VerbDispatcher* verbs = engine.TryVerbs();
-        if (verbs != nullptr
-            && !engine.Cosmetics().Receive(payload, *verbs, VerbNamesOf(engine),
-                                           { .Index = engine.Replication().AppliedSnapshot(), .SecondsPerTick = tickSeconds }))
-            log.Warn("net: the authority sent cosmetic verbs this build cannot read");
-    }
-
     // A session-owned cvar arriving. Engine business rather than the game's, because the flag that says the
     // session owns it is the console's own.
     void ApplyCVar(ConsoleRegistry& console, std::span<const std::byte> payload, Logger& log)
@@ -200,16 +166,12 @@ namespace
     }
 
     // False for every other kind, which the caller still has to answer.
-    bool AppliedCVarOrCosmetics(Engine& engine, NetSessionRole role, std::span<const std::byte> payload,
-                             double tickSeconds, Logger& log)
+    bool AppliedCVarOrContent(Engine& engine, NetSessionRole role, std::span<const std::byte> payload,
+                              double tickSeconds, Logger& log)
     {
-        const auto kind = static_cast<NetPayloadKind>(payload[0]);
-        if (kind == NetPayloadKind::CVar)
-            ApplyCVar(engine.Console().Registry(), payload, log);
-        else if (kind == NetPayloadKind::CosmeticVerb && role == NetSessionRole::Client)
-            ReceiveCosmetics(engine, payload, tickSeconds, log);
-        else
-            return false;
+        if (static_cast<NetPayloadKind>(payload[0]) != NetPayloadKind::CVar)
+            return ReceiveContent(engine, role, payload, tickSeconds, log);
+        ApplyCVar(engine.Console().Registry(), payload, log);
         return true;
     }
 }
@@ -504,6 +466,7 @@ void Engine::RegisterNetFramePhases()
             // fresh one.
             (void)SetLocalControlSubject(engine.World().Entities(), EntityId{});
             engine.Prediction().SetPredicted(EntityId{});
+            ForgetToldContent(engine, log);
         }
         wasClient = isClient;
         wasAdmitted = isAdmitted;
@@ -523,8 +486,7 @@ void Engine::RegisterNetFramePhases()
             if (delivery.Payload.empty())
                 continue;
 
-            if (AppliedCVarOrCosmetics(engine, session->Role(), delivery.Payload,
-                                    ctx.Runtime->GetSimulationClock().GetFixedDt(), log))
+            if (AppliedCVarOrContent(engine, session->Role(), delivery.Payload, simulation.GetFixedDt(), log))
                 continue;
 
             // The authority deciding which rooms this machine holds open. Only
@@ -734,6 +696,7 @@ void Engine::RegisterNetFramePhases()
                          SnapshotApplyErrorToString(applied.Error));
             }
         }
+        FollowContent(engine, log);
         if (const auto ended = zoneDeferred.EndPeriod())
         {
             log.Info("net: snapshots are acknowledged again after naming unloaded zones "
@@ -756,6 +719,7 @@ void Engine::RegisterNetFramePhases()
         if (session->Role() == NetSessionRole::Host)
         {
             ::World& world = engine.World().Entities();
+            engine.BodiesShared.Share(world, log);
             const ReplicationRuntime::ZoneScopeStats accounts =
                 engine.Replication().PublishZoneAccounts(*session, engine.World());
             if (accounts.BytesQueued > 0)
@@ -769,8 +733,8 @@ void Engine::RegisterNetFramePhases()
                     totals.AbsentLeftOut, totals.MovedRefused);
                 accountsLogged = totals;
             }
-            // Before the snapshot, which forgets the identities of what died since the last one.
-            PublishCosmetics(engine, *session, ctx.Runtime->GetSimulationClock(), log);
+            PublishContent(engine, *session, ctx.Runtime->GetSimulationClock(),
+                           ctx.Runtime->GetCurrentFrame().WallTime.UnscaledElapsed, log);
             // Stamped with the simulation tick, not the frame counter: it is
             // the label a client compares its own prediction of that moment
             // against, and frames and ticks are not the same count.

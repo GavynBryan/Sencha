@@ -98,6 +98,18 @@ TEST(PresentationAttachLease, AcquiringAgainChangesThePropInPlace)
     EXPECT_EQ(reader.TryGet<Attachment>(shown)->Binding, AttachmentBinding::Origin);
 }
 
+TEST(PresentationAttachLease, AcquiringAgainAsTheBodyEndsPutsANewPropOnTheNextOne)
+{
+    VerbFixture fx;
+    const LeaseOwner owner{ .Entity = fx.Entities.CreateEntity(), .Key = 1 };
+    const EntityId ending = fx.MakeBody(attach_test::kZone);
+    ASSERT_EQ(fx.Acquire(owner, fx.Prop(ending, "hand_r")), VerbAdmission::Accepted);
+    fx.Entities.DestroyEntity(ending);
+    ASSERT_EQ(fx.Acquire(owner, fx.Prop(fx.Body, "hand_r")), VerbAdmission::Accepted);
+    PlaceAttachments(fx.Entities, 0.0);
+    EXPECT_EQ(fx.Worn().size(), 1u);
+}
+
 TEST(PresentationAttachLease, AWorldThatPresentsNothingCannotHoldAProp)
 {
     struct Bare : AttachFixture

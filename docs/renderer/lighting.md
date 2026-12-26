@@ -12,8 +12,9 @@ interprets them with a cheap, art-directable model:
   fragment
 - additive emission
 - exposure and an optional tonemap shoulder, applied once by the output pass
+- in a reflection volume, a picture of the room ([reflections.md](reflections.md#what-a-surface-shows-of-it))
 
-There are no directional lights, no area lights, and no image-based specular.
+There are no directional lights and no area lights.
 
 ## Light components
 
@@ -170,8 +171,8 @@ is harmless because nothing past the count is read.
 
 ## The fragment path
 
-`engine/shaders/mesh_forward.frag.glsl`, with the terms in
-`engine/shaders/lighting.glsli`.
+`engine/shaders/mesh_forward.frag.glsl` and `engine/shaders/standard_lighting.glsli`, with the
+terms in `engine/shaders/lighting.glsli`.
 
 ```glsl
 baseColor = pushData.BaseColor * texture(BaseColorTexture, uv0)      // if bound
@@ -179,13 +180,18 @@ emission  = EmissiveFactor.rgb * max(EmissiveFactor.a, 0) * emissiveTexture
 
 if (MATERIAL_UNLIT) { outColor = MeshOutput(baseColor.rgb, emission, baseColor.a); return; }
 
-orm      = SampleOrm()            // (1,1,0) when unbound: no occlusion, rough, non-metal
+orm      = SampleOrm()            // 1 in every channel when unbound: the factors alone
 normal   = ResolveWorldNormal(geometricNormal)          // TBN mapping when a normal map is bound
 hemi     = 0.5 + 0.5 * normal.y
 ambient  = mix(AmbientGround, AmbientSky, hemi)
 ambient  = SampleProbeAmbient(worldPos, normal, ambient)   // probe volume wins where one covers
 ambient  = max(ambient, MinAmbient)                     // minimum ambient floor
-lit      = baseColor.rgb * ambient * clamp(orm.r, 0, 1) * SampleBakedAo()
+
+room     = ReflectRoom(worldPos, reflect(-viewDir, normal), roughness)     // no weight outside a volume
+shown    = room.Radiance * room.Weight * SpecularIntensity * RoomReflectance(...)
+diffuseColor = baseColor.rgb * (1 - metallic * room.Weight)
+lit      = diffuseColor * ambient * clamp(orm.r, 0, 1) * SampleBakedAo()
+lit     += shown * clamp(orm.r, 0, 1) * SampleBakedAo()
 ```
 
 Then the light loop, over `min(LightCount, 64)`:
@@ -202,7 +208,7 @@ if (dot(toLight, toLight) >= range*range) continue;  // out of range: contribute
 visibility = ResolveFilteredShadowVisibility(light, worldPos, geometricNormal);
 terms      = EvaluateDirectLight(light, worldPos, normal, viewDir,
                                  diffuseWrap, specularExponent, visibility);
-lit += baseColor.rgb * terms.Diffuse  * terms.Radiance;
+lit += diffuseColor  * terms.Diffuse  * terms.Radiance;
 lit += specularTint  * terms.Specular * terms.Radiance;
 ```
 
@@ -243,7 +249,7 @@ the loop:
 
 ```glsl
 if (frame.BakedDirectEnabled != 0u)
-    lit += baseColor.rgb * SampleBakedDirect();
+    lit += diffuseColor * SampleBakedDirect();
 outColor = MeshOutput(lit, emission, baseColor.a);
 ```
 
@@ -267,6 +273,7 @@ There are no recompiles and no hardcoded constants behind them.
 | `render.tonemap` | true | shoulder on or off |
 | `render.tonemap.knee` | 0.8 | where the shoulder starts |
 | `render.refraction` | true | whether a fluid's surface bends what is seen through it, for one copy of the scene on a frame with one in view |
+| `render.reflections.on_screen` | true | whether a fluid mirrors what is on screen before its room's picture. Needs that copy ([reflections.md](reflections.md#looking-in-the-frame-first)) |
 | `render.shadow.darkness` | 1.0 | lerps filtered visibility toward 1.0 |
 | `render.shadow.softness` | 1.0 | global multiplier on per-light softness |
 | `render.shadow.bias_const` | 4.0 | depth bias constant factor (rebuilds shadow pipelines) |

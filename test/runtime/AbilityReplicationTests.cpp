@@ -38,11 +38,14 @@
 #include <time/ActorTimeSystem.h>
 #include <time/SimClock.h>
 #include <world/ComponentRegistrar.h>
+#include <world/GravityFrame.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/SimulationAuthority.h>
 #include <world/SimulationTimeline.h>
+#include <world/relocation/Relocation.h>
 #include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/CrossingAdmission.h>
 
 #include <abilities/AbilityEffectGrants.h>
 #include <abilities/AbilityRequestQueue.h>
@@ -56,6 +59,10 @@
 #include <inventory/InventoryComponents.h>
 #include <inventory/InventoryKit.h>
 #include <gtest/gtest.h>
+
+#include "../support/LinkedZonesFixture.h"
+#include "../support/OwedToAPeer.h"
+#include "../support/TurnedUps.h"
 
 #include <tuple>
 
@@ -81,6 +88,7 @@ struct Shown
 {
     std::vector<std::int64_t> Counts;
     std::vector<Vec3d> Places;
+    std::vector<GravityFrame> Falls;
 
     VerbAdmission Invoke(const VerbInvocation& invocation)
     {
@@ -91,6 +99,8 @@ struct Shown
         Counts.push_back(count);
         Places.emplace_back(static_cast<float>(where.Components[0]), static_cast<float>(where.Components[1]),
                             static_cast<float>(where.Components[2]));
+        EXPECT_NE(invocation.GravityFrame, nullptr);
+        Falls.push_back(invocation.GravityFrame != nullptr ? *invocation.GravityFrame : GravityFrame{});
         return VerbAdmission::Accepted;
     }
 
@@ -144,7 +154,16 @@ constexpr std::string_view kGlowing = R"({
     "phases": [ { "key": "p_on", "present": [ { "key": "pr_glow", "cue": "cue.glow" } ],
                   "then": [ { "key": "t_off", "on": "release", "to": "end" } ] } ] })";
 
-// One machine: the kit, the engine's vocabulary, and a presentation of the three
+// A flash as each burst starts, told from its shots by the count it is shown with, and a shot every second tick after.
+constexpr std::int64_t kFlash = 100;
+constexpr std::string_view kBursts = R"({
+    "input_default": { "action": "Input.PrimaryFire", "policy": "press_release" },
+    "phases": [ { "key": "p_burst", "present": [ { "key": "pr_flash", "cue": "cue.flash" } ],
+                  "while": { "every": 2, "first": "after_interval",
+                    "ops": [ { "key": "o_muzzle", "op": "cue", "cue": "cue.muzzle", "at": { "port": "aim.origin" } } ] },
+                  "then": [ { "key": "t_stop", "on": "release", "to": "end" } ] } ] })";
+
+// One machine: the kit, the engine's vocabulary, and a presentation of the four
 // cues that records what it was asked to show.
 struct Machine
 {
@@ -160,7 +179,7 @@ struct Machine
             (void)tags.RegisterTag(name);
             (void)attributes.RegisterAttribute(name);
         }
-        for (const char* name : { "cue.shot", "cue.muzzle", "cue.glow", "State.Charged" })
+        for (const char* name : { "cue.shot", "cue.muzzle", "cue.glow", "cue.flash", "State.Charged" })
             (void)tags.RegisterTag(name);
         if (const std::optional<GameplayTagId> firing = tags.RegisterTag("Weapon.Firing"))
             tags.SetReplicatedToAll(*firing, true);
@@ -217,6 +236,8 @@ struct Machine
             { "key": "k_muzzle", "cue": "cue.muzzle",
               "once": [ { "verb": "test.show", "arguments": { "count": { "port": "count" },
                                                               "where": { "port": "point" } } } ] },
+            { "key": "k_flash", "cue": "cue.flash",
+              "once": [ { "verb": "test.show", "arguments": { "count": { "const": 100 } } } ] },
             { "key": "k_glow", "cue": "cue.glow", "sustain": [ { "lease": "test.glow" } ] } ] })"),
                                            declaration, dependencies, errors));
         Entities.GetResource<CuePresentationLibrary>().Declare("asset://cues/test.sdata", declaration, Entities, errors);
@@ -462,6 +483,31 @@ protected:
         return bytes.size();
     }
 
+    // One tick on both machines, each showing what it knows. The client draws the actor as it was: its gravity frame is
+    // that of a tick behind, whatever the snapshot said.
+    void StepWithTheActorDrawnFalling(const GravityFrame& drawn, std::vector<InputActionEdge> edges = {})
+    {
+        Step(std::move(edges));
+        Authority.Presenter->Present(Authority.Entities, Now);
+        Apply(Write());
+        ASSERT_TRUE(SetGravityFrame(Client.Entities, Remote(), drawn.Rotation, { "test" }));
+        Client.Presenter->Present(Client.Entities, Now);
+    }
+
+    void GoThrough(const ResolvedLink& link, DockSide entered)
+    {
+        World& world = Authority.Entities;
+        ASSERT_EQ(RelocateEntity(world, Actor, RelocationThrough(world, link, entered)).Outcome, RelocationOutcome::Relocated);
+    }
+
+    // The actor's component in the next snapshot for a peer that is not its owner.
+    template <typename Component>
+    [[nodiscard]] OwedToAPeer Owed()
+    {
+        Changes.Update(Authority.Entities, Layout, Identity, ++Generation);
+        return OwedOf<Component>(Layout, Changes, Peer, Identity.TryFind(Actor));
+    }
+
     [[nodiscard]] EntityId Remote() const { return ClientIds.TryResolve(Identity.TryFind(Actor)); }
 
     [[nodiscard]] const AbilityRecord& AuthorityRecord() const
@@ -639,6 +685,276 @@ TEST_F(AbilityReplication, ShortActivationPresentsRemotelyThroughLinger)
     ASSERT_EQ(Client.Showings.Counts.size(), 1u) << "and its shot still showed";
     Run(20);
     EXPECT_EQ(Client.Showings.Counts.size(), 1u) << "once";
+}
+
+// A mirrored actor's own gravity frame is that of the tick it is drawn at, which is behind the cue.
+TEST_F(AbilityReplication, ACueFallsHereAsTheHostSaysWhicheverWayItsActorIsStillDrawn)
+{
+    const GravityFrame ceiling = GravityFrameTurnedBy(TurnedByDegrees(180.0f, 0.0f, 0.0f));
+    const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    Grant(kShot, "asset://abilities/shot.sdata");
+    Authority.Entities.AddComponent<GravityFrame>(Actor, GravityFrame{});
+    Step();
+    (void)Publish();
+    Authority.Presenter->Present(Authority.Entities, Now);
+
+    const GameplayTagId shot = Authority.Entities.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
+    ASSERT_TRUE(SetGravityFrame(Authority.Entities, Actor, ceiling.Rotation, { "test" }));
+    for (const GravityFrame& struck : { wall, GravityFrame{} })
+        AppendSourcedCue(Authority.Entities, Actor, 1, Actor, struck,
+                         AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {} });
+    Step({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } });
+    Authority.Presenter->Present(Authority.Entities, Now);
+    Apply(Write());
+    ASSERT_TRUE(SetGravityFrame(Client.Entities, Remote(), Quatf::Identity(), { "test" }));
+    Client.Presenter->Present(Client.Entities, Now);
+
+    for (const Machine* machine : { &Authority, &Client })
+    {
+        const std::vector<GravityFrame>& falls = machine->Showings.Falls;
+        ASSERT_EQ(falls.size(), 3u);
+        EXPECT_TRUE(SameFrameBytes(falls[0], wall));
+        EXPECT_TRUE(SameFrameBytes(falls[1], GravityFrame{})) << "a shot that fell as the World does";
+        EXPECT_TRUE(SameFrameBytes(falls[2], ceiling)) << "the ability's own";
+    }
+}
+
+namespace
+{
+// From a floor onto a wall.
+ResolvedLink DoorwayOntoAWall()
+{
+    using namespace linked_zones;
+    ResolvedLink link = MakeResolvedLink(LinkId{ 0xe1 }, At(Vec3d(0.0f, 1.0f, 0.0f)),
+                                         { Vec3d(40.0f, 1.0f, 0.0f), TurnedByDegrees(0.0f, 0.0f, 90.0f), Vec3d::One() });
+    link.Gravity = LinkGravity::Carried;
+    return link;
+}
+} // namespace
+
+TEST_F(AbilityReplication, EachPulseFallsHereAsTheHostSaysThoughItsActorIsStillDrawnBeforeTheDoorway)
+{
+    const ResolvedLink doorway = DoorwayOntoAWall();
+    World& host = Authority.Entities;
+    RegisterEngineRelocation(host);
+    Grant(kAutomatic, "asset://abilities/automatic.sdata");
+    host.AddComponent<GravityFrame>(Actor, GravityFrame{});
+    Step();
+    (void)Publish();
+    // To the wall, and back again.
+    for (const DockSide entered : { DockSide::A, DockSide::B })
+    {
+        SCOPED_TRACE(entered == DockSide::A ? "onto the wall" : "back onto the floor");
+        const GravityFrame before = GravityFrameOf(host, Actor);
+        Authority.Presenter->Present(host, Now);
+        Authority.Showings = {};
+        Client.Showings = {};
+        StepWithTheActorDrawnFalling(before, { { kFire, InputEdgeKind::Press } });
+        for (int tick = 0; tick < 4; ++tick)
+            StepWithTheActorDrawnFalling(before);
+        const std::size_t shotsBefore = Authority.Showings.Falls.size();
+        GoThrough(doorway, entered);
+        const GravityFrame after = GravityFrameOf(host, Actor);
+        ASSERT_FALSE(FallAlike(before, after));
+        for (int tick = 0; tick < 6; ++tick)
+            StepWithTheActorDrawnFalling(before);
+        StepWithTheActorDrawnFalling(before, { { kFire, InputEdgeKind::Release } });
+
+        ASSERT_GE(shotsBefore, 2u);
+        for (const Machine* machine : { &Authority, &Client })
+        {
+            const std::vector<GravityFrame>& falls = machine->Showings.Falls;
+            ASSERT_EQ(falls.size(), Authority.Showings.Falls.size());
+            ASSERT_GE(falls.size(), shotsBefore + 3);
+            for (std::size_t shot = 0; shot < falls.size(); ++shot)
+                EXPECT_TRUE(SameFrameBytes(falls[shot], shot < shotsBefore ? before : after))
+                    << (machine == &Authority ? "host" : "client") << ", shot " << shot;
+        }
+        Run(static_cast<int>(Authority.Settings.LingerTicks) + 2);
+    }
+}
+
+// The burst starts on the wall, its shots come after the actor is back on the floor, and one publish tells of both.
+TEST_F(AbilityReplication, APhasesFlashAndTheShotsAfterATurnEachFallAsTheActorDidThen)
+{
+    const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    Grant(kBursts, "asset://abilities/bursts.sdata");
+    Authority.Entities.AddComponent<GravityFrame>(Actor, GravityFrame{});
+    Step();
+    (void)Publish();
+    ASSERT_TRUE(SetGravityFrame(Authority.Entities, Actor, wall.Rotation, { "test" }));
+    Step({ { kFire, InputEdgeKind::Press } });
+    ASSERT_TRUE(SetGravityFrame(Authority.Entities, Actor, Quatf::Identity(), { "test" }));
+    Steps(4);
+    (void)Publish();
+    ASSERT_EQ(Client.Showings.Counts, (std::vector<std::int64_t>{ 2, kFlash }));
+    EXPECT_TRUE(SameFrameBytes(Client.Showings.Falls[0], GravityFrame{})) << "the shots, after the turn";
+    EXPECT_TRUE(SameFrameBytes(Client.Showings.Falls[1], wall)) << "the flash, before it";
+}
+
+TEST_F(AbilityReplication, ALateJoinerSeesAPhasesFlashFallAsItsActorDidThen)
+{
+    const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    const GravityFrame ceiling = GravityFrameTurnedBy(TurnedByDegrees(180.0f, 0.0f, 0.0f));
+    Grant(kBursts, "asset://abilities/bursts.sdata");
+    Authority.Entities.AddComponent<GravityFrame>(Actor, wall);
+    Step({ { kFire, InputEdgeKind::Press } });
+    Steps(4);
+    ASSERT_TRUE(SetGravityFrame(Authority.Entities, Actor, ceiling.Rotation, { "test" }));
+    (void)Publish();
+    ASSERT_EQ(Client.Showings.Counts, (std::vector<std::int64_t>{ kFlash })) << "the shots before it joined are not shown";
+    EXPECT_TRUE(SameFrameBytes(Client.Showings.Falls[0], wall));
+    Steps(2);
+    (void)Publish();
+    ASSERT_EQ(Client.Showings.Counts, (std::vector<std::int64_t>{ kFlash, 1 }));
+    EXPECT_TRUE(SameFrameBytes(Client.Showings.Falls[1], ceiling));
+}
+
+namespace
+{
+constexpr std::size_t kFrameBits = 8 * sizeof(Quatf);
+constexpr std::size_t kRunsARecord = 6;
+constexpr std::size_t kPresenceBits = kRunsARecord * kAbilityRecordCapacity;
+constexpr std::size_t kListIsAsItWas = 1;
+// Its length, and a bit for each record that says whether a frame of it is sent. One that is says which of its two.
+constexpr std::size_t kListWithoutAFrame = 8 + kAbilityRecordCapacity;
+constexpr std::size_t kWhichFrames = 2;
+// Of a record's two frames in OwedToAPeer::Elements.
+constexpr std::uint64_t kLastFrame = 0b01;
+constexpr std::uint64_t kPhaseFrame = 0b10;
+} // namespace
+
+TEST_F(AbilityReplication, AnActorNobodyTurnedIsFirstSentTheListOfItsRecordsFramesAndNoFrame)
+{
+    Step();
+    const OwedToAPeer first = Owed<ActiveAbilities>();
+    EXPECT_EQ(first.Bits, kPresenceBits + kListIsAsItWas + kListWithoutAFrame);
+    EXPECT_EQ(first.Elements, std::vector<std::uint64_t>(kAbilityRecordCapacity, 0));
+    (void)Publish();
+    EXPECT_EQ(Owed<ActiveAbilities>().Bits, 0u) << "not mentioned again";
+}
+
+TEST_F(AbilityReplication, ARecordThatSendsBothFramesCostsBothAndATurnAboutUpCostsNeither)
+{
+    Grant(kBursts, "asset://abilities/bursts.sdata");
+    Authority.Entities.AddComponent<GravityFrame>(Actor, GravityFrame{});
+    Step();
+    (void)Publish();
+    // A burst and its first shot, told of together.
+    const auto owedOfABurst = [&](const Quatf& ground) {
+        EXPECT_TRUE(SetGravityFrame(Authority.Entities, Actor, ground, { "test" }));
+        Step({ { kFire, InputEdgeKind::Press } });
+        Steps(2);
+        EXPECT_EQ(AuthorityRecord().Pulse, 1u);
+        const OwedToAPeer owed = Owed<ActiveAbilities>();
+        Step({ { kFire, InputEdgeKind::Release } });
+        Run(static_cast<int>(Authority.Settings.LingerTicks) + 4);
+        EXPECT_EQ(AuthorityRecord().State, AbilityRecordState::Free);
+        return owed;
+    };
+    const OwedToAPeer onTheFloor = owedOfABurst(Quatf::Identity());
+    EXPECT_TRUE(onTheFloor.Elements.empty());
+    EXPECT_EQ(owedOfABurst(TurnedByDegrees(0.0f, 57.0f, 0.0f)).Bits, onTheFloor.Bits);
+    const OwedToAPeer onTheWall = owedOfABurst(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    ASSERT_EQ(onTheWall.Elements.size(), kAbilityRecordCapacity);
+    EXPECT_EQ(onTheWall.Elements[0], kLastFrame | kPhaseFrame);
+    EXPECT_EQ(onTheWall.Bits, onTheFloor.Bits + kListWithoutAFrame + kWhichFrames + 2 * kFrameBits);
+}
+
+TEST_F(AbilityReplication, AFrameWhoseSnapshotIsLostIsSentAgainUntilItArrivesAndThenNoMore)
+{
+    const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    Grant(kAutomatic, "asset://abilities/automatic.sdata");
+    Authority.Entities.AddComponent<GravityFrame>(Actor, wall);
+    Step();
+    (void)Publish();
+    Step({ { kFire, InputEdgeKind::Press } });
+    const GameplayTagId shot = Authority.Entities.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
+    AppendSourcedCue(Authority.Entities, Actor, 1, Actor, wall, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {} });
+    const auto isOwedBoth = [&] {
+        const std::vector<std::uint64_t> records = Owed<ActiveAbilities>().Elements;
+        const std::vector<std::uint64_t> cues = Owed<AbilityCueLog>().Elements;
+        return records.size() == kAbilityRecordCapacity && records[0] == kLastFrame
+            && cues.size() == kAbilityCueLogCapacity && cues[1] == 1;
+    };
+    // Later pulses fall the same way, so nothing but the loss has them sent.
+    for (int lost = 0; lost < 3; ++lost)
+    {
+        EXPECT_TRUE(isOwedBoth()) << lost << " lost";
+        (void)Publish(false);
+        Steps(2);
+    }
+    EXPECT_TRUE(isOwedBoth());
+    (void)Publish();
+    EXPECT_TRUE(SameFrameBytes(RemoteRecords().Records[0].LastGravityFrame, wall));
+    EXPECT_TRUE(SameFrameBytes(std::as_const(Client.Entities).TryGet<AbilityCueLog>(Remote())->Entries[1].GravityFrame, wall));
+
+    Steps(2);
+    const OwedToAPeer pulse = Owed<ActiveAbilities>();
+    EXPECT_GT(pulse.Bits, 0u) << "a pulse since";
+    EXPECT_TRUE(pulse.Elements.empty()) << "and no frame with it";
+    EXPECT_EQ(Owed<AbilityCueLog>().Bits, 0u);
+}
+
+// It neither pulses nor presents, so nothing of its own would write over a frame that was left.
+TEST_F(AbilityReplication, ARecordUsedAgainKeepsNoFrameOfTheActivationBefore)
+{
+    constexpr std::string_view kNothingToShow = R"({
+        "input_default": { "action": "Input.Glow", "policy": "press_release" },
+        "phases": [ { "key": "p_on", "then": [ { "key": "t_off", "on": "release", "to": "end" } ] } ] })";
+    Grant(kBursts, "asset://abilities/bursts.sdata", "g_bursts");
+    Grant(kNothingToShow, "asset://abilities/nothing.sdata", "g_nothing");
+    Authority.Entities.AddComponent<GravityFrame>(Actor, GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f)));
+    Step();
+    (void)Publish();
+    Step({ { kFire, InputEdgeKind::Press } });
+    Steps(3);
+    (void)Publish();
+    for (const AbilityRecord& record : { AuthorityRecord(), AbilityRecord(RemoteRecords().Records[0]) })
+        ASSERT_FALSE(TurnsNothing(record.LastGravityFrame) || TurnsNothing(record.PhaseGravityFrame));
+    Step({ { kFire, InputEdgeKind::Release } });
+    Run(static_cast<int>(Authority.Settings.LingerTicks) + 4);
+    ASSERT_EQ(AuthorityRecord().State, AbilityRecordState::Free);
+
+    const AbilityActivations& activations = Authority.Entities.GetResource<AbilityActivations>();
+    const std::uint64_t reused = activations.Stats().Reused;
+    Step({ { kGlowAction, InputEdgeKind::Press } });
+    (void)Publish();
+    ASSERT_EQ(activations.Stats().Reused, reused + 1);
+    for (const AbilityRecord& record : { AuthorityRecord(), AbilityRecord(RemoteRecords().Records[0]) })
+    {
+        EXPECT_EQ(record.State, AbilityRecordState::Live);
+        EXPECT_TRUE(TurnsNothing(record.LastGravityFrame));
+        EXPECT_TRUE(TurnsNothing(record.PhaseGravityFrame));
+    }
+}
+
+TEST_F(AbilityReplication, APulseOnTheFloorCostsOneBitForItsFrameAndARecordIsSentAFrameOnlyWhenItChanges)
+{
+    constexpr std::size_t kPulseWithoutAFrame = kPresenceBits + 32 + 3 * kAbilityHitPointBits;
+    constexpr std::size_t kOneFrame = kListWithoutAFrame + kWhichFrames + kFrameBits;
+    Grant(kAutomatic, "asset://abilities/automatic.sdata");
+    Authority.Entities.AddComponent<GravityFrame>(Actor, GravityFrame{});
+    Step();
+    (void)Publish();
+    Step({ { kFire, InputEdgeKind::Press } });
+    (void)Publish();
+    // Somewhere new each time, as a gun that sweeps strikes.
+    const auto bitsOfAPulse = [&] {
+        Authority.Entities.TryGet<LocalTransform>(Actor)->Value.Position.X += 1.0f;
+        Steps(2);
+        const std::size_t bits = Owed<ActiveAbilities>().Bits;
+        (void)Publish();
+        return bits;
+    };
+    EXPECT_EQ(bitsOfAPulse(), kPulseWithoutAFrame + kListIsAsItWas);
+    ASSERT_TRUE(SetGravityFrame(Authority.Entities, Actor, TurnedByDegrees(0.0f, 57.0f, 0.0f), { "test" }));
+    EXPECT_EQ(bitsOfAPulse(), kPulseWithoutAFrame + kListIsAsItWas) << "a turn about up is not told";
+    ASSERT_TRUE(SetGravityFrame(Authority.Entities, Actor, TurnedByDegrees(0.0f, 0.0f, 90.0f), { "test" }));
+    EXPECT_EQ(bitsOfAPulse(), kPulseWithoutAFrame + kListIsAsItWas + kOneFrame) << "the first on the wall";
+    EXPECT_EQ(bitsOfAPulse(), kPulseWithoutAFrame + kListIsAsItWas) << "and none after";
+    ASSERT_TRUE(SetGravityFrame(Authority.Entities, Actor, Quatf::Identity(), { "test" }));
+    EXPECT_EQ(bitsOfAPulse(), kPulseWithoutAFrame + kListIsAsItWas + kOneFrame) << "back on the floor";
 }
 
 TEST_F(AbilityReplication, AutomaticShotCountArrivesUnderLoss)
@@ -935,6 +1251,51 @@ TEST_F(AbilityReplication, OwnerDoesNotPresentPredictedCuesTwice)
     EXPECT_EQ(Client.Showings.Counts.size(), 1u) << "and its entry for it was not shown again";
 }
 
+TEST_F(AbilityReplication, AGuessIsNotShownAgainWhenTheAuthoritysCueFallsAnotherWay)
+{
+    Grant(kShot, "asset://abilities/shot.sdata");
+    Authority.Entities.AddComponent<GravityFrame>(Actor, GravityFrame{});
+    Predict();
+    // The authority turns it over in a tick the client has yet to hear of.
+    ASSERT_TRUE(SetGravityFrame(Authority.Entities, Actor, Quatf::FromPitchYawRollDegrees(Vec3d(180.0f, 0.0f, 0.0f)), { "test" }));
+    Lockstep({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } });
+    ASSERT_EQ(Client.Showings.Falls.size(), 1u);
+    EXPECT_TRUE(TurnsNothing(Client.Showings.Falls[0]));
+    Locksteps(20);
+    const AbilityCueLog& word = *std::as_const(Client.Entities).TryGet<AbilityCueLog>(Remote());
+    ASSERT_EQ(word.Entries[1].Seq, 1u);
+    EXPECT_FALSE(TurnsNothing(word.Entries[1].GravityFrame));
+    EXPECT_EQ(Client.Showings.Counts.size(), 1u) << "one shot, shown once";
+}
+
+TEST_F(AbilityReplication, TheOwnersPulsesFallByItsOwnFrameAndAreShownOnceWhenTheAuthoritysFallAnotherWay)
+{
+    Grant(kAutomatic, "asset://abilities/automatic.sdata");
+    Authority.Entities.AddComponent<GravityFrame>(Actor, GravityFrame{});
+    Predict();
+    ASSERT_TRUE(SetGravityFrame(Authority.Entities, Actor, TurnedByDegrees(180.0f, 0.0f, 0.0f), { "test" }));
+    // The owner has yet to hear of the turn: what it is sent of its own frame waits for a correction.
+    const auto tick = [&](std::vector<InputActionEdge> edges) {
+        ASSERT_TRUE(SetGravityFrame(Client.Entities, Remote(), Quatf::Identity(), { "test" }));
+        Lockstep(std::move(edges));
+    };
+    tick({ { kFire, InputEdgeKind::Press } });
+    for (int i = 0; i < 11; ++i)
+        tick({});
+    EXPECT_FALSE(TurnsNothing(RemoteRecords().Records[0].LastGravityFrame)) << "the authority's record, held beside the guess";
+    tick({ { kFire, InputEdgeKind::Release } });
+    for (int i = 0; i < 24; ++i)
+        tick({});
+    std::int64_t authorityPulses = 0;
+    Authority.Entities.GetResource<AbilityTrace>().Records().ForEach([&](const AbilityTraceRecord& record) {
+        authorityPulses += record.Event == AbilityTraceEvent::Cue ? 1 : 0;
+    });
+    EXPECT_GE(authorityPulses, 6);
+    EXPECT_EQ(Client.Showings.Total(), authorityPulses) << "each once";
+    for (const GravityFrame& falls : Client.Showings.Falls)
+        EXPECT_TRUE(TurnsNothing(falls));
+}
+
 TEST_F(AbilityReplication, ServerExtraPulsesPresentLateOnTheOwner)
 {
     Grant(kAutomatic, "asset://abilities/automatic.sdata");
@@ -1135,11 +1496,12 @@ TEST(AbilityCueOccurrence, NamesEachTargetAndEachRepeat)
     AbilityCueEntry later = first;
     later.Seq = 9;
     later.Point = Vec3d(1.0f, 2.0f, 3.0f);
+    later.GravityFrame = { Quatf(1.0f, 0.0f, 0.0f, 0.0f) };
     EXPECT_NE(AbilityCueOccurrence(first), AbilityCueOccurrence(other))
         << "one op striking two targets in a tick is two occurrences";
     EXPECT_NE(AbilityCueOccurrence(first), AbilityCueOccurrence(again)) << "and striking one target twice is two";
     EXPECT_EQ(AbilityCueOccurrence(first), AbilityCueOccurrence(later))
-        << "a guess names its occurrence as the authority does, whatever its serial or place";
+        << "a guess names its occurrence as the authority does, whatever its serial, its place or the way it falls";
 }
 
 TEST_F(AbilityReplication, AGuessedCueHidesOnlyTheAuthorityEntryItGuessed)
@@ -1151,13 +1513,13 @@ TEST_F(AbilityReplication, AGuessedCueHidesOnlyTheAuthorityEntryItGuessed)
     const EntityId struck = client.CreateEntity();
     const EntityId missed = client.CreateEntity();
     client.AddComponent<AbilityPredictedCues>(Remote());
-    (void)AppendAbilityCue(client.TryGet<AbilityPredictedCues>(Remote())->Log, CueAt(shot, ClientNow, struck));
+    (void)AppendAbilityCue(client.TryGet<AbilityPredictedCues>(Remote())->Log, {}, CueAt(shot, ClientNow, struck));
     Client.Presenter->Present(client, ClientNow);
     ASSERT_EQ(Client.Showings.Counts.size(), 1u) << "the guess is shown at once";
 
     AbilityCueLog& word = *client.TryGet<AbilityCueLog>(Remote());
-    (void)AppendAbilityCue(word, CueAt(shot, ClientNow, struck));
-    (void)AppendAbilityCue(word, CueAt(shot, ClientNow, missed));
+    (void)AppendAbilityCue(word, {}, CueAt(shot, ClientNow, struck));
+    (void)AppendAbilityCue(word, {}, CueAt(shot, ClientNow, missed));
     Client.Presenter->Present(client, ClientNow);
     EXPECT_EQ(Client.Showings.Counts.size(), 2u) << "the authority's entry for the guessed target is not shown again; "
                                                      "the one the guess did not make is";

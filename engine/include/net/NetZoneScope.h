@@ -166,6 +166,10 @@ public:
     // the pawn they are driving.
     [[nodiscard]] bool CanReceive(ZoneId zone) const;
 
+    // Whether the peer may be told of what is in `zone`, where `streamed` are the zones under scope control,
+    // ascending: such a one it was granted and has acked, and any other it has confirmed.
+    [[nodiscard]] bool MayBeToldOf(ZoneId zone, std::span<const ZoneId> streamed) const;
+
     // Ascending by zone id, so a diagnostic reads the same twice.
     [[nodiscard]] std::span<const Entry> Entries() const { return Zones_; }
     [[nodiscard]] std::size_t Size() const { return Zones_.size(); }

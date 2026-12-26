@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include "project/CookProfile.h"
+#include "cook/CookProfile.h"
 #include "project/Project.h"
 #include "ui/CookProfilesModal.h"
 

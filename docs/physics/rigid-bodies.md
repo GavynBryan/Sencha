@@ -280,6 +280,43 @@ writing its transform alone.
 body's velocity belongs to the backend and is derived from its transform; the
 component's fields are neither read for it nor written from it.
 
+## Bodies on a client
+
+In a session the host simulates every dynamic body, and the clients follow it. A game of one player simulates
+everything. `IsFollowedHere` (`physics/BodyFollowing.h`) is the one rule: a dynamic body that this machine neither has
+authority over nor predicts (`IsSimulatedHere`, `world/SimulationTimeline.h`).
+
+**What is sent.** Before each snapshot `SharedBodies` (`app/SharedBodies.h`) marks every dynamic body `NetReplicated`. A
+client has to know the entity to have the same one, so the level authored it or it is the root of a prefab. Any other
+moves on the host alone, and the host's log names it once. What travels is its pose (`LocalTransform`), and its
+`GravityFrame` when it has one. A body at rest costs nothing, and one that moves and turns costs about 600 bytes a
+second for each client.
+
+**On the client** the body is kinematic from its first step and goes to the pose playback shows
+(`docs/plans/networking.md`, section 6.5), a little behind the host:
+
+- It moves there, so whoever stands on it is carried at its real speed. Its first pose, a crossing and a teleport are
+  places it is put, with no speed ("Kinematic bodies").
+- `SyncFromPhysics` writes nothing for it, so its pose is what was told. Gravity, water and impulses do nothing to it.
+- Joints to it and the vehicle it is the chassis of are the host's. This machine makes neither, and does not complain.
+- It stops a character that walks into it. It does not shove one: the host settles the blow by mass ("Blows on a
+  character"), and what it did arrives with the character's own state. A platform, which is kinematic on every machine,
+  does shove.
+- At an opening it shows at the far end ("Images through a link"). The host carries it across, holds it in front of a
+  closed one, and says so.
+- What a character carries passes through them, as on the host (`docs/gameplay/carrying.md`).
+
+A game that others can join registers playback and the rest with `RegisterNetSystems` (`net/PeerCommandRuntime.h`). Without
+it a client hears where a body is and never shows it, so its crates stand where the level put them, as its players do.
+
+When a machine starts or stops simulating a body, as when a session ends, the body is made again and goes on at the
+speed it was shown at ("Editing a live body").
+
+**Limits.** A player who pushes a crate is stopped by it until the host's answer arrives, and is then pulled forward.
+Predicting that is a later step (`docs/plans/physics-overhaul.md`, section 8). The wheels of a followed vehicle stay as the
+prefab has them. A part of a prefab with a body of its own moves on the host alone. A followed body makes no contact
+events here.
+
 ## A body made of parts
 
 `PhysicsWorld::AddBodyOfParts` makes one kinematic body of several shapes (`BodyPart`, `physics/BodyParts.h`),
@@ -306,7 +343,7 @@ takes Shot off the capsule of a character that has an anatomy, so that it is str
   assert, and no body. Call `FaultOf` beforehand to find out, and `DescribeBodyPartsFault` for the reason in words.
   Each counts toward the world's `MaxBodies`. In a full world none is made, with no assert, and
   `GetCapacityFailures` counts it.
-- **Links.** It has no image: only dynamic bodies are given openings. Half through a doorway it is struck where
+- **Links.** It has no image: only dynamic and followed bodies are given openings. Half through a doorway it is struck where
   its body stands, on the near side, as a character's capsule is.
 
 **Cost.** `BodyOfPartsBench` poses 256 bodies of 18 capsules, every body and part moved each tick: 0.18 ms for the moves
@@ -1100,10 +1137,8 @@ joint ties and not the rest, the joint breaks. Both ends of one crossing togethe
 unless it has a place of its own: an end that is the world, or a pulley's wheels. Placing one end
 somewhere else without a portal does not break it: the joint pulls the two together.
 
-**Over a network** nothing of a joint travels yet, nor do the bodies it holds (Stage 4 of
-`docs/plans/physics-overhaul.md`). A client makes the joint from the level and simulates its own
-copy. `joint.set_motor` and `joint.motor_hold` act only where the simulation has authority, so a
-door a lever drives does not open on a client.
+**Over a network** nothing of a joint travels, and the bodies it holds do ("Bodies on a client"). The
+joint is made on the host alone, so a door that a lever drives there opens on every client.
 
 Kyusu's side is in `docs/editor/level-design.md`, "Joints".
 

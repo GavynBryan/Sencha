@@ -161,6 +161,7 @@ struct ParamFacts
     std::string AssetKind;
     std::string DataSubtype;
     std::string Default;         // a typed C++ constant; empty for none
+    bool Entity = false;         // an EntityId, or an optional one
     bool Target = false;
     bool OmitUnreplicated = false;
     bool HeldPoint = false;
@@ -1201,6 +1202,18 @@ private:
         return true;
     }
 
+    // Another machine shows a cosmetic hold again once the entity it is on is back, so it has to know which that is.
+    void CheckHeldOn(const MethodFacts& lease)
+    {
+        const bool namesTarget = std::ranges::any_of(lease.Params, &ParamFacts::Target);
+        if (lease.Cosmetic && !namesTarget && std::ranges::any_of(lease.Params, &ParamFacts::Entity))
+        {
+            Error(lease.Where,
+                  "SENCHA_LEASE(\"" + lease.Identity + "\"): a cosmetic lease on an entity names it with "
+                  "SENCHA_TARGET, so that it is taken again when the entity comes back");
+        }
+    }
+
     void PairLeaseHalves(ProviderFacts& provider, const std::vector<MethodFacts>& halves)
     {
         for (const MethodFacts& half : halves)
@@ -1233,6 +1246,7 @@ private:
         {
             if (lease.Role != MethodRole::Lease)
                 continue;
+            CheckHeldOn(lease);
             if (lease.Release.empty())
             {
                 Error(lease.Where,
@@ -1338,7 +1352,8 @@ private:
         const clang::QualType value = declared.getNonReferenceType().getUnqualifiedType();
         out.Type = TypeName(value);
 
-        if (out.Target && !IsNamed(value, "EntityId") && !IsOptionalOf(value, "EntityId"))
+        out.Entity = IsNamed(value, "EntityId") || IsOptionalOf(value, "EntityId");
+        if (out.Target && !out.Entity)
         {
             Error(param->getLocation(),
                   what + ": parameter '" + shown + "' uses SENCHA_TARGET"

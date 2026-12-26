@@ -9,8 +9,8 @@
 
 inline constexpr std::size_t kAbilityGuessedCueMemory = 16;
 
-// Phase a record's sustained presentation is for, when none is held.
-inline constexpr std::uint8_t kAbilityNotSustained = 0xFF;
+// Of a record, before a phase of it is presented.
+inline constexpr std::uint8_t kAbilityNoPhasePresented = 0xFF;
 
 enum class AbilityPresentationFollow : std::uint8_t
 {
@@ -28,7 +28,7 @@ struct SENCHA_COMPONENT("sencha.ability_presentation_state") AbilityPresentation
         // The record's identity (AbilityActivationIdentity); zero for an empty slot.
         std::uint64_t Activation = 0;
         std::uint32_t Pulses = 0;
-        std::uint8_t SustainedPhase = kAbilityNotSustained;
+        std::uint8_t PresentedPhase = kAbilityNoPhasePresented;
     };
 
     Shown Records[kAbilitySlotCapacity] = {};

@@ -1,6 +1,6 @@
 #include "ui/CookProfilesModal.h"
 
-#include "project/CookProfile.h"
+#include "cook/CookProfile.h"
 
 #include <ui/UiService.h>
 

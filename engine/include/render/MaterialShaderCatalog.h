@@ -30,6 +30,9 @@ struct MaterialShaderDesc
     // is the same source built with MESH_CLIP_DISTANCE, for a mesh drawn only on one side of a plane.
     std::span<const std::uint32_t> VertexSpirv{};
     std::span<const std::uint32_t> VertexClipDistanceSpirv{};
+    // A second fragment stage for a blended surface, which draws what it mirrors beforehand, at half the size:
+    // the first reads it by scene_reflection.glsli. It needs the scene's depth and colour in Reads.
+    std::span<const std::uint32_t> MirroredFragmentSpirv{};
 };
 
 struct MaterialShaderType
@@ -40,6 +43,8 @@ struct MaterialShaderType
     // Empty where the mesh's own vertex stage draws it.
     std::vector<std::uint32_t> VertexSpirv;
     std::vector<std::uint32_t> VertexClipDistanceSpirv;
+    // Empty where it has none.
+    std::vector<std::uint32_t> MirroredFragmentSpirv;
 };
 
 // Docs: docs/renderer/material-shaders.md.

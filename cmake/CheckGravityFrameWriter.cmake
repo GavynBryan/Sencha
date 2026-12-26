@@ -29,7 +29,7 @@ set(MUTABLE_ADD "[^A-Za-z0-9_]AddComponent[ \t\r\n]*\\([^;]*[^A-Za-z0-9_]Gravity
 set(MUTABLE_REFERENCE "[^A-Za-z0-9_]GravityFrame[ \t\r\n]*[&*]")
 
 set(SOURCES "")
-foreach(tree engine cook editor templates example app tools)
+foreach(tree engine cook level editor templates example app tools)
     foreach(extension h hpp inl cpp)
         file(GLOB_RECURSE found RELATIVE "${REPO}" "${REPO}/${tree}/*.${extension}")
         list(APPEND SOURCES ${found})

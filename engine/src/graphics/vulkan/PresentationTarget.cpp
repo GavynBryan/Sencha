@@ -8,6 +8,8 @@
 #include <graphics/vulkan/VulkanSamplerCache.h>
 #include <platform/SdlWindow.h>
 
+#include <algorithm>
+
 PresentationTarget::PresentationTarget(const Services& services, std::unique_ptr<VulkanSurfaceService> surface,
                                        SdlWindow& window, const PresentationDesc& desc,
                                        std::uint32_t framesInFlight)
@@ -148,6 +150,20 @@ std::optional<RenderTargetView> PresentationTarget::AcquireSceneCopy(const Rende
         .DebugName = "scene_copy",
         .Lifetime = RenderTargetLifetime::WithinFrame,
         .Transfers = VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+    });
+}
+
+std::optional<RenderTargetView> PresentationTarget::AcquireMirrored(const RendererServices& services,
+                                                                    VkExtent2D sceneExtent)
+{
+    return Mirrored.Acquire(services, SceneTargets, RenderTargetDesc{
+        .Extent = { std::max(sceneExtent.width / kMirroredImageDivisor, 1u),
+                    std::max(sceneExtent.height / kMirroredImageDivisor, 1u) },
+        .ColorFormat = kSceneColorFormat,
+        .Read = RenderTargetRead::Bindless,
+        .Sampler = services.Samplers->GetLinearClamp(),
+        .DebugName = "mirrored",
+        .Lifetime = RenderTargetLifetime::WithinFrame,
     });
 }
 

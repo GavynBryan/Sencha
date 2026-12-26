@@ -249,7 +249,10 @@ measures reach: the shorter way.
 
 ## Multiplayer
 
-Carrying is the server's. Both verbs are refused on a client, and `BodyCarry` is not replicated, so
-the queries answer "nothing" there. Nor does the server tell clients how a body moves yet (Stage 4
-of `docs/plans/physics-overhaul.md`). A client simulates its own copy of a level's crate, so there it
-stays where it lay and is still solid, while the server carries it.
+Carrying is the host's. Both verbs are refused on a client. Everyone is told which body each carrier holds
+(`BodyCarryWire`), so the queries answer there too, and how it is held stays with the host.
+
+The body is followed like any other (`docs/physics/rigid-bodies.md`, "Bodies on a client"). Carrier and body pass through
+each other on every machine, and after one lets go until the two are apart (`CarriedPairs`): the body is shown a little
+behind, so its own carrier would run into it. That player sees it lag until carrying is predicted (step 4g of
+`docs/plans/physics-overhaul.md`).

@@ -9,7 +9,6 @@
 #include <world/serialization/SceneFormat.h>
 
 #include <cstdint>
-#include <fstream>
 #include <optional>
 #include <unordered_set>
 #include <vector>
@@ -34,7 +33,7 @@ namespace
             || entities == nullptr || !entities->IsArray())
         {
             if (error)
-                *error = "WriteCookedScene: assembled scene has an invalid "
+                *error = "CompileCookedScene: assembled scene has an invalid "
                          "version or entity list";
             return false;
         }
@@ -45,7 +44,7 @@ namespace
             if (!entityValue.IsObject())
             {
                 if (error)
-                    *error = "WriteCookedScene: scene entity must be an object";
+                    *error = "CompileCookedScene: scene entity must be an object";
                 return false;
             }
 
@@ -55,7 +54,7 @@ namespace
                 if (!components->IsObject())
                 {
                     if (error)
-                        *error = "WriteCookedScene: scene components must be "
+                        *error = "CompileCookedScene: scene components must be "
                                  "an object";
                     return false;
                 }
@@ -66,7 +65,7 @@ namespace
                     if (serializer == nullptr)
                     {
                         if (error)
-                            *error = "WriteCookedScene: scene references an "
+                            *error = "CompileCookedScene: scene references an "
                                      "unregistered component '" + key + "'";
                         return false;
                     }
@@ -95,7 +94,7 @@ namespace
         if (hierarchy != nullptr && !hierarchy->IsArray())
         {
             if (error)
-                *error = "WriteCookedScene: scene hierarchy must be an array";
+                *error = "CompileCookedScene: scene hierarchy must be an array";
             return false;
         }
         if (hierarchy != nullptr)
@@ -110,7 +109,7 @@ namespace
                     || !child->IsNumber() || !parent->IsNumber())
                 {
                     if (error)
-                        *error = "WriteCookedScene: scene hierarchy relation "
+                        *error = "CompileCookedScene: scene hierarchy relation "
                                  "is invalid";
                     return false;
                 }
@@ -124,7 +123,7 @@ namespace
                     || contents.Entities[childIndex].Parent != UINT32_MAX)
                 {
                     if (error)
-                        *error = "WriteCookedScene: scene hierarchy relation "
+                        *error = "CompileCookedScene: scene hierarchy relation "
                                  "is invalid";
                     return false;
                 }
@@ -147,14 +146,14 @@ AssetId CookedDependencyId(const AssetRef& ref,
     return part == std::string::npos ? fileId : AssetIdOfPart(fileId, std::string_view(ref.Path).substr(part + 1));
 }
 
-bool WriteCookedScene(
+bool CompileCookedScene(
     const JsonValue& cookedScene,
     std::span<const std::string> extraRefs,
     const SmapSidecars& sidecars,
     const PresentationSettingsLayer& presentation,
     const ComponentSerializerRegistry& serializers,
     const std::function<std::filesystem::path(std::string_view)>& physicalPathFor,
-    const std::filesystem::path& cookedScenePath,
+    std::vector<std::byte>& smap,
     std::string* error)
 {
     // Scene refs first (encounter order), then the caller's extra refs, then one
@@ -180,7 +179,7 @@ bool WriteCookedScene(
         if (!smatJson)
         {
             if (error)
-                *error = "WriteCookedScene: " + parseError;
+                *error = "CompileCookedScene: " + parseError;
             return false;
         }
         for (AssetRef& ref : CollectAssetRefs(*smatJson))
@@ -206,26 +205,10 @@ bool WriteCookedScene(
     contents.Sidecars = sidecars;
     contents.Presentation = presentation;
 
-    std::vector<std::byte> bytes;
     SmapError smapError;
-    if (!WriteSmap(contents, serializers, bytes, &smapError))
-    {
-        if (error)
-            *error = "WriteCookedScene: " + smapError.Message;
-        return false;
-    }
-
-    std::ofstream out(cookedScenePath, std::ios::binary | std::ios::trunc);
-    if (out.is_open())
-        out.write(reinterpret_cast<const char*>(bytes.data()),
-                  static_cast<std::streamsize>(bytes.size()));
-    if (!out.good())
-    {
-        if (error)
-            *error = "WriteCookedScene: could not write '"
-                + cookedScenePath.generic_string() + "'";
-        return false;
-    }
-
-    return true;
+    if (WriteSmap(contents, serializers, smap, &smapError))
+        return true;
+    if (error)
+        *error = "CompileCookedScene: " + smapError.Message;
+    return false;
 }
