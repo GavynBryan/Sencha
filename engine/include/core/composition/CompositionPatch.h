@@ -46,6 +46,24 @@ namespace CompositionPatchDetail
         return keys;
     }
 
+    // What a patch already says of a member; null when it says nothing, or removes it.
+    template <typename V>
+    [[nodiscard]] const V* StatedBy(const V* patch, std::string_view member)
+    {
+        using Traits = CompositionValueTraits<V>;
+        const V* stated = patch != nullptr && Traits::IsObject(*patch) ? Traits::FindMember(*patch, member) : nullptr;
+        return stated != nullptr && !Traits::IsNull(*stated) ? stated : nullptr;
+    }
+
+    // `live` where it differs from `baseline`, or where `pinned` states it though the two agree.
+    template <typename V>
+    [[nodiscard]] std::optional<V> Stated(const V& baseline, const V& live, const V* pinned)
+    {
+        using Traits = CompositionValueTraits<V>;
+        const bool states = !Traits::Equal(live, baseline) || (pinned != nullptr && Traits::Equal(live, *pinned));
+        return states ? std::optional<V>(live) : std::nullopt;
+    }
+
     [[nodiscard]] inline bool KeptInOrderThenNew(const std::vector<std::string_view>& baseline,
                                                  const std::vector<std::string_view>& live)
     {
@@ -58,8 +76,10 @@ namespace CompositionPatchDetail
 }
 
 // The local patch that composes `baseline` into `live` (docs/assets/composition.md, "Patches from a difference").
+// What `before`, the patch it takes the place of, states and `live` still holds stays stated.
 template <typename V>
-[[nodiscard]] std::optional<V> PatchFrom(const V& baseline, const V& live, const DataFieldSchema* schema)
+[[nodiscard]] std::optional<V> PatchFrom(const V& baseline, const V& live, const DataFieldSchema* schema,
+                                         const V* before = nullptr)
 {
     using Traits = CompositionValueTraits<V>;
     using namespace CompositionPatchDetail;
@@ -73,7 +93,7 @@ template <typename V>
             const std::optional<std::vector<std::string_view>> now = UniqueKeys(live, *key);
             const bool ordered = was && now && KeptInOrderThenNew(*was, *now);
             if (!was || !now || (!appendOnly && !ordered))
-                return Traits::Equal(live, baseline) ? std::nullopt : std::optional<V>(live);
+                return Stated(baseline, live, before);
 
             const DataFieldSchema* element = DataFieldElement(*schema);
             V patch = Traits::MakeObject();
@@ -85,7 +105,7 @@ template <typename V>
                 const std::string_view name = Traits::AsString(*KeyOf(item, *key));
                 if (const V* inherited = ElementKeyed(baseline, *key, name))
                 {
-                    if (std::optional<V> inner = PatchFrom(*inherited, item, element))
+                    if (std::optional<V> inner = PatchFrom(*inherited, item, element, StatedBy(before, name)))
                     {
                         Traits::AppendMember(patch, name, std::move(*inner));
                         inheritedChanged = true;
@@ -127,7 +147,7 @@ template <typename V>
             }
             const DataFieldSchema* child =
                 schema != nullptr && schema->Kind == DataFieldKind::Record ? FindChild(*schema, key) : nullptr;
-            if (std::optional<V> inner = PatchFrom(*was, value, child))
+            if (std::optional<V> inner = PatchFrom(*was, value, child, StatedBy(before, key)))
             {
                 Traits::AppendMember(patch, key, std::move(*inner));
                 changed = true;
@@ -142,5 +162,5 @@ template <typename V>
         });
         return changed ? std::optional<V>(std::move(patch)) : std::nullopt;
     }
-    return Traits::Equal(live, baseline) ? std::nullopt : std::optional<V>(live);
+    return Stated(baseline, live, before);
 }

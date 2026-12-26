@@ -6,7 +6,9 @@
 #include <core/json/JsonValue.h>
 
 #include <functional>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 class DataDocument;
@@ -49,9 +51,16 @@ private:
     // The document's root with `change` applied to the value at `key`.
     PropertyEditResult Change(std::string_view key,
                               const std::function<bool(JsonValue& value, const DataFieldSchema&)>& change, DataEdit edit);
-    PropertyEditResult Replace(JsonValue data, DataEdit edit);
+    // Makes the document say `whole`, stating only what differs from what it inherits.
+    PropertyEditResult Replace(JsonValue whole, DataEdit edit);
 
     [[nodiscard]] IDataSubtypeAuthoring* AuthoringOf(const DataDocument& document) const;
+    // The element whose key `key` is, where elements are found by their keys.
+    [[nodiscard]] std::optional<std::string_view> KeyedElementRenamedBy(std::string_view key) const;
+    // Puts `value` in the document's open edit.
+    PropertyEditResult Write(std::string_view key, std::string_view value);
+    // Nothing for a key the shown document's subtype leaves to its schema.
+    std::optional<PropertyEditResult> PreviewSubtypeEdit(std::string_view key, std::string_view value);
 
     DataDocumentSet& Documents;
     std::function<DataDocument*()> Shown;

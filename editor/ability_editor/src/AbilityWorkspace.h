@@ -38,6 +38,7 @@ class Engine;
 class Game;
 class ProblemList;
 class ProjectFileSteps;
+class ProjectVocabulary;
 struct ProjectDescriptor;
 
 // A new ability, its recipe and place asked for first.
@@ -49,8 +50,8 @@ struct ProjectDescriptor;
 class AbilityWorkspace final : public IWorkspace, public IWorkspaceTimeline
 {
 public:
-    AbilityWorkspace(Engine& engine, const ProjectDescriptor& project, Game* module, DocumentSourceSet& sources,
-                     DataDocumentStore& store, ProjectFileSteps* files, PromptQueue& prompts, ActionCatalog& catalog,
+    AbilityWorkspace(Engine& engine, const ProjectDescriptor& project, Game* module, ProjectVocabulary& vocabulary,
+                     DocumentSourceSet& sources, DataDocumentStore& store, ProjectFileSteps* files, PromptQueue& prompts, ActionCatalog& catalog,
                      ProblemList& problems, const DataSubtypeAuthoringSetup& authorings);
     ~AbilityWorkspace() override;
 

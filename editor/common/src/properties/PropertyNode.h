@@ -48,6 +48,8 @@ struct PropertyDescriptor
     std::string Tooltip = {};
     std::vector<std::string> Choices = {};
     AssetType Asset = AssetType::Unknown;
+    // For a data asset, the subtype it has to be; empty for any.
+    std::string DataSubtype = {};
     // A number's range and the step it moves by; Max below Min is unbounded.
     double Min = 0.0;
     double Max = -1.0;

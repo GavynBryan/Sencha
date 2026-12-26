@@ -2,6 +2,7 @@
 
 #include "data/DataAssetFiles.h"
 #include "documents/DocumentSourceSet.h"
+#include "properties/AssetCandidates.h"
 
 #include <assets/cook/AssetFiles.h>
 #include <assets/data/DataDefinitionStaging.h>
@@ -124,6 +125,7 @@ bool DataDocumentStore::CloseDocument(std::size_t index, DirtyDisposition dispos
         }
     }
     document.CancelEdit();
+    ++Changes;
     if (document.IsDirty())
         Resident.RestoreFromFile(document);
     else
@@ -274,6 +276,16 @@ std::vector<std::string> DataDocumentStore::DataAssetPaths(std::string_view subt
     return paths;
 }
 
+std::vector<std::string> DataDocumentStore::AssetPaths(AssetType type, std::string_view dataSubtype) const
+{
+    if (type == AssetType::Data)
+        return DataAssetPaths(dataSubtype);
+    std::vector<std::string> paths;
+    for (AssetCandidate& candidate : FindAssetCandidates(Assets.Registry, type, dataSubtype))
+        paths.push_back(std::move(candidate.Path));
+    return paths;
+}
+
 void DataDocumentStore::CommitEdit(DataDocument& document)
 {
     if (!document.IsEditing())
@@ -309,6 +321,7 @@ void DataDocumentStore::Changed(DataDocument& document)
 
 void DataDocumentStore::Recompose(DataDocument& document)
 {
+    ++Changes;
     Validate(document);
     const bool residentChanged = Resident.Push(document);
     for (const auto& [token, observer] : ChangeObservers)
@@ -436,6 +449,7 @@ ExternalChange DataDocumentStore::FileChangedOnDisk(const std::filesystem::path&
         }
         return ExternalChange::Adopted;
     }
+    ++Changes;
     RecomposeDependentsOf(file);
     return ExternalChange::NotOpen;
 }

@@ -18,13 +18,18 @@ bool ReadAnnounceStep(const JsonValue& authored, const std::string& where, Logic
         && SetLogicBody(out, std::move(announce));
 }
 
-constexpr std::array<std::string_view, 2> kMembers = { "at", "with" };
+constexpr std::array<LogicStepMember, 2> kMembers = { {
+    { .Name = "at", .Form = LogicMemberForm::Entity, .Label = "At",
+      .Summary = "The entity it happens at. Left out, it is this one." },
+    { .Name = "with", .Form = LogicMemberForm::Fields },
+} };
 } // namespace
 
 const LogicStepKind kAnnounceStep{
-    .Member = "announce",
-    .Label = "Announce an event",
-    .Summary = "Tells everyone listening that an event happened, at this entity or another.",
+    .What = { .Name = "announce",
+              .Form = LogicMemberForm::Event,
+              .Label = "Announce an event",
+              .Summary = "Tells everyone listening that an event happened, at this entity or another." },
     .Part = LogicStepPart::Act,
     .Members = kMembers,
     .InCommands = true,
