@@ -44,5 +44,9 @@ struct AuthoredQueryCatalogTraits
     }
 };
 
+// What DataReferenceConstraints::NamedIn says of a field that names a query whose answer can be
+// measured: a number or a yes or no.
+inline constexpr std::string_view kMeasurableQueryNames = "authored_query.measurable";
+
 using AuthoredQueryRegistry = AuthoredCatalog<AuthoredQueryCatalogTraits>;
 using AuthoredQueryRegistrationScope = AuthoredRegistrationScope<AuthoredQueryCatalogTraits>;

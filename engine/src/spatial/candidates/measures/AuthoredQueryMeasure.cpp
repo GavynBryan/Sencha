@@ -122,7 +122,9 @@ namespace candidate_operation
                                  "implementation is its own.";
         DataFieldSchema constants = MakeDataField(DataFieldKind::Record, "arguments", "Constant arguments");
         constants.Required = false;
-        definition.Arguments = Record({ MakeDataField(DataFieldKind::String, "query", "Query"),
+        DataFieldSchema query = MakeDataField(DataFieldKind::String, "query", "Query");
+        query.Reference.NamedIn = kMeasurableQueryNames;
+        definition.Arguments = Record({ std::move(query),
                                         MakeDataField(DataFieldKind::String, "entity_argument", "Entity argument",
                                                       "The query's Entity argument that receives the candidate."),
                                         std::move(constants) });

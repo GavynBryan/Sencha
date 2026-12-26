@@ -58,9 +58,9 @@ struct ConsiderationRule
 [[nodiscard]] bool CompileConsiderationRule(const JsonValue& step, ConsiderationRule& out, std::string_view subject,
                                             std::vector<std::string>& errors);
 
-// Empty, or why `rule` cannot score what `kind` measures: asked once that is known, which
-// for an authored query is when it binds.
-[[nodiscard]] std::string ConsiderationScoreProblem(const ConsiderationRule& rule, MeasuredKind kind);
+// Empty, or why `rule` cannot score what `kind` measures. Without a kind it is one an authored
+// query answers, not known which until the rule binds and it is asked again.
+[[nodiscard]] std::string ConsiderationScoreProblem(const ConsiderationRule& rule, std::optional<MeasuredKind> kind);
 // The same of a rule as it is written, compiled or not.
 [[nodiscard]] std::string ConsiderationScoreProblem(const JsonValue& step, MeasuredKind kind);
 

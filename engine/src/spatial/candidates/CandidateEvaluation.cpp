@@ -94,6 +94,8 @@ bool BindCandidateEvaluation(const CandidateEvaluationDesc& desc,
         std::shared_ptr<const void> state = BindState(definition, criterion.Prepared, environment, subject, errors, ok);
         if (state != nullptr && definition.KindOnceBound != nullptr)
             ok = CriterionScores(criterion, definition.KindOnceBound(state.get()), subject, errors) && ok;
+        if (criterion.Rule.WeighsNothing())
+            continue;
         bound.Criteria_.push_back({ criterion, definition.Measure, std::move(state) });
     }
 

@@ -54,9 +54,10 @@ struct CandidateCriterion
     std::uint32_t AuthoredIndex = 0;
 };
 
-// Whether the criterion's rule can score what its measure says, reporting why not.
-[[nodiscard]] bool CriterionScores(const CandidateCriterion& criterion, MeasuredKind kind, std::string_view subject,
-                                   std::vector<std::string>& errors);
+// Whether the criterion's rule can score what its measure says, reporting why not. Without a
+// kind the measure says it only once it is bound.
+[[nodiscard]] bool CriterionScores(const CandidateCriterion& criterion, std::optional<MeasuredKind> kind,
+                                   std::string_view subject, std::vector<std::string>& errors);
 
 struct CandidateSelection
 {

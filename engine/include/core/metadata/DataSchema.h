@@ -66,15 +66,6 @@ struct DataEnumChoice
     std::string Description;
 };
 
-// What a String field names, for a name out of a catalog the host holds.
-enum class DataNamedIn : std::uint8_t
-{
-    Nothing,
-    // An authored query that answers a number or a yes or no.
-    MeasuringQueries,
-    CandidateMeasures,
-};
-
 struct DataReferenceConstraints
 {
     AssetType AssetTypeFilter = AssetType::Unknown;
@@ -96,9 +87,10 @@ struct DataReferenceConstraints
     // of the contract.
     std::string ParametersOf;
 
-    // String fields only. An editor offers the names there are. Authoring metadata, not part
-    // of the contract: content may be written before what it names is.
-    DataNamedIn NamedIn = DataNamedIn::Nothing;
+    // String fields only. The catalog the name comes from, by the key its owner declares, for an
+    // editor to list. Authoring metadata, not part of the contract: content may be written before
+    // what it names is.
+    std::string NamedIn;
 };
 
 // How an authoring surface should present a field, when the default layout

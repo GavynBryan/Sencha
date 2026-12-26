@@ -151,6 +151,8 @@ void ProjectSession::LoadModule(const std::string& modulePath)
     ModuleSerializers = LendModuleSerializers(*GameModule.Instance, Host.SceneSerializers());
     RegisterGameDataAssets(*GameModule.Instance, Assets());
     Declared->InstallModuleVocabulary(*GameModule.Instance);
+    for (const std::string& refusal : Declared->Errors())
+        log.Warn("vocabulary: {}", refusal);
     GameModule.Instance->OnRegisterMaterialShaders(Host.MaterialShaders());
     for (const std::string& refusal : Host.MaterialShaders().Refusals())
         log.Warn("{}", refusal);

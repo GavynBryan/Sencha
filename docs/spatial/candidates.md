@@ -146,7 +146,8 @@ against each operation's own schema when the asset loads.
 - What scores a value follows from what the value is, by the rule a selection table has too
   (`docs/gameplay/selection.md`): a number needs a `curve`; a yes or no (`entity_tags`, `reachable`,
   `backstop`) has `expect`, the answer that earns the weight, and no curve; a fraction (`visibility`,
-  `route_visibility`) scores as it is unless a curve is given.
+  `route_visibility`) scores as it is unless a curve is given. An `authored_query` is judged when it binds,
+  by what its query answers; before that a score with neither a curve nor `expect` is refused.
 - `"unmeasured": { "score": s }` keeps candidates whose value could not be measured. They score `s`, or pass a Require. Without it they are rejected.
 
 ### Parameters

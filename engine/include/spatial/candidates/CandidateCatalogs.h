@@ -140,6 +140,9 @@ struct CandidateGeneratorCatalogTraits
     }
 };
 
+// What DataReferenceConstraints::NamedIn says of a field that names a measure.
+inline constexpr std::string_view kCandidateMeasureNames = "candidate_measure";
+
 using CandidateMeasureCatalog = AuthoredCatalog<CandidateMeasureCatalogTraits>;
 using CandidateMeasureRegistrationScope = AuthoredRegistrationScope<CandidateMeasureCatalogTraits>;
 using CandidateMeasureHandle = CandidateMeasureCatalog::Handle;

@@ -196,8 +196,10 @@ namespace
             criterion.AppliesTo = definition.AppliesTo;
             criterion.AuthoredIndex = static_cast<std::uint32_t>(index);
 
+            const bool saysOnceBound = definition.KindOnceBound != nullptr;
+            const std::optional<MeasuredKind> kind = saysOnceBound ? std::nullopt : std::optional(definition.Value);
             if (!CompileConsiderationRule(step, criterion.Rule, subject, errors)
-                || (definition.KindOnceBound == nullptr && !CriterionScores(criterion, definition.Value, subject, errors)))
+                || !CriterionScores(criterion, kind, subject, errors))
             {
                 ok = false;
                 continue;
@@ -210,7 +212,7 @@ namespace
                 ok = false;
                 continue;
             }
-            if (criterion.Rule.WeighsNothing())
+            if (criterion.Rule.WeighsNothing() && !saysOnceBound)
                 continue;
             criterion.Prepared = std::move(prepared.State);
             if (prepared.Cost)
@@ -263,8 +265,8 @@ namespace
     }
 }
 
-bool CriterionScores(const CandidateCriterion& criterion, MeasuredKind kind, std::string_view subject,
-                     std::vector<std::string>& errors)
+bool CriterionScores(const CandidateCriterion& criterion, std::optional<MeasuredKind> kind,
+                     std::string_view subject, std::vector<std::string>& errors)
 {
     const std::string problem = ConsiderationScoreProblem(criterion.Rule, kind);
     if (!problem.empty())
@@ -319,7 +321,7 @@ DataSchema MakeCandidateEvaluationSchema()
     DataFieldSchema criterion = MakeDataField(DataFieldKind::Record, "criterion", "Criterion");
     DataFieldSchema measure = MakeDataField(DataFieldKind::String, "measure", "Measure",
                                             "A candidates.measure.* operation.");
-    measure.Reference.NamedIn = DataNamedIn::CandidateMeasures;
+    measure.Reference.NamedIn = kCandidateMeasureNames;
     criterion.Children.push_back(std::move(measure));
     criterion.Children.push_back(ArgumentsField());
     for (DataFieldSchema& field : MakeConsiderationRuleFields("Score unmeasured candidates instead of rejecting them."))

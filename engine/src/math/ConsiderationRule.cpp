@@ -40,8 +40,11 @@ namespace
         bool Expect = false;
     };
 
-    [[nodiscard]] std::string ScoreProblem(ScoredBy given, MeasuredKind kind)
+    [[nodiscard]] std::string ScoreProblem(ScoredBy given, std::optional<MeasuredKind> kind)
     {
+        if (!kind)
+            return given.Curve == given.Expect ? "is a number or a yes or no, so its score has either a curve or 'expect'"
+                                               : std::string{};
         if (kind == MeasuredKind::YesOrNo)
             return given.Curve || !given.Expect
                 ? "is a yes or no, so its score has no curve: 'expect' says which answer earns the weight"
@@ -71,7 +74,7 @@ float ConsiderationRule::Output(float value) const
     return Curve ? EvaluateResponseCurve(*Curve, value) : std::clamp(value, 0.0f, 1.0f);
 }
 
-std::string ConsiderationScoreProblem(const ConsiderationRule& rule, MeasuredKind kind)
+std::string ConsiderationScoreProblem(const ConsiderationRule& rule, std::optional<MeasuredKind> kind)
 {
     return rule.Mode == ConsiderationMode::Score
         ? ScoreProblem({ .Curve = rule.Curve.has_value(), .Expect = rule.Expect.has_value() }, kind)

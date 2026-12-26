@@ -1,5 +1,6 @@
 #include <logic/selection/SelectionTableDesc.h>
 
+#include <authored/AuthoredQueryRegistry.h>
 #include <core/json/JsonEquals.h>
 
 #include <algorithm>
@@ -77,7 +78,7 @@ DataFieldSchema MakeSelectionConsiderationField()
     DataFieldSchema consideration = MakeDataField(DataFieldKind::Record, "consideration", "Consideration");
     DataFieldSchema query = MakeDataField(DataFieldKind::String, "query", "Query",
                                           "What is asked: an authored query that answers a number or a yes or no.");
-    query.Reference.NamedIn = DataNamedIn::MeasuringQueries;
+    query.Reference.NamedIn = kMeasurableQueryNames;
     consideration.Children.push_back(std::move(query));
     consideration.Children.push_back(OpenRecord("entities", "Entity arguments"));
     consideration.Children.push_back(OpenRecord("arguments", "Constant arguments"));

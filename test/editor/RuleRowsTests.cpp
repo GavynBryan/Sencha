@@ -10,6 +10,7 @@ namespace
 constexpr std::string_view kNear = "$.data.criteria[0]";
 constexpr std::string_view kBackstop = "$.data.criteria[1]";
 constexpr std::string_view kSeen = "$.data.criteria[2]";
+constexpr std::string_view kAsked = "$.data.criteria[3]";
 constexpr std::string_view kCount = "$.data.tactics[0].prefers[0]";
 constexpr std::string_view kSees = "$.data.tactics[0].prefers[1]";
 
@@ -24,7 +25,9 @@ struct RuleRowsTest : DataSheetFixture
             "criteria": [
                 { "measure": "candidates.measure.distance", "score": {} },
                 { "measure": "candidates.measure.backstop", "score": {} },
-                { "measure": "candidates.measure.visibility", "score": {}, "require": {} } ] } })");
+                { "measure": "candidates.measure.visibility", "score": {}, "require": {} },
+                { "measure": "candidates.measure.authored_query", "score": {},
+                  "arguments": { "query": "decision.sees_target", "entity_argument": "Target" } } ] } })");
         Write("fighter.sdata", R"({ "type": "decision.agent", "version": 1, "data": { "tactics": [
             { "name": "rush", "prefers": [ { "query": "decision.allies.count", "score": {} },
                                            { "query": "decision.sees_target", "score": {} } ] } ] } })");
@@ -99,6 +102,8 @@ TEST_F(RuleRowsTest, OnlyWhatFitsTheAnswerIsOffered)
     EXPECT_EQ(Offered(kNear, ".score"), (std::vector<std::string>{ "Curve", "Weight" }));
     EXPECT_EQ(Offered(kBackstop, ".score"), (std::vector<std::string>{ "Expect", "Weight" }));
     EXPECT_EQ(Offered(kSeen, ".score"), (std::vector<std::string>{ "Curve", "Weight" }));
+    EXPECT_EQ(Offered(kAsked, ".score"), (std::vector<std::string>{ "Expect", "Weight" }))
+        << "a measure that asks a query judges what the query answers";
     EXPECT_TRUE(Has(Offered(kSeen, ".require"), "Expect")) << "a share may be asked to be whole or none";
 }
 
