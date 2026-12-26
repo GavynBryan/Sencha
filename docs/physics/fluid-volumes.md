@@ -66,7 +66,8 @@ drawn is the side of the plane the eye is on.
 
 `QueryFluidAt` answers for one point: which volume holds it, that volume's surface, and how
 many metres under the surface the point is. `FluidSurfaceNear` finds the surface from outside, within a
-reach straight over or under the point. They are the only ways to ask. Where volumes overlap
+reach straight over or under the point, and `FluidSurfaceAlong` where a ray first goes through one. Content asks the
+last with `physics.trace` and `triggers` set to `fluids`. They are the only ways to ask. Where volumes overlap
 the highest surface counts, so boxes joined into one pool answer as one; between equal
 surfaces it is the volume with the lower entity id.
 

@@ -4801,3 +4801,15 @@ editor decides by the same code as the game. `ChooseTactic` is the exits, the ho
 `HoldsWhileItLives` says whether what an agent runs holds it, and `GoesOn` whether what it chose is what it already does.
 `SelectionOptionBit` is an option in `SelectionContext::Unavailable`. The questions about how far, how high and how fast a
 target is say their units. No type that was public changes, and no save, wire or cooked format does.
+
+## v275
+
+**A trace says which triggers end it.** `physics.trace` and `PhysicsQueryOperations::Trace` take `triggers`
+(`TraceTriggers`) last: `all`, as before, `fluids`, for a fluid volume where the ray goes through its surface, or `none`.
+On a miss the answer's `point` is where the ray ended; it was zero. `physics.ray_end`
+(`PhysicsQueryOperations::RayEnd`) answers that point alone. `FluidQuery.h` gains `FluidSurfaceAlong`. No save,
+wire, scene or cooked format changes.
+
+**A view model answers for its body's sockets.** `sencha.socket_stand_in` (`SocketStandIn`) is a new runtime component,
+`Attachment::Mount` at a socket is the entity whose rig has it, and `Attachment.h` gains `WornOn`. `vfx.beam` and
+`vfx.beam_hold` take `without_socket` before `width`, and `BeamSpec` gains `WithoutSocket`.

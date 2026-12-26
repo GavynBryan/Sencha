@@ -1,6 +1,6 @@
 #include <attach/AttachedLight.h>
 
-#include <attach/AttachmentComponents.h>
+#include <attach/Attachment.h>
 #include <ecs/World.h>
 #include <presentation/HeldEffects.h>
 
@@ -22,7 +22,7 @@ AttachedLightState::Held* AttachedLightState::FindToTakeUp(const World& world, E
         newestFirst, [&](const Held& light) { return light.Timing.Holder.IsSet() && light.Timing.Holder == holder; });
     if (found == newestFirst.end())
         found = std::ranges::find_if(newestFirst, [&](const Held& light) {
-            return light.LastHolder == holder && world.TryGet<Attachment>(light.Entity)->Mount == wornOn;
+            return light.LastHolder == holder && WornOn(*world.TryGet<Attachment>(light.Entity)) == wornOn;
         });
     return found != newestFirst.end() ? &*found : nullptr;
 }

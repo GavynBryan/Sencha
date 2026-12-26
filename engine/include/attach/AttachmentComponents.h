@@ -39,6 +39,7 @@ struct SENCHA_COMPONENT("sencha.attachment") Attachment
 {
     // The body whose list holds it, whatever it is mounted on.
     EntityId Root;
+    // At a socket, the entity whose rig has it: the root, or its SocketStandIn.
     EntityId Mount;
     EntityId Next;
     PresentationOwner Owner;
@@ -52,7 +53,16 @@ struct SENCHA_COMPONENT("sencha.attachment") Attachment
     AttachmentBinding Binding = AttachmentBinding::Origin;
 };
 
-static_assert(std::is_trivially_copyable_v<AttachmentSet> && std::is_trivially_copyable_v<Attachment>,
+// On a body this machine draws from inside: the entity drawn in its place, such as
+// a view model, whose rig answers first for the body's sockets. The body answers
+// for a socket it lacks, and for all of them once it has ended.
+struct SENCHA_COMPONENT("sencha.socket_stand_in") SocketStandIn
+{
+    EntityId Entity;
+};
+
+static_assert(std::is_trivially_copyable_v<AttachmentSet> && std::is_trivially_copyable_v<Attachment>
+                  && std::is_trivially_copyable_v<SocketStandIn>,
               "attachment components must be trivially copyable to live in ECS chunks");
 
 template <>
