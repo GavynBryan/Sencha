@@ -3076,6 +3076,17 @@ described in `docs/navigation/runtime.md`, "Agents".
   changes the protocol.
 - **Trigger:** the first cue of a single shot whose presentation is given its `target`, such as a mark that stays on what it struck.
 
+## A cue at each target of a list, in an ability's file
+
+- **What:** the declaration of a cue op takes `targets` and the pass runs it once for each, but an ability's file may not say
+  so: the loader refuses the field on a cue. Two things have to be decided with it. `at` takes a point or a hit, so a cue
+  cannot be placed where the target is. And a pulse keeps one place for each cue, so of several targets only the last
+  would be shown.
+- **Where:** `Reader::Op` and `CheckOp` (`engine/src/abilities/AbilityDefinitionData.cpp`); `AbilityPass::RunOp`,
+  `PlaceOf` and `GivePulseCue`.
+- **Consumer:** any ability that strikes several at once and shows it on each: a blast, a chain, a sweep.
+- **Trigger:** due now, as the next change to what abilities show.
+
 ## A projectile's crossing time when it stops in the tick
 
 - **What:** a projectile's relocation is timed at the fraction of the tick's chord
