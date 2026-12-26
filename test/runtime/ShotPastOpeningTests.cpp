@@ -613,8 +613,11 @@ TEST(ShotPastOpening, ATraceSaysWhichWayIsUpForItsOwnerWhereItStruck)
             EXPECT_EQ(missed->Up, Vec3d::Zero());
 
             const PhysicsQueryOperations queries(scene.Physics, scene.Entities(), &scene.Sets);
-            ExpectUpAtTheHit(queries.Trace(scene.Muzzle(kIn * 0.4f), scene.Toward(kIn), 30.0f), scene.HallTarget,
-                             GravityFramePast(scene.Door(), DockSide::A, GravityFrame{}));
+            const std::optional<PhysicsTraceAnswer> ofNobody =
+                queries.Trace(scene.Muzzle(kIn * 0.4f), scene.Toward(kIn), 30.0f);
+            ASSERT_TRUE(ofNobody && ofNobody->Hit);
+            EXPECT_EQ(ofNobody->Entity, scene.HallTarget);
+            EXPECT_EQ(ofNobody->Up, Vec3d::Zero()) << "nobody is ignored, so nobody holds the origin";
         }
 }
 

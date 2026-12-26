@@ -374,7 +374,8 @@ An ability is content: an `ability.definition` data asset
   `point` or from another such local, keeps which way something falls there with the place, as it was when the place was found. A
   cue at it, in this phase or a later one, shows what it shows falling that way. For a hit it is what the query answers as `up`.
   `physics.trace` answers it for whoever holds the origin, changed by every opening between them and the hit, so sparks past a
-  link that carries gravity fall as things do there. On the actor's own side it is the actor's own frame to the bit. A game's
+  link that carries gravity fall as things do there. On the actor's own side it is the actor's own frame to the bit. A trace
+  that ignores nobody has nobody holding its origin and answers none. A game's
   query that fills a hit may answer an `up` too (a `vector3`). For one that does not, and at any other place, what a cue shows
   falls as the actor does.
 - **Cues of a pulse.** The pulse of a phase gives up to `kAbilityPulseCueCapacity` (4) cues, each with a condition and a

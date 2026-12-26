@@ -3,6 +3,7 @@
 #include <core/logging/Logger.h>
 #include <ecs/World.h>
 #include <ecs/WorldComponentSchema.h>
+#include <net/NetReplicationComponents.h>
 #include <world/RuntimeWorld.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
@@ -14,6 +15,8 @@
 #include <iterator>
 #include <array>
 #include <cassert>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -823,8 +826,18 @@ void ReplicationRuntime::ForgetPeer(PeerId peer)
     Peers.erase(peer);
 }
 
-void ReplicationRuntime::Reset()
+void ReplicationRuntime::UnmarkClientEntities(World& world) const
 {
+    std::vector<std::pair<NetEntityId, EntityId>> named(ClientMap.All().begin(), ClientMap.All().end());
+    std::ranges::sort(named, {}, [](const auto& entry) { return entry.first.Value; });
+    for (const auto& [id, entity] : named)
+        UnmarkReplicated(world, entity);
+}
+
+void ReplicationRuntime::Reset(World* world)
+{
+    if (world != nullptr)
+        UnmarkClientEntities(*world);
     Identity = ReplicationAuthorityIdentity{};
     Changes.Reset();
     NotFiniteLogs.clear();

@@ -46,7 +46,7 @@ struct SENCHA_RECORD PhysicsTraceAnswer
     SENCHA_LABEL("Region")
     GameplayTagId Region{};
 
-    // For whoever holds the origin. For nobody it is the World's, as the links on the way change it. Zero on a miss.
+    // Which way is up at the hit for the ignored entity. Zero on a miss, and where no entity is ignored.
     SENCHA_FIELD("up")
     SENCHA_LABEL("Up")
     Vec3d Up = Vec3d::Zero();
@@ -73,8 +73,8 @@ public:
     SENCHA_CATEGORY("Physics")
     SENCHA_DESCRIPTION("The first body a ray strikes, through a world link for one hop. The ignored entity is taken "
                        "for whoever holds the origin: within 2.5 m of it, an origin past a link's opening that it is not "
-                       "through starts on the far side. Up is which way is up at the hit for whoever holds the origin: what "
-                       "they let go of there falls the other way.")
+                       "through starts on the far side. Up is which way is up at the hit for that entity: what it lets "
+                       "go of there falls the other way. With no ignored entity it is zero.")
     std::optional<PhysicsTraceAnswer> Trace(
         SENCHA_ARG("origin") SENCHA_LABEL("Origin") SENCHA_HELD_POINT Vec3d origin,
         SENCHA_ARG("direction") SENCHA_LABEL("Direction") Vec3d direction,

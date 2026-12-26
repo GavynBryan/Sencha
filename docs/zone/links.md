@@ -1389,7 +1389,7 @@ so past an opening they are not. `zone/OwnedRay.h` is the one answer to where su
   each of three cases. A ray that started past an opening and met no more says that one, at distance zero. One that went
   through another says the other. One that came back through the last says the one before it, or none when that leaves it on
   the owner's side.
-- Each of the three says which way something falls there that the owner lets go of (`GravityFrame`): as the owner does, changed by
+- All three functions say which way something falls there that the owner lets go of (`GravityFrame`): as the owner does, changed by
   the rule of every link on the way. For a ray that is where it ended, past those before its start and the one it went through.
 
 What decides it:

@@ -1204,7 +1204,7 @@ SessionParticipantRetirement Engine::RetireLocalParticipant()
 
 void Engine::ResetNetSessionState()
 {
-    ReplicationState.Reset();
+    ReplicationState.Reset(RuntimeWorldState != nullptr ? &RuntimeWorldState->Entities() : nullptr);
     CVarPublisherState.Reset();
     CosmeticRelayState.Reset();
     ForgetToldContent(*this, LoggingState.GetLogger<Engine>());

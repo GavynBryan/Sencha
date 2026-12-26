@@ -96,7 +96,7 @@ TEST_F(PhysicsAuthoredQueryTest, ATraceAnswersWhatItStruckAndWhere)
     EXPECT_FALSE(region.IsValid()) << "a box has no regions";
     AuthoredVectorValue up;
     ASSERT_TRUE(Result.Children()[7].TryGetVector(up));
-    EXPECT_EQ(up.Components[1], 1.0) << "nobody holds the origin, so the World's";
+    EXPECT_EQ(up.Components[1], 0.0) << "nobody holds the origin, so nobody falls there";
 }
 
 TEST_F(PhysicsAuthoredQueryTest, AMissIsAnAnswerNotAnAbsence)

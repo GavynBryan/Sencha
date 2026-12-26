@@ -4684,5 +4684,8 @@ fills a hit local may answer it too. `AbilityLocalValue` keeps it as `GravityFra
 from its point, `AbilityHitLayout` gains `Up`, and `AbilityHitField` too, authored `field: up`.
 
 `IsReplicated` answers alike on a client: a snapshot marks what it makes or recognises there with `NetReplicated`, and
-`UnmarkReplicated` takes the mark off what the client keeps and has no name for any longer. `AbilityCueAfter` is now `AbilityCountAfter` (`abilities/AbilityWrappingCount.h`).
+`UnmarkReplicated` takes the mark off what the client keeps and has no name for any longer.
+`ReplicationRuntime::Reset` takes the World, to do the same for all of them when a session ends.
+
+`AbilityCueAfter` is now `AbilityCountAfter` (`abilities/AbilityWrappingCount.h`).
 `kNetProtocolVersion` is 27 and the replication table hash moves. No save, scene or cooked format changes.
