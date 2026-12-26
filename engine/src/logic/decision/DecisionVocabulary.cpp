@@ -59,6 +59,15 @@ std::optional<Vec3d> DecisionQueries::Destination(EntityId agent) const
     return decision->Destination;
 }
 
+std::optional<bool> DecisionQueries::Arrived(EntityId agent, float within) const
+{
+    const DecisionAgent* decision = AgentOf(*Entities, agent);
+    const WorldTransform* at = Entities->TryGetIfRegistered<WorldTransform>(agent);
+    if (decision == nullptr || at == nullptr)
+        return std::nullopt;
+    return HasArrived(*decision, at->Value.Position, within);
+}
+
 std::optional<EntityId> DecisionQueries::Target(EntityId agent) const
 {
     const DecisionAgent* decision = AgentOf(*Entities, agent);

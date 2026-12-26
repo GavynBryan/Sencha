@@ -45,7 +45,9 @@ TEST(TacticClocks, ATagCountsFromTheEndOfTheTacticThatCarriedIt)
     clocks.End();
     EXPECT_FALSE(clocks.IsRunning(kAttack));
     EXPECT_EQ(clocks.SecondsSince(kLeap), 0.0f);
+    EXPECT_TRUE(clocks.RanUntilNow(kAttack));
     clocks.Advance(0.5f);
+    EXPECT_FALSE(clocks.RanUntilNow(kAttack));
     clocks.Begin({ &kAttack, 1 });
     clocks.End();
     EXPECT_FLOAT_EQ(clocks.SecondsSince(kLeap), 0.5f) << "another tactic's end restarted it";
