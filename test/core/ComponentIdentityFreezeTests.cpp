@@ -192,7 +192,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "LinkAperture",        0x7DBAD880B2B0E0FAull, MakeFourCC('L','A','P','T'), 0x0A32C314A9C6E490ull },
     { "ZoneHunt",            0xEA7CCC3654319E0Dull, MakeFourCC('Z','H','N','T'), 0xFF81E3693AADE278ull },
     { "ZoneLightmap",        0xC85ECD44D42C5D5Dull, MakeFourCC('Z','L','M','P'), 0x6ADA8F68311FF9A2ull },
-    { "fluid_solid",         0x384872FD8F901103ull, MakeFourCC('F','S','L','D'), 0x577C1EFD4A556A6Cull },
+    { "fluid_solid",         0x384872FD8F901103ull, MakeFourCC('F','S','L','D'), 0x711795716BE08A41ull },
     { "fluid_solid_tile",    0x078B4CD44520C460ull, MakeFourCC('F','S','T','L'), 0xA4CA1F9ED57C71C8ull },
     { "persistent_id",       0xBB21CC0122FC1DD8ull, MakeFourCC('P','S','I','D'), 0x90C7B65C7C437615ull },
     { "scene_instance",      0x17084CA474E1957Full, MakeFourCC('S','N','I','N'), 0x7CBC4D3D4F625039ull },

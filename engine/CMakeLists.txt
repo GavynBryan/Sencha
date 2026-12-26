@@ -442,6 +442,16 @@ sencha_embed_spirv(
     OUT_HEADER _sencha_fluid_surface_frag_header
 )
 sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fluid_mirrored.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _sencha_fluid_mirrored_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_sencha_fluid_mirrored_frag_spv}"
+    VAR_NAME kSenchaFluidMirroredFragSpv
+    OUT_HEADER _sencha_fluid_mirrored_frag_header
+)
+sencha_compile_shader(
     SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/sencha_fluid_surface.vert.glsl"
     STAGE vert
     OUTPUT_SPV _sencha_fluid_surface_vert_spv
@@ -690,6 +700,7 @@ list(APPEND SENCHA_ENGINE_GENERATED_HEADERS
     "${_fluid_ripple_dip_frag_header}"
     "${_fluid_ripple_map_frag_header}"
     "${_sencha_fluid_surface_frag_header}"
+    "${_sencha_fluid_mirrored_frag_header}"
     "${_sencha_fluid_surface_vert_header}"
     "${_sencha_crt_frag_header}"
     "${_outline_mask_vert_header}"
@@ -796,6 +807,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/ClaimVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/CounterVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionAction.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionAllyVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionProfile.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/logic/decision/DecisionTactic.h"
@@ -1260,6 +1272,7 @@ set(_engine_module_shaders
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/eye_relative_position.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reflection_sampling.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_behind.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_reflection.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_depth.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/clip_depth.glsli")
 

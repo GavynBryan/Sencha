@@ -22,6 +22,12 @@ FluidSolid
     SENCHA_OPTIONAL
     SENCHA_TOOLTIP("Seconds until it is fluid again, shrinking from its edge meanwhile. 0 lasts for good.")
     float Lasts = 0.0f;
+
+    SENCHA_FIELD("unevenness")
+    SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("Metres its edge falls short of the radius asked for, at most, by another amount at each corner of "
+                   "the grid. No more than half the radius.")
+    float Unevenness = 0.0f;
 };
 
 #if !defined(SENCHA_CODEGEN)

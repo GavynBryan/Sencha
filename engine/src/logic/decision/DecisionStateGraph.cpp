@@ -173,8 +173,8 @@ std::vector<std::string> FindDecisionStateProblems(const DecisionStateGraph& gra
         if (!reachable[index])
             problems.push_back(std::format("nothing leads to state '{}'", state.Name));
         if (graph.States.size() > 1 && state.Exits.empty() && MayHaveNothingToRun(state, table))
-            problems.push_back(std::format("state '{}' can be stuck with nothing to do: every tactic in it has needs, and "
-                                           "no exit leads out of it",
+            problems.push_back(std::format("state '{}' can be stuck with nothing to do: it has no tactic without "
+                                           "needs, and no exit leads out of it",
                                            state.Name));
     }
     FindShortConditions(table, queries, decisionSeconds, problems);

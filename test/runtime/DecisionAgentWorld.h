@@ -25,6 +25,7 @@
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <logic/decision/DecisionAgentSystem.h>
+#include <logic/decision/DecisionAllyVocabulary.h>
 #include <logic/decision/DecisionVocabulary.h>
 #include <navigation/NavAgent.h>
 #include <perception/ObservationMemory.h>
@@ -41,6 +42,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -127,9 +129,11 @@ struct DecisionAgentWorld
     TestMood Mood;
     AuthoredQueryRegistry Queries;
     DecisionQueries Decisions{ Entities };
+    DecisionAllyQueries Allies{ Entities };
     std::optional<AuthoredQueryDispatcher> Dispatcher;
     std::vector<AuthoredQueryBindingToken> Asked;
     std::optional<AuthoredApiBindings> DecisionsAsked;
+    std::optional<AuthoredApiBindings> AlliesAsked;
     std::optional<DecisionAgents> Agents;
     std::uint64_t Tick = 0;
     // How many runs of kWhereItStands a tick may start.
@@ -137,6 +141,8 @@ struct DecisionAgentWorld
     std::vector<EntityId> LeftAlone;
     bool HoldEveryone = false;
     std::vector<std::string> Ended;
+    std::vector<EntityId> Stopped;
+    std::function<void(EntityId)> WhenChosen;
     AbilityId Act;
     AbilityId Idle;
     // What each new agent may run.
@@ -185,7 +191,12 @@ struct DecisionAgentWorld
                            },
                            .OptionEnded = [this](World&, EntityId, const DecisionOption& option) {
                                Ended.emplace_back(option.Name);
-                           } });
+                           },
+                           .OptionChosen = [this](World&, EntityId agent, const DecisionOption&, bool) {
+                               if (WhenChosen)
+                                   WhenChosen(agent);
+                           },
+                           .Stopped = [this](World&, EntityId agent) { Stopped.push_back(agent); } });
     }
 
     ~DecisionAgentWorld()
@@ -321,6 +332,14 @@ struct DecisionAgentWorld
         }
     }
 
+    // Ends the ability the agent runs, as a phase that is over does, without a decision.
+    void EndAbility(EntityId agent)
+    {
+        Entities.GetResource<AbilityRequestQueue>().Push(
+            { .Kind = AbilityRequestKind::Cancel, .Actor = agent, .Ability = StateOf(agent).Running, .Instigator = agent });
+        RunAbilityPass(Entities, AbilityHost{}, FixedSimTime{ .TickIndex = Tick });
+    }
+
     [[nodiscard]] bool Requested(AbilityId ability) const
     {
         return std::ranges::any_of(Entities.TryGetResource<AbilityRequestQueue>()->Pending, [&](const AbilityRequest& request) {
@@ -343,11 +362,13 @@ private:
         (void)scope.Declare(TestMood::Describe("test.eager"));
         (void)scope.Declare(TestMood::Describe("test.near"));
         DeclareAuthoredApi<DecisionQueries>(nullptr, &scope);
+        DeclareAuthoredApi<DecisionAllyQueries>(nullptr, &scope);
         EXPECT_TRUE(scope.Commit());
         Dispatcher.emplace(Queries);
         Asked.push_back(Dispatcher->Bind<&TestMood::Read<&TestMood::Eager>>(Queries.Find("test.eager"), Mood));
         Asked.push_back(Dispatcher->Bind<&TestMood::Read<&TestMood::Near>>(Queries.Find("test.near"), Mood));
         DecisionsAsked.emplace(BindAuthoredApi(nullptr, &*Dispatcher, Decisions));
+        AlliesAsked.emplace(BindAuthoredApi(nullptr, &*Dispatcher, Allies));
     }
 
     void Decide()
