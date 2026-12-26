@@ -673,14 +673,16 @@ Three channels carry what happened, all in replicated state:
 
 - **Discrete cues** — a `cue` op outside a pulse appends to the actor's
   `AbilityCueLog`, a ring of eight entries with a u16 serial, the activation, the
-  op, the tick and the place (a hit's point, or a vector). An op run over
+  op, the tick and the place (a hit's point and normal, or a vector). What a hit struck is left out: level geometry has no
+  name on the wire, and the target is part of what a guess is matched by. An op run over
   a target list makes one entry per target, and an entry carries its ordinal among the op's entries at that target that
   tick, counted by the pass rather than read back from the ring. It keeps which way what made it fell then, the actor or a shot, and what
   presents it falls by that on every machine ([particles/runtime.md](../particles/runtime.md), "Which way they fall").
   Code that appends one gives that frame beside the entry (`AppendAbilityCue`, `AppendSourcedCue`), and one set in the entry
   asserts.
 - **Pulse cues** — a `cue` op in a pulse list writes no log entry, so an automatic weapon costs none. The record keeps, for
-  each cue of the pulse (`AbilityRecord::PulseCues`), where it was last given, which way things fall there, and in how many pulses of the phase it was given. One whose `when` fails, or that the pulse never reached, is not counted. One
+  each cue of the pulse (`AbilityRecord::PulseCues`), where it was last given, with the normal and the entity where that is a
+  hit, which way things fall there, and in how many pulses of the phase it was given. One whose `when` fails, or that the pulse never reached, is not counted. One
   given before an op that ended the activation in the same pulse is. An op that runs over a target list counts once a
   pulse, at the last target.
 - **Sustained presentation** — a phase's `present` entries are held as leases while

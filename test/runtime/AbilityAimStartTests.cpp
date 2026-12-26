@@ -377,6 +377,22 @@ TEST(AbilityAimStart, TheOwnersGuessAndTheAuthoritysCueAreOneOccurrenceAtOnePlac
         }
 }
 
+// The entity it struck may have no name on the wire, so an entry that held it would not match the owner's guess.
+TEST(AbilityAimStart, AnImpactHasTheNormalOfWhatItStruckAndNamesNoTarget)
+{
+    for (const Runs runs : { Runs::AsTheAuthority, Runs::AsTheOwner })
+    {
+        SCOPED_TRACE(runs == Runs::AsTheOwner ? "as the owner" : "as the authority");
+        Shooting scene(runs, kGunLength);
+        scene.FaceTheDoorFrom(0.5f);
+        scene.Shoot();
+        const std::optional<AbilityCueEntry> impact = scene.LastCue("cue.impact");
+        ASSERT_TRUE(impact.has_value());
+        EXPECT_LT((impact->Normal - scene.HallDoor.Rotation.RotateVector(kIn)).Magnitude(), 1.0e-3f) << impact->Normal;
+        EXPECT_FALSE(impact->Target.IsValid());
+    }
+}
+
 // The far side's way is that of the same shooter once they have gone through.
 TEST(AbilityAimStart, WhatIsShownThereFallsTheWayOfTheSideItIsOn)
 {

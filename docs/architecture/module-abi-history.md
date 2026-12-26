@@ -4666,7 +4666,8 @@ save, scene or cooked format changes.
 `LastGravityFrame`, and gains `PulseCues` (`AbilityPulseCues`): for each of up to `kAbilityPulseCueCapacity` cues of a
 phase's pulse its `AbilityCuePlace` and in how many pulses it was given, with which of them was given last. A pulse with more cues
 than that is refused (`capacity`). A cue whose `when` failed is no longer shown. `AbilityOp::Pulsed` is now `PulseCue`, the
-cue's number, and `AtAimStart` is new.
+cue's number, and `AtAimStart` and `AtHit` are new. A cue at a whole hit is given its normal, which was
+zero, so `by_surface` rows answer for it, and one of a pulse the entity struck as well.
 `AbilityPresentationState::Shown` counts each cue in place of the pulses.
 A record received from the authority no longer says how often it pulsed: `AbilityRecord::Pulse` is 0 there.
 

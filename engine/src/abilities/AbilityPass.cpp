@@ -439,13 +439,20 @@ void AbilityPass::End(const AbilityActor& actor, std::size_t slot, AbilityEndRea
             .Phase = record.Phase, .Element = element });
 }
 
-AbilityCuePlace AbilityPass::PlaceOf(const AbilityActor& actor, const AbilityOp& op, const AbilityInputs& inputs)
+AbilityCuePlace AbilityPass::PlaceOf(const AbilityActor& actor, std::size_t slot, const AbilityOp& op,
+                                     const AbilityInputs& inputs)
 {
     AbilityCuePlace place;
     place.GravityFrame = GravityFrameForEffect(op.AtAimStart ? inputs.AimStart().GravityFrame
                                                              : GravityFrameOfRoot(Entities, actor.Entity));
-    // A hit local is handed on as its entity, point or normal, never as its record.
-    if (op.At && Evaluator.Read(*op.At, Reading(inputs), Scratch) && !Scratch.TryGetEntity(place.Target))
+    if (op.AtHit != kAbilityNoLocal)
+    {
+        const AbilityLocalValue& hit = actor.Locals(slot).Values[op.AtHit];
+        place.Point = hit.Point;
+        place.Normal = hit.Normal;
+        place.Target = hit.Entity;
+    }
+    else if (op.At && Evaluator.Read(*op.At, Reading(inputs), Scratch))
         (void)AuthoredValueTraits<Vec3d>::Decode(Scratch, place.Point);
     return place;
 }
@@ -525,16 +532,17 @@ VerbAnswer AbilityPass::AcquireHold(const AbilityActor& actor, std::size_t slot,
 Vec3d AbilityPass::GiveCue(const AbilityActor& actor, std::size_t slot, const AbilityOp& op,
                            const AbilityInputs& inputs, std::uint16_t index)
 {
-    const AbilityCuePlace place = PlaceOf(actor, op, inputs);
+    const AbilityCuePlace place = PlaceOf(actor, slot, op, inputs);
     AbilityRecord& running = actor.Record(slot);
     if (op.PulseCue != kAbilityNoPulseCue)
         GivePulseCue(running, op, place);
     else if (AbilityCueLog* log = Predicting ? &Entities.TryGet<AbilityPredictedCues>(actor.Entity)->Log
                                              : Entities.TryGet<AbilityCueLog>(actor.Entity))
+        // Not what a hit struck: a wall has no name on the wire, and a guess is matched with the authority's entry by this.
         (void)AppendAbilityCue(*log, place.GravityFrame,
                                { .Cue = op.Cue, .Activation = running.Identity, .Op = index, .Tick = Now.TickIndex,
-                                 .Point = place.Point, .Normal = place.Normal, .Target = place.Target,
-                                 .Ordinal = NextCueOrdinal(actor.Entity, running.Identity, index, place.Target) });
+                                 .Point = place.Point, .Normal = place.Normal, .Target = Target,
+                                 .Ordinal = NextCueOrdinal(actor.Entity, running.Identity, index, Target) });
     return place.Point;
 }
 

@@ -87,6 +87,8 @@ struct AbilityOp
     bool EndsOnFail = false;
     GameplayTagId Cue;
     std::optional<CompiledAuthoredValue> At;
+    // The local when `At` is a whole hit, whose normal and entity the cue has with its point.
+    std::uint8_t AtHit = kAbilityNoLocal;
     // `At` is `aim.start` or a local set from it, so what the cue shows falls as things do at the muzzle.
     bool AtAimStart = false;
     // Its number among the cues of its phase's pulse, which AbilityRecord::PulseCues carries. None for a discrete cue,

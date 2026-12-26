@@ -767,7 +767,9 @@ namespace
             op.At = Reads(InputFor(at, DataFieldKind::Vector));
             op.AtAimStart = ReadsAimStart(at);
             const std::optional<Shape> shape = ShapeOf(at);
-            if (shape != Shape::Vector && shape != Shape::Hit)
+            if (shape == Shape::Hit)
+                op.AtHit = LocalSlot(at.Local);
+            else if (shape != Shape::Vector)
                 Error("local_type", declared.Key, declared.Path + ".at", "a cue is placed at a point or a hit");
         }
 

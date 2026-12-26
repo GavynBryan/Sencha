@@ -157,7 +157,8 @@ private:
     VerbAnswer AcquireHold(const AbilityActor& actor, std::size_t slot, const AbilityOp& op,
                            const AuthoredReadContext& reading, std::uint16_t index);
     void Pulse(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition);
-    [[nodiscard]] AbilityCuePlace PlaceOf(const AbilityActor& actor, const AbilityOp& op, const AbilityInputs& inputs);
+    [[nodiscard]] AbilityCuePlace PlaceOf(const AbilityActor& actor, std::size_t slot, const AbilityOp& op,
+                                          const AbilityInputs& inputs);
     [[nodiscard]] bool Live(const AbilityActor& actor, std::size_t slot) const;
     // An ended guess stays while the authority's copy of it still runs.
     [[nodiscard]] bool AuthorityRuns(const AbilityActor& actor, const AbilityRecord& guess) const;

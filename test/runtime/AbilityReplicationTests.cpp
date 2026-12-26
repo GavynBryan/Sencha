@@ -1179,6 +1179,26 @@ TEST_F(AbilityReplication, AFlashAndAnImpactOfOnePulseAreEachShownToTheirOwnerWh
     ExpectShownAt(Client.Impacts, { kStruck.Point });
 }
 
+TEST_F(AbilityReplication, APulsesImpactHasTheNormalAndTheEntityItStruck)
+{
+    const EntityId struck = Authority.Entities.CreateEntity();
+    Authority.Entities.AddComponent<NetReplicated>(struck);
+    Grant(kFlashAndImpact, "asset://abilities/automatic.sdata");
+    Authority.Trace.Struck = kStruck;
+    Authority.Trace.Struck->Entity = struck;
+    StepShownEverywhere();
+    StepShownEverywhere({ { kFire, InputEdgeKind::Press } });
+    for (const Machine* machine : { &Authority, &Client })
+    {
+        SCOPED_TRACE(machine == &Authority ? "the authority" : "an observer");
+        ASSERT_EQ(machine->Impacts.Normals.size(), 1u);
+        EXPECT_LT((machine->Impacts.Normals[0] - kStruck.Normal).Magnitude(), 0.02f) << machine->Impacts.Normals[0];
+    }
+    EXPECT_EQ(AuthorityRecord().PulseCues.Cues[1].Place.Target, struck);
+    ASSERT_TRUE(Mirror(struck).IsValid());
+    EXPECT_EQ(RemoteRecords().Records[0].PulseCues.Cues[1].Place.Target, Mirror(struck));
+}
+
 // Three of eight pulses strike something, and one snapshot tells of all eight.
 TEST_F(AbilityReplication, ACueWhoseConditionFailsNowAndThenIsShownAsOftenAsItWasGiven)
 {
