@@ -427,8 +427,6 @@ What later tickets should know:
   `PackageBlobOf` its entry. `PackageReader::Read` says why it failed and
   `IAssetContent::Read` can only say that it did, so decide there where the reason goes; the ticket's limits
   ask for it once, with the asset's name.
-- **P12:** `PackageFileOutput::Publish` is the step that replaces files. Call it only after
-  `WritePackage` has succeeded.
 - **P12:** packages are compressed at zstd level 9. On 52 MB of Loss Function's cooked files the
   command-line zstd of the same version took them to 11.3 MB in about a second at levels 3 to 9, and to 7.9 MB
   in 17 seconds at level 19. A release build may want the second, so the level is for the

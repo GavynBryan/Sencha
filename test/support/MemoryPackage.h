@@ -53,6 +53,12 @@ public:
         return true;
     }
 
+    [[nodiscard]] bool Finish(std::string&) override
+    {
+        ++TimesFinished;
+        return true;
+    }
+
     [[nodiscard]] std::shared_ptr<const PackageReader> Open(std::string& error) const
     {
         const auto volumeAt = [this](std::uint32_t volume) -> std::shared_ptr<const IByteRange> {
@@ -94,6 +100,7 @@ public:
     }
 
     std::vector<std::vector<std::byte>> Volumes;
+    int TimesFinished = 0;
 };
 
 // Bytes zstd cannot make smaller.

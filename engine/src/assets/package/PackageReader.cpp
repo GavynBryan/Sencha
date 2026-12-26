@@ -83,8 +83,13 @@ namespace
             volume = blob.Volume;
         }
         for (const ContentManifestEntry& entry : table.Entries)
-            if (const std::optional<PackageBlobId> blob = PackageBlobOf(entry); !blob || blob->Value >= table.Blobs.size())
+        {
+            const std::optional<PackageBlobId> blob = PackageBlobOf(entry);
+            if (!blob || blob->Value >= table.Blobs.size())
                 return std::format("has no blob for '{}'", entry.Path);
+            if (table.Blobs[blob->Value].RawHash != entry.ContentHash)
+                return std::format("has the wrong blob for '{}'", entry.Path);
+        }
         return {};
     }
 
@@ -139,7 +144,12 @@ std::shared_ptr<const PackageReader> PackageReader::OpenFiles(const std::filesys
 
 bool PackageReader::Read(PackageBlobId id, std::vector<std::byte>& out, std::string& error) const
 {
-    const PackageBlob& blob = Table.Blobs.at(id.Value);
+    if (id.Value >= Table.Blobs.size())
+    {
+        error = std::format("the package has no blob {}", id.Value);
+        return false;
+    }
+    const PackageBlob& blob = Table.Blobs[id.Value];
     if (blob.RawSize > kMaxPackagedAssetBytes)
     {
         error = std::format("it is {} bytes, and an asset in a package may be {}", blob.RawSize, kMaxPackagedAssetBytes);

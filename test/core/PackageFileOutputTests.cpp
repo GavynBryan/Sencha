@@ -33,7 +33,6 @@ namespace
             PackageFileOutput output(First());
             std::string error;
             ASSERT_TRUE(WritePackage(runs, 1, output, error)) << error;
-            ASSERT_TRUE(output.Publish(error)) << error;
         }
 
         // Every file here by name, and gives each a time no write would.
@@ -138,16 +137,17 @@ TEST_F(PackageFileOutputTest, VolumesThePackageNoLongerHasAreRemoved)
     ExpectHolds({ Zone("a", 1) });
 }
 
-TEST_F(PackageFileOutputTest, APackageThatIsNotPublishedChangesNothing)
+TEST_F(PackageFileOutputTest, APackageThatFailsChangesNothing)
 {
     Write({ Zone("a", 1), Zone("b", 2) });
     NamesOnceAged();
+    PackagedRun broken = Zone("d", 4);
+    broken.front().Content = nullptr;
+    for (const std::vector<PackagedRun>& runs : { std::vector{ broken }, std::vector{ Zone("c", 3), broken } })
     {
         PackageFileOutput output(First());
         std::string error;
-        PackagedRun broken = Zone("d", 4);
-        broken.front().Content = nullptr;
-        EXPECT_FALSE(WritePackage(std::vector{ Zone("c", 3), broken }, 1, output, error));
+        EXPECT_FALSE(WritePackage(runs, 1, output, error));
     }
     EXPECT_EQ(NamesWritten(), Names{});
     ExpectHolds({ Zone("a", 1), Zone("b", 2) });
@@ -158,8 +158,7 @@ TEST_F(PackageFileOutputTest, SaysWhichFileCouldNotBeWritten)
     fs::create_directories(Root / "game.001.spak");
     PackageFileOutput output(First());
     std::string error;
-    ASSERT_TRUE(WritePackage(std::vector{ Zone("a", 1), Zone("b", 2) }, 1, output, error)) << error;
-    EXPECT_FALSE(output.Publish(error));
+    EXPECT_FALSE(WritePackage(std::vector{ Zone("a", 1), Zone("b", 2) }, 1, output, error));
     EXPECT_NE(error.find("game.001.spak"), std::string::npos) << error;
     EXPECT_FALSE(fs::exists(First())) << "the first file is put in place last";
 }

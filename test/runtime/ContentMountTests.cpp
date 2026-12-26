@@ -206,7 +206,6 @@ TEST(ContentMount, ADamagedManifestMountsNothingAndIsReported)
     EXPECT_EQ(stack.Log.Errors().size(), 1u);
 }
 
-// Found by the version each file says, so nobody has to try to load it.
 TEST(ContentMount, ARootPastTheLastMountIsReportedAndMountsNothing)
 {
     const ContentRoot root("too-many");
@@ -219,6 +218,7 @@ TEST(ContentMount, ARootPastTheLastMountIsReportedAndMountsNothing)
     EXPECT_TRUE(stack.Assets.Registry.Records().empty());
 }
 
+// Found by the version each file says, so nobody has to try to load it.
 TEST(ContentMount, AssetsInAnotherFormatAreCountedAndStillMounted)
 {
     const ContentRoot root("formats");

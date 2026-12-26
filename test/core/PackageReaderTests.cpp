@@ -167,6 +167,7 @@ TEST(PackageReader, RefusesATableWhoseBlobsAreNotInTheFiles)
         { "volumes backwards", [](PackageTable& t) { t.Blobs[1].Volume = 1; t.Blobs[2].Volume = 0; }, "out of order" },
         { "volume that is not there", [](PackageTable& t) { t.Blobs[3].Volume = 2; }, "volume 2 of the package is not there" },
         { "asset with no such blob", [](PackageTable& t) { t.Entries[0].Blob = "4"; }, "no blob for 'asset://0'" },
+        { "asset with another's blob", [](PackageTable& t) { t.Entries[0].Blob = "1"; }, "wrong blob for 'asset://0'" },
         { "asset with a file for a blob", [](PackageTable& t) { t.Entries[1].Blob = "levels/a"; }, "no blob for 'asset://1'" },
         { "asset with part of a number", [](PackageTable& t) { t.Entries[1].Blob = "1x"; }, "no blob for 'asset://1'" },
         { "asset with nothing for a blob", [](PackageTable& t) { t.Entries[1].Blob.clear(); }, "no blob for 'asset://1'" },
@@ -206,6 +207,11 @@ TEST(PackageReader, RefusesABlobPastTheLimitAndReadsTheOthers)
     std::string error;
     std::vector<std::byte> read;
     EXPECT_TRUE(package.Open(error)->Read(PackageBlobId{ 1 }, read, error)) << error;
+}
+
+TEST(PackageReader, RefusesABlobItDoesNotHave)
+{
+    EXPECT_NE(WhyUnread(TwoVolumes(), PackageBlobId{ 4 }).find("no blob 4"), std::string::npos);
 }
 
 TEST(PackageReader, RefusesVolumesOfTwoBuilds)

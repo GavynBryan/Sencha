@@ -11,7 +11,7 @@
 
 namespace
 {
-    const std::filesystem::path kFile = std::filesystem::temp_directory_path() / "sencha_byte_range.txt";
+    std::filesystem::path TestFile() { return std::filesystem::temp_directory_path() / "sencha_byte_range.txt"; }
 
     std::string ReadText(const IByteRange& range, std::uint64_t offset, std::size_t size)
     {
@@ -23,8 +23,8 @@ namespace
 
 TEST(FileRange, ReadsFromAnyPlaceInAnyOrder)
 {
-    ASSERT_TRUE(WriteFileText(kFile, "0123456789"));
-    const std::shared_ptr<const IByteRange> range = OpenFileRange(kFile);
+    ASSERT_TRUE(WriteFileText(TestFile(), "0123456789"));
+    const std::shared_ptr<const IByteRange> range = OpenFileRange(TestFile());
     ASSERT_NE(range, nullptr);
     EXPECT_EQ(range->Size(), 10u);
     EXPECT_EQ(ReadText(*range, 7, 3), "789");
@@ -34,8 +34,8 @@ TEST(FileRange, ReadsFromAnyPlaceInAnyOrder)
 
 TEST(FileRange, RefusesToReadPastTheEnd)
 {
-    ASSERT_TRUE(WriteFileText(kFile, "0123456789"));
-    const std::shared_ptr<const IByteRange> range = OpenFileRange(kFile);
+    ASSERT_TRUE(WriteFileText(TestFile(), "0123456789"));
+    const std::shared_ptr<const IByteRange> range = OpenFileRange(TestFile());
     ASSERT_NE(range, nullptr);
     std::vector<std::byte> out(4);
     EXPECT_FALSE(range->ReadAt(7, out));
@@ -44,16 +44,16 @@ TEST(FileRange, RefusesToReadPastTheEnd)
 
 TEST(FileRange, IsNothingForWhatIsNotAFile)
 {
-    EXPECT_EQ(OpenFileRange(kFile.parent_path() / "sencha_no_such_file"), nullptr);
-    EXPECT_EQ(OpenFileRange(kFile.parent_path()), nullptr);
+    EXPECT_EQ(OpenFileRange(TestFile().parent_path() / "sencha_no_such_file"), nullptr);
+    EXPECT_EQ(OpenFileRange(TestFile().parent_path()), nullptr);
 }
 
 TEST(FileRange, GoesOnReadingAFileThatWasReplaced)
 {
-    ASSERT_TRUE(WriteFileText(kFile, "first"));
-    const std::shared_ptr<const IByteRange> range = OpenFileRange(kFile);
+    ASSERT_TRUE(WriteFileText(TestFile(), "first"));
+    const std::shared_ptr<const IByteRange> range = OpenFileRange(TestFile());
     ASSERT_NE(range, nullptr);
-    ASSERT_TRUE(WriteFileText(kFile, "other"));
+    ASSERT_TRUE(WriteFileText(TestFile(), "other"));
     EXPECT_EQ(ReadText(*range, 0, 5), "first");
 }
 
@@ -62,8 +62,8 @@ TEST(FileRange, SeveralThreadsReadDifferentPlacesAtOnce)
     std::string text;
     for (int i = 0; i < 10000; ++i)
         text += static_cast<char>('a' + i % 26);
-    ASSERT_TRUE(WriteFileText(kFile, text));
-    const std::shared_ptr<const IByteRange> range = OpenFileRange(kFile);
+    ASSERT_TRUE(WriteFileText(TestFile(), text));
+    const std::shared_ptr<const IByteRange> range = OpenFileRange(TestFile());
     ASSERT_NE(range, nullptr);
     std::vector<int> right(4, 0);
     {

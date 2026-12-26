@@ -58,7 +58,9 @@ namespace
                 if (!EndVolume(volume, {}))
                     return false;
             const std::vector<std::byte> table = EncodePackageTable(Table);
-            return table.empty() ? Fail("its table of contents could not be made") : EndVolume(0, table);
+            if (table.empty())
+                return Fail("its table of contents could not be made");
+            return EndVolume(0, table) && Output.Finish(Error);
         }
 
         PackageReport Report;

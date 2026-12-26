@@ -31,6 +31,10 @@ public:
     // Adds to the end of a volume. Volumes begin in order from 0, and any that has begun
     // may be added to.
     [[nodiscard]] virtual bool Append(std::uint32_t volume, std::span<const std::byte> bytes) = 0;
+
+    // The package is whole. Called once, last, and never for a package that failed. False,
+    // with why in `error`, when it could not be put where it belongs.
+    [[nodiscard]] virtual bool Finish(std::string& error) = 0;
 };
 
 struct PackageReport

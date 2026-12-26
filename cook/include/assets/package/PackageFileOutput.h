@@ -14,7 +14,7 @@
 #include <vector>
 
 // A package written to its files. A volume that comes out as it already stands on the disk
-// is left alone; the others wait beside theirs until the package is published.
+// is left alone; the others wait beside theirs until the package is whole.
 class PackageFileOutput final : public IPackageOutput
 {
 public:
@@ -23,9 +23,8 @@ public:
     [[nodiscard]] bool Append(std::uint32_t volume, std::span<const std::byte> bytes) override;
 
     // Puts the volumes in place, the first last, and removes those the package no longer
-    // has. False, with why in `error`, when it could not. Stopped part way, it can leave
-    // volumes of two builds, which do not open.
-    [[nodiscard]] bool Publish(std::string& error);
+    // has. Stopped part way, it can leave volumes of two builds, which do not open.
+    [[nodiscard]] bool Finish(std::string& error) override;
 
 private:
     class Volume

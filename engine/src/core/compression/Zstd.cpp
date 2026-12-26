@@ -12,6 +12,9 @@ std::vector<std::byte> ZstdCompress(std::span<const std::byte> raw, int level)
 
 bool ZstdDecompress(std::span<const std::byte> stored, std::span<std::byte> raw)
 {
+    // ZSTD_decompress also takes several frames in a row.
+    if (ZSTD_findFrameCompressedSize(stored.data(), stored.size()) != stored.size())
+        return false;
     const std::size_t size = ZSTD_decompress(raw.data(), raw.size(), stored.data(), stored.size());
-    return ZSTD_isError(size) == 0 && size == raw.size() && !stored.empty();
+    return ZSTD_isError(size) == 0 && size == raw.size();
 }

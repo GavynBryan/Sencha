@@ -801,7 +801,7 @@ A package holds one content root. It is a file, `game.spak`, and once that is la
 `WritePackage` (`assets/package/PackageWriter.h`, in the cook) gives its bytes to an
 `IPackageOutput` and knows no file. `PackageFileOutput` is the one that writes files: it compares
 each volume with the one already there while the bytes arrive, and touches the file only if they
-come to differ. Volume 0 is replaced last. A build stopped before that leaves later volumes the old
+come to differ. The files change only once the package is whole, volume 0 last. A build stopped before that leaves later volumes the old
 table does not know, and the footers' hashes refuse them.
 
 `PackageReader` (`assets/package/PackageReader.h`, in the engine) reads from `IByteRange`, bytes

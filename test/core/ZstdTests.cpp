@@ -48,3 +48,17 @@ TEST(Zstd, RefusesEveryTruncation)
     for (std::size_t size = 0; size < stored.size(); ++size)
         EXPECT_FALSE(ZstdDecompress(std::span(stored).first(size), read)) << size;
 }
+
+TEST(Zstd, RefusesAnythingAfterTheFrame)
+{
+    const std::vector<std::byte> stored = ZstdCompress(kRaw, 9);
+    std::vector<std::byte> twice = stored;
+    twice.insert(twice.end(), stored.begin(), stored.end());
+    std::vector<std::byte> read(kRaw.size() * 2);
+    EXPECT_FALSE(ZstdDecompress(twice, read));
+
+    std::vector<std::byte> trailing = stored;
+    trailing.push_back(std::byte{});
+    read.resize(kRaw.size());
+    EXPECT_FALSE(ZstdDecompress(trailing, read));
+}

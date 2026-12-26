@@ -19,7 +19,7 @@ bool PackageFileOutput::Append(std::uint32_t volume, std::span<const std::byte> 
     return Volumes.at(volume).Append(bytes);
 }
 
-bool PackageFileOutput::Publish(std::string& error)
+bool PackageFileOutput::Finish(std::string& error)
 {
     for (std::size_t volume = Volumes.size(); volume-- > 0;)
         if (!Volumes[volume].Publish())

@@ -220,7 +220,9 @@ that honest.
 
 **zstd, like Recast, is an OBJECT library with hidden symbols, and PRIVATE.** Its own headers mark
 every function for export, so the build defines that mark empty; a system library in the same
-process may carry another zstd. `scripts/check_engine_hides_zstd.sh` looks at the built engine.
+process may carry another zstd. `scripts/check_engine_hides_zstd.sh` looks at the built engine on
+Linux. A DLL is not covered: MinGW exports everything it holds. Windows binds a name to the DLL it
+came from, so two copies do not mix there.
 It is built with no assembly and no threads, which gives one input one output on every machine.
 
 **Vulkan is headers to everyone and a loader to nobody.** The engine opens the
@@ -237,7 +239,7 @@ still needs the Vulkan SDK, for its headers and `glslc`.
 ### Confined libraries
 
 One folder may name each of these, and `cmake/CheckConfinement.cmake` fails when any other source
-file includes its header or uses its names. Comments do not count. It has one rule for each, run by the
+file includes its header or uses its names. A comment counts too. It has one rule for each, run by the
 ctest named after it, and needs no build:
 
 | Rule and ctest | Confined | To | Because |
@@ -251,7 +253,8 @@ ctest named after it, and needs no build:
 
 A new library that must stay in one place is a `confine()` line there and a name in the root
 `CMakeLists.txt`. A second place for one of these is a decision to review, not a formality. A rule
-that finds nothing even where its library is allowed fails, since its pattern must be wrong.
+fails when one of its patterns finds nothing even where the library is allowed, since that pattern
+must be wrong.
 
 ## Without presets (CMake < 3.23)
 

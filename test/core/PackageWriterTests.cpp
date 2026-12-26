@@ -187,12 +187,32 @@ TEST(PackageWriter, NamesTheAssetItCannotPackage)
     EXPECT_NE(ErrorOf({ { missing } }).find("'asset://missing' could not be read"), std::string::npos);
 }
 
+TEST(PackageWriter, FinishesAPackageOnceAndAFailedOneNever)
+{
+    PackagedAsset missing = AssetOf("asset://missing", {});
+    missing.Content = nullptr;
+    const PackagedAsset good = AssetOf("asset://good", NoiseBytes(10, 13));
+    EXPECT_EQ(Packaged({ { good } }).TimesFinished, 1);
+    for (const PackagedRun& run : { PackagedRun{ missing }, PackagedRun{ good, missing } })
+    {
+        MemoryPackage package;
+        std::string error;
+        EXPECT_FALSE(WritePackage(std::vector{ run }, 1, package, error));
+        EXPECT_EQ(package.TimesFinished, 0);
+    }
+}
+
 TEST(PackageWriter, AnOutputThatFailsFailsThePackage)
 {
     class FullDisk final : public IPackageOutput
     {
     public:
         [[nodiscard]] bool Append(std::uint32_t, std::span<const std::byte>) override { return Left-- > 0; }
+        [[nodiscard]] bool Finish(std::string&) override
+        {
+            ADD_FAILURE() << "finished a package that failed";
+            return true;
+        }
         int Left = 0;
     };
     MemoryPackage whole;

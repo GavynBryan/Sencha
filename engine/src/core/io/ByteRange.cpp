@@ -63,7 +63,7 @@ namespace
     bool MeasureFile(FileHandle file, std::uint64_t& size)
     {
         struct stat about{};
-        if (::fstat(file, &about) != 0 || S_ISDIR(about.st_mode))
+        if (::fstat(file, &about) != 0 || !S_ISREG(about.st_mode))
             return false;
         size = static_cast<std::uint64_t>(about.st_size);
         return true;
