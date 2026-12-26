@@ -77,7 +77,7 @@ private:
     void CollectChangedMoving(const StoragePartitionSet& partitions);
     void MatchTouched(World& world);
     void MakeBody(const World& world, EntityId entity);
-    void WakeWhatNewSolidsMet();
+    void WakeBodiesOverlappingNewSolids();
     void MatchBody(World& world, BodyRecord& record);
     void MakeAgain(World& world, BodyRecord& record, BodyMotion before);
     template <typename Leaves>
