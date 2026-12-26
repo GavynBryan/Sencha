@@ -414,13 +414,14 @@ A scene cooked only as a world's zone waits for the world's next cook.
 
 #### What is deleted, and when
 
-Of the published files, only one an index entry named is deleted, never one found
-lying in `.cooked`, which a person may have put there. A file another entry still
-names stays. The index is saved without an entry before the entry's files go. A
-cooked world has an entry like a cooked scene's: its source is the `.sworld`, and its
-file the `.swmap`. A world cooked before it had one keeps its files until it is cooked
-again. The cook's own folders, `.cook-state`, `.staging` and `_world-generations`, hold nothing
-else, and what is not needed in them goes whether an entry named it or not.
+`.cooked` belongs to the cook: it holds what its index names, and the cook's own
+files and folders. When a project is opened, anything else in it goes: what a gone
+source published, a file its source no longer makes, an older cooker's layout. Content
+made by hand goes beside the sources, never in `.cooked`. The index is saved without an
+entry before the entry's files go. A cooked world has an entry like a cooked scene's:
+its source is the `.sworld`, and its file the `.swmap`. The cook's own folders,
+`.cook-state`, `.staging` and `_world-generations`, hold nothing else, and what is not
+needed in them goes whether an entry named it or not.
 
 A world cook publishes a changed zone beside its last copy, so a game that is running
 can still load the one its world names. What a world needs is what its `.swmap` loads: the scenes it
@@ -441,7 +442,7 @@ scenes it is composed from in all of them.
 | A document is cooked by itself | What its last cook published and this one does not: the mesh of a cell that is now empty, a lightmap the profile withdraws. In the cook's own transaction, and unregistered from the running editor. |
 | A source is moved or trashed in Kyusu | What it published by itself; of a world, its `.swmap`. |
 | A bake is kept | All but the four used last of that step. |
-| A project is opened, in Kyusu or by the command-line cook | What sources that are gone published; what is kept for scenes that are gone; every unfinished cook in `.staging`; copies of zones that no cooked world loads. |
+| A project is opened, in Kyusu or by the command-line cook | Every file in `.cooked` that no index entry names, the files of sources that are gone among them; what is kept for scenes that are gone; every unfinished cook in `.staging`; copies of zones that no cooked world loads. |
 | A command-line cook ends well | The same, so a game packaged after it holds none of what it replaced. Not while Kyusu has the project open. |
 
 Opening a project clears only when no other Kyusu or command-line cook has it
@@ -450,7 +451,7 @@ does not hold it, so one started from an older cook of a world can miss a zone i
 not loaded yet. An index of another version names nothing, so nothing published
 is cleared by it. A branch without a level counts as the level being gone: going
 back to it cooks the level again. So does a level opened from outside the project's
-content; a world from outside has no entry, and keeps its files. A prefab brought back from the trash is cooked by the next Play.
+content; a world from outside has no entry, so its files go and its next Play cooks it again. A prefab brought back from the trash is cooked by the next Play.
 
 A packaged game leaves out `.cook-state`, `.staging`, `.lock`, `.trash` and per-user state.
 
