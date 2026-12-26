@@ -121,30 +121,57 @@ TEST(BoxMapLayout, NoLabelLiesOnABoxHoweverItsArrowRuns)
     }
 }
 
-TEST(BoxMapLayout, NoLabelLiesOnABoxInAnyGraphOfFourBoxesThatWereNotPutByHand)
+namespace
 {
-    constexpr std::size_t kBoxes = 4;
-    std::size_t onBoxes = 0;
-    for (std::uint32_t arrows = 0; arrows < (1u << (kBoxes * (kBoxes - 1))); ++arrows)
+constexpr std::size_t kGraphBoxes = 4;
+constexpr std::uint32_t kGraphs = 1u << (kGraphBoxes * (kGraphBoxes - 1));
+
+// Each bit of `graph` is an arrow from one box to another, straight or `withOutlets` from an outlet beside it.
+BoxMap GraphOf(std::uint32_t graph, bool withOutlets)
+{
+    BoxMap map;
+    for (std::size_t i = 0; i < kGraphBoxes; ++i)
     {
-        BoxMap map;
-        for (std::size_t i = 0; i < kBoxes; ++i)
-            map.Boxes.push_back(Named(std::to_string(i).c_str()));
-        std::uint32_t bit = 0;
-        for (std::size_t from = 0; from < kBoxes; ++from)
-            for (std::size_t to = 0; to < kBoxes; ++to)
-                if (from != to && ((arrows >> bit++) & 1u) != 0)
-                    map.Arrows.push_back({ .Key = std::to_string(bit), .From = from, .To = to,
-                                           .Label = "once nobody is left" });
-        const LaidOutBoxMap laid = LayOutBoxMap(map);
-        for (std::size_t i = 0; i < laid.Labels.size(); ++i)
-        {
-            onBoxes += std::ranges::any_of(laid.Boxes, [&](const Rect2d& box) { return box.Overlaps(laid.Labels[i]); }) ? 1u : 0u;
-            // Two in a stack are half a line and half the way between their arrows from their own.
-            ASSERT_LE(DistanceToRoute(laid.Arrows[i], laid.Labels[i].Center()), 24.0f) << "label " << i << ", arrows " << arrows;
-        }
-        ASSERT_EQ(onBoxes, 0u) << "arrows " << arrows;
+        map.Boxes.push_back(Named(std::to_string(i).c_str()));
+        if (withOutlets)
+            map.Boxes.back().Outlets = { { "next", "Next" } };
     }
+    std::uint32_t bit = 0;
+    for (std::size_t from = 0; from < kGraphBoxes; ++from)
+        for (std::size_t to = 0; to < kGraphBoxes; ++to)
+        {
+            if (from == to || ((graph >> bit++) & 1u) == 0)
+                continue;
+            map.Arrows.push_back({ .Key = std::to_string(bit), .From = from, .To = to, .Label = "once nobody is left" });
+            if (withOutlets)
+                map.Arrows.push_back({ .Key = std::to_string(bit) + "o", .From = from, .Outlet = 0, .To = to, .Label = "next" });
+        }
+    return map;
+}
+
+void ExpectLabelsClearAndOnTheirArrows(const BoxMap& map, float mostAway)
+{
+    const LaidOutBoxMap laid = LayOutBoxMap(map);
+    for (std::size_t i = 0; i < laid.Labels.size(); ++i)
+    {
+        ASSERT_FALSE(OverlapsAny(laid.Boxes, laid.Labels[i])) << "label " << i;
+        ASSERT_LE(DistanceToRoute(laid.Arrows[i], laid.Labels[i].Center()), mostAway) << "label " << i;
+    }
+}
+} // namespace
+
+TEST(BoxMapLayout, InAnyGraphOfFourBoxesLabelsAreClearOfBoxesAndOnTheirArrows)
+{
+    // Half a line of the label, and half the way to the other arrow of the two.
+    for (std::uint32_t graph = 0; graph < kGraphs && !HasFatalFailure(); ++graph)
+        ExpectLabelsClearAndOnTheirArrows(GraphOf(graph, false), 24.0f);
+}
+
+TEST(BoxMapLayout, InAnyGraphOfFourBoxesWithOutletsLabelsAreClearOfBoxesAndOnTheirArrows)
+{
+    // Up to four lines, on arrows each less than 30 from the next.
+    for (std::uint32_t graph = 0; graph < kGraphs && !HasFatalFailure(); ++graph)
+        ExpectLabelsClearAndOnTheirArrows(GraphOf(graph, true), 70.0f);
 }
 
 TEST(BoxMapLayout, NoArrowOfAnyArrangementCrossesABoxBetweenWhereItCanGoAround)

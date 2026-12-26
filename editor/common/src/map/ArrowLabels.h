@@ -22,5 +22,6 @@ struct LabelStack
 [[nodiscard]] LabelStack StackLabels(std::span<const std::size_t> arrows, const LaidOutBoxMap& laid);
 
 // Each stack where its arrows run clear of every box and of the stacks before it, as near to its
-// usual place as that is; clear of the boxes alone if it must be, and in its usual place if not even that.
+// usual place as that is; clear of the boxes alone if it must be, and in its usual place if not even that. Arrows that
+// run apart there carry their own labels.
 void PlaceLabels(const BoxMap& map, std::span<const LabelStack> stacks, LaidOutBoxMap& laid);
