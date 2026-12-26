@@ -78,13 +78,6 @@ LeaseKeys KeysOf(const LogicGraphRun& run)
     return LeaseKeys(run.Self, "logic graph", 0);
 }
 
-bool LostItsTarget(const LeaseKeys& keys, const LogicHold& hold, const World& world, const VerbDispatcher& verbs)
-{
-    const std::span<const HeldLease> leases = verbs.LeasesUnder(keys);
-    const auto held = std::ranges::find(leases, keys.Owner(hold.Number), &HeldLease::Owner);
-    return held == leases.end() || (held->Target.IsValid() && !world.IsAlive(held->Target));
-}
-
 LogicHold::Status StatusOf(LeaseStanding standing)
 {
     switch (standing)
@@ -100,10 +93,11 @@ LogicHold::Status StatusOf(LeaseStanding standing)
 LogicHold::Status HoldStatusNow(const LogicGraphRun& run, const LogicHold& hold, const World& world,
                                 VerbDispatcher& verbs)
 {
-    const LeaseKeys keys = KeysOf(run);
-    if (hold.Is != LogicHold::Status::Held || LostItsTarget(keys, hold, world, verbs))
+    if (hold.Is != LogicHold::Status::Held)
         return hold.Is;
-    return StatusOf(verbs.StandingOf(world, HoldBody(run, hold.Step).Call.Binding.Verb, keys.Owner(hold.Number)));
+    const LeaseOwner owner = KeysOf(run).Owner(hold.Number);
+    const VerbId verb = HoldBody(run, hold.Step).Call.Binding.Verb;
+    return verbs.HasLostTarget(world, verb, owner) ? hold.Is : StatusOf(verbs.StandingOf(world, verb, owner));
 }
 
 bool AsksForTheSameLease(const LogicLeaseAsked& left, const LogicLeaseAsked& right)
@@ -208,6 +202,7 @@ void LogicGraphHolding::Settle(LogicHold& hold, LogicHold::Status status, const 
                                     .Failed = failed,
                                     .Answer = answer,
                                     .Verb = HoldBody(Run, hold.Step).Call.Binding.Verb });
+    Run.Changes += hold.Is != status ? 1 : 0;
     hold.Is = status;
 }
 
@@ -359,7 +354,7 @@ void LogicGraphHolding::Look()
             continue;
         const LeaseOwner owner = Keys.Owner(hold.Number);
         const VerbId verb = HoldBody(Run, hold.Step).Call.Binding.Verb;
-        if (LostItsTarget(Keys, hold, Host.Entities, Host.Verbs))
+        if (Host.Verbs.HasLostTarget(Host.Entities, verb, owner))
         {
             (void)Host.Verbs.ReleaseLease(verb, owner, SourceFor(hold.Instigator));
             Acquire(hold);

@@ -43,6 +43,8 @@ file(GLOB_RECURSE FIRST_PARTY_FILES
     "${REPO}/engine/include/*.h"
     "${REPO}/cook/*.h"
     "${REPO}/cook/*.cpp"
+    "${REPO}/level/*.h"
+    "${REPO}/level/*.cpp"
     "${REPO}/engine/src/*.h"
     "${REPO}/engine/src/*.cpp"
     "${REPO}/editor/*.h"

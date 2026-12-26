@@ -3,7 +3,7 @@
 // BVH), Indirect lights feed the probe bounce without baking a lightmap, no
 // volume means no file, and probe inputs restale the cook hash. Headless.
 
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 
@@ -104,7 +104,7 @@ protected:
 TEST_F(ProbeCookTest, AuthoredVolumeBakesSprobeArtifact)
 {
     const fs::path levelPath = AuthorLevel(LightBakeContribution::Direct, true);
-    const DocumentCookResult result = CookDocument(levelPath, Root, 16.0);
+    const DocumentCookResult result = CookDocument(levelPath, Root);
     ASSERT_TRUE(result.Success) << result.Error;
 
     EXPECT_EQ(result.ProbeVolumeCount, 1u);
@@ -135,7 +135,7 @@ TEST_F(ProbeCookTest, AuthoredVolumeBakesSprobeArtifact)
 TEST_F(ProbeCookTest, StructureOnlyRecookPreservesProbes)
 {
     const fs::path level = AuthorLevel(LightBakeContribution::Direct, true);
-    ASSERT_TRUE(CookDocument(level, Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(level, Root).Success);
     ASSERT_TRUE(fs::exists(Root / ".cooked/levels/test/probes.sprobe"));
     ProbeVolumeFile before;
     ASSERT_TRUE(LoadCookedProbes(before));
@@ -146,7 +146,7 @@ TEST_F(ProbeCookTest, StructureOnlyRecookPreservesProbes)
     structureOnly.TargetSteps = { std::string(CookStepIds::RenderMeshes) };
 
     const DocumentCookResult preserved = CookDocument(
-        level, Root, 16.0, nullptr, nullptr, {},
+        level, Root, nullptr, nullptr,
         DocumentCookOptions{ .Profile = &structureOnly });
     ASSERT_TRUE(preserved.Success) << preserved.Error;
 
@@ -159,7 +159,7 @@ TEST_F(ProbeCookTest, StructureOnlyRecookPreservesProbes)
 TEST_F(ProbeCookTest, NoVolumeCooksNoSprobe)
 {
     const fs::path levelPath = AuthorLevel(LightBakeContribution::Direct, false);
-    const DocumentCookResult result = CookDocument(levelPath, Root, 16.0);
+    const DocumentCookResult result = CookDocument(levelPath, Root);
     ASSERT_TRUE(result.Success) << result.Error;
 
     EXPECT_EQ(result.ProbeVolumeCount, 0u);
@@ -170,7 +170,7 @@ TEST_F(ProbeCookTest, NoVolumeCooksNoSprobe)
 TEST_F(ProbeCookTest, IndirectLightFeedsProbeBounceWithoutBakingDirect)
 {
     const fs::path levelPath = AuthorLevel(LightBakeContribution::Indirect, true);
-    const DocumentCookResult result = CookDocument(levelPath, Root, 16.0);
+    const DocumentCookResult result = CookDocument(levelPath, Root);
     ASSERT_TRUE(result.Success) << result.Error;
 
     // The Indirect light stays out of the lightmap entirely...
@@ -189,11 +189,13 @@ TEST_F(ProbeCookTest, IndirectLightFeedsProbeBounceWithoutBakingDirect)
 TEST_F(ProbeCookTest, NoneLightContributesNothingToProbes)
 {
     const fs::path levelPath = AuthorLevel(LightBakeContribution::None, true);
-    const DocumentCookResult result = CookDocument(levelPath, Root, 16.0);
+    CookProfile black = BuiltInCookProfiles().front();
+    black.Bake.SkyLight = {};
+    black.Bake.GroundLight = {};
+    const DocumentCookResult result = CookDocument(levelPath, Root, nullptr, nullptr, { .Profile = &black });
     ASSERT_TRUE(result.Success) << result.Error;
 
-    // Volume still bakes (the file exists) but a None light adds no bounce,
-    // and the default ambient is black: an all-zero payload.
+    // The volume is baked all the same, and holds nothing.
     ProbeVolumeFile file;
     ASSERT_TRUE(LoadCookedProbes(file));
     ASSERT_EQ(file.Volumes.size(), 1u);
@@ -205,28 +207,27 @@ TEST_F(ProbeCookTest, RestalesOnVolumeMoveAndProbeTuningOnlyWhenVolumesExist)
 {
     const uint64_t at0 = CookDocument(
         AuthorLevel(LightBakeContribution::Direct, true, Vec3d{ 0, 2, 0 }),
-        Root, 16.0).ContentHash;
+        Root).ContentHash;
     const uint64_t at1 = CookDocument(
         AuthorLevel(LightBakeContribution::Direct, true, Vec3d{ 1, 2, 0 }),
-        Root, 16.0).ContentHash;
+        Root).ContentHash;
     EXPECT_NE(at0, at1);
 
-    LightingCookParams defaults{};
-    LightingCookParams brightSky{};
-    brightSky.Probe.SkyColor = Vec3d(1.0f, 1.0f, 1.0f);
+    CookProfile brightSky = BuiltInCookProfiles().front();
+    brightSky.Bake.SkyLight = { 1.0, 1.0, 1.0 };
 
     const fs::path withVolume = AuthorLevel(LightBakeContribution::Direct, true);
     const uint64_t volDefault =
-        CookDocument(withVolume, Root, 16.0, nullptr, nullptr, defaults).ContentHash;
+        CookDocument(withVolume, Root).ContentHash;
     const uint64_t volSky =
-        CookDocument(withVolume, Root, 16.0, nullptr, nullptr, brightSky).ContentHash;
+        CookDocument(withVolume, Root, nullptr, nullptr, { .Profile = &brightSky }).ContentHash;
     EXPECT_NE(volDefault, volSky);
 
     const fs::path noVolume = AuthorLevel(LightBakeContribution::Direct, false);
     const uint64_t plainDefault =
-        CookDocument(noVolume, Root, 16.0, nullptr, nullptr, defaults).ContentHash;
+        CookDocument(noVolume, Root).ContentHash;
     const uint64_t plainSky =
-        CookDocument(noVolume, Root, 16.0, nullptr, nullptr, brightSky).ContentHash;
+        CookDocument(noVolume, Root, nullptr, nullptr, { .Profile = &brightSky }).ContentHash;
     EXPECT_EQ(plainDefault, plainSky);
 }
 
@@ -241,18 +242,18 @@ TEST_F(ProbeCookTest, IndirectLightMoveRestalesCookedSceneAndProbeBounce)
     // a cooked scene containing the light's previous transform.
     const uint64_t noVolA = CookDocument(
         AuthorLevel(LightBakeContribution::Indirect, false, volumeAt, lightA),
-        Root, 16.0).ContentHash;
+        Root).ContentHash;
     const uint64_t noVolB = CookDocument(
         AuthorLevel(LightBakeContribution::Indirect, false, volumeAt, lightB),
-        Root, 16.0).ContentHash;
+        Root).ContentHash;
     EXPECT_NE(noVolA, noVolB);
 
     // With a volume its bounce is baked, so the same move must restale.
     const uint64_t volA = CookDocument(
         AuthorLevel(LightBakeContribution::Indirect, true, volumeAt, lightA),
-        Root, 16.0).ContentHash;
+        Root).ContentHash;
     const uint64_t volB = CookDocument(
         AuthorLevel(LightBakeContribution::Indirect, true, volumeAt, lightB),
-        Root, 16.0).ContentHash;
+        Root).ContentHash;
     EXPECT_NE(volA, volB);
 }

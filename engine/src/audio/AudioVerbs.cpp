@@ -64,21 +64,28 @@ VerbAdmission AudioOperations::Loop(const VerbInvocation& invocation, AuthoredDa
     VerbAdmission admission = VerbAdmission::Accepted;
     const VoiceId voice = Start(
         sound, { .Gain = gain, .Looping = true, .Target = target.value_or(EntityId{}), .Point = point }, admission);
-    if (admission == VerbAdmission::Accepted)
-        Loops.emplace_back(invocation.Owner, voice);
+    if (admission != VerbAdmission::Accepted)
+        return admission;
+    LetGoOfLoop(invocation.Owner);
+    Loops.emplace_back(invocation.Owner, voice);
     return admission;
 }
 
-VerbAdmission AudioOperations::EndLoop(const VerbInvocation& invocation)
+void AudioOperations::LetGoOfLoop(const LeaseOwner& owner)
 {
     SoundPlayer* sounds = Sounds();
     std::erase_if(Loops, [&](const std::pair<LeaseOwner, VoiceId>& loop) {
-        if (loop.first != invocation.Owner)
+        if (loop.first != owner)
             return false;
         if (sounds != nullptr)
             sounds->LetGo(loop.second);
         return true;
     });
+}
+
+VerbAdmission AudioOperations::EndLoop(const VerbInvocation& invocation)
+{
+    LetGoOfLoop(invocation.Owner);
     return VerbAdmission::Accepted;
 }
 

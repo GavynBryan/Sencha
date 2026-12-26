@@ -1,7 +1,7 @@
-#include "document/CookGraph.h"
-#include "document/CookReceipt.h"
-#include "document/CookStepCache.h"
-#include "document/CookedLeftovers.h"
+#include "cook/CookGraph.h"
+#include "cook/CookReceipt.h"
+#include "cook/CookStepCache.h"
+#include "cook/CookedLeftovers.h"
 
 #include <assets/cook/CookedCache.h>
 #include <core/io/FileBytes.h>

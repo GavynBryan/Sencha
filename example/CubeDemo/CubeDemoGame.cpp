@@ -35,7 +35,6 @@
 #include <world/serialization/SceneSerializer.h>
 #include <world/build/EntityBuildPackage.h>
 
-#include <assets/cook/AudioCook.h>
 #include <assets/cook/ContentImporters.h>
 #include <assets/cook/ImportOnDemand.h>
 
@@ -227,9 +226,7 @@ void CubeDemoGame::OnStart(GameStartupContext&)
     }
 
     {
-        AudioClipImporter audioImporter;
         ContentImporterSet importers(&engine.Jobs());
-        importers.Registry().Register(audioImporter);
         (void)ImportAssetsOnDemand("assets", importers.Registry(), logging);
     }
 

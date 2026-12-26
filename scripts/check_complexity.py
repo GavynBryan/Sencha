@@ -27,7 +27,7 @@ import subprocess
 import sys
 
 LIMIT = 15
-TREES = ("engine", "cook", "editor")
+TREES = ("engine", "cook", "level", "editor")
 SKIP = 77
 
 

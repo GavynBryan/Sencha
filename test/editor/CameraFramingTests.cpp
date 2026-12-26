@@ -1,5 +1,7 @@
 #include "WorkspaceFixture.h"
 
+#include "document/SelectionBounds.h"
+
 #include "viewport/CameraFraming.h"
 #include "viewport/EditorCamera.h"
 
@@ -61,7 +63,7 @@ TEST_F(FrameSelectionTest, ThePointOfAnEntityWithoutBoundsIsFramedWithTheRest)
     const EntityId empty = Scene().CreateEntity({ 20.0f, 0.0f, 0.0f });
     Select({ SelectableRef::EntitySelection(Registry(), brush), SelectableRef::EntitySelection(Registry(), empty) });
 
-    const std::optional<Aabb3d> spanned = Scene().SelectionWorldBounds(Workspace.Selection.GetSelection());
+    const std::optional<Aabb3d> spanned = SelectionWorldBounds(Scene(), Workspace.Selection.GetSelection());
     ASSERT_TRUE(spanned.has_value());
     EXPECT_FLOAT_EQ(spanned->Max.X, 20.0f);
     EXPECT_FLOAT_EQ(spanned->Min.X, -0.5f);

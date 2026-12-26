@@ -6,7 +6,7 @@
 // as something that will not move. Every component below is one the code used
 // to add by hand, so a silent drop here is a silent return to that.
 
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/EditorDocument.h"
 #include "document/DocumentSerialization.h"
 #include "../support/LooseContent.h"

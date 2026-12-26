@@ -16,7 +16,7 @@
 //     ./build/test/level_cook_tests --gtest_filter=TraversalWorld.Generate
 
 #include "document/DocumentSerialization.h"
-#include "document/WorldCook.h"
+#include "cook/WorldCook.h"
 #include "document/WorldDocument.h"
 
 #include <core/logging/LoggingProvider.h>
@@ -133,7 +133,7 @@ TEST(TraversalWorld, Generate)
     ASSERT_TRUE(world.SaveWorldAs(authored.string()));
 
     const WorldCookResult cooked =
-        CookWorld(world, assetsRoot, 16.0, logging, nullptr);
+        CookWorld(world, assetsRoot, logging, nullptr);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
     EXPECT_EQ(cooked.ZoneCount, static_cast<std::size_t>(kRoomCount));
 

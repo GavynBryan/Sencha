@@ -2327,6 +2327,18 @@ TEST_F(ResponsesFixture, AvailabilityCountsWhoListensAtTheEntityByNameAndNotWhoL
     EXPECT_EQ(Events->OccurrencesHeld(), 0u);
 }
 
+TEST_F(ResponsesFixture, AMachineThatIsNotTheAuthorityIsUnsureOnlyOfWhatSomethingListensFor)
+{
+    const EntityId bare = WorldState.CreateEntity();
+    const EntityId door = Place(Bindings({ Binding("open", "test.used", kRecordSelf) }));
+    ASSERT_EQ(SetEnabled(door, "open", false), VerbAdmission::Accepted);
+    WorldState.SetResource(SimulationAuthority{ .Authoritative = false });
+    EXPECT_TRUE(Events->Availability(bare, TestUsed{ door }).RuntimeStateKnown) << "nothing would answer it anywhere";
+    const AuthoredEventAvailability answer = Events->Availability(door, TestUsed{ door });
+    EXPECT_FALSE(answer.RuntimeStateKnown);
+    EXPECT_EQ(answer.Readiness, AuthoredEventReadiness::Available) << "it is not told what is switched off";
+}
+
 TEST_F(ResponsesFixture, AvailabilityDoesNotCountAListenerWhoseZoneRunsNoLogic)
 {
     const PersistentEntityId leverName{ 0x71 };

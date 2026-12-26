@@ -12,19 +12,6 @@ class PhysicsWorld;
 class StoragePartitionSet;
 class World;
 
-inline uint64_t PackEntity(EntityId entity)
-{
-    return (static_cast<uint64_t>(entity.Generation) << 32)
-        | static_cast<uint64_t>(entity.Index);
-}
-
-// No entity has generation 0, so a body left at BodyDesc's default unpacks to none.
-inline EntityId UnpackEntity(uint64_t value)
-{
-    const auto generation = static_cast<uint32_t>(value >> 32);
-    return generation == 0 ? EntityId{} : EntityId{ static_cast<uint32_t>(value & 0xffffffffu), generation };
-}
-
 // Simulation-wide ECS-to-body bridge. One instance owns every backend rigid
 // body for the unified runtime World. Storage partitions control backend
 // residency; they are not separate scenes or separate binding owners.
@@ -73,9 +60,18 @@ public:
 private:
     struct BodyRecord;
     struct SceneState;
+    // What decides which bodies are followed here (physics/BodyFollowing.h).
+    struct Hands
+    {
+        bool HasAuthority = true;
+        EntityId Predicted{};
+
+        friend bool operator==(const Hands&, const Hands&) = default;
+    };
 
     bool Ready(const World& world) const;
     SceneState& EnsureState(World& world);
+    [[nodiscard]] static Hands HandsNow(const World& world);
     void CollectColliders(const StoragePartitionSet& partitions);
     void CollectChanged(const StoragePartitionSet& partitions);
     void CollectChangedMoving(const StoragePartitionSet& partitions);
@@ -90,6 +86,7 @@ private:
     std::vector<BodyRecord> Owned; // by entity
     std::unique_ptr<SceneState> State;
     uint64_t LastStructuralVersion = 0;
+    Hands LastHands{};
     uint64_t ReconcileCount = 0;
     uint64_t BodySetChanges = 0;
 };

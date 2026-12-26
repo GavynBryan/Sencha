@@ -17,13 +17,16 @@ AttachResult AttachedLightState::Hold(World& world, AttachedLightSpec spec, std:
     const float steady = spec.Attachment.Light.Intensity;
     spec.Attachment.Light.Intensity = 0.0f;
 
+    std::erase_if(Lights, [&](const Held& light) { return !IsAttached(world, light.Entity); });
     const auto held = std::ranges::find_if(
         Lights, [&](const Held& light) { return light.Timing.Holder.IsSet() && light.Timing.Holder == holder; });
     if (held != Lights.end())
     {
-        PointLightComponent* light = world.IsAlive(held->Entity) ? world.TryGet<PointLightComponent>(held->Entity) : nullptr;
-        if (light == nullptr)
-            return AttachResult::NoRoot;
+        const LightAttachmentSpec& at = spec.Attachment;
+        const AttachResult moved = MoveAttachment(world, held->Entity, at.Root, at.Root, at.Socket, at.Placement);
+        if (moved != AttachResult::Updated)
+            return moved;
+        PointLightComponent* light = world.TryGet<PointLightComponent>(held->Entity);
         light->Color = spec.Attachment.Light.Color;
         light->Range = spec.Attachment.Light.Range;
         light->PacksFirst = spec.Attachment.Light.PacksFirst;

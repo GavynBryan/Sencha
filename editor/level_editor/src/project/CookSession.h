@@ -1,9 +1,9 @@
 #pragma once
 
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 
 #include <jobs/AsyncTaskQueue.h>
-#include <project/CookProfile.h>
+#include <cook/CookProfile.h>
 
 #include <cstdint>
 #include <filesystem>
@@ -83,8 +83,8 @@ public:
     // failed. Not told when the session goes first.
     using Finished = std::function<void(CookOutcome)>;
 
-    CookSession(LoggingProvider& logging, ConsoleRegistry& console, AsyncTaskQueue& tasks,
-                WorldDocument& world, ProjectDescriptor* project, RuntimeAssets* assets);
+    CookSession(LoggingProvider& logging, AsyncTaskQueue& tasks, WorldDocument& world, ProjectDescriptor* project,
+                RuntimeAssets* assets);
     ~CookSession();
 
     // The document or world being edited, saved first.
@@ -103,6 +103,8 @@ public:
     void RecookDependents(std::span<const std::string> savedSources);
 
     [[nodiscard]] std::vector<CookProfile> AvailableProfiles() const;
+    // The project's.
+    [[nodiscard]] std::string DefaultProfileId() const;
     void RegisterCommands(ConsoleRegistry& registry, std::string_view commandOwner);
 
     [[nodiscard]] bool IsActive() const;
@@ -170,13 +172,11 @@ private:
     [[nodiscard]] std::vector<Unit> ListUnits(const CookList& list, std::shared_ptr<WorldDocument> read);
     [[nodiscard]] bool HoldsSavedWorld(const std::filesystem::path& file) const;
     [[nodiscard]] std::shared_ptr<WorldDocument> ReadWorld(const std::filesystem::path& file, std::string& error);
-    [[nodiscard]] double CellSize() const;
 
     std::function<bool(std::string& error)> SaveGate;
     std::function<void(const EditorDocument&)> SceneObserver;
 
     LoggingProvider& Logging;
-    ConsoleRegistry& Console;
     AsyncTaskQueue& Tasks;
     WorldDocument& World_;
     ProjectDescriptor* Project_ = nullptr;

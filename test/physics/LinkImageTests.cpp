@@ -6,6 +6,8 @@
 #include <physics/BodyInOpening.h>
 #include <physics/CharacterMover.h>
 #include <physics/PhysicsQueries.h>
+#include <world/SimulationAuthority.h>
+#include <world/SimulationTimeline.h>
 #include <zone/CrossesZones.h>
 
 #include <gtest/gtest.h>
@@ -680,6 +682,35 @@ TEST(LinkImage, WhoComesThroughStopsAtACrateJustPastTheDoor)
         EXPECT_NEAR(rooms.Local(In::Room, walks).Z, past - kBody.Radius - kBody.SkinWidth, 0.01f);
         EXPECT_EQ(rooms.Crossings(walks), 0u);
     }
+}
+
+// Another machine moves the crate and carries it across. Here it shows at the far end, and nothing is decided about it.
+TEST(LinkImage, OneThatIsFollowedStopsWhoWalksIntoItAndIsLeftWhereItIsTold)
+{
+    for (const float degrees : kTurns)
+        for (const In side : kBothSides)
+        {
+            SCOPED_TRACE(degrees);
+            Walkers rooms(WallsTurned(degrees));
+            World& world = rooms.Runtime.Entities();
+            world.SetResource(SimulationAuthority{ .Authoritative = false });
+            const EntityId crate = rooms.Add(ReachingOut(Opposite(side), kReach, kCrateHalf, kImmovable));
+            const EntityId walker = rooms.Walker(side, kApproaches[0].From);
+            world.SetResource(PredictedSimulation{ .Entity = walker });
+            for (int tick = 0; tick < 90; ++tick)
+                rooms.StepWith(walker, rooms.Into(side, 2.0f));
+            EXPECT_EQ(rooms.Physics.LinkImageCount(), 2u) << "the crate and the walker";
+            EXPECT_NEAR(GapTo(kApproaches[0], rooms.Local(side, walker)), kBody.SkinWidth, 0.02f);
+
+            // Told past the plane, as it is until the crossing itself arrives.
+            const Vec3d beyond = rooms.Inside(Opposite(side), Vec3d(0.0f, 0.0f, 0.1f));
+            world.TryGet<LocalTransform>(crate)->Value.Position = beyond;
+            world.TryGet<WorldTransform>(crate)->Value.Position = beyond;
+            rooms.Step(5);
+            EXPECT_EQ(rooms.Crossings(crate), 0u);
+            EXPECT_EQ(rooms.Centre(crate), beyond) << "not put back in front";
+            EXPECT_LT((rooms.Physics.GetBodyTransform(rooms.BodyOf(crate)).Position - beyond).Magnitude(), 1.0e-4f);
+        }
 }
 
 TEST(LinkImage, WhatWakesWhatIsNearAnImageWakesTheBody)

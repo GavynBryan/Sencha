@@ -6,7 +6,7 @@
 
 #include "brush/BrushOps.h"
 #include "document/BrushComponents.h"
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 
@@ -119,7 +119,9 @@ protected:
         const fs::path levelPath = Root / "levels" / (std::string(stem) + ".json");
         fs::create_directories(levelPath.parent_path());
         ASSERT_TRUE(doc.SaveAs(levelPath.generic_string()));
-        const DocumentCookResult result = CookDocument(levelPath, Root, cellSize);
+        CookProfile profile = BuiltInCookProfiles().front();
+        profile.Bake.CellSize = cellSize;
+        const DocumentCookResult result = CookDocument(levelPath, Root, nullptr, nullptr, { .Profile = &profile });
         ASSERT_TRUE(result.Success) << result.Error;
         Diagnostics = result.Diagnostics;
     }
@@ -444,7 +446,7 @@ TEST_F(BrushCollisionCookTest, MaterialTextureCooksAndRegistersUnderSourcePath)
     fs::create_directories(levelPath.parent_path());
     ASSERT_TRUE(doc.SaveAs(levelPath.generic_string()));
 
-    const DocumentCookResult result = CookDocument(levelPath, Root, /*cellSize*/ 16.0);
+    const DocumentCookResult result = CookDocument(levelPath, Root);
     ASSERT_TRUE(result.Success) << result.Error;
 
     // The cook cooked the source PNG into a runtime .stex under .cooked/ (the
@@ -475,7 +477,7 @@ TEST_F(BrushCollisionCookTest, FailedPublicationLeavesImportedAssetsAndIndexUnto
     fs::create_directories(Root / ".cooked");
     std::ofstream(Root / ".cooked/levels") << "not a directory";
 
-    const DocumentCookResult result = CookDocument(levelPath, Root, /*cellSize*/ 16.0);
+    const DocumentCookResult result = CookDocument(levelPath, Root);
 
     EXPECT_FALSE(result.Success);
     EXPECT_NE(result.Error.find("could not publish cook artifact"), std::string::npos) << result.Error;
@@ -492,14 +494,14 @@ TEST_F(BrushCollisionCookTest, FullCacheHitRefreshesMissingReferencedArtifact)
     const fs::path levelPath = AuthorTexturedLevel("cached");
     const fs::path stex = Root / ".cooked/textures/dev/checker.png.stex";
 
-    ASSERT_TRUE(CookDocument(levelPath, Root, /*cellSize*/ 16.0).Success);
+    ASSERT_TRUE(CookDocument(levelPath, Root).Success);
     ASSERT_TRUE(fs::exists(stex));
 
     // Remove the cooked referenced artifact; every other input is unchanged, so
     // the second cook takes the whole-document cache hit.
     fs::remove(stex);
 
-    const DocumentCookResult second = CookDocument(levelPath, Root, /*cellSize*/ 16.0);
+    const DocumentCookResult second = CookDocument(levelPath, Root);
     ASSERT_TRUE(second.Success) << second.Error;
     EXPECT_TRUE(fs::exists(stex))
         << "the recook should restore the missing referenced artifact";

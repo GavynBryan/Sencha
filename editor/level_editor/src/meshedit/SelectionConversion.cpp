@@ -1,6 +1,6 @@
 #include "SelectionConversion.h"
 
-#include "MeshElements.h"
+#include "brush/MeshElements.h"
 
 #include "brush/BrushMesh.h"
 

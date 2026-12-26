@@ -2,6 +2,7 @@
 
 #include "EntityPose.h"
 
+#include <physics/BodyFollowing.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/PhysicsWorld.h>
 #include <world/relocation/RelocationRules.h>
@@ -62,10 +63,10 @@ namespace
             || reader.TryGet<LocalTransform>(entity) != nullptr;
         if (link == nullptr || !link->Body.IsValid() || !isPlaced)
             return;
-        const Transform3f pose = PlaceOf(reader, entity);
+        const BodyTransform pose = ReadPose(reader, entity);
         simulation.TeleportBody(link->Body, pose.Position, pose.Rotation);
         const RigidBody* body = world.IsRegistered<RigidBody>() ? reader.TryGet<RigidBody>(entity) : nullptr;
-        if (body != nullptr && body->Motion == BodyMotion::Dynamic && !body->Asleep)
+        if (body != nullptr && MotionHere(reader, entity, *body) == BodyMotion::Dynamic && !body->Asleep)
         {
             simulation.SetLinearVelocity(link->Body, body->LinearVelocity);
             simulation.SetAngularVelocity(link->Body, body->AngularVelocity);

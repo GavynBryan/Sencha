@@ -623,6 +623,7 @@ void RegisterNetConsoleCommands(ConsoleRegistry& registry, Engine& engine)
             sources.Interpolation = &engine.Interpolation();
             sources.Clock = &engine.NetClock();
             sources.Cosmetics = &engine.Cosmetics();
+            sources.Facts = &engine.LastingFacts();
 
             ConsoleResult result;
             result.Info(NetFormatStatus(sources));
