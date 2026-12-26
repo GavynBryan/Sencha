@@ -117,7 +117,9 @@ void WriteAnimDecisions(World& world, PlayRecordingWriter& out)
     const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
     std::as_const(world).ForEachComponent<AnimDecisionLog>([&](EntityId entity, const AnimDecisionLog& log) {
         const std::string key = std::format("{} {}:{}", kAnimRigLane, entity.Index, entity.Generation);
-        const std::uint64_t fresh = log.Written - std::exchange(out.SeenOf(key), log.Written);
+        // Fewer than were seen: it was told to follow this one anew.
+        const std::uint64_t seen = std::exchange(out.SeenOf(key), log.Written);
+        const std::uint64_t fresh = log.Written - (seen <= log.Written ? seen : 0);
         if (fresh == 0)
             return;
         const DecisionNames names{ .Tags = tags, .Rig = RigOf(world, entity) };

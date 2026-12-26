@@ -1,5 +1,6 @@
 #include <core/io/FileSeries.h>
 
+#include <core/io/FilesByAge.h>
 #include <core/text/LocalTimeText.h>
 
 #include <algorithm>
@@ -7,7 +8,6 @@
 #include <format>
 #include <string_view>
 #include <system_error>
-#include <tuple>
 #include <vector>
 
 #ifdef _WIN32
@@ -29,13 +29,19 @@ namespace
 #endif
 	}
 
-	// Only the stamp may follow the name: a "game" series leaves "game-server-..." alone.
+	bool IsStamp(std::string_view text)
+	{
+		return text.find('-') == 8 && std::ranges::count(text, '-') == 3
+			&& text.find_first_not_of("0123456789-") == std::string_view::npos;
+	}
+
+	// Only a stamp may follow the name: "arena" leaves "arena-server-..." and "arena-2-..." alone.
 	bool BelongsTo(const FileSeries& series, const fs::path& file)
 	{
 		const std::string stem = file.stem().string();
 		const std::string prefix = series.Name + "-";
 		return file.extension() == series.Extension && stem.starts_with(prefix)
-			&& stem.find_first_not_of("0123456789-", prefix.size()) == std::string::npos;
+			&& IsStamp(std::string_view(stem).substr(prefix.size()));
 	}
 
 	bool CreatePrivateDirectory(const fs::path& directory, std::string& error)
@@ -60,19 +66,9 @@ std::optional<fs::path> NextFileOf(const FileSeries& series, unsigned part, std:
 
 void DeleteOldestOf(const FileSeries& series, const fs::path& newest)
 {
-	std::vector<std::tuple<fs::file_time_type, fs::path>> others;
-	std::error_code failure;
-	for (fs::directory_iterator entry(series.Directory, failure), end; !failure && entry != end; entry.increment(failure))
-	{
-		std::error_code unreadable;
-		if (entry->path() != newest && entry->is_regular_file(unreadable) && BelongsTo(series, entry->path()))
-			others.emplace_back(entry->last_write_time(unreadable), entry->path());
-	}
-
-	if (others.size() < series.MaxFiles)
-		return;
-	std::ranges::sort(others);
-	others.resize(others.size() + 1 - series.MaxFiles);
-	for (const auto& [written, file] : others)
-		fs::remove(file, failure);
+	const std::vector<fs::path> others = FilesNewestFirst(
+		series.Directory, [&](const fs::path& file) { return file != newest && BelongsTo(series, file); });
+	std::error_code ignored;
+	for (std::size_t i = series.MaxFiles - 1; i < others.size(); ++i)
+		fs::remove(others[i], ignored);
 }

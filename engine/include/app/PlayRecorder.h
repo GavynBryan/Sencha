@@ -29,7 +29,8 @@ public:
 
     PlayRecorder(Services services, Logger& log);
 
-    void RegisterConsole(ConsoleRegistry& console);
+    // recording.max_mb. The commands are RegisterPlayRecordingCommands.
+    void RegisterLimit(ConsoleRegistry& console);
 
     // Without a file, the next of its series. Ends the one being made, if any.
     [[nodiscard]] bool Start(std::optional<std::filesystem::path> file, std::string& error);
@@ -39,19 +40,17 @@ public:
 
     // The file being written; empty when there is none.
     [[nodiscard]] const std::filesystem::path& File() const { return Path; }
-    // The most one recording holds, in megabytes. A longer one stops, and says so in the file and the log.
-    void SetLimit(std::uint32_t megabytes) { MostMegabytes = megabytes; }
 
     void EndFrame(EndFrameContext&) { WriteOn(); }
     // What happened since it last wrote, while a recording is being made.
     void WriteOn();
-    // Before the systems whose histories it reads.
-    void Shutdown();
+    // Ends the recording while what the histories tell of is still there.
+    void Close();
 
 private:
     // False once the recording has ended.
     [[nodiscard]] bool Append(const std::string& lines);
-    void Close();
+    void EndFile();
 
     Services Host;
     Logger& Log;
@@ -59,8 +58,9 @@ private:
     std::ofstream Stream;
     std::filesystem::path Path;
     std::uint64_t Bytes = 0;
-    // The tick by which the file says how far time has come, if nothing else does.
+    // The tick at which the file next says how far time has come.
     std::uint64_t NextReach = 0;
     unsigned Part = 0;
+    // A recording that grows past it stops, and says so in the file and the log.
     std::uint32_t MostMegabytes = 64;
 };

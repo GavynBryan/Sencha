@@ -14,10 +14,7 @@ namespace
 // Which of a list it was for, at each list around it: " #2", or nothing outside one.
 std::string InstanceText(const LogicGraphRecord& record, std::uint16_t frame)
 {
-    std::string text;
-    for (const std::uint16_t place : LogicListPlaces(record.Graph->Table, frame, record.Instance))
-        text += std::format(" #{}", place + 1);
-    return text;
+    return LogicListPlacesText(record.Graph->Table, frame, record.Instance);
 }
 
 const CompiledLogicStep& StepOf(const LogicGraphRecord& record)
@@ -40,7 +37,7 @@ std::string_view LedToText(const LogicGraphRecord& record)
 
 std::string RanText(const LogicGraphRecord& record, const VerbRegistry& verbs)
 {
-    const std::string_view then = LogicStepStopped(record) ? std::string_view("its end") : LedToText(record);
+    const std::string_view then = LogicFailureEndedFlow(record) ? std::string_view("its end") : LedToText(record);
     if (record.Failed)
         return std::format("{} {}, and went on to {}", StepText(record),
                            DescribeVerbAnswer(verbs, record.Verb, record.Answer), then);
@@ -204,7 +201,7 @@ std::string StoppedPartText(const LogicGraphRecord& record)
 }
 } // namespace
 
-bool LogicStepStopped(const LogicGraphRecord& record)
+bool LogicFailureEndedFlow(const LogicGraphRecord& record)
 {
     return record.Failed && record.Exit == 0 && StepOf(record).StopsOnFailure;
 }
@@ -230,7 +227,7 @@ std::string DescribeLogicGraphRecord(const LogicGraphRecord& record, const VerbR
     switch (record.Did)
     {
     case LogicGraphDid::Started: return "started";
-    case LogicGraphDid::CameBack: return "goes on from where it was";
+    case LogicGraphDid::CameBack: return PartText(record, "goes on from where it was");
     case LogicGraphDid::Stopped: return StoppedPartText(record);
     case LogicGraphDid::EnteredState: return EnteredText(record);
     case LogicGraphDid::LeftState:

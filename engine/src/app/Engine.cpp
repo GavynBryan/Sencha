@@ -43,6 +43,7 @@
 #include <render/PresentationLifetimeSystem.h>
 #include <particles/ParticleSystem.h>
 #include <app/PlayRecorder.h>
+#include <app/PlayRecordingCommands.h>
 #include <app/PresentationSettingsSystem.h>
 #include <render/EngineMaterialShaders.h>
 #include <render/decal_marks/DecalMarkCVars.h>
@@ -1491,6 +1492,7 @@ int Engine::Run(Game& game)
     RegisterVocabularyCommands(console, *this);
     RegisterActorReadoutCommands(console, *this);
     RegisterLogicGraphCommands(console, *this);
+    RegisterPlayRecordingCommands(console.Registry(), [this] { return EngineSystems.Get<PlayRecorder>(); });
 
     console.AdvancePhase(ConsolePhase::EngineReady);
 
@@ -1807,15 +1809,17 @@ int Engine::Run(Game& game)
         physics->SetDataAssets(&ContentState->Assets().DataAssets);
     }
     LetAgentsSayTheyArrived(EngineSystems, *EventDispatcherState);
-    // Last, so that it shuts down before any system whose history it writes.
+    // Last, so that it closes before any system whose history it writes.
     EngineSystems.Register<PlayRecorder>(
         PlayRecorder::Services{ .Entities = RuntimeWorldState->Entities(),
                                 .Clock = RuntimeLoop.GetSimulationClock(),
                                 .Files = FilesOfApplication(Configuration, "recordings") },
         LoggingState.GetLogger<PlayRecorder>())
-        .RegisterConsole(console.Registry());
+        .RegisterLimit(console.Registry());
     EngineSystems.Init();
-    console.AdvancePhase(ConsolePhase::SystemsRegistered);
+    // What the startup script asked of systems that were not there yet, reported as the rest of it was.
+    LogConsoleExchange(LoggingState.GetLogger(kConsoleLogCategory), {},
+                       console.AdvancePhase(ConsolePhase::SystemsRegistered));
 
 #ifdef SENCHA_ENABLE_UI
     // Over the scene, under the debug overlay, and after whatever the game added

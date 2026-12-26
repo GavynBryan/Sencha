@@ -3,6 +3,7 @@
 #include "CapturedLog.h"
 
 #include <app/PlayRecorder.h>
+#include <app/PlayRecordingCommands.h>
 #include <core/console/ConsoleService.h>
 #include <core/io/FileBytes.h>
 #include <core/logging/LoggingProvider.h>
@@ -52,7 +53,8 @@ protected:
         Recorder.emplace(PlayRecorder::Services{ .Entities = Entities, .Clock = Clock,
                                                  .Files = { .Directory = Root / "kept", .Name = "game", .MaxFiles = 2 } },
                          Logging.GetLogger<PlayRecorder>());
-        Recorder->RegisterConsole(Console.Registry());
+        RegisterPlayRecordingCommands(Console.Registry(), [this] { return Recorder ? &*Recorder : nullptr; });
+        Recorder->RegisterLimit(Console.Registry());
         Console.AdvancePhase(ConsolePhase::SystemsRegistered);
     }
     ~PlayRecorderTest() override
@@ -110,9 +112,27 @@ TEST_F(PlayRecorderTest, EverythingThatHappensIsInTheFileAtTheEndOfItsFrame)
     EXPECT_GE(Read(file).LastTick(), 20u);
 
     Talks.Said.push_back("last");
-    Recorder->Shutdown();
+    Recorder->Close();
     EXPECT_EQ(Read(file).Records().size(), 3u);
     EXPECT_TRUE(Recorder->File().empty());
+}
+
+TEST_F(PlayRecorderTest, OneThatCannotBeBegunLeavesTheOneBeingMade)
+{
+    const fs::path file = Root / "one.playrec";
+    ASSERT_TRUE(Console.ExecuteLine(std::format("recording.start {}", file.string())).Succeeded());
+    EXPECT_FALSE(
+        Console.ExecuteLine(std::format("recording.start {}", (Root / "missing" / "two.playrec").string())).Succeeded());
+    EXPECT_EQ(Recorder->File(), file);
+    Talks.Said.push_back("still");
+    RunFrames(1);
+    EXPECT_EQ(Read(file).Records().size(), 1u);
+
+    // The same file again is another recording.
+    ASSERT_TRUE(Console.ExecuteLine(std::format("recording.start {}", file.string())).Succeeded());
+    Talks.Said.push_back("again");
+    RunFrames(1);
+    EXPECT_EQ(Read(file).Records().size(), 2u);
 }
 
 TEST_F(PlayRecorderTest, ARecordingThatWouldGrowPastItsLimitStopsAndSaysSo)
@@ -183,4 +203,51 @@ TEST_F(PlayRecorderTest, AFileThatCannotBeMadeIsRefusedWithWhy)
     ASSERT_FALSE(refused.Output.empty());
     EXPECT_NE(refused.Output.back().Text.find("nowhere"), std::string::npos);
     EXPECT_TRUE(Recorder->File().empty());
+}
+
+TEST_F(PlayRecorderTest, HowFarTimeHasComeIsSaidOnceASecondHoweverMuchHappens)
+{
+    const fs::path file = Root / "one.playrec";
+    ASSERT_TRUE(Console.ExecuteLine(std::format("recording.start {}", file.string())).Succeeded());
+    for (int frame = 0; frame < 25; ++frame)
+    {
+        Talks.Said.push_back("again");
+        RunFrames(1);
+    }
+    ASSERT_TRUE(Console.ExecuteLine("recording.stop").Succeeded());
+    std::vector<std::byte> bytes;
+    ASSERT_TRUE(ReadFileBytes(file, bytes));
+    const std::string_view text = BytesAsText(bytes);
+    std::size_t said = 0;
+    for (std::size_t at = text.find("reached"); at != std::string_view::npos; at = text.find("reached", at + 1))
+        ++said;
+    EXPECT_LE(said, 4u);
+    EXPECT_EQ(Read(file).LastTick(), 25u) << "and as it ends";
+}
+
+TEST_F(PlayRecorderTest, OneWhoseHistoriesAreOverTheLimitStillSaysWhatItIs)
+{
+    ASSERT_TRUE(Console.ExecuteLine("set recording.max_mb 1").Succeeded());
+    Talks.Said.emplace_back(2 * 1024 * 1024, 'x');
+    const fs::path file = Root / "long.playrec";
+    EXPECT_FALSE(Console.ExecuteLine(std::format("recording.start {}", file.string())).Succeeded());
+    const PlayRecordingReader recording = Read(file);
+    EXPECT_TRUE(recording.HasBegun());
+    EXPECT_NE(recording.CutShort(), "");
+}
+
+TEST(PlayRecordingCommands, OneGivenBeforeThereIsARecorderWaitsForIt)
+{
+    ConsoleService console;
+    int asked = 0;
+    RegisterPlayRecordingCommands(console.Registry(), [&asked]() -> PlayRecorder* {
+        ++asked;
+        return nullptr;
+    });
+    ConsoleStartupScript script;
+    script.Add({ .Args = { "recording.start" }, .Source = { .Description = "test" } });
+    EXPECT_EQ(console.ExecuteStartupScript(script).Status, ConsoleStatus::Ok);
+    EXPECT_EQ(asked, 0);
+    EXPECT_FALSE(console.AdvancePhase(ConsolePhase::SystemsRegistered).Succeeded()) << "what came of it is answered";
+    EXPECT_EQ(asked, 1);
 }

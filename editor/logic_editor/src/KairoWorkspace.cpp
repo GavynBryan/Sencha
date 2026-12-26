@@ -281,7 +281,9 @@ void KairoWorkspace::ShowMap()
     }
     const LogicWorkbench::Shown& map = Workbench->Map();
     const bool elsewhere = Shown.Place != Workbench->Place();
-    if (elsewhere || Shown.Map != map.Revision || Shown.Played != Replays->Revision() || !(Shown.Ground == Ground) || Shown.Scale != EditorUi::UiScale)
+    const bool isAsShown = Shown.Map == map.Revision && Shown.Played == Replays->Revision() && Shown.Ground == Ground
+        && Shown.Scale == EditorUi::UiScale;
+    if (elsewhere || !isAsShown)
     {
         if (elsewhere)
             Canvas.Cancel();
@@ -293,7 +295,8 @@ void KairoWorkspace::ShowMap()
         if (Revealing && !Workbench->Selected().empty())
             Canvas.BringIntoView(Workbench->Selected().front());
         Revealing = false;
-        Shown = { .Map = map.Revision, .Played = Replays->Revision(), .Place = Workbench->Place(), .Ground = Ground, .Scale = EditorUi::UiScale };
+        Shown = { .Map = map.Revision, .Played = Replays->Revision(), .Place = Workbench->Place(), .Ground = Ground,
+                  .Scale = EditorUi::UiScale };
     }
     MapDrawing drawing = Canvas.Draw();
     if (map.Map.Boxes.empty())

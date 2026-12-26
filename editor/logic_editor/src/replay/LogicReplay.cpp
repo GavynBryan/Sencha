@@ -7,12 +7,6 @@
 #include <utility>
 #include <vector>
 
-namespace
-{
-constexpr double kSlowest = 1.0 / 16.0;
-constexpr double kFastest = 16.0;
-} // namespace
-
 bool LogicReplay::Open(const std::filesystem::path& file, std::string& error)
 {
     PlayRecordingFile opened;
@@ -26,10 +20,12 @@ bool LogicReplay::Open(const std::filesystem::path& file, std::string& error)
 
 void LogicReplay::Close()
 {
-    // One revision never tells of two recordings.
+    // Neither ever tells of two recordings.
     const std::uint64_t changes = Changes + 1;
+    const std::uint64_t openings = Openings + 1;
     *this = {};
     Changes = changes;
+    Openings = openings;
 }
 
 double LogicReplay::SecondsOf(std::uint64_t tick) const
@@ -48,10 +44,12 @@ void LogicReplay::Advance(double wallSeconds)
 {
     if (!IsOpen())
         return;
-    const std::size_t held = Recording().Records().size();
-    (void)File.ReadOn();
-    if (Recording().Records().size() < held)
+    if (File.ReadOn() == PlayRecordingFile::Added::Another)
+    {
+        ++Openings;
         TakeLane(std::nullopt);
+        GoLive();
+    }
     if (Played)
         OfLane.Read(Recording(), *Played);
     if (Live)
@@ -59,12 +57,10 @@ void LogicReplay::Advance(double wallSeconds)
         Show(Recording().LastTick());
         return;
     }
-    if (!Playing || Recording().TickSeconds() <= 0.0)
+    if (!IsPlaying() || Recording().TickSeconds() <= 0.0)
         return;
-    Pending += wallSeconds * Rate / Recording().TickSeconds();
-    const double whole = std::floor(Pending);
-    Pending -= whole;
-    Show(At + static_cast<std::uint64_t>(whole));
+    const std::uint64_t left = Recording().LastTick() - At;
+    Show(At + Pace.Due(wallSeconds, 1.0 / Recording().TickSeconds(), left));
     if (At >= Recording().LastTick())
         GoLive();
 }
@@ -77,7 +73,7 @@ void LogicReplay::ShowGraph(std::string_view asset)
     std::optional<std::uint32_t> best;
     for (std::uint32_t lane = 0; lane < lanes.size(); ++lane)
     {
-        if (lanes[lane].Kind != kLogicGraphLane || lanes[lane].Asset != asset)
+        if (asset.empty() || lanes[lane].Kind != kLogicGraphLane || lanes[lane].Asset != asset)
             continue;
         const bool isNear = Played && (lanes[lane].Within == Played || lanes[*Played].Within == lane);
         if (!best || isNear)
@@ -114,7 +110,7 @@ void LogicReplay::Show(std::uint64_t tick)
 
 void LogicReplay::GoTo(std::uint64_t tick)
 {
-    Playing = false;
+    Pace.Pause();
     Live = false;
     Show(tick);
 }
@@ -122,14 +118,14 @@ void LogicReplay::GoTo(std::uint64_t tick)
 void LogicReplay::StepForward()
 {
     const std::vector<LogicPlayback::Happening>& all = OfLane.Happenings();
-    GoTo(OfLane.Reached() < all.size() ? all[OfLane.Reached()].Tick : Recording().LastTick());
+    GoTo(OfLane.HappenedByNow() < all.size() ? all[OfLane.HappenedByNow()].Tick : Recording().LastTick());
 }
 
 void LogicReplay::StepBack()
 {
     // Past what has just happened, unless the moment is later than that.
     const std::vector<LogicPlayback::Happening>& all = OfLane.Happenings();
-    std::size_t before = OfLane.Reached();
+    std::size_t before = OfLane.HappenedByNow();
     while (before > 0 && all[before - 1].Tick >= At)
         --before;
     GoTo(before > 0 ? all[before - 1].Tick : Recording().FirstTick());
@@ -137,10 +133,18 @@ void LogicReplay::StepBack()
 
 void LogicReplay::GoLive()
 {
-    Playing = false;
+    Pace.Pause();
     Live = true;
-    Pending = 0.0;
     Show(Recording().LastTick());
+}
+
+void LogicReplay::GoBackTo(const Whereabouts& where)
+{
+    if (where.Live)
+        return GoLive();
+    GoTo(where.Moment);
+    if (where.Playing)
+        Play();
 }
 
 void LogicReplay::Play()
@@ -149,11 +153,5 @@ void LogicReplay::Play()
     if (At >= Recording().LastTick())
         Show(Recording().FirstTick());
     Live = false;
-    Playing = true;
-    Pending = 0.0;
-}
-
-void LogicReplay::SetSpeed(double speed)
-{
-    Rate = std::clamp(speed, kSlowest, kFastest);
+    Pace.Play();
 }

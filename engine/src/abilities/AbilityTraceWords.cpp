@@ -51,6 +51,23 @@ std::string WithColon(std::string_view first, std::string_view second)
     return std::format("{}{}{}", first, first.empty() || second.empty() ? "" : ": ", second);
 }
 
+std::string_view ElementBehindEnd(const AbilityTraceRecord& record, const AbilityDefinition& definition)
+{
+    switch (record.EndReason)
+    {
+    case AbilityEndReason::ContinuationFailed:
+    case AbilityEndReason::CancelTriggered:
+    case AbilityEndReason::TargetLost: return KeyAt(definition.Conditions, record.Element);
+    case AbilityEndReason::CommitFailed:
+    case AbilityEndReason::LeaseRefused:
+    case AbilityEndReason::InvokeRefused: return KeyAt(definition.Ops, record.Element);
+    case AbilityEndReason::StepBudget:
+        return record.Phase < definition.Phases.size() ? KeyAt(definition.Phases[record.Phase].Then, record.Element)
+                                                       : std::string_view();
+    default: return {};
+    }
+}
+
 std::string CalledBy(const AbilityTraceNames& names, std::string_view key)
 {
     return key.empty() || !names.Called ? std::string(key) : names.Called(key);
@@ -83,8 +100,8 @@ std::string_view AbilityTraceElement(const AbilityTraceRecord& record, const Abi
         return {};
     switch (record.Event)
     {
-    case AbilityTraceEvent::Refused:
-    case AbilityTraceEvent::Ended: return KeyAt(definition->Conditions, record.Element);
+    case AbilityTraceEvent::Refused: return KeyAt(definition->Conditions, record.Element);
+    case AbilityTraceEvent::Ended: return ElementBehindEnd(record, *definition);
     case AbilityTraceEvent::Transition: return KeyAt(definition->Phases, record.Phase);
     case AbilityTraceEvent::Skipped:
     case AbilityTraceEvent::Operated:

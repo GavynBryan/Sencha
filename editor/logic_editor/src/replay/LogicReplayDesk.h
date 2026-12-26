@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -57,6 +58,7 @@ public:
 
     // False, with the reason, for a file that is no recording.
     [[nodiscard]] bool Open(const std::filesystem::path& file, std::string& error);
+    void GoToMoment(std::uint64_t tick);
     // To the moment of a record, with the graph that did it open at what of it did.
     void GoToRecord(std::size_t record);
 
@@ -70,6 +72,7 @@ private:
     void ShowLane(std::uint32_t lane);
     // Into the state the graph has gone to, for whoever was looking into the one it was in.
     void KeepInside();
+    void NoteWhereItIs();
 
     Host Around;
     PromptQueue::Asker Asks;
@@ -78,6 +81,10 @@ private:
     LogicReplayProperties Properties;
     TreeOutline Recordings;
     LogicHappenedList Happened;
-    // The state it was in when this last looked.
+    // Where it was before the drag that goes on, for one that is given up.
+    std::optional<LogicReplay::Whereabouts> BeforeDrag;
+    // The recording and the lane that were shown when this last looked, and the state that was in.
+    std::uint64_t WasOpening = 0;
+    std::optional<std::uint32_t> WasOf;
     std::string WasIn;
 };

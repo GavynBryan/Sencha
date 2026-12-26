@@ -4,9 +4,9 @@
 #include "map/LogicMapKeys.h"
 #include "properties/SettingProperties.h"
 #include "replay/LogicReplay.h"
+#include "text/NumberAfter.h"
 
 #include <algorithm>
-#include <charconv>
 #include <format>
 #include <string>
 
@@ -64,10 +64,16 @@ std::vector<PropertyNode> LogicReplayProperties::Nodes() const
 void LogicReplayProperties::AppendWhatIsMissing(std::vector<PropertyNode>& nodes) const
 {
     const PlayRecordingReader& recording = Replay.Recording();
+    // Only of one written over the one that was opened.
+    if (!recording.Problem().empty())
+        nodes.push_back(NoteProperty("problem", "Problem", recording.Problem()));
     if (recording.Lost() > 0)
-        nodes.push_back(NoteProperty("lost", "Lost", std::format("{} things happened that it does not hold: more than "
-                                                                 "the game keeps until they are recorded",
+        nodes.push_back(NoteProperty("lost", "Lost", std::format("{} things happened that it does not hold: before "
+                                                                 "it began, or more at once than the game keeps",
                                                                  recording.Lost())));
+    if (recording.NotUnderstood() > 0)
+        nodes.push_back(NoteProperty("not_understood", "Not understood",
+                                     std::format("{} lines say nothing this editor knows", recording.NotUnderstood())));
     if (!recording.CutShort().empty())
         nodes.push_back(NoteProperty("cut_short", "Stopped early", recording.CutShort()));
     const JsonValue* data = Workbench.Data();
@@ -85,7 +91,7 @@ std::vector<std::size_t> LogicReplayProperties::LatestOfSelected() const
         part = LogicMapKey(*Workbench.Data(), { .List = "states", .Index = *state });
 
     std::vector<std::size_t> latest;
-    for (std::size_t i = played.Reached(); i-- > 0 && latest.size() < kMostShown;)
+    for (std::size_t i = played.HappenedByNow(); i-- > 0 && latest.size() < kMostShown;)
     {
         const LogicPlayback::Happening& happening = played.Happenings()[i];
         const auto isOf = [&](std::size_t place) {
@@ -99,11 +105,9 @@ std::vector<std::size_t> LogicReplayProperties::LatestOfSelected() const
 
 PropertyEditResult LogicReplayProperties::Act(std::string_view key, std::string_view verb, std::string_view)
 {
-    std::size_t record = 0;
-    if (!Replay.IsOpen() || verb != "go" || !key.starts_with(kDid)
-        || std::from_chars(key.data() + kDid.size(), key.data() + key.size(), record).ec != std::errc{}
-        || record >= Replay.Recording().Records().size())
+    const std::optional<std::uint64_t> record = NumberAfter(key, kDid);
+    if (!Replay.IsOpen() || verb != "go" || !record || *record >= Replay.Recording().Records().size())
         return PropertyEditResult::Gone;
-    Replay.GoTo(Replay.Recording().Records()[record].Tick);
+    GoTo(Replay.Recording().Records()[*record].Tick);
     return PropertyEditResult::Applied;
 }

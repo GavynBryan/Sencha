@@ -13,6 +13,7 @@ struct FileSeries
 	std::string Name = {};
 	// With its dot.
 	std::string Extension = {};
+	// At least one.
 	std::size_t MaxFiles = 10;
 };
 

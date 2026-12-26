@@ -11,12 +11,18 @@ namespace
 bool Begins(LogicGraphDid did)
 {
     return did == LogicGraphDid::EnteredState || did == LogicGraphDid::LeftState || did == LogicGraphDid::BeganFlow
-        || did == LogicGraphDid::RanStep || did == LogicGraphDid::BeganToWait || did == LogicGraphDid::HoldTaken;
+        || did == LogicGraphDid::RanStep || did == LogicGraphDid::BeganToWait;
+}
+
+bool AnswersAHold(LogicGraphDid did)
+{
+    return did == LogicGraphDid::HoldTaken || did == LogicGraphDid::HoldWaits || did == LogicGraphDid::HoldFailed;
 }
 
 bool TakesItsWire(LogicGraphDid did)
 {
-    return did == LogicGraphDid::RanStep || did == LogicGraphDid::WentOn || did == LogicGraphDid::StartedBranch;
+    return did == LogicGraphDid::BeganFlow || did == LogicGraphDid::RanStep || did == LogicGraphDid::WentOn
+        || did == LogicGraphDid::StartedBranch;
 }
 
 const JsonValue* MemberOf(const PlayRecord& record, std::string_view name)
@@ -41,9 +47,16 @@ std::vector<std::uint16_t> PlacesOf(const JsonValue* value)
     return places;
 }
 
-void Add(std::vector<std::vector<std::uint16_t>>& standing, const std::vector<std::uint16_t>& each)
+using Standing = std::vector<std::vector<std::uint16_t>>;
+
+bool Has(const Standing& standing, const std::vector<std::uint16_t>& each)
 {
-    if (std::ranges::find(standing, each) == standing.end())
+    return std::ranges::find(standing, each) != standing.end();
+}
+
+void Add(Standing& standing, const std::vector<std::uint16_t>& each)
+{
+    if (!Has(standing, each))
         standing.push_back(each);
 }
 
@@ -51,20 +64,28 @@ void MoveStanding(LogicPartPlayed& part, LogicGraphDid did, const std::vector<st
 {
     switch (did)
     {
-    case LogicGraphDid::BeganToWait:
-    case LogicGraphDid::HoldWaits: Add(part.Waiting, each); return;
+    case LogicGraphDid::BeganToWait: Add(part.Waiting, each); return;
     case LogicGraphDid::WentOn:
     case LogicGraphDid::FlowStopped: std::erase(part.Waiting, each); return;
+    case LogicGraphDid::HoldWaits:
+        std::erase(part.NotHeld, each);
+        std::erase(part.Held, each);
+        Add(part.WaitingToHold, each);
+        return;
     case LogicGraphDid::HoldTaken:
-        std::erase(part.Waiting, each);
+        std::erase(part.NotHeld, each);
+        std::erase(part.WaitingToHold, each);
         Add(part.Held, each);
         return;
     case LogicGraphDid::HoldCompleted:
     case LogicGraphDid::HoldFailed:
     case LogicGraphDid::HoldPassedOn:
     case LogicGraphDid::HoldReleased:
-        std::erase(part.Waiting, each);
+        std::erase(part.NotHeld, each);
+        std::erase(part.WaitingToHold, each);
         std::erase(part.Held, each);
+        if (did == LogicGraphDid::HoldFailed)
+            Add(part.NotHeld, each);
         return;
     default: return;
     }
@@ -77,7 +98,10 @@ std::size_t LogicPlayback::PartOf(std::string_view key)
         return kNoPart;
     const auto [found, isNew] = Places.try_emplace(std::string(key), Played.size());
     if (isNew)
+    {
         Played.push_back({ .Key = std::string(key) });
+        IsTold.push_back(false);
+    }
     return found->second;
 }
 
@@ -101,6 +125,11 @@ void LogicPlayback::Read(const PlayRecordingReader& recording, std::uint32_t lan
                         .Already = IsTrue(MemberOf(record, LogicGraphRecordMember::kAlready)),
                         .Failed = IsTrue(MemberOf(record, LogicGraphRecordMember::kFailed)),
                         .Each = PlacesOf(MemberOf(record, LogicGraphRecordMember::kEach)) });
+        const Happening& happening = All.back();
+        if (happening.Part == kNoPart)
+            continue;
+        const bool isFirst = std::exchange(IsTold[happening.Part], true) == false;
+        Played[happening.Part].BeganUnseen = Played[happening.Part].BeganUnseen || (isFirst && happening.Already);
     }
 }
 
@@ -120,50 +149,88 @@ bool LogicPlayback::GoTo(std::uint64_t tick)
 void LogicPlayback::Rewind()
 {
     for (LogicPartPlayed& part : Played)
-        part = { .Key = std::move(part.Key) };
+        part = { .Key = std::move(part.Key), .BeganUnseen = part.BeganUnseen };
     Next = 0;
-    Is = Status::NotStarted;
+    Ended = false;
+    CameBackAt.reset();
     InState = kNoPart;
+    StateSince = 0;
+    StateEarlier = false;
     LatestTick = 0;
 }
 
 void LogicPlayback::ForgetStanding()
 {
-    InState = kNoPart;
     for (LogicPartPlayed& part : Played)
     {
         part.Waiting.clear();
+        part.WaitingToHold.clear();
         part.Held.clear();
     }
+}
+
+void LogicPlayback::MoveState(const Happening& happening)
+{
+    switch (happening.Did)
+    {
+    case LogicGraphDid::EnteredState:
+        // It was in it all along, through an edit or a save.
+        if (happening.Already && InState == happening.Part)
+            return;
+        InState = happening.Part;
+        StateSince = happening.Tick;
+        StateEarlier = happening.Already;
+        return;
+    case LogicGraphDid::LeftState: InState = kNoPart; return;
+    case LogicGraphDid::CameBack: CameBackAt = happening.Tick; [[fallthrough]];
+    case LogicGraphDid::Started:
+        Ended = false;
+        ForgetStanding();
+        return;
+    case LogicGraphDid::Ended:
+    case LogicGraphDid::Stopped:
+        Ended = happening.Did == LogicGraphDid::Ended;
+        InState = kNoPart;
+        ForgetStanding();
+        return;
+    default: return;
+    }
+}
+
+bool LogicPlayback::BeginsAnew(const Happening& happening) const
+{
+    const LogicPartPlayed& part = Played[happening.Part];
+    const bool isHold = AnswersAHold(happening.Did);
+    // Told again as the graph came back, or as the recording began: it is new to those who never saw it begin.
+    if (happening.Already && (!isHold || CameBackAt == happening.Tick))
+        return part.Times == 0;
+    // A hold is asked for once, however long it waits and however it ends.
+    if (happening.Already && Has(part.NotHeld, happening.Each))
+        return false;
+    return isHold ? !Has(part.WaitingToHold, happening.Each) && !Has(part.Held, happening.Each)
+                  : Begins(happening.Did);
 }
 
 void LogicPlayback::Take(const Happening& happening)
 {
     LatestTick = happening.Tick;
-    if (happening.Did == LogicGraphDid::Ended || happening.Did == LogicGraphDid::Stopped)
-    {
-        ForgetStanding();
-        Is = happening.Did == LogicGraphDid::Ended ? Status::Ended : Status::Stopped;
-        return;
-    }
-    Is = Status::Running;
-    if (happening.Did == LogicGraphDid::Started || happening.Did == LogicGraphDid::CameBack)
-        ForgetStanding();
+    MoveState(happening);
     if (happening.Part == kNoPart)
         return;
     LogicPartPlayed& part = Played[happening.Part];
-    if (happening.Did == LogicGraphDid::EnteredState)
-    {
-        InState = happening.Part;
-        StateSince = happening.Tick;
-    }
-    if (happening.Did == LogicGraphDid::LeftState)
-        InState = kNoPart;
+    const bool begins = BeginsAnew(happening);
+    // One told again is no further failure.
+    const bool isToldAgain = happening.Already && Has(part.NotHeld, happening.Each);
     MoveStanding(part, happening.Did, happening.Each);
     part.LastTick = happening.Tick;
-    part.Times += Begins(happening.Did) && !happening.Already ? 1 : 0;
-    part.Failures += happening.Failed ? 1 : 0;
-    part.FailedLast = happening.Failed;
+    part.Times += begins ? 1 : 0;
+    if (happening.Failed && !isToldAgain)
+    {
+        ++part.Failures;
+        part.FailedTick = happening.Tick;
+        part.FailedEarlier = happening.Already;
+    }
+    part.FailedLast = happening.Failed || (part.FailedLast && !begins);
     if (happening.Wire == kNoPart || !TakesItsWire(happening.Did))
         return;
     ++Played[happening.Wire].Times;

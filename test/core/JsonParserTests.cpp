@@ -208,3 +208,14 @@ TEST(JsonParser, ErrorReportsPosition)
 	EXPECT_FALSE(result.has_value());
 	EXPECT_GT(error.Position, 0u);
 }
+
+TEST(JsonParser, OneNestedDeeperThanTheStackCanBearIsRefused)
+{
+	const auto nested = [](std::size_t deep) { return std::string(deep, '[') + std::string(deep, ']'); };
+	EXPECT_TRUE(JsonParse(nested(256)).has_value());
+	JsonParseError error;
+	EXPECT_FALSE(JsonParse(nested(257), &error).has_value());
+	EXPECT_NE(error.Message.find("256"), std::string::npos) << error.Message;
+	EXPECT_FALSE(JsonParse(std::string(1000000, '[')).has_value());
+	EXPECT_TRUE(JsonParse("[" + nested(255) + "," + nested(255) + "]").has_value()) << "beside one another is not deep";
+}

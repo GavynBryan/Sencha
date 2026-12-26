@@ -1,6 +1,5 @@
 #include <app/PlayRecorder.h>
 
-#include <core/console/ConsoleRegistry.h>
 #include <core/console/LimitCVars.h>
 #include <core/io/FileBytes.h>
 #include <core/logging/Logger.h>
@@ -30,68 +29,16 @@ PlayRecorder::PlayRecorder(Services services, Logger& log)
     Host.Files.Extension = kPlayRecordingExtension;
 }
 
-void PlayRecorder::RegisterConsole(ConsoleRegistry& console)
+void PlayRecorder::RegisterLimit(ConsoleRegistry& console)
 {
     RegisterLiveLimit(console, "recording.max_mb", MostMegabytes, 4096.0,
                       "How large one recording of play may grow, in megabytes. One that would grow past it stops there, "
                       "and says so in its file and in the log.",
                       1.0);
-    (void)console.RegisterCommand({
-        .Name = "recording.start",
-        .Owner = "engine",
-        .Usage = "recording.start [file]",
-        .Help = "Records what graphs, abilities and traced rigs do from here on, for Kairo to play back. It begins with "
-                "what their histories still hold.",
-        .RequiredPhase = ConsolePhase::SystemsRegistered,
-        .Callback = [this](ConsoleExecutionContext&, std::span<const std::string> args) {
-            std::string error;
-            if (args.size() > 1)
-                return ConsoleResult::Failed("usage: recording.start [file]");
-            if (!Start(args.empty() ? std::nullopt : std::optional<std::filesystem::path>(args[0]), error))
-                return ConsoleResult::Failed(error);
-            ConsoleResult result;
-            result.Info(std::format("recording to {}", Path.string()));
-            return result;
-        },
-    });
-    (void)console.RegisterCommand({
-        .Name = "recording.stop",
-        .Owner = "engine",
-        .Usage = "recording.stop",
-        .Help = "Ends the recording being made.",
-        .RequiredPhase = ConsolePhase::SystemsRegistered,
-        .Callback = [this](ConsoleExecutionContext&, std::span<const std::string>) {
-            if (!Writer)
-                return ConsoleResult::Failed("nothing is being recorded");
-            ConsoleResult result;
-            result.Info(std::format("recorded {}", Path.string()));
-            Stop();
-            return result;
-        },
-    });
-    (void)console.RegisterCommand({
-        .Name = "recording.save",
-        .Owner = "engine",
-        .Usage = "recording.save <file>",
-        .Help = "Writes what the histories of graphs, abilities and traced rigs still hold as a recording, for when "
-                "something has just gone wrong and nothing was recording.",
-        .RequiredPhase = ConsolePhase::SystemsRegistered,
-        .Callback = [this](ConsoleExecutionContext&, std::span<const std::string> args) {
-            std::string error;
-            if (args.size() != 1)
-                return ConsoleResult::Failed("usage: recording.save <file>");
-            if (!Save(args[0], error))
-                return ConsoleResult::Failed(error);
-            ConsoleResult result;
-            result.Info(std::format("wrote {}", args[0]));
-            return result;
-        },
-    });
 }
 
 bool PlayRecorder::Start(std::optional<std::filesystem::path> file, std::string& error)
 {
-    Stop();
     const bool named = file.has_value();
     if (!named && Host.Files.Directory.empty())
     {
@@ -100,17 +47,24 @@ bool PlayRecorder::Start(std::optional<std::filesystem::path> file, std::string&
     }
     if (!named && !(file = NextFileOf(Host.Files, ++Part, error)))
         return false;
-    Stream.open(*file, std::ios::out | std::ios::trunc | std::ios::binary);
-    if (!Stream)
+    // One that cannot be begun leaves the one being made alone, unless it is to be in its place.
+    if (*file == Path)
+        Stop();
+    std::ofstream begun(*file, std::ios::out | std::ios::trunc | std::ios::binary);
+    if (!begun)
     {
         error = std::format("could not open '{}'", file->string());
-        Close();
         return false;
     }
+    Stop();
     if (!named)
         DeleteOldestOf(Host.Files, *file);
+    Stream = std::move(begun);
     Path = std::move(*file);
     Writer.emplace(Host.Clock.GetFixedDt());
+    // By itself, so that no limit on what the histories hold leaves a file that does not say what it is.
+    if (!Append(Writer->Take()))
+        EndFile();
     WriteOn();
     if (!Writer)
         error = "the recording ended as it began; the log says why";
@@ -119,8 +73,9 @@ bool PlayRecorder::Start(std::optional<std::filesystem::path> file, std::string&
 
 void PlayRecorder::Stop()
 {
+    NextReach = 0;
     WriteOn();
-    Close();
+    EndFile();
 }
 
 bool PlayRecorder::Save(const std::filesystem::path& file, std::string& error)
@@ -134,7 +89,7 @@ bool PlayRecorder::Save(const std::filesystem::path& file, std::string& error)
     return false;
 }
 
-void PlayRecorder::Shutdown()
+void PlayRecorder::Close()
 {
     Stop();
 }
@@ -145,14 +100,14 @@ void PlayRecorder::WriteOn()
         return;
     const std::uint64_t tick = Host.Clock.GetTickIndex();
     WriteHistories(Host.Entities, *Writer);
-    std::string lines = Writer->Take();
-    if (lines.empty() && tick < NextReach)
-        return;
-    Writer->Reach(tick);
-    lines += Writer->Take();
-    NextReach = tick + static_cast<std::uint64_t>(std::ceil(1.0 / Host.Clock.GetFixedDt()));
-    if (!Append(lines))
-        Close();
+    if (tick >= NextReach)
+    {
+        Writer->Reach(tick);
+        NextReach = tick + static_cast<std::uint64_t>(std::ceil(1.0 / Host.Clock.GetFixedDt()));
+    }
+    const std::string lines = Writer->Take();
+    if (!lines.empty() && !Append(lines))
+        EndFile();
 }
 
 bool PlayRecorder::Append(const std::string& lines)
@@ -170,10 +125,11 @@ bool PlayRecorder::Append(const std::string& lines)
     return fits && Stream;
 }
 
-void PlayRecorder::Close()
+void PlayRecorder::EndFile()
 {
     Writer.reset();
     Stream = {};
     Path.clear();
     Bytes = 0;
+    NextReach = 0;
 }

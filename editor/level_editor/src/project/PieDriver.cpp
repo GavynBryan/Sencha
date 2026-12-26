@@ -72,44 +72,42 @@ bool PieDriver::Launch(const PlayTarget& target, PlayTopology topology, std::str
     const std::string app = ResolveHostAppPath();
     std::vector<std::string> startupArgs = PlayArguments(target);
     // First, so that what the level does as it starts is in it. A word after a command is that command's.
-    const std::vector<std::string> recording = RecordingArguments(target);
-    startupArgs.insert(startupArgs.begin(), recording.begin(), recording.end());
-    if (topology == PlayTopology::Hosted)
-    {
-        if (!LaunchHosted(app, startupArgs, error))
-            return false;
-        log.Info("play: hosted session started ({})", PlayTargetLabel(target));
-        return true;
-    }
+    const FileSeries recordings{ .Directory = PlayRecordingFolder(Engine_.Config(), Project_->Name),
+                                 .Name = SlugOf(PlayTargetLabel(target)),
+                                 .Extension = std::string(kPlayRecordingExtension) };
+    const std::optional<std::filesystem::path> recording = NextRecording(recordings);
+    if (recording)
+        startupArgs.insert(startupArgs.begin(), { "+recording.start", recording->string() });
+    const bool isHosted = topology == PlayTopology::Hosted;
+    if (!(isHosted ? LaunchHosted(app, startupArgs, error) : LaunchAlone(app, startupArgs, error)))
+        return false;
+    if (recording)
+        DeleteOldestOf(recordings, *recording);
+    log.Info("play: {}session started ({})", isHosted ? "hosted " : "", PlayTargetLabel(target));
+    return true;
+}
 
+bool PieDriver::LaunchAlone(const std::string& app, const std::vector<std::string>& startupArgs, std::string& error)
+{
     // CWD is the project directory: the game resolves its content roots
     // ("assets", "assets/.cooked") relative to it, exactly as a shipped game.
     std::string commandLine;
     for (const std::string& arg : startupArgs)
         commandLine += " " + arg;
-    log.Info("play: {} --game {}{} (cwd {})", app, Project_->GameModulePath, commandLine, Project_->Directory);
-    if (!Pie.Launch(app, Project_->GameModulePath, Project_->Directory, startupArgs, &error))
-        return false;
-    log.Info("play: session started ({})", PlayTargetLabel(target));
-    return true;
+    Engine_.Logging().GetLogger<PieDriver>().Info("play: {} --game {}{} (cwd {})", app, Project_->GameModulePath,
+                                                  commandLine, Project_->Directory);
+    return Pie.Launch(app, Project_->GameModulePath, Project_->Directory, startupArgs, &error);
 }
 
-std::vector<std::string> PieDriver::RecordingArguments(const PlayTarget& target)
+std::optional<std::filesystem::path> PieDriver::NextRecording(const FileSeries& recordings)
 {
-    FileSeries files{ .Directory = PlayRecordingFolder(Engine_.Config(), Project_->Name),
-                      .Name = SlugOf(PlayTargetLabel(target)),
-                      .Extension = std::string(kPlayRecordingExtension) };
-    if (files.Directory.empty() || !ReadCVarBool(&Engine_.Console().Registry(), kRecordCVar, true))
-        return {};
+    if (recordings.Directory.empty() || !ReadCVarBool(&Engine_.Console().Registry(), kRecordCVar, true))
+        return std::nullopt;
     std::string error;
-    const std::optional<std::filesystem::path> file = NextFileOf(files, ++Launches, error);
+    std::optional<std::filesystem::path> file = NextFileOf(recordings, ++Launches, error);
     if (!file)
-    {
         Engine_.Logging().GetLogger<PieDriver>().Warn("play: not recorded: {}", error);
-        return {};
-    }
-    DeleteOldestOf(files, *file);
-    return { "+recording.start", file->string() };
+    return file;
 }
 
 bool PieDriver::LaunchHosted(const std::string& app, const std::vector<std::string>& startupArgs,

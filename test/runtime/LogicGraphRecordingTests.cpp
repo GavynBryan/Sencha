@@ -55,7 +55,7 @@ TEST(LogicGraphRecording, EveryRecordSaysWhatOfTheGraphDidIt)
     EXPECT_EQ(recording.Lanes()[0].Asset, "asset://graphs/placed_1.sdata");
     EXPECT_FALSE(recording.Lanes()[0].Within.has_value());
     EXPECT_EQ(DidIn(recording, 0),
-              (Lines{ "started", "entered_state $.data.states{calm}", "began_flow $.data.states{calm}.steps{begin}",
+              (Lines{ "started", "entered_state $.data.states{calm}", "began_flow $.data.states{calm}.steps{begin}#next",
                       "began_to_wait $.data.states{calm}.steps{pause}", "went_on $.data.states{calm}.steps{pause}#next",
                       "left_state $.data.states{calm}.exits{on}", "entered_state $.data.states{fight}",
                       "hold_taken $.data.states{fight}.holds{lamp}" }));
@@ -100,6 +100,29 @@ TEST(LogicGraphRecording, AGraphAStepRunsIsALaneWithinItsOwn)
     EXPECT_EQ(places, (Lines{ "0", "1" }));
 }
 
+TEST(LogicGraphRecording, AnEditIsToldInTheLaneOfEachGraphThatGoesOn)
+{
+    RunningLogicGraphs world;
+    ASSERT_EQ(world.Load("asset://graphs/inner.sdata",
+                         R"({"states": [{"key": "one", "steps": [{"key": "begin", "on_enter": true, "next": "rest"},
+                                                                 {"key": "rest", "wait": 5}]}]})"),
+              "");
+    const auto outer = [](int seconds) {
+        return std::format(R"({{"states": [{{"key": "only", "steps": [{{"key": "begin", "on_enter": true, "next": "inside"}},
+            {{"key": "inside", "graph": {{"data": "asset://graphs/inner.sdata"}}, "next": "after"}},
+            {{"key": "after", "wait": {}}}]}}]}})", seconds);
+    };
+    ASSERT_EQ(world.Load("asset://graphs/outer.sdata", outer(1)), "");
+    (void)world.PlaceLoaded("asset://graphs/outer.sdata");
+    world.Tick(2);
+    ASSERT_EQ(world.Load("asset://graphs/outer.sdata", outer(2)), "");
+    world.Tick();
+    const PlayRecordingReader recording = Recorded(*world.System);
+    ASSERT_EQ(recording.Lanes().size(), 2u);
+    for (std::uint32_t lane = 0; lane < 2; ++lane)
+        EXPECT_EQ(std::ranges::count(DidIn(recording, lane), "came_back"), 1) << lane;
+}
+
 // Recording that starts long after the graphs did still says where they are.
 TEST(LogicGraphRecording, OneBegunLateSaysWhereEveryGraphAlreadyIs)
 {
@@ -114,7 +137,10 @@ TEST(LogicGraphRecording, OneBegunLateSaysWhereEveryGraphAlreadyIs)
         (void)world.Signal(busy);
         world.Tick();
     }
+    const std::size_t dropped = world.System->History().DroppedCount();
     const PlayRecordingReader recording = Recorded(*world.System);
+    EXPECT_EQ(world.System->History().DroppedCount(), dropped) << "a recording takes nothing from the history";
+    EXPECT_EQ(Recorded(*world.System).Records().size(), recording.Records().size());
     EXPECT_GE(recording.Lost(), 64u);
     const auto calm = std::ranges::find_if(recording.Records(), [&](const PlayRecord& record) {
         return recording.Lanes()[record.Lane].Asset == "asset://graphs/placed_1.sdata";
@@ -125,4 +151,23 @@ TEST(LogicGraphRecording, OneBegunLateSaysWhereEveryGraphAlreadyIs)
     EXPECT_TRUE(std::ranges::any_of(calm->More, [](const auto& member) {
         return member.first == LogicGraphRecordMember::kAlready;
     }));
+}
+
+TEST(LogicGraphRecording, OneBegunLateSaysWhichHoldsStandFailed)
+{
+    RunningLogicGraphs world;
+    world.Lamps.Answer = VerbAdmission::Refused;
+    const EntityId gate = world.Place(R"({"states": [{"key": "only", "holds": [
+        {"key": "lamp", "hold": "test.lamp", "arguments": {"target": {"port": "self"}}}],
+        "exits": [{"key": "on", "on_event": "logic.signalled", "when": [{"gone": {"port": "self"}}], "end": true}]}]})");
+    while (world.System->History().DroppedCount() < 8)
+    {
+        (void)world.Signal(gate);
+        world.Tick();
+    }
+    const PlayRecordingReader recording = Recorded(*world.System);
+    const auto lamp = std::ranges::find(recording.Records(), "hold_failed", &PlayRecord::Did);
+    ASSERT_NE(lamp, recording.Records().end());
+    EXPECT_EQ(std::ranges::count(lamp->More, LogicGraphRecordMember::kFailed,
+                                 [](const auto& member) { return std::string_view(member.first); }), 1);
 }

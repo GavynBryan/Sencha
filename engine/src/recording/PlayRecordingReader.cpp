@@ -49,18 +49,42 @@ void PlayRecordingReader::Read(std::string_view added)
         const std::size_t end = added.find('\n');
         if (end == std::string_view::npos)
             break;
-        Unfinished += added.substr(0, end);
+        Take(added.substr(0, end));
         added.remove_prefix(end + 1);
-        ReadLine(std::exchange(Unfinished, {}));
+        EndLine();
     }
     if (Refused.empty())
-        Unfinished += added;
+        Take(added);
+}
+
+void PlayRecordingReader::Take(std::string_view part)
+{
+    IsTooLong = IsTooLong || Unfinished.size() + part.size() > kLongestPlayRecordingLine;
+    if (IsTooLong)
+        Unfinished.clear();
+    else
+        Unfinished += part;
+}
+
+void PlayRecordingReader::EndLine()
+{
+    std::string line = std::exchange(Unfinished, {});
+    if (line.ends_with('\r'))
+        line.pop_back();
+    const bool isPassedOver = std::exchange(IsTooLong, false);
+    if (isPassedOver && Begun)
+        ++OtherLines;
+    else if (isPassedOver || !line.empty())
+        ReadLine(line);
 }
 
 void PlayRecordingReader::ReadLine(std::string_view line)
 {
-    if (line.empty())
+    if (LanesRead.size() + RecordsRead.size() >= Most)
+    {
+        CutShortBy = std::format("it holds more than the {} things that are read of one", Most);
         return;
+    }
     const std::optional<JsonValue> read = JsonParse(line);
     if (!Begun)
         return ReadHeader(read.value_or(JsonValue()));
@@ -103,6 +127,7 @@ bool PlayRecordingReader::ReadLane(const JsonValue& line)
     if (const std::optional<std::uint64_t> within = WholeNumberIn(line, "within"); within && *within < LanesRead.size())
         lane.Within = static_cast<std::uint32_t>(*within);
     LanesRead.push_back(std::move(lane));
+    LaneTicks.push_back(0);
     return true;
 }
 
@@ -110,8 +135,10 @@ bool PlayRecordingReader::ReadRecord(const JsonValue& line)
 {
     const std::optional<std::uint64_t> lane = WholeNumberIn(line, "in");
     const std::optional<std::uint64_t> tick = WholeNumberIn(line, "tick");
-    if (!lane || *lane >= LanesRead.size() || !tick || line.TextOr("did").empty())
+    // What a lane did is told in order: whoever plays one back counts on it.
+    if (!lane || *lane >= LanesRead.size() || !tick || *tick < LaneTicks[*lane] || line.TextOr("did").empty())
         return false;
+    LaneTicks[*lane] = *tick;
     PlayRecord record{ .Tick = *tick, .Lane = static_cast<std::uint32_t>(*lane), .Did = TextIn(line, "did"),
                        .At = TextIn(line, "at"), .Says = TextIn(line, "says") };
     for (const auto& [name, value] : line.AsObject())

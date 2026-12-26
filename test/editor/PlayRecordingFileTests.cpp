@@ -14,6 +14,8 @@
 
 namespace
 {
+using Added = PlayRecordingFile::Added;
+
 class PlayRecordingFileTest : public ::testing::Test
 {
 protected:
@@ -50,9 +52,9 @@ TEST_F(PlayRecordingFileTest, ReadsOnWithWhatTheGameHasWrittenSince)
     Write(std::string_view(whole).substr(0, inTheLastLine));
     ASSERT_TRUE(File.Open(Path, Error)) << Error;
     EXPECT_EQ(File.Recording().Records().size(), 2u);
-    EXPECT_FALSE(File.ReadOn());
+    EXPECT_EQ(File.ReadOn(), Added::Nothing);
     Write(std::string_view(whole).substr(inTheLastLine));
-    EXPECT_TRUE(File.ReadOn());
+    EXPECT_EQ(File.ReadOn(), Added::More);
     EXPECT_EQ(File.Recording().Records().size(), 3u);
 }
 
@@ -61,8 +63,13 @@ TEST_F(PlayRecordingFileTest, StartsOverWhenAnotherIsWrittenInItsPlace)
     Write(Recorded(50));
     ASSERT_TRUE(File.Open(Path, Error)) << Error;
     Write(Recorded(2), std::ios::trunc);
-    EXPECT_TRUE(File.ReadOn());
+    EXPECT_EQ(File.ReadOn(), Added::Another);
     EXPECT_EQ(File.Recording().Records().size(), 2u);
+    // A longer one, whose lines do not end where those of the last did.
+    Write(Recorded(70), std::ios::trunc);
+    EXPECT_EQ(File.ReadOn(), Added::Another);
+    EXPECT_EQ(File.Recording().Records().size(), 70u);
+    EXPECT_EQ(File.Recording().NotUnderstood(), 0u);
 }
 
 TEST_F(PlayRecordingFileTest, ALongOneIsReadOverSeveralFrames)
@@ -72,7 +79,7 @@ TEST_F(PlayRecordingFileTest, ALongOneIsReadOverSeveralFrames)
     ASSERT_TRUE(File.Open(Path, Error)) << Error;
     EXPECT_LT(File.Recording().Records().size(), kRecords);
     int reads = 0;
-    while (File.ReadOn())
+    while (File.ReadOn() != Added::Nothing)
         ++reads;
     EXPECT_GE(reads, 1);
     EXPECT_EQ(File.Recording().Records().size(), kRecords);
@@ -87,4 +94,11 @@ TEST_F(PlayRecordingFileTest, SaysWhyAFileIsNotOne)
     EXPECT_FALSE(File.Open(Path, Error));
     EXPECT_FALSE(Error.empty());
     EXPECT_FALSE(File.IsOpen());
+    for (const std::string_view unfinished : { "", "{\"type\":\"play.rec" })
+    {
+        Write(unfinished, std::ios::trunc);
+        Error.clear();
+        EXPECT_FALSE(File.Open(Path, Error));
+        EXPECT_NE(Error.find("a.playrec"), std::string::npos) << Error;
+    }
 }

@@ -40,6 +40,9 @@ public:
 private:
 	std::string_view Input;
 	std::size_t Pos;
+	// Of arrays and objects within one another. Each takes some of the stack, and a file decides how many there are.
+	static constexpr std::size_t kMostNested = 256;
+	std::size_t Nested = 0;
 	std::string Error;
 	std::size_t ErrorPos = 0;
 
@@ -80,8 +83,8 @@ private:
 		switch (c)
 		{
 		case '"': return ParseString();
-		case '{': return ParseObject();
-		case '[': return ParseArray();
+		case '{': return ParseNested(&Parser::ParseObject);
+		case '[': return ParseNested(&Parser::ParseArray);
 		case 't': case 'f': return ParseBool();
 		case 'n': return ParseNull();
 		default:
@@ -247,6 +250,19 @@ private:
 		if (Match("null")) return JsonValue(nullptr);
 		SetError("Invalid null");
 		return std::nullopt;
+	}
+
+	std::optional<JsonValue> ParseNested(std::optional<JsonValue> (Parser::*parse)())
+	{
+		if (Nested == kMostNested)
+		{
+			SetError("More than " + std::to_string(kMostNested) + " arrays and objects within one another");
+			return std::nullopt;
+		}
+		++Nested;
+		std::optional<JsonValue> value = (this->*parse)();
+		--Nested;
+		return value;
 	}
 
 	std::optional<JsonValue> ParseArray()

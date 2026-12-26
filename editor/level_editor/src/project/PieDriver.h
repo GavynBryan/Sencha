@@ -3,12 +3,15 @@
 #include "PieSession.h"
 #include "PlayTarget.h"
 
+#include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 class Engine;
 class ConsoleRegistry;
+struct FileSeries;
 struct ProjectDescriptor;
 
 // Launches and stops an out-of-process play session against what is already
@@ -31,8 +34,10 @@ private:
     // Resolves the prebuilt `app` host: beside the editor (installed SDK layout),
     // else build/app/app (the build tree, where editor and app sit in sibling dirs).
     [[nodiscard]] std::string ResolveHostAppPath() const;
-    // What has the game record itself; empty when it is not to, or there is nowhere for it.
-    [[nodiscard]] std::vector<std::string> RecordingArguments(const PlayTarget& target);
+    // Where the game is to record itself; none when it is not to, or there is nowhere for it.
+    [[nodiscard]] std::optional<std::filesystem::path> NextRecording(const FileSeries& recordings);
+    [[nodiscard]] bool LaunchAlone(const std::string& app, const std::vector<std::string>& startupArgs,
+                                   std::string& error);
     [[nodiscard]] bool LaunchHosted(const std::string& app, const std::vector<std::string>& startupArgs,
                                     std::string& error);
 

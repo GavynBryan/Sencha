@@ -10,6 +10,7 @@
 #include <audio/AudioSourceRuntime.h>
 #include <core/assets/AssetStoreTable.h>
 #include <core/console/ConsoleService.h>
+#include <core/io/FileBytes.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
 #include <equipment/EquipmentComponents.h>
@@ -17,6 +18,7 @@
 #include <equipment/EquipmentSystem.h>
 #include <inventory/ItemDefinition.h>
 #include <inventory/InventorySystem.h>
+#include <recording/PlayRecordingReader.h>
 #include <world/RuntimeWorld.h>
 
 #include <SDL3/SDL.h>
@@ -159,6 +161,29 @@ TEST(EmptyGameBoot, AGameThatDoesNothingStillBootsMountsAndFrames)
     EXPECT_TRUE(game.SawAssetStores)
         << "the asset stores are published before the first frame, not by the game";
     EXPECT_TRUE(game.SawMixFader) << "and so is what fades its mix states";
+}
+
+// How an editor has a play session record itself.
+TEST(EmptyGameBoot, ARecordingAskedForOnTheCommandLineIsMade)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+
+    const EmptyRoot root;
+    std::string program = "app";
+    std::string start = "+recording.start";
+    std::string file = (std::filesystem::path(root.String()) / "play.playrec").string();
+    std::vector<char*> arguments{ program.data(), start.data(), file.data(), nullptr };
+    Application app(3, arguments.data());
+    EmptyGame game({ root.String() });
+    ASSERT_EQ(app.Run(game), 0);
+
+    std::vector<std::byte> bytes;
+    ASSERT_TRUE(ReadFileBytes(file, bytes));
+    PlayRecordingReader recording;
+    recording.Read(BytesAsText(bytes));
+    EXPECT_EQ(recording.Problem(), "");
+    EXPECT_TRUE(recording.HasBegun());
+    EXPECT_DOUBLE_EQ(recording.TickSeconds(), 1.0 / 120.0);
 }
 
 TEST(EmptyGameBoot, TheConsoleSaysWhichMountAnAssetIsReadFrom)

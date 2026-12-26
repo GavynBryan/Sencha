@@ -1,5 +1,6 @@
 #pragma once
 
+#include "preview/TickPacer.h"
 #include "recording/PlayRecordingFile.h"
 #include "replay/LogicPlayback.h"
 
@@ -20,6 +21,9 @@ public:
     [[nodiscard]] bool IsOpen() const { return File.IsOpen(); }
     [[nodiscard]] const PlayRecordingFile& Source() const { return File; }
     [[nodiscard]] const PlayRecordingReader& Recording() const { return File.Recording(); }
+
+    // Another number for each recording, for whoever keeps what it made of one.
+    [[nodiscard]] std::uint64_t Opening() const { return Openings; }
 
     // Reads what was added to it, and plays on.
     void Advance(double wallSeconds);
@@ -45,11 +49,20 @@ public:
     // Whether it stays at the end of what is recorded.
     [[nodiscard]] bool IsLive() const { return Live; }
     void GoLive();
-    [[nodiscard]] bool IsPlaying() const { return Playing; }
+    [[nodiscard]] bool IsPlaying() const { return Pace.IsPlaying(); }
     void Play();
-    void Pause() { Playing = false; }
-    [[nodiscard]] double Speed() const { return Rate; }
-    void SetSpeed(double speed);
+    void Pause() { Pace.Pause(); }
+    // Where it is and whether it goes on, for whoever may want to be back there.
+    struct Whereabouts
+    {
+        std::uint64_t Moment = 0;
+        bool Live = true;
+        bool Playing = false;
+    };
+    [[nodiscard]] Whereabouts Where() const { return { .Moment = At, .Live = Live, .Playing = IsPlaying() }; }
+    void GoBackTo(const Whereabouts& where);
+    [[nodiscard]] double Speed() const { return Pace.Speed(); }
+    [[nodiscard]] bool SetSpeed(double speed) { return Pace.SetSpeed(speed); }
 
 private:
     void Show(std::uint64_t tick);
@@ -60,9 +73,7 @@ private:
     LogicPlayback OfLane;
     std::uint64_t Changes = 1;
     std::uint64_t At = 0;
-    // Of a tick, played but not yet shown.
-    double Pending = 0.0;
-    double Rate = 1.0;
+    std::uint64_t Openings = 0;
+    TickPacer Pace;
     bool Live = true;
-    bool Playing = false;
 };

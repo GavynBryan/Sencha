@@ -33,16 +33,21 @@ MapNote DescribeStanding(const LogicPlayback& played, const LogicPartPlayed& par
                          const std::function<std::string(std::uint64_t)>& timeOf)
 {
     if (played.State() == part.Key)
-        return { std::format("Here since {}", timeOf(played.InStateSince())), MapTone::Live };
+        return { std::format("Here since {}{}", played.WasInStateEarlier() ? "before " : "",
+                             timeOf(played.InStateSince())),
+                 MapTone::Live };
     if (!part.Waiting.empty())
         return { std::format("Waiting{}", InstancesText(part.Waiting)), MapTone::Live };
+    if (!part.WaitingToHold.empty())
+        return { std::format("Waiting to hold{}", InstancesText(part.WaitingToHold)), MapTone::Live };
     if (!part.Held.empty())
         return { std::format("Held{}", InstancesText(part.Held)), MapTone::Live };
     if (part.FailedLast)
-        return { std::format("Failed at {}, {} in all", timeOf(part.LastTick), TimesText(part.Failures)),
+        return { std::format("Failed {} {}, {} in all", part.FailedEarlier ? "before" : "at", timeOf(part.FailedTick),
+                             TimesText(part.Failures)),
                  MapTone::Failed };
     if (part.Times == 0)
-        return kNotYet;
+        return part.BeganUnseen ? MapNote{ "Not known yet", MapTone::Quiet } : kNotYet;
     const MapTone tone = part.LastTick == played.Latest() ? MapTone::Live : MapTone::Plain;
     const std::string failed = part.Failures > 0 ? std::format(", failed {}", TimesText(part.Failures)) : std::string();
     return { std::format("Done {}{}", TimesText(part.Times), failed), tone };
@@ -54,7 +59,7 @@ MapNote DescribePlayedPart(const LogicPlayback& played, std::string_view key,
 {
     const LogicPartPlayed* part = played.Find(key);
     const bool isEnd = key == kLogicMapEnd;
-    if (isEnd && played.Now() == LogicPlayback::Status::Ended)
+    if (isEnd && played.HasEnded())
         return { "Ended", MapTone::Live };
     return isEnd || part == nullptr ? kNotYet : DescribeStanding(played, *part, timeOf);
 }

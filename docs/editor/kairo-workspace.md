@@ -85,8 +85,9 @@ graph that another ran under it. **Open a Recording...** takes one from anywhere
 The clock at the bottom has the states the graph was in, and a mark where something
 failed. The map shows the moment the clock is at:
 
-- each box has one line: *Here since*, *Waiting for 1, 3* (which of a list), *Held*,
-  *Failed at*, *Done 3 times* or *Not yet*
+- each box has one line: *Here since*, *Waiting for 1, 3* (which of a list), *Waiting to
+  hold*, *Held*, *Failed at*, *Done 3 times* or *Not yet*. *Before* a time is for what stood
+  so when the recording began, and *Not known yet* is for the same at a moment earlier than that
 - what has just happened is lit
 - an arrow says how often it was taken, and one never taken is dim
 

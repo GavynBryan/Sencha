@@ -7,7 +7,9 @@
 #include "actions/ActionContext.h"
 #include "map/BoxMap.h"
 #include "properties/PropertyTree.h"
+#include "replay/LogicReplay.h"
 #include "replay/LogicReplayDesk.h"
+#include "replay/LogicReplayExplorers.h"
 #include "replay/LogicReplayMarks.h"
 #include "workspaces/ExplorerTable.h"
 #include "workspaces/facets/SelectionFacet.h"
@@ -71,12 +73,15 @@ public:
         Did(10, lift, LogicGraphDid::LeftState, std::format("{}.exits{{called}}", kResting));
         Did(10, lift, LogicGraphDid::EnteredState, kMoving);
         Did(10, lift, LogicGraphDid::HoldTaken, InMoving("holds{shut}"));
-        Did(10, lift, LogicGraphDid::BeganFlow, InMoving("steps{start}"));
+        Did(10, lift, LogicGraphDid::BeganFlow, InMoving("steps{start}#next"));
         Did(10, lift, LogicGraphDid::RanStep, InMoving("steps{count}#next"));
         Did(10, lift, LogicGraphDid::BeganToWait, InMoving("steps{settle}"));
         Did(30, lift, LogicGraphDid::WentOn, InMoving("steps{settle}#next"));
         for (const double door : { 0.0, 1.0 })
+        {
             Did(30, lift, LogicGraphDid::HoldWaits, InMoving("steps{open}"), Each(door));
+            Did(30, lift, LogicGraphDid::WentOn, InMoving("steps{open}#next"), Each(door));
+        }
         Did(31, lift, LogicGraphDid::HoldTaken, InMoving("steps{open}"), Each(0.0));
         JsonValue::Object failed = Each(1.0);
         failed.emplace_back(LogicGraphRecordMember::kFailed, JsonValue(true));
@@ -237,14 +242,15 @@ TEST_F(LogicReplayTest, InsideAStateEachStepSaysWhatItIsDoing)
     EXPECT_EQ(NoteOn(InMoving("holds{shut}")).Text, "Held");
     EXPECT_EQ(NoteOn(InMoving("steps{both}")).Text, "Not yet");
     EXPECT_EQ(ArrowOf(InMoving("steps{count}#next")).Label, "\xC3\x97" "1");
+    EXPECT_EQ(ArrowOf(InMoving("steps{start}#next")).Label, "\xC3\x97" "1");
     EXPECT_EQ(ArrowOf(InMoving("steps{settle}#next")).Tone, MapTone::Quiet);
 
     At(30);
     EXPECT_EQ(NoteOn(InMoving("steps{settle}")).Text, "Done once");
     EXPECT_EQ(NoteOn(InMoving("steps{settle}")).Tone, MapTone::Live) << "it has just gone on";
-    EXPECT_EQ(NoteOn(InMoving("steps{open}")).Text, "Waiting for 1, 2");
+    EXPECT_EQ(NoteOn(InMoving("steps{open}")).Text, "Waiting to hold for 1, 2");
     At(31);
-    EXPECT_EQ(NoteOn(InMoving("steps{open}")).Text, "Waiting for 2");
+    EXPECT_EQ(NoteOn(InMoving("steps{open}")).Text, "Waiting to hold for 2");
     At(32);
     EXPECT_EQ(NoteOn(InMoving("steps{open}")).Text, "Held for 1");
     EXPECT_EQ(NoteOn(InMoving("steps{settle}")).Tone, MapTone::Plain);
@@ -255,6 +261,116 @@ TEST_F(LogicReplayTest, InsideAStateEachStepSaysWhatItIsDoing)
     ASSERT_EQ(plain.Boxes.size(), marked.Boxes.size());
     for (std::size_t i = 0; i < plain.Boxes.size(); ++i)
         EXPECT_EQ(marked.Boxes[i].Notes.size(), plain.Boxes[i].Notes.size() + 1);
+}
+
+// A flow goes on at once past a step that holds something, whatever came of it.
+TEST_F(LogicReplayTest, AHoldThatFailedStaysFailedUntilItIsAskedForAgain)
+{
+    Play play(Folder / "a.playrec");
+    const std::uint32_t lift = play.Lane(kLift);
+    const JsonValue::Object failed{ { std::string(LogicGraphRecordMember::kFailed), JsonValue(true) } };
+    play.Did(1, lift, LogicGraphDid::EnteredState, kMoving);
+    play.Did(2, lift, LogicGraphDid::HoldFailed, InMoving("steps{open}"), failed);
+    play.Did(2, lift, LogicGraphDid::WentOn, InMoving("steps{open}#failed"));
+    play.Did(2, lift, LogicGraphDid::HoldFailed, InMoving("holds{shut}"), failed);
+    play.Did(5, lift, LogicGraphDid::HoldReleased, InMoving("steps{open}"));
+    play.Did(5, lift, LogicGraphDid::HoldReleased, InMoving("holds{shut}"));
+    play.Did(9, lift, LogicGraphDid::HoldTaken, InMoving("holds{shut}"));
+    play.Did(10, lift, LogicGraphDid::HoldReleased, InMoving("holds{shut}"));
+    play.Flush();
+    OpenIt(play);
+    Bench->Enter(1);
+    At(7);
+    EXPECT_EQ(NoteOn(InMoving("steps{open}")).Text, "Failed at 0.20 s, once in all");
+    EXPECT_EQ(NoteOn(InMoving("steps{open}")).Tone, MapTone::Failed);
+    EXPECT_EQ(NoteOn(InMoving("holds{shut}")).Text, "Failed at 0.20 s, once in all");
+    At(9);
+    EXPECT_EQ(NoteOn(InMoving("holds{shut}")).Text, "Held");
+    At(10);
+    EXPECT_EQ(NoteOn(InMoving("holds{shut}")).Text, "Done 2 times, failed once");
+}
+
+TEST_F(LogicReplayTest, WhatStoodSoAlreadyIsNotSaidToHaveJustBegun)
+{
+    const JsonValue::Object already{ { std::string(LogicGraphRecordMember::kAlready), JsonValue(true) } };
+    JsonValue::Object stillFailed = already;
+    stillFailed.emplace_back(LogicGraphRecordMember::kFailed, JsonValue(true));
+    Play play(Folder / "a.playrec");
+    const std::uint32_t lift = play.Lane(kLift);
+    // Recorded from the middle on, and edited at 50.
+    play.Did(20, lift, LogicGraphDid::EnteredState, kResting, already);
+    play.Did(30, lift, LogicGraphDid::EnteredState, kMoving);
+    play.Did(30, lift, LogicGraphDid::HoldTaken, InMoving("holds{shut}"));
+    play.Did(50, lift, LogicGraphDid::CameBack);
+    play.Did(50, lift, LogicGraphDid::EnteredState, kMoving, already);
+    play.Did(50, lift, LogicGraphDid::HoldTaken, InMoving("holds{shut}"), already);
+    play.Did(50, lift, LogicGraphDid::HoldFailed, InMoving("steps{open}"), stillFailed);
+    play.Did(55, lift, LogicGraphDid::HoldReleased, InMoving("holds{shut}"));
+    play.Flush();
+    OpenIt(play);
+    At(25);
+    EXPECT_EQ(NoteOn(kResting).Text, "Here since before 2.00 s");
+    EXPECT_EQ(NoteOn(kMoving).Text, "Not yet");
+    At(52);
+    EXPECT_EQ(NoteOn(kMoving).Text, "Here since 3.00 s");
+    EXPECT_EQ(Desk->Facet().Lanes[0].Spans.size(), 2u);
+    Bench->Enter(1);
+    EXPECT_EQ(NoteOn(InMoving("steps{open}")).Text, "Failed before 5.00 s, once in all");
+    At(55);
+    EXPECT_EQ(NoteOn(InMoving("holds{shut}")).Text, "Done once");
+    EXPECT_TRUE(Desk->Facet().Marks.empty()) << "nobody knows when it failed";
+}
+
+// The history held its end, and then where it stands is told.
+TEST_F(LogicReplayTest, AFailureToldAgainIsNoFurtherFailure)
+{
+    JsonValue::Object failed = Play::Each(0.0);
+    failed.emplace_back(LogicGraphRecordMember::kFailed, JsonValue(true));
+    JsonValue::Object told = failed;
+    told.emplace_back(LogicGraphRecordMember::kAlready, JsonValue(true));
+    JsonValue::Object other = Play::Each(1.0);
+    other.emplace_back(LogicGraphRecordMember::kFailed, JsonValue(true));
+    other.emplace_back(LogicGraphRecordMember::kAlready, JsonValue(true));
+    Play play(Folder / "a.playrec");
+    const std::uint32_t lift = play.Lane(kLift);
+    play.Did(20, lift, LogicGraphDid::HoldFailed, InMoving("steps{open}"), failed);
+    play.Did(40, lift, LogicGraphDid::EnteredState, kMoving,
+             { { std::string(LogicGraphRecordMember::kAlready), JsonValue(true) } });
+    play.Did(40, lift, LogicGraphDid::HoldFailed, InMoving("steps{open}"), told);
+    play.Flush();
+    OpenIt(play);
+    Bench->Enter(1);
+    EXPECT_EQ(NoteOn(InMoving("steps{open}")).Text, "Failed at 2.00 s, once in all");
+    EXPECT_EQ(Desk->Facet().Marks.size(), 1u);
+    Bench->Leave();
+    At(30);
+    EXPECT_EQ(NoteOn(kMoving).Text, "Not known yet") << "it was in it, and the recording does not say since when";
+
+    play.Did(40, lift, LogicGraphDid::HoldFailed, InMoving("steps{open}"), other);
+    play.Flush();
+    At(40);
+    Bench->Enter(1);
+    EXPECT_EQ(NoteOn(InMoving("steps{open}")).Text, "Failed before 4.00 s, 2 times in all") << "one for another of a list is";
+}
+
+TEST_F(LogicReplayTest, ADragThatIsGivenUpGoesBackToWhereItWas)
+{
+    Play play(Folder / "a.playrec");
+    play.LiftGoesOnce();
+    OpenIt(play);
+    Desk->Scrub(2.0, TimelineDrag::Begin);
+    Desk->Scrub(3.0, TimelineDrag::Move);
+    EXPECT_FALSE(Desk->Facet().Live);
+    Desk->Scrub(3.0, TimelineDrag::Cancel);
+    EXPECT_TRUE(Desk->Facet().Live);
+    EXPECT_DOUBLE_EQ(Now(), 6.0);
+
+    At(20);
+    Do("timeline.play");
+    Desk->Scrub(3.0, TimelineDrag::Begin);
+    Desk->Scrub(3.0, TimelineDrag::Cancel);
+    EXPECT_TRUE(Desk->Facet().Playing);
+    EXPECT_DOUBLE_EQ(Now(), 2.0);
 }
 
 TEST_F(LogicReplayTest, WhoeverLooksIntoTheStateItIsInGoesWithIt)
@@ -272,6 +388,42 @@ TEST_F(LogicReplayTest, WhoeverLooksIntoTheStateItIsInGoesWithIt)
     Bench->Leave();
     At(20);
     EXPECT_FALSE(Bench->Inside().has_value());
+}
+
+// Both graphs have states of the same names.
+TEST_F(LogicReplayTest, OpeningAnotherGraphTakesNobodyIntoAnotherOfItsStates)
+{
+    Project.WriteExpress();
+    Play play(Folder / "a.playrec");
+    play.LiftGoesOnce();
+    play.Did(50, play.Lane(kExpress), LogicGraphDid::EnteredState, kMoving);
+    play.Flush();
+    OpenIt(play);
+    std::string error;
+    ASSERT_NE(Bench->Documents.OpenOrFocus(kExpress, error), nullptr) << error;
+    Bench->Enter(0);
+    Desk->Advance(0.0);
+    EXPECT_EQ(Bench->Inside(), 0u);
+}
+
+TEST_F(LogicReplayTest, AnotherRecordingInTheSameFileIsShownFromItsEnd)
+{
+    Play play(Folder / "a.playrec");
+    play.LiftGoesOnce();
+    OpenIt(play);
+    At(20);
+    std::filesystem::remove(play.File);
+    Play longer(play.File);
+    const std::uint32_t lift = longer.Lane(kLift);
+    for (std::uint64_t tick = 1; tick <= 200; ++tick)
+        longer.Did(tick, lift, LogicGraphDid::EnteredState, kResting);
+    longer.Flush();
+    Desk->Advance(0.0);
+    Desk->Advance(0.0);
+    EXPECT_DOUBLE_EQ(Now(), 20.0);
+    EXPECT_EQ(NoteOn(kResting).Text, "Here since 20.00 s");
+    EXPECT_EQ(NoteOn(kMoving).Text, "Not yet");
+    EXPECT_EQ(Explorers.Explore({ .Explorer = "logic_happened", .Count = 1 }).Total, 200u);
 }
 
 TEST_F(LogicReplayTest, ItFollowsAGameThatIsStillWriting)
@@ -412,6 +564,50 @@ TEST_F(LogicReplayTest, AGraphOpenedHereIsPlayedFromTheRunThatRanIt)
     EXPECT_EQ(NoteOn(kResting).Text, "Here since 5.00 s");
 }
 
+TEST_F(LogicReplayTest, GraphsRunFromOneAnotherAreListedWithinEachOtherHoweverDeep)
+{
+    Play play(Folder / "a.playrec");
+    std::uint32_t last = play.Lane(kLift);
+    const std::uint32_t between = play.Writer.Lane("ability", [&] {
+        PlayLane lane{ .Kind = "ability", .Entity = "3:1", .Asset = "asset://abilities/hit.sdata" };
+        lane.Within = last;
+        return lane;
+    });
+    last = play.Lane(kExpress, "inner", between);
+    constexpr int kDeep = 20000;
+    for (int i = 0; i < kDeep; ++i)
+        last = play.Lane(kExpress, std::format("deep {}", i), last);
+    (void)play.Lane(kLift, "beside");
+    play.Flush();
+    OpenIt(play);
+    for (int frame = 0; frame < 20; ++frame)
+        Desk->Advance(0.0);
+    LogicReplay replay;
+    std::string error;
+    ASSERT_TRUE(replay.Open(play.File, error)) << error;
+    const std::vector<OutlineNode> nodes = LogicRecordingNodes(Folder, replay);
+    ASSERT_EQ(nodes.size(), static_cast<std::size_t>(kDeep) + 4u);
+    EXPECT_EQ(nodes[1].Depth, 1);
+    EXPECT_EQ(nodes[2].Depth, 2) << "an ability between them is no graph, and hides none";
+    EXPECT_EQ(nodes[nodes.size() - 2].Depth, kDeep + 2);
+    EXPECT_EQ(nodes.back().Depth, 1);
+}
+
+// Made by hand, or by a program that writes them otherwise.
+TEST_F(LogicReplayTest, ARecordThatNamesNoPartOrNamesOneOddlyDoesNoHarm)
+{
+    Play play(Folder / "a.playrec");
+    const std::uint32_t lift = play.Lane(kLift);
+    play.Did(1, lift, LogicGraphDid::EnteredState);
+    play.Did(2, lift, LogicGraphDid::EnteredState, "}odd{");
+    play.Did(9, lift, LogicGraphDid::EnteredState, "odd{er");
+    play.Flush();
+    OpenIt(play);
+    const WorkspaceTimelineFacet facet = Desk->Facet();
+    ASSERT_EQ(facet.Lanes[0].Spans.size(), 2u);
+    EXPECT_EQ(facet.Lanes[0].Spans[0].Label, "}odd{");
+}
+
 TEST_F(LogicReplayTest, RecordingsAreListedNewestFirstWithWhatRanInTheOpenOne)
 {
     Play older(Folder / "older.playrec");
@@ -446,7 +642,7 @@ TEST_F(LogicReplayTest, WhatHappenedIsGoneToWithTheGraphAndThePartThatDidIt)
     play.Flush();
     OpenIt(play);
     ExplorerPage page = Explorers.Explore({ .Explorer = "logic_happened", .Count = 3 });
-    EXPECT_EQ(page.Total, 18u);
+    EXPECT_EQ(page.Total, 20u);
     ASSERT_EQ(page.Items.size(), 3u);
     EXPECT_NE(page.Items[0].Label.find("no ammo"), std::string::npos) << "every kind, the latest first";
     Explorers.Choose("logic_happened", page.Items[0].Key, ExplorerChoice::Pick, 0);
@@ -484,9 +680,11 @@ TEST_F(LogicReplayTest, TheCardSaysWhatTheSelectedPartDidAndWhatTheRecordingLack
     play.Writer.AddLost(kLogicGraphLane, 12);
     play.Writer.CutShort("it was long");
     play.Flush();
+    std::ofstream(play.File, std::ios::app) << "{\"of_a_later_version\":1}\n";
     OpenIt(play);
     EXPECT_NE(Row("lost"), nullptr);
     EXPECT_NE(Row("cut_short"), nullptr);
+    EXPECT_NE(Row("not_understood"), nullptr);
     ASSERT_NE(Row("gone"), nullptr);
     EXPECT_NE(Row("gone")->Value.find("1 "), std::string::npos) << Row("gone")->Value;
 
@@ -499,6 +697,8 @@ TEST_F(LogicReplayTest, TheCardSaysWhatTheSelectedPartDidAndWhatTheRecordingLack
     Desk->AppendSection(sections);
     EXPECT_EQ(sections.front().Source->Act(did[1].Key, "go", ""), PropertyEditResult::Applied);
     EXPECT_NEAR(Now(), 1.0, 1e-9);
+    Desk->Advance(0.0);
+    EXPECT_EQ(Bench->Inside(), 1u);
 
     Do("logic.recording.close");
     EXPECT_EQ(Row("lost"), nullptr);

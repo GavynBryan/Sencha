@@ -27,5 +27,5 @@ inline constexpr std::string_view kAlready = "already";
 inline constexpr std::string_view kFailed = "failed";
 } // namespace LogicGraphRecordMember
 
-void WriteLogicGraphHistory(const LogicGraphHistory& history, const World& world, const VerbRegistry& verbs,
-                            PlayRecordingWriter& out);
+void WriteLogicGraphRecord(const LogicGraphRecord& record, const World& world, const VerbRegistry& verbs,
+                           PlayRecordingWriter& out);

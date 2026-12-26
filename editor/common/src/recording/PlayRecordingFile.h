@@ -15,8 +15,15 @@ public:
     void Close();
     [[nodiscard]] bool IsOpen() const { return !Path.empty(); }
 
-    // Reads on from there, some megabytes at most. Answers whether there was more.
-    bool ReadOn();
+    enum class Added : std::uint8_t
+    {
+        Nothing,
+        More,
+        // Another recording was written in its place, and is read from its beginning.
+        Another,
+    };
+    // Reads on from there, some megabytes at most.
+    Added ReadOn();
 
     [[nodiscard]] const std::filesystem::path& File() const { return Path; }
     [[nodiscard]] const PlayRecordingReader& Recording() const { return Reader; }
@@ -24,5 +31,7 @@ public:
 private:
     std::filesystem::path Path;
     std::uint64_t Taken = 0;
+    // The last of what was taken, by which another in its place is known.
+    std::string Last;
     PlayRecordingReader Reader;
 };

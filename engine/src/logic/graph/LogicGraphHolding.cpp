@@ -215,7 +215,7 @@ void LogicGraphHolding::RecordStanding(std::uint16_t part)
 {
     for (const LogicHold& hold : Run.Holds)
         if (hold.Is != LogicHold::Status::Free && hold.Part == part)
-            Record(hold, { .Did = DidOf(hold.Is), .Already = true });
+            Record(hold, { .Did = DidOf(hold.Is), .Already = true, .Failed = hold.Is == LogicHold::Status::Failed });
 }
 
 void LogicGraphHolding::Settle(LogicHold& hold, LogicHold::Status status, const VerbAnswer& answer)

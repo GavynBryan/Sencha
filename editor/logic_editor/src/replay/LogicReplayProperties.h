@@ -3,6 +3,9 @@
 #include "properties/PropertySource.h"
 
 #include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <utility>
 #include <vector>
 
 class LogicReplay;
@@ -13,9 +16,11 @@ class LogicWorkbench;
 class LogicReplayProperties final : public ReadOnlyPropertySource
 {
 public:
-    LogicReplayProperties(LogicReplay& replay, LogicWorkbench& workbench)
+    LogicReplayProperties(const LogicReplay& replay, LogicWorkbench& workbench,
+                          std::function<void(std::uint64_t tick)> goTo)
         : Replay(replay)
         , Workbench(workbench)
+        , GoTo(std::move(goTo))
     {
     }
 
@@ -27,6 +32,7 @@ private:
     // Places in the recording's records of the last things the selection did, the latest first.
     [[nodiscard]] std::vector<std::size_t> LatestOfSelected() const;
 
-    LogicReplay& Replay;
+    const LogicReplay& Replay;
     LogicWorkbench& Workbench;
+    std::function<void(std::uint64_t tick)> GoTo;
 };

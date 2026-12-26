@@ -17,12 +17,16 @@ small, and it cannot be run again.
 | `recording.save <file>` | Writes what the histories hold at this moment, for when something has just gone wrong and nothing was recording |
 
 Kyusu records every play session it starts (`editor.pie.record`), under
-`kyusu/recordings/<project>` in the log folder, and keeps the ten newest of each level.
-Of a session with a host and clients it records the host, which is where graphs run.
+`kyusu/recordings/<project>` in the log folder, and keeps the ten newest of each level, or of
+each zone a world is played from. Of a session with a host and clients it records the host, which is where graphs run.
 
 `PlayRecorder` (`engine/include/app/PlayRecorder.h`) writes at the end of each frame
 and flushes, so a game that crashes leaves all but its last frame, and a reader can
-follow one still being played.
+follow one still being played. It ends as the systems close, before the level goes.
+
+`+recording.start <file>` on a command line is read before there is anything to record, and
+is run once the systems are there, before the first tick. That is how Kyusu asks for one. It
+comes first on the line: a word after a command is that command's.
 
 ## Who writes into one
 
@@ -32,13 +36,14 @@ World (`PlayRecordingSourcesOf(world).Set`), and a recorder knows none by name.
 | Kind of lane | Its history | Where |
 |---|---|---|
 | `logic.graph` | `LogicGraphSystem`'s last 4,096 records | `logic/graph/LogicGraphRecording.h` |
-| `ability` | `AbilityRuntimeTrace` | `abilities/AbilityTraceWords.h` |
+| `ability` | `AbilityTrace` | `abilities/AbilityTraceWords.h` |
 | `animation.rig` | The decisions of each rig that is traced (`anim.trace`) | `anim/AnimDecisionRecording.h` |
 
 To add one: keep the history in a `BoundedRing`, and register a function that visits what
 is new with `BoundedRing::ForEachSince(writer.SeenOf(name), …)`, opens a lane for each
 thing that ran with `writer.Lane(key, describe)`, adds a `PlayRecord` for each thing it
-did, and passes what `ForEachSince` answers to `writer.AddLost`. Nothing else changes. A
+did, and passes what `ForEachSince` answers to `writer.AddLost`. A rig's log is part of its
+component and so a ring of its own, which counts the same. Nothing else changes. A
 kind's own members go in `PlayRecord::More`, which a reader of another kind passes over.
 
 `recording/` includes `core/` and the ECS `World` and nothing else, so that logic,
@@ -64,12 +69,14 @@ abilities and animation can each write into it without knowing of each other.
   `says` is for people. `at` is what of the asset did it: for a graph the key Kairo's map
   uses, with `#` and the outlet for the way that was taken; for an ability its element's
   key. Any other member is its kind's own.
-- **`lost`** counts what happened and was gone from a history before it could be written.
-- **`reached`** says how far time has come when nothing happened, once a second.
+- **`lost`** counts what happened and was gone from a history before it could be written:
+  before the recording began, or more in one frame than the history keeps.
+- **`reached`** says how far time has come, once a second and as the recording ends.
 - **`cut_short`** is why a recording ends before play did.
 
 A line not yet whole is left for later. A member or a line that is not known is passed
-over and counted, never refused; another `version` is refused.
+over and counted, never refused; another `version` is refused. So is a record of a tick
+before the last of its lane.
 
 A key is written, and not a place in the compiled graph, so a recording still opens after
 the graph was edited. What it names that is not there any more is counted as *changed
@@ -81,8 +88,11 @@ since*.
 |---|---|
 | `recording.max_mb`, 64 | The recording stops, with a `cut_short` line, and the log says so once. Play goes on. It may be a line over |
 | What a history holds: 4,096 for graphs | More than that in one frame is counted as `lost`, never silently missing |
-| Ten recordings for each game, and for each level in Kyusu | The oldest is deleted when an eleventh begins |
+| Ten recordings for each game, and for each level or zone in Kyusu | The oldest is deleted when an eleventh begins |
+| Two million lanes and records read of one recording, some 600 MB | The rest is not read, and it is shown as cut short there |
+| A line of 1 MB | It is passed over and counted |
+| JSON nested 256 deep, in any file | It is refused: a line of a recording is then passed over and counted |
 | A file that cannot be written | The recording stops, and the log says so once |
 
-A frame costs one visit to each source while recording and nothing otherwise. Kyusu reads
-at most 4 MB of a file in a frame.
+A frame costs one visit to each source while recording and nothing otherwise. Kairo reads
+at most 4 MB of a file in a frame; the animation sheet reads a whole one when it is opened.

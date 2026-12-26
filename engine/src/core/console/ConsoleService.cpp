@@ -3,17 +3,28 @@
 #include <fstream>
 #include <sstream>
 
+namespace
+{
+// One put off until later has not failed.
+void AddTo(ConsoleResult& all, const ConsoleResult& one)
+{
+    all.Output.insert(all.Output.end(), one.Output.begin(), one.Output.end());
+    if (!one.Succeeded() && one.Status != ConsoleStatus::Deferred)
+        all.Status = one.Status;
+}
+} // namespace
+
 ConsoleService::ConsoleService()
 {
     RegisterBuiltIns();
 }
 
-void ConsoleService::AdvancePhase(ConsolePhase phase)
+ConsoleResult ConsoleService::AdvancePhase(ConsolePhase phase)
 {
     if (IsPhaseReady(CurrentPhase, phase))
-        return;
+        return {};
     CurrentPhase = phase;
-    FlushDeferred();
+    return FlushDeferred();
 }
 
 ConsoleResult ConsoleService::Execute(const ConsoleCommandLine& line, bool deferrable)
@@ -49,12 +60,7 @@ ConsoleResult ConsoleService::ExecuteStartupScript(const ConsoleStartupScript& s
 {
     ConsoleResult aggregate;
     for (const ConsoleCommandLine& line : script.Commands())
-    {
-        ConsoleResult result = Execute(line, true);
-        aggregate.Output.insert(aggregate.Output.end(), result.Output.begin(), result.Output.end());
-        if (result.Status != ConsoleStatus::Ok && result.Status != ConsoleStatus::Deferred)
-            aggregate.Status = result.Status;
-    }
+        AddTo(aggregate, Execute(line, true));
     return aggregate;
 }
 
@@ -65,14 +71,11 @@ ConsoleResult ConsoleService::ApplyAssignments(
     ConsoleResult aggregate;
     for (const EngineConsoleCVarAssignment& assignment : assignments)
     {
-        ConsoleResult result = RegistryInstance.SetCVarFromString(
+        AddTo(aggregate, RegistryInstance.SetCVarFromString(
             assignment.Name,
             assignment.Value,
             source,
-            CurrentPhase);
-        aggregate.Output.insert(aggregate.Output.end(), result.Output.begin(), result.Output.end());
-        if (result.Status != ConsoleStatus::Ok && result.Status != ConsoleStatus::Deferred)
-            aggregate.Status = result.Status;
+            CurrentPhase));
     }
     return aggregate;
 }
@@ -172,21 +175,9 @@ ConsoleResult ConsoleService::ExecuteScriptFile(std::string_view path,
     for (const ConsoleCommandLine& line : script.Commands())
     {
         if (!line.Args.empty() && CanonicalConsoleName(line.Args.front()) == "exec")
-        {
-            ConsoleResult nested =
-                ExecuteScriptFile(line.Args.size() > 1 ? line.Args[1] : "", line.Source,
-                                  execDepth + 1);
-            aggregate.Output.insert(aggregate.Output.end(), nested.Output.begin(), nested.Output.end());
-            if (!nested.Succeeded() && nested.Status != ConsoleStatus::Deferred)
-                aggregate.Status = nested.Status;
-        }
+            AddTo(aggregate, ExecuteScriptFile(line.Args.size() > 1 ? line.Args[1] : "", line.Source, execDepth + 1));
         else
-        {
-            ConsoleResult result = ExecuteTokensInternal(line.Args, line.Source, true, execDepth + 1);
-            aggregate.Output.insert(aggregate.Output.end(), result.Output.begin(), result.Output.end());
-            if (!result.Succeeded() && result.Status != ConsoleStatus::Deferred)
-                aggregate.Status = result.Status;
-        }
+            AddTo(aggregate, ExecuteTokensInternal(line.Args, line.Source, true, execDepth + 1));
     }
 
     if (aggregate.Output.empty())
@@ -395,8 +386,9 @@ void ConsoleService::RegisterBuiltIns()
     });
 }
 
-void ConsoleService::FlushDeferred()
+ConsoleResult ConsoleService::FlushDeferred()
 {
+    ConsoleResult aggregate;
     std::vector<ConsoleCommandLine> remaining;
     remaining.reserve(Deferred.size());
     for (const ConsoleCommandLine& line : Deferred)
@@ -404,9 +396,10 @@ void ConsoleService::FlushDeferred()
         const ConsoleCommandMetadata* command =
             line.Args.empty() ? nullptr : RegistryInstance.FindCommand(line.Args.front());
         if (command != nullptr && IsPhaseReady(CurrentPhase, command->RequiredPhase))
-            (void)Execute(line, true);
+            AddTo(aggregate, Execute(line, true));
         else
             remaining.push_back(line);
     }
     Deferred = std::move(remaining);
+    return aggregate;
 }

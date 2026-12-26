@@ -163,6 +163,15 @@ TEST(AnimDecisionRecording, WhatTheRingDroppedIsCountedAndTheRestIsWrittenOnce)
     log.Append(RequestAddedAt(200));
     WriteAnimDecisions(fixture.Fx.Entities, writer);
     EXPECT_NE(writer.Take().find("\"tick\":200"), std::string::npos);
+
+    // Told to follow it anew.
+    fixture.Fx.Entities.RemoveComponent<AnimDecisionLog>(walker);
+    fixture.Fx.Entities.AddComponent(walker, AnimDecisionLog{});
+    fixture.Fx.Entities.TryGet<AnimDecisionLog>(walker)->Append(RequestAddedAt(300));
+    WriteAnimDecisions(fixture.Fx.Entities, writer);
+    const std::string anew = writer.Take();
+    EXPECT_NE(anew.find("\"tick\":300"), std::string::npos);
+    EXPECT_EQ(anew.find("lost"), std::string::npos) << anew;
 }
 
 TEST(AnimConsole, TraceStartsFollowingAnEntity)

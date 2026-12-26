@@ -29,6 +29,7 @@ public:
         , Host(host)
         , Tick(run, host, scratch)
         , Holding(run, host, scratch)
+        , Records(scratch.Records)
         , Restarts(restarts)
         , PartAt(from.Parts.size(), kNoPart)
         , FlowAt(from.Flows.size(), kNoLogicFlow)
@@ -111,6 +112,8 @@ private:
         const LogicGraphSnapshot::Part& was = From.Parts[saved];
         LogicPartRun& run = Run.Parts[part];
         PartAt[saved] = part;
+        KeepLogicGraphRecord(Run, Host, { .Did = LogicGraphDid::CameBack, .Part = part, .Instance = run.Instance },
+                             Records);
         run.Is = LogicPartRun::Status::Running;
         run.RunBy = runBy;
         run.Instigator = was.Instigator;
@@ -387,6 +390,7 @@ private:
     const LogicGraphHost& Host;
     LogicGraphTick Tick;
     LogicGraphHolding Holding;
+    std::vector<LogicGraphRecord>& Records;
     std::vector<std::string>& Restarts;
     // Where each part and flow of the snapshot is in the run.
     std::vector<std::uint16_t> PartAt;
@@ -409,9 +413,6 @@ void GoOnFromSnapshot(LogicGraphRun& run, const LogicGraphSnapshot& snapshot, co
         return;
     }
     if (snapshot.IsStarted())
-    {
         FillLogicGraphSlots(run, host, scratch.Records);
-        KeepLogicGraphRecord(run, host, { .Did = LogicGraphDid::CameBack }, scratch.Records);
-    }
     LogicGraphReturn(run, snapshot, host, scratch, restarts).Do();
 }

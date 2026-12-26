@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <format>
+#include <map>
 #include <string_view>
 
 namespace
@@ -13,10 +14,6 @@ namespace
 // Shown at once; a filter narrows the rest.
 constexpr std::size_t kRowsShown = 200;
 
-std::string RigTitle(const PlayLane& lane)
-{
-    return std::format("{}, {}", lane.Entity, lane.Asset.empty() ? "no rig bound" : lane.Asset);
-}
 
 std::vector<std::uint32_t> RigLanesOf(const PlayRecordingReader& recording)
 {
@@ -25,6 +22,21 @@ std::vector<std::uint32_t> RigLanesOf(const PlayRecordingReader& recording)
         if (recording.Lanes()[lane].Kind == kAnimRigLane)
             lanes.push_back(lane);
     return lanes;
+}
+
+// One for each of `rigs`. An entity that came back has the name it had, so those of the same name are numbered.
+std::vector<std::string> RigTitles(const PlayRecordingReader& recording, const std::vector<std::uint32_t>& rigs)
+{
+    std::vector<std::string> titles;
+    std::map<std::string, int> named;
+    for (const std::uint32_t rig : rigs)
+    {
+        const PlayLane& lane = recording.Lanes()[rig];
+        const std::string title = std::format("{}, {}", lane.Entity, lane.Asset.empty() ? "no rig bound" : lane.Asset);
+        const int number = ++named[title];
+        titles.push_back(number == 1 ? title : std::format("{} ({})", title, number));
+    }
+    return titles;
 }
 
 bool Says(const PlayRecord& record, const std::string& filter)
@@ -47,11 +59,11 @@ std::vector<PropertyNode> AnimationRecordingProperties::Nodes() const
         return nodes;
 
     const PlayRecordingReader& recording = Recording.Recording();
-    std::vector<std::string> titles;
-    for (const std::uint32_t lane : RigLanesOf(recording))
-        titles.push_back(RigTitle(recording.Lanes()[lane]));
-    PropertyNode rig = OpenChoiceProperty("rig", "Rig", { titles.begin(), titles.end() },
-                                          RigTitle(recording.Lanes()[*Shown]), "Whose decisions are shown");
+    const std::vector<std::uint32_t> rigs = RigLanesOf(recording);
+    const std::vector<std::string> titles = RigTitles(recording, rigs);
+    const std::size_t shown = static_cast<std::size_t>(std::ranges::find(rigs, *Shown) - rigs.begin());
+    PropertyNode rig =
+        OpenChoiceProperty("rig", "Rig", { titles.begin(), titles.end() }, titles[shown], "Whose decisions are shown");
     if (!recording.Lanes()[*Shown].Asset.empty())
         rig.Descriptor.Verbs = { { .Id = "open", .Label = "Open Its Rig" } };
     nodes.push_back(std::move(rig));
@@ -59,6 +71,8 @@ std::vector<PropertyNode> AnimationRecordingProperties::Nodes() const
         nodes.push_back(NoteProperty("lost", "Lost",
                                      std::format("{} things that happened were overwritten before they were recorded.",
                                                  recording.Lost())));
+    if (!recording.CutShort().empty())
+        nodes.push_back(NoteProperty("cut_short", "Stopped early", recording.CutShort()));
     nodes.push_back(TextProperty("filter", "Filter", Filter, "By what a decision says"));
     nodes.push_back(DecisionsNode(*Shown));
     return nodes;
@@ -84,13 +98,14 @@ bool AnimationRecordingProperties::Read()
     Error.clear();
     if (!Recording.Open(File, Error))
         return false;
-    while (Recording.ReadOn())
+    while (Recording.ReadOn() != PlayRecordingFile::Added::Nothing)
     {
     }
     const std::vector<std::uint32_t> lanes = RigLanesOf(Recording.Recording());
-    if (lanes.empty())
+    Error = Recording.Recording().Problem();
+    if (Error.empty() && lanes.empty())
         Error = "It holds no rig: tell anim.trace which entity to follow, then record.";
-    else
+    else if (Error.empty())
         Shown = lanes.front();
     return Shown.has_value();
 }
@@ -103,10 +118,10 @@ PropertyEditResult AnimationRecordingProperties::CommitEdit(std::string_view key
         Filter = value;
     else if (key == "rig" && Shown)
     {
-        const std::vector<PlayLane>& lanes = Recording.Recording().Lanes();
-        for (const std::uint32_t lane : RigLanesOf(Recording.Recording()))
-            if (RigTitle(lanes[lane]) == value)
-                Shown = lane;
+        const std::vector<std::uint32_t> rigs = RigLanesOf(Recording.Recording());
+        const std::vector<std::string> titles = RigTitles(Recording.Recording(), rigs);
+        if (const auto named = std::ranges::find(titles, value); named != titles.end())
+            Shown = rigs[static_cast<std::size_t>(named - titles.begin())];
     }
     else
         return PropertyEditResult::Gone;

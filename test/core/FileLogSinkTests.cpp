@@ -126,6 +126,7 @@ TEST_F(FileLogSinkTest, TheOldestOfTheSeriesGoAndNothingElseDoes)
 	Leave("game-20260102-000000-2-1.log", 2);
 	Leave("game-20260103-000000-3-1.log", 1);
 	Leave("game-server-20250101-000000-1-1.log", 9);
+	Leave("game-2-20250101-000000-1-1.log", 9);
 	Leave("game-notes.log", 9);
 	Leave("game-20250101-000000-1-1.txt", 9);
 

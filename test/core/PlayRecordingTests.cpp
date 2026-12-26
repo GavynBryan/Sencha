@@ -110,3 +110,46 @@ not json
     EXPECT_EQ(DescribePlayRecord(reader.Records().front()), "places [1,2], best (score 0.5)");
     EXPECT_EQ(reader.NotUnderstood(), 4u);
 }
+
+TEST(PlayRecording, ARecordBeforeTheLastOfItsLaneIsNotUsed)
+{
+    const PlayRecordingReader reader = ReaderOf(R"({"lane":0,"kind":"k"}
+{"lane":1,"kind":"k"}
+{"in":0,"tick":9,"did":"a"}
+{"in":0,"tick":8,"did":"a"}
+{"in":1,"tick":3,"did":"a"}
+{"in":0,"tick":9,"did":"a"}
+)");
+    EXPECT_EQ(reader.Records().size(), 3u);
+    EXPECT_EQ(reader.NotUnderstood(), 1u);
+}
+
+TEST(PlayRecording, NoMoreIsReadThanThereIsRoomFor)
+{
+    PlayRecordingReader reader(3);
+    reader.Read(kBegins);
+    reader.Read(R"({"lane":0,"kind":"k"}
+{"in":0,"tick":1,"did":"a"}
+{"in":0,"tick":2,"did":"a"}
+)");
+    EXPECT_EQ(reader.CutShort(), "");
+    reader.Read("{\"in\":0,\"tick\":3,\"did\":\"a\"}\n");
+    EXPECT_EQ(reader.Records().size(), 2u);
+    EXPECT_NE(reader.CutShort().find("3 things"), std::string::npos) << reader.CutShort();
+}
+
+TEST(PlayRecording, ALineTooLongIsPassedOverAndTheNextIsRead)
+{
+    PlayRecordingReader reader = ReaderOf("{\"lane\":0,\"kind\":\"k\"}\n");
+    const std::string begins = R"({"in":0,"tick":1,"did":"a","says":")";
+    const std::string longest = begins + std::string(kLongestPlayRecordingLine - begins.size() - 2, 'x') + "\"}";
+    reader.Read(longest + "\n");
+    EXPECT_EQ(reader.Records().size(), 1u);
+    reader.Read("x");
+    reader.Read(longest);
+    reader.Read("\n{\"in\":0,\"tick\":2,\"did\":\"b\"}\r\n");
+    EXPECT_EQ(reader.NotUnderstood(), 1u);
+    ASSERT_EQ(reader.Records().size(), 2u);
+    EXPECT_EQ(reader.Records()[1].Did, "b");
+    EXPECT_NE(ProblemOf(std::string(kLongestPlayRecordingLine + 1, 'x') + "\n"), "");
+}

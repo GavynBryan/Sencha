@@ -69,6 +69,27 @@ TEST_F(AnimationRecordingPropertiesTest, ShowsTheDecisionsOfOneRigAtATime)
     EXPECT_EQ(Opened, "asset://anim/hero.rig.sdata");
 }
 
+TEST_F(AnimationRecordingPropertiesTest, RigsOfTheSameNameAreToldApart)
+{
+    PlayRecordingWriter writer(1.0 / 60.0);
+    for (const char* key : { "before it left", "after it came back" })
+        writer.Add({ .Tick = 1,
+                     .Lane = writer.Lane(key, [] {
+                         return PlayLane{ .Kind = std::string(kAnimRigLane), .Entity = "Guard", .Asset = "asset://a" };
+                     }),
+                     .Did = "request_added" });
+    writer.Add({ .Tick = 2, .Lane = 1, .Did = "request_added" });
+    writer.CutShort("it was long");
+    Write(writer);
+    EXPECT_EQ(Sheet.CommitEdit("file", File.string()), PropertyEditResult::Applied);
+    EXPECT_EQ(Sheet.Act("file", "read", ""), PropertyEditResult::Applied);
+    EXPECT_EQ(RowCount(), 1u);
+    EXPECT_NE(FindProperty(Sheet.Nodes(), "cut_short"), nullptr);
+    EXPECT_EQ(Sheet.CommitEdit("rig", "Guard, asset://a (2)"), PropertyEditResult::Applied);
+    EXPECT_EQ(RowCount(), 2u);
+    EXPECT_EQ(FindProperty(Sheet.Nodes(), "rig")->Value, "Guard, asset://a (2)");
+}
+
 TEST_F(AnimationRecordingPropertiesTest, SaysWhyThereIsNothingToShow)
 {
     EXPECT_EQ(Sheet.CommitEdit("file", (File / "missing").string()), PropertyEditResult::Applied);

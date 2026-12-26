@@ -22,7 +22,7 @@ enum class LogicGraphDid : std::uint8_t
     Stopped,
     // `State`, of the part's.
     EnteredState,
-    // At `Step`, which a flow begins at.
+    // At `Step`, which a flow begins at, by its `Exit`.
     BeganFlow,
     // `Step`, which went on by `Exit`; or failed, and `Answer` says why.
     RanStep,
@@ -98,7 +98,7 @@ inline constexpr std::size_t kLogicGraphHistory = 4096;
 using LogicGraphHistory = BoundedRing<LogicGraphRecord>;
 
 // Whether the step failed in a way that ended its flow, whatever its exits lead to.
-[[nodiscard]] bool LogicStepStopped(const LogicGraphRecord& record);
+[[nodiscard]] bool LogicFailureEndedFlow(const LogicGraphRecord& record);
 
 // What a line calls the condition at `place` in its list.
 [[nodiscard]] std::string LogicConditionName(std::size_t place);

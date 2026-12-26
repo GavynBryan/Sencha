@@ -1,21 +1,25 @@
 #include "replay/LogicReplayTimeline.h"
 
 #include "replay/LogicReplay.h"
+#include "text/NumberAfter.h"
 
 #include <algorithm>
-#include <charconv>
 #include <format>
 #include <utility>
 
 namespace
 {
 // As finely as a deck as wide as a large screen can tell apart.
-constexpr double kMostApart = 400.0;
+constexpr std::uint64_t kMostApart = 400;
+constexpr std::string_view kState = "state:";
+constexpr std::string_view kFailed = "failed:";
 
 std::string_view NameInKey(std::string_view key)
 {
     const std::size_t open = key.rfind('{');
-    return open != std::string_view::npos ? key.substr(open + 1, key.rfind('}') - open - 1) : key;
+    const std::size_t close = key.rfind('}');
+    const bool isNamed = open != std::string_view::npos && close != std::string_view::npos && open < close;
+    return isNamed ? key.substr(open + 1, close - open - 1) : key;
 }
 
 class LaneMaker
@@ -24,7 +28,7 @@ public:
     LaneMaker(const LogicReplay& replay, WorkspaceTimelineFacet& facet)
         : Replay(replay)
         , Facet(facet)
-        , Least(std::max((facet.End - facet.Start) / kMostApart, 0.0))
+        , Least((facet.End - facet.Start) / static_cast<double>(kMostApart))
     {
     }
 
@@ -33,11 +37,12 @@ public:
         for (const LogicPlayback::Happening& happening : Replay.Playback().Happenings())
         {
             const LogicGraphDid did = happening.Did;
-            if (did == LogicGraphDid::EnteredState)
+            if (did == LogicGraphDid::EnteredState && happening.Part != LogicPlayback::kNoPart)
                 Enter(happening);
             else if (did == LogicGraphDid::LeftState || did == LogicGraphDid::Ended || did == LogicGraphDid::Stopped)
                 Leave(happening.Tick);
-            if (happening.Failed)
+            // One that stood so already failed some time before.
+            if (happening.Failed && !happening.Already)
                 MarkFailure(happening);
         }
         if (Entered)
@@ -47,9 +52,12 @@ public:
 private:
     void Enter(const LogicPlayback::Happening& happening)
     {
+        // It was in it all along, through an edit or a save.
+        if (happening.Already && Entered && State == happening.Part)
+            return;
         Leave(happening.Tick);
         Entered = happening.Tick;
-        State = NameInKey(Replay.Playback().Parts()[happening.Part].Key);
+        State = happening.Part;
     }
 
     void Leave(std::uint64_t tick)
@@ -66,8 +74,8 @@ private:
             spans.back().Label = std::format("{} states", ++Together);
             return;
         }
-        spans.push_back({ .Key = std::format("state:{}", Replay.TickAt(start)), .Start = start, .End = end,
-                          .Label = std::string(State) });
+        spans.push_back({ .Key = std::format("{}{}", kState, Replay.TickAt(start)), .Start = start, .End = end,
+                          .Label = std::string(NameInKey(Replay.Playback().Parts()[State].Key)) });
         Together = isShort ? 1 : 0;
     }
 
@@ -80,7 +88,7 @@ private:
             return;
         }
         Failures = 1;
-        Facet.Marks.push_back({ .Key = std::format("failed:{}", happening.Tick), .Time = time,
+        Facet.Marks.push_back({ .Key = std::format("{}{}", kFailed, happening.Tick), .Time = time,
                                 .Label = DescribePlayRecord(Replay.Recording().Records()[happening.Record]),
                                 .Shape = TimelineMarkShape::Diamond });
     }
@@ -90,7 +98,7 @@ private:
     // Of the clock, that can be told apart.
     double Least;
     std::optional<std::uint64_t> Entered;
-    std::string_view State;
+    std::size_t State = LogicPlayback::kNoPart;
     // How many states the last span stands for, when it is of short ones.
     std::size_t Together = 0;
     std::size_t Failures = 0;
@@ -105,11 +113,12 @@ WorkspaceTimelineFacet LogicReplayTimeline::Of(const LogicReplay& replay)
         return {};
     }
     const PlayRecordingReader& recording = replay.Recording();
-    if (File != replay.Source().File() || Lane != replay.Lane() || Through != recording.LastTick())
+    if (Opening != replay.Opening() || Lane != replay.Lane() || IsDue(replay))
     {
-        File = replay.Source().File();
+        Opening = replay.Opening();
         Lane = replay.Lane();
         Through = recording.LastTick();
+        OfHappenings = replay.Playback().Happenings().size();
         Made = { .Clock = "Recording", .Start = replay.SecondsOf(recording.FirstTick()),
                  .End = replay.SecondsOf(Through + 1) };
         if (Lane)
@@ -118,6 +127,8 @@ WorkspaceTimelineFacet LogicReplayTimeline::Of(const LogicReplay& replay)
             LaneMaker(replay, Made).Make();
         }
     }
+    Seen = recording.LastTick();
+    Made.End = replay.SecondsOf(Seen + 1);
     Made.Time = replay.SecondsOf(replay.Moment());
     Made.Playing = replay.IsPlaying();
     Made.Live = replay.IsLive();
@@ -125,12 +136,16 @@ WorkspaceTimelineFacet LogicReplayTimeline::Of(const LogicReplay& replay)
     return Made;
 }
 
+// While a game writes on, only once what is new could be told apart; when it pauses, at once.
+bool LogicReplayTimeline::IsDue(const LogicReplay& replay) const
+{
+    const std::uint64_t last = replay.Recording().LastTick();
+    const bool isNew = last != Through || replay.Playback().Happenings().size() != OfHappenings;
+    return isNew && (last == Seen || last > Through + (last - replay.Recording().FirstTick()) / kMostApart);
+}
+
 std::optional<std::uint64_t> LogicReplayTimeline::TickOf(std::string_view key)
 {
-    const std::size_t colon = key.find(':');
-    std::uint64_t tick = 0;
-    if (colon == std::string_view::npos
-        || std::from_chars(key.data() + colon + 1, key.data() + key.size(), tick).ec != std::errc{})
-        return std::nullopt;
-    return tick;
+    const std::optional<std::uint64_t> state = NumberAfter(key, kState);
+    return state ? state : NumberAfter(key, kFailed);
 }

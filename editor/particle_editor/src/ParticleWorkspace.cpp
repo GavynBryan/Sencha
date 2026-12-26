@@ -24,6 +24,7 @@
 #include "project/Project.h"
 #include "render/RenderFeatureDetach.h"
 #include "workspaces/ProjectFileNodes.h"
+#include "workspaces/TimelineTransport.h"
 #include "workspaces/WorkspaceWindow.h"
 
 #include <app/DefaultRenderPipeline.h>
@@ -231,34 +232,21 @@ void ParticleWorkspace::DefineActions(ActionCatalog& catalog)
 
 void ParticleWorkspace::DefineTransport(ActionCatalog& catalog)
 {
-    const auto offer = [&](std::string id, std::string label, std::vector<KeyChord> chords, ActionBinding handler) {
-        OfferAction(catalog, ActionHandlers,
-                    { .Id = std::move(id), .Label = std::move(label), .Category = "Timeline",
-                      .DefaultChords = std::move(chords) },
-                    std::move(handler));
-    };
-    const auto open = [this] { return Player->IsOpen(); };
-    offer("timeline.play", "Play", { { SDLK_SPACE, {} } },
-          { .Invoke = [this] { Player->IsPlaying() ? Player->Pause() : Player->Play(); },
-            .Enabled = open,
-            .Checked = [this] { return Player->IsPlaying(); } });
-    offer("timeline.restart", "Restart", { { SDLK_HOME, {} } }, { .Invoke = [this] { Player->Restart(); }, .Enabled = open });
-    offer("timeline.step_back", "Step Back", { { SDLK_COMMA, {} } },
-          { .Invoke = [this] { Player->RunTo(Player->Now() > 0 ? Player->Now() - 1 : 0); }, .Enabled = open });
-    offer("timeline.step_forward", "Step Forward", { { SDLK_PERIOD, {} } },
-          { .Invoke = [this] {
-                Player->Pause();
-                Player->Step();
-            },
-            .Enabled = open });
-    offer("timeline.slower", "Slower", { { SDLK_LEFTBRACKET, {} } },
-          { .Invoke = [this] { (void)Player->SetSpeed(Player->Speed() * 0.5); }, .Enabled = open });
-    offer("timeline.faster", "Faster", { { SDLK_RIGHTBRACKET, {} } },
-          { .Invoke = [this] { (void)Player->SetSpeed(Player->Speed() * 2.0); }, .Enabled = open });
-    offer("timeline.loop", "Loop", { { SDLK_L, {} } },
-          { .Invoke = [this] { Player->SetLoop(!Player->Loops()); },
-            .Enabled = open,
-            .Checked = [this] { return Player->Loops(); } });
+    OfferTimelineTransport(
+        catalog, ActionHandlers,
+        { .HasClock = [this] { return Player->IsOpen(); },
+          .Play = { .Invoke = [this] { Player->IsPlaying() ? Player->Pause() : Player->Play(); },
+                    .Checked = [this] { return Player->IsPlaying(); } },
+          .Restart = { .Invoke = [this] { Player->Restart(); } },
+          .StepBack = { .Invoke = [this] { Player->RunTo(Player->Now() > 0 ? Player->Now() - 1 : 0); } },
+          .StepForward = { .Invoke = [this] {
+              Player->Pause();
+              Player->Step();
+          } },
+          .Slower = { .Invoke = [this] { (void)Player->SetSpeed(Player->Speed() * 0.5); } },
+          .Faster = { .Invoke = [this] { (void)Player->SetSpeed(Player->Speed() * 2.0); } },
+          .Loop = { .Invoke = [this] { Player->SetLoop(!Player->Loops()); },
+                    .Checked = [this] { return Player->Loops(); } } });
 }
 
 void ParticleWorkspace::DefineExplorers(ActionCatalog& catalog)

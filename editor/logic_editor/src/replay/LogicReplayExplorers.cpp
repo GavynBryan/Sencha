@@ -1,15 +1,15 @@
 #include "replay/LogicReplayExplorers.h"
 
 #include "replay/LogicReplay.h"
+#include "text/NumberAfter.h"
 #include "text/PathLeaf.h"
 #include "text/TextFilterMatch.h"
 
+#include <core/io/FilesByAge.h>
 #include <logic/graph/LogicGraphRecording.h>
 
 #include <algorithm>
-#include <charconv>
 #include <format>
-#include <system_error>
 #include <utility>
 
 namespace
@@ -17,27 +17,10 @@ namespace
 constexpr std::string_view kFile = "file:";
 constexpr std::string_view kLane = "lane:";
 
-struct FoundRecording
+std::vector<std::filesystem::path> RecordingsIn(const std::filesystem::path& folder)
 {
-    std::filesystem::file_time_type Written;
-    std::filesystem::path File;
-};
-
-std::vector<FoundRecording> RecordingsIn(const std::filesystem::path& folder)
-{
-    std::vector<FoundRecording> found;
-    std::error_code failure;
-    for (std::filesystem::directory_iterator entry(folder, failure), end; !failure && entry != end;
-         entry.increment(failure))
-    {
-        std::error_code unreadable;
-        if (entry->path().extension() == kPlayRecordingExtension && entry->is_regular_file(unreadable))
-            found.push_back({ entry->last_write_time(unreadable), entry->path() });
-    }
-    std::ranges::sort(found, [](const FoundRecording& a, const FoundRecording& b) {
-        return a.Written != b.Written ? a.Written > b.Written : a.File > b.File;
-    });
-    return found;
+    return FilesNewestFirst(
+        folder, [](const std::filesystem::path& file) { return file.extension() == kPlayRecordingExtension; });
 }
 
 std::string LaneTitle(const PlayLane& lane)
@@ -46,36 +29,47 @@ std::string LaneTitle(const PlayLane& lane)
     return lane.Label.empty() ? std::string(ran) : std::format("{} ({})", ran, lane.Label);
 }
 
-void AppendLanes(const LogicReplay& replay, std::optional<std::uint32_t> within, int depth,
-                 std::vector<OutlineNode>& nodes)
+// The nearest graph that `lane` was run from, whatever of another kind is between them.
+std::optional<std::uint32_t> GraphAround(const std::vector<PlayLane>& lanes, std::uint32_t lane)
 {
-    const std::vector<PlayLane>& lanes = replay.Recording().Lanes();
-    // One is only ever within an earlier one.
-    for (std::uint32_t lane = within ? *within + 1 : 0; lane < lanes.size(); ++lane)
-    {
-        if (lanes[lane].Kind != kLogicGraphLane || lanes[lane].Within != within)
-            continue;
-        nodes.push_back({ .Key = std::format("{}{}", kLane, lane), .Label = LaneTitle(lanes[lane]), .Depth = depth,
-                          .Current = replay.Lane() == lane, .Note = std::format("on {}", lanes[lane].Entity) });
-        AppendLanes(replay, lane, depth + 1, nodes);
-    }
+    std::optional<std::uint32_t> around = lanes[lane].Within;
+    while (around && lanes[*around].Kind != kLogicGraphLane)
+        around = lanes[*around].Within;
+    return around;
 }
 
-std::optional<std::uint64_t> NumberAfter(std::string_view key, std::string_view prefix)
+void AppendLanes(const LogicReplay& replay, std::vector<OutlineNode>& nodes)
 {
-    std::uint64_t number = 0;
-    if (!key.starts_with(prefix)
-        || std::from_chars(key.data() + prefix.size(), key.data() + key.size(), number).ec != std::errc{})
-        return std::nullopt;
-    return number;
+    struct Placed
+    {
+        std::uint32_t Lane = 0;
+        int Depth = 1;
+    };
+    const std::vector<PlayLane>& lanes = replay.Recording().Lanes();
+    std::vector<std::vector<std::uint32_t>> inside(lanes.size());
+    std::vector<Placed> next;
+    // From the last, so that the first is the one taken first.
+    for (std::uint32_t lane = static_cast<std::uint32_t>(lanes.size()); lane-- > 0;)
+        if (const auto around = GraphAround(lanes, lane); lanes[lane].Kind == kLogicGraphLane && around)
+            inside[*around].push_back(lane);
+        else if (lanes[lane].Kind == kLogicGraphLane)
+            next.push_back({ .Lane = lane });
+    while (!next.empty())
+    {
+        const Placed at = next.back();
+        next.pop_back();
+        const PlayLane& lane = lanes[at.Lane];
+        nodes.push_back({ .Key = std::format("{}{}", kLane, at.Lane), .Label = LaneTitle(lane), .Depth = at.Depth,
+                          .Current = replay.Lane() == at.Lane, .Note = std::format("on {}", lane.Entity) });
+        for (const std::uint32_t within : inside[at.Lane])
+            next.push_back({ .Lane = within, .Depth = at.Depth + 1 });
+    }
 }
 } // namespace
 
 std::vector<OutlineNode> LogicRecordingNodes(const std::filesystem::path& folder, const LogicReplay& replay)
 {
-    std::vector<std::filesystem::path> files;
-    for (FoundRecording& found : RecordingsIn(folder))
-        files.push_back(std::move(found.File));
+    std::vector<std::filesystem::path> files = RecordingsIn(folder);
     const std::filesystem::path& open = replay.Source().File();
     if (replay.IsOpen() && std::ranges::find(files, open) == files.end())
         files.insert(files.begin(), open);
@@ -87,7 +81,7 @@ std::vector<OutlineNode> LogicRecordingNodes(const std::filesystem::path& folder
         nodes.push_back({ .Key = std::format("{}{}", kFile, file.string()), .Label = file.stem().string(),
                           .Current = isOpen && !replay.Lane() });
         if (isOpen)
-            AppendLanes(replay, std::nullopt, 1, nodes);
+            AppendLanes(replay, nodes);
     }
     return nodes;
 }
@@ -102,16 +96,16 @@ LogicRecordingChosen LogicRecordingOfNode(std::string_view key)
 
 std::optional<std::filesystem::path> LatestRecordingIn(const std::filesystem::path& folder)
 {
-    const std::vector<FoundRecording> found = RecordingsIn(folder);
-    return !found.empty() ? std::optional(found.front().File) : std::nullopt;
+    const std::vector<std::filesystem::path> found = RecordingsIn(folder);
+    return !found.empty() ? std::optional(found.front()) : std::nullopt;
 }
 
 ExplorerPage LogicHappenedList::Explore(const LogicReplay& replay, const ExplorerQuery& query)
 {
     const std::vector<PlayRecord>& records = replay.Recording().Records();
-    if (Of != replay.Source().File() || Filter != query.Filter || records.size() < Looked)
+    if (Of != replay.Opening() || Filter != query.Filter)
         *this = {};
-    Of = replay.Source().File();
+    Of = replay.Opening();
     Filter = query.Filter;
     const auto titleOf = [&](const PlayRecord& record) {
         return std::format("{:.2f} s  {}", replay.SecondsOf(record.Tick), DescribePlayRecord(record));

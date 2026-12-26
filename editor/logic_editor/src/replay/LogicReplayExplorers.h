@@ -38,7 +38,8 @@ public:
     [[nodiscard]] static std::optional<std::size_t> RecordOfItem(std::string_view key);
 
 private:
-    std::filesystem::path Of;
+    // LogicReplay::Opening of the recording it is about.
+    std::uint64_t Of = 0;
     std::string Filter;
     // Records looked at, and those of them that match, in order.
     std::size_t Looked = 0;

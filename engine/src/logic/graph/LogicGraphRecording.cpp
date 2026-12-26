@@ -67,8 +67,9 @@ bool IsAboutAnExit(const LogicGraphRecord& record)
 {
     switch (record.Did)
     {
-    case LogicGraphDid::RanStep: return !LogicStepStopped(record);
+    case LogicGraphDid::RanStep: return !LogicFailureEndedFlow(record);
     case LogicGraphDid::ConditionSettled: return record.Exit != 0;
+    case LogicGraphDid::BeganFlow:
     case LogicGraphDid::WentOn:
     case LogicGraphDid::StartedBranch: return true;
     default: return false;
@@ -95,6 +96,13 @@ std::string PathOf(const LogicGraphRecord& record)
                   : LogicKeyPath({}, "states", WrittenKey(state.Key));
 }
 
+// That `Instance` of it is an instance of.
+std::uint16_t FrameOf(const LogicGraphRecord& record)
+{
+    return record.Step != kNoLogicStep ? record.Graph->Table.Steps[record.Step].Frame
+                                       : record.Graph->Parts[record.Part].Frame;
+}
+
 JsonValue PlacesValue(const std::vector<std::uint16_t>& places)
 {
     JsonValue::Array values;
@@ -111,9 +119,7 @@ JsonValue::Object MoreOf(const LogicGraphRecord& record)
         more.emplace_back(LogicGraphRecordMember::kAlready, JsonValue(true));
     if (record.Failed)
         more.emplace_back(LogicGraphRecordMember::kFailed, JsonValue(true));
-    const std::uint16_t frame =
-        record.Step != kNoLogicStep ? table.Steps[record.Step].Frame : record.Graph->Parts[record.Part].Frame;
-    if (const std::vector<std::uint16_t> places = LogicListPlaces(table, frame, record.Instance); !places.empty())
+    if (const std::vector<std::uint16_t> places = LogicListPlaces(table, FrameOf(record), record.Instance); !places.empty())
         more.emplace_back(LogicGraphRecordMember::kEach, PlacesValue(places));
     return more;
 }
@@ -142,9 +148,7 @@ public:
                                .Asset = run.Asset };
                 if (!isRun)
                     return lane;
-                lane.Label = by;
-                for (const std::uint16_t place : LogicListPlaces(graph.Table, run.Frame, of))
-                    lane.Label += std::format(" #{}", place + 1);
+                lane.Label = std::string(by) + LogicListPlacesText(graph.Table, run.Frame, of);
                 lane.Within = Of(record, run.Within, run.Frame, of);
                 lane.WithinAt = PathOfStep(graph, run.Within, run.RunBy);
                 return lane;
@@ -169,21 +173,15 @@ std::optional<LogicGraphDid> LogicGraphDidNamed(std::string_view name)
     return found != kDidNames.end() ? std::optional(found->first) : std::nullopt;
 }
 
-void WriteLogicGraphHistory(const LogicGraphHistory& history, const World& world, const VerbRegistry& verbs,
-                            PlayRecordingWriter& out)
+void WriteLogicGraphRecord(const LogicGraphRecord& record, const World& world, const VerbRegistry& verbs,
+                           PlayRecordingWriter& out)
 {
-    HistoryLanes lanes(world, out);
-    const auto write = [&](const LogicGraphRecord& record) {
-        if (record.Graph == nullptr)
-            return;
-        const std::uint16_t frame = record.Step != kNoLogicStep ? record.Graph->Table.Steps[record.Step].Frame
-                                                                : record.Graph->Parts[record.Part].Frame;
-        out.Add({ .Tick = record.Tick,
-                  .Lane = lanes.Of(record, record.Part, frame, record.Instance),
-                  .Did = std::string(LogicGraphDidName(record.Did)),
-                  .At = PathOf(record),
-                  .Says = DescribeLogicGraphRecord(record, verbs),
-                  .More = MoreOf(record) });
-    };
-    out.AddLost(kLogicGraphLane, history.ForEachSince(out.SeenOf(std::string(kLogicGraphLane)), write));
+    if (record.Graph == nullptr)
+        return;
+    out.Add({ .Tick = record.Tick,
+              .Lane = HistoryLanes(world, out).Of(record, record.Part, FrameOf(record), record.Instance),
+              .Did = std::string(LogicGraphDidName(record.Did)),
+              .At = PathOf(record),
+              .Says = DescribeLogicGraphRecord(record, verbs),
+              .More = MoreOf(record) });
 }

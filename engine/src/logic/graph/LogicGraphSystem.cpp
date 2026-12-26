@@ -375,7 +375,8 @@ void LogicGraphSystem::KeepRecords()
 {
     for (const LogicGraphRecord& record : Scratch.Records)
     {
-        if (record.Failed || record.Did == LogicGraphDid::SlotEmpty || record.Did == LogicGraphDid::SlotOverfull)
+        if ((record.Failed && !record.Already) || record.Did == LogicGraphDid::SlotEmpty
+            || record.Did == LogicGraphDid::SlotOverfull)
             ReportFailure(record);
         Did.Push(record);
     }
@@ -384,16 +385,21 @@ void LogicGraphSystem::KeepRecords()
 
 void LogicGraphSystem::WriteHistory(PlayRecordingWriter& out)
 {
-    const bool begins = out.SeenOf(std::string(kLogicGraphLane)) == 0;
-    if (begins && !Following && Did.DroppedCount() > 0)
-    {
-        const LogicGraphHost host = HostAt(Host.Clock.GetTickIndex(), Host.Clock.GetFixedDt());
-        for (const std::unique_ptr<Placed>& placed : Graphs)
-            if (placed->Run.Graph != nullptr)
-                RecordWhereLogicGraphIs(placed->Run, host, Scratch);
-        KeepRecords();
-    }
-    WriteLogicGraphHistory(Did, Entities, Host.Verbs.Registry(), out);
+    const auto write = [&](const LogicGraphRecord& record) {
+        WriteLogicGraphRecord(record, Entities, Host.Verbs.Registry(), out);
+    };
+    std::uint64_t& seen = out.SeenOf(std::string(kLogicGraphLane));
+    const bool beginsLate = seen == 0 && !Following && Did.DroppedCount() > 0;
+    out.AddLost(kLogicGraphLane, Did.ForEachSince(seen, write));
+    if (!beginsLate)
+        return;
+    std::vector<LogicGraphRecord> standing;
+    const LogicGraphHost host = HostAt(Host.Clock.GetTickIndex(), Host.Clock.GetFixedDt());
+    for (const std::unique_ptr<Placed>& placed : Graphs)
+        if (placed->Run.Graph != nullptr)
+            RecordWhereLogicGraphIs(placed->Run, host, Scratch);
+    standing.swap(Scratch.Records);
+    std::ranges::for_each(standing, write);
 }
 
 void LogicGraphSystem::ReportLosses(std::uint64_t putOffBefore, std::uint64_t refusedBefore)

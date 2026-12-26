@@ -31,7 +31,7 @@ enum class AbilityTraceEvent : std::uint8_t
     // Admission said no; Refusal says why, Element names the failing condition.
     Refused,
     Started,
-    // EndReason says why; Element names the condition or op behind it, if one.
+    // EndReason says why; Element names the condition, op or transition behind it, if one.
     Ended,
     // Element is the transition taken, Phase the phase entered.
     Transition,

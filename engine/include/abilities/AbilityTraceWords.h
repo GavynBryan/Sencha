@@ -19,7 +19,7 @@ struct AbilityDefinition;
 
 struct AbilityTraceNames
 {
-    // The definition the record was made with; null when it is known no more.
+    // The ability's as it is now, which may have loaded anew since the record; null when there is none.
     const AbilityDefinition* Definition = nullptr;
     const GameplayTagRegistry* Tags = nullptr;
     const VerbRegistry* Verbs = nullptr;
@@ -28,7 +28,7 @@ struct AbilityTraceNames
 };
 
 [[nodiscard]] std::string AbilityPhaseLabel(const AbilityTraceNames& names, std::uint8_t phase);
-// The key of the phase, op or condition the record is about; empty for none.
+// The key of the phase, op, condition or transition the record is about; empty for none.
 [[nodiscard]] std::string_view AbilityTraceElement(const AbilityTraceRecord& record, const AbilityDefinition* definition);
 // What came of it, without its label.
 [[nodiscard]] std::string DescribeAbilityTraceRecord(const AbilityTraceRecord& record, const AbilityTraceNames& names);

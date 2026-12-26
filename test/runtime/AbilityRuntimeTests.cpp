@@ -764,6 +764,7 @@ TEST_F(AbilityRuntime, ContinuationFailureEndsWithItsKey)
     EXPECT_EQ(ended[0].EndReason, AbilityEndReason::ContinuationFailed);
     const AbilityDefinition& definition = *Entities.GetResource<AbilityRegistry>().Get(charge);
     EXPECT_EQ(definition.Conditions[ended[0].Element].Key, "cont_mode");
+    EXPECT_EQ(AbilityTraceElement(ended[0], &definition), "cont_mode");
     EXPECT_EQ(Posed.Count(LeaseStep::Release), 1u);
     EXPECT_FALSE(HasTag(actor, "Weapon.Firing"));
 }
@@ -825,7 +826,13 @@ TEST_F(AbilityRuntime, CommitAggregatesCostsOnOneAttributeAndAFailedCommitApplie
     EXPECT_FLOAT_EQ(Base(actor, Ammo), 3.0f) << "four of three: nothing is paid";
     EXPECT_FALSE(HasTag(actor, "Cooldown.Charge")) << "nor the cooldown";
     EXPECT_TRUE(Marks.Values.empty()) << "and nothing after the commit runs";
-    EXPECT_EQ(Traced(AbilityTraceEvent::Ended).front().EndReason, AbilityEndReason::CommitFailed);
+    const AbilityTraceRecord ended = Traced(AbilityTraceEvent::Ended).front();
+    EXPECT_EQ(ended.EndReason, AbilityEndReason::CommitFailed);
+    const AbilityDefinition& definition = *Entities.GetResource<AbilityRegistry>().Get(burst);
+    EXPECT_EQ(AbilityTraceElement(ended, &definition), "o_pay") << "the op, not the condition of the same number";
+    const AbilityTraceRecord spent{ .Event = AbilityTraceEvent::Ended, .EndReason = AbilityEndReason::StepBudget,
+                                    .Phase = 0, .Element = 0 };
+    EXPECT_EQ(AbilityTraceElement(spent, &definition), "t_end");
 }
 
 TEST_F(AbilityRuntime, AnInvokeThatEndsOnRefusalStopsBeforeTheCommitPays)

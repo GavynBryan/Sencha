@@ -6,6 +6,7 @@
 #include "map/LogicMapKeys.h"
 #include "replay/LogicReplayMarks.h"
 #include "workspaces/ExplorerTable.h"
+#include "workspaces/TimelineTransport.h"
 #include "workspaces/facets/SelectionFacet.h"
 
 #include <logic/graph/LogicGraphRecording.h>
@@ -28,7 +29,7 @@ constexpr std::string_view kHappenedExplorer = "logic_happened";
 LogicReplayDesk::LogicReplayDesk(Host host)
     : Around(std::move(host))
     , Asks(Around.Prompts.MakeAsker())
-    , Properties(Replay, Around.Workbench)
+    , Properties(Replay, Around.Workbench, [this](std::uint64_t tick) { GoToMoment(tick); })
 {
 }
 
@@ -58,22 +59,17 @@ void LogicReplayDesk::OfferFiles(ActionCatalog& catalog, ActionContext& context)
 
 void LogicReplayDesk::OfferTransport(ActionCatalog& catalog, ActionContext& context)
 {
-    const auto offer = [&](std::string id, std::string label, std::vector<KeyChord> chords,
-                           std::function<void()> invoke, std::function<bool()> checked = {}) {
-        OfferAction(catalog, context,
-                    { .Id = std::move(id), .Label = std::move(label), .Category = "Timeline",
-                      .DefaultChords = std::move(chords) },
-                    { .Invoke = std::move(invoke), .Enabled = [this] { return Replay.IsOpen(); },
-                      .Checked = std::move(checked) });
-    };
-    offer("timeline.play", "Play", { { SDLK_SPACE, {} } },
-          [this] { Replay.IsPlaying() ? Replay.Pause() : Replay.Play(); }, [this] { return Replay.IsPlaying(); });
-    offer("timeline.restart", "Restart", { { SDLK_HOME, {} } }, [this] { Replay.GoTo(Replay.Recording().FirstTick()); });
-    offer("timeline.step_back", "Step Back", { { SDLK_COMMA, {} } }, [this] { Replay.StepBack(); });
-    offer("timeline.step_forward", "Step Forward", { { SDLK_PERIOD, {} } }, [this] { Replay.StepForward(); });
-    offer("timeline.slower", "Slower", { { SDLK_LEFTBRACKET, {} } }, [this] { Replay.SetSpeed(Replay.Speed() * 0.5); });
-    offer("timeline.faster", "Faster", { { SDLK_RIGHTBRACKET, {} } }, [this] { Replay.SetSpeed(Replay.Speed() * 2.0); });
-    offer("timeline.live", "Back to Live", { { SDLK_END, {} } }, [this] { Replay.GoLive(); });
+    OfferTimelineTransport(
+        catalog, context,
+        { .HasClock = [this] { return Replay.IsOpen(); },
+          .Play = { .Invoke = [this] { Replay.IsPlaying() ? Replay.Pause() : Replay.Play(); },
+                    .Checked = [this] { return Replay.IsPlaying(); } },
+          .Restart = { .Invoke = [this] { Replay.GoTo(Replay.Recording().FirstTick()); } },
+          .StepBack = { .Invoke = [this] { Replay.StepBack(); } },
+          .StepForward = { .Invoke = [this] { Replay.StepForward(); } },
+          .Slower = { .Invoke = [this] { (void)Replay.SetSpeed(Replay.Speed() * 0.5); } },
+          .Faster = { .Invoke = [this] { (void)Replay.SetSpeed(Replay.Speed() * 2.0); } },
+          .GoLive = { .Invoke = [this] { Replay.GoLive(); } } });
 }
 
 void LogicReplayDesk::OfferExplorers(ActionCatalog& catalog, ActionContext& context, ExplorerTable& explorers)
@@ -161,20 +157,26 @@ void LogicReplayDesk::ShowLane(std::uint32_t lane)
         Replay.ChooseLane(lane);
 }
 
+void LogicReplayDesk::GoToMoment(std::uint64_t tick)
+{
+    Replay.GoTo(tick);
+    // It may be of the state that was left at that moment.
+    NoteWhereItIs();
+}
+
 void LogicReplayDesk::GoToRecord(std::size_t record)
 {
     if (record >= Replay.Recording().Records().size())
         return;
     const PlayRecord& chosen = Replay.Recording().Records()[record];
-    Replay.GoTo(chosen.Tick);
+    GoToMoment(chosen.Tick);
     if (Replay.Recording().Lanes()[chosen.Lane].Kind != kLogicGraphLane)
         return;
     ShowLane(chosen.Lane);
     const std::string part = chosen.At.substr(0, chosen.At.find('#'));
     if (Replay.Lane() == chosen.Lane && !part.empty())
         Around.Reveal(part);
-    // It may be of the state that was left at that moment.
-    WasIn = Replay.Playback().State();
+    NoteWhereItIs();
 }
 
 void LogicReplayDesk::Advance(double wallSeconds)
@@ -188,16 +190,24 @@ void LogicReplayDesk::Advance(double wallSeconds)
 void LogicReplayDesk::KeepInside()
 {
     const std::string_view is = Replay.Playback().State();
-    if (is == WasIn || is.empty())
-        return;
-    const std::string was = std::exchange(WasIn, std::string(is));
+    const bool isOfAnother = WasOpening != Replay.Opening() || WasOf != Replay.Lane();
+    const std::string was = WasIn;
+    if (isOfAnother || !is.empty())
+        NoteWhereItIs();
     const std::optional<std::size_t> inside = Around.Workbench.Inside();
-    if (!inside)
+    if (isOfAnother || is == was || is.empty() || !inside)
         return;
     const std::optional<LogicMapPart> left = ParseLogicMapKey(*Around.Workbench.Data(), was);
     const std::optional<LogicMapPart> entered = ParseLogicMapKey(*Around.Workbench.Data(), is);
     if (left && entered && left->Element.Index == *inside)
         Around.Workbench.Enter(entered->Element.Index);
+}
+
+void LogicReplayDesk::NoteWhereItIs()
+{
+    WasOpening = Replay.Opening();
+    WasOf = Replay.Lane();
+    WasIn = Replay.Playback().State();
 }
 
 void LogicReplayDesk::Mark(BoxMap& map) const
@@ -215,8 +225,16 @@ void LogicReplayDesk::AppendSection(std::vector<PropertySection>& sections)
 
 void LogicReplayDesk::Scrub(double time, TimelineDrag drag)
 {
-    if (drag != TimelineDrag::Cancel && Replay.IsOpen())
+    if (!Replay.IsOpen())
+        return;
+    if (drag == TimelineDrag::Begin)
+        BeforeDrag = Replay.Where();
+    if (drag != TimelineDrag::Cancel)
         Replay.GoTo(Replay.TickAt(time));
+    else if (BeforeDrag)
+        Replay.GoBackTo(*BeforeDrag);
+    if (drag == TimelineDrag::End || drag == TimelineDrag::Cancel)
+        BeforeDrag.reset();
 }
 
 void LogicReplayDesk::Pick(std::string_view key)

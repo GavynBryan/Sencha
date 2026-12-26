@@ -8,17 +8,27 @@
 #include <string_view>
 #include <vector>
 
+// Lanes and records together: some four times what a recording of the usual size holds.
+inline constexpr std::size_t kMostPlayRecordsRead = 2'000'000;
+inline constexpr std::size_t kLongestPlayRecordingLine = 1024 * 1024;
+
 // Reads a recording as it grows. What a later version adds to a line is kept or passed over, never refused.
 class PlayRecordingReader
 {
 public:
+    // One that holds more than `most` is read as if it were cut short there.
+    explicit PlayRecordingReader(std::size_t most = kMostPlayRecordsRead)
+        : Most(most)
+    {
+    }
+
     // Takes what was added to it. A line not yet whole waits for the rest.
     void Read(std::string_view added);
 
+    // Whether its first line, which says what it is, was read.
+    [[nodiscard]] bool HasBegun() const { return Begun; }
     // Why it is not a recording that can be read; empty while it is.
     [[nodiscard]] const std::string& Problem() const { return Refused; }
-    // Whether it has said it is a recording at all.
-    [[nodiscard]] bool HasBegun() const { return Begun; }
     [[nodiscard]] double TickSeconds() const { return SecondsPerTick; }
     [[nodiscard]] const std::vector<PlayLane>& Lanes() const { return LanesRead; }
     // As they were recorded; those of one lane are in the order they happened.
@@ -32,19 +42,25 @@ public:
     [[nodiscard]] std::size_t NotUnderstood() const { return OtherLines; }
 
 private:
+    void Take(std::string_view part);
+    void EndLine();
     void ReadLine(std::string_view line);
     void ReadHeader(const JsonValue& line);
     [[nodiscard]] bool ReadLane(const JsonValue& line);
     [[nodiscard]] bool ReadRecord(const JsonValue& line);
     void Reach(std::uint64_t tick);
 
+    std::size_t Most;
     std::string Unfinished;
+    bool IsTooLong = false;
     std::string Refused;
     std::string CutShortBy;
     bool Begun = false;
     bool HasTick = false;
     double SecondsPerTick = 0.0;
     std::vector<PlayLane> LanesRead;
+    // Of each lane, the tick of its last record.
+    std::vector<std::uint64_t> LaneTicks;
     std::vector<PlayRecord> RecordsRead;
     std::uint64_t First = 0;
     std::uint64_t Last = 0;
