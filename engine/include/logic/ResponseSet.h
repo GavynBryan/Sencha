@@ -6,6 +6,7 @@
 #include <core/identity/Id.h>
 #include <core/json/JsonValue.h>
 #include <ecs/EntityId.h>
+#include <logic/ResponseAssetHolds.h>
 #include <logic/ResponseListeners.h>
 #include <logic/ResponseSetKey.h>
 #include <logic/VerbSequenceKey.h>
@@ -93,6 +94,9 @@ public:
     // In key order; empty for a key this store never interned.
     [[nodiscard]] std::span<const ResponseBindingDesc> Bindings(ResponseSetKey set) const;
 
+    // The path of every asset its bindings name.
+    [[nodiscard]] std::span<const std::string> NamedAssets(ResponseSetKey set) const;
+
     // Bit i: binding i is authored to start disabled.
     [[nodiscard]] std::uint32_t StartsDisabled(ResponseSetKey set) const;
 
@@ -120,6 +124,7 @@ private:
         std::string Text;
         JsonValue Source;
         std::vector<ResponseBindingDesc> Bindings;
+        std::vector<std::string> NamedAssets;
         std::vector<CompiledResponseBinding> Compiled;
         std::vector<std::string> ReadErrors;
         std::vector<std::string> Diagnostics;
@@ -147,12 +152,16 @@ inline constexpr std::array<SequencePort, 2> kResponsePorts = { {
 // The World's response definitions, created on first use.
 struct ResponseDefinitions
 {
+    explicit ResponseDefinitions(const AssetStoreTable& stores) : Assets(Sets, stores) {}
+
     VerbSequenceStore Sequences{ kResponsePorts };
     ResponseSetStore Sets;
     ResponseListeners Listeners;
+    ResponseAssetHolds Assets;
 
-    void StartListening(EntityId entity, ResponseSetKey set);
-    void StopListening(EntityId entity, ResponseSetKey set);
+    // For as long as the entity carries the set.
+    void StartAnswering(EntityId entity, ResponseSetKey set);
+    void StopAnswering(EntityId entity, ResponseSetKey set);
 };
 
 [[nodiscard]] ResponseDefinitions& ResponseDefinitionsOf(World& world);

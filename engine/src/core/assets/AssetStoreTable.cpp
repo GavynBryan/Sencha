@@ -22,6 +22,14 @@ IAssetStore* AssetStoreTable::Find(AssetType type, AssetArity arity) const
     return Index(type) < stores.size() ? stores[Index(type)] : nullptr;
 }
 
+AssetLease AssetStoreTable::TryAcquireResident(std::string_view path) const
+{
+    for (IAssetStore* store : StoresByArity[Index(AssetArity::Single)])
+        if (AssetLease lease = store != nullptr ? store->TryAcquireLease(path) : AssetLease{})
+            return lease;
+    return {};
+}
+
 IAssetListStore* AssetStoreTable::FindList(AssetType type) const
 {
     return dynamic_cast<IAssetListStore*>(Find(type, AssetArity::List));

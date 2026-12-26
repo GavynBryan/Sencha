@@ -32,6 +32,9 @@ public:
 
     [[nodiscard]] const JsonValue* Source(VerbSequenceKey sequence) const;
 
+    // The path of every asset the sequence names, of any kind.
+    [[nodiscard]] std::span<const std::string> NamedAssets(VerbSequenceKey sequence) const;
+
     // Reads what every sequence compiles against -- the verb, query and event
     // catalogs and the tag vocabulary -- once. Resolve compares against it, so
     // call at a pass boundary, before resolving.
@@ -65,6 +68,7 @@ private:
         std::string Event;
         JsonValue Source;
         VerbSequenceDesc Desc;
+        std::vector<std::string> NamedAssets;
         std::vector<std::string> DataDependencies;
         std::vector<std::string> ReadErrors;
         CompiledVerbSequence Compiled;

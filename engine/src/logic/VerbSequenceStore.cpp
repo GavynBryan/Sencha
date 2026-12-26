@@ -49,9 +49,19 @@ VerbSequenceKey VerbSequenceStore::Intern(const JsonValue& authored, std::string
     std::vector<AssetRef> dependencies;
     (void)ReadVerbSequence(authored, entry.Desc, dependencies, entry.ReadErrors);
     for (AssetRef& dependency : dependencies)
+    {
         if (dependency.Type == AssetType::Data)
-            entry.DataDependencies.push_back(std::move(dependency.Path));
+            entry.DataDependencies.push_back(dependency.Path);
+        entry.NamedAssets.push_back(std::move(dependency.Path));
+    }
     return key;
+}
+
+std::span<const std::string> VerbSequenceStore::NamedAssets(VerbSequenceKey sequence) const
+{
+    const auto found = Entries.find(sequence);
+    return found != Entries.end() ? std::span<const std::string>(found->second.NamedAssets)
+                                  : std::span<const std::string>();
 }
 
 const JsonValue* VerbSequenceStore::Source(VerbSequenceKey sequence) const

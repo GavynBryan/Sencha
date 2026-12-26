@@ -37,7 +37,7 @@ struct SENCHA_COMPONENT("sencha.responses") SENCHA_SAVED Responses
 
 static_assert(std::is_trivially_copyable_v<Responses>);
 
-// Lists the entity where its bindings listen elsewhere, for as long as it carries them.
+// Lists the entity where its bindings listen elsewhere, and keeps loaded what they name, for as long as it carries them.
 template <>
 struct ComponentTraits<Responses>
 {

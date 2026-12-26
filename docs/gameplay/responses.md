@@ -346,6 +346,12 @@ payload. An instigator or other payload entity that ended is likewise a stale
 id: a condition on it fails, which is what keeps a bumper from launching what
 is gone.
 
+An asset a binding names, of any kind, is loaded with the scene that places the
+entity. It stays loaded while an entity carries those bindings, or a response of
+theirs waits to run, so the barrel's explosion is there after the barrel is not
+(`logic/ResponseAssetHolds.h`). Bindings set at runtime hold what is loaded
+already and load nothing.
+
 ### Authority and the network
 
 Only the simulation authority admits or runs a response. A client neither

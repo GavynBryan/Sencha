@@ -2,6 +2,7 @@
 
 #include <authored/AuthoredEventRegistry.h>
 #include <authored/WorldVocabulary.h>
+#include <core/assets/AssetStoreTable.h>
 #include <core/hash/Fnv1a.h>
 #include <core/json/JsonStringify.h>
 #include <core/metadata/DataSchema.h>
@@ -11,6 +12,7 @@
 
 #include <algorithm>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <string_view>
 
@@ -196,6 +198,7 @@ ResponseSetKey ResponseSetStore::Intern(const JsonValue& bindings, VerbSequenceS
         ReadBinding(member->first, member->second, sequences, binding, entry.ReadErrors);
         if (!binding.StartsEnabled)
             entry.StartsDisabled |= 1u << entry.Bindings.size();
+        std::ranges::copy(sequences.NamedAssets(binding.Sequence), std::back_inserter(entry.NamedAssets));
         entry.ListensElsewhere |= binding.From != ResponseHearing::Self && !binding.On.empty();
         entry.Bindings.push_back(std::move(binding));
     }
@@ -215,6 +218,13 @@ std::span<const ResponseBindingDesc> ResponseSetStore::Bindings(ResponseSetKey s
     const auto found = Entries.find(set);
     return found != Entries.end() ? std::span<const ResponseBindingDesc>(found->second.Bindings)
                                   : std::span<const ResponseBindingDesc>();
+}
+
+std::span<const std::string> ResponseSetStore::NamedAssets(ResponseSetKey set) const
+{
+    const auto found = Entries.find(set);
+    return found != Entries.end() ? std::span<const std::string>(found->second.NamedAssets)
+                                  : std::span<const std::string>();
 }
 
 std::uint32_t ResponseSetStore::StartsDisabled(ResponseSetKey set) const
@@ -290,19 +300,21 @@ std::span<const std::string> ResponseSetStore::Diagnostics(ResponseSetKey set) c
 
 ResponseDefinitions& ResponseDefinitionsOf(World& world)
 {
-    return world.EnsureResource<ResponseDefinitions>();
+    return world.EnsureResource<ResponseDefinitions>(world.EnsureResource<AssetStoreTable>());
 }
 
-void ResponseDefinitions::StartListening(EntityId entity, ResponseSetKey set)
+void ResponseDefinitions::StartAnswering(EntityId entity, ResponseSetKey set)
 {
+    Assets.Attach(set.Value);
     if (Sets.ListensElsewhere(set))
         Listeners.Add(entity, set);
 }
 
-void ResponseDefinitions::StopListening(EntityId entity, ResponseSetKey set)
+void ResponseDefinitions::StopAnswering(EntityId entity, ResponseSetKey set)
 {
     if (Sets.ListensElsewhere(set))
         Listeners.Remove(entity, set);
+    Assets.Detach(set.Value);
 }
 
 JsonValue EmptyResponseBindings()
@@ -335,8 +347,9 @@ bool SetResponseBindings(World& world, EntityId entity, const JsonValue& binding
         disabled = (responses->Disabled & from) != 0 ? (disabled | to) : (disabled & ~to);
         consumed |= (responses->Consumed & from) != 0 ? to : 0;
     }
-    definitions.StopListening(entity, responses->Set);
-    definitions.StartListening(entity, next);
+    // The new one first, so that an asset both name stays loaded.
+    definitions.StartAnswering(entity, next);
+    definitions.StopAnswering(entity, responses->Set);
     responses->Set = next;
     responses->Disabled = disabled;
     responses->Consumed = consumed;
