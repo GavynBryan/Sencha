@@ -4598,3 +4598,20 @@ of that name drops its own. `HasArrived` says whether an agent stands where it w
 A decision state may have an empty list of tactics. `DecisionRunStats` gains `AlliesLeftOut`. `DecisionHooks::Prepare` and
 `Bound`, `DecisionAgents::GroupMembers` and `HasBound`, and both `CollectGroupMembersWithin` are gone; a fact a decision
 needs is a query. No save, wire or cooked format changes.
+
+## v263
+
+**A mesh can wear a tint.** `mesh.tint` and `mesh.tint.hold` ([mesh-tints.md](../renderer/mesh-tints.md)) are new, over
+`MeshTints` (`render/MeshTints.h`). `MeshDrawInstance`, `RenderQueueItem` and `RenderExtractCaches` carry it, and
+`MeshPushConstants` grows by two words to 124 bytes. A material shader built against the old `mesh_material_values.glsli`
+still runs, untinted.
+
+**Timing is not the camera's.** `presentation/EffectTiming.h` takes the place of `camera/CameraEffectTiming.h`:
+`EffectTiming`, `EffectEnvelope`, `PresentationClock` and `EffectTickOf` were `CameraEffectTiming`, `CameraEnvelope`,
+`CameraEffectClock` and `CameraEffectTickOf`. Whose view an effect is for is its own `Subject`, on `CameraShakeInstance`
+and `CameraFovPulse`, and no longer an argument of `Once` and `Held`. `CameraEffectStep` and `CameraViewIsOwnedBy`
+are in headers of those names. `camera/CameraEffectArguments.h` is gone. `kReducedFlashingRampSeconds` moved with the timing.
+
+`NavigationGeometry` and `NetReplicated` can be authored (`Nav Geometry`, chunk `NVGM`; `Replicated`, chunk `NREP`),
+additive to scene formats. `EncodeRgb9e5` (`math/Rgb9e5.h`) was the cook's `EncodeBakedDirectRgb9e5`. No save, wire or
+cooked format changes.
