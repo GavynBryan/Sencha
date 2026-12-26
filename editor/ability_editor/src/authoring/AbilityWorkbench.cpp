@@ -33,24 +33,7 @@ AbilityWorkbench::AbilityWorkbench(RuntimeAssets& assets, DataDocumentStore& sto
 
 void AbilityWorkbench::RefreshAssets()
 {
-    DataFiles.clear();
-    for (ProjectFile& file : ScanProjectFiles(Roots))
-        if (!file.Subtype.empty())
-            DataFiles.push_back(std::move(file));
-}
-
-std::vector<ProjectFile> AbilityWorkbench::FilesOf(std::string_view subtype) const
-{
-    std::vector<ProjectFile> files;
-    for (const ProjectFile& file : DataFiles)
-        if (file.Subtype == subtype)
-            files.push_back(file);
-    return files;
-}
-
-std::vector<ProjectFile> AbilityWorkbench::Abilities() const
-{
-    return FilesOf(kAbilityDefinitionType);
+    AbilityFiles = ScanProjectFilesOfSubtype(Roots, kAbilityDefinitionType);
 }
 
 DataDocument* AbilityWorkbench::Ability()
