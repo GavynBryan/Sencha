@@ -1,27 +1,13 @@
 #pragma once
 
-#include <RmlUi/Core/Element.h>
-#include <RmlUi/Core/Geometry.h>
+#include "RmlShapeElement.h"
 
-// `<sector>`: an antialiased annular sector filling the element's box, painted
-// by `fill-color` and `stroke-color`/`stroke-width` (docs/ui/architecture.md §7).
-class RmlSectorElement final : public Rml::Element
+// `<sector>`: an annular sector filling the element's box, stroked inside its edge.
+class RmlSectorElement final : public RmlShapeElement
 {
 public:
-    explicit RmlSectorElement(const Rml::String& name);
-
-    // Once per initialisation of the document engine, after it.
-    static void Register();
+    using RmlShapeElement::RmlShapeElement;
 
 protected:
-    void OnRender() override;
-    void OnAttributeChange(const Rml::ElementAttributes& changed) override;
-    void OnPropertyChange(const Rml::PropertyIdSet& changed) override;
-
-private:
-    void Generate(Rml::Vector2f size);
-
-    Rml::Geometry Shape;
-    Rml::Vector2f GeneratedSize{ -1.0f, -1.0f };
-    bool Dirty = true;
+    void Draw(Rml::Vector2f size, const RmlShapePaint& paint, Rml::Mesh& out) override;
 };

@@ -13,8 +13,8 @@
 
 class UiService;
 
-// One curve as CurveLanes draws it: a scalar lane's values or a colour lane's
-// colours, evenly spaced across its frame, and its keys in window pixels.
+// One curve as CurveLanes draws it: a scalar lane's values from its start to its end, or the colours of as many
+// equal stretches of it, and its keys in window pixels.
 struct CurveLaneView
 {
     std::string Caption;
