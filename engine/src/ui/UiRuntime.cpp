@@ -7,8 +7,8 @@
 
 #include "rml/RmlInputBridge.h"
 #include "rml/RmlRenderRecorder.h"
-#include "rml/RmlSectorElement.h"
 #include "rml/RmlPackageFileSource.h"
+#include "rml/RmlShapeElement.h"
 #include "rml/RmlSystemBridge.h"
 
 #include <RmlUi/Core.h>
@@ -97,7 +97,7 @@ UiRuntime::UiRuntime(LoggingProvider& logging,
         g_RuntimeLive.store(false);
         return;
     }
-    RmlSectorElement::Register();
+    RmlShapeElement::RegisterAll();
 
     Ready = true;
 }

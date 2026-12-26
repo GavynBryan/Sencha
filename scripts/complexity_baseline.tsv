@@ -69,7 +69,7 @@
 20	editor/common/src/data/DataProperties.cpp	Text
 17	editor/common/src/operations/OperationArguments.cpp	SplitPairs
 19	editor/common/src/operations/OperationReference.cpp	TypeOf
-40	editor/common/src/presenters/PropertySheet.cpp	PropertySheet::Append
+38	editor/common/src/presenters/PropertySheet.cpp	PropertySheet::Append
 21	editor/common/src/project/AssetAdoption.cpp	PlanAdoption
 27	editor/common/src/project/ProjectFileSteps.cpp	NamingMovedAsset
 21	editor/common/src/project/ProjectFileSteps.cpp	ProjectFileSteps::Move
@@ -86,7 +86,6 @@
 19	editor/common/src/shell/ShellWindow.cpp	ShellWindow::PlaceFloatingSurfaces
 26	editor/common/src/shell/ShellWindow.cpp	ShellWindow::PublishSelection
 19	editor/common/src/shell/ShellWindow.cpp	ShellWindow::Update
-16	editor/common/src/shell/TimelineDeck.cpp	TimelineDeck::Publish
 17	editor/common/src/tools/RadialMenuFace.cpp	FaceOf
 18	editor/common/src/workspaces/TreeOutline.cpp	TreeOutline::Explore
 16	editor/data_editor/src/input/InputProfileAuthoring.cpp	InputProfileAuthoring::Refine
@@ -139,7 +138,6 @@
 26	editor/level_editor/src/render/SelectionRenderer.cpp	SelectionRenderer::DrawViewport
 16	editor/level_editor/src/render/VolumeRenderer.cpp	VolumeRenderer::DrawViewport
 18	editor/level_editor/src/render/ZoneBoundsRenderer.cpp	ZoneBoundsRenderer::DrawViewport
-18	editor/level_editor/src/ui/WorldMapSurface.cpp	WorldMapSurface::Present
 21	editor/level_editor/src/viewport/Picking.cpp	GatherRayPieceCandidates
 21	editor/level_editor/src/viewport/Picking.cpp	PickingService::PickBrushElement
 38	editor/level_editor/src/viewport/Picking.cpp	PickingService::PickInRect

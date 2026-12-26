@@ -81,7 +81,7 @@ shell.
 
 Shoji is the runtime UI for games as well. It gains generic primitives only —
 surfaces on any window, images the host supplies, richer rows, antialiased
-sectors — and never concepts such as "tab" or "explorer".
+sectors and lines — and never concepts such as "tab" or "explorer".
 
 ## 3. Anatomy of a window
 

@@ -46,7 +46,7 @@ class LevelViewSurface;
 class CookTransport;
 class ModuleComponents;
 class WorldMapMode;
-class WorldMapSurface;
+class MapSurface;
 class ActionContextStack;
 class RadialMenuScreen;
 class ToolParameterSource;
@@ -178,7 +178,7 @@ private:
     // The views on the window's content surface; gone before RenderFeature.
     std::unique_ptr<LevelViewSurface> ViewSurface;
     std::unique_ptr<WorldMapMode> MapMode;
-    std::unique_ptr<WorldMapSurface> MapSurface;
+    std::unique_ptr<MapSurface> MapScreen;
     // Whichever wheel is open, over everything in the window.
     std::unique_ptr<RadialMenuScreen> WheelScreen;
     // The window this workspace is placed in; null until it is.

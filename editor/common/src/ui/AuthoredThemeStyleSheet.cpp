@@ -105,8 +105,8 @@ constexpr Rule kRules[] = {
     { ".theme-mark.selected", [] {
          return ShapeFill(EditorUi::SelectedOutline) + ShapeStroke(EditorUi::TextPrimary);
      } },
-    // A value plotted along a clock's lane.
-    { ".theme-bar", [] { return Fill(EditorUi::Accent); } },
+    // A value plotted as a line.
+    { ".theme-plot", [] { return ShapeStroke(EditorUi::Accent); } },
     // A stretch along a clock's lane, and the one picked.
     { ".theme-span", [] {
          return Fill(EditorUi::ButtonBg) + Edge(EditorUi::Border) + Color(EditorUi::TextPrimary);
@@ -172,7 +172,7 @@ constexpr Rule kRules[] = {
     // A radial menu, machined: the plate the petals are set into, the rim
     // closing a ring, the petal a release would choose, the in-effect mark, the
     // thin accent along the rim, and the recessed glyph wells. Its shapes are
-    // `<sector>`s, painted by fill and stroke.
+    // `<sector>`s, painted by fill and stroke; a map's lines are `<line>`s, by stroke.
     { ".theme-wheel-plate", [] { return ShapeFill(EditorUi::MetalShadow); } },
     { ".theme-wheel-rim", [] { return ShapeFill(EditorUi::MetalBase); } },
     { ".theme-wheel-petal", [] { return ShapeFill(EditorUi::FrameBg); } },
@@ -191,20 +191,31 @@ constexpr Rule kRules[] = {
                 + Color(EditorUi::Lighten(EditorUi::SelectedOutline, 0.35f));
      } },
     { ".theme-wheel-well.lit .icon", [] { return Tint(EditorUi::Lighten(EditorUi::SelectedOutline, 0.35f)); } },
-    // The world map: a dimmed ground over the views, zones as plates, the
-    // ways between them as bars.
+    // A map: a dimmed ground over the content, plates with text on them, and lines between them.
     { ".theme-map-ground", [] { return Fill(EditorUi::WithAlpha(EditorUi::ChassisBg, 0.92f)); } },
-    { ".theme-map-zone", [] { return Fill(EditorUi::MetalBase) + Edge(EditorUi::MetalHighlight) + Color(EditorUi::TextPrimary); } },
-    { ".theme-map-zone.closed", [] { return Fill(EditorUi::PanelBg) + Color(EditorUi::TextDim); } },
-    { ".theme-map-zone.focus", [] { return Edge(EditorUi::SelectedOutline); } },
-    { ".theme-map-zone.problem", [] { return Edge(EditorUi::Danger); } },
-    { ".theme-map-zone .problems", [] { return Color(EditorUi::Warning); } },
-    { ".theme-map-zone.hot", [] { return Fill(EditorUi::FrameBgActive) + Edge(EditorUi::Accent); } },
-    { ".theme-map-link", [] { return Fill(EditorUi::MetalHighlight) + Color(EditorUi::MetalHighlight); } },
-    { ".theme-map-link.oneway", [] { return Fill(EditorUi::Accent) + Color(EditorUi::Accent); } },
-    { ".theme-map-link.warned", [] { return Fill(EditorUi::Warning) + Color(EditorUi::Warning); } },
-    { ".theme-map-link.failed", [] { return Fill(EditorUi::Danger) + Color(EditorUi::Danger); } },
-    { ".theme-map-camera", [] { return Fill(EditorUi::SelectedOutline); } },
+    { ".theme-map-plate", [] { return Fill(EditorUi::MetalBase) + Edge(EditorUi::MetalHighlight); } },
+    { ".theme-map-plate.quiet", [] { return Fill(EditorUi::PanelBg); } },
+    { ".theme-map-plate.hot", [] { return Fill(EditorUi::FrameBgHovered) + Edge(EditorUi::TextPrimary); } },
+    { ".theme-map-plate.live", [] { return Edge(EditorUi::Accent); } },
+    { ".theme-map-plate.warned", [] { return Edge(EditorUi::Warning); } },
+    { ".theme-map-plate.failed", [] { return Edge(EditorUi::Danger); } },
+    { ".theme-map-plate.lit", [] { return Fill(EditorUi::FrameBgActive) + Edge(EditorUi::SelectedOutline); } },
+    { ".theme-map-title, .theme-map-text, .theme-map-outlet, .theme-map-label", [] { return Color(EditorUi::TextPrimary); } },
+    { ".theme-map-title.quiet, .theme-map-text.quiet, .theme-map-label.quiet", [] { return Color(EditorUi::TextDim); } },
+    { ".theme-map-title.live, .theme-map-text.live, .theme-map-label.live", [] { return Color(EditorUi::Accent); } },
+    { ".theme-map-title.warned, .theme-map-text.warned, .theme-map-label.warned", [] { return Color(EditorUi::Warning); } },
+    { ".theme-map-title.failed, .theme-map-text.failed, .theme-map-label.failed", [] { return Color(EditorUi::Danger); } },
+    { ".theme-map-label.lit", [] { return Color(EditorUi::SelectedOutline); } },
+    { ".theme-map-label .words", [] { return Fill(EditorUi::ChassisBg); } },
+    { ".theme-map-line", [] { return ShapeStroke(EditorUi::Lighten(EditorUi::MetalHighlight, 0.25f)); } },
+    { ".theme-map-line.quiet", [] { return ShapeStroke(EditorUi::MetalHighlight); } },
+    { ".theme-map-line.live", [] { return ShapeStroke(EditorUi::Accent); } },
+    { ".theme-map-line.warned", [] { return ShapeStroke(EditorUi::Warning); } },
+    { ".theme-map-line.failed", [] { return ShapeStroke(EditorUi::Danger); } },
+    { ".theme-map-line.lit", [] { return ShapeStroke(EditorUi::SelectedOutline); } },
+    { ".theme-map-dot", [] { return Fill(EditorUi::Lighten(EditorUi::MetalHighlight, 0.25f)); } },
+    { ".theme-map-dot.live", [] { return Fill(EditorUi::SelectedOutline); } },
+    { ".theme-map-marquee", [] { return Fill(EditorUi::WithAlpha(EditorUi::Accent, 0.12f)) + Edge(EditorUi::Accent); } },
     { ".theme-wheel-word", [] { return Color(EditorUi::TextPrimary); } },
     { ".theme-wheel-word.active", [] { return Color(EditorUi::SelectedOutline); } },
     { ".theme-wheel-word.lit", [] { return Color(EditorUi::Lighten(EditorUi::SelectedOutline, 0.35f)); } },

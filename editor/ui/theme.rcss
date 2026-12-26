@@ -40,10 +40,34 @@ body { color: #d8dce4ff; }
 .theme-mark         { fill-color: #8d95a5ff; }
 .theme-mark.gameplay { fill-color: #d8a24aff; }
 .theme-mark.selected { fill-color: #ffb347ff; stroke-color: #e8ecf4ff; }
-.theme-bar          { background-color: #4c7fd0ff; }
+.theme-plot         { stroke-color: #4c7fd0ff; }
 .theme-span         { background-color: #2a3140ff; border-color: #39414fff; color: #e8ecf4ff; }
 .theme-span.selected { background-color: #2f6fb0ff; border-color: #ffb347ff; }
 .theme-marquee      { background-color: #4c7fd029; border-color: #6f9be0ff; }
+
+.theme-map-ground   { background-color: #161b24eb; }
+.theme-map-plate    { background-color: #232937ff; border-color: #6b7285ff; }
+.theme-map-plate.quiet  { background-color: #0b0f15ff; }
+.theme-map-plate.hot    { background-color: #38414fff; border-color: #e8ecf4ff; }
+.theme-map-plate.live   { border-color: #4c7fd0ff; }
+.theme-map-plate.warned { border-color: #d8a24aff; }
+.theme-map-plate.failed { border-color: #d86a5aff; }
+.theme-map-plate.lit { background-color: #2f6fb0ff; border-color: #ffb347ff; }
+.theme-map-title.quiet, .theme-map-text.quiet, .theme-map-label.quiet { color: #6b7285ff; }
+.theme-map-title.live, .theme-map-text.live, .theme-map-label.live { color: #4c7fd0ff; }
+.theme-map-title.warned, .theme-map-text.warned, .theme-map-label.warned { color: #d8a24aff; }
+.theme-map-title.failed, .theme-map-text.failed, .theme-map-label.failed { color: #d86a5aff; }
+.theme-map-label.lit { color: #ffb347ff; }
+.theme-map-label .words { background-color: #161b24ff; }
+.theme-map-line     { stroke-color: #8d95a5ff; }
+.theme-map-line.quiet   { stroke-color: #6b7285ff; }
+.theme-map-line.live    { stroke-color: #4c7fd0ff; }
+.theme-map-line.warned  { stroke-color: #d8a24aff; }
+.theme-map-line.failed  { stroke-color: #d86a5aff; }
+.theme-map-line.lit { stroke-color: #ffb347ff; }
+.theme-map-dot      { background-color: #8d95a5ff; }
+.theme-map-dot.live { background-color: #ffb347ff; }
+.theme-map-marquee  { background-color: #4c7fd029; border-color: #6f9be0ff; }
 
 .theme-icon        { color: #8d95a5ff; }
 .theme-icon:hover  { background-color: #38414fff; color: #e8ecf4ff; }
