@@ -20,11 +20,11 @@ class DataDocumentStore;
 class DataProperties;
 class DocumentSourceSet;
 class Engine;
+class LogicGraphReadings;
 class LogicWorkbench;
 class MapSurface;
 class ProblemList;
 class ProjectFileSteps;
-class ProjectVocabulary;
 class PromptQueue;
 struct ProjectDescriptor;
 
@@ -36,7 +36,7 @@ struct ProjectDescriptor;
 class KairoWorkspace final : public IWorkspace
 {
 public:
-    KairoWorkspace(Engine& engine, const ProjectDescriptor& project, ProjectVocabulary& vocabulary,
+    KairoWorkspace(Engine& engine, const ProjectDescriptor& project, LogicGraphReadings& readings,
                    DocumentSourceSet& sources, DataDocumentStore& store, ProjectFileSteps* files, PromptQueue& prompts,
                    ActionCatalog& catalog, ProblemList& problems, const DataSubtypeAuthoringSetup& authorings);
     ~KairoWorkspace() override;

@@ -9,7 +9,6 @@
 #include "map/LogicMapKeys.h"
 #include "text/PathLeaf.h"
 
-#include <assets/runtime/RuntimeAssets.h>
 #include <logic/graph/LogicGraphDesc.h>
 #include <logic/steps/LogicStepKind.h>
 
@@ -50,12 +49,11 @@ bool IsSameOutlet(const JsonValue& was, const JsonValue& is, std::string_view ou
 }
 } // namespace
 
-LogicWorkbench::LogicWorkbench(RuntimeAssets& assets, DataDocumentStore& store,
-                               std::vector<std::filesystem::path> roots, ProjectVocabulary& vocabulary)
+LogicWorkbench::LogicWorkbench(LogicGraphReadings& readings, DataDocumentStore& store,
+                               std::vector<std::filesystem::path> roots)
     : Documents(store, DataDocumentsUnder(roots, { std::string(kLogicGraphType) }))
-    , Assets(assets)
+    , Readings(readings)
     , Roots(std::move(roots))
-    , Vocabulary(vocabulary)
     , Files(ScanProjectFilesOfSubtype(Roots, kLogicGraphType))
 {
 }
@@ -63,7 +61,7 @@ LogicWorkbench::LogicWorkbench(RuntimeAssets& assets, DataDocumentStore& store,
 void LogicWorkbench::Refresh()
 {
     Files = ScanProjectFilesOfSubtype(Roots, kLogicGraphType);
-    Vocabulary.Forget();
+    Readings.Forget();
 }
 
 const JsonValue* LogicWorkbench::Data() const
@@ -72,48 +70,32 @@ const JsonValue* LogicWorkbench::Data() const
     return graph != nullptr ? graph->WholeData() : nullptr;
 }
 
-LogicWorkbench::Source LogicWorkbench::Now()
+const LogicGraphReading* LogicWorkbench::Read()
 {
     const DataDocument* graph = Graph();
-    // Asked first: it is what declares the names again, under a new revision.
-    (void)Vocabulary.Names();
-    return { .Path = graph != nullptr ? graph->VirtualPath() : std::string(),
-             .Revision = graph != nullptr ? graph->Revision() : 0,
-             .Names = Vocabulary.Revision(),
-             .Documents = Documents.Store().Revision() };
-}
-
-const LogicWorkbench::Reading& LogicWorkbench::Read()
-{
-    Source now = Now();
-    if (now == Last.From)
-        return Last;
-    const JsonValue before = std::move(Last.Data);
-    const JsonValue* data = Data();
-    Last = { .From = std::move(now), .Data = data != nullptr ? *data : JsonValue(), .Outline = nullptr,
-             .Problems = {}, .Advice = {} };
+    std::shared_ptr<const LogicGraphReading> now = graph != nullptr ? Readings.Of(*graph) : nullptr;
+    if (now == Last)
+        return Last.get();
+    const std::shared_ptr<const LogicGraphReading> before = std::exchange(Last, std::move(now));
+    AdviceGiven = Last != nullptr ? AdviseOnLogicGraph(Last->Data, Last->Outline->Names())
+                                  : std::vector<DataValidationError>{};
     ForgetMap();
     WantNoStep();
-    if (data != nullptr)
-    {
-        const VocabularyCatalog& names = Vocabulary.Names();
-        Last.Outline = std::make_unique<LogicGraphOutline>(*data, names, LogicGraphsIn(Documents.Store()));
-        Last.Problems = CheckLogicGraph(*data, Last.From.Path, names.Names(), Assets.Registry, Documents.Store());
-        Last.Advice = AdviseOnLogicGraph(*data, Last.Outline->Names());
-    }
-    Follow(before);
-    return Last;
+    // It may be about another element by now.
+    FocusPath.clear();
+    Follow(before != nullptr ? before->Data : JsonValue());
+    return Last.get();
 }
 
 void LogicWorkbench::Follow(const JsonValue& before)
 {
-    const JsonValue& now = Last.Data;
-    if (Followed != Last.From.Path)
+    if (Last == nullptr || Followed != Last->Path)
     {
-        Followed = Last.From.Path;
-        GoTo(CountStates(now) == 1 ? std::optional<std::size_t>(0) : std::nullopt);
+        Followed = Last != nullptr ? Last->Path : std::string();
+        GoTo(Last != nullptr && CountStates(Last->Data) == 1 ? std::optional<std::size_t>(0) : std::nullopt);
         return;
     }
+    const JsonValue& now = Last->Data;
     if (InsideState)
     {
         const std::optional<LogicGraphElement> state =
@@ -139,7 +121,8 @@ void LogicWorkbench::Follow(const JsonValue& before)
 
 const LogicGraphOutline* LogicWorkbench::Outline()
 {
-    return Read().Outline.get();
+    const LogicGraphReading* read = Read();
+    return read != nullptr ? read->Outline.get() : nullptr;
 }
 
 std::optional<std::size_t> LogicWorkbench::Inside()
@@ -266,28 +249,28 @@ void LogicWorkbench::Reveal(std::string_view path)
 
 const LogicWorkbench::Shown& LogicWorkbench::Map()
 {
-    const Reading& read = Read();
+    const LogicGraphReading* read = Read();
     if (MapShown.Revision != 0)
         return MapShown;
     MapShown.Revision = ++MapsMade;
     MapShown.Map = {};
-    if (read.Outline == nullptr)
+    if (read == nullptr)
         return MapShown;
-    const LogicMapSource graph{ .Data = *Data(), .Names = read.Outline->Names(), .Problems = read.Problems,
-                                .Advice = read.Advice, .Selected = SelectedKeys };
+    const LogicMapSource graph{ .Data = *Data(), .Names = read->Outline->Names(), .Problems = read->Problems,
+                                .Advice = AdviceGiven, .Selected = SelectedKeys };
     MapShown.Map = InsideState ? MapLogicFlow(graph, *InsideState) : MapLogicStates(graph);
     return MapShown;
 }
 
 std::vector<Problem> LogicWorkbench::Advice()
 {
-    const Reading& read = Read();
+    const LogicGraphReading* read = Read();
     std::vector<Problem> advice;
-    if (read.Outline == nullptr)
+    if (read == nullptr)
         return advice;
     const DocumentRef document = Documents.RefOf(*Graph());
-    const std::string_view name = PathLeaf(read.From.Path);
-    for (const DataValidationError& said : read.Advice)
+    const std::string_view name = PathLeaf(read->Path);
+    for (const DataValidationError& said : AdviceGiven)
         advice.push_back({ .Severity = ProblemSeverity::Info, .Message = std::format("{}: {}", name, said.Message),
                            .Location = said.Path, .Document = document });
     return advice;
@@ -420,6 +403,26 @@ void LogicWorkbench::StartHere()
             SetMember(data, "start", JsonValue(key));
             return !key.empty();
         });
+}
+
+std::vector<std::string> LogicWorkbench::PutByHand()
+{
+    std::vector<std::string> keys;
+    for (const MapBox& box : Map().Map.Boxes)
+        if (box.At && (SelectedKeys.empty() || std::ranges::find(SelectedKeys, box.Key) != SelectedKeys.end()))
+            keys.push_back(box.Key);
+    return keys;
+}
+
+bool LogicWorkbench::CanLayOutAgain()
+{
+    return !PutByHand().empty();
+}
+
+void LogicWorkbench::LayOutAgain()
+{
+    if (const std::vector<std::string> boxes = PutByHand(); !boxes.empty())
+        (void)Edit([&](JsonValue& data) { return LetGoOnLogicMap(data, boxes); });
 }
 
 void LogicWorkbench::DuplicateSelected()

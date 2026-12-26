@@ -52,7 +52,8 @@ for another state.
 
 A box that was put somewhere says so in the document, as the element's `drawn_at`. The
 rest are laid out, and so is always the box where the graph ends, which is nothing in the
-document. Nothing that runs reads it.
+document. Nothing that runs reads it. **Lay Out Again** lets the map place the selected ones, or
+all that is shown when none is selected.
 
 What is selected, and the state shown, stay the same ones through undo, redo, a rename
 and an edit made elsewhere: they go by key, and by place only where a key is missing or
@@ -69,7 +70,8 @@ and listed as a problem. Choosing the problem shows the box.
 Advice is listed as information and stops nothing. There is one kind: a flow that waits
 for an event it can miss. An event that fires before the flow reaches its wait is gone,
 and the flow waits for the next. Where a query would still answer for it, the box names
-the query to wait on instead. An event says which that is where it is declared
+the query to wait on instead, unless the event is heard anywhere, since a query is asked of one
+thing. An event says which that is where it is declared
 (`SENCHA_EVENT_ANSWERED_BY`, `authored-api.md`), so a game's own events are advised on
 as the engine's are.
 
@@ -81,6 +83,7 @@ as the engine's are.
 | `map/LogicGraphMap` | The graph as a `BoxMap` |
 | `map/LogicMapKeys` | What each box and arrow is called: an element's path by keys, and its outlet; and which element one has become after a change |
 | `map/LogicGraphMapEdits` | What a finished gesture does to the document's data |
+| `logic/LogicGraphReadings` | Each open graph read once, with what is wrong with it, for the map and every sheet of it |
 | `logic/LogicGraphAdvice` | The advice above |
 | `logic/LogicGraphAuthoring` | A graph as a sheet, here and in the Data workspace |
 | `LogicExplorers` | The explorers' lists |

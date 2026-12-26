@@ -99,6 +99,19 @@ bool MoveOnLogicMap(JsonValue& data, std::span<const MapMove::Place> places)
     return moved;
 }
 
+bool LetGoOnLogicMap(JsonValue& data, std::span<const std::string> boxes)
+{
+    bool letGo = false;
+    for (const std::string& box : boxes)
+        if (const std::optional<LogicMapPart> part = ParseLogicMapKey(data, box); part && part->Outlet.empty())
+        {
+            JsonValue& element = *FindLogicGraphElement(data, part->Element);
+            letGo |= FindMember(element, kLogicDrawnAt) != nullptr;
+            EraseMember(element, kLogicDrawnAt);
+        }
+    return letGo;
+}
+
 std::optional<std::string> ConnectOnLogicMap(JsonValue& data, const MapConnect& arrow, const LogicGraphOutline& outline)
 {
     const std::optional<LogicMapPart> from = ParseLogicMapKey(data, arrow.From);

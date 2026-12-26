@@ -14,6 +14,7 @@
 #include "authoring/AnimationPredicateAuthoring.h"
 #include "authoring/ParticleSubtypeAuthoring.h"
 #include "logic/LogicGraphAuthoring.h"
+#include "logic/LogicGraphReadings.h"
 
 #include <memory>
 
@@ -22,11 +23,12 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
                                                NoticeQueue& notices, EditorOperations& operations)
 {
     std::vector<WorkspaceKind> kinds;
+    // One reading of a graph for the sheets and the map of it.
+    const auto graphs = std::make_shared<LogicGraphReadings>(session.Assets(), session.DataDocuments(), session.Vocabulary());
     // Every workspace that shows data documents reads them the same way.
-    const DataSubtypeAuthoringSetup authorings = [&session](DataSubtypeAuthoringRegistry& registry) {
+    const DataSubtypeAuthoringSetup authorings = [graphs](DataSubtypeAuthoringRegistry& registry) {
         RegisterBuiltInSubtypeAuthoring(registry);
-        (void)registry.Register(
-            CreateLogicGraphAuthoring(session.Assets(), session.DataDocuments(), session.Vocabulary()));
+        (void)registry.Register(CreateLogicGraphAuthoring(*graphs));
         RegisterAnimationSubtypeAuthoring(registry);
         RegisterParticleSubtypeAuthoring(registry);
     };
@@ -92,8 +94,8 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
         .Id = "logic",
         // The name designers know logic graphs by.
         .DisplayName = "Kairo",
-        .Create = [&engine, &session, &prompts, &actions, &problems, authorings] {
-            return std::make_unique<KairoWorkspace>(engine, *session.Project(), session.Vocabulary(),
+        .Create = [&engine, &session, &prompts, &actions, &problems, authorings, graphs] {
+            return std::make_unique<KairoWorkspace>(engine, *session.Project(), *graphs,
                                                     session.Documents(), session.DataDocuments(), session.Files(),
                                                     prompts, actions, problems, authorings);
         },

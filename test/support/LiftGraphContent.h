@@ -2,6 +2,7 @@
 
 #include "data/DataDocumentStore.h"
 #include "documents/DocumentSourceSet.h"
+#include "logic/LogicGraphReadings.h"
 #include "vocabulary/ProjectVocabulary.h"
 
 #include <assets/runtime/RuntimeAssets.h>
@@ -109,4 +110,5 @@ struct LiftGraphContent
     DocumentSourceSet Sources;
     DataDocumentStore Store{ Assets, Sources };
     ProjectVocabulary Vocabulary{ Assets, {} };
+    LogicGraphReadings Readings{ Assets, Store, Vocabulary };
 };

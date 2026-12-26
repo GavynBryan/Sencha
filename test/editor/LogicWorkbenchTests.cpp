@@ -6,6 +6,7 @@
 #include "LogicExplorers.h"
 #include "LogicWorkbench.h"
 #include "data/DataDocument.h"
+#include "json/JsonObjectEdit.h"
 #include "logic/LogicGraphAdvice.h"
 #include "logic/LogicGraphCheck.h"
 #include "map/LogicMapKeys.h"
@@ -35,9 +36,8 @@ class LogicWorkbenchTest : public ::testing::Test
 protected:
     void SetUp() override
     {
-        Bench = std::make_unique<LogicWorkbench>(Project.Assets, Project.Store,
-                                                 std::vector<std::filesystem::path>{ Project.Root },
-                                                 Project.Vocabulary);
+        Bench = std::make_unique<LogicWorkbench>(Project.Readings, Project.Store,
+                                                 std::vector<std::filesystem::path>{ Project.Root });
         Open(kLift);
     }
 
@@ -201,6 +201,51 @@ TEST_F(LogicWorkbenchTest, ABoxStaysWhereItIsPutAndThatIsOneStep)
     ASSERT_TRUE(Undo());
     EXPECT_FALSE(BoxAt(kResting)->At);
     EXPECT_FALSE(BoxAt(kMoving)->At);
+}
+
+TEST_F(LogicWorkbenchTest, NothingThatRunsReadsWhereAStepAHoldOrAnExitIsDrawn)
+{
+    Bench->Enter(1);
+    const std::vector<std::string> boxes{ StepBox("settle"), StepBox("pressed"), StepBox("open"),
+                                          std::format("{}.holds{{shut}}", kMoving), std::format("{}.exits{{lost}}", kMoving) };
+    MapMove move;
+    for (const std::string& box : boxes)
+        move.Places.push_back({ box, Vec2d(40.0f, 60.0f) });
+    Bench->Take(move);
+    for (const std::string& box : boxes)
+        EXPECT_TRUE(BoxAt(box)->At) << box;
+    for (const DataValidationError& wrong : Wrong())
+        ADD_FAILURE() << wrong.Path << ": " << wrong.Message;
+}
+
+TEST_F(LogicWorkbenchTest, ABoxPutByHandIsLaidOutAgainAloneOrWithAllThatIsShown)
+{
+    Bench->Enter(1);
+    EXPECT_FALSE(Bench->CanLayOutAgain());
+    Bench->Take(MapMove{ { { StepBox("settle"), Vec2d(10.0f, 20.0f) }, { StepBox("count"), Vec2d(30.0f, 20.0f) },
+                           { StepBox("tell"), Vec2d(50.0f, 20.0f) } } });
+    Bench->Select({ StepBox("settle") });
+    Bench->LayOutAgain();
+    EXPECT_FALSE(BoxAt(StepBox("settle"))->At);
+    EXPECT_TRUE(BoxAt(StepBox("count"))->At);
+    EXPECT_FALSE(Bench->CanLayOutAgain()) << "the one selected is where the map puts it";
+    Bench->Select({});
+    Bench->LayOutAgain();
+    EXPECT_FALSE(BoxAt(StepBox("count"))->At);
+    EXPECT_FALSE(BoxAt(StepBox("tell"))->At);
+    ASSERT_TRUE(Undo());
+    EXPECT_TRUE(BoxAt(StepBox("count"))->At) << "one step";
+    EXPECT_TRUE(BoxAt(StepBox("tell"))->At);
+}
+
+TEST_F(LogicWorkbenchTest, AGraphIsReadOnceForEveryViewOfItUntilItChanges)
+{
+    const std::shared_ptr<const LogicGraphReading> read = Project.Readings.Of(*Bench->Graph());
+    EXPECT_EQ(Bench->Outline(), read->Outline.get());
+    EXPECT_EQ(Project.Readings.Of(*Bench->Graph()), read);
+    Bench->Take(MapMove{ { { std::string(kResting), Vec2d(40.0f, 60.0f) } } });
+    EXPECT_NE(Project.Readings.Of(*Bench->Graph()), read);
+    EXPECT_EQ(Bench->Outline(), Project.Readings.Of(*Bench->Graph())->Outline.get());
 }
 
 TEST_F(LogicWorkbenchTest, AWireIsDrawnLedElsewhereAndCut)
@@ -427,6 +472,12 @@ TEST_F(LogicWorkbenchTest, RevealingShowsTheRowAndMovesTheMapOnlyToAnotherState)
     EXPECT_TRUE(Bench->Selected().empty());
     EXPECT_EQ(Bench->Focus(), "$.data.variables[0]");
 
+    Bench->Reveal(StepPath("settle") + ".wait");
+    Change([](JsonValue& data) {
+        ASSERT_TRUE(DeleteLogicGraphElement(data, { .List = kLogicFlowSteps, .Index = 1, .State = 1 }));
+    });
+    EXPECT_EQ(Bench->Focus(), "") << "another step is at that place now";
+
     Project.WriteExpress();
     Open(kExpress);
     Bench->Reveal("$.data.states[1].steps[2].wait");
@@ -439,6 +490,19 @@ TEST_F(LogicWorkbenchTest, ADoubleClickFollowsAnExitAndNotAWire)
     EXPECT_EQ(Bench->Inside(), 1u);
     Bench->Take(MapOpen{ StepBox("settle") + "#next" });
     EXPECT_EQ(Bench->Inside(), 1u);
+}
+
+TEST_F(LogicWorkbenchTest, ADoubleClickOnAStepThatRunsAGraphOpensIt)
+{
+    Project.Write("graphs/trip.sdata", LogicGraphDocument(R"({ "states": [{ "key": "running",
+        "steps": [{ "key": "begin", "on_enter": true, "next": "ride" },
+                  { "key": "ride", "graph": { "data": "asset://graphs/lift.sdata" } }] }] })"));
+    Project.Discover();
+    Open("asset://graphs/trip.sdata");
+    Bench->Take(MapOpen{ "$.data.states{running}.steps{begin}" });
+    EXPECT_EQ(Bench->Graph()->VirtualPath(), "asset://graphs/trip.sdata");
+    Bench->Take(MapOpen{ "$.data.states{running}.steps{ride}" });
+    EXPECT_EQ(Bench->Graph()->VirtualPath(), kLift);
 }
 
 TEST_F(LogicWorkbenchTest, AnElementItsKeyDoesNotTellIsCalledByItsPlace)
@@ -526,6 +590,26 @@ TEST_F(LogicWorkbenchTest, AWaitForWhatCanBeMissedIsAdvisedOnOnceItsQueryIsKnown
     ASSERT_EQ(Bench->Advice().size(), 1u);
     EXPECT_EQ(Bench->Advice().front().Severity, ProblemSeverity::Info);
     EXPECT_EQ(Bench->Advice().front().Location, StepPath("listen"));
+}
+
+TEST_F(LogicWorkbenchTest, NoQueryIsAdvisedForWhatIsHeardAnywhereOrHasNone)
+{
+    const auto listens = [&](const std::function<void(JsonValue& step)>& change) {
+        Change([&](JsonValue& data) {
+            for (JsonValue& step : data.Find("states")->AsArray()[1].Find("steps")->AsArray())
+                if (step.Find("wait_for") != nullptr)
+                    change(step);
+        });
+        EXPECT_TRUE(Bench->Advice().empty()) << Bench->Advice().front().Message;
+    };
+    listens([](JsonValue& step) {
+        EraseMember(step, "at");
+        SetMember(step, "anywhere", JsonValue(true));
+    });
+    listens([](JsonValue& step) {
+        EraseMember(step, "anywhere");
+        SetMember(step, "wait_for", JsonValue(std::string("interact.use")));
+    });
 }
 
 TEST_F(LogicWorkbenchTest, TheExplorersListTheGraphAndEverythingAStateTakes)

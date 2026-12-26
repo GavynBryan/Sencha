@@ -467,8 +467,10 @@ void AbilityWorkspace::SetVisible(bool visible)
         Strip->SetVisible(visible);
     if (Picture != nullptr)
         Picture->SetShown(visible);
-    if (!visible)
-        Interrupt();
+    if (visible)
+        return;
+    Interrupt();
+    InsertSlot.clear();
 }
 
 void AbilityWorkspace::MoveTo(const WorkspaceWindow& window)

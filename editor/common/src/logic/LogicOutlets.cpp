@@ -12,9 +12,6 @@
 
 namespace
 {
-// What a refusal's exit is written under when it stands for every reason with none of its own.
-constexpr std::string_view kAnyReason = "*";
-
 std::string WrittenName(const JsonValue* written)
 {
     return written != nullptr && written->IsString() ? written->AsString() : std::string();
@@ -71,11 +68,11 @@ private:
         const JsonValue* written = FindMember(Step, member.Name);
         if (written != nullptr && written->IsObject())
             for (const auto& [reason, to] : written->AsObject())
-                if (reason != kAnyReason)
+                if (reason != kLogicAnyReason)
                     Append(member, std::format("{}.{}", member.Name, reason),
                            std::format("{}: {}", member.Label, reason), &to);
-        Append(member, std::format("{}.{}", member.Name, kAnyReason), std::string(member.Label),
-               written != nullptr ? FindMember(*written, kAnyReason) : nullptr);
+        Append(member, std::format("{}.{}", member.Name, kLogicAnyReason), std::string(member.Label),
+               written != nullptr ? FindMember(*written, kLogicAnyReason) : nullptr);
     }
 
     void AppendListed(const LogicStepMember& list, std::string_view called)
@@ -119,13 +116,7 @@ void WriteName(JsonValue& owner, std::string_view member, std::string_view name)
 bool LeadRefusal(JsonValue& step, const LogicOutlet& outlet, std::string_view to)
 {
     const std::string_view reason = std::string_view(outlet.Key).substr(outlet.Member->Name.size() + 1);
-    const JsonValue* written = FindMember(step, outlet.Member->Name);
-    JsonValue exits = written != nullptr && written->IsObject() ? *written : JsonValue(JsonValue::Object{});
-    WriteName(exits, reason, to);
-    if (exits.AsObject().empty())
-        EraseMember(step, outlet.Member->Name);
-    else
-        SetMember(step, outlet.Member->Name, std::move(exits));
+    SetMemberIn(step, outlet.Member->Name, reason, to.empty() ? JsonValue() : JsonValue(std::string(to)));
     return true;
 }
 

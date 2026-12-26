@@ -43,6 +43,7 @@ constexpr std::string_view kElementsExplorer = "logic_elements";
 constexpr std::string_view kStepsExplorer = "logic_steps";
 constexpr std::string_view kAddState = "logic.state.add";
 constexpr std::string_view kStartHere = "logic.state.start";
+constexpr std::string_view kLayOut = "logic.lay_out";
 constexpr std::string_view kClose = "logic.close";
 constexpr std::string_view kCheck = "logic.check";
 
@@ -57,7 +58,7 @@ ActionDefinition NewLogicGraphAction()
              .DefaultChords = { { SDLK_N, { .Ctrl = true } } } };
 }
 
-KairoWorkspace::KairoWorkspace(Engine& engine, const ProjectDescriptor& project, ProjectVocabulary& vocabulary,
+KairoWorkspace::KairoWorkspace(Engine& engine, const ProjectDescriptor& project, LogicGraphReadings& readings,
                                DocumentSourceSet& sources, DataDocumentStore& store, ProjectFileSteps* files,
                                PromptQueue& prompts, ActionCatalog& catalog, ProblemList& problems,
                                const DataSubtypeAuthoringSetup& authorings)
@@ -67,7 +68,7 @@ KairoWorkspace::KairoWorkspace(Engine& engine, const ProjectDescriptor& project,
     std::vector<std::filesystem::path> roots;
     for (const std::string& root : project.ContentRoots)
         roots.emplace_back(root);
-    Workbench = std::make_unique<LogicWorkbench>(engine.Content().Assets(), store, std::move(roots), vocabulary);
+    Workbench = std::make_unique<LogicWorkbench>(readings, store, std::move(roots));
     Sheet = std::make_unique<DataDocumentSheet>(Workbench->Documents, prompts, authorings, files);
     if (authorings)
         authorings(Authoring);
@@ -129,6 +130,9 @@ void KairoWorkspace::DefineEdits(ActionCatalog& catalog)
                 { .Invoke = [this] { Workbench->AddState(); }, .Enabled = open });
     OfferAction(catalog, ActionHandlers, { .Id = std::string(kStartHere), .Label = "Start Here", .Category = "Edit" },
                 { .Invoke = [this] { Workbench->StartHere(); }, .Enabled = state });
+    OfferAction(catalog, ActionHandlers, { .Id = std::string(kLayOut), .Label = "Lay Out Again", .Category = "Edit" },
+                { .Invoke = [this] { Workbench->LayOutAgain(); },
+                  .Enabled = [this] { return Workbench->CanLayOutAgain(); } });
     OfferAction(catalog, ActionHandlers, DuplicateAction(),
                 { .Invoke = [this] { Workbench->DuplicateSelected(); }, .Enabled = one });
     OfferAction(catalog, ActionHandlers, DeleteAction(),

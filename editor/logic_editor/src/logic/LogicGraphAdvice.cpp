@@ -4,6 +4,7 @@
 #include "logic/LogicGraphEdits.h"
 #include "logic/LogicGraphKeys.h"
 
+#include <logic/steps/HeardEvent.h>
 #include <logic/steps/LogicStepKind.h>
 
 #include <format>
@@ -11,11 +12,13 @@
 
 namespace
 {
-// The query that answers for what `step` waits to hear, or null.
+// The query that answers for what `step` waits to hear, or null. One is asked of a single thing, so none answers for
+// what is heard anywhere.
 const AuthoredQueryDefinition* AnswersForWait(const JsonValue& step, const AuthoringNames& names)
 {
     const LogicStepKind* kind = LogicStepKindOf(step);
-    if (kind == nullptr || kind->Part != LogicStepPart::Wait || kind->What.Form != LogicMemberForm::Event)
+    if (kind == nullptr || kind->Part != LogicStepPart::Wait || kind->What.Form != LogicMemberForm::Event
+        || FindMember(step, kHeardAnywhere.Name) != nullptr)
         return nullptr;
     const AuthoredEventDefinition* event = names.Event(ReadMemberString(step, kind->What.Name));
     return event != nullptr ? names.Query(event->AnsweredBy) : nullptr;

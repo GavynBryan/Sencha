@@ -54,7 +54,7 @@ protected:
     {
         Set = std::make_unique<DataDocumentSet>(
             Project.Store, DataDocumentSetConfig{ .ContentRoot = Project.Root, .Subtypes = {} });
-        Authoring.Register(CreateLogicGraphAuthoring(Project.Assets, Project.Store, Project.Vocabulary));
+        Authoring.Register(CreateLogicGraphAuthoring(Project.Readings));
         Properties = std::make_unique<DataProperties>(*Set, [this] { return Set->Active(); }, &Authoring);
         Lift = &Open(kLift);
     }
@@ -417,7 +417,7 @@ TEST_F(LogicGraphSheetTest, WhatIsWrongInEachOpenGraphIsListedAtItsStep)
 {
     PromptQueue prompts;
     DataDocumentSheet sheet(*Set, prompts, [&](DataSubtypeAuthoringRegistry& registry) {
-        (void)registry.Register(CreateLogicGraphAuthoring(Project.Assets, Project.Store, Project.Vocabulary));
+        (void)registry.Register(CreateLogicGraphAuthoring(Project.Readings));
     }, nullptr);
     EXPECT_TRUE(sheet.Problems().empty()) << sheet.Problems().front().Message;
     ASSERT_EQ(Properties->Act("$.data.states[1].steps", "add", "Wait"), PropertyEditResult::Applied);

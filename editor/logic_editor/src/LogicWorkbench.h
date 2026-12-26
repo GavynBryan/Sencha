@@ -1,13 +1,12 @@
 #pragma once
 
 #include "data/DataDocumentSet.h"
-#include "logic/LogicGraphCheck.h"
 #include "logic/LogicGraphEdits.h"
+#include "logic/LogicGraphReadings.h"
 #include "map/BoxMapPointer.h"
 #include "map/LogicGraphMapEdits.h"
 #include "problems/ProblemList.h"
 #include "project/ProjectFiles.h"
-#include "vocabulary/ProjectVocabulary.h"
 
 #include <core/json/JsonValue.h>
 
@@ -21,8 +20,6 @@
 #include <string_view>
 #include <vector>
 
-struct RuntimeAssets;
-
 // The Kairo workspace's state, GUI-free (docs/editor/kairo-workspace.md): the project's logic graphs, the one
 // shown and which part of it, what is selected there, what is wrong with it, and the edits made to it, each
 // one step of the document's journal.
@@ -30,8 +27,7 @@ class LogicWorkbench
 {
 public:
     // `roots` are the project's content roots.
-    LogicWorkbench(RuntimeAssets& assets, DataDocumentStore& store, std::vector<std::filesystem::path> roots,
-                   ProjectVocabulary& vocabulary);
+    LogicWorkbench(LogicGraphReadings& readings, DataDocumentStore& store, std::vector<std::filesystem::path> roots);
 
     DataDocumentSet Documents;
 
@@ -89,34 +85,16 @@ public:
     void AddState();
     // The selected state, from now on.
     void StartHere();
+    // What is selected, or else all that is shown, back to where the map puts it.
+    void LayOutAgain();
+    [[nodiscard]] bool CanLayOutAgain();
     void DuplicateSelected();
     void DeleteSelected();
 
 private:
-    // Everything read from the graph, which is read again when any of these moves on.
-    struct Source
-    {
-        // The asset's.
-        std::string Path;
-        std::uint64_t Revision = 0;
-        std::uint64_t Names = 0;
-        // The documents', since what the graphs it runs take shows here.
-        std::uint64_t Documents = 0;
-
-        bool operator==(const Source&) const = default;
-    };
-    struct Reading
-    {
-        Source From;
-        // As it was read, to follow what is looked at into what it becomes.
-        JsonValue Data;
-        std::unique_ptr<LogicGraphOutline> Outline;
-        std::vector<DataValidationError> Problems;
-        std::vector<DataValidationError> Advice;
-    };
-
-    [[nodiscard]] Source Now();
-    [[nodiscard]] const Reading& Read();
+    const LogicGraphReading* Read();
+    // The boxes LayOutAgain is about.
+    [[nodiscard]] std::vector<std::string> PutByHand();
     void ForgetMap() { MapShown.Revision = 0; }
     // Keeps to the state and the elements looked at in `before` wherever they are in the graph now, or takes up
     // another graph from its start.
@@ -134,12 +112,13 @@ private:
     // The same for one that adds something, which is then selected.
     bool Add(const std::function<std::optional<std::string>(JsonValue& data)>& change);
 
-    RuntimeAssets& Assets;
+    LogicGraphReadings& Readings;
     std::vector<std::filesystem::path> Roots;
-    ProjectVocabulary& Vocabulary;
     std::vector<ProjectFile> Files;
 
-    Reading Last;
+    // As it was last read, to follow what is looked at into what it becomes. Null without a graph.
+    std::shared_ptr<const LogicGraphReading> Last;
+    std::vector<DataValidationError> AdviceGiven;
     std::string Followed;
     std::optional<std::size_t> InsideState;
     std::uint64_t PlaceShown = 1;
