@@ -98,7 +98,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_ARG(key)` | parameter | An argument, by its persisted key. |
 | `SENCHA_TARGET(key[, C])` | parameter | An entity argument, optionally expected to carry `C`. On a verb or lease, a target that is not alive is refused before the method runs. A lease is held on its first one: a cosmetic lease with an entity argument must have one. |
 | `SENCHA_OMIT_UNREPLICATED` | `std::optional<EntityId>` parameter of a cosmetic verb | See "Left out for other machines". |
-| `SENCHA_RANGE(min, max)` | parameter, data member | The numeric range the value accepts. |
+| `SENCHA_RANGE(min, max)` | parameter, data member | The numeric range the value accepts, or each component of a vector. |
 | `SENCHA_MIN(x)`, `SENCHA_MAX(x)` | parameter, data member | One end of that range, or both; not beside `SENCHA_RANGE`. |
 | `SENCHA_UNITS(text)` | parameter, data member, query | `DataFieldSchema::Units`; on a query, of its answer. A decision profile reports a condition too short for its clock by `"s"` (`decision-agent.md`). |
 | `SENCHA_WIDGET(name)` | parameter, data member | The editor widget its row uses (`DataFieldSchema::Editor.Widget`), such as `direction`. |

@@ -4617,5 +4617,7 @@ are in headers of those names. `camera/CameraEffectArguments.h` is gone. `kReduc
 **A hold told over the network is taken at no tick.** A client took it at the authority's, which its own clock is not on,
 so what it showed could stay hidden or outlast its release.
 
+`SENCHA_RANGE`, `SENCHA_MIN` and `SENCHA_MAX` bound each component of a vector, where they were refused on one.
+
 `NavigationGeometry` can be authored (`Nav Geometry`, chunk `NVGM`), additive to scene formats. `EncodeRgb9e5`
 (`math/Rgb9e5.h`) was the cook's `EncodeBakedDirectRgb9e5`. No save, wire or cooked format changes.
