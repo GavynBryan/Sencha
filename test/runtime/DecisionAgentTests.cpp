@@ -171,6 +171,15 @@ TEST(DecisionAgents, AShareIsOfTheAgentsInTheGroupAndNoOneElse)
     EXPECT_EQ(Acting(world, agents), 8);
 }
 
+TEST(DecisionAgents, NothingLimitsAClaimOfAgentsInNoGroup)
+{
+    DecisionAgentWorld world;
+    ClaimAct(world, 0.5f);
+    const std::vector<EntityId> agents{ world.Agent(), world.Agent(), world.Agent() };
+    world.Step(30);
+    EXPECT_EQ(Acting(world, agents), 3);
+}
+
 TEST(DecisionAgents, AGroupCountsOnlyItsMembersWhereThePassThinks)
 {
     DecisionAgentWorld world;

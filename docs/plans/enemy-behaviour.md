@@ -460,7 +460,7 @@ that fixes it where one can. The checks are step 1's, asked before play.
 - A missing movement profile is said on the enemy, and is not a problem: the engine's defaults move it.
 - A component that itself has to be told something takes two buttons, one to add it and one to choose.
 
-*Removes:* the second way of counting a group (`GroupRoster`), and the sight warning that only play gave.
+*Removes:* the agents' own second way of counting their group (`GroupRoster`), and the sight warning that only play gave.
 
 **6.4 New enemy**, three ways: a blank one that works (a body, senses, health, and two states,
 idle and engage); a variant that extends another and keeps following it; a copy that does not. A

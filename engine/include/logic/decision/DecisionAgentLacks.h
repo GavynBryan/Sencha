@@ -18,6 +18,8 @@ enum class DecisionAgentLackKind : std::uint8_t
     SightOfHostile,
     // It is not granted an ability a tactic runs.
     Ability,
+    // A tactic runs an ability that nothing defines, or whose file does not resolve.
+    UndefinedAbility,
     // An ability a tactic runs needs a component it does not have.
     Component,
     // It walks no navigation build profile.
@@ -29,7 +31,7 @@ enum class DecisionAgentLackKind : std::uint8_t
 struct DecisionAgentLack
 {
     DecisionAgentLackKind Kind = DecisionAgentLackKind::Senses;
-    // The hostile tag, an Ability's asset path or a Component's stable name; empty for the rest.
+    // The hostile tag, an ability's asset path or a Component's stable name; empty for the rest.
     std::string Subject{};
     // What it lacks and what comes of it, to follow "the agent".
     std::string Text{};

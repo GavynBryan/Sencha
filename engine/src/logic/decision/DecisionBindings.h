@@ -87,8 +87,8 @@ public:
     [[nodiscard]] bool IsGranted(const World& world, EntityId agent, BoundDecisionProfile& profile,
                                  std::uint32_t option) const;
 
-    // Logs what the first of a profile's agents lacks, but for abilities: those may be granted later, and
-    // IsGranted asks for each as it is weighed.
+    // Logs what an agent lacks, for the first of a profile's agents that lacks anything. Abilities are left to
+    // IsGranted, which asks for each as it is weighed.
     void ReportLacks(const World& world, EntityId agent, BoundDecisionProfile& profile) const;
 
     // Releases every lease.

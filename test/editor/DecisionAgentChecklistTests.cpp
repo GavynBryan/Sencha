@@ -31,6 +31,7 @@
 #include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -63,6 +64,7 @@ namespace
 {
 constexpr std::string_view kHunter = "asset://data/hunter.sdata";
 constexpr std::string_view kHit = "asset://data/hit.sdata";
+const std::string kPrefab = "asset://hunter.sscene";
 
 // A base, so that the level lets go of its assets before they go.
 class HunterContent
@@ -178,6 +180,19 @@ protected:
         const PropertyNode* row = FindProperty(nodes, key);
         EXPECT_NE(row, nullptr) << key;
         return row != nullptr ? row->Descriptor.Verbs : std::vector<PropertyVerb>{};
+    }
+    // An enemy with the hunter's profile and `given`, the only thing in its file.
+    template <typename... Given>
+    void SavePrefab(Given... given)
+    {
+        EditorDocument prefab(Logging);
+        prefab.SetContentRoots({ Root });
+        prefab.SetAssetEnvironment(Assets);
+        const EntityId entity = prefab.GetScene().CreateEntity(Vec3d::Zero());
+        ::World& world = prefab.GetScene().GetRegistry().Components;
+        world.AddComponent(entity, *Entities().TryGet<ProfiledProbe>(Hunter));
+        (world.AddComponent(entity, given), ...);
+        ASSERT_TRUE(prefab.SaveAs((Root / "hunter.sscene").generic_string()));
     }
     std::vector<std::string> Reported()
     {
@@ -304,20 +319,33 @@ TEST_F(DecisionAgentChecklistTest, AMoverWithNoMovementProfileIsOfferedOneButIsN
 
 TEST_F(DecisionAgentChecklistTest, WhatAPrefabLacksIsReportedOnceHoweverOftenItIsPlaced)
 {
-    {
-        EditorDocument prefab(Logging);
-        prefab.SetContentRoots({ Root });
-        prefab.SetAssetEnvironment(Assets);
-        const EntityId entity = prefab.GetScene().CreateEntity(Vec3d::Zero());
-        prefab.GetScene().GetRegistry().Components.AddComponent(entity, *Entities().TryGet<ProfiledProbe>(Hunter));
-        ASSERT_TRUE(prefab.SaveAs((Root / "hunter.sscene").generic_string()));
-    }
+    SavePrefab();
     for (int i = 0; i < 2; ++i)
-        ASSERT_TRUE(Workspace.ActiveDocument().PlaceSceneInstance("asset://hunter.sscene", Transform3f::Identity()).IsValid());
+        ASSERT_TRUE(Workspace.ActiveDocument().PlaceSceneInstance(kPrefab, Transform3f::Identity()).IsValid());
     EXPECT_EQ(Reported().size(), 2u) << "its senses and its grants, once each";
 
     (void)Bare();
     const std::vector<Problem> problems = List.Problems({});
     EXPECT_EQ(problems.size(), 4u) << "an entity of the level's own speaks for itself";
     EXPECT_TRUE(std::ranges::all_of(problems, [](const Problem& problem) { return !problem.Location.empty(); }));
+}
+
+TEST_F(DecisionAgentChecklistTest, APrefabMendedInItsOwnFileIsNoLongerReportedWhereItIsPlaced)
+{
+    SavePrefab();
+    ASSERT_TRUE(Workspace.ActiveDocument().PlaceSceneInstance(kPrefab, Transform3f::Identity()).IsValid());
+    ASSERT_EQ(Reported().size(), 2u);
+    SavePrefab(SightSensor{});
+    ASSERT_TRUE(Workspace.ActiveDocument().ReloadDependentSources(std::array{ kPrefab }));
+    EXPECT_EQ(Reported().size(), 1u) << "its grants alone";
+}
+
+TEST_F(DecisionAgentChecklistTest, AnAbilityMadeSinceTheLevelOpenedIsSaidToBeUndefined)
+{
+    Write("new_hit.sdata", R"({ "type": "ability.definition", "version": 1, "data": {
+        "phases": [ { "key": "p_hit", "then": [ { "key": "t_end", "to": "end" } ] } ] } })");
+    Write("strike.sdata", R"({ "type": "decision.tactic", "version": 1, "data": { "ability": "asset://data/new_hit.sdata" } })");
+    Scan();
+    ASSERT_EQ(Keys(), Strings{ "ability.asset://data/new_hit.sdata" });
+    EXPECT_TRUE(Verbs("ability.asset://data/new_hit.sdata").empty());
 }

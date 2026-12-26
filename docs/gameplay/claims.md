@@ -15,8 +15,8 @@ tokens and an "in position" signal are three claims.
 
 - **Capacity.** A claim holds `count` places, or `share` of the group's
   members rounded down if that is more, so a role a quarter of a squad may
-  take grows with the squad. Members are the live entities whose tags hold the
-  group or a tag beneath it.
+  take grows with the squad. `claims.hold` counts as members the live entities
+  whose tags hold the group or a tag beneath it.
 - **Holders.** A holder is a `LeaseOwner`. Taking a place a holder already
   holds succeeds and takes nothing more. An ability that holds a claim through
   `claims.hold` lets go when it ends, and a holder whose entity ends lets go at
@@ -26,6 +26,8 @@ tokens and an "in position" signal are three claims.
   (`ClaimCapacity`), and gives them back when its entity ends, as
   `DecisionAgent` does as it is removed. It says itself how many members a
   share is taken from: a decision pass counts its agents of the group
-  (`docs/gameplay/decision-agent.md`, "Allies"), whatever tags they carry.
+  (`docs/gameplay/decision-agent.md`, "Allies"), whatever tags they carry. A
+  share held both ways in one group is measured by both counts, so give an
+  ability's own claim a tag of its own.
 - **Authority.** Taking a place is refused off the authority; counts read
   whatever the World holds.

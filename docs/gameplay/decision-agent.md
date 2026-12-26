@@ -36,7 +36,7 @@ The engine owns:
   An agent that may cross zones looks for places in the zone holding its
   target (`docs/spatial/candidates.md`, "Zones and navigation").
 - **What an agent lacks.** `FindDecisionAgentLacks` holds an entity against its
-  profile (below). The first decision by each profile logs what it finds.
+  profile (below). The first agent of a profile found lacking has it logged.
 - **The record.** The last decision is kept for `Describe`, debug drawing and
   a cost figure. `Describe` names each option, what disqualified it and the value
   that had, and the last start that was refused. `Stats` counts ticks, decisions, waits for a place run
@@ -101,7 +101,8 @@ and `DescribeCost` say how many went uncounted. What an ally is doing is read as
 the choices made before its own in the same pass.
 
 The group here is the `ObservationSharing` one. The agent's claims belong to it too, and a claim's share is taken
-from how many agents it has, near or far: the tags they carry say nothing of it. A World has one `DecisionAgents`,
+from how many agents it has, near or far, but for those skipped or in a zone that does not think: the tags they
+carry say nothing of it. An agent in no group claims nothing, so nothing limits it. A World has one `DecisionAgents`,
 as each pass writes the groups afresh.
 
 Allies are gathered once for each deciding agent that asks, over every agent in the pass, so a pass costs
@@ -328,13 +329,13 @@ A profile says what its agent does. Whether the entity it is put on can do that 
 |---|---|---|
 | senses | the profile hunts something, and the agent has neither a sight nor a hearing sensor, nor a group to tell it | it never has a target |
 | sight of what it hunts | its sight sensor looks for (`SightSensor::LooksFor`) a tag that is not the `hostile` tag, nor above it, nor beneath it | it never sees a target |
-| an ability | a tactic runs one that it is not granted | it never chooses that tactic |
+| an ability | a tactic runs one that it is not granted, or that nothing defines | it never chooses that tactic |
 | a component | it can hold no abilities, or an ability of its tactics acts on a component of the actor's that it has not got (`AbilityDefinition::ActorComponents`) | the ability is refused or does nothing |
 | a build profile | its `NavAgent` names none, or one that is no tag | it cannot walk anywhere |
-| a group | a tactic claims a place, or a rule of the profile asks a `decision.allies.*` question | that tactic is never chosen; the question finds nobody |
+| a group | a tactic claims a place, or a rule of the profile asks a `decision.allies.*` question | any number take that place at once; the question finds nobody |
 
-It is asked twice. In a game, the first decision by each profile logs what the agent that made it lacks, once; an
-ability is left out, as the decision that finds it missing says so itself. In Kyusu, a level or prefab open for editing
+It is asked twice. In a game, the first agent of each profile that is found to lack something at its first decision
+has it logged; an ability is left out, as the decision that finds it missing says so itself. In Kyusu, a level or prefab open for editing
 asks it of every entity with a component that takes a profile, with the profile and tactics as they stand unsaved. What
 is lacking is listed under Problems, once for each prefab however often it is placed. A selected entity shows the same
 as **What it needs**, each with a button that gives it: a component added, a field set, an ability granted, one undo
@@ -346,7 +347,10 @@ What it does not see:
 - Kyusu asks it of the document being edited, not of the other zones open beside it.
 - What a place evaluation asks about allies does not count as asking for a group.
 - What a game gives an entity in code as it spawns is not there yet, so it reads as lacking.
-- An ability file edited since the level was opened is read as it was then.
+- An ability file is read as it was when the level was opened, so one made since then reads as not defined.
+- What only an ability's cost or conditions read of its actor is not asked for.
+- What is wrong with the profile itself, such as a tag that nothing declares, is not the entity's to mend
+  ("When content does not fit").
 
 ## The situation lab
 

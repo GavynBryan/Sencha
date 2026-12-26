@@ -57,5 +57,7 @@ private:
     std::vector<DecisionAgentCheck> Checked;
     RegistryId Scene;
     std::uint64_t SceneRevision = 0;
+    // Moves without a revision when placed prefabs are read again.
+    std::uint64_t SceneStructure = 0;
     std::uint64_t DataRevision = 0;
 };

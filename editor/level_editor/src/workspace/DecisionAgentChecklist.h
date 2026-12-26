@@ -13,12 +13,8 @@
 class ComponentPropertySource;
 class EditorWorkspace;
 
-//=============================================================================
-// DecisionAgentChecklist
-// What the one selected entity still needs for its decision profile to work on
-// it, a row each with the verb that gives it, and every such lack in the scene
-// as a problem. A verb is an edit of the entity's components, one step.
-//=============================================================================
+// What the one selected entity still needs for its decision profile to work on it, a row each with the verb that
+// gives it, and every such lack in the scene as a problem. A verb is one step.
 class DecisionAgentChecklist final : public ReadOnlyPropertySource
 {
 public:

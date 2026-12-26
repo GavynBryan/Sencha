@@ -135,13 +135,14 @@ TEST(DecisionAgentLacks, AComponentItsAbilitiesActOnIsNamedOnce)
     EXPECT_TRUE(world.LacksOf(agent).empty());
 }
 
-TEST(DecisionAgentLacks, AnAbilityWhoseFileDoesNotResolveIsStillAskedForByName)
+TEST(DecisionAgentLacks, AnAbilityThatNothingDefinesIsSaidOnceWhetherGrantedOrNot)
 {
     SensingAgentWorld world;
     AbilityRegistry& abilities = world.Entities.GetResource<AbilityRegistry>();
     abilities.Undefine(abilities.Find(kActAbility));
+    EXPECT_EQ(world.KindsOf(world.Seeing()), std::vector<Kind>{ Kind::UndefinedAbility });
     world.Granted = { world.Idle };
-    EXPECT_EQ(world.KindsOf(world.Seeing()), std::vector<Kind>{ Kind::Ability });
+    EXPECT_EQ(world.KindsOf(world.Seeing()), std::vector<Kind>{ Kind::UndefinedAbility });
 }
 
 TEST(DecisionAgentLacks, AClaimOrAQuestionAboutAlliesNeedsAGroup)
@@ -172,4 +173,15 @@ TEST(DecisionAgentLacks, WhatTheFirstOfAProfilesAgentsLacksIsLoggedOnceWhenItFir
     EXPECT_EQ(world.Log.Warnings().size(), 2u);
     EXPECT_EQ(world.Log.Count(LogLevel::Warning, "'chooser': its agent has no sensor"), 1u);
     EXPECT_EQ(world.Log.Count(LogLevel::Warning, "'chooser': its agent is in no group"), 1u);
+}
+
+TEST(DecisionAgentLacks, AnAgentThatLacksNothingDoesNotHideOneOfItsProfileThatDoes)
+{
+    SensingAgentWorld world;
+    (void)world.Seeing();
+    world.Step(60);
+    ASSERT_TRUE(world.Log.Warnings().empty());
+    (void)world.Agent();
+    world.Step(60);
+    EXPECT_EQ(world.Log.Count(LogLevel::Warning, "'chooser': its agent has no sensor"), 1u);
 }

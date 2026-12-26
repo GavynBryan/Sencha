@@ -39,10 +39,12 @@ bool DecisionAgentChecks::Refresh(const EditorDocument& document)
     // A table is bound to the queries and tags of one scene's World.
     if (anotherScene)
         Profiles.clear();
-    bool changed = anotherScene || SceneRevision != document.Revision();
+    const std::uint64_t structure = document.GetRegistry().Components.StructuralVersion();
+    bool changed = anotherScene || SceneRevision != document.Revision() || SceneStructure != structure;
     const bool dataChanged = DataRevision != Documents.Revision();
     Scene = document.GetRegistry().Id;
     SceneRevision = document.Revision();
+    SceneStructure = structure;
     DataRevision = Documents.Revision();
     for (auto& [path, bound] : Profiles)
     {

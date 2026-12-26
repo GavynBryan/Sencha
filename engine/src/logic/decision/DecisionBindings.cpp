@@ -203,11 +203,15 @@ bool DecisionBindings::IsGranted(const World& world, EntityId agent, BoundDecisi
 
 void DecisionBindings::ReportLacks(const World& world, EntityId agent, BoundDecisionProfile& profile) const
 {
-    if (Use.Log == nullptr || std::exchange(profile.ReportedLacks, true))
+    if (Use.Log == nullptr || profile.ReportedLacks)
         return;
     for (const DecisionAgentLack& lack : FindDecisionAgentLacks(world, agent, profile.Profile, profile.Tactics))
-        if (lack.Kind != DecisionAgentLackKind::Ability)
-            Use.Log->Warn("{}: its agent {}", DecisionProfileText(profile.Profile), lack.Text);
+    {
+        if (lack.Kind == DecisionAgentLackKind::Ability || lack.Kind == DecisionAgentLackKind::UndefinedAbility)
+            continue;
+        Use.Log->Warn("{}: its agent {}", DecisionProfileText(profile.Profile), lack.Text);
+        profile.ReportedLacks = true;
+    }
 }
 
 DecisionBindings::BoundPlace* DecisionBindings::FindPlace(const DecisionAction& action)

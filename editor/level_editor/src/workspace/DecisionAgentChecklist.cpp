@@ -181,6 +181,8 @@ DecisionAgentChecklist::Row DecisionAgentChecklist::RowFor(const DecisionAgentCh
                               .Does = Fix::Kind::Grant,
                               .Target = Components.AdapterKeyOf(ResolveComponentTypeId<AbilityGrants>(), "abilities"),
                               .Value = lack.Subject } } };
+    case DecisionAgentLackKind::UndefinedAbility:
+        return { .Key = "ability." + lack.Subject, .Label = "Ability", .Text = text };
     case DecisionAgentLackKind::Component:
     {
         const ComponentTypeId component = MakeComponentTypeId(lack.Subject);

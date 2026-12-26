@@ -69,18 +69,24 @@ namespace
                 return;
             Asked.push_back(path);
             const AbilityRegistry* abilities = Entities.TryGetResource<AbilityRegistry>();
-            const AbilityId ability = abilities != nullptr ? abilities->Find(path) : AbilityId{};
-            if (!ability.IsValid())
+            if (abilities == nullptr)
                 return;
+            const AbilityId ability = abilities->Find(path);
+            const AbilityDefinition* definition = abilities->Get(ability);
+            if (definition == nullptr)
+            {
+                Add(DecisionAgentLackKind::UndefinedAbility, path,
+                    std::format("runs '{}' by tactic '{}', which is not a defined ability, so it never chooses that tactic",
+                                path, tactic));
+                return;
+            }
             if (Entities.TryGetIfRegistered<AbilityGrants>(Agent) == nullptr)
                 AskComponent(ComponentTypeKey<AbilityGrants>::Name, path);
             else if (!IsAbilityGranted(Entities, Agent, ability))
                 Add(DecisionAgentLackKind::Ability, path,
                     std::format("is not granted '{}', which tactic '{}' runs, so it never chooses that tactic", path, tactic));
-            // Known by name alone while its file does not resolve.
-            if (const AbilityDefinition* definition = abilities->Get(ability))
-                for (const std::string& component : definition->ActorComponents)
-                    AskComponent(component, path);
+            for (const std::string& component : definition->ActorComponents)
+                AskComponent(component, path);
         }
 
         void AskComponent(std::string_view component, std::string_view ability)
@@ -114,7 +120,7 @@ namespace
                 if (!Tactics.ActionOf(tactic).Claim.Tag.empty())
                 {
                     Add(DecisionAgentLackKind::Group, {},
-                        std::format("is in no group, and tactic '{}' claims a place within one, so it never chooses it",
+                        std::format("is in no group, so nothing limits how many choose tactic '{}' at once, though it claims a place",
                                     Tactics.StateGraph().TacticNames[tactic]));
                     return;
                 }
