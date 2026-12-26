@@ -3,8 +3,6 @@
 #include <render/OpeningCut.h>
 #include <render/PackedColor.h>
 
-#include <algorithm>
-#include <cmath>
 #include <optional>
 
 namespace
