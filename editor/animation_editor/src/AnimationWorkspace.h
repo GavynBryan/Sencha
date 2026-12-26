@@ -28,7 +28,7 @@ class AnimationLenses;
 class AnimationMigrationProperties;
 class AnimationRigCreation;
 class AnimationScenarioBatchProperties;
-class AnimationTraceProperties;
+class AnimationRecordingProperties;
 class AnimationRigReportProperties;
 class AnimationScenarioProperties;
 class AnimationStage;
@@ -105,7 +105,7 @@ private:
         Lab,
         Batch,
         Migration,
-        Trace,
+        Recording,
     };
     struct RunView
     {
@@ -156,7 +156,7 @@ private:
     std::unique_ptr<AnimationRigReportProperties> RigReport;
     std::unique_ptr<AnimationScenarioBatchProperties> Batch;
     std::unique_ptr<AnimationMigrationProperties> Migration;
-    std::unique_ptr<AnimationTraceProperties> Trace;
+    std::unique_ptr<AnimationRecordingProperties> Recording;
     std::unique_ptr<AnimationLabProperties> LabSheet;
     RunKind ShownRun = RunKind::Batch;
     std::vector<RunView> Runs;

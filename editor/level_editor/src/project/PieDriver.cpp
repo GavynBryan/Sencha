@@ -1,12 +1,16 @@
 #include "PieDriver.h"
 
 #include "project/Project.h"
+#include "recording/PlayRecordingFolder.h"
 
 #include <app/Engine.h>
 #include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleService.h>
+#include <core/io/FileSeries.h>
 #include <core/logging/Logger.h>
+#include <core/text/Slug.h>
+#include <recording/PlayRecording.h>
 
 #include <SDL3/SDL.h>
 
@@ -19,6 +23,7 @@ namespace
 {
 constexpr std::string_view kHostPortCVar = "editor.pie.host_port";
 constexpr std::int64_t kDefaultHostPort = 27500;
+constexpr std::string_view kRecordCVar = "editor.pie.record";
 } // namespace
 
 PieDriver::PieDriver(Engine& engine, ProjectDescriptor* project)
@@ -65,25 +70,44 @@ bool PieDriver::Launch(const PlayTarget& target, PlayTopology topology, std::str
         return false;
     Logger& log = Engine_.Logging().GetLogger<PieDriver>();
     const std::string app = ResolveHostAppPath();
-    const std::vector<std::string> startupArgs = PlayArguments(target);
-    if (topology == PlayTopology::Hosted)
-    {
-        if (!LaunchHosted(app, startupArgs, error))
-            return false;
-        log.Info("play: hosted session started ({})", PlayTargetLabel(target));
-        return true;
-    }
+    std::vector<std::string> startupArgs = PlayArguments(target);
+    // First, so that what the level does as it starts is in it. A word after a command is that command's.
+    const FileSeries recordings{ .Directory = PlayRecordingFolder(Engine_.Config(), Project_->Name),
+                                 .Name = SlugOf(PlayTargetLabel(target)),
+                                 .Extension = std::string(kPlayRecordingExtension) };
+    const std::optional<std::filesystem::path> recording = NextRecording(recordings);
+    if (recording)
+        startupArgs.insert(startupArgs.begin(), { "+recording.start", recording->string() });
+    const bool isHosted = topology == PlayTopology::Hosted;
+    if (!(isHosted ? LaunchHosted(app, startupArgs, error) : LaunchAlone(app, startupArgs, error)))
+        return false;
+    if (recording)
+        DeleteOldestOf(recordings, *recording);
+    log.Info("play: {}session started ({})", isHosted ? "hosted " : "", PlayTargetLabel(target));
+    return true;
+}
 
+bool PieDriver::LaunchAlone(const std::string& app, const std::vector<std::string>& startupArgs, std::string& error)
+{
     // CWD is the project directory: the game resolves its content roots
     // ("assets", "assets/.cooked") relative to it, exactly as a shipped game.
     std::string commandLine;
     for (const std::string& arg : startupArgs)
         commandLine += " " + arg;
-    log.Info("play: {} --game {}{} (cwd {})", app, Project_->GameModulePath, commandLine, Project_->Directory);
-    if (!Pie.Launch(app, Project_->GameModulePath, Project_->Directory, startupArgs, &error))
-        return false;
-    log.Info("play: session started ({})", PlayTargetLabel(target));
-    return true;
+    Engine_.Logging().GetLogger<PieDriver>().Info("play: {} --game {}{} (cwd {})", app, Project_->GameModulePath,
+                                                  commandLine, Project_->Directory);
+    return Pie.Launch(app, Project_->GameModulePath, Project_->Directory, startupArgs, &error);
+}
+
+std::optional<std::filesystem::path> PieDriver::NextRecording(const FileSeries& recordings)
+{
+    if (recordings.Directory.empty() || !ReadCVarBool(&Engine_.Console().Registry(), kRecordCVar, true))
+        return std::nullopt;
+    std::string error;
+    std::optional<std::filesystem::path> file = NextFileOf(recordings, ++Launches, error);
+    if (!file)
+        Engine_.Logging().GetLogger<PieDriver>().Warn("play: not recorded: {}", error);
+    return file;
 }
 
 bool PieDriver::LaunchHosted(const std::string& app, const std::vector<std::string>& startupArgs,
@@ -183,6 +207,18 @@ void PieDriver::RegisterCommands(ConsoleRegistry& registry, std::string_view com
         .Source = { "editor" },
         .Min = 1.0,
         .Max = 65535.0,
+    });
+
+    registry.RegisterCVar({
+        .Name = std::string(kRecordCVar),
+        .Owner = "editor",
+        .Type = CVarType::Bool,
+        .DefaultValue = true,
+        .CurrentValue = true,
+        .Flags = CVarFlags::Archive,
+        .Help = "Record what logic graphs and abilities do in each play session, for Kairo to play back. The ten "
+                "newest of each level are kept.",
+        .Source = { "editor" },
     });
 
     ConsoleCommandMetadata stop;

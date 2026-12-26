@@ -1,6 +1,7 @@
 #include "LogicGraphPaths.h"
 
 #include <algorithm>
+#include <format>
 
 std::vector<std::uint16_t> LogicListPlaces(const CompiledLogicSteps& table, std::uint16_t frame,
                                            std::uint16_t instance)
@@ -14,6 +15,14 @@ std::vector<std::uint16_t> LogicListPlaces(const CompiledLogicSteps& table, std:
     }
     std::ranges::reverse(places);
     return places;
+}
+
+std::string LogicListPlacesText(const CompiledLogicSteps& table, std::uint16_t frame, std::uint16_t instance)
+{
+    std::string text;
+    for (const std::uint16_t place : LogicListPlaces(table, frame, instance))
+        text += std::format(" #{}", place + 1);
+    return text;
 }
 
 std::optional<std::uint16_t> LogicInstanceAt(const CompiledLogicSteps& table, std::uint16_t frame,

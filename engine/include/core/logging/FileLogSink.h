@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/io/FileSeries.h>
 #include <core/logging/ILogSink.h>
 #include <core/logging/RepeatedFailureLog.h>
 
@@ -10,8 +11,7 @@
 #include <memory>
 #include <string>
 
-// The log files one kind of process keeps. Each run opens its own, named
-// <Name>-<date>-<time>-<process>-<part>.log, so runs side by side never share one.
+// The FileSeries of one kind of process's logs.
 struct LogFileSeries
 {
 	std::filesystem::path Directory;
@@ -37,9 +37,9 @@ private:
 
 	[[nodiscard]] bool OpenNextPart(std::string& error);
 	[[nodiscard]] bool Append(const std::string& line, std::string& error);
-	void DeleteOldest() const;
 
-	LogFileSeries Series;
+	FileSeries Files;
+	std::uintmax_t MaxFileBytes = 0;
 	std::filesystem::path Path;
 	std::ofstream Stream;
 	std::uintmax_t Bytes = 0;

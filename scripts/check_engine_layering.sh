@@ -242,4 +242,11 @@ check "the authored level includes a header of the editor" \
       "$ROOT/level"
 check "the engine depends on whether the cook is built" 'SENCHA_ENABLE_COOK|sencha[_:]+(cook|level)' "$ENGINE"
 
+# P. A recording of play is written by whatever keeps a history, so recording/ is
+# below them all and names none: it knows core/ and the World they are in.
+check_except "recording/ knows who writes into a recording" \
+      '#[[:space:]]*include[[:space:]]*["<][^">]*/' \
+      '["<](core|ecs|recording)/' \
+      "$ENGINE/include/recording" "$ENGINE/src/recording"
+
 exit $status
