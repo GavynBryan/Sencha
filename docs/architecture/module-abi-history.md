@@ -4624,6 +4624,21 @@ of schema 22. No save, wire, scene or cooked format changes.
 
 ## v265
 
+**What an effect falls by is told to every machine.** `AbilityCueEntry::GravityFrame` is a `GravityFrame` and no longer
+optional. `AppendAbilityCue` and `AppendSourcedCue` take it as an argument, and assert that the entry holds none.
+`AbilityRecord` gains `LastGravityFrame`, the actor's at its latest pulse, and `PhaseGravityFrame`, the actor's as it entered a
+phase that presents something. The codecs of `AbilityCueLog` and `ActiveAbilities` send these as lists, so both take a
+`ReplicationImage`. `CosmeticVerbRecord` and `NetCosmeticVerb` gain `GravityFrame`, and `CosmeticVerbLog::Record` and `NetEncodeCosmeticVerb` take it.
+
+`VerbDispatcher::SetAuthority` is now `SetWorld`: the dispatcher also reads there which way a cosmetic verb's effect falls.
+`VerbInvocation::GravityFrame` is set for each instant cosmetic verb it calls, so an operation reads it and never asks
+the producer. It is null for a lease: what one shows falls as the thing it is on. `GravityFrameOfRoot`
+(`world/GravityFrame.h`) finds the frame of what an entity hangs from, `GravityFrameForEffect` leaves out a turn that is only
+about up, and `net/NetGravityFrame.h` puts a frame into a message. `PresentedHolds::Take` asserts that its source names no
+frame. `kNetProtocolVersion` is 26 and the replication table hash moves. No save, scene or cooked format changes.
+
+## v266
+
 **A mesh can wear a tint.** `mesh.tint` and `mesh.tint.hold` ([mesh-tints.md](../renderer/mesh-tints.md)) are new, over
 `MeshTints` (`render/MeshTints.h`). `MeshDrawInstance`, `RenderQueueItem` and `RenderExtractCaches` carry it, and
 `MeshPushConstants` grows by two words to 124 bytes. A material shader built against the old `mesh_material_values.glsli`
@@ -4641,6 +4656,10 @@ are in headers of those names. `camera/CameraEffectArguments.h` is gone. `kReduc
 so what it showed could stay hidden or outlast its release.
 
 `SENCHA_RANGE`, `SENCHA_MIN` and `SENCHA_MAX` bound each component of a vector, where they were refused on one.
+
+**A response keeps loaded what it names.** `ResponseDefinitions` gains `Assets` (`logic/ResponseAssetHolds.h`) and is made
+only by `ResponseDefinitionsOf`. `StartAnswering` and `StopAnswering` were `StartListening` and `StopListening`.
+`WaitingResponse` gains a hold of its own, and `AssetStoreTable` gains `TryAcquireResident`.
 
 `NavigationGeometry` can be authored (`Nav Geometry`, chunk `NVGM`), additive to scene formats. `EncodeRgb9e5`
 (`math/Rgb9e5.h`) was the cook's `EncodeBakedDirectRgb9e5`. No save, wire or cooked format changes.

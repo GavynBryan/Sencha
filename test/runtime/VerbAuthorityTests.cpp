@@ -53,7 +53,7 @@ TEST(VerbAuthority, EveryAuthorityOnlyEngineVerbAnswersNotAuthorityOnAClient)
 {
     ClientWorld client;
     VerbDispatcher dispatcher(*client.Verbs);
-    dispatcher.SetAuthority(&client.Entities);
+    dispatcher.SetWorld(&client.Entities);
     std::size_t asked = 0;
     for (const VerbId verb : client.Verbs->Live())
     {
@@ -70,7 +70,7 @@ TEST(VerbAuthority, APredictedOrCosmeticVerbIsNotRefusedForAuthority)
 {
     ClientWorld client;
     VerbDispatcher dispatcher(*client.Verbs);
-    dispatcher.SetAuthority(&client.Entities);
+    dispatcher.SetWorld(&client.Entities);
     for (const VerbId verb : client.Verbs->Live())
     {
         const VerbDefinition& definition = *client.Verbs->Get(verb);
@@ -85,7 +85,7 @@ TEST(VerbAuthority, TheAuthorityAndAnUnsetHostAreNotRefused)
     ClientWorld world;
     world.Entities.GetResource<SimulationAuthority>().Authoritative = true;
     VerbDispatcher authority(*world.Verbs);
-    authority.SetAuthority(&world.Entities);
+    authority.SetWorld(&world.Entities);
     const VerbId give = world.Verbs->Find("inventory.give");
     EXPECT_EQ(world.Call(authority, give), VerbAdmission::Unavailable) << "nothing bound, and it is the authority";
 
