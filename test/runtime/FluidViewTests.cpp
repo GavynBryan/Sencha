@@ -221,8 +221,8 @@ TEST(FluidClearance, AShakeCannotCarryTheEyeUnder)
     down.Kick.Translation = Vec3d(0.0f, -0.5f, 0.0f);
     down.Envelope = { .Attack = 0.0f, .Hold = 10.0f, .Release = 0.1f };
     const FixedSimulationLoop clock;
-    const CameraEffectClock now = CameraEffectClock::At(clock, 0.0);
-    pool.Entities.AddResource<CameraShakeState>().Start({ .Timing = CameraEffectTiming::Once(down.Envelope, now.Tick, {}),
+    const PresentationClock now = PresentationClock::At(clock, 0.0);
+    pool.Entities.AddResource<CameraShakeState>().Start({ .Timing = EffectTiming::Once(down.Envelope, now.Tick),
                                                           .Profile = down,
                                                           .Scale = 1.0f,
                                                           .Seed = 1,

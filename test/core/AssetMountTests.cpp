@@ -17,9 +17,9 @@ namespace
     {
         LoggingProvider Logging;
         AssetRegistry Registry{ Logging };
-        ContentMountId Engine = Registry.AddMount("/content/engine");
-        ContentMountId Game = Registry.AddMount("/content/game");
-        ContentMountId Mod = Registry.AddMount("/content/mod");
+        ContentMountId Engine = Registry.AddMount("/content/engine").value();
+        ContentMountId Game = Registry.AddMount("/content/game").value();
+        ContentMountId Mod = Registry.AddMount("/content/mod").value();
     };
 
     AssetRecord Texture(ContentMountId mount, std::string path, std::string_view text, AssetId id = {})
@@ -247,11 +247,21 @@ TEST(AssetMounts, ACopiedRecordIsReadableAfterTheRegistryDropsIt)
 TEST(AssetMounts, AFileBelongsToTheInnermostMountThatHoldsIt)
 {
     MountedRegistry m;
-    const ContentMountId nested = m.Registry.AddMount("/content/game/addons/");
+    const ContentMountId nested = m.Registry.AddMount("/content/game/addons/").value();
     EXPECT_EQ(m.Registry.AddMount("/content/game/addons"), nested);
 
     EXPECT_EQ(m.Registry.MountHolding("/content/game/wall.png"), m.Game);
     EXPECT_EQ(m.Registry.MountHolding("/content/game/addons/wall.png"), nested);
     EXPECT_EQ(m.Registry.MountHolding("/content/game2/wall.png"), kNoMount);
     EXPECT_EQ(m.Registry.MountHolding("/content/engine"), m.Engine);
+}
+
+TEST(AssetMounts, ThereAreOnlySoManyAndTheEarlierOnesStand)
+{
+    MountedRegistry m;
+    while (m.Registry.Mounts().size() <= kMaxContentMounts)
+        ASSERT_NE(m.Registry.AddMount("/content/mod" + std::to_string(m.Registry.Mounts().size())), std::nullopt);
+    EXPECT_EQ(m.Registry.AddMount("/content/one-more"), std::nullopt);
+    EXPECT_EQ(m.Registry.Mounts().size(), kMaxContentMounts + 1) << "kNoMount's place and 256 more";
+    EXPECT_EQ(m.Registry.AddMount("/content/game"), m.Game);
 }

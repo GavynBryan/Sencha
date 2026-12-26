@@ -35,7 +35,7 @@ struct SDL_Window;
 // screens, and -- from Stage 4 -- presentation models and semantic actions.
 //
 // This is the whole public surface. It names no RmlUi type and never will;
-// cmake/CheckUiIsolation.cmake is what keeps that true rather than aspirational.
+// cmake/CheckConfinement.cmake is what keeps that true rather than aspirational.
 // A host that wanted the DOM would be reaching past the boundary this layer
 // exists to draw, and would couple itself to a layout engine that is an
 // implementation choice.

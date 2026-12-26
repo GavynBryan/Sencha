@@ -11,6 +11,7 @@
 #include <optional>
 
 class ProjectileSystem;
+class World;
 enum class ProjectileLaunchResult : std::uint8_t;
 
 // What a verb that launches answers for a launch's result.
@@ -19,8 +20,9 @@ enum class ProjectileLaunchResult : std::uint8_t;
 class ProjectileOperations
 {
 public:
-    explicit ProjectileOperations(ProjectileSystem& system)
-        : System(&system)
+    ProjectileOperations(World& world, ProjectileSystem& system)
+        : Entities(&world)
+        , System(&system)
     {
     }
 
@@ -57,6 +59,7 @@ public:
                 float splashScale = 1.0f);
 
 private:
+    World* Entities;
     ProjectileSystem* System;
 };
 

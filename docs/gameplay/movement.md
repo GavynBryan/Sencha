@@ -447,11 +447,15 @@ predicting client is corrected to it (`docs/gameplay/responses.md`).
 
 ### Impulse
 
-`movement.impulse {target, direction, speed = 1, rise = 0}` adds
-`direction × speed` plus `rise` along the character's up axis to however it
+`movement.impulse {target, direction, speed = 1, rise = 0, along_ground = false}`
+adds `direction × speed` plus `rise` along the character's up axis to however it
 was moving, once, through `AddMotionImpulse`: a shove, a blast. A walker
-shoved sideways keeps walking forward. It reads its arguments as a launch
-does and is authority-only in the same way. Effect reactions push through
+shoved sideways keeps walking forward. `speed` is speed along the direction, so
+less than zero shoves the opposite way: a gun's kick is the aim direction at a
+negative speed. With `along_ground`, a character on ground it can stand on loses
+the part of the shove into or off the ground, so a kick on the floor slides it
+rather than lifting it. It reads its arguments as a launch does and is
+authority-only in the same way. Effect reactions push through
 the same function (`docs/gameplay/reactions.md`).
 
 Jump is carried by `MovementIntent.Jump` rather than an ability

@@ -69,3 +69,27 @@ std::optional<Plane> FluidSurfaceNear(const World& world, const PhysicsQueries& 
     const std::optional<FluidSample> fluid = FirstFluidOf(world, sensors, point);
     return fluid && std::abs(fluid->Depth) <= reach ? std::optional(fluid->Surface) : std::nullopt;
 }
+
+std::optional<FluidSurfaceHit> FluidSurfaceAlong(const World& world, const PhysicsQueries& queries, const Vec3d& origin,
+                                                 const Vec3d& unitDirection, float length)
+{
+    constexpr float kJustUnder = 0.001f;
+    std::vector<EntityId> sensors;
+    queries.SensorsAlong(origin, origin + unitDirection * length, sensors);
+    std::optional<FluidSurfaceHit> first;
+    for (const EntityId entity : sensors)
+    {
+        const std::optional<Plane> surface = FluidSurfaceOf(world, entity);
+        const float descent = surface ? -unitDirection.Dot(surface->Normal) : 0.0f;
+        if (descent == 0.0f)
+            continue;
+        const float distance = surface->SignedDistanceTo(origin) / descent;
+        if (distance < 0.0f || distance > length || (first && first->Distance <= distance))
+            continue;
+        const Vec3d under = origin + unitDirection * distance - surface->Normal * kJustUnder;
+        const std::optional<FluidSample> fluid = QueryFluidAt(world, queries, under);
+        if (fluid && fluid->Volume == entity)
+            first = FluidSurfaceHit{ .Volume = entity, .Surface = *surface, .Distance = distance };
+    }
+    return first;
+}

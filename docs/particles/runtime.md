@@ -576,7 +576,8 @@ size at the end of the step (`ParticleHalfSize`: its size draw times its size
 over life at that point of its life, so a particle growing or shrinking
 collides at its size then): a quad's half side, a ribbon's half width, and for
 a mesh particle the radius of the sphere it is scaled into. A flat quad lies in
-the plane of the floor it would rest on, so its radius is zero. The ray reaches
+the plane of the floor it would rest on, so its radius is zero; one flat across its instance's normal
+(`facing_axis`) may meet that floor on edge, so it keeps its half side. The ray reaches
 that radius past the path's end, so the particle's surface rather than its
 centre meets a surface, and at a contact the centre is put where its surface
 touches the struck surface's plane: `radius / cos` back along the path from the

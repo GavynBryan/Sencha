@@ -6,6 +6,8 @@
 
 #include <controller/AimOrigin.h>
 #include <jobs/JobSystem.h>
+#include <physics/components/Collider.h>
+#include <physics/components/FluidVolume.h>
 #include <projectile/ProjectileVerbs.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/PresentationPose.h>
@@ -249,6 +251,36 @@ TEST(ShotPastOpening, ATraceSaysWhichLinkItsHitIsPastAndNoneForAHitOnItsOwnSide)
     EXPECT_FALSE(out->Link.IsValid()) << "it went through and came back to where they stand";
 }
 
+TEST(ShotPastOpening, ATraceFindsTheSurfaceOfAFluidPastTheOpening)
+{
+    OpeningsInWalls scene({ .Name = "wall to ceiling", .Hall = Turned(-90.0f, 0.0f) });
+    World& world = scene.Entities();
+    const Transform3f place{ Vec3d(40.0f, -2.0f, 0.0f), Quatf::Identity(), Vec3d::One() };
+    const EntityId pool = world.CreateEntity(PersistentStoragePartition);
+    const CollisionShape box = CollisionShape::MakeBox(Vec3d(2.0f, 1.0f, 2.0f));
+    world.AddComponent<LocalTransform>(pool, LocalTransform{ place });
+    world.AddComponent<WorldTransform>(pool, WorldTransform{ place });
+    world.AddComponent<Collider>(pool, Collider{ .Shape = box, .IsTrigger = true });
+    world.AddComponent<FluidVolume>(pool, FluidVolume{});
+    BodyDesc body;
+    body.Shape = box;
+    body.Position = place.Position;
+    body.Layer = CollisionLayer::Trigger;
+    body.IsTrigger = true;
+    body.UserData = PackEntity(pool);
+    ASSERT_TRUE(scene.Physics.AddBody(body).IsValid());
+
+    for (const float ahead : { 0.5f, 2.0f })
+    {
+        scene.Stand(scene.RoomDoor, ahead);
+        const std::optional<PhysicsTraceAnswer> met = scene.Trace(kGunAhead, kIn, TraceTriggers::Fluids);
+        ASSERT_TRUE(met && met->Hit);
+        EXPECT_EQ(met->Entity, pool);
+        EXPECT_EQ(met->Link, scene.Door().Link);
+        ExpectAt(met->Point, Vec3d(40.0f, -1.0f, 0.0f), "on the surface past the opening");
+    }
+}
+
 TEST(ShotPastOpening, AnOverlapHeldPastTheOpeningFindsWhatIsThere)
 {
     OpeningsInWalls scene;
@@ -338,7 +370,7 @@ TEST(ShotPastOpening, AShotLaunchedByTheVerbGoesThroughTheOpeningOnlyOnce)
     scene.PlaceEntity(scene.Shooter, pose);
     world.AddComponent<AimOrigin>(scene.Shooter, AimOrigin{ Vec3d(0.0f, 0.0f, -0.9f) });
 
-    ProjectileOperations verbs(*scene.System);
+    ProjectileOperations verbs(world, *scene.System);
     VerbInvocation invocation;
     invocation.Tick = 1;
     const AssetRef bolt{ AssetType::Scene, "asset://bolt.smap", scene.Prefab };

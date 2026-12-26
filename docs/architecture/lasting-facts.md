@@ -51,7 +51,8 @@ between `BeginPass` and `EndPass` in `PublishContent`, and somebody who reads
 
 - **Taken again by the same holder, it takes the place of what that holder had.** That is
   what every cosmetic lease does with a second acquire, so a machine that hears of a
-  change asks once more and never lets go first.
+  change asks once more and never lets go first. One whose lease updates
+  (`SENCHA_UPDATES`) is updated instead, so a held beam moves rather than starts again.
 - **What it is on may not be here.** It is taken once that arrives, let go when that
   goes, and taken again when it comes back. Until then it is looked for each frame, and
   `net_status` counts it among those told of but neither shown nor refused. The lease says which of its arguments that is

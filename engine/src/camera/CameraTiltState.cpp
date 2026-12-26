@@ -1,6 +1,7 @@
 #include <camera/CameraTiltState.h>
 
 #include <camera/CameraTilt.h>
+#include <camera/CameraViewOwner.h>
 #include <ecs/World.h>
 #include <math/Angle.h>
 #include <math/Smoothing.h>
@@ -17,7 +18,7 @@ float CameraTiltRoll(const CameraTilt& tilt, float sideways)
     return -ToDegrees(tilt.MaxRoll) * std::clamp(sideways / tilt.FullSpeed, -1.0f, 1.0f);
 }
 
-void CameraTiltState::Update(const World& world, EntityId camera, const CameraEffectClock& now)
+void CameraTiltState::Update(const World& world, EntityId camera, const PresentationClock& now)
 {
     const bool continues = Step.Continues(camera);
     const double seconds = Step.Advance(camera, now);

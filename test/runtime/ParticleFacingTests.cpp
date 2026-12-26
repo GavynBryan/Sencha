@@ -164,6 +164,29 @@ TEST(ParticleFacing, EachFacingBuildsItsQuadFromTheRecord)
         EXPECT_NEAR(corner.Y, flat->Position[1], 1e-5f) << "lying flat";
 }
 
+TEST(ParticleFacing, OnTheNormalAFlatQuadLiesOnTheSurfaceStruckAndAnUprightOneStandsOutOfIt)
+{
+    ParticleTestContent content;
+    const DataAssetHandle effect = content.Add("asset://fx/on_surface.sdata", std::format(R"({{ "emitters": [ {}, {} ] }})",
+        Moving("flat", 0.0f, 0.2f, R"(, "facing_axis": "normal")"), Moving("upright", 0.0f, 0.4f, R"(, "facing_axis": "normal")")));
+    const Vec3d slope = Vec3d(1.0f, 0.5f, 0.25f).Normalized();
+    (void)content.Emit(effect, Vec3d(0.0f, 0.0f, -10.0f), 1, slope);
+    ParticleExtractor extractor;
+    ParticleRenderFrame frame;
+    const Vec3d eye = Vec3d::Zero();
+    extractor.Extract(content.Runtime, ParticleTestContent::CameraLooking(eye, Vec3d(0.0f, 0.0f, -1.0f)), nullptr,
+                      kEverything, frame);
+    const ParticleRenderInstance* flat = WithHalfSize(frame, 0.1f);
+    const ParticleRenderInstance* upright = WithHalfSize(frame, 0.2f);
+    ASSERT_NE(flat, nullptr);
+    ASSERT_NE(upright, nullptr);
+    EXPECT_EQ(ShapeOf(*flat), ParticleQuadShape::Across);
+    EXPECT_EQ(ShapeOf(*upright), ParticleQuadShape::Axial);
+    EXPECT_GT(UnpackOctahedral(upright->AxisSoft).Dot(slope), 0.99999f);
+    for (const Vec3d& corner : QuadCorners(*flat, frame, eye))
+        EXPECT_NEAR((corner - Vec3d(0.0f, 0.0f, -10.0f)).Dot(slope), 0.0f, 1e-3f) << "in the plane of the surface";
+}
+
 TEST(ParticleFacing, AStretchGrowsWithSpeedUpToItsLongest)
 {
     struct Case

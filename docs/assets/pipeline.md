@@ -414,13 +414,14 @@ A scene cooked only as a world's zone waits for the world's next cook.
 
 #### What is deleted, and when
 
-Of the published files, only one an index entry named is deleted, never one found
-lying in `.cooked`, which a person may have put there. A file another entry still
-names stays. The index is saved without an entry before the entry's files go. A
-cooked world has an entry like a cooked scene's: its source is the `.sworld`, and its
-file the `.swmap`. A world cooked before it had one keeps its files until it is cooked
-again. The cook's own folders, `.cook-state`, `.staging` and `_world-generations`, hold nothing
-else, and what is not needed in them goes whether an entry named it or not.
+`.cooked` belongs to the cook: it holds what its index names, and the cook's own
+files and folders. When a project is opened, anything else in it goes: what a gone
+source published, a file its source no longer makes, an older cooker's layout. Content
+made by hand goes beside the sources, never in `.cooked`. The index is saved without an
+entry before the entry's files go. A cooked world has an entry like a cooked scene's:
+its source is the `.sworld`, and its file the `.swmap`. The cook's own folders,
+`.cook-state`, `.staging` and `_world-generations`, hold nothing else, and what is not
+needed in them goes whether an entry named it or not.
 
 A world cook publishes a changed zone beside its last copy, so a game that is running
 can still load the one its world names. What a world needs is what its `.swmap` loads: the scenes it
@@ -441,7 +442,7 @@ scenes it is composed from in all of them.
 | A document is cooked by itself | What its last cook published and this one does not: the mesh of a cell that is now empty, a lightmap the profile withdraws. In the cook's own transaction, and unregistered from the running editor. |
 | A source is moved or trashed in Kyusu | What it published by itself; of a world, its `.swmap`. |
 | A bake is kept | All but the four used last of that step. |
-| A project is opened, in Kyusu or by the command-line cook | What sources that are gone published; what is kept for scenes that are gone; every unfinished cook in `.staging`; copies of zones that no cooked world loads. |
+| A project is opened, in Kyusu or by the command-line cook | Every file in `.cooked` that no index entry names, the files of sources that are gone among them; what is kept for scenes that are gone; every unfinished cook in `.staging`; copies of zones that no cooked world loads. |
 | A command-line cook ends well | The same, so a game packaged after it holds none of what it replaced. Not while Kyusu has the project open. |
 
 Opening a project clears only when no other Kyusu or command-line cook has it
@@ -450,7 +451,7 @@ does not hold it, so one started from an older cook of a world can miss a zone i
 not loaded yet. An index of another version names nothing, so nothing published
 is cleared by it. A branch without a level counts as the level being gone: going
 back to it cooks the level again. So does a level opened from outside the project's
-content; a world from outside has no entry, and keeps its files. A prefab brought back from the trash is cooked by the next Play.
+content; a world from outside has no entry, so its files go and its next Play cooks it again. A prefab brought back from the trash is cooked by the next Play.
 
 A packaged game leaves out `.cook-state`, `.staging`, `.lock`, `.trash` and per-user state.
 
@@ -767,18 +768,54 @@ The slot-swap trick is why hot reload is cheap here and agonizing elsewhere:
 our handles are already indirection. What it cannot cover (archetype-changing
 scene edits) is out of scope — that is editor territory.
 
-### I. Packaging — design the seam now, build nothing
+### I. Packages
 
-**Superseded** by `docs/plans/deployment-packaging.md`; the seam is now
-`IAssetContent` (`docs/assets/architecture.md`, "Asset content"). As first decided:
+First decided as "design the seam now, build nothing". The seam became `IAssetContent`
+(`docs/assets/architecture.md`, "Asset content"), and
+`docs/plans/deployment-packaging.md` decides the rest. Built so far is the container and what
+writes and reads one; nothing mounts a package yet (P09 there).
 
-`AssetRecord.FilePath` already separates virtual path from physical location,
-which is the entire seam a pack-file reader needs. The one act of discipline
-this plan imposes now: **loaders receive bytes, not paths** — `LoadStaged`
-resolves `FilePath` through a trivial `IAssetSource` (v1: one implementation,
-`open file, read bytes`). When shipping needs pack files, that is one new
-`IAssetSource` and a cook output, with no loader changes. Nothing else —
-no compression, no pack format — gets designed until a shipping target exists.
+A package holds one content root. It is a file, `game.spak`, and once that is large enough
+`game.001.spak`, `game.002.spak` and so on. Each file is a volume:
+
+| Part | Holds |
+|---|---|
+| Header | `SPAK` and the format version |
+| Blobs | each asset's bytes, in the order they are loaded |
+| Table of contents, in volume 0 only | the root's content manifest and a record of every blob: volume, offset, stored size, raw size, codec, XXH64 of the raw bytes |
+| Footer | a hash of the table's records for this volume, where the table lies, then the header's two values again |
+
+- **The table is the last thing written**, so a package is written in one pass with one asset
+  in memory. It is a hashed chunk file, which checks its own hash.
+- **A manifest entry's `Blob` is the number of its record**, where a loose root's is a file.
+- **Assets with the same bytes share a blob.** The hash and the size find the candidate, and
+  the bytes decide.
+- **zstd, one frame to a blob**, or the bytes as they are where that saves under 5%. No list of
+  kinds says which.
+- **A blob starts on a 4096-byte boundary** when it is stored raw or takes 64 KiB or more, and on
+  a 16-byte one otherwise. What lies between is zero.
+- **The same content gives the same bytes**, with the zstd the engine pins. Nothing in a package
+  says when or where it was made.
+- **A volume ends only where a run of assets does**, such as a zone's. The run that takes it past
+  its size stays whole in it.
+
+`WritePackage` (`assets/package/PackageWriter.h`, in the cook) gives its bytes to an
+`IPackageOutput` and knows no file. `PackageFileOutput` is the one that writes files: it compares
+each volume with the one already there while the bytes arrive, and touches the file only if they
+come to differ. The files change only once the package is whole, volume 0 last. A build stopped before that leaves later volumes the old
+table does not know, and the footers' hashes refuse them.
+
+`PackageReader` (`assets/package/PackageReader.h`, in the engine) reads from `IByteRange`, bytes
+read by position with no cursor, so a file, a buffer and a platform's own store are the same to
+it and any number of threads read one package at once. Opening checks every offset and size against the
+files. Reading a blob checks its size and its hash.
+
+| Limit | Value | Past it | Reported |
+|---|---|---|---|
+| One asset's bytes in a package (`kMaxPackagedAssetBytes`) | 256 MiB: a load holds them all | `WritePackage` makes no package; `PackageReader::Read` refuses that blob alone | by the asset's path when writing; by whoever asked for it when reading |
+| A volume's size (`WritePackage`'s `volumeBytes`) | 2 GiB by default (`kDefaultPackageVolumeBytes`), so a store's patch replaces a file of that size and no more | the next run begins the next volume | each volume's size, in `PackageReport` |
+| What a blob decompresses to | the raw size its record states | the read fails, and nothing is written past that size | as a failed read |
+| Content roots mounted at once (`kMaxContentMounts`) | 256 | the root is not mounted; those before it stand | an error naming the root |
 
 ### J. Skeletal meshes and animation — asset-side in scope (added 2026-06-11)
 
@@ -1263,10 +1300,9 @@ and the zone attaches only when they are resident.
   because the driver knows what a material is. Edges are cycle-checked before
   they are recorded, so a mutually-referencing pair fails both loads instead
   of deadlocking.
-- `AssetPreload` — the per-request tracker. Its handles are scaffolding:
-  they keep assets alive (and deduplicated) between commit and the moment
-  finalize's entities take their own references through component traits,
-  then `ReleaseAll()` lets go. Failures are advisory and count toward
+- `AssetPreload` — the per-request tracker. Its handles keep assets alive
+  (and deduplicated) between commit and the moment the zone is attached,
+  which then takes them for as long as it stays. Failures are advisory and count toward
   completion — preload is an optimization; correctness always rests on the
   synchronous fallback.
 - `AsyncZoneLoader::BeginLoadScene` attaches a zone once the assets its scene

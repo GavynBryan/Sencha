@@ -102,19 +102,6 @@ ContactLine
     GameplayTagId CutCue;
 };
 
-// A mesh of a line's prefab stretched from the tip back to the instigator's aim
-// origin each frame. Sits under the prefab's root; +Z runs along the line.
-struct SENCHA_COMPONENT("sencha.contact_line_span")
-       SENCHA_SCHEMA("Contact Line Span")
-       SENCHA_SCENE_CHUNK("CLSP")
-ContactLineSpan
-{
-    SENCHA_FIELD("mesh_length")
-    SENCHA_LABEL("Mesh length")
-    SENCHA_TOOLTIP("Metres the mesh spans along its +Z, centred on its origin.")
-    float MeshLength = 1.0f;
-};
-
 enum class ContactLineStage : std::uint8_t
 {
     Extending,
@@ -148,7 +135,6 @@ struct SENCHA_COMPONENT("sencha.contact_line_state") ContactLineState
 };
 
 static_assert(std::is_trivially_copyable_v<ContactLine>);
-static_assert(std::is_trivially_copyable_v<ContactLineSpan>);
 static_assert(std::is_trivially_copyable_v<ContactLineState>);
 
 #if !defined(SENCHA_CODEGEN)

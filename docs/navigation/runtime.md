@@ -18,7 +18,7 @@ and its traversal kind, and gameplay performs it through movement and abilities.
 
 Recast builds tiles and Detour stores and queries them. Both are compiled from
 pinned sources into `sencha_navigation_thirdparty`, linked PRIVATE, and confined
-to `engine/src/navigation/` by `cmake/CheckNavigationIsolation.cmake` (ctest
+to `engine/src/navigation/` by `cmake/CheckConfinement.cmake` (ctest
 `navigation_isolation`). Public headers expose only Sencha types; cook code
 reaches the builder through `NavTileBuild.h`.
 
@@ -222,7 +222,10 @@ its cooked tiles on the next tick.
 Collider meshes (a `Collider` referencing a cooked shape) do not contribute yet --
 there is no backend-neutral copy of their triangles at runtime -- and are counted
 in `LastRebuildStats().SkippedMeshContributors` instead of being ignored.
-`Collider` has no authored form today, so contributors come from game code.
+The tag is opt-in, so an ordinary body that moves never rebuilds navigation, and cooked
+static geometry never carries it. A prefab may author it, as a door that agents walk
+around while it is shut does; destroying the entity opens the way. The cook leaves
+placed colliders out of the zone's own tiles, so nothing is counted twice.
 
 ## Agents
 

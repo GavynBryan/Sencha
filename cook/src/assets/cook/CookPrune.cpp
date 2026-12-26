@@ -25,6 +25,12 @@ bool IsSourceGone(std::span<const std::filesystem::path> contentRoots, std::stri
     });
 }
 
+bool MayHoldSourcesOf(const CookedCacheIndex& index, std::span<const std::filesystem::path> contentRoots)
+{
+    return std::ranges::any_of(index.Entries(),
+                               [&](const auto& cooked) { return !IsSourceGone(contentRoots, cooked.first.Source); });
+}
+
 std::vector<CookedSourceEntry> DropGoneSources(CookedCacheIndex& index,
                                                std::span<const std::filesystem::path> contentRoots)
 {

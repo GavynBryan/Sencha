@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include <camera/CameraEffectTiming.h>
+#include <presentation/EffectTiming.h>
 #include <ecs/World.h>
 #include <presentation/PresentationContributions.h>
 #include <render/post/PostEffectCatalog.h>

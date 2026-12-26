@@ -36,7 +36,7 @@ EntityId crowbar = CreateMeshAttachment(world, { .Root = body, .Socket = "hand_r
   mounted on it, onto the new body's list and into its partition.
 
 An attached entity is moved into its body's storage partition, parented to its
-mount, and given `PresentedWith { Root }`. It must not be replicated or carry
+mount, and given `PresentedWith`, naming the outermost body it is mounted on. It must not be replicated or carry
 `WorldTransformHistory` of its own (`NotCosmetic`): it is each machine's own
 presentation, derived from replicated state the machine already holds.
 
@@ -74,6 +74,22 @@ presented pose and the socket's offset. Read after the frame is published (in
 `PresentationUpdate` or extraction), it is where that frame draws the socket,
 presentation offsets included; nothing comes back for a root with no bound rig or
 a socket its rig lacks.
+
+### A view model's sockets
+
+A body drawn from inside is hidden, and what is drawn in its place, such as a
+view model, is another entity. `SocketStandIn { Entity }` on the body names that
+entity, on this machine only: it is never replicated or saved, and only a body
+that has such a stand-in carries it. Its rig answers first for the body's
+sockets, in `AttachToSocket` and `PresentedSocketPose`, so a cue says
+`actor` and `muzzle` and each viewer sees the right muzzle. The body answers for
+a socket the stand-in lacks.
+
+`PlaceAttachments` checks each frame which of the two answers. When a stand-in
+comes, goes or is replaced, what is at a socket moves with everything mounted on
+it: parent, partition and `PresentedWith` follow the entity that answers, and it
+stays on the body's list. With no such socket on either, it is `Lost`.
+Simulation never reads a stand-in: an aim or a launch point comes from the body.
 
 ## Lifetime
 
@@ -119,7 +135,8 @@ the steady `intensity`, `range`, and its presentation over time: `attack` and
 steady brightness at the start and settling back with a time constant of
 `pulse_seconds`. Acquired again, it is the same light with the new values, moved if
 its target or socket is another. It fades over `release` once let go, so the light outlives
-the phase by that much. Set `packs_first` for a light the player must not lose
+the phase by that much. Acquired again by the same holder on the same target before that fade is over, it goes on from the
+brightness it shows, over `attack`, and a pulse it has starts again. Set `packs_first` for a light the player must not lose
 when the frame is short of forward lights
 ([lighting.md](../renderer/lighting.md#extraction-and-selection)).
 

@@ -1,16 +1,11 @@
 #pragma once
 
 #include <attach/Attachment.h>
-#include <camera/CameraEffectTiming.h>
+#include <presentation/EffectTiming.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <vector>
-
-class FixedSimulationLoop;
-
-// The shortest a rise or fade may be under reduced flashing, in seconds.
-inline constexpr float kReducedFlashingRampSeconds = 0.25f;
 
 struct AttachedLightSettings
 {
@@ -21,7 +16,7 @@ struct AttachedLightSettings
 struct AttachedLightSpec
 {
     LightAttachmentSpec Attachment;
-    CameraEnvelope Envelope;
+    EffectEnvelope Envelope;
     // Starts at this multiple of the light's intensity, settling back with a
     // time constant of PulseSeconds.
     float PeakScale = 1.0f;
@@ -37,10 +32,11 @@ class AttachedLightState
 public:
     AttachedLightSettings Settings;
 
-    // Holding again for the same holder changes the light in place, and moves it.
-    AttachResult Hold(World& world, AttachedLightSpec spec, std::uint64_t tick, const LeaseOwner& holder);
+    // Holding again for the same holder changes the light in place, and moves it. One still fading on the same body
+    // goes on from the brightness it shows.
+    AttachResult Hold(World& world, AttachedLightSpec spec, std::uint64_t tick, double tickSeconds, const LeaseOwner& holder);
     void Release(const LeaseOwner& holder, std::uint64_t tick, double tickSeconds);
-    void Update(World& world, const CameraEffectClock& now);
+    void Update(World& world, const PresentationClock& now);
 
     [[nodiscard]] std::size_t Count() const { return Lights.size(); }
 
@@ -48,14 +44,18 @@ private:
     struct Held
     {
         EntityId Entity;
-        CameraEffectTiming Timing;
-        float Intensity = 0.0f;
+        LeaseOwner LastHolder; // kept once Timing.Holder is let go
+        EffectTiming Timing;
+        float FromIntensity = 0.0f;
+        float SteadyIntensity = 0.0f;
         float PeakScale = 1.0f;
         float PulseSeconds = 0.0f;
+
+        [[nodiscard]] float IntensityAt(double elapsed) const;
     };
+
+    // What it holds now, on any body, or else what still fades on `wornOn`, which another body may wear.
+    [[nodiscard]] Held* FindToTakeUp(const World& world, EntityId wornOn, const LeaseOwner& holder);
 
     std::vector<Held> Lights;
 };
-
-// Advances the World's worn lights to this frame's presentation time.
-void PresentAttachedLights(World& world, const FixedSimulationLoop& clock, double presentationAlpha);

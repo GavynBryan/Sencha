@@ -49,10 +49,13 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "SightTarget",
     "sencha.attachment",
     "sencha.attachment_set",
+    "sencha.socket_stand_in",
     "sencha.navigation.link",
     "sencha.fluid_solid_tile",
     // Records of what happened where it happened, which stay there.
     "sencha.ability_cue_log",
+    // Its ends follow entities as they are drawn; a point end is where something was struck.
+    "sencha.span_ends",
     "sencha.active_abilities",
     // Describes the order a relocation reissues.
     "sencha.navigation.agent_progress",
@@ -161,7 +164,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.projectile",
     "sencha.projectile_flight",
     "sencha.contact_line",
-    "sencha.contact_line_span",
+    "sencha.span",
 };
 // clang-format on
 

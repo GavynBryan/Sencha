@@ -85,6 +85,7 @@ ParticleRuntime::ParticleRuntime(const ParticleLimits& limits)
     , Pool(Bounds.BlockSize, (Bounds.Particles + Bounds.BlockSize - 1) / Bounds.BlockSize)
 {
     Requests.reserve(Bounds.SpawnRequests);
+    RequestedEffects.reserve(Bounds.SpawnRequests);
     Effects.reserve(Bounds.Effects);
     FreeEffectSlots.reserve(Bounds.Effects);
     StartedThisFrame.reserve(Bounds.SpawnRequests);
@@ -96,7 +97,7 @@ ParticleRuntime::ParticleRuntime(const ParticleLimits& limits)
 
 ParticleRuntime::~ParticleRuntime() = default;
 
-bool ParticleRuntime::Enqueue(const ParticleSpawnRequest& request)
+bool ParticleRuntime::Enqueue(const ParticleSpawnRequest& request, AssetLease effect)
 {
     if (Requests.size() >= Bounds.SpawnRequests)
     {
@@ -104,6 +105,8 @@ bool ParticleRuntime::Enqueue(const ParticleSpawnRequest& request)
         return false;
     }
     Requests.push_back(request);
+    if (effect.IsValid())
+        RequestedEffects.push_back({ request.Holder, std::move(effect) });
     return true;
 }
 
@@ -123,6 +126,7 @@ void ParticleRuntime::Admit(DataAssetCache& effects)
     for (const ParticleSpawnRequest& request : Requests)
         (void)Start(effects, request);
     Requests.clear();
+    RequestedEffects.clear();
 }
 
 void ParticleRuntime::Advance(DataAssetCache& effects, double seconds, const ParticleEnvironment& environment)
@@ -225,20 +229,20 @@ void ParticleRuntime::Place(ParticleEffectHandle effect, const ParticleEmitterFr
     };
     const bool relocated = placedBefore && serial == instance->AnchorSerial + 1
                         && instance->Space == ParticleSimulationSpace::World && !RelocationNotes.empty() && noted();
-    const GravityFrame gravityFrameBefore = instance->Frame.GravityFrame;
+    const ParticleEmitterFrame frameBefore = instance->Frame;
     instance->Frame = frame;
     // ParticleStepReach adds one pull to FastestSquared. After a turn that is the new pull, so the speeds
     // the old one gave must be in FastestSquared already.
-    if (!SameFrameBytes(gravityFrameBefore, frame.GravityFrame))
+    if (!SameFrameBytes(frameBefore.GravityFrame, frame.GravityFrame))
         MeasureFastest(*instance);
     if (relocated && instance->Path != ParticleStepPath::Relocated)
     {
         instance->Path = ParticleStepPath::Relocated;
-        Relocating.push_back({ .Effect = effect, .GravityFrameBefore = gravityFrameBefore });
+        Relocating.push_back({ .Effect = effect, .FrameBefore = frameBefore });
     }
     else if (jumped)
     {
-        Stats.RefusedCrossings += LeaveBehindFallingAsBefore(*instance, gravityFrameBefore);
+        Stats.RefusedCrossings += LeaveBehindFallingAsBefore(*instance, frameBefore);
         Jump(*instance);
     }
     instance->AnchorSerial = serial;
@@ -321,6 +325,7 @@ std::size_t ParticleRuntime::Release(const LeaseOwner& holder, const World& worl
         return 0;
     const std::size_t queued = Requests.size();
     std::erase_if(Requests, [&](const ParticleSpawnRequest& request) { return request.Holder == holder; });
+    std::erase_if(RequestedEffects, [&](const RequestedEffect& effect) { return effect.Holder == holder; });
     std::size_t released = queued - Requests.size();
     Retiring.clear();
     Instances.ForEach([&](ParticleEffectHandle handle, const ParticleEffectInstance& instance) {
@@ -387,6 +392,7 @@ void ParticleRuntime::Clear()
         (void)Destroy(handle);
     Retiring.clear();
     Requests.clear();
+    RequestedEffects.clear();
     MarksToLeave.clear();
 }
 
@@ -797,7 +803,7 @@ void ParticleRuntime::ResolveRelocations(std::span<const ResolvedLink> links)
         ParticleEffectInstance& instance = *found;
         instance.Path = ParticleStepPath::Straight;
         const auto jump = [&] {
-            Stats.RefusedCrossings += LeaveBehindFallingAsBefore(instance, relocated.GravityFrameBefore);
+            Stats.RefusedCrossings += LeaveBehindFallingAsBefore(instance, relocated.FrameBefore);
             Jump(instance);
         };
         // A paused instance lays no path, as across any jump.
@@ -822,11 +828,11 @@ void ParticleRuntime::ResolveRelocations(std::span<const ResolvedLink> links)
             jump();
             continue;
         }
-        if (!Rehome(instance, through->Link->Id, through->Entered, relocated.GravityFrameBefore))
+        if (!Rehome(instance, through->Link->Id, through->Entered, relocated.FrameBefore))
         {
             // Counted here alone: the jump lacks the same states its path did.
             ++Stats.RefusedCrossings;
-            (void)LeaveBehindFallingAsBefore(instance, relocated.GravityFrameBefore);
+            (void)LeaveBehindFallingAsBefore(instance, relocated.FrameBefore);
             Jump(instance);
             continue;
         }
@@ -836,13 +842,13 @@ void ParticleRuntime::ResolveRelocations(std::span<const ResolvedLink> links)
                                             .Entry = through->Crossing.Point,
                                             .Exit = through->Exit,
                                             .Back = through->Mapping.Rotation.Conjugate(),
-                                            .GravityFrameBefore = relocated.GravityFrameBefore };
+                                            .GravityFrameBefore = relocated.FrameBefore.GravityFrame };
     }
     Relocating.clear();
 }
 
 bool ParticleRuntime::Rehome(ParticleEffectInstance& instance, LinkId link, DockSide entered,
-                             const GravityFrame& nearSideGravityFrame)
+                             const ParticleEmitterFrame& nearSide)
 {
     const GravityFrame& farSideGravityFrame = instance.Frame.GravityFrame;
     const ParticleEffect& effect = *Effects[instance.EffectSlot].Effect;
@@ -873,13 +879,15 @@ bool ParticleRuntime::Rehome(ParticleEffectInstance& instance, LinkId link, Dock
                 continue;
             linked = states.Count++;
             states.States[linked] = ParticleLinkedState{
-                .Link = link, .Entered = back, .Emitter = emitter, .GravityFrame = nearSideGravityFrame, .State = {}
+                .Link = link, .Entered = back, .Emitter = emitter, .GravityFrame = nearSide.GravityFrame, .Axis = nearSide.Axis,
+                .State = {}
             };
         }
         else
         {
             states.States[linked].Entered = back;
-            states.States[linked].GravityFrame = nearSideGravityFrame;
+            states.States[linked].GravityFrame = nearSide.GravityFrame;
+            states.States[linked].Axis = nearSide.Axis;
         }
         SwapChains(instance.Emitters[emitter], states.States[linked].State);
         instance.Emitters[emitter].StripBroken = true;
@@ -888,9 +896,9 @@ bool ParticleRuntime::Rehome(ParticleEffectInstance& instance, LinkId link, Dock
 }
 
 std::uint32_t ParticleRuntime::LeaveBehindFallingAsBefore(ParticleEffectInstance& instance,
-                                                          const GravityFrame& gravityFrameBefore)
+                                                          const ParticleEmitterFrame& before)
 {
-    if (instance.Space != ParticleSimulationSpace::World || FallAlike(gravityFrameBefore, instance.Frame.GravityFrame))
+    if (instance.Space != ParticleSimulationSpace::World || FallAlike(before.GravityFrame, instance.Frame.GravityFrame))
         return 0;
     std::uint32_t notLeft = 0;
     for (std::uint32_t emitter = 0; emitter < instance.EmitterCount; ++emitter)
@@ -904,7 +912,9 @@ std::uint32_t ParticleRuntime::LeaveBehindFallingAsBefore(ParticleEffectInstance
             continue;
         }
         ParticleLinkedState& left = states.States[states.Count++];
-        left = ParticleLinkedState{ .Emitter = emitter, .GravityFrame = gravityFrameBefore, .State = {} };
+        left = ParticleLinkedState{
+            .Emitter = emitter, .GravityFrame = before.GravityFrame, .Axis = before.Axis, .State = {}
+        };
         SwapChains(instance.Emitters[emitter], left.State);
     }
     return notLeft;

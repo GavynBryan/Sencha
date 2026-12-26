@@ -279,12 +279,13 @@ TEST_F(WorldLeftoversTest, OfTwoWorldsWithOneNameTheFileIsTheOneCookedLast)
     EXPECT_TRUE(fs::exists(CookedWorldPath(Root, "town")));
 }
 
-TEST_F(WorldLeftoversTest, AWorldFileNoCookMadeHereStays)
+TEST_F(WorldLeftoversTest, AWorldFileNoCookMadeHereGoes)
 {
     const fs::path byHand = CookedWorldPath(Root, "shipped_by_hand");
     fs::copy_file(CookedWorldPath(Root, "town"), byHand);
     Open();
-    EXPECT_TRUE(fs::exists(byHand));
+    EXPECT_FALSE(fs::exists(byHand));
+    EXPECT_TRUE(fs::exists(CookedWorldPath(Root, "town")));
 }
 
 // Where Town and town are one folder, a renamed world loads its zones by the new name from the folder of the old one.

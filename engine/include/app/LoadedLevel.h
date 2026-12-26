@@ -1,6 +1,7 @@
 #pragma once
 
 #include <assets/runtime/AssetPreloader.h>
+#include <core/assets/AssetLease.h>
 #include <ecs/EntityId.h>
 #include <core/console/ConsoleTypes.h>
 #include <physics/ZoneCollision.h>
@@ -158,6 +159,8 @@ private:
     // because the partition also holds whatever the game spawned there, and
     // unload owns only what it loaded.
     std::vector<EntityId> WorldSceneEntities;
+    // What a zone keeps in its ZoneSceneAssets, for the scene that has no zone.
+    std::vector<AssetLease> WorldSceneAssets;
     ZoneStateScope WorldSceneScope;
     struct UnplacedCollision
     {

@@ -265,7 +265,7 @@
 31	engine/src/assets/static_mesh/MeshValidation.cpp	ValidateMeshGeometry
 22	engine/src/assets/ui/UiPackageSerializer.cpp	LoadSuiFromBytes
 17	engine/src/attach/Attachment.cpp	Link
-25	engine/src/attach/Attachment.cpp	PlaceAttachments
+18	engine/src/attach/Attachment.cpp	PlaceAttachments
 16	engine/src/authored/AuthoredSchema.cpp	AuthoredContractsMatch
 19	engine/src/authored/AuthoredSchema.cpp	DefaultMatchesKind
 29	engine/src/authored/AuthoredSchema.cpp	ValidateAuthoredField
@@ -276,7 +276,6 @@
 21	engine/src/authored/VerbBindingData.cpp	CompileVerbBindings
 19	engine/src/authored/VerbBindingData.cpp	ParseVerbBindingArgument
 29	engine/src/authored/VerbDispatcher.cpp	VerbDispatcher::Dispatch
-16	engine/src/authored/VerbRegistry.cpp	VerbCatalogTraits::Validate
 17	engine/src/core/assets/AssetKindRegistry.cpp	AssetKindRegistry::Register
 23	engine/src/core/composition/Composition.cpp	CompositionLogicalPath
 27	engine/src/core/config/AudioConfig.cpp	DeserializeAudioConfig

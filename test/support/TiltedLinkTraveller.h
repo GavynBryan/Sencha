@@ -163,7 +163,7 @@ struct Traveller
     std::uint32_t Serial() { return RelocationSerialOf(std::as_const(Entities()), Pawn); }
     const LookOrientation& Look() { return *std::as_const(Entities()).TryGet<LookOrientation>(Pawn); }
     GravityFrame Frame() { return GravityFrameOf(Entities(), Pawn); }
-    CameraEffectClock Clock(double alpha) const { return { .Tick = Ticks, .Alpha = alpha, .TickSeconds = kDt }; }
+    PresentationClock Clock(double alpha) const { return { .Tick = Ticks, .Alpha = alpha, .TickSeconds = kDt }; }
     PoseLean Lean() { return Righting().LeanFor(Camera); }
 
     // Moves the body along by a tick; `cross` judges and commits its crossing.

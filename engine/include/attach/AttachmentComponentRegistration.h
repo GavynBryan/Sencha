@@ -5,7 +5,7 @@
 
 // What a body wears. Runtime only and never replicated: each presenting machine
 // attaches what its own presentation shows.
-using AttachmentComponents = ComponentSet<AttachmentSet, Attachment>;
+using AttachmentComponents = ComponentSet<AttachmentSet, Attachment, SocketStandIn>;
 
 inline void RegisterAttachmentComponents(ComponentRegistrar& registrar)
 {

@@ -73,6 +73,7 @@ void AppendTurnHandles(const PlacedJoint& joint, const AnatomyJoint& allowed, st
     handles.push_back(Handle("joint:min", std::format("{} back this far", does), edge(-1.0f, &AnatomyJoint::MinTurn),
                              begin, SettingLimit(&AnatomyJoint::MinTurn)));
 }
+
 // A cone's two widths, and which way an oval one is turned.
 void AppendConeHandles(const PlacedJoint& joint, const AnatomyJoint& allowed, const BeginPartChange& begin,
                        std::vector<ValueHandle>& handles)

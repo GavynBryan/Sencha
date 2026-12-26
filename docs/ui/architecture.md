@@ -60,7 +60,7 @@ engine/include/graphics/vulkan/UiDrawPass.h
 engine/include/graphics/vulkan/UiTextureResidency.h
 ```
 
-`cmake/CheckUiIsolation.cmake` (ctest `ui_isolation`) enforces that boundary
+`cmake/CheckConfinement.cmake` (ctest `ui_isolation`) enforces that boundary
 across the engine, the editors, `app/`, `example/`, `templates/` and `test/`.
 
 The line sits at `engine/src/ui/` rather than at `rml/` inside it, deliberately.

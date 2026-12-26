@@ -157,6 +157,7 @@ public:
 
     [[nodiscard]] ParticleEmitterState& State(std::uint32_t slot);
     [[nodiscard]] const GravityFrame& StateGravityFrame(std::uint32_t slot) const;
+    [[nodiscard]] const Vec3d& StateAxis(std::uint32_t slot) const;
     [[nodiscard]] std::optional<LinkContinuation> Ahead(const Vec3d& from, const Vec3d& to) const
     {
         return ContinueThroughLinks(Links, from, to, kParticleLinkEntry);

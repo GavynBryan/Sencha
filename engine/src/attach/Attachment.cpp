@@ -32,6 +32,7 @@ namespace
         const World* QueryWorld = nullptr;
         std::optional<Query<Write<LocalTransform>, Read<Attachment>>> Placed;
         std::vector<EntityId> Rebind;
+        std::vector<EntityId> MayRemount;
         std::vector<Mat4> BindPose;
     };
 
@@ -57,6 +58,38 @@ namespace
         return rig != nullptr && bindings != nullptr ? bindings->Resolve(rig->Rig, world) : nullptr;
     }
 
+    EntityId StandInOf(const World& world, EntityId root)
+    {
+        const SocketStandIn* standIn = world.IsRegistered<SocketStandIn>() ? world.TryGet<SocketStandIn>(root) : nullptr;
+        return standIn != nullptr && world.IsAlive(standIn->Entity) ? standIn->Entity : EntityId{};
+    }
+
+    // The entity whose rig answers for `root`'s socket.
+    EntityId SocketBodyOf(World& world, EntityId root, std::string_view socket)
+    {
+        const EntityId standIn = StandInOf(world, root);
+        const AnimBoundRig* rig = standIn.IsValid() ? BoundRigOf(world, standIn) : nullptr;
+        return rig != nullptr && rig->FindSocket(socket).IsValid() ? standIn : root;
+    }
+
+    // Binds `fields` to its socket on `body`'s rig, or leaves them as they are.
+    AttachResult BindSocket(World& world, EntityId body, Attachment& fields)
+    {
+        const AnimBoundRig* rig = BoundRigOf(world, body);
+        if (rig == nullptr)
+            return AttachResult::RootUnposable;
+        const RigSocketIndex index = rig->FindSocket(fields.Socket.View());
+        if (!index.IsValid())
+            return AttachResult::SocketUnknown;
+        const AnimBoundSocket& socket = rig->Sockets[index.Value];
+        fields.SocketOffset = socket.Offset;
+        fields.Skeleton = rig->Skeleton;
+        fields.RigGeneration = rig->Generation;
+        fields.Joint = socket.Joint;
+        fields.Binding = AttachmentBinding::Joint;
+        return AttachResult::Attached;
+    }
+
     bool IsCosmetic(const World& world, EntityId entity)
     {
         const bool interpolated =
@@ -71,20 +104,30 @@ namespace
         return attachment != nullptr ? attachment->Root : mount;
     }
 
-    // The body an entity is drawn as part of, through any number of worn bodies.
+    // What an entity is drawn as part of, through everything it is mounted on.
     EntityId OutermostBody(const World& world, EntityId entity)
     {
         for (const Attachment* attachment = world.TryGet<Attachment>(entity); attachment != nullptr;
              attachment = world.TryGet<Attachment>(entity))
-            entity = attachment->Root;
+            entity = attachment->Mount;
         return entity;
     }
 
-    // Everything `entity` wears, however deep, is drawn as part of `body`.
+    void QueueMountedOn(World& world, EntityId root, EntityId mount, std::vector<EntityId>& out)
+    {
+        ForEachAttachment(world, root, [&](EntityId entity, const Attachment& attachment) {
+            if (attachment.Mount == mount && entity != mount)
+                out.push_back(entity);
+        });
+    }
+
+    // Everything `entity` wears or carries, however deep, is drawn as part of `body`.
     void PresentWearablesWith(World& world, EntityId entity, EntityId body)
     {
         std::vector<EntityId> worn;
-        ForEachAttachment(world, entity, [&](EntityId wearable, const Attachment&) { worn.push_back(wearable); });
+        QueueMountedOn(world, entity, entity, worn);
+        if (const EntityId root = RootThrough(world, entity); root != entity)
+            QueueMountedOn(world, root, entity, worn);
         for (const EntityId wearable : worn)
         {
             if (PresentedWith* with = world.TryGet<PresentedWith>(wearable))
@@ -130,14 +173,6 @@ namespace
             }
             at = attachment->Next;
         }
-    }
-
-    void QueueMountedOn(World& world, EntityId root, EntityId mount, std::vector<EntityId>& out)
-    {
-        ForEachAttachment(world, root, [&](EntityId entity, const Attachment& attachment) {
-            if (attachment.Mount == mount && entity != mount)
-                out.push_back(entity);
-        });
     }
 
     void DrainPendingDestroy(World& world)
@@ -218,14 +253,14 @@ namespace
         }
         const bool sameRoot = world.TryGet<Attachment>(attached) != nullptr;
 
-        if (world.GetEntityPartition(attached) != world.GetEntityPartition(root))
-            (void)world.MoveEntityToPartition(attached, world.GetEntityPartition(root));
+        if (world.GetEntityPartition(attached) != world.GetEntityPartition(mount))
+            (void)world.MoveEntityToPartition(attached, world.GetEntityPartition(mount));
         if (world.TryGet<LocalTransform>(attached) == nullptr)
             (void)ComponentStorageTraits<LocalTransform>::Add(world, attached, LocalTransform{});
         AddOrAssign(world, attached, Parent{ mount });
         // A body that is itself worn is excluded with the body wearing it, and so
         // is whatever it already wears.
-        const EntityId body = OutermostBody(world, root);
+        const EntityId body = OutermostBody(world, mount);
         AddOrAssign(world, attached, PresentedWith{ body });
         PresentWearablesWith(world, attached, body);
 
@@ -251,6 +286,61 @@ namespace
         if (fields.Binding == AttachmentBinding::Origin)
             world.TryGet<LocalTransform>(attached)->Value = fields.Offset;
         return sameRoot && !rerooted ? AttachResult::Updated : AttachResult::Attached;
+    }
+
+    void ReportLost(AttachmentRuntime& runtime, EntityId entity, const Attachment& attachment)
+    {
+        if (runtime.Log != nullptr)
+            runtime.Log->Warn("attachment_socket_lost: entity {}:{} stays where it was; no rig it can be placed by has "
+                              "a socket named '{}'.",
+                              entity.Index, entity.Generation, attachment.Socket.View());
+    }
+
+    // Moves what is at a socket to the entity that now answers for it: a stand-in
+    // that came, went or was replaced since the last frame.
+    void FollowStandIns(World& world, AttachmentRuntime& runtime)
+    {
+        runtime.MayRemount.clear();
+        const World& reader = world;
+        runtime.Placed->ForEachChunk([&](auto& view) {
+            const auto attachments = view.template Read<Attachment>();
+            for (std::uint32_t i = 0; i < view.Count(); ++i)
+            {
+                const Attachment& at = attachments[i];
+                if (at.Binding != AttachmentBinding::Origin && reader.IsAlive(at.Root)
+                    && (at.Mount != at.Root || StandInOf(reader, at.Root).IsValid()))
+                    runtime.MayRemount.push_back(view.Entity(i));
+            }
+        });
+        for (const EntityId entity : runtime.MayRemount)
+        {
+            Attachment fields = *reader.TryGet<Attachment>(entity);
+            const EntityId body = SocketBodyOf(world, fields.Root, fields.Socket.View());
+            if (body == fields.Mount)
+                continue;
+            if (BindSocket(world, body, fields) != AttachResult::Attached)
+            {
+                fields.Binding = AttachmentBinding::Lost;
+                ReportLost(runtime, entity, fields);
+            }
+            (void)Link(world, fields.Root, body, entity, fields);
+        }
+    }
+
+    // Binds again what a rig reload moved, or marks it lost where it is.
+    void RebindReloaded(World& world, AttachmentRuntime& runtime)
+    {
+        for (const EntityId entity : runtime.Rebind)
+        {
+            Attachment* attachment = world.TryGet<Attachment>(entity);
+            const AnimBoundRig* rig = attachment != nullptr ? BoundRigOf(world, attachment->Mount) : nullptr;
+            if (rig == nullptr || BindSocket(world, attachment->Mount, *attachment) == AttachResult::Attached)
+                continue;
+            attachment->RigGeneration = rig->Generation;
+            if (attachment->Binding == AttachmentBinding::Joint)
+                ReportLost(runtime, entity, *attachment);
+            attachment->Binding = AttachmentBinding::Lost;
+        }
     }
 }
 
@@ -320,23 +410,14 @@ AttachResult AttachToSocket(World& world, EntityId root, std::string_view socket
         return AttachResult::NotPresenting;
     if (!world.IsAlive(root))
         return AttachResult::NoRoot;
-    const AnimBoundRig* rig = BoundRigOf(world, root);
-    if (rig == nullptr)
-        return AttachResult::RootUnposable;
-    const RigSocketIndex index = rig->FindSocket(socket);
-    if (!index.IsValid())
-        return AttachResult::SocketUnknown;
-
     Attachment fields;
     fields.Owner = placement.Owner;
     fields.Socket = socket;
     fields.Offset = placement.Offset;
-    fields.SocketOffset = rig->Sockets[index.Value].Offset;
-    fields.Skeleton = rig->Skeleton;
-    fields.RigGeneration = rig->Generation;
-    fields.Joint = rig->Sockets[index.Value].Joint;
-    fields.Binding = AttachmentBinding::Joint;
-    return Link(world, root, root, attached, fields);
+    const EntityId body = SocketBodyOf(world, root, socket);
+    if (const AttachResult bound = BindSocket(world, body, fields); bound != AttachResult::Attached)
+        return bound;
+    return Link(world, root, body, attached, fields);
 }
 
 AttachResult AttachToOrigin(World& world, EntityId mount, EntityId attached, const AttachPlacement& placement)
@@ -419,7 +500,12 @@ EntityId CreateLightAttachment(World& world, const LightAttachmentSpec& spec, At
 bool IsAttached(const World& world, EntityId attached)
 {
     const Attachment* attachment = world.IsAlive(attached) ? world.TryGet<Attachment>(attached) : nullptr;
-    return attachment != nullptr && world.IsAlive(attachment->Root) && world.IsAlive(attachment->Mount);
+    return attachment != nullptr && world.IsAlive(attachment->Root) && world.IsAlive(WornOn(*attachment));
+}
+
+EntityId WornOn(const Attachment& attachment)
+{
+    return attachment.Binding == AttachmentBinding::Origin ? attachment.Mount : attachment.Root;
 }
 
 AttachResult MoveAttachment(World& world, EntityId attached, EntityId root, EntityId mount, std::string_view socket,
@@ -428,7 +514,8 @@ AttachResult MoveAttachment(World& world, EntityId attached, EntityId root, Enti
     if (!IsAttached(world, attached))
         return AttachResult::NoRoot;
     const Attachment* current = world.TryGet<Attachment>(attached);
-    if (current->Root == root && current->Mount == mount && current->Socket.View() == socket
+    const EntityId wornOn = socket.empty() ? mount : root;
+    if (WornOn(*current) == wornOn && current->Socket.View() == socket
         && current->Offset == placement.Offset && current->Owner == placement.Owner)
         return AttachResult::Updated;
     const AttachResult moved = socket.empty() ? AttachToOrigin(world, mount, attached, placement)
@@ -496,6 +583,7 @@ void PlaceAttachments(World& world, double presentationAlpha)
         runtime->Placed.emplace(world);
         runtime->QueryWorld = &world;
     }
+    FollowStandIns(world, *runtime);
     const AnimPosePool* pool = world.TryGetResource<AnimPosePool>();
     const AnimRigBindings* bindings = world.TryGetResource<AnimRigBindings>();
     const SkeletonCache* skeletons = bindings != nullptr ? bindings->SkeletonSource() : nullptr;
@@ -511,7 +599,7 @@ void PlaceAttachments(World& world, double presentationAlpha)
             const Attachment& attachment = attachments[i];
             if (attachment.Binding == AttachmentBinding::Origin || !reader.IsAlive(attachment.Root))
                 continue;
-            const AnimPoseState* state = posed ? reader.TryGet<AnimPoseState>(attachment.Root) : nullptr;
+            const AnimPoseState* state = posed ? reader.TryGet<AnimPoseState>(attachment.Mount) : nullptr;
             if (state != nullptr && state->BindingGeneration != 0 && state->BindingGeneration != attachment.RigGeneration)
             {
                 runtime->Rebind.push_back(view.Entity(i));
@@ -523,7 +611,7 @@ void PlaceAttachments(World& world, double presentationAlpha)
                 continue;
 
             const AnimPosePool::Slot* slot =
-                state != nullptr && pool != nullptr ? pool->Find(state->Slot, attachment.Root) : nullptr;
+                state != nullptr && pool != nullptr ? pool->Find(state->Slot, attachment.Mount) : nullptr;
             const Mat4 joint = PresentedJointModel(slot, attachment.Skeleton, *skeleton, attachment.Joint,
                                                    presentationAlpha, runtime->BindPose);
             locals[i].Value = Transform3f::FromMat4(joint) * attachment.SocketOffset * attachment.Offset;
@@ -531,29 +619,7 @@ void PlaceAttachments(World& world, double presentationAlpha)
     });
 
     DrainPendingDestroy(world);
-    for (const EntityId entity : runtime->Rebind)
-    {
-        Attachment* attachment = world.TryGet<Attachment>(entity);
-        const AnimBoundRig* rig = attachment != nullptr ? BoundRigOf(world, attachment->Root) : nullptr;
-        if (attachment == nullptr || rig == nullptr)
-            continue;
-        const RigSocketIndex index = rig->FindSocket(attachment->Socket.View());
-        attachment->RigGeneration = rig->Generation;
-        if (!index.IsValid())
-        {
-            const bool wasBound = attachment->Binding == AttachmentBinding::Joint;
-            attachment->Binding = AttachmentBinding::Lost;
-            if (runtime->Log != nullptr && wasBound)
-                runtime->Log->Warn("attachment_socket_lost: entity {}:{} stays where it was; its rig '{}' no longer "
-                                   "has a socket named '{}'.",
-                                   entity.Index, entity.Generation, rig->RigPath, attachment->Socket.View());
-            continue;
-        }
-        attachment->Binding = AttachmentBinding::Joint;
-        attachment->Joint = rig->Sockets[index.Value].Joint;
-        attachment->SocketOffset = rig->Sockets[index.Value].Offset;
-        attachment->Skeleton = rig->Skeleton;
-    }
+    RebindReloaded(world, *runtime);
 }
 
 std::optional<Transform3f> PresentedSocketPose(World& world, EntityId root, std::string_view socket,
@@ -561,6 +627,7 @@ std::optional<Transform3f> PresentedSocketPose(World& world, EntityId root, std:
 {
     if (!world.IsAlive(root))
         return std::nullopt;
+    root = SocketBodyOf(world, root, socket);
     const AnimBoundRig* rig = BoundRigOf(world, root);
     const RigSocketIndex index = rig != nullptr ? rig->FindSocket(socket) : RigSocketIndex{};
     const AnimRigBindings* bindings = world.TryGetResource<AnimRigBindings>();

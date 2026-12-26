@@ -96,7 +96,7 @@ struct OrbitRighting
 // How the orbit reaches back to `camera` from the upright pivot over `body` as it is drawn `now`. After a crossing that
 // tilts the body, `righting` eases the boom from where the link carried it to upright.
 [[nodiscard]] SpringArmReach OrbitReach(const World& world, const OrbitCameraState& orbit, OrbitRighting& righting,
-                                        EntityId body, EntityId camera, const CameraEffectClock& now);
+                                        EntityId body, EntityId camera, const PresentationClock& now);
 
 //=============================================================================
 // OrbitCameraSystem
