@@ -2,6 +2,7 @@
 
 #include "data/DataAssetFiles.h"
 #include "documents/DocumentSourceSet.h"
+#include "project/ProjectFileSteps.h"
 #include "properties/AssetCandidates.h"
 
 #include <assets/cook/AssetFiles.h>
@@ -370,8 +371,9 @@ void DataDocumentStore::Unobserve(std::size_t token)
 
 void DataDocumentStore::AppendChangedDocuments(std::vector<DocumentRef>& out)
 {
+    // One whose file a step put away is there only for a redo.
     for (const Entry& entry : Open_)
-        if (entry.Document->IsDirty() || entry.Document->IsEditing())
+        if ((entry.Document->IsDirty() || entry.Document->IsEditing()) && !IsTrashedAsset(entry.Document->VirtualPath()))
             out.push_back(RefOf(*entry.Document));
 }
 
