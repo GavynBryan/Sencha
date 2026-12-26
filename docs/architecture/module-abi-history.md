@@ -4697,3 +4697,10 @@ definition declares. `SENCHA_TITLED_BY` names the member a list's records are ti
 `CandidateMeasureDefinition` gains `KindOnceBound`. `DataReferenceConstraints` gains `NamedIn`, the catalog a String field
 names something in. A selection table or candidate evaluation that scored a yes or no by a curve, or by nothing, is refused
 and says to write `expect`. No save, wire or cooked format changes.
+
+## v270
+
+**A decision can be made outside an agent.** `LeasedBinding.h`, `TacticTable.h`, `DecisionStateGraph.h` and
+`DecisionTransition.h` move from the engine's sources to its installed headers, so the editor decides by the same code as
+the game. `ChooseTactic` is the exits, the hold and the choice of one decision, and `IsHeldTo` says whether an agent may
+turn from what it runs. No type that was public changes, and no save, wire or cooked format does.

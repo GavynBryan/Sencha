@@ -2,7 +2,6 @@
 
 #include "DecisionBindings.h"
 #include "DecisionRecord.h"
-#include "DecisionTransition.h"
 #include "VisitedPlaces.h"
 
 #include <abilities/AbilityActivations.h>
@@ -15,6 +14,7 @@
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <logic/Claims.h>
 #include <logic/decision/DecisionAllies.h>
+#include <logic/decision/DecisionTransition.h>
 #include <navigation/NavAgent.h>
 #include <navigation/NavRouteFollowing.h>
 #include <navigation/NavTraversal.h>
@@ -152,14 +152,10 @@ namespace
         return agent.Option < runtime.Options.size() && agent.Running.IsValid() && !IsAbilityLive(world, self, agent.Running);
     }
 
-    // Held to the option it runs, until an exit takes it out of the state that lists it.
     [[nodiscard]] bool IsCommitted(const World& world, EntityId self, const DecisionAgent& agent,
                                    const BoundDecisionProfile& runtime)
     {
-        const BoundDecisionState* state = runtime.Graph.At(agent.State);
-        const DecisionAction* underway = runtime.ActionOf(agent.Option);
-        const bool left = state != nullptr && !state->Tactics.Contains(agent.Option);
-        return !left && underway != nullptr && underway->Commits && IsAbilityLive(world, self, agent.Running);
+        return IsHeldTo(runtime.Graph, agent, runtime.ActionOf(agent.Option), IsAbilityLive(world, self, agent.Running));
     }
 
     // Committed, with no exit that could cut it short.
@@ -692,18 +688,18 @@ struct DecisionAgents::State
                                            .Seed = SelectionSeed(self, agent) },
                          Selection, &record.Trace);
         record.WeighedIn = agent.State;
-        const std::optional<std::uint32_t> exit =
-            TakeExit(runtime->Graph, agent, { .Ended = started ? std::nullopt : ended, .Committed = committed }, run, record.Exits);
+        const DecisionOutcome outcome = ChooseTactic(
+            runtime->Graph, agent, { .Ended = started ? std::nullopt : ended, .Committed = committed }, run, record.Exits);
         record.State = agent.State;
-        if (exit)
-            record.Entered = DescribeExitTaken(record, *exit);
-        else if (committed)
+        if (outcome.Exit)
+            record.Entered = DescribeExitTaken(record, *outcome.Exit);
+        if (outcome.Held)
         {
             record.Note = std::format("holding {}, which commits", runtime->Options[agent.Option].Name);
             return;
         }
 
-        const SelectionResult result = run.Choose(runtime->Graph.At(agent.State)->Tactics);
+        const SelectionResult& result = outcome.Choice;
         if (result.Status != SelectionStatus::Success)
         {
             StopWaiting(self);

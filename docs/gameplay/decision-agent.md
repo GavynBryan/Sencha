@@ -324,6 +324,35 @@ one that names a tactic its state does not list, is an error when the file loads
 A place run holds 256 candidates, 16 criteria and 4096 reachable regions, one buffer
 shared by every agent.
 
+## The situation lab
+
+Kyusu's Data workspace shows two more sections on any asset that holds a profile. **What if** is a moment set by hand,
+and **What it does** is what an agent of that profile would do then, and why.
+
+What can be set comes from the profile itself:
+
+- **It is**: the state it is in and for how long, what it runs, since when, and whether that has just ended.
+- **It finds that**: one control for each question its tactics, states and exits ask, however many rules ask it. A
+  question may also have no answer, as when there is no target to measure to. Until it is set it reads no, or nought;
+  how long ago a tactic ended reads as it does when none has. What the agent runs, and how long it has been in its
+  state, are said above and not asked again.
+- **There is room for it**: whether others leave it a place in each claim, and whether each tactic that goes somewhere
+  finds a place to go.
+
+The answer is the game's own. `ChooseTactic` (`logic/decision/DecisionTransition.h`) is the whole of a decision once
+its questions can be answered: the exits, the hold of a tactic that commits, and the choice. `DecisionAgents` calls it
+for each agent, and `DecisionTrial` in the editor calls it with answers set by hand. When what it chose finds nowhere to
+go it decides again without that tactic, as an agent does, and the sheet says what it tried first.
+
+The situation is the editor's and is never saved. It goes by names, so it stands while the profile, or a tactic it uses,
+is edited, and the answer follows each edit.
+
+What it does not cover:
+
+- The agent holds every ability its tactics run. Whether an enemy's prefab grants them is not asked.
+- A place is found or it is not. Which place, and what each was worth, is not shown.
+- An ability that refuses to start is not shown.
+
 ## Slots
 
 A slot of a place evaluation names the query that fills it

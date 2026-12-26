@@ -1,8 +1,8 @@
 #pragma once
 
-#include "DecisionStateGraph.h"
-
+#include <logic/decision/DecisionAction.h>
 #include <logic/decision/DecisionAgent.h>
+#include <logic/decision/DecisionStateGraph.h>
 #include <logic/selection/SelectionRun.h>
 
 #include <cstdint>
@@ -39,3 +39,23 @@ struct DecisionProgress
 std::optional<std::uint32_t> TakeExit(const DecisionStateGraph& graph, DecisionAgent& agent,
                                       const DecisionProgress& progress, SelectionRun& run,
                                       std::vector<DecisionExitOutcome>& outcomes);
+
+// Whether an ability that commits holds the agent to `running`, the action of its option: until it ends, or an
+// exit takes the agent out of the state that lists it.
+[[nodiscard]] bool IsHeldTo(const DecisionStateGraph& graph, const DecisionAgent& agent, const DecisionAction* running,
+                            bool abilityLives);
+
+struct DecisionOutcome
+{
+    // The exit taken, by its index in the state the agent was in.
+    std::optional<std::uint32_t> Exit{};
+    // The agent goes on with what it runs, which commits, so nothing was weighed.
+    bool Held = false;
+    // What it chose in the state it is in now, unless held.
+    SelectionResult Choice{};
+};
+
+// One decision: an exit if one is open, then a tactic of the state the agent is in.
+[[nodiscard]] DecisionOutcome ChooseTactic(const DecisionStateGraph& graph, DecisionAgent& agent,
+                                           const DecisionProgress& progress, SelectionRun& run,
+                                           std::vector<DecisionExitOutcome>& outcomes);

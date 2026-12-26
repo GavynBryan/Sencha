@@ -1,4 +1,4 @@
-#include "DecisionTransition.h"
+#include <logic/decision/DecisionTransition.h>
 
 namespace
 {
@@ -72,4 +72,22 @@ std::optional<std::uint32_t> TakeExit(const DecisionStateGraph& graph, DecisionA
             return index;
     }
     return std::nullopt;
+}
+
+bool IsHeldTo(const DecisionStateGraph& graph, const DecisionAgent& agent, const DecisionAction* running, bool abilityLives)
+{
+    const BoundDecisionState* state = graph.At(agent.State);
+    const bool left = state != nullptr && !state->Tactics.Contains(agent.Option);
+    return !left && running != nullptr && running->Commits && abilityLives;
+}
+
+DecisionOutcome ChooseTactic(const DecisionStateGraph& graph, DecisionAgent& agent, const DecisionProgress& progress,
+                             SelectionRun& run, std::vector<DecisionExitOutcome>& outcomes)
+{
+    DecisionOutcome outcome;
+    outcome.Exit = TakeExit(graph, agent, progress, run, outcomes);
+    outcome.Held = !outcome.Exit && progress.Committed;
+    if (!outcome.Held)
+        outcome.Choice = run.Choose(graph.States[agent.State].Tactics);
+    return outcome;
 }
