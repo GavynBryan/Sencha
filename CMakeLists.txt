@@ -143,6 +143,7 @@ add_subdirectory(tools/export-table)
 add_subdirectory(engine)
 if(SENCHA_ENABLE_COOK)
     add_subdirectory(cook)
+    add_subdirectory(level)
 endif()
 
 add_subdirectory(app)

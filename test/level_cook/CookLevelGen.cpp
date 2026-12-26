@@ -9,7 +9,7 @@
 // template content (turret_mount, spin) cooks intact with no
 // module load.
 
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 
 #include <app/GeneratedRegistration.h>
@@ -66,8 +66,7 @@ TEST(CookLevel, Generate)
         if (level.empty())
             continue;
         const DocumentCookResult result = CookDocument(
-            std::filesystem::path(level), std::filesystem::path(root),
-            /*cellSize*/ 16.0, &logging, &assets, {}, { .ForceRebuild = true });
+            std::filesystem::path(level), std::filesystem::path(root), &logging, &assets, { .ForceRebuild = true });
         ASSERT_TRUE(result.Success) << level << ": " << result.Error;
         std::printf(
             "cooked '%.*s': cells=%zu directLights=%zu atlas=%ux%u probes=%zu\n",

@@ -4,7 +4,7 @@
 #include "authoring/AbilityReadables.h"
 #include "authoring/AbilityWorkbench.h"
 #include "data/DataPath.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "properties/SettingProperties.h"
 #include "vocabulary/AuthoredValueRows.h"
 #include "vocabulary/VocabularyCatalog.h"

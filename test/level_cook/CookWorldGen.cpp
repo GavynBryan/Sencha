@@ -1,5 +1,5 @@
 #include "document/DocumentSerialization.h"
-#include "document/WorldCook.h"
+#include "cook/WorldCook.h"
 #include "document/WorldDocument.h"
 
 #include <app/GeneratedRegistration.h>
@@ -37,6 +37,6 @@ TEST(CookWorld, Generate)
 
     WorldDocument world(logging);
     ASSERT_TRUE(world.LoadWorld(worldPath)) << worldPath;
-    const WorldCookResult cooked = CookWorld(world, std::filesystem::path(root), 16.0, logging, &assets);
+    const WorldCookResult cooked = CookWorld(world, std::filesystem::path(root), logging, &assets);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
 }

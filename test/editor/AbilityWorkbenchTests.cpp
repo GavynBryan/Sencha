@@ -11,7 +11,7 @@
 #include "data/DataDocument.h"
 #include "data/DataPath.h"
 #include "data/DataProperties.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "documents/DocumentSourceSet.h"
 #include "presenters/PropertySheet.h"
 #include "../support/LooseContent.h"

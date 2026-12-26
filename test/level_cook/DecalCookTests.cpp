@@ -2,9 +2,9 @@
 
 #include "DecalLevelFixture.h"
 
-#include "document/CookGraph.h"
+#include "cook/CookGraph.h"
 #include "document/EntityNameComponent.h"
-#include "document/WorldCook.h"
+#include "cook/WorldCook.h"
 #include "document/WorldDocument.h"
 
 #include "../support/CookedWorld.h"
@@ -133,7 +133,7 @@ TEST_F(DecalCookTest, EachZoneOfAWorldHoldsItsOwnDecal)
     furnish(32.0f, materials[1]);
     ASSERT_TRUE(world.SaveWorldAs((Root / "two.sworld").string()));
 
-    const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, &Assets);
+    const WorldCookResult cooked = CookWorld(world, Root, Logging, &Assets);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
     const WorldPartitionManifest manifest = ReadCookedWorld(cooked.CookedManifestPath);
     ASSERT_EQ(manifest.Zones.size(), 2u);
@@ -287,7 +287,7 @@ TEST_F(DecalOnAMeshTest, OneInAPlacedPrefabLiesOnThePrefabsMesh)
     street.SetContentRoots({ Root });
     street.SetAssetEnvironment(Assets);
     ASSERT_TRUE(street.PlaceSceneInstance("asset://prefabs/sign.sscene", Facing({}), {}, nullptr).IsValid());
-    const CookedLevel level = ReadLevel(CookDocument(street, "street", Root, 16.0, Logging, &Assets));
+    const CookedLevel level = ReadLevel(CookDocument(street, "street", Root, Logging, &Assets));
 
     ASSERT_EQ(level.Decals.size(), 1u);
     EXPECT_TRUE(level.Decals[0].IsOnAMesh());

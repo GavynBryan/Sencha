@@ -1,7 +1,7 @@
 #include "logic/LogicCommandRows.h"
 
 #include "data/DataArrayEdit.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "logic/LogicExitRows.h"
 #include "logic/LogicStepRows.h"
 #include "properties/PropertyMoveVerbs.h"

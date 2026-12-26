@@ -2,7 +2,7 @@
 
 #include "LevelLocation.h"
 #include "document/BrushComponents.h"
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/EditorDocument.h"
 #include "document/EntityLabel.h"
 #include "document/WorldDocument.h"

@@ -7,7 +7,7 @@
 #include "../support/BenchRecorder.h"
 
 #include "document/DocumentSerialization.h"
-#include "document/LinkCook.h"
+#include "cook/LinkCook.h"
 #include "document/WorldDocument.h"
 #include "scene_source/Json5Convert.h"
 #include "scene_source/Json5Parser.h"

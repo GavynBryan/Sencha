@@ -5,7 +5,7 @@
 #include "authoring/ParticleSubtypeAuthoring.h"
 #include "data/DataArrayEdit.h"
 #include "data/DataDocument.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 
 #include <particles/ParticleEffect.h>
 

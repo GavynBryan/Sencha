@@ -1,6 +1,6 @@
 #include "CookedSmapReaders.h"
-#include "document/CookGraph.h"
-#include "document/DocumentCook.h"
+#include "cook/CookGraph.h"
+#include "cook/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 
@@ -61,7 +61,7 @@ protected:
         fs::create_directories(Level.parent_path());
         ASSERT_TRUE(doc.SaveAs(Level.generic_string()));
 
-        const DocumentCookResult cooked = CookDocument(Level, Root, 16.0);
+        const DocumentCookResult cooked = CookDocument(Level, Root);
         ASSERT_TRUE(cooked.Success) << cooked.Error;
         First = Sidecars();
         ASSERT_TRUE(First.Collision && First.Probes && First.Navigation && First.Acoustics);
@@ -99,7 +99,7 @@ protected:
     [[nodiscard]] DocumentCookResult CookRenderMeshesOnly(LoggingProvider* logging = nullptr) const
     {
         const CookProfile profile = RenderMeshesOnly();
-        return CookDocument(Level, Root, 16.0, logging, nullptr, {}, DocumentCookOptions{ .Profile = &profile });
+        return CookDocument(Level, Root, logging, nullptr, DocumentCookOptions{ .Profile = &profile });
     }
 
     [[nodiscard]] SmapSidecars Sidecars() const
@@ -147,14 +147,14 @@ TEST_F(PreservedSidecarCookTest, ACookThatBakesNoneStillNamesThemAll)
 TEST_F(PreservedSidecarCookTest, AZoneWhoseContentChangedKeepsTheCollisionOfItsLastCook)
 {
     DocumentCookOptions asZone{ .OutputNamespace = "_world-generations/world/1" };
-    const DocumentCookResult before = CookDocument(Level, Root, 16.0, nullptr, nullptr, {}, asZone);
+    const DocumentCookResult before = CookDocument(Level, Root, nullptr, nullptr, asZone);
     ASSERT_TRUE(before.Success) << before.Error;
     const std::string shape = ReadCookedScene(before.CookedScenePath).Sidecars.Collision.value().Shape.Path;
 
     WriteLevelWithoutBrushes();
     const CookProfile profile = RenderMeshesOnly();
     asZone.Profile = &profile;
-    const DocumentCookResult after = CookDocument(Level, Root, 16.0, nullptr, nullptr, {}, asZone);
+    const DocumentCookResult after = CookDocument(Level, Root, nullptr, nullptr, asZone);
     ASSERT_TRUE(after.Success) << after.Error;
     ASSERT_NE(after.CookedScenePath, before.CookedScenePath);
     EXPECT_EQ(ReadCookedScene(after.CookedScenePath).Sidecars.Collision.value().Shape.Path, shape);
@@ -168,17 +168,35 @@ TEST_F(PreservedSidecarCookTest, WithdrawnCollisionIsNoLongerNamed)
     profile.TargetSteps = { std::string(CookStepIds::RenderMeshes) };
     profile.OutputPolicies = { { std::string(CookOutputFamilies::Collision), CookOutputDisposition::Withdraw } };
     const DocumentCookResult result =
-        CookDocument(Level, Root, 16.0, nullptr, nullptr, {}, DocumentCookOptions{ .Profile = &profile });
+        CookDocument(Level, Root, nullptr, nullptr, DocumentCookOptions{ .Profile = &profile });
     ASSERT_TRUE(result.Success) << result.Error;
     EXPECT_FALSE(Sidecars().Collision.has_value());
     EXPECT_FALSE(fs::exists(Root / kCollision));
     EXPECT_TRUE(Sidecars().Probes.has_value());
 }
 
+TEST_F(PreservedSidecarCookTest, AProfileChangedToWithdrawCollisionIsNotUpToDate)
+{
+    CookProfile profile = BuiltInCookProfiles().front();
+    profile.Id = "of_the_project";
+    const DocumentCookOptions options{ .Profile = &profile };
+    ASSERT_TRUE(CookDocument(Level, Root, nullptr, nullptr, options).Success);
+    ASSERT_TRUE(CookDocument(Level, Root, nullptr, nullptr, options).CacheHit);
+
+    std::ranges::find(profile.OutputPolicies, CookOutputFamilies::Collision, &CookOutputPolicy::Family)->Disposition =
+        CookOutputDisposition::Withdraw;
+    const DocumentCookResult result = CookDocument(Level, Root, nullptr, nullptr, options);
+    ASSERT_TRUE(result.Success) << result.Error;
+    EXPECT_FALSE(result.CacheHit);
+    EXPECT_FALSE(Sidecars().Collision.has_value());
+    EXPECT_FALSE(fs::exists(Root / kCollision));
+    EXPECT_TRUE(CookDocument(Level, Root, nullptr, nullptr, options).CacheHit);
+}
+
 TEST_F(PreservedSidecarCookTest, ALevelWithNothingLeftToStandOnDropsItsCollision)
 {
     WriteLevelWithoutBrushes();
-    ASSERT_TRUE(CookDocument(Level, Root, 16.0).Success);
+    ASSERT_TRUE(CookDocument(Level, Root).Success);
     EXPECT_FALSE(Sidecars().Collision.has_value());
     EXPECT_FALSE(fs::exists(Root / kCollision));
 }
@@ -248,7 +266,7 @@ TEST_F(PreservedSidecarCookTest, AForcedRecookWritesTheSameBytes)
     const auto first = cooked();
     DocumentCookOptions options;
     options.ForceRebuild = true;
-    ASSERT_TRUE(CookDocument(Level, Root, 16.0, nullptr, nullptr, {}, options).Success);
+    ASSERT_TRUE(CookDocument(Level, Root, nullptr, nullptr, options).Success);
     EXPECT_EQ(cooked(), first);
 }
 

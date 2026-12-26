@@ -376,39 +376,37 @@ std::vector<PropertyNode> PartitionOutline::WorldNodes() const
 
     // What streaming would load around the focus, with what-if overrides that
     // edit nothing.
-    if (WorldViewSettings* view = world.ViewSettings())
+    const WorldViewSettings& view = Workspace.WorldView;
+    PropertyNode preview = GroupProperty("preview", "Streaming preview");
+    preview.Children.push_back(ToggleProperty("preview.on", "Show", view.StreamingPreview));
+    const ZoneId focus = view.PreviewFocus.IsValid() ? view.PreviewFocus : world.FocusZone();
+    if (view.StreamingPreview && focus.IsValid())
     {
-        PropertyNode preview = GroupProperty("preview", "Streaming preview");
-        preview.Children.push_back(ToggleProperty("preview.on", "Show", view->StreamingPreview));
-        const ZoneId focus = view->PreviewFocus.IsValid() ? view->PreviewFocus : world.FocusZone();
-        if (view->StreamingPreview && focus.IsValid())
+        const WorldPartitionStreamingConfig resolved =
+            ResolveGraphStreamingConfig(manifest, focus, WorldPartitionStreamingConfig{});
+        preview.Children.push_back(Inheritable("preview.hops", "Hops",
+                                               std::to_string(view.PreviewHopCount.value_or(resolved.HopCount)),
+                                               view.PreviewHopCount.has_value(), "What-if: edits nothing"));
+        preview.Children.push_back(Inheritable(
+            "preview.radius", "Radius", std::format("{:g}", view.PreviewRadius.value_or(static_cast<float>(resolved.Radius))),
+            view.PreviewRadius.has_value(), "What-if: edits nothing"));
+        preview.Children.push_back(Inheritable(
+            "preview.cap", "Cap", std::to_string(view.PreviewResidentCap.value_or(resolved.ResidentZoneCap)),
+            view.PreviewResidentCap.has_value(), "What-if: edits nothing"));
+        const std::vector<ZoneDemandRecord> demand =
+            ComputeZoneDemand(manifest, world.Index(), focus, {},
+                              ResolvePreviewStreamingConfig(manifest, focus, view), &view.PreviewFocusPosition);
+        for (const ZoneDemandRecord& record : demand)
         {
-            const WorldPartitionStreamingConfig resolved =
-                ResolveGraphStreamingConfig(manifest, focus, WorldPartitionStreamingConfig{});
-            preview.Children.push_back(Inheritable("preview.hops", "Hops",
-                                                   std::to_string(view->PreviewHopCount.value_or(resolved.HopCount)),
-                                                   view->PreviewHopCount.has_value(), "What-if: edits nothing"));
-            preview.Children.push_back(Inheritable(
-                "preview.radius", "Radius", std::format("{:g}", view->PreviewRadius.value_or(static_cast<float>(resolved.Radius))),
-                view->PreviewRadius.has_value(), "What-if: edits nothing"));
-            preview.Children.push_back(Inheritable(
-                "preview.cap", "Cap", std::to_string(view->PreviewResidentCap.value_or(resolved.ResidentZoneCap)),
-                view->PreviewResidentCap.has_value(), "What-if: edits nothing"));
-            const std::vector<ZoneDemandRecord> demand =
-                ComputeZoneDemand(manifest, world.Index(), focus, {},
-                                  ResolvePreviewStreamingConfig(manifest, focus, *view), &view->PreviewFocusPosition);
-            for (const ZoneDemandRecord& record : demand)
-            {
-                std::string why = DescribeZoneDemandReasons(record);
-                why += IsDemandedFor(record, ZoneDemandReason::Focus) ? ", live"
-                     : record.Desired.Visible                        ? ", render preload"
-                                                                     : ", dormant preload";
-                preview.Children.push_back(
-                    NoteProperty("demand:" + ZoneIdToString(record.Zone), ZoneDisplayName(manifest, record.Zone), std::move(why)));
-            }
+            std::string why = DescribeZoneDemandReasons(record);
+            why += IsDemandedFor(record, ZoneDemandReason::Focus) ? ", live"
+                 : record.Desired.Visible                        ? ", render preload"
+                                                                 : ", dormant preload";
+            preview.Children.push_back(
+                NoteProperty("demand:" + ZoneIdToString(record.Zone), ZoneDisplayName(manifest, record.Zone), std::move(why)));
         }
-        group.Children.push_back(std::move(preview));
     }
+    group.Children.push_back(std::move(preview));
     const PresentationLayerStack below = PresentationLayersAt(GameLayer(), nullptr, ZoneId{}, nullptr);
     return { std::move(group), PresentationProperties(manifest.Presentation, below.Layers()) };
 }
@@ -572,23 +570,21 @@ PropertyEditResult PartitionOutline::CommitEdit(std::string_view key, std::strin
     }
     case Picked::World:
     {
-        WorldViewSettings* view = world.ViewSettings();
-        if (view == nullptr)
-            return PropertyEditResult::Gone;
+        WorldViewSettings& view = Workspace.WorldView;
         if (key == "preview.on")
         {
             const std::optional<bool> on = ParseToggle(value);
             if (!on.has_value())
                 return PropertyEditResult::Refused;
-            view->StreamingPreview = *on;
+            view.StreamingPreview = *on;
             return PropertyEditResult::Applied;
         }
         if (key == "preview.radius")
         {
             if (value.empty())
-                view->PreviewRadius.reset();
+                view.PreviewRadius.reset();
             else if (const std::optional<double> radius = ParseNumber(value, 0.0))
-                view->PreviewRadius = static_cast<float>(*radius);
+                view.PreviewRadius = static_cast<float>(*radius);
             else
                 return PropertyEditResult::Refused;
             return PropertyEditResult::Applied;
@@ -598,7 +594,7 @@ PropertyEditResult PartitionOutline::CommitEdit(std::string_view key, std::strin
             const std::optional<std::optional<int32_t>> parsed = count(value, key == "preview.hops" ? 0 : 1);
             if (!parsed.has_value())
                 return PropertyEditResult::Refused;
-            (key == "preview.hops" ? view->PreviewHopCount : view->PreviewResidentCap) =
+            (key == "preview.hops" ? view.PreviewHopCount : view.PreviewResidentCap) =
                 parsed->has_value() ? std::optional<int>(**parsed) : std::nullopt;
             return PropertyEditResult::Applied;
         }

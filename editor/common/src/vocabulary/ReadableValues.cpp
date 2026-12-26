@@ -1,6 +1,6 @@
 #include "vocabulary/ReadableValues.h"
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 
 #include <core/metadata/DataSchemaFields.h>
 

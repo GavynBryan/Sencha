@@ -1,7 +1,7 @@
 #include "logic/LogicGraphKeys.h"
 
 #include "data/DataPath.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 
 #include <algorithm>
 #include <array>

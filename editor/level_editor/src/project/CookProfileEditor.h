@@ -54,12 +54,15 @@ private:
     [[nodiscard]] std::string Problem() const;
     [[nodiscard]] std::string ValueOf(std::string_view key) const;
     PropertyEditResult Set(std::string_view key, std::string_view value);
+    PropertyEditResult SetDefault(std::string_view value);
+    PropertyEditResult SetOwned(std::string_view key, std::string_view value);
 
     ProjectDescriptor& Project;
-    std::string SelectedId = "full";
+    std::string SelectedId;
     bool Dirty = false;
     std::uint64_t Changes = 0;
     std::string Message;
     std::string EditKey;
     std::string EditBegan;
+    std::string DefaultBegan; // unticking says no profile, so the one before is kept here
 };

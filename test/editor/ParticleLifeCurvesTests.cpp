@@ -6,7 +6,7 @@
 
 #include "authoring/ParticleEmitterEdits.h"
 #include "authoring/ParticleLifeCurves.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 
 #include <particles/ParticleEffect.h>
 

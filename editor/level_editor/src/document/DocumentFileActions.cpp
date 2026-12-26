@@ -3,8 +3,8 @@
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleTypes.h>
 
-#include "EditorDocument.h"
-#include "WorldDocument.h"
+#include "document/EditorDocument.h"
+#include "document/WorldDocument.h"
 #include "project/MaterialLibrary.h"
 #include "selection/SelectionService.h"
 #include "meshedit/MeshEditService.h"

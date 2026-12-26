@@ -1,8 +1,8 @@
 #include "PlacedAcousticLinks.h"
 
-#include "EditorDocument.h"
-#include "LinkCook.h"
-#include "WorldDocument.h"
+#include "document/EditorDocument.h"
+#include "cook/LinkCook.h"
+#include "document/WorldDocument.h"
 
 #include <world/registry/Registry.h>
 

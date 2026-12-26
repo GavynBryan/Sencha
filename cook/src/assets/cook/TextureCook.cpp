@@ -438,7 +438,7 @@ ImportResult ImportImageAsTexture(const Image& image,
 
     CookedArtifact artifact;
     artifact.Path = AssetPathOf(input.SourceRelPath);
-    artifact.FileRelPath = ".cooked/" + std::string(input.SourceRelPath) + ".stex";
+    artifact.FileRelPath = CookedFilePath(input.SourceRelPath) + ".stex";
     artifact.Type = AssetType::Texture;
     if (!output.WriteBytes(artifact.FileRelPath, stexBytes))
         return ImportResult{ .Error = std::format("{}: artifact write failed", importer) };

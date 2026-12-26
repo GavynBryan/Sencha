@@ -1,18 +1,17 @@
 #include "CookSession.h"
 
-#include "document/CookGraph.h"
-#include "document/DocumentRecook.h"
-#include "document/PublishedCook.h"
+#include "cook/CookGraph.h"
+#include "cook/DocumentRecook.h"
+#include "cook/PublishedCook.h"
 #include "document/EditorDocument.h"
-#include "document/LinkCook.h"
-#include "document/WorldCook.h"
+#include "cook/LinkCook.h"
+#include "cook/WorldCook.h"
 #include "document/WorldDocument.h"
 #include "project/Project.h"
 
 #include <assets/cook/ContentManifestCook.h>
 #include <core/assets/AssetPath.h>
 #include <assets/runtime/ContentMount.h>
-#include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleTypes.h>
 #include <core/logging/Logger.h>
@@ -95,38 +94,6 @@ struct CookSession::SharedState
 
 namespace
 {
-    LightingCookParams ReadLightingParams(const ConsoleRegistry& console)
-    {
-        const auto read = [&console](const char* name, double fallback) {
-            return ReadCVarDouble(&console, name, fallback);
-        };
-        LightingCookParams params;
-        params.Shading.DiffuseWrap = static_cast<float>(
-            read("render.style.diffuse_wrap", params.Shading.DiffuseWrap));
-        params.LuxelSize = static_cast<float>(
-            read("editor.cook.lightmap_luxel", params.LuxelSize));
-        params.MaxAtlasSize = static_cast<std::uint32_t>(
-            read("editor.cook.lightmap_max_size", params.MaxAtlasSize));
-        params.ConeDegrees = static_cast<float>(
-            read("editor.cook.lightmap_cone", params.ConeDegrees));
-        params.Probe.BounceAlbedo = static_cast<float>(
-            read("editor.cook.probe_albedo", params.Probe.BounceAlbedo));
-        params.Probe.SkyColor = Vec3d(
-            static_cast<float>(read("render.ambient.sky_r", 0.10)),
-            static_cast<float>(read("render.ambient.sky_g", 0.12)),
-            static_cast<float>(read("render.ambient.sky_b", 0.15)));
-        params.Probe.GroundColor = Vec3d(
-            static_cast<float>(read("render.ambient.ground_r", 0.04)),
-            static_cast<float>(read("render.ambient.ground_g", 0.03)),
-            static_cast<float>(read("render.ambient.ground_b", 0.02)));
-        params.Ao.Enabled = read("editor.cook.ao_enabled", params.Ao.Enabled ? 1.0 : 0.0) != 0.0;
-        params.Ao.MaxDistance = static_cast<float>(
-            read("editor.cook.ao_radius", params.Ao.MaxDistance));
-        params.Ao.RayCount = static_cast<std::uint32_t>(
-            read("editor.cook.ao_rays", params.Ao.RayCount));
-        return params;
-    }
-
     bool WorldHoldsScene(const WorldDocument& world, const std::filesystem::path& scene)
     {
         const auto same = [&](std::string_view sceneRef) {
@@ -138,10 +105,9 @@ namespace
     }
 }
 
-CookSession::CookSession(LoggingProvider& logging, ConsoleRegistry& console, AsyncTaskQueue& tasks,
-                         WorldDocument& world, ProjectDescriptor* project, RuntimeAssets* assets)
+CookSession::CookSession(LoggingProvider& logging, AsyncTaskQueue& tasks, WorldDocument& world,
+                         ProjectDescriptor* project, RuntimeAssets* assets)
     : Logging(logging)
-    , Console(console)
     , Tasks(tasks)
     , World_(world)
     , Project_(project)
@@ -154,11 +120,6 @@ CookSession::~CookSession()
 {
     State->OnFinished = {};
     Cancel();
-}
-
-double CookSession::CellSize() const
-{
-    return ReadCVarDouble(&Console, "editor.cook.cell_size", 16.0);
 }
 
 bool CookSession::Refuse(std::string error)
@@ -188,7 +149,7 @@ CookSession::Work CookSession::CollectScene(const EditorDocument& document, std:
         SceneObserver(document);
     const std::filesystem::path assetsRoot = Project_->AssetsRoot();
     std::optional<DocumentCookInput> input = CollectLevelCookInput(
-        document, assetsRoot, CellSize(), Logging, Assets_, ReadLightingParams(Console), options, &error);
+        document, assetsRoot, Logging, Assets_, options, &error);
     if (!input.has_value())
         return {};
     auto inputBox = std::make_shared<std::optional<DocumentCookInput>>(std::move(*input));
@@ -227,7 +188,7 @@ CookSession::Work CookSession::CollectWorld(WorldDocument& world, const Document
 {
     const std::filesystem::path assetsRoot = Project_->AssetsRoot();
     std::optional<WorldCookInput> input = CollectWorldCookInput(
-        world, assetsRoot, CellSize(), Logging, Assets_, ReadLightingParams(Console), options, &error);
+        world, assetsRoot, Logging, Assets_, options, &error);
     if (!input.has_value())
         return {};
     auto inputBox = std::make_shared<std::optional<WorldCookInput>>(std::move(*input));
@@ -456,9 +417,9 @@ bool CookSession::StartById(std::string_view profileId,
 std::optional<CookProfile> CookSession::FindProfile(std::string_view profileId) const
 {
     const std::vector<CookProfile> profiles = AvailableProfiles();
-    const auto found = std::ranges::find_if(profiles, [profileId](const CookProfile& profile) {
-        return profile.Id == profileId || profile.Name == profileId;
-    });
+    auto found = std::ranges::find(profiles, profileId, &CookProfile::Id);
+    if (found == profiles.end())
+        found = std::ranges::find(profiles, profileId, &CookProfile::Name);
     return found != profiles.end() ? std::optional(*found) : std::nullopt;
 }
 
@@ -467,6 +428,11 @@ std::vector<CookProfile> CookSession::AvailableProfiles() const
     if (Project_ == nullptr)
         return ResolveCookProfiles({});
     return ResolveCookProfiles(Project_->CookProfiles);
+}
+
+std::string CookSession::DefaultProfileId() const
+{
+    return Project_ != nullptr ? Project_->DefaultCookProfile : std::string(kFullCookProfileId);
 }
 
 void CookSession::RecookDependents(std::span<const std::string> savedSources)
@@ -479,8 +445,8 @@ void CookSession::RecookDependents(std::span<const std::string> savedSources)
             "cook: a cook is running; dependents of the saved scenes are not recooked");
         return;
     }
-    (void)RecookComposedDependents(savedSources, Project_->ContentRootPaths(), Project_->AssetsRoot(), CellSize(),
-                                   Logging, Assets_, ReadLightingParams(Console));
+    (void)RecookComposedDependents(savedSources, Project_->ContentRootPaths(), Project_->AssetsRoot(),
+                                   AvailableProfiles(), Project_->DefaultCookProfile, Logging, Assets_);
 }
 
 void CookSession::Cancel()
@@ -585,55 +551,11 @@ std::uint64_t CookSession::PublicationSerial() const
 
 void CookSession::RegisterCommands(ConsoleRegistry& registry, std::string_view commandOwner)
 {
-    registry.RegisterCVar({
-        .Name = "editor.cook.cell_size",
-        .Owner = "editor",
-        .Type = CVarType::Double,
-        .DefaultValue = 16.0,
-        .CurrentValue = 16.0,
-        .Flags = CVarFlags::Archive,
-        .Help = "World-space grid size used to cluster level geometry into cells.",
-        .Source = { "editor" },
-        .Min = 0.0,
-    });
-
-    const auto registerBakeDouble = [&registry](const char* name, double defaultValue,
-                                                const char* help, double min, double max)
-    {
-        registry.RegisterCVar({
-            .Name = name,
-            .Owner = "editor",
-            .Type = CVarType::Double,
-            .DefaultValue = defaultValue,
-            .CurrentValue = defaultValue,
-            .Flags = CVarFlags::Archive,
-            .Help = help,
-            .Source = { "editor" },
-            .Min = min,
-            .Max = max,
-        });
-    };
-    registerBakeDouble("editor.cook.lightmap_luxel", 0.25,
-                       "World units per lightmap texel. Smaller values are finer.",
-                       0.05, 4.0);
-    registerBakeDouble("editor.cook.lightmap_max_size", 2048.0,
-                       "Maximum lightmap atlas dimension.", 128.0, 4096.0);
-    registerBakeDouble("editor.cook.lightmap_cone", 45.0,
-                       "Lightmap chart normal-cone split limit in degrees.", 5.0, 90.0);
-    registerBakeDouble("editor.cook.probe_albedo", 0.35,
-                       "Surface reflectance used by the irradiance-probe bounce.", 0.0, 1.0);
-    registerBakeDouble("editor.cook.ao_enabled", 1.0,
-                       "Whether ambient occlusion is included in lighting cooks.", 0.0, 1.0);
-    registerBakeDouble("editor.cook.ao_radius", 1.0,
-                       "Ambient-occlusion contact reach in world units.", 0.1, 8.0);
-    registerBakeDouble("editor.cook.ao_rays", 64.0,
-                       "Ambient-occlusion hemisphere samples per texel.", 8.0, 512.0);
-
     ConsoleCommandMetadata cook;
     cook.Name = "cook";
     cook.Owner = std::string(commandOwner);
     cook.Usage = "cook [--rebuild] [profile-id] [level-name]";
-    cook.Help = "Start an incremental cook with a named profile. The profile defaults to full.";
+    cook.Help = "Start an incremental cook with a named profile. The profile defaults to the project's.";
     cook.Callback = [this](ConsoleExecutionContext&, std::span<const std::string> args)
     {
         ConsoleResult result;
@@ -650,16 +572,12 @@ void CookSession::RegisterCommands(ConsoleRegistry& registry, std::string_view c
             result.Info("cook cancellation requested");
             return result;
         }
-        std::string profile = "full";
+        std::string profile = DefaultProfileId();
         std::string name;
         if (index < args.size())
         {
             const std::string& candidate = args[index];
-            const std::vector<CookProfile> profiles = AvailableProfiles();
-            const bool isProfile = std::ranges::any_of(
-                profiles, [&candidate](const CookProfile& value)
-                { return value.Id == candidate || value.Name == candidate; });
-            if (isProfile)
+            if (FindProfile(candidate).has_value())
             {
                 profile = candidate;
                 ++index;
