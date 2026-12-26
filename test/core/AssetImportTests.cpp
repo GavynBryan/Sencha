@@ -2,8 +2,10 @@
 #include <core/assets/AssetRegistry.h>
 #include <core/assets/LooseFile.h>
 #include <core/hash/ContentHash.h>
+#include <core/io/FileBytes.h>
 #include <core/logging/LoggingProvider.h>
 #include "../support/CookedContent.h"
+#include "../support/ScopedEnv.h"
 
 #include <gtest/gtest.h>
 
@@ -343,24 +345,29 @@ TEST(ImportOnDemand, ChangedImporterCookIdentityRecooks)
 // the cook produced.
 TEST(BlendImportIdentity, TheToolchainIsPartOfTheCookIdentity)
 {
-    int probes = 0;
-    const auto probe = [&probes](std::string version) {
-        return [&probes, version] {
-            ++probes;
-            return version;
-        };
-    };
-    BlendMeshImporter older(probe("blender 5.1.1 gltf 5.1.0"));
-    BlendMeshImporter newer(probe("blender 5.2.0 gltf 5.2.3"));
-    BlendMeshImporter same(probe("blender 5.1.1 gltf 5.1.0"));
-    EXPECT_NE(older.CookIdentity(), newer.CookIdentity());
-    EXPECT_EQ(older.CookIdentity(), same.CookIdentity());
-    // Probed once per importer, however often the driver asks.
-    EXPECT_EQ(probes, 3);
+    const auto importerOf = [](std::string version) { return BlendMeshImporter([version] { return version; }); };
+    const BlendMeshImporter older = importerOf("blender 5.1.1 gltf 5.1.0");
+    EXPECT_NE(older.CookIdentity(), importerOf("blender 5.2.0 gltf 5.2.3").CookIdentity());
+    EXPECT_EQ(older.CookIdentity(), importerOf("blender 5.1.1 gltf 5.1.0").CookIdentity());
     // A cook made without Blender is never fresh against one made with it.
-    BlendMeshImporter missing(probe("unavailable"));
-    EXPECT_NE(missing.CookIdentity(), older.CookIdentity());
+    EXPECT_NE(older.CookIdentity(), importerOf("unavailable").CookIdentity());
 }
+
+#ifndef _WIN32
+TEST(BlendImportIdentity, BlenderIsStartedOnceHoweverManyImportersAsk)
+{
+    TempAssetRoot root;
+    root.WriteFile("blender.sh", "#!/bin/sh\necho started >> \"$(dirname \"$0\")/starts\"\n");
+    std::filesystem::permissions(root.Path() / "blender.sh", std::filesystem::perms::owner_all);
+    const ScopedEnv blender("SENCHA_BLENDER", (root.Path() / "blender.sh").c_str());
+    for (int importer = 0; importer < 3; ++importer)
+        (void)BlendMeshImporter().CookIdentity();
+    std::vector<std::byte> starts;
+    if (!ReadFileBytes(root.Path() / "starts", starts))
+        GTEST_SKIP() << "an earlier test in this process asked already";
+    EXPECT_EQ(BytesAsText(starts), "started\n");
+}
+#endif
 
 TEST(ImportOnDemand, TouchedUnchangedSourceStaysFresh)
 {

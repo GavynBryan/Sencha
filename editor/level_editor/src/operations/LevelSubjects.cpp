@@ -5,7 +5,7 @@
 #include "document/EntityNameComponent.h"
 #include "document/EntityChangeSet.h"
 #include "document/commands/RenameEntityCommand.h"
-#include "meshedit/MeshElements.h"
+#include "brush/MeshElements.h"
 
 #include <core/identity/Id.h>
 #include <world/identity/PersistentIdComponent.h>

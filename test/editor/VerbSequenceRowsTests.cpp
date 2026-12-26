@@ -1,6 +1,6 @@
 #include "vocabulary/VerbSequenceRows.h"
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "properties/EntityReferenceProperty.h"
 
 #include <app/EngineVocabulary.h>

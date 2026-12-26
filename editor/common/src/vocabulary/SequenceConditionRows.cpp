@@ -1,7 +1,7 @@
 #include "vocabulary/SequenceConditionRows.h"
 
 #include "data/DataArrayEdit.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "properties/PropertyMoveVerbs.h"
 #include "properties/PropertyTree.h"
 #include "properties/SettingProperties.h"

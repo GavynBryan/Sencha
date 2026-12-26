@@ -139,8 +139,8 @@ settings this placement gives. Its slots are filled from the entity's
 change. A needed slot that is not given, or one given more than it takes, is
 logged, and the graph runs all the same.
 
-- **On the authority only.** Another machine runs none, and lets go of what it
-  held if it stops being the authority.
+- **On the authority only.** Another machine runs none and only follows them ("On
+  other machines"). It lets go of what it held if it stops being the authority.
 - **Once each fixed tick**, after the responses and before anything moves, so what
   a graph starts acts in the tick it is started.
 - **In order of persistent identity**, then those with none in entity order. Two
@@ -271,6 +271,40 @@ later form of a gained member does (`docs/gameplay/saves.md`).
 What a graph did before it was brought back is not in its history, which starts
 with *goes on from where it was*.
 
+## On other machines
+
+What a graph changes reaches the other machines as any other change does: a
+replicated entity by its snapshot, a sound once by the cosmetic relay, a hold that
+only shows something as a lasting fact (`docs/gameplay/responses.md`, "Authority and
+the network"). None of that is authored for. A body a joint moves does not travel yet, so
+a gate raised by a motor is raised on the authority alone (`docs/physics/rigid-bodies.md`,
+"Over a network").
+
+How far each graph has got is told too, as a lasting fact
+(`docs/architecture/lasting-facts.md`): the state of each graph in it, its flows and
+what they wait for, how its holds stand, and its values. A machine that follows
+compiles the same graph and puts what it is told in a run of its own, which it never
+ticks. So everything that only asks a run answers there as on the authority:
+
+- `Availability` counts it, so a player's own Use prompt says what the graph waits
+  for now.
+- `graph.waiting` lists it, with the time that is left.
+
+What cannot be known there is not guessed. `RuntimeStateKnown` is false where a graph
+listens that nothing was told of yet, or one with a value this machine cannot read: an
+entity that has not arrived, a tag this build does not have, a text or list too long to
+be sent. A condition on such a value is not known, and neither is whether the graph
+listens at an entity that such a slot holds. Each fact is read again every 16 frames, so
+a value becomes known once its entity comes.
+
+A condition is asked of this machine's own copy of the World. What it asks about may not
+be replicated, or may have changed since, so *available* here means possible, as it does
+for a response (`responses.md`, "Availability").
+
+Places in the compiled table stand for steps on the wire. `CompiledLogicGraph::Digest`
+travels with them, and a machine whose own compile has another digest follows nothing
+of that graph and logs it once: the two run different content.
+
 ## What a graph is waiting for
 
 `LogicGraphSystem` keeps the last 4,096 things graphs did, and the console tells
@@ -289,8 +323,7 @@ A step or a hold that failed is logged once for each entity, step and answer
 (`logic.graphs.log_refusals`).
 
 `AuthoredEventDispatcher::Availability` counts a graph as it counts responses
-(`docs/gameplay/responses.md`, "Availability"), on the authority: another machine
-runs no graph, so a player's Use prompt there does not count one. *Available* when something in it
+(`docs/gameplay/responses.md`, "Availability"): *available* when something in it
 would act on the event now, *blocked* when something in it listens for that event
 there but not in this state, or not on these terms.
 

@@ -17,6 +17,7 @@
 
 #include <assets/cook/SceneCookOutput.h>
 #include <assets/static_mesh/MeshSerializer.h>
+#include <core/io/FileBytes.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/ConsoleLogSink.h>
 #include <core/logging/LoggingProvider.h>
@@ -24,10 +25,12 @@
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/SceneSerializer.h>
 
+#include <cstddef>
 #include <cstdio>
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -91,17 +94,23 @@ int main(int argc, char** argv)
     RegisterEngineSceneSerializers(serializers);
 
     std::string cookError;
-    const bool cooked = WriteCookedScene(
+    std::vector<std::byte> smap;
+    const bool cooked = CompileCookedScene(
         *sceneJson,
         /*extraRefs*/ {},
         /*sidecars*/ {},
         /*presentation*/ {},
         serializers,
         [&outRoot](std::string_view assetPath) { return PhysicalPathFor(outRoot, assetPath); },
-        cookedScenePath, &cookError);
+        smap, &cookError);
     if (!cooked)
     {
         std::fprintf(stderr, "GenerateCubeDemoAssets: %s\n", cookError.c_str());
+        return 1;
+    }
+    if (!WriteFileBytes(cookedScenePath, smap))
+    {
+        std::fprintf(stderr, "GenerateCubeDemoAssets: could not write '%s'\n", cookedScenePath.generic_string().c_str());
         return 1;
     }
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "DecalPlacement.h"
+#include "document/DecalPlacement.h"
 
 #include <ecs/EntityId.h>
 

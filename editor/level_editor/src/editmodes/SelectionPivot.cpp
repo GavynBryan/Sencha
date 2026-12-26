@@ -2,7 +2,7 @@
 
 #include "meshedit/ElementGeometry.h"
 #include "meshedit/ManipulationSink.h"
-#include "meshedit/MeshElements.h"
+#include "brush/MeshElements.h"
 
 namespace
 {

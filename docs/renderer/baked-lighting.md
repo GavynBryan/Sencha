@@ -9,8 +9,9 @@ them, all sampled by the same forward fragment shader.
 | Ambient occlusion | per-zone plane sharing the atlas parameterization | `R8_UNORM` | bindless set 1, by push-constant index | the ambient term only |
 | Irradiance | per-zone L1 SH probe volumes | `R16G16B16A16_SFLOAT` 3D, three per volume | set 2 binding 2, by frame-UBO header | replaces hemispheric ambient where a volume covers |
 
-The bake itself lives in the editor and the cook layer
-(`cook/src/assets/cook`, `editor/level_editor/src/document`). This document
+The bake itself lives in the cook (`cook/src/assets/cook`, `level/src/cook`), and its
+settings in the project's cook profiles (`docs/editor/level-design.md`, "Cook
+profiles"): `Probe.MaxRayDistance` below is a profile's Probe reach. This document
 covers what the renderer consumes, and how baked light crosses static links
 ("Light through links").
 

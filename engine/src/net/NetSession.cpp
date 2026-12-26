@@ -778,19 +778,19 @@ void NetSession::Flush(double nowSeconds)
 }
 
 bool NetSession::Send(PeerId peer, NetChannelKind channel,
-                      std::span<const std::byte> message)
+                      std::span<const std::byte> message, NetReliableUse use)
 {
     if (CurrentRole == NetSessionRole::Client)
     {
         if (!Admitted)
             return false;
-        return ClientChannels.Send(channel, message);
+        return ClientChannels.Send(channel, message, use);
     }
 
     for (NetPeer& candidate : Peers)
     {
         if (candidate.Id == peer && candidate.State == NetPeerState::Connected)
-            return candidate.Channels.Send(channel, message);
+            return candidate.Channels.Send(channel, message, use);
     }
     return false;
 }

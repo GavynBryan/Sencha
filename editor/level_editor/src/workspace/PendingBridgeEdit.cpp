@@ -4,7 +4,7 @@
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/commands/DeferredCreateBrushCommand.h"
-#include "meshedit/MeshElements.h"
+#include "brush/MeshElements.h"
 #include "selection/SelectionService.h"
 
 #include <algorithm>

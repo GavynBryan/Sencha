@@ -2,17 +2,17 @@
 // needs (lazy), and step selection lives in the request's graph, not in stored
 // Run* booleans or a captured field being empty.
 
-#include "document/DocumentCook.h"
-#include "document/DocumentCookRequest.h"
-#include "document/DocumentCookSnapshot.h"
+#include "cook/DocumentCook.h"
+#include "cook/DocumentCookRequest.h"
+#include "cook/DocumentCookSnapshot.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
-#include "document/LinkCook.h"
+#include "cook/LinkCook.h"
 
 #include <core/assets/AssetRef.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/World.h>
-#include <project/CookProfile.h>
+#include <cook/CookProfile.h>
 #include <render/LightComponentTypes.h>
 #include <render/PointLightComponent.h>
 
@@ -86,7 +86,7 @@ TEST_F(DocumentCookSnapshotTest, CollisionOnlySnapshotSkipsLightingInputs)
 
     const CookProfile collisionOnly = CollisionOnlyProfile();
     const std::optional<DocumentCookInput> input = CollectLevelCookInput(
-        doc, Root, 16.0, Logging, nullptr, {},
+        doc, Root, Logging, nullptr,
         DocumentCookOptions{ .Profile = &collisionOnly });
     ASSERT_TRUE(input.has_value());
 
@@ -115,7 +115,7 @@ TEST_F(DocumentCookSnapshotTest, FullSnapshotGathersLightingInputs)
     // Default profile is Full: it selects lighting, so collection gathers the
     // bake light and builds charts.
     const std::optional<DocumentCookInput> input =
-        CollectLevelCookInput(doc, Root, 16.0, Logging);
+        CollectLevelCookInput(doc, Root, Logging);
     ASSERT_TRUE(input.has_value());
 
     EXPECT_TRUE(input->Request().Selects(CookStepIds::DirectLightmap));

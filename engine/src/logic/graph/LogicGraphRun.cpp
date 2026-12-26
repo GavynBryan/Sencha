@@ -8,6 +8,7 @@ void ResetLogicGraphRun(LogicGraphRun& run, std::shared_ptr<const CompiledLogicG
     const CompiledLogicSteps& table = run.Graph->Table;
     run.Values.assign(table.Values, AuthoredValue{});
     run.Values[table.Inputs[kLogicSelfInput].First] = AuthoredValue::Entity(run.Self);
+    run.Untold.clear();
     run.Flows.assign(run.Graph->Measure.Flows, LogicFlow{});
     run.Holds.assign(table.Holds, LogicHold{});
     for (std::size_t i = 0; i < run.Holds.size(); ++i)

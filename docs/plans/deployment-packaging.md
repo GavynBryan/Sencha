@@ -1,6 +1,6 @@
 # Deployment and packaging
 
-Date: 2026-12-21. Status: approved 2026-12-21. P01 to P06 and P18 built.
+Date: 2026-12-21. Status: approved 2026-12-21. P01 to P07 and P18 built.
 Scope: shipping builds for Linux and Windows, packaged content, mod mounting, the
 headless `sencha` tool and its Kyusu surface. Mobile and web are not built here but
 shape the contracts. "Deployment" here ends at a finished folder on disk: uploading or
@@ -352,7 +352,7 @@ What later tickets should know:
 ### P07. Headless document and level cook
 
 `kyusu_batch` cooks a whole project with its game module since #321
-(`editor/kyusu_batch/src/ProjectCook.cpp`). It drives the editor's `CookSession`, so
+(`editor/level_editor/src/project/ProjectCook.cpp`). It drives the editor's `CookSession`, so
 what this ticket still owes is the library boundary, not a headless entry point.
 
 - **Establishes:** cook transforms return artifacts; the pipeline owns destinations,
@@ -373,6 +373,23 @@ what this ticket still owes is the library boundary, not a headless entry point.
 - **Guidance:** lightmap and probe bakes may need a GPU today. If one does, name it,
   keep it behind an explicit capability the pipeline asks for, and record what a
   headless run does without it. Do not hide a device start inside the library.
+- **Built:** `level/`, the library `sencha_level`
+  (`editor/ARCHITECTURE.md`, "The authored level is a library").
+  - It is not in `sencha_cook`, as this ticket said. The document cook reads the authored
+    model through and the model calls the cook, so both had to move, with the brush
+    kernel and Manifold: an SDK would install them all for a game's tools, which cook
+    assets and no levels. A program that cooks levels links `sencha::level`.
+  - No bake needs a GPU. Lightmaps, occlusion, probes, acoustics and navigation are all
+    computed on the CPU, and `level_opens_no_window` holds it.
+  - Bake settings are in the project's cook profiles, and a project names its default
+    one. Ambient light and diffuse wrap are among them: they had been read from the
+    renderer's console variables, so a level cooked in Kyusu and one cooked by
+    `kyusu_batch` could differ.
+  - `CookSession` stays in the editor: it cooks what is open and unsaved. What a project
+    has to cook is listed beside it (`ProjectCook.cpp`); P12's tool needs that
+    list and moves it out.
+  - `EditorDocument` and its neighbours kept their names in the move; `docs/deferred.md`
+    has the rename, due with P12.
 
 ### P08. Compression and the package container
 
@@ -402,6 +419,8 @@ what this ticket still owes is the library boundary, not a headless entry point.
 - **Removes:** the committed `engine/assets/.cooked` and `editor/ui/.cooked`; the
   directory hunt and compiled-in source path in `EngineContentRoot`; the
   `CookEngineContent` test-as-generator.
+- **Since P07:** take the layout from the cooked `.swmap` and `.smap`. The packer is in
+  `sencha_cook`, which cannot read an authored `.sworld`.
 - **Gate:** the run-time and zone streaming suites pass from packages with no loose
   files; a server mounts `shared` only and loads a level.
 - **Guidance:** reads of one package happen from several task threads at once. Use
@@ -455,6 +474,8 @@ The cook subcommand takes over what `kyusu_batch` does for a project; do not lea
 - **Removes:** `scripts/package_bundle.sh`.
 - **Gate:** a template becomes a client bundle and a server bundle that boot with no
   source tree present. This is the first end-to-end milestone.
+- **Do first:** the rename in `docs/deferred.md`, "The authored level's types are still
+  named for the editor".
 - **Guidance:** `sencha` is a product name for an executable, which the naming rule
   allows; its internal types are named for what they do. `build` drives CMake with the
   descriptor's toolchain; it does not reimplement a build system. Linux shipping
@@ -594,7 +615,6 @@ Confirm each in source before the ticket that leans on it.
 - The version check style of each cooked format other than `.smap` and `.scol` (P05).
 - Vocabulary path order lets a mod take a network key from a later base definition
   (P14). The sort by path is confirmed; the key assignment is not traced.
-- Which bakes need a GPU (P07).
 - Sencha compiles in the Steam Linux Runtime image (P12). The engine built on a current
   desktop needs glibc 2.38, so it has to be built there.
 - Whether recooking unchanged sources is byte-identical for every importer (P08's

@@ -4,6 +4,7 @@
 #include <abilities/AbilityPresentationState.h>
 #include <abilities/ActiveAbilities.h>
 #include <app/GameContexts.h>
+#include <authored/PresentedHolds.h>
 #include <ecs/Query.h>
 
 #include <cstdint>
@@ -51,4 +52,5 @@ private:
     const World* LastWorld = nullptr;
     std::optional<Query<Read<ActiveAbilities>, Read<AbilityCueLog>, Read<AbilityPresentationState>>> Actors;
     std::vector<EntityId> Visited;
+    PresentedHolds Holds{ "ability presentation" };
 };

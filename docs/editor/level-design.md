@@ -75,8 +75,7 @@ Cook, Play and Stop sit in the rail's transport with a state lamp (idle,
 cooking, playing, failed). Play saves every document, cooks if needed and
 launches; a save conflict is a question to settle, and a failed save a
 problem, instead of launching.
-The transport popover holds the cook profile and lighting bake; hosted play is
-the `playserver` command.
+The transport popover holds the cook profile; hosted play is the `playserver` command.
 
 ### Play
 
@@ -185,8 +184,49 @@ yet; the lines beginning `failed` are the ones that matter. What is up to date i
 stop the rest: the reason is printed and the exit code is 1. It is 2 when nothing could
 start, as when the game module is not built or a scene named is not there. The module
 is loaded without an engine, so a data type that calls `GetEngine()` while it registers
-cannot be cooked this way. It cooks with the default cook settings, not the
-`editor.cook.*` values set in Kyusu, so a project that changes those cooks in Kyusu.
+cannot be cooked this way. It cooks with the project's default cook profile;
+`--profile <id>` names another for one run, and an id the project does not have is
+refused before anything is cooked.
+
+### Cook profiles
+
+A cook profile says what a cook does: the steps it runs, what it publishes, how brushes
+are cleaned, and how finely light is baked. Three are built in (Full, Lighting only, No
+lighting) and cannot be changed; Duplicate one in Cook Profiles to make the project its
+own. **Project default** marks the profile that Cook, Play and `kyusu_batch` use until
+another is chosen. All of it is saved in the project file, so every machine cooks alike:
+
+```json
+"defaultCookProfile": "draft",
+"cookProfiles": [
+  {
+    "id": "draft", "name": "Draft",
+    "steps": ["render_meshes", "collision", "direct_lightmap"],
+    "outputs": { "structure": "publish", "collision": "publish", "direct_lightmap": "publish" },
+    "bake": { "lightmapTexelSize": 0.5, "skyLight": [0.10, 0.12, 0.15] }
+  }
+]
+```
+
+| Bake setting | Key | Default | From, to |
+| --- | --- | --- | --- |
+| Cell size | `cellSize` | 16 | 1, 1024 |
+| Lightmap texel size | `lightmapTexelSize` | 0.25 | 0.05, 4 |
+| Lightmap size limit | `lightmapMaxSize` | 2048 | 128, 4096 |
+| Lightmap chart angle | `lightmapConeDegrees` | 45 | 5, 90 |
+| Ambient occlusion reach | `occlusionReach` | 1 | 0.1, 8 |
+| Ambient occlusion rays | `occlusionRays` | 64 | 8, 512 |
+| Probe reach | `probeReach` | 100 | 1, 1000 |
+| Bounce brightness | `probeAlbedo` | 0.35 | 0, 1 |
+| Diffuse wrap | `diffuseWrap` | 0.25 | 0, 1 |
+| Sky light | `skyLight` | 0.10, 0.12, 0.15 | none below 0 |
+| Ground light | `groundLight` | 0.04, 0.03, 0.02 | none below 0 |
+
+A setting left out keeps its default, one outside its range stops the project from
+loading and says which, and a key this version does not know is kept when the project is
+saved. Sky light, Ground light and Diffuse wrap describe the game's lighting: the bake runs
+without the game, so where a game changes `render.ambient.sky`, `render.ambient.ground` or
+`render.style.diffuse_wrap`, set them here too.
 
 ## Selection and context
 
@@ -266,7 +306,7 @@ way. How it works: `docs/editor/placement.md`.
 The Entity tool's fan on the tool wheel holds **Prefab**, **Empty** (a bare
 entity named Entity: a transform, an identity and a name), and every component that
 declares itself placeable (`SENCHA_PLACEABLE`, pictured by `SENCHA_PLACE_ICON`):
-the engine's **Camera**, **Point Light** and **Spot Light**, and whatever a game adds, such
+the engine's **Camera**, **Point Light**, **Spot Light** and **Reflection Volume**, and whatever a game adds, such
 as the template's **Player Start**, and the editor's own **Decal**. Those place a new entity carrying just that
 component at its defaults, named after it and selected, as one step; no prefab
 is in hand for them. A Decal is placed with the decal material in hand.

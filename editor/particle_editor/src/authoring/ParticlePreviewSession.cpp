@@ -1,7 +1,7 @@
 #include "authoring/ParticlePreviewSession.h"
 
 #include "authoring/ParticleEmitterEdits.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <particles/ParticleBounds.h>

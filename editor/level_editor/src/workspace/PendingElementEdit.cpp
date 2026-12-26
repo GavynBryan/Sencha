@@ -3,7 +3,7 @@
 #include "brush/BrushOps.h"
 #include "commands/CommandStack.h"
 #include "meshedit/ManipulationSink.h"
-#include "meshedit/MeshElements.h"
+#include "brush/MeshElements.h"
 
 #include <algorithm>
 #include <optional>

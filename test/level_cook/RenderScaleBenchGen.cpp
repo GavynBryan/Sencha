@@ -12,7 +12,7 @@
 //
 // Skipped unless SENCHA_SCALE_BENCH_ROOT names the assets root to cook into.
 
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 
@@ -103,7 +103,7 @@ void CookAuthoredLevel(EditorDocument& doc, const fs::path& root,
     const fs::path levelPath = root / "levels" / (stem + ".sscene");
     fs::create_directories(levelPath.parent_path());
     ASSERT_TRUE(doc.SaveAs(levelPath.generic_string()));
-    const DocumentCookResult result = CookDocument(levelPath, root, /*cellSize*/ 16.0);
+    const DocumentCookResult result = CookDocument(levelPath, root);
     ASSERT_TRUE(result.Success) << result.Error;
 }
 

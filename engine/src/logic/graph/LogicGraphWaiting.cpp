@@ -40,7 +40,8 @@ public:
         if (step.Kind->Part == LogicStepPart::RunGraph)
             return std::format("  {} waits for the graph it runs to end", step.Key);
         if (flow.Is != LogicFlow::Status::Waiting)
-            return std::format("  {} waits for {} flows it started", step.Key, flow.Children);
+            return std::format("  {} waits for {} it started", step.Key,
+                               flow.Children == 1 ? "1 flow" : std::format("{} flows", flow.Children));
         const LogicPlace place{ .Frame = step.Frame, .Instance = flow.Instance };
         const CompiledLogicWait& wait = LogicBodyOf<CompiledLogicWait>(step);
         if (wait.Time)

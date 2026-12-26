@@ -61,7 +61,7 @@ check_except() {
 # A. No engine, example, or editor source includes a game module's sources. The
 # game directories are named explicitly rather than by wildcard so that adding a
 # game is a deliberate edit here.
-for tree in "$ENGINE" "$ROOT/example" "$ROOT/editor"; do
+for tree in "$ENGINE" "$ROOT/cook" "$ROOT/level" "$ROOT/example" "$ROOT/editor"; do
     [ -d "$tree" ] || continue
     check "engine-side code includes a game module's sources ($tree)" \
           '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(template|templates)/' \
@@ -193,7 +193,7 @@ check_except "net/ depends on how bodies are simulated" \
 check_except "a PhysicsWorld is constructed outside PhysicsStepSystem" \
       '(^|[^:~A-Za-z_])PhysicsWorld([[:space:]]+[A-Za-z_]|[[:space:]]*[({]|>)' \
       'physics/PhysicsStepSystem\.h:[0-9]+:|physics/PhysicsWorld\.(h|cpp):[0-9]+:|authoring/AnimationPreviewSession\.(h|cpp):[0-9]+:|authoring/ParticlePreviewSession\.(h|cpp):[0-9]+:' \
-      "$ENGINE" "$ROOT/app" "$ROOT/editor" "$ROOT/example" "$ROOT/templates"
+      "$ENGINE" "$ROOT/cook" "$ROOT/level" "$ROOT/app" "$ROOT/editor" "$ROOT/example" "$ROOT/templates"
 
 # L. A vehicle is a body that something drives, so what handles every body, and
 # what replays every pawn, knows of none: a special case there would be met by
@@ -228,13 +228,18 @@ check "anatomy/ knows who a character is, what draws it or what a hit does" \
       '#[[:space:]]*include[[:space:]]*["<]([^">]*/)?(participant|participant_spawn|net|prediction|camera|render|abilities|projectile)/' \
       "$ENGINE/include/anatomy" "$ENGINE/src/anatomy"
 
-# O. The cook is a library over the engine (cook/), so the engine includes none of
-# its headers and is built the same whether or not it exists: the option that
-# builds it would otherwise change the module ABI.
-cook_headers="$(cd "$ROOT/cook/include" && find . -name '*.h' | sed 's#^\./##; s#\.#\\.#g' | paste -sd'|' -)"
-check "the engine includes a header of the cook" \
-      "#[[:space:]]*include[[:space:]]*[\"<]([^\">]*/)?($cook_headers)[\">]" \
-      "$ENGINE"
-check "the engine depends on whether the cook is built" 'SENCHA_ENABLE_COOK|sencha[_:]+cook' "$ENGINE"
+# O. The cook (cook/) is a library over the engine, and the authored level (level/)
+# one over both. Neither lower one includes a header above it, and the engine is
+# built the same whether or not they exist: the option that builds them would
+# otherwise change the module ABI.
+headers_under() { (cd "$1" && find . -name '*.h' | sed 's#^\./##; s#\.#\\.#g' | paste -sd'|' -); }
+includes_of() { printf '%s' "#[[:space:]]*include[[:space:]]*[\"<]([^\">]*/)?($(headers_under "$1"))[\">]"; }
+check "the engine includes a header of the cook" "$(includes_of "$ROOT/cook/include")" "$ENGINE"
+check "the engine or the cook includes a header of the authored level" "$(includes_of "$ROOT/level/src")" \
+      "$ENGINE" "$ROOT/cook"
+check "the authored level includes a header of the editor" \
+      "$(includes_of "$ROOT/editor/common/src")|$(includes_of "$ROOT/editor/level_editor/src")|include[[:space:]]*[\"<][^\">]*editor/" \
+      "$ROOT/level"
+check "the engine depends on whether the cook is built" 'SENCHA_ENABLE_COOK|sencha[_:]+(cook|level)' "$ENGINE"
 
 exit $status

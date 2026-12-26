@@ -50,33 +50,35 @@ bool ReflectionCaptureFeature::CanDrawFaces() const
 
 void ReflectionCaptureFeature::OnDraw(const RenderFrame& frame)
 {
-    const auto faces = static_cast<std::uint32_t>(Captures.Faces().size());
-    if (faces > 0)
-        MakeImages();
-    if (faces == 0 || Images == ImageState::Failed)
+    if (!Captures.Schedule.Job())
         return Publish(0, 0);
-    if (!CanDrawFaces())
-        return Publish(0, faces);
+    MakeImages();
+    if (Images == ImageState::Failed)
+        return Publish(0, 0);
+
+    const ReflectionCaptureJob job = *Captures.Schedule.Job();
+    if (!job.FillsSlot() && !CanDrawFaces())
+        return Publish(0, job.FaceCount);
 
     BeginGpuScope(frame, GpuScope::Reflections);
-    RecordFaces(frame);
+    if (job.FillsSlot())
+        Recorder.BlurIntoSlot(frame.Backend->Cmd, job.Slot);
+    else
+        RecordFaces(frame, job.FirstFace);
     EndGpuScope(frame, GpuScope::Reflections);
-    Publish(faces, 0);
+    Captures.Schedule.ConfirmJobDone();
+    Publish(job.FaceCount, 0);
 }
 
-void ReflectionCaptureFeature::RecordFaces(const RenderFrame& frame)
+void ReflectionCaptureFeature::RecordFaces(const RenderFrame& frame, std::uint32_t firstFace)
 {
-    const ReflectionCaptureJob job = *Captures.Schedule.Job();
-    std::uint32_t cubeFace = job.FirstFace;
+    std::uint32_t cubeFace = firstFace;
     for (const RenderViewFrame& face : Captures.Faces())
         Recorder.RecordFace(*frame.Backend, cubeFace++, [&](const FrameContext& context) {
             RenderFrame inner = frame;
             inner.Backend = &context;
             RecordContent(inner, face);
         });
-    if (job.CompletesThePicture())
-        Recorder.BlurIntoSlot(frame.Backend->Cmd, job.Slot);
-    Captures.Schedule.ConfirmFacesDrawn();
 }
 
 void ReflectionCaptureFeature::RecordContent(const RenderFrame& frame, const RenderViewFrame& face)

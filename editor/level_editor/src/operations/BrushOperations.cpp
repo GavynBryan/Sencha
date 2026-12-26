@@ -21,7 +21,7 @@
 #include "document/LevelConventions.h"
 #include "document/commands/RenameEntityCommand.h"
 #include "meshedit/MeshEditService.h"
-#include "meshedit/MeshElements.h"
+#include "brush/MeshElements.h"
 #include "selection/SelectableRef.h"
 #include "viewport/ClipPlaneMath.h"
 

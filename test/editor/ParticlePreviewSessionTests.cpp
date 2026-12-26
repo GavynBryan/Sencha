@@ -8,7 +8,7 @@
 #include "authoring/ParticlePreviewControls.h"
 #include "authoring/ParticlePreviewMarks.h"
 #include "authoring/ParticlePreviewSession.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 
 #include <math/Mat.h>
 #include <render/CameraProjection.h>

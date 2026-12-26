@@ -1,7 +1,7 @@
 #include "EntityChangeSet.h"
 
-#include "EditorDocument.h"
-#include "EditorScene.h"
+#include "document/EditorDocument.h"
+#include "document/EditorScene.h"
 
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
