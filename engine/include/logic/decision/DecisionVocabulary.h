@@ -32,6 +32,7 @@ public:
 
     SENCHA_QUERY("decision.arrived")
     SENCHA_LABEL("Arrived")
+    SENCHA_PHRASE("{agent} is within {within} of where it is going")
     SENCHA_CATEGORY("Decision")
     SENCHA_DESCRIPTION("Whether the agent stands where its current option goes, height aside.")
     std::optional<bool> Arrived(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent,
