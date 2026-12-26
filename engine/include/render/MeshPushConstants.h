@@ -31,7 +31,7 @@ struct MeshPushConstants
     // masked pipeline variants only. Ignored by the others, so an opaque
     // material keeps its early-depth path.
     float AlphaCutoff = 0.0f;
-    // ShaderParamsOf
+    // Filled by ShaderParamsOf.
     std::array<Vec4, kMaterialShaderParamCount> Params{};
     // RenderQueueItem::OpeningCutMask, read by the pipeline variants drawn in part only.
     std::uint32_t OpeningCutMask = 0;

@@ -161,6 +161,29 @@ TEST(AttachedLight, HeldAgainAsItFadesItGoesOnFromTheBrightnessItShows)
     EXPECT_EQ(fx.State.Count(), 1u);
 }
 
+TEST(AttachedLight, HeldAgainOnAThingABodyWearsItGoesOn)
+{
+    LightFixture fx;
+    const EntityId worn = fx.MakeBody(attach_test::kElsewhere);
+    ASSERT_EQ(AttachToOrigin(fx.Entities, fx.Body, worn), AttachResult::Attached);
+    AttachedLightSpec spec = fx.Spec(0.1f, 0.1f);
+    spec.Attachment.Root = worn;
+    ASSERT_EQ(fx.State.Hold(fx.Entities, spec, kStart, kTick, fx.Holder), AttachResult::Attached);
+    fx.State.Release(fx.Holder, kStart + 12, kTick);
+    EXPECT_EQ(fx.State.Hold(fx.Entities, spec, kStart + 12, kTick, fx.Holder), AttachResult::Updated);
+    EXPECT_EQ(fx.State.Count(), 1u);
+}
+
+TEST(AttachedLight, HeldAgainAsItFadesItPulsesAgain)
+{
+    LightFixture fx;
+    ASSERT_EQ(fx.State.Hold(fx.Entities, fx.Spec(0.0f, 0.5f), kStart, kTick, fx.Holder), AttachResult::Attached);
+    fx.State.Release(fx.Holder, kStart + 60, kTick);
+    ASSERT_EQ(fx.State.Hold(fx.Entities, fx.Spec(0.0f, 0.5f), kStart + 66, kTick, fx.Holder), AttachResult::Updated);
+    EXPECT_NEAR(fx.At(66 * kTick), 12.0f, 1e-3f);
+    EXPECT_NEAR(fx.At(3.0), 4.0f, 1e-3f);
+}
+
 TEST(AttachedLight, OneFadingStaysOnTheBodyItWasLetGoOn)
 {
     LightFixture fx;

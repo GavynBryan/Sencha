@@ -15,14 +15,14 @@ float AttachedLightState::Held::IntensityAt(double elapsed) const
     return static_cast<float>(std::lerp(FromIntensity, held, Timing.Risen(elapsed)) * Timing.Remaining(elapsed));
 }
 
-AttachedLightState::Held* AttachedLightState::FindToTakeUp(const World& world, EntityId root, const LeaseOwner& holder)
+AttachedLightState::Held* AttachedLightState::FindToTakeUp(const World& world, EntityId wornOn, const LeaseOwner& holder)
 {
     const auto newestFirst = std::views::reverse(Lights);
     auto found = std::ranges::find_if(
         newestFirst, [&](const Held& light) { return light.Timing.Holder.IsSet() && light.Timing.Holder == holder; });
     if (found == newestFirst.end())
         found = std::ranges::find_if(newestFirst, [&](const Held& light) {
-            return light.LastHolder == holder && world.TryGet<Attachment>(light.Entity)->Root == root;
+            return light.LastHolder == holder && world.TryGet<Attachment>(light.Entity)->Mount == wornOn;
         });
     return found != newestFirst.end() ? &*found : nullptr;
 }

@@ -54,8 +54,8 @@ private:
         [[nodiscard]] float IntensityAt(double elapsed) const;
     };
 
-    // What it holds now, on any body, or else what still fades on `root`.
-    [[nodiscard]] Held* FindToTakeUp(const World& world, EntityId root, const LeaseOwner& holder);
+    // What it holds now, on any body, or else what still fades on `wornOn`, which another body may wear.
+    [[nodiscard]] Held* FindToTakeUp(const World& world, EntityId wornOn, const LeaseOwner& holder);
 
     std::vector<Held> Lights;
 };
