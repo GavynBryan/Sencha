@@ -1,11 +1,12 @@
 #include "authoring/AnatomyEditing.h"
 
+#include "authoring/AnatomyRefusal.h"
 #include "authoring/AnatomySubject.h"
 #include "authoring/AnatomyWriting.h"
 #include "authoring/AnimationPreviewWorkspace.h"
 #include "authoring/AnimationRigDocumentEdits.h"
 #include "data/DataDocument.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "project/ProjectFileSteps.h"
 
 #include <core/assets/AssetPath.h>
@@ -46,6 +47,7 @@ bool AnatomyEditing::Open()
     DataDocument* document = Subject.Document();
     if (document == nullptr || document->IsEditing())
         return false;
+    Error_.clear();
     Before_ = Subject.Reading().Body;
     document->BeginEdit();
     Edited = document->VirtualPath();
@@ -64,32 +66,46 @@ bool AnatomyEditing::IsOpen() const
     return document != nullptr && document == Subject.Document();
 }
 
-void AnatomyEditing::Put(const AnatomyData& after)
+AnatomyWriting AnatomyEditing::WritingFromBefore()
 {
     DataDocument& document = *Subject.Document();
     document.PreviewRoot(document.CommittedRoot());
     Workspace.Documents.Store().Validate(document);
-    AnatomyWriting writing(document, *Workspace.Documents.Store().SchemaOf(document));
+    return { document, *Workspace.Documents.Store().SchemaOf(document) };
+}
+
+bool AnatomyEditing::Put(JsonValue root)
+{
+    DataDocument& document = *Subject.Document();
+    Workspace.Documents.ApplyEdit(document, std::move(root), DataEdit::Preview);
+    Error_ = WhyRefused(Before_, ReadAnatomy(document.ComposedData()));
+    if (!Error_.empty())
+        Workspace.Documents.ApplyEdit(document, document.CommittedRoot(), DataEdit::Preview);
+    return Error_.empty();
+}
+
+bool AnatomyEditing::Put(const AnatomyData& after)
+{
+    AnatomyWriting writing = WritingFromBefore();
     writing.Change(Before_, after);
-    Workspace.Documents.ApplyEdit(document, std::move(writing).TakeRoot(), DataEdit::Preview);
+    return Put(std::move(writing).TakeRoot());
 }
 
 void AnatomyEditing::Preview(const AnatomyData& after)
 {
     if (IsOpen())
-        Put(after);
+        (void)Put(after);
 }
 
-void AnatomyEditing::Commit(const AnatomyData& after)
+bool AnatomyEditing::Commit(const AnatomyData& after)
 {
-    if (!IsOpen())
+    if (!IsOpen() || !Put(after))
     {
         Cancel();
-        return;
+        return false;
     }
-    Put(after);
-    Workspace.Documents.Store().CommitEdit(*Subject.Document());
-    Edited.clear();
+    KeepWhatIsPut();
+    return true;
 }
 
 void AnatomyEditing::Cancel()
@@ -99,42 +115,50 @@ void AnatomyEditing::Cancel()
     Edited.clear();
 }
 
-void AnatomyEditing::Step(const AnatomyData& after)
+bool AnatomyEditing::Step(const AnatomyData& after)
 {
     Error_.clear();
     Subject.Refresh();
-    if (Subject.Document() == nullptr)
-        Make(after);
-    else if (Open())
-        Commit(after);
+    return Subject.Document() == nullptr ? Make(after) : Open() && Commit(after);
 }
 
 bool AnatomyEditing::Write(const std::function<bool(AnatomyWriting&)>& change)
 {
-    DataDocument* document = Subject.Document();
-    if (document == nullptr || document->IsEditing())
+    if (!Open())
         return false;
-    AnatomyWriting writing(*document, *Workspace.Documents.Store().SchemaOf(*document));
-    if (!change(writing))
+    AnatomyWriting writing = WritingFromBefore();
+    if (!change(writing) || !Put(std::move(writing).TakeRoot()))
+    {
+        Cancel();
         return false;
-    Workspace.Documents.ApplyEdit(*document, std::move(writing).TakeRoot(), DataEdit::Step);
+    }
+    KeepWhatIsPut();
     return true;
 }
 
-void AnatomyEditing::Make(const AnatomyData& body)
+void AnatomyEditing::KeepWhatIsPut()
+{
+    Workspace.Documents.Store().CommitEdit(*Subject.Document());
+    Edited.clear();
+}
+
+bool AnatomyEditing::Make(const AnatomyData& body)
 {
     const std::string& rig = Workspace.Rig.Path;
     if (rig.empty() || !Subject.Missing().empty() || body.Parts.empty())
-        return;
+        return false;
     AnatomyData made = body;
     made.SkeletonPath = Workspace.Rig.Data()->SkeletonPath;
     const JsonValue data = NewAnatomyDocument(made);
+    Error_ = WhyRefused({}, ReadAnatomy(data));
+    if (!Error_.empty())
+        return false;
     const std::string path = UnusedAssetBeside(Workspace.Documents.Store(), rig);
 
     const DocumentSourceSet::JoinedSteps joined(Workspace.Sources);
     const std::size_t active = Workspace.Documents.ActiveIndex();
     if (Workspace.Documents.Create(kAnatomyType, ContentRelativePath(path), Error_, &data) == nullptr)
-        return;
+        return false;
     if (Files != nullptr)
         Error_ = Files->RecordMade(path);
     if (Error_.empty())
@@ -147,4 +171,5 @@ void AnatomyEditing::Make(const AnatomyData& body)
         }, Error_);
     Workspace.Documents.SetActive(active);
     Workspace.RefreshBrowser();
+    return Error_.empty();
 }

@@ -132,10 +132,12 @@ bool SameShape(const CollisionShape& a, const CollisionShape& b)
 
 bool SameJoint(const AnatomyJoint& a, const AnatomyJoint& b)
 {
-    if (a.Kind != b.Kind || a.Kind == AnatomyJointKind::Stiff)
-        return a.Kind == b.Kind;
+    if (!TurnsAlike(a, b))
+        return false;
+    if (a.Kind == AnatomyJointKind::Stiff)
+        return true;
     const auto near = [](float x, float y) { return std::abs(x - y) <= kSameAngle; };
-    return a.Axis.Dot(b.Axis) >= kSameTurn && near(a.MinTurn, b.MinTurn) && near(a.MaxTurn, b.MaxTurn)
+    return near(a.MinTurn, b.MinTurn) && near(a.MaxTurn, b.MaxTurn)
         && (a.Kind == AnatomyJointKind::Hinge || near(a.Swing, b.Swing));
 }
 
@@ -222,18 +224,23 @@ AnatomyData WithPartHung(AnatomyData body, std::size_t part, std::size_t onto, c
 AnatomyData WithoutPart(AnatomyData body, std::size_t part)
 {
     const std::int16_t above = body.Parts[part].HangsFrom;
-    for (AnatomyPart& other : body.Parts)
+    const auto canTake = [&](std::size_t other) {
+        return above != kHangsFromNothing && above != AsIndex(part)
+            && !HangsUnder(body, static_cast<std::size_t>(above), other);
+    };
+    for (std::size_t other = 0; other < body.Parts.size(); ++other)
     {
-        if (other.HangsFrom == AsIndex(part))
-        {
-            other.HangsFrom = above;
-            if (above == kHangsFromNothing)
-                other.Joint = {};
-        }
-        if (other.HangsFrom > AsIndex(part))
-            --other.HangsFrom;
+        if (body.Parts[other].HangsFrom != AsIndex(part))
+            continue;
+        const bool taken = canTake(other);
+        body.Parts[other].HangsFrom = taken ? above : kHangsFromNothing;
+        if (!taken)
+            body.Parts[other].Joint = {};
     }
     body.Parts.erase(body.Parts.begin() + static_cast<std::ptrdiff_t>(part));
+    for (AnatomyPart& other : body.Parts)
+        if (other.HangsFrom > AsIndex(part))
+            --other.HangsFrom;
     return body;
 }
 
@@ -289,6 +296,11 @@ AnatomyData WithOppositeAlike(AnatomyData body, const SkeletonData& skeleton, st
     if (alike.HangsFrom != kHangsFromNothing)
         alike.Joint = MirroredJoint(body.Parts[part].Joint, from, to);
     return body;
+}
+
+bool TurnsAlike(const AnatomyJoint& a, const AnatomyJoint& b)
+{
+    return a.Kind == b.Kind && (a.Kind == AnatomyJointKind::Stiff || a.Axis.Dot(b.Axis) >= kSameTurn);
 }
 
 bool IsAsGuessed(const AnatomyData& body, std::size_t part, const SkeletonData& skeleton,

@@ -4,7 +4,7 @@
 #include "data/DataDocument.h"
 #include "data/DataPatch.h"
 #include "data/DataPath.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 
 #include <anatomy/AnatomyData.h>
 #include <core/metadata/DataSchema.h>

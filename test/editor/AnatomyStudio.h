@@ -33,8 +33,10 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 #include <variant>
 
 struct AnatomyStudio
@@ -167,6 +169,24 @@ struct AnatomyStudio
         return document != nullptr ? JsonFormat(document->Root()) : std::string{};
     }
 
+    // The anatomy's data as somebody editing its file would leave it.
+    void WriteByHand(const std::function<void(JsonValue& data)>& change)
+    {
+        Body->Subject.Refresh();
+        DataDocument& document = *Body->Subject.Document();
+        JsonValue root = document.CopyRoot();
+        change(*root.Find("data"));
+        Workspace->Documents.ApplyEdit(document, std::move(root), DataEdit::Step);
+        Show();
+    }
+    JsonValue& WrittenPart(JsonValue& data, std::string_view name)
+    {
+        JsonValue::Array& parts = data.Find("parts")->AsArray();
+        const auto found = std::ranges::find_if(parts, [&](JsonValue& part) { return part.TextOr("name") == name; });
+        EXPECT_NE(found, parts.end()) << name;
+        return *found;
+    }
+
     // What the game's own loader has against the anatomy as its file would say it; empty where it loads.
     std::string LoaderRefuses()
     {
@@ -203,6 +223,15 @@ struct AnatomyStudio
         const PropertyNode* node = NodeOf(nodes, key);
         return node != nullptr && node->Descriptor.Verbs.size() == 1 ? node->Descriptor.Verbs.front().Label
                                                                      : std::string{};
+    }
+    // Every row of the list of problems: whose it is, and what it says.
+    std::vector<std::pair<std::string, std::string>> Listed()
+    {
+        Body->Subject.Refresh();
+        std::vector<std::pair<std::string, std::string>> listed;
+        for (const PropertyNode& node : On->Problems.Nodes())
+            listed.emplace_back(node.Descriptor.Label, node.Value);
+        return listed;
     }
     PropertyEditResult Set(IPropertySource& card, std::string_view key, std::string_view value)
     {

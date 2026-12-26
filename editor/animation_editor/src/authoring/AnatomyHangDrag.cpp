@@ -127,7 +127,7 @@ void AnatomyHangDrag::Drop()
     const std::optional<std::size_t> onto = Over;
     Rest();
     if (part && onto && CanHold(*part, *onto))
-        Body.Editing.Step(HangPart(Body.Character(), Body.Reading(), *part, *onto, Body.Sides));
+        (void)Body.Editing.Step(HangPart(Body.Character(), Body.Reading(), *part, *onto, Body.Sides));
 }
 
 bool AnatomyHangDrag::Cancel()

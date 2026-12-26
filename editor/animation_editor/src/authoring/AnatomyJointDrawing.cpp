@@ -1,6 +1,7 @@
 #include "authoring/AnatomyJointDrawing.h"
 
 #include "authoring/AnatomyPlacement.h"
+#include "authoring/AnatomyProblems.h"
 #include "authoring/AnimationStageMarks.h"
 
 #include "EditorTheme.h"
@@ -41,6 +42,7 @@ public:
                  const PixelProjection& view, AnimationStageMarks& marks)
         : Joint(joint)
         , Allowed(allowed)
+        , Past(PastLimitsOf(allowed, joint.Used))
         , Moments(moments)
         , View(view)
         , Marks(marks)
@@ -72,11 +74,10 @@ private:
             Named.push_back({ .Says = std::move(says), .First = first, .End = Marks.Strokes.size(), .Warns = warns });
     }
 
-    void NamePastLimit(std::size_t first, float by, std::size_t moment)
+    void NamePastLimit(std::size_t first, const PastLimit& past)
     {
-        if (by > 0.0f)
-            Name(first, std::format("{} past its limit, furthest in {}", Degrees(by),
-                                    Moments.Clips[Moments.ClipOf[moment]]), true);
+        if (past)
+            Name(first, PastLimitText(past, Moments), true);
     }
 
     [[nodiscard]] WireCircle RimAt(float lean, float length) const
@@ -94,12 +95,11 @@ private:
         Name(first, std::format("It may lean {}", Degrees(Allowed.Swing)), false);
         if (Joint.Used.Lean <= 0.0f)
             return;
-        const bool past = Joint.Used.Lean > Allowed.Swing;
         first = Marks.Strokes.size();
         AppendArc(Marks.Strokes, RimAt(Joint.Used.Lean, Length(kUsedDp)), 0.0f, kFullTurn,
-                  past ? EditorTheme::AnatomyPastLimit : EditorTheme::AnatomyUsed, kBandWidth);
-        if (past)
-            NamePastLimit(first, Joint.Used.Lean - Allowed.Swing, Joint.Used.LeanAt);
+                  Past.Lean ? EditorTheme::AnatomyPastLimit : EditorTheme::AnatomyUsed, kBandWidth);
+        if (Past.Lean)
+            NamePastLimit(first, Past.Lean);
         else
             Name(first, std::format("Its clips lean it {}", Degrees(Joint.Used.Lean)), false);
     }
@@ -117,17 +117,19 @@ private:
                 AppendArc(Marks.Strokes, band, from, to, colour, kBandWidth);
             return first;
         };
-        const auto& [least, most, lean, leastAt, mostAt, leanAt] = Joint.Used;
-        NamePastLimit(stroke(least, std::min(most, Allowed.MinTurn), EditorTheme::AnatomyPastLimit),
-                      Allowed.MinTurn - least, leastAt);
-        Name(stroke(std::max(least, Allowed.MinTurn), std::min(most, Allowed.MaxTurn), EditorTheme::AnatomyUsed),
+        const float least = Joint.Used.Least;
+        const float most = Joint.Used.Most;
+        const float within = Past.Back ? Allowed.MinTurn : least;
+        const float until = Past.On ? Allowed.MaxTurn : most;
+        NamePastLimit(stroke(least, within, EditorTheme::AnatomyPastLimit), Past.Back);
+        Name(stroke(within, until, EditorTheme::AnatomyUsed),
              std::format("Its clips {} it from {} to {}", does, Degrees(least), Degrees(most)), false);
-        NamePastLimit(stroke(std::max(least, Allowed.MaxTurn), most, EditorTheme::AnatomyPastLimit),
-                      most - Allowed.MaxTurn, mostAt);
+        NamePastLimit(stroke(until, most, EditorTheme::AnatomyPastLimit), Past.On);
     }
 
     const PlacedJoint& Joint;
     const AnatomyJoint& Allowed;
+    PastLimits Past;
     const PosedMoments& Moments;
     const PixelProjection& View;
     AnimationStageMarks& Marks;

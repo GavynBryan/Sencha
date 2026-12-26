@@ -28,7 +28,7 @@ public:
 
 private:
     [[nodiscard]] std::vector<ValueHandle> PartHandles();
-    [[nodiscard]] std::optional<AnatomyHit> PointedAt(const PosedCharacter& posed, const PixelProjection& view) const;
+    [[nodiscard]] std::optional<AnatomyHit> PointedAt(const PosedCharacter& posed, const PixelProjection& view);
     void ShowBody(const PosedCharacter& posed, const PixelProjection& view, AnimationStageMarks& marks);
     // What a click does, on the pointer.
     void ShowOffer(const PosedCharacter& posed, const PixelProjection& view, const AnatomyHit& on,

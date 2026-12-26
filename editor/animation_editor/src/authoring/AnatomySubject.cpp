@@ -80,7 +80,7 @@ std::vector<NamedClip> AnatomySubject::RigClips() const
         for (const AnimBoundContent& content : rig->Contents)
             if (const AnimationClipData* clip = content.IsClip() ? Workspace.Clips().Get(content.Clip) : nullptr;
                 clip != nullptr && clip->SkeletonPath == From.Skeleton)
-                clips.push_back({ .Name = std::string(AnimationClipName(content.Path)), .Clip = clip });
+                clips.push_back({ .Name = std::string(AnimationClipName(content.Path)), .Path = content.Path, .Clip = clip });
     return clips;
 }
 

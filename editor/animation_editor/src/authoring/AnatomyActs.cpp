@@ -20,12 +20,6 @@ constexpr float kNewSwing = ToRadians(30.0f);
 constexpr float kNewTurn = ToRadians(35.0f);
 constexpr float kNewTwist = ToRadians(20.0f);
 
-std::optional<std::size_t> Across(const AnatomyCharacter& character, const AnatomyData& body, std::size_t part,
-                                  AnatomySides sides)
-{
-    return sides == AnatomySides::Both ? OppositePart(body, character.Skeleton, character.Bound, part) : std::nullopt;
-}
-
 // The same bones, and those across the middle from them; for one the guess has a part on, only where it has one there.
 std::vector<std::uint16_t> OnBothSides(const AnatomyCharacter& character, const AnatomyFit& guess,
                                        std::span<const std::uint16_t> bones)
@@ -107,7 +101,21 @@ AnatomyJoint PlainJoint(AnatomyJointKind kind, const Vec3d& along)
         return { .Kind = kind, .Axis = along, .MinTurn = -kNewTwist, .MaxTurn = kNewTwist, .Swing = kNewSwing };
     return {};
 }
+
+AnatomyJoint WidestOf(AnatomyJoint joint, const AnatomyJoint& other)
+{
+    joint.MinTurn = std::min(joint.MinTurn, other.MinTurn);
+    joint.MaxTurn = std::max(joint.MaxTurn, other.MaxTurn);
+    joint.Swing = std::max(joint.Swing, other.Swing);
+    return joint;
+}
 } // namespace
+
+std::optional<std::size_t> PartDoneWith(const AnatomyCharacter& character, const AnatomyData& body, std::size_t part,
+                                        AnatomySides sides)
+{
+    return sides == AnatomySides::Both ? OppositePart(body, character.Skeleton, character.Bound, part) : std::nullopt;
+}
 
 AnatomyKeeping KeepPartsOn(const AnatomyCharacter& character, const AnatomyReading& reading,
                            std::span<const std::uint16_t> bones, AnatomySides sides)
@@ -142,7 +150,7 @@ AnatomyKeeping KeepPartsOn(const AnatomyCharacter& character, const AnatomyReadi
 
 AnatomyData RemovePart(const AnatomyCharacter& character, const AnatomyData& body, std::size_t part, AnatomySides sides)
 {
-    const std::optional<std::size_t> other = Across(character, body, part, sides);
+    const std::optional<std::size_t> other = PartDoneWith(character, body, part, sides);
     AnatomyData without = WithoutPart(body, part);
     return other ? WithoutPart(std::move(without), *other > part ? *other - 1 : *other) : without;
 }
@@ -158,14 +166,17 @@ AnatomyData ChangePart(const AnatomyCharacter& character, AnatomyData body, std:
 std::size_t ShapesSplittingAdds(const AnatomyCharacter& character, const AnatomyData& body, std::size_t part,
                                 AnatomySides sides)
 {
-    return Across(character, body, part, sides) ? 2 : 1;
+    const std::optional<std::size_t> other = PartDoneWith(character, body, part, sides);
+    if (!other)
+        return 1;
+    const std::size_t before = body.Parts[part].Shapes.size() + body.Parts[*other].Shapes.size();
+    return std::max(2 * (body.Parts[part].Shapes.size() + 1), before) - before;
 }
 
 AnatomyData SplitShape(const AnatomyCharacter& character, const AnatomyReading& reading, std::size_t part,
                        std::size_t shape, AnatomySides sides)
 {
-    if (!reading.Bones[part]
-        || ShapesSplittingAdds(character, reading.Body, part, sides) > RoomForShapes(reading.Body))
+    if (!reading.Bones[part])
         return reading.Body;
     const std::array<CollisionShape, 2> halves =
         FitInTwo(character.Flesh, FleshOfShape(character, reading, part, shape), character.Bound[*reading.Bones[part]])
@@ -180,7 +191,7 @@ AnatomyData SplitShape(const AnatomyCharacter& character, const AnatomyReading& 
 AnatomyData CountHitsAs(const AnatomyCharacter& character, AnatomyData body, std::size_t part, std::size_t shape,
                         const std::string& region, AnatomySides sides)
 {
-    const std::optional<std::size_t> other = Across(character, body, part, sides);
+    const std::optional<std::size_t> other = PartDoneWith(character, body, part, sides);
     body.Parts[part].Shapes[shape].Region = region;
     if (other && shape < body.Parts[*other].Shapes.size())
         body.Parts[*other].Shapes[shape].Region = region;
@@ -197,8 +208,8 @@ AnatomyData HangPart(const AnatomyCharacter& character, const AnatomyReading& re
         return WithPartHung(std::move(body), one, from, joint);
     };
     AnatomyData body = hung(reading.Body, part, onto);
-    if (const std::optional<std::size_t> other = Across(character, body, part, sides); other && *other != onto)
-        body = hung(std::move(body), *other, Across(character, body, onto, sides).value_or(onto));
+    if (const std::optional<std::size_t> other = PartDoneWith(character, body, part, sides); other && *other != onto)
+        body = hung(std::move(body), *other, PartDoneWith(character, body, onto, sides).value_or(onto));
     return body;
 }
 
@@ -229,15 +240,47 @@ AnatomyData UseGuessFor(const AnatomyCharacter& character, const AnatomyReading&
 {
     std::vector<bool> follows(reading.Body.Parts.size(), false);
     follows[part] = true;
-    if (const std::optional<std::size_t> other = Across(character, reading.Body, part, sides))
+    if (const std::optional<std::size_t> other = PartDoneWith(character, reading.Body, part, sides))
         follows[*other] = true;
     return Refitted(reading.Body, reading.Guess, character.Skeleton, follows);
+}
+
+AnatomyData GuessJointAgain(const AnatomyCharacter& character, const AnatomyReading& reading, std::size_t part,
+                            AnatomySides sides)
+{
+    const std::int16_t held = reading.Body.Parts[part].HangsFrom;
+    const AnatomyJoint joint = held == kHangsFromNothing
+                                 ? AnatomyJoint{}
+                                 : JointAgainst(character, reading, part, static_cast<std::size_t>(held));
+    return ChangePart(character, reading.Body, part, [&](AnatomyPart& changed) { changed.Joint = joint; }, sides);
+}
+
+AnatomyData HangAsGuessed(const AnatomyCharacter& character, const AnatomyReading& reading, std::size_t part)
+{
+    AnatomyData body = reading.Body;
+    body.Parts[part].HangsFrom = kHangsFromNothing;
+    body.Parts[part].Joint = {};
+    return WithGuessesKept(std::move(body), reading.Guess, character.Skeleton, {});
 }
 
 AnatomyData AllowWhatClipsUse(const AnatomyCharacter& character, const AnatomyReading& reading, std::size_t part,
                               AnatomySides sides)
 {
-    return ChangePart(character, reading.Body, part, [&](AnatomyPart& changed) {
-        changed.Joint = WidenedTo(changed.Joint, reading.Used[part]);
-    }, sides);
+    AnatomyData body = reading.Body;
+    AnatomyJoint& joint = body.Parts[part].Joint;
+    joint = WidenedTo(joint, reading.Used[part]);
+    const std::optional<std::size_t> other = PartDoneWith(character, body, part, sides);
+    if (!other)
+        return body;
+    AnatomyJoint& across = body.Parts[*other].Joint;
+    across = WidenedTo(across, reading.Used[*other]);
+    const Transform3f& here = character.Bound[*reading.Bones[part]];
+    const Transform3f& there = character.Bound[*reading.Bones[*other]];
+    // Two sides that bend about different axes have no limit in common to share.
+    if (const AnatomyJoint seen = MirroredJoint(across, there, here); TurnsAlike(seen, joint))
+    {
+        joint = WidestOf(joint, seen);
+        across = MirroredJoint(joint, here, there);
+    }
+    return body;
 }

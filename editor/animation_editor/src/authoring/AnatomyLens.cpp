@@ -3,6 +3,7 @@
 #include "authoring/AnimationPreviewWorkspace.h"
 #include "data/DataDocument.h"
 
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -40,10 +41,14 @@ WorkspaceSelectionFacet AnatomyLens::PartCard()
     // A click on a ghost may just have made the file, and shows this card and not the body's.
     if (Body.Subject.UnsavedRig() != nullptr)
         sections.insert(sections.begin(), { .Heading = {}, .Source = &File });
+    std::map<std::string, std::string> labels;
+    if (Body.PartWithPicked())
+        labels["edit.delete"] = "Delete Both";
     return { .Title = Part.Title(),
              .Revision = Part.Revision(),
              .TitleProperty = { .Source = &Part, .Key = std::string(kAnatomyPartName) },
              .Actions = { "edit.delete" },
+             .ActionLabels = std::move(labels),
              .Sections = std::move(sections) };
 }
 

@@ -11,6 +11,7 @@
 
 #include "ui/EditorUiStyle.h"
 
+#include <format>
 #include <iterator>
 #include <memory>
 #include <span>
@@ -57,14 +58,17 @@ std::vector<std::string> NamesOf(const AnatomyData& body, std::span<const std::s
     return names;
 }
 
-std::string OfferText(const AnatomyKeeping& keeping, const AnatomyData& before, bool ghost)
+// `bone` has no part, or is to have one across from it only.
+std::string OfferText(const AnatomyKeeping& keeping, const AnatomyData& before, const std::string& bone, bool ghost)
 {
     if (!keeping.HasRoom)
         return WhyNoRoomForParts(before, keeping.Added());
     const bool one = keeping.Asked.size() == 1;
-    std::string text = ghost ? "Keep the " + SpokenPartNames(NamesOf(keeping.Body, keeping.Asked))
-                     : one   ? "Click to add a part here"
-                             : "Click to add a part here and one across from it";
+    const std::string asked = SpokenPartNames(NamesOf(keeping.Body, keeping.Asked));
+    std::string text = ghost                      ? "Keep the " + asked
+                     : PartOnBone(before, bone)   ? std::format("Click to add the {}, across from this one", asked)
+                     : one                        ? "Click to add a part here"
+                                                  : "Click to add a part here and one across from it";
     if (!keeping.Joining.empty())
         text += one ? ", and what joins it to the rest" : ", and what joins them";
     return text;
@@ -121,13 +125,13 @@ void AnatomyStageTool::Show(const PixelProjection& view, AnimationStageMarks& ma
     Hanging.Show(*posed, view, marks);
 }
 
-std::optional<AnatomyHit> AnatomyStageTool::PointedAt(const PosedCharacter& posed, const PixelProjection& view) const
+std::optional<AnatomyHit> AnatomyStageTool::PointedAt(const PosedCharacter& posed, const PixelProjection& view)
 {
     if (Hanging.Onto())
         return AnatomyHit{ .What = AnatomyHit::Kind::Part, .Index = *Hanging.Onto() };
     if (!Pointer || Handles.IsChanging() || Hanging.IsHeld())
         return std::nullopt;
-    return HitOnBody(posed, Body.Reading(), view.RayThroughPixel(*Pointer));
+    return Body.HitUnder(posed, view.RayThroughPixel(*Pointer));
 }
 
 void AnatomyStageTool::ShowBody(const PosedCharacter& posed, const PixelProjection& view, AnimationStageMarks& marks)
@@ -149,7 +153,8 @@ void AnatomyStageTool::ShowOffer(const PosedCharacter& posed, const PixelProject
     const AnatomyReading& reading = Body.Reading();
     if (const AnatomyKeeping* offer = Body.OfferAt(on))
         marks.Labels.push_back({ .At = *Pointer,
-                                 .Text = OfferText(*offer, reading.Body, on.What == AnatomyHit::Kind::Guess),
+                                 .Text = OfferText(*offer, reading.Body, Body.Character().Skeleton.Joints[Body.BoneAt(on)].Name,
+                                                   on.What == AnatomyHit::Kind::Guess),
                                  .Warns = !offer->HasRoom });
     else if (Body.PickedPart() == on.Index
              && ShapesUnder(posed, reading, view.RayThroughPixel(*Pointer), on.Index).size() > 1)
@@ -177,7 +182,8 @@ void AnatomyStageTool::ShowHandles(const PixelProjection& view, AnimationStageMa
         marks.Strokes.insert(marks.Strokes.end(), handles.Strokes.begin(), handles.Strokes.end());
         for (const HandleMarks::Knob& knob : handles.Knobs)
             if (const std::optional<ProjectedPoint> at = view.WorldToPixel(knob.World))
-                marks.Dots.push_back({ .Centre = at->Pixel, .Radius = EditorUi::Px(kKnobDp), .Selected = knob.Hot });
+                marks.Dots.push_back({ .Centre = at->Pixel, .Radius = EditorUi::Px(kKnobDp), .Selected = knob.Hot,
+                                       .OfAngle = knob.OfAngle });
         for (const HandleMarks::Readout& readout : handles.Readouts)
             if (const std::optional<ProjectedPoint> at = view.WorldToPixel(readout.World))
                 marks.Labels.push_back({ .At = at->Pixel, .Text = readout.Text });
@@ -213,7 +219,7 @@ bool AnatomyStageTool::Click(Vec2d at)
     if (!posed || !View)
         return false;
     const Ray3d ray = View->RayThroughPixel(at);
-    if (const std::optional<AnatomyHit> hit = HitOnBody(*posed, Body.Reading(), ray))
+    if (const std::optional<AnatomyHit> hit = Body.HitUnder(*posed, ray))
         Body.Take(*hit, hit->What == AnatomyHit::Kind::Part ? ShapesUnder(*posed, Body.Reading(), ray, hit->Index)
                                                          : std::vector<std::size_t>{});
     else

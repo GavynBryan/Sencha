@@ -2,46 +2,63 @@
 
 #include "authoring/AnatomyChanges.h"
 #include "authoring/AnatomyNames.h"
+#include "text/SentenceStart.h"
 
 #include <math/Angle.h>
 
+#include <algorithm>
 #include <cmath>
 #include <format>
+#include <string_view>
 
 namespace
 {
-// Less than this past a limit is not worth saying.
-constexpr float kWorthSaying = ToRadians(1.0f);
-
-AnatomyProblem PastItsLimit(std::size_t part, const std::string& spoken, const PastLimit& past,
-                            const PosedMoments& moments)
+AnatomyProblem ProblemThatIt(std::size_t part, std::string_view name, const std::string& does)
 {
-    const std::string by = std::format("{:.0f}\xC2\xB0 past its limit", ToDegrees(past.By));
-    const std::string& clip = moments.Clips[moments.ClipOf[past.At]];
-    return { part, std::format("The {} bends {}, furthest in {}.", spoken, by, clip),
-             std::format("Bends {}, furthest in {}", by, clip), true };
+    const std::string spoken = name.empty() ? "part without a name" : SpokenPartName(name);
+    return { .Part = part, .Text = std::format("The {} {}.", spoken, does), .OnPart = SentenceStart(does) };
+}
+
+// Of the parts that hang from nothing the game takes the first as the body, and an editor the one that holds the most.
+std::vector<AnatomyFault> FaultsByPart(const AnatomyData& body)
+{
+    std::vector<AnatomyFault> faults = FaultsOf(body);
+    std::erase_if(faults, [](const AnatomyFault& fault) { return !fault.Part || fault.Kind == AnatomyFaultKind::Loose; });
+    const std::optional<std::size_t> root = RootPart(body);
+    for (const std::size_t part : LooseParts(body))
+        if (part != root && std::ranges::find(faults, std::optional(part), &AnatomyFault::Part) == faults.end())
+            faults.push_back({ .Kind = AnatomyFaultKind::Loose, .Part = part, .Text = "hangs from nothing", .Field = {} });
+    return faults;
 }
 } // namespace
+
+std::string PastLimitText(const PastLimit& past, const PosedMoments& moments)
+{
+    return std::format("{:.0f}\xC2\xB0 past its limit, furthest in {}", ToDegrees(past.By), moments.When[past.At].Clip);
+}
 
 std::vector<AnatomyProblem> ProblemsOf(const AnatomyData& body, std::span<const std::optional<std::uint16_t>> bones,
                                        std::span<const UsedBend> used, const PosedMoments& moments)
 {
+    const std::vector<AnatomyFault> faults = FaultsByPart(body);
     std::vector<AnatomyProblem> problems;
-    const std::optional<std::size_t> root = RootPart(body);
     for (std::size_t part = 0; part < body.Parts.size(); ++part)
     {
         const AnatomyPart& at = body.Parts[part];
-        const std::string spoken = SpokenPartName(at.Name);
-        if (!bones[part])
-            problems.push_back({ part, std::format("The {}'s bone, {}, is not one bone of this skeleton.", spoken,
-                                                   at.Bone), "Its bone is not on this skeleton" });
-        else if (at.Shapes.empty())
-            problems.push_back({ part, std::format("The {} has no shape. Delete it, and click there to add it again.",
-                                                   spoken), "Has no shape" });
-        else if (at.HangsFrom == kHangsFromNothing && part != root)
-            problems.push_back({ part, std::format("The {} hangs from nothing.", spoken), "Hangs from nothing" });
-        else if (const PastLimit past = PastLimitOf(at.Joint, used[part]); past.By > kWorthSaying)
-            problems.push_back(PastItsLimit(part, spoken, past, moments));
+        const auto fault = std::ranges::find(faults, std::optional(part), &AnatomyFault::Part);
+        if (fault != faults.end())
+        {
+            problems.push_back(ProblemThatIt(part, at.Name, fault->Text));
+            problems.back().Fault = fault->Kind;
+        }
+        else if (!bones[part])
+            problems.push_back(ProblemThatIt(part, at.Name, std::format("is on {}, which is not one bone of this skeleton",
+                                                                        at.Bone)));
+        else if (const PastLimit past = PastLimitsOf(at.Joint, used[part]).Furthest())
+        {
+            problems.push_back(ProblemThatIt(part, at.Name, "bends " + PastLimitText(past, moments)));
+            problems.back().Past = past;
+        }
     }
     return problems;
 }

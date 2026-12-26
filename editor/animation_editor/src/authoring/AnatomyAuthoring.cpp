@@ -2,20 +2,11 @@
 
 #include "authoring/AnatomyChanges.h"
 #include "authoring/AnimationPreviewWorkspace.h"
+#include "authoring/AnimationTimeline.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <utility>
-
-namespace
-{
-// Of a ghost or of flesh.
-std::uint16_t BoneAt(const AnatomyReading& reading, const AnatomyHit& hit)
-{
-    return hit.What == AnatomyHit::Kind::Guess ? reading.Guess.Parts[hit.Index].Bone
-                                               : static_cast<std::uint16_t>(hit.Index);
-}
-} // namespace
 
 AnatomyAuthoring::AnatomyAuthoring(AnimationPreviewWorkspace& workspace, SkeletonMeshReader meshes,
                                    ProjectFileSteps* files)
@@ -28,6 +19,12 @@ AnatomyAuthoring::AnatomyAuthoring(AnimationPreviewWorkspace& workspace, Skeleto
 std::optional<std::size_t> AnatomyAuthoring::PickedPart() const
 {
     return Picked.empty() ? std::nullopt : PartNamed(Reading().Body, Picked);
+}
+
+std::optional<std::size_t> AnatomyAuthoring::PartWithPicked() const
+{
+    const std::optional<std::size_t> part = PickedPart();
+    return part && Sides == AnatomySides::Both ? Reading().Across[*part] : std::nullopt;
 }
 
 std::size_t AnatomyAuthoring::PickedShape() const
@@ -57,6 +54,25 @@ void AnatomyAuthoring::Pick(std::optional<std::size_t> part)
 {
     Picked = part ? Reading().Body.Parts[*part].Name : std::string{};
     Shape = 0;
+    Editing.ForgetError();
+}
+
+void AnatomyAuthoring::ShowMoment(const ClipMoment& moment)
+{
+    if (Workspace.AuditionClip(moment.Path))
+        AnimationTimeline(Workspace).Scrub(moment.Seconds);
+}
+
+std::optional<AnatomyHit> AnatomyAuthoring::HitUnder(const PosedCharacter& posed, const Ray3d& ray)
+{
+    const std::optional<AnatomyHit> hit = HitOnBody(posed, Reading(), ray);
+    if (!hit || hit->What != AnatomyHit::Kind::Flesh)
+        return hit;
+    const std::vector<std::optional<std::uint16_t>>& bones = Reading().Bones;
+    const auto part = std::ranges::find(bones, std::optional(BoneAt(*hit)));
+    if (part == bones.end() || !OfferAt(*hit)->Asked.empty())
+        return hit;
+    return AnatomyHit{ .What = AnatomyHit::Kind::Part, .Index = static_cast<std::size_t>(part - bones.begin()) };
 }
 
 void AnatomyAuthoring::Take(const AnatomyHit& hit, std::span<const std::size_t> shapes)
@@ -69,7 +85,7 @@ void AnatomyAuthoring::Take(const AnatomyHit& hit, std::span<const std::size_t> 
             Shape = now == shapes.end() || now + 1 == shapes.end() ? shapes.front() : *(now + 1);
         return;
     }
-    const std::string bone = Character().Skeleton.Joints[BoneAt(Reading(), hit)].Name;
+    const std::string bone = Character().Skeleton.Joints[BoneAt(hit)].Name;
     if (!Keep(*OfferAt(hit)))
         return;
     Subject.Refresh();
@@ -86,9 +102,15 @@ const AnatomyKeeping& AnatomyAuthoring::Keeping(const std::vector<std::uint16_t>
              : Keepings.Of.emplace(bones, KeepPartsOn(Character(), Reading(), bones, Sides)).first->second;
 }
 
+std::uint16_t AnatomyAuthoring::BoneAt(const AnatomyHit& hit) const
+{
+    return hit.What == AnatomyHit::Kind::Guess ? Reading().Guess.Parts[hit.Index].Bone
+                                               : static_cast<std::uint16_t>(hit.Index);
+}
+
 const AnatomyKeeping* AnatomyAuthoring::OfferAt(const AnatomyHit& hit)
 {
-    return hit.What == AnatomyHit::Kind::Part ? nullptr : &Keeping({ BoneAt(Reading(), hit) });
+    return hit.What == AnatomyHit::Kind::Part ? nullptr : &Keeping({ BoneAt(hit) });
 }
 
 const AnatomyKeeping& AnatomyAuthoring::OfferOfEveryGhost()
@@ -101,9 +123,7 @@ const AnatomyKeeping& AnatomyAuthoring::OfferOfEveryGhost()
 
 bool AnatomyAuthoring::Keep(const AnatomyKeeping& keeping)
 {
-    if (keeping.HasRoom)
-        Editing.Step(keeping.Body);
-    return keeping.HasRoom;
+    return keeping.HasRoom && Editing.Step(keeping.Body);
 }
 
 void AnatomyAuthoring::PreviewPart(std::size_t part, const AnatomyPartChange& change)
@@ -115,12 +135,14 @@ void AnatomyAuthoring::PreviewPart(std::size_t part, const AnatomyPartChange& ch
 void AnatomyAuthoring::CommitPart(std::size_t part, const AnatomyPartChange& change)
 {
     if (Editing.IsOpen())
-        Editing.Commit(ChangePart(Character(), Editing.Before(), part, change, Sides));
+        (void)Editing.Commit(ChangePart(Character(), Editing.Before(), part, change, Sides));
+    else
+        Editing.Cancel();
 }
 
 void AnatomyAuthoring::RemovePicked()
 {
     if (const std::optional<std::size_t> part = PickedPart())
-        Editing.Step(RemovePart(Character(), Reading().Body, *part, Sides));
+        (void)Editing.Step(RemovePart(Character(), Reading().Body, *part, Sides));
     Picked.clear();
 }

@@ -27,6 +27,9 @@ constexpr float kSpare = ToRadians(10.0f);
 // A clip that turns to 60 degrees comes back as a hair more.
 constexpr float kDegreesOfRounding = 0.01f;
 constexpr float kWidest = ToRadians(180.0f);
+// Less than this past a limit is not worth saying.
+constexpr float kWorthSaying = ToRadians(1.0f);
+constexpr float kLeastHinge = ToRadians(1.0f);
 constexpr float kRestingSwing = ToRadians(30.0f);
 constexpr float kRestingTwist = ToRadians(20.0f);
 
@@ -77,19 +80,19 @@ PosedMoments MomentsOf(const SkeletonData& skeleton, std::span<const NamedClip> 
         moments.Bound.push_back(joint.Rotation);
     std::vector<Transform3f> pose;
     std::vector<Mat4> model;
-    for (const auto& [name, clip] : clips)
+    for (const auto& [name, path, clip] : clips)
     {
         if (clip == nullptr)
             continue;
-        moments.Clips.push_back(name);
         const float duration = clip->DurationSeconds;
         const int steps = std::clamp(static_cast<int>(std::ceil(duration / kSecondsApart)), 1, kMostMoments);
         for (int step = 0; step <= steps; ++step)
         {
-            SampleAnimationClip(*clip, skeleton, duration * static_cast<float>(step) / static_cast<float>(steps), pose);
+            const float seconds = duration * static_cast<float>(step) / static_cast<float>(steps);
+            SampleAnimationClip(*clip, skeleton, seconds, pose);
             BuildPosedModelTransforms(skeleton, pose, model);
             AppendTurns(model, moments.Turns);
-            moments.ClipOf.push_back(moments.Clips.size() - 1);
+            moments.When.push_back({ .Clip = name, .Path = path, .Seconds = seconds });
         }
     }
     return moments;
@@ -151,20 +154,32 @@ std::vector<UsedBend> BendsUsed(const AnatomyData& body, std::span<const std::op
     return used;
 }
 
-PastLimit PastLimitOf(const AnatomyJoint& joint, const UsedBend& used)
+PastLimit PastLimits::Furthest() const
 {
-    PastLimit past;
-    const auto offer = [&](float by, std::size_t at) {
-        if (by > past.By)
-            past = { .By = by, .At = at };
+    return std::ranges::max({ Back, On, Lean }, {}, &PastLimit::By);
+}
+
+PastLimits PastLimitsOf(const AnatomyJoint& joint, const UsedBend& used)
+{
+    const auto past = [](float by, std::size_t at) {
+        return by > kWorthSaying ? PastLimit{ .By = by, .At = at } : PastLimit{};
     };
     if (joint.Kind == AnatomyJointKind::Stiff)
-        return past;
-    offer(joint.MinTurn - used.Least, used.LeastAt);
-    offer(used.Most - joint.MaxTurn, used.MostAt);
-    if (joint.Kind == AnatomyJointKind::Cone)
-        offer(used.Lean - joint.Swing, used.LeanAt);
-    return past;
+        return {};
+    return { .Back = past(joint.MinTurn - used.Least, used.LeastAt),
+             .On = past(used.Most - joint.MaxTurn, used.MostAt),
+             .Lean = joint.Kind == AnatomyJointKind::Cone ? past(used.Lean - joint.Swing, used.LeanAt) : PastLimit{} };
+}
+
+void SetJointLimit(AnatomyJoint& joint, float AnatomyJoint::* limit, float radians)
+{
+    joint.*limit = radians;
+    if (joint.Kind != AnatomyJointKind::Hinge || joint.MaxTurn - joint.MinTurn >= kLeastHinge)
+        return;
+    if (limit == &AnatomyJoint::MinTurn)
+        joint.MinTurn = joint.MaxTurn - kLeastHinge;
+    else
+        joint.MaxTurn = joint.MinTurn + kLeastHinge;
 }
 
 AnatomyJoint WidenedTo(AnatomyJoint joint, const UsedBend& used)

@@ -10,7 +10,11 @@
 #include "presenters/PropertySheet.h"
 
 #include <algorithm>
+#include <cmath>
+#include <functional>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -22,6 +26,14 @@ struct AnatomyLensTest : ::testing::Test, AnatomyStudio
     [[nodiscard]] bool IsMade() const
     {
         return std::filesystem::exists(Project.Root / "animation/man/man.anatomy.sdata");
+    }
+    // His rig with these clips in place of the one it has, and the body begun on it.
+    void OpenRigPlaying(std::vector<std::string> clips)
+    {
+        std::string error;
+        ASSERT_TRUE(Workspace->CreateRig({ .Name = "mover", .Clips = std::move(clips), .Preset = AnimationRigPreset::Prop,
+                                           .UpperBodyJoint = {} }, error)) << error;
+        Show();
     }
     [[nodiscard]] std::string PartsAt(std::size_t fineness) const
     {
@@ -99,7 +111,7 @@ TEST_F(AnatomyLensTest, TheSliderIsOneUndoAndLeavesAPartChangedByHand)
     Drag(*Knob("shape0:radius"), *Knob("shape0:radius", 0.03f));
     const CollisionShape shaped = Part("shin_l").Shapes[0].Shape;
     ASSERT_FALSE(Body->Reading().AsGuessed[*PartNamed(Parts(), "shin_l")]);
-    EXPECT_NE(TextOf(On->Part, "edited"), "");
+    EXPECT_EQ(VerbOf(On->Part, "edited"), "Both Back to the Guess");
 
     const std::string before = Written();
     ASSERT_TRUE(On->Whole.BeginEdit("fineness"));
@@ -129,10 +141,10 @@ TEST_F(AnatomyLensTest, ThePartsGuessComesBackWhenAskedFor)
     Pick("shin_l");
     Show();
     Drag(*Knob("shape0:radius"), *Knob("shape0:radius", 0.03f));
-    ASSERT_NE(TextOf(On->Part, "edited"), "");
+    ASSERT_NE(VerbOf(On->Part, "edited"), "");
     EXPECT_EQ(On->Part.Act("edited", "guess", {}), PropertyEditResult::Applied);
     Show();
-    EXPECT_EQ(TextOf(On->Part, "edited"), "");
+    EXPECT_EQ(VerbOf(On->Part, "edited"), "");
 }
 
 TEST_F(AnatomyLensTest, ACardsChangesReachBothSidesAndAreOneUndoEach)
@@ -261,12 +273,91 @@ TEST_F(AnatomyLensTest, AProblemIsSaidOnItsPartAndOnBothCards)
     EXPECT_EQ(warnings(away), (std::vector<std::string>{ "!" })) << "a mark, and no words over the body";
     EXPECT_EQ(warnings(MiddleOf("shin_l")),
               (std::vector<std::string>{ "The left shin bends 40\xC2\xB0 past its limit, furthest in kneel." }));
-    EXPECT_EQ(TextOf(On->Problems, "problem.0"), said);
+    EXPECT_EQ(TextOf(On->Problems, "problem.0"), said) << "it is the one side only";
     const std::vector<PropertyNode> problems = On->Problems.Nodes();
     ASSERT_EQ(problems.size(), 1u);
     EXPECT_EQ(problems.front().Descriptor.Label, "Left shin");
     EXPECT_EQ(On->Problems.Act("problem.0", "show", {}), PropertyEditResult::Applied);
     EXPECT_EQ(Body->PickedPart(), PartNamed(Parts(), "shin_l"));
+}
+
+TEST_F(AnatomyLensTest, ALimbAndTheOneAcrossFromItAreOneProblemToldByTheWorse)
+{
+    AddClip("asset://hop.sanim", PlainBody::Bending("shin_r", Vec3d::Right(), ToRadians(75.0f)));
+    OpenRigPlaying({ "asset://kneel.sanim", "asset://hop.sanim" });
+    KeepAll();
+    Pick("shin_l");
+    ASSERT_EQ(Set(On->Joint, "turn.max", "20"), PropertyEditResult::Applied);
+    EXPECT_EQ(Listed(), (std::vector<std::pair<std::string, std::string>>{
+                            { "Left and right shin",
+                              "The right shin bends 55\xC2\xB0 past its limit, furthest in hop." } }));
+    EXPECT_EQ(On->Problems.Act("problem.0", "show", {}), PropertyEditResult::Applied);
+    EXPECT_EQ(Body->PickedPart(), PartNamed(Parts(), "shin_r"));
+}
+
+TEST_F(AnatomyLensTest, ShowingAProblemTakesTheStageToWhereItIsWorstAndChangesNothing)
+{
+    AddClip("asset://rest.sanim", PlainBody::Bending("head", Vec3d::Right(), 0.0f));
+    KeepAll();
+    Pick("shin_l");
+    ASSERT_EQ(Set(On->Joint, "turn.max", "20"), PropertyEditResult::Applied);
+    const std::string before = Written();
+    const auto isAtTheWorst = [&] {
+        const AnimationAuditionSelection& on = Workspace->Audition;
+        return on.ClipPath == "asset://kneel.sanim" && !on.Session.IsPlaying()
+            && std::abs(on.Session.NormalizedTime() - 1.0) < 0.001
+            && Workspace->Viewport.Source == AnimationViewportSource::Audition;
+    };
+    const auto elsewhere = [&] {
+        ASSERT_TRUE(Workspace->AuditionClip("asset://rest.sanim"));
+        Workspace->Viewport.Source = AnimationViewportSource::Simulation;
+        ASSERT_FALSE(isAtTheWorst());
+    };
+    elsewhere();
+    Body->Pick(std::nullopt);
+    EXPECT_EQ(On->Problems.Act("problem.0", "show", {}), PropertyEditResult::Applied);
+    EXPECT_TRUE(isAtTheWorst());
+    EXPECT_EQ(Body->PickedPart(), PartNamed(Parts(), "shin_l"));
+
+    elsewhere();
+    EXPECT_EQ(VerbOf(On->Part, "problem"), "Show");
+    EXPECT_EQ(On->Part.Act("problem", "show", {}), PropertyEditResult::Applied);
+    EXPECT_TRUE(isAtTheWorst());
+    EXPECT_EQ(Written(), before);
+    Workspace->ExtractViewport();
+    Show();
+    EXPECT_NEAR(ToDegrees(PlaceJoint(*Body->Posed(), Body->Reading(), *Body->PickedPart())->Turn), 60.0f, 0.5f)
+        << "and he stands bent as far as he goes";
+}
+
+TEST_F(AnatomyLensTest, WhatAButtonDoesToBothSidesIsOnTheButton)
+{
+    KeepAll();
+    AnatomyLens lens(*Workspace, [](const std::string& skeleton, const std::string&) {
+        return SkeletonMesh{ .Path = {}, .Flesh = FleshOf(PlainBody::Mesh(skeleton)) };
+    }, &Files);
+    (void)lens.Card();
+    const auto labelOfDelete = [&](const char* name) {
+        AnimationStageMarks marks;
+        lens.Tool().Show(View(), marks);
+        EXPECT_TRUE(lens.Tool().Click(MiddleOf(name)));
+        return lens.Card().LabelOf({ .Id = "edit.delete", .Label = "Delete" });
+    };
+    EXPECT_EQ(labelOfDelete("shin_l"), "Delete Both");
+    EXPECT_EQ(labelOfDelete("head"), "Delete") << "there is one head";
+
+    Pick("shin_l");
+    ASSERT_EQ(Set(On->Shape, "shape.radius", "0.09"), PropertyEditResult::Applied);
+    EXPECT_EQ(VerbOf(On->Part, "edited"), "Both Back to the Guess");
+    Body->Sides = AnatomySides::One;
+    EXPECT_EQ(VerbOf(On->Part, "edited"), "Back to the Guess");
+}
+
+TEST_F(AnatomyLensTest, AFootTheSkeletonHangsElsewhereIsNoMatterForTheWholeBodysCard)
+{
+    ASSERT_FALSE(Body->Reading().Ghosts.empty());
+    for (const PropertyNode& node : On->Whole.Nodes())
+        EXPECT_EQ(node.Value.find("elsewhere"), std::string::npos) << node.Value;
 }
 
 TEST_F(AnatomyLensTest, AVariantsBodyIsWrittenAsAPatchOverWhatItExtends)
@@ -450,6 +541,188 @@ TEST_F(AnatomyLensTest, AllowingWhatTheClipsUseWidensBothSidesAsOneUndo)
     EXPECT_EQ(VerbOf(On->Part, "widen"), "");
     Undo();
     EXPECT_EQ(Written(), before);
+}
+
+TEST_F(AnatomyLensTest, WideningTakesWhatEitherSideUsesAndNarrowsNeither)
+{
+    AddClip("asset://hop.sanim", PlainBody::Bending("shin_r", Vec3d::Right(), ToRadians(75.0f)));
+    OpenRigPlaying({ "asset://kneel.sanim", "asset://hop.sanim" });
+    KeepAll();
+    const auto limitTo = [&](const char* name, const char* most) {
+        Pick(name);
+        ASSERT_EQ(Set(On->Joint, "turn.max", most), PropertyEditResult::Applied);
+    };
+    limitTo("shin_l", "20");
+    EXPECT_EQ(VerbOf(On->Part, "widen"), "Allow 20\xC2\xB0 \xE2\x86\x92 75\xC2\xB0") << "the right one bends further";
+    ASSERT_EQ(On->Part.Act("widen", "widen", {}), PropertyEditResult::Applied);
+    Show();
+    EXPECT_NEAR(ToDegrees(Part("shin_l").Joint.MaxTurn), 75.0f, 0.1f);
+    EXPECT_NEAR(ToDegrees(Part("shin_r").Joint.MaxTurn), 75.0f, 0.1f);
+    EXPECT_TRUE(Body->Reading().Problems.empty());
+
+    Body->Sides = AnatomySides::One;
+    limitTo("shin_l", "20");
+    limitTo("shin_r", "120");
+    Body->Sides = AnatomySides::Both;
+    Pick("shin_l");
+    ASSERT_EQ(On->Part.Act("widen", "widen", {}), PropertyEditResult::Applied);
+    Show();
+    EXPECT_NEAR(ToDegrees(Part("shin_l").Joint.MaxTurn), 120.0f, 0.1f);
+    EXPECT_NEAR(ToDegrees(Part("shin_r").Joint.MaxTurn), 120.0f, 0.1f) << "it had more room, and keeps it";
+}
+
+TEST_F(AnatomyLensTest, AChangeMirroredPastTheMostShapesIsRefusedWholeAndSaid)
+{
+    KeepAll();
+    const auto shapesOf = [&](const char* name, std::size_t count) {
+        Pick(name);
+        ASSERT_TRUE(Body->Editing.Step(ChangePart(Body->Character(), Parts(), *Body->PickedPart(), [&](AnatomyPart& part) {
+            part.Shapes.resize(count, AnatomyShape(part.Shapes.front()));
+        }, AnatomySides::One)));
+    };
+    shapesOf("shin_l", 5);
+    shapesOf("chest", kMostBodyParts - ShapeCount(Parts()));
+    ASSERT_EQ(ShapeCount(Parts()), kMostBodyParts - 1) << "the chest's own is one of them";
+    Pick("shin_l");
+    EXPECT_EQ(TextOf(On->Shape, "split"), "There is room for 1 more shape, and this takes 6.");
+    EXPECT_EQ(On->Shape.Act("split", "split", {}), PropertyEditResult::Refused);
+
+    const std::string before = Written();
+    const std::string why = "There is room for 1 more shape, and this takes 4.";
+    EXPECT_EQ(Set(On->Shape, "shape.radius", "0.09"), PropertyEditResult::Refused);
+    EXPECT_EQ(Written(), before);
+    EXPECT_EQ(TextOf(On->Part, "error"), why);
+    Show();
+    Press(*Knob("shape0:radius"));
+    MoveTo(*Knob("shape0:radius", 0.03f));
+    EXPECT_EQ(Written(), before) << "nor is it shown as if it were done";
+    EXPECT_EQ(TextOf(On->Part, "error"), why) << "as it is dragged";
+    LetGo(*Knob("shape0:radius", 0.03f));
+    EXPECT_EQ(Written(), before);
+    EXPECT_FALSE(Body->Subject.Document()->IsEditing());
+    EXPECT_EQ(LoaderRefuses(), "");
+
+    Body->Sides = AnatomySides::One;
+    EXPECT_EQ(Set(On->Shape, "shape.radius", "0.09"), PropertyEditResult::Applied) << "by itself it takes nothing";
+    EXPECT_EQ(TextOf(On->Part, "error"), "");
+}
+
+TEST_F(AnatomyLensTest, AHingeDraggedOrTypedShutStopsAtTheLeastTheGameTakes)
+{
+    KeepAll();
+    Pick("shin_l");
+    ASSERT_EQ(Part("shin_l").Joint.Kind, AnatomyJointKind::Hinge);
+    ASSERT_EQ(Set(On->Joint, "turn.min", "0"), PropertyEditResult::Applied);
+    ASSERT_EQ(Set(On->Joint, "turn.max", "0"), PropertyEditResult::Applied);
+    EXPECT_EQ(LoaderRefuses(), "");
+    EXPECT_NEAR(ToDegrees(Part("shin_l").Joint.MaxTurn), 1.0f, 0.05f);
+    EXPECT_NEAR(ToDegrees(Part("shin_r").Joint.MaxTurn), 1.0f, 0.05f);
+
+    ASSERT_EQ(Set(On->Joint, "turn.max", "40"), PropertyEditResult::Applied);
+    Drag(*Knob("joint:max"), *Knob("joint:max", -60.0f));
+    EXPECT_EQ(LoaderRefuses(), "");
+    EXPECT_NEAR(ToDegrees(Part("shin_l").Joint.MaxTurn), 1.0f, 0.05f);
+}
+
+TEST_F(AnatomyLensTest, AnEditLetGoOfAfterAnotherRigIsOpenedEndsOnTheBodyItBeganOn)
+{
+    KeepAll();
+    Pick("shin_l");
+    Show();
+    const std::string before = Written();
+    const auto endsAfterAnotherRig = [&](const char* rig, const std::function<void()>& begin,
+                                         const std::function<void()>& end) {
+        SCOPED_TRACE(rig);
+        begin();
+        ASSERT_NE(JsonFormat(Workspace->Documents.Find(kAnatomy)->Root()), before);
+        std::string error;
+        ASSERT_TRUE(Workspace->CreateRig({ .Name = rig, .Clips = { "asset://kneel.sanim" },
+                                           .Preset = AnimationRigPreset::Prop, .UpperBodyJoint = {} }, error)) << error;
+        Body->Subject.Refresh();
+        end();
+        const DataDocument* anatomy = Workspace->Documents.Find(kAnatomy);
+        ASSERT_NE(anatomy, nullptr);
+        EXPECT_FALSE(anatomy->IsEditing());
+        EXPECT_EQ(JsonFormat(anatomy->Root()), before);
+        ASSERT_TRUE(Workspace->OpenRig(kRig, DirtyDisposition::Discard));
+        Body->Subject.Refresh();
+        Pick("shin_l");
+    };
+    endsAfterAnotherRig("released", [&] {
+        ASSERT_TRUE(Body->Editing.Begin());
+        Body->PreviewPart(*Body->PickedPart(), [](AnatomyPart& shin) { shin.Shapes[0].Shape.Radius = 0.1f; });
+    }, [&] { Body->CommitPart(0, [](AnatomyPart&) {}); });
+    endsAfterAnotherRig("typed", [&] {
+        ASSERT_TRUE(On->Shape.BeginEdit("shape.radius"));
+        ASSERT_EQ(On->Shape.PreviewEdit("shape.radius", "0.1"), PropertyEditResult::Applied);
+    }, [&] { (void)On->Shape.CommitEdit("shape.radius", "0.1"); });
+    endsAfterAnotherRig("slid", [&] {
+        ASSERT_TRUE(On->Whole.BeginEdit("fineness"));
+        ASSERT_EQ(On->Whole.PreviewEdit("fineness", PartsAt(0)), PropertyEditResult::Applied);
+    }, [&] { (void)On->Whole.CommitEdit("fineness", PartsAt(0)); });
+}
+
+TEST_F(AnatomyLensTest, ALoosePartIsListedOnce)
+{
+    KeepAll();
+    Pick("pelvis");
+    Body->RemovePicked();
+    Show();
+    const auto naming = std::ranges::count_if(Listed(), [](const auto& row) {
+        return (row.first + row.second).find("thigh") != std::string::npos;
+    });
+    EXPECT_EQ(naming, 1);
+    Pick("thigh_l");
+    EXPECT_EQ(TextOf(On->Part, "problem"), "Hangs from nothing.") << "its own card still says so";
+}
+
+TEST_F(AnatomyLensTest, AFaultWrittenByHandIsSaidOnBothCardsAndPutRightFromThePartsOwn)
+{
+    KeepAll();
+    const std::string sound = Written();
+    const auto saysAndMends = [&](const char* name, const std::string& says, const std::string& act,
+                                  const std::function<void(JsonValue& part)>& broken) {
+        SCOPED_TRACE(says);
+        WriteByHand([&](JsonValue& data) { broken(WrittenPart(data, name)); });
+        ASSERT_NE(LoaderRefuses(), "");
+        EXPECT_NE(TextOf(On->Problems, "faults"), "") << "that the game uses none of it";
+        Pick(name);
+        EXPECT_TRUE(TextOf(On->Part, "problem").starts_with(says)) << TextOf(On->Part, "problem");
+        EXPECT_EQ(VerbOf(On->Part, "problem"), act);
+        EXPECT_EQ(On->Part.Act("problem", "mend", {}), PropertyEditResult::Applied);
+        Show();
+        EXPECT_EQ(LoaderRefuses(), "");
+        EXPECT_EQ(TextOf(On->Problems, "faults"), "");
+        while (Written() != sound)
+            Undo();
+    };
+    saysAndMends("shin_l", "Has a joint that cannot be made.", "Guess Its Joint", [](JsonValue& shin) {
+        *shin.Find("joint") = *JsonParse(R"({ "type": "hinge", "axis": [1, 0, 0], "min": 0, "max": 0 })");
+    });
+    saysAndMends("shin_l", "Names no axis", "Guess Its Joint", [](JsonValue& shin) {
+        *shin.Find("joint") = *JsonParse(R"({ "type": "cone", "swing": 20 })");
+    });
+    saysAndMends("pelvis", "Hangs from nothing, so it has no joint.", "Guess Its Joint", [](JsonValue& pelvis) {
+        pelvis.AsObject().emplace_back("joint", *JsonParse(R"({ "type": "cone", "axis": [0, 1, 0], "swing": 20 })"));
+    });
+    saysAndMends("thigh_l", "Hangs from itself", "Hang It as Guessed", [](JsonValue& thigh) {
+        *thigh.Find("hangs_from") = "foot_l";
+    });
+    saysAndMends("pelvis", "Hangs from itself", "Hang It as Guessed", [](JsonValue& pelvis) {
+        pelvis.AsObject().emplace_back("hangs_from", "chest");
+    });
+}
+
+TEST_F(AnatomyLensTest, WhatOnlyTheFileKnowsIsSaidInTheLoadersWords)
+{
+    KeepAll();
+    WriteByHand([&](JsonValue& data) { *WrittenPart(data, "foot_l").Find("hangs_from") = "boot_l"; });
+    ASSERT_NE(LoaderRefuses(), "");
+    const std::string listed = TextOf(On->Problems, "loose") + TextOf(On->Problems, "refused");
+    EXPECT_NE(listed.find("The game uses none of this body"), std::string::npos) << listed;
+    WriteByHand([&](JsonValue& data) { data.Find("parts")->AsArray().clear(); });
+    ASSERT_NE(LoaderRefuses(), "");
+    EXPECT_EQ(TextOf(On->Problems, "refused"), "The game uses none of this body. An anatomy has at least one part.");
 }
 
 TEST_F(AnatomyLensTest, AnotherRigOpenedMidDragPutsBackTheBodyTheDragBeganOn)

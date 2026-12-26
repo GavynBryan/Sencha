@@ -20,6 +20,8 @@ struct AnatomyReading
     AnatomyData Body;
     // One for each part. None where the skeleton has no such bone.
     std::vector<std::optional<std::uint16_t>> Bones;
+    // The part across the middle from each, where there is one.
+    std::vector<std::optional<std::size_t>> Across;
     // Parts nobody has changed since they were guessed.
     std::vector<bool> AsGuessed;
     // What the character's clips use of each one's joint.

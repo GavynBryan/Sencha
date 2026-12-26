@@ -57,7 +57,7 @@ AnatomyNumberChange AngleNumber(std::string_view key, std::string_view value)
         if (!degrees)
             return std::nullopt;
         return [of = angle->Of, radians = ToRadians(static_cast<float>(*degrees))](AnatomyPart& changed) {
-            changed.Joint.*of = radians;
+            SetJointLimit(changed.Joint, of, radians);
         };
     };
 }
@@ -180,8 +180,9 @@ PropertyEditResult AnatomyJointProperties::BendAs(std::size_t part, std::string_
         return PropertyEditResult::Refused;
     if (Body.Reading().Body.Parts[part].Joint.Kind == chosen->Kind)
         return PropertyEditResult::Unchanged;
-    Body.Editing.Step(BendPartAs(Body.Character(), Body.Reading(), part, chosen->Kind, Body.Sides));
-    return PropertyEditResult::Applied;
+    return Body.Editing.Step(BendPartAs(Body.Character(), Body.Reading(), part, chosen->Kind, Body.Sides))
+             ? PropertyEditResult::Applied
+             : PropertyEditResult::Refused;
 }
 
 PropertyEditResult AnatomyJointProperties::HangFrom(std::size_t part, std::string_view name)
@@ -191,6 +192,7 @@ PropertyEditResult AnatomyJointProperties::HangFrom(std::size_t part, std::strin
     const auto holder = static_cast<std::size_t>(std::ranges::find(texts, name) - texts.begin());
     if (holder == texts.size() || HangsUnder(body, holder, part))
         return PropertyEditResult::Refused;
-    Body.Editing.Step(HangPart(Body.Character(), Body.Reading(), part, holder, Body.Sides));
-    return PropertyEditResult::Applied;
+    return Body.Editing.Step(HangPart(Body.Character(), Body.Reading(), part, holder, Body.Sides))
+             ? PropertyEditResult::Applied
+             : PropertyEditResult::Refused;
 }

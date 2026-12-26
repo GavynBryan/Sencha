@@ -46,6 +46,7 @@ PropertyEditResult AnatomyHitProperties::CommitEdit(std::string_view key, std::s
     const auto chosen = std::ranges::find(regions, value, &RegionChoice::Text);
     if (chosen == regions.end())
         return PropertyEditResult::Refused;
-    Body.Editing.Step(CountHitsAs(Body.Character(), body, *part, Body.PickedShape(), chosen->Tag, Body.Sides));
-    return PropertyEditResult::Applied;
+    return Body.Editing.Step(CountHitsAs(Body.Character(), body, *part, Body.PickedShape(), chosen->Tag, Body.Sides))
+             ? PropertyEditResult::Applied
+             : PropertyEditResult::Refused;
 }

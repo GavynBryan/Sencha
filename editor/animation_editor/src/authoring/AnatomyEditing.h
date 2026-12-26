@@ -1,6 +1,7 @@
 #pragma once
 
 #include <anatomy/AnatomyData.h>
+#include <core/json/JsonValue.h>
 
 #include <functional>
 #include <string>
@@ -13,6 +14,7 @@ class ProjectFileSteps;
 
 // Changes to the open rig's anatomy, each one undo step. One is open at a time: begun, previewed as often as it
 // moves, then kept or put back. The first part a rig is given makes the asset, beside the rig, and names it there.
+// A change that WhyRefused has something against is not made, whichever way it was asked for, and Error says why.
 class AnatomyEditing
 {
 public:
@@ -26,23 +28,30 @@ public:
     // The body as Begin found it.
     [[nodiscard]] const AnatomyData& Before() const { return Before_; }
     void Preview(const AnatomyData& after);
-    void Commit(const AnatomyData& after);
+    // Ends the edit on the document it began on, as Cancel does where the change is not made.
+    bool Commit(const AnatomyData& after);
     void Cancel();
 
-    // A whole change as one step, the first of all of them included.
-    void Step(const AnatomyData& after);
+    // A whole change as one step, the first of all of them included. False where it is not made.
+    bool Step(const AnatomyData& after);
     // What a body's values do not hold: names and the weight. False changes nothing.
     bool Write(const std::function<bool(AnatomyWriting&)>& change);
 
+    // Why the last change was not made; empty where it was.
     [[nodiscard]] const std::string& Error() const { return Error_; }
+    void ForgetError() { Error_.clear(); }
 
 private:
     [[nodiscard]] bool Open();
     // Null once something else has ended the edit.
     [[nodiscard]] DataDocument* EditedDocument() const;
-    // The document as it was before the open edit, and then changed to `after`.
-    void Put(const AnatomyData& after);
-    void Make(const AnatomyData& body);
+    // The document as it was before the open edit.
+    [[nodiscard]] AnatomyWriting WritingFromBefore();
+    // Shows it as the edit's document, or that as it was before the edit where it is refused.
+    bool Put(JsonValue root);
+    bool Put(const AnatomyData& after);
+    void KeepWhatIsPut();
+    bool Make(const AnatomyData& body);
 
     AnimationPreviewWorkspace& Workspace;
     AnatomySubject& Subject;

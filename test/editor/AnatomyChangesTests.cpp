@@ -147,6 +147,28 @@ TEST(AnatomyChanges, WhatHungFromAPartThatIsRemovedHangsFromWhatItHungFrom)
     EXPECT_EQ(HeldBy(body, "foot_r"), "shin_r");
 }
 
+TEST(AnatomyChanges, APartRemovedFromARingLeavesNothingHangingFromWhatIsNotThere)
+{
+    const auto ringOf = [](std::int16_t parts) {
+        AnatomyData ring;
+        for (std::int16_t part = 0; part < parts; ++part)
+            ring.Parts.push_back({ .Name = std::string(1, static_cast<char>('a' + part)), .Bone = "b",
+                                   .HangsFrom = static_cast<std::int16_t>((part + 1) % parts), .Joint = {},
+                                   .Shapes = { {} } });
+        ring.Parts.push_back({ .Name = "held", .Bone = "b", .HangsFrom = 0, .Joint = {}, .Shapes = { {} } });
+        return ring;
+    };
+    for (const std::int16_t parts : { 1, 2, 3 })
+        for (std::size_t part = 0; part < static_cast<std::size_t>(parts); ++part)
+        {
+            SCOPED_TRACE(std::to_string(parts) + " round, without " + std::to_string(part));
+            const AnatomyData without = WithoutPart(ringOf(parts), part);
+            for (const AnatomyPart& left : without.Parts)
+                EXPECT_LT(left.HangsFrom, static_cast<std::int16_t>(without.Parts.size()));
+            EXPECT_EQ(LooseParts(without).size(), 1u) << "and the ring is broken";
+        }
+}
+
 TEST(AnatomyChanges, GuessesThatShareNothingAreKeptWithThoseUpToWhereTheyMeet)
 {
     const AnatomyFit fit = FitTo(0.17f);

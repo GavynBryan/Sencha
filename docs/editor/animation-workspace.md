@@ -172,8 +172,9 @@ On screen it is always the *body*. *Anatomy* is the file and its type.
 | An orange shape | The part that is picked | |
 | A small **!** | A part with a problem | Point at it or pick it to read the problem |
 | Several shapes on one part | A limb one shape cannot follow, or a torso whose back counts as something else | Click the picked part again for the shape behind, or step through them on the card |
-| The bare limb | No part here | Click it to add one |
-| Knobs on a shape | A capsule's ends and side, a sphere's edge, a box's faces | Drag |
+| The bare limb | No part here | Click it to add one. Skin of a bone that has a part is that part's, unless only the one across is missing: then the click adds that, and says so |
+| Cyan knobs | The shape's: a capsule's ends and side, a sphere's edge, a box's faces | Drag |
+| Blue knobs, ringed | The joint's, on the fan and the cone they change | Drag |
 | A fan | How far a hinge goes, or how far a cone twists | Drag either edge |
 | A cone | How far the part leans | Drag its rim |
 | A band outside either | How far the character's own clips bend it, and in another colour how much of that is past the limit | Point at it to read it |
@@ -197,8 +198,8 @@ to drag the line instead.
 
 **The slider** says how many parts the guess has, and dragging it guesses fewer or more. There are five guesses, so it goes
 to the nearest of their counts. It moves guesses and kept parts that are still as guessed. A part edited by hand is one that no
-step of the slider would have made, so nothing about it is stored. The card says *Edited, by hand*, and *Discard My Edits*
-puts the guess back. A part that hangs elsewhere, bends otherwise or is called something else keeps that whatever the slider
+step of the slider would have made, so nothing about it is stored. The card says *Edited by hand*, and *Back to the Guess*
+puts the guess back, or *Both Back to the Guess* where Mirror takes the other side with it. Delete says *Delete Both* then too. A part that hangs elsewhere, bends otherwise or is called something else keeps that whatever the slider
 does.
 
 **A part of several shapes** has one picked at a time: its knobs, its numbers and what a hit on it counts as are that shape's.
@@ -220,10 +221,24 @@ part it inherits writes `null` for it.
 **One drag is one undo**, both sides together. Escape, losing focus, another lens, another workspace, another rig, undo and
 closing the document each put it back. A drag moves the part dragged and the one across from it.
 
-**Problems** are one list on the body's card, each beside the name of its part, and *Show* picks that part: one that hangs
-from nothing, a bone the skeleton has not got, clips that bend a joint past its limit and which of them goes furthest. On the
-card of a part past its limit, *Allow 40° → 62°* widens the limit to the next whole degree past what the clips use. Making a
-ring is refused as the line is dragged, with the reason beside the pointer.
+**Problems** are one list on the body's card, each beside the name of its part: a bone the skeleton has not got, clips that
+bend a joint past its limit and which of them goes furthest, and whatever the game would refuse the body for. A limb and the
+one across with the same trouble are one row, *Left and right thigh*, which speaks of the worse. *Show* picks that part, and for
+a limit also takes the stage to the clip and the moment that go furthest past it. The part's own card has the same button. It
+changes no document.
+
+On the card of a part past its limit, *Allow 40° → 62°*, or *Widen the Limit* where more than one angle is short, takes the limit
+to the next whole degree past what the clips use. With Mirror on that is what they use on either side, and neither side loses
+room it had. Two sides that turn about different axes are each widened by their own clips, since an angle of one says nothing of
+the other. A bend is past its limit from one degree on, on the stage and in the list alike (`PastLimitsOf`).
+
+**What the game would refuse is refused here, or said here.** `FaultsOf` (`anatomy/AnatomyData.h`) is the loader's own judgement,
+and the lens asks it twice. Every change is judged by what it leaves (`WhyRefused`), and one that adds a fault, or takes the
+body past what it holds, is put back whole, with *Not done* and the reason on the card. The exceptions are a body in pieces and
+one with no parts, which the card leads out of. A fault that is in the file already is on the card with *The game uses none of this
+body*, and with what mends it where something does: *Guess Its Joint*, or *Hang It as Guessed* for a ring. A hinge dragged or
+typed shut stops at one degree, since the game takes no hinge without room. For no bend at all there is *Stiff*. Making a ring is
+refused as the line is dragged, with the reason beside the pointer.
 
 **A body holds 32 parts and 64 shapes.** A click or a button that would go past either does nothing at all, rather than half of
 what it says, and in place of what it would do the label and the card say how much room there is and how much it needs, or
@@ -239,7 +254,7 @@ pull a limb's shape toward itself. A bone that moves too little to be a part goe
 and two legs begin at one place, that flesh is the pelvis, on the bone that carries them. Each part gets a capsule along its
 flesh, or a sphere where it is as wide as long, widened by up to half until 85% of the part's skin is within 3 cm of it. Parts hang as the skeleton says. One whose bones lead to
 no other part hangs from the part its flesh is nearest to: a rig that hangs its feet from control bones gets feet that hang
-from shins, and the view says that the skeleton does not, and that nothing needs doing. Past 32 parts the smallest go into their neighbours.
+from shins. That ghost says so when pointed at, and so does the part's card, and nothing needs doing. Past 32 parts the smallest go into their neighbours.
 
 A part is called what its bone is called. Where the bones say nothing (*Bone.030*), it is called by its place: up the middle
 from pelvis to head, legs for the pairs that reach the ground, arms for those that do not (`AnatomyNamesByPlace.h`). How a

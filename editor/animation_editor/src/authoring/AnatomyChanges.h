@@ -31,7 +31,7 @@ struct SkeletonData;
                                           std::span<const std::size_t> guesses);
 // Refused onto itself or anything that hangs from it.
 [[nodiscard]] AnatomyData WithPartHung(AnatomyData body, std::size_t part, std::size_t onto, const AnatomyJoint& joint);
-// What hung from it hangs from what it hung from.
+// What hung from it hangs from what it hung from, or from nothing where that would be a ring.
 [[nodiscard]] AnatomyData WithoutPart(AnatomyData body, std::size_t part);
 // Every part that `follows` takes the fit's shape and joint for its bone, or goes where the fit has none for it. What
 // that leaves loose is joined as kept guesses are, where there is room.
@@ -44,6 +44,8 @@ struct SkeletonData;
 [[nodiscard]] AnatomyData WithOppositeAlike(AnatomyData body, const SkeletonData& skeleton,
                                             std::span<const Transform3f> bound, std::size_t part);
 
+// Whether two joints are of one kind about one axis, whatever their limits.
+[[nodiscard]] bool TurnsAlike(const AnatomyJoint& a, const AnatomyJoint& b);
 // Whether a part's shape, joint and hold are one of these fits' guesses for its bone, whatever it is called.
 [[nodiscard]] bool IsAsGuessed(const AnatomyData& body, std::size_t part, const SkeletonData& skeleton,
                                std::span<const AnatomyFit> fits);

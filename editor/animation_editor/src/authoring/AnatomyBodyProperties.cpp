@@ -34,19 +34,6 @@ std::string GhostText(const AnatomyReading& reading, const AnatomyKeeping& all)
                        ghosts == 1 ? "is still a ghost," : "are still ghosts,");
 }
 
-// Of the ghosts whose bones hang elsewhere than the guess has them; empty where the two agree.
-std::string DisagreementText(const AnatomyReading& reading)
-{
-    std::vector<std::string> names;
-    for (const std::size_t ghost : reading.Ghosts)
-        if (reading.Guess.Parts[ghost].AgainstSkeleton)
-            names.push_back(reading.Guess.Parts[ghost].Name);
-    if (names.empty())
-        return {};
-    return std::format("The skeleton has the {} hanging elsewhere, so the guess goes by what {}. Nothing to do.",
-                       SpokenPartNames(names), names.size() == 1 ? "it touches" : "they touch");
-}
-
 double PartsAt(const AnatomyCharacter& character, std::size_t fineness)
 {
     return static_cast<double>(character.Fits[fineness].Parts.size());
@@ -77,15 +64,13 @@ std::vector<PropertyNode> AnatomyBodyProperties::Nodes() const
     if (!Body.Subject.IsOnStage())
         nodes.push_back(NoteProperty("elsewhere", "Stage", "The character on the stage is not this rig's."));
     if (!Body.Editing.Error().empty())
-        nodes.push_back(NoteProperty("error", "Problem", Body.Editing.Error()));
+        nodes.push_back(NoteProperty("error", "Not done", Body.Editing.Error()));
 
     const AnatomyKeeping& all = Body.OfferOfEveryGhost();
     PropertyNode ghosts = NoteProperty(std::string(kGhosts), "Parts", GhostText(Body.Reading(), all));
     if (all.HasRoom && all.Added() > 0)
         ghosts.Descriptor.Verbs = { { .Id = "keep", .Label = std::format("Keep All {}", all.Added()) } };
     nodes.push_back(std::move(ghosts));
-    if (const std::string text = DisagreementText(Body.Reading()); !text.empty())
-        nodes.push_back(NoteProperty("disagrees", "", text));
     AppendSettings(nodes);
     return nodes;
 }
@@ -123,7 +108,8 @@ PropertyEditResult AnatomyBodyProperties::PreviewEdit(std::string_view key, std:
     if (fineness == Body.Subject.Fineness())
         return PropertyEditResult::Unchanged;
     Body.Subject.SetFineness(fineness);
-    Body.Editing.Preview(DivideAs(Body.Character(), Divided, fineness));
+    if (Body.Editing.IsOpen())
+        Body.Editing.Preview(DivideAs(Body.Character(), Divided, fineness));
     return PropertyEditResult::Applied;
 }
 
@@ -143,9 +129,14 @@ PropertyEditResult AnatomyBodyProperties::CommitEdit(std::string_view key, std::
     if (key != kFineness)
         return PropertyEditResult::Gone;
     if (PreviewEdit(key, value) == PropertyEditResult::Refused)
+    {
+        CancelEdit(key);
         return PropertyEditResult::Refused;
+    }
     if (Body.Editing.IsOpen())
-        Body.Editing.Commit(DivideAs(Body.Character(), Divided, Body.Subject.Fineness()));
+        (void)Body.Editing.Commit(DivideAs(Body.Character(), Divided, Body.Subject.Fineness()));
+    else
+        Body.Editing.Cancel();
     return PropertyEditResult::Applied;
 }
 

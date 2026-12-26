@@ -296,3 +296,55 @@ TEST_F(AnatomyStageToolTest, EveryGhostAClickKeepsIsBrightened)
     EXPECT_GT(bright, std::ranges::count(Show().Strokes, EditorTheme::Hover, &EditorLineSegment::Color))
         << "both shins, the thighs and the pelvis, and not one shin alone";
 }
+
+TEST_F(AnatomyStageToolTest, SkinOfABoneThatHasAPartSaysAndDoesTheOneThing)
+{
+    Body->Sides = AnatomySides::One;
+    Pick("shin_l");
+    const float skin = Part("shin_l").Shapes.front().Shape.Radius;
+    ASSERT_TRUE(Body->Editing.Begin());
+    Body->CommitPart(*Body->PickedPart(), [](AnatomyPart& shin) { shin.Shapes.front().Shape.Radius = 0.005f; });
+    Body->Sides = AnatomySides::Both;
+    Body->Pick(std::nullopt);
+    Show();
+    // Beside the thin shape and on the skin still.
+    const Transform3f frame = Body->Posed()->BoneFrame(PlainBody::IndexOf("shin_l"));
+    const Vec2d beside = PixelOf(frame.TransformPoint(Part("shin_l").Shapes.front().Shape.Center) + View().Right() * (skin * 0.6f));
+
+    const std::string before = Written();
+    EXPECT_TRUE(IsSaidAt(beside, "left shin"));
+    EXPECT_FALSE(IsSaidAt(beside, "Click to add a part here and one across from it"));
+    EXPECT_TRUE(Tool->Click(beside));
+    EXPECT_EQ(Body->PickedPart(), PartNamed(Parts(), "shin_l"));
+    EXPECT_EQ(Written(), before);
+
+    Body->Sides = AnatomySides::One;
+    Pick("shin_r");
+    Body->RemovePicked();
+    Show();
+    EXPECT_TRUE(IsSaidAt(beside, "left shin")) << "with one side worked on, nothing is wanted across";
+    Body->Sides = AnatomySides::Both;
+    EXPECT_TRUE(IsSaidAt(beside, "Click to add the right shin, across from this one"));
+    EXPECT_TRUE(Tool->Click(beside));
+    Show();
+    EXPECT_TRUE(PartNamed(Parts(), "shin_r"));
+    EXPECT_EQ(Body->PickedPart(), PartNamed(Parts(), "shin_l"));
+}
+
+TEST_F(AnatomyStageToolTest, AKnobOfTheJointIsDrawnAsOneAndAShapesIsNot)
+{
+    Pick("shin_l");
+    const AnimationStageMarks marks = Show();
+    const auto isOfAngle = [&](const char* key) {
+        const Vec2d at = *Knob(key);
+        const auto dot = std::ranges::find_if(marks.Dots, [&](const PictureDot& drawn) {
+            return (drawn.Centre - at).SqrMagnitude() < 0.25f;
+        });
+        EXPECT_NE(dot, marks.Dots.end()) << key;
+        return dot != marks.Dots.end() && dot->OfAngle;
+    };
+    for (const char* key : { "joint:min", "joint:max" })
+        EXPECT_TRUE(isOfAngle(key)) << key;
+    for (const char* key : { "shape0:upper_end", "shape0:lower_end", "shape0:radius" })
+        EXPECT_FALSE(isOfAngle(key)) << key;
+}

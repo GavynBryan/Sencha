@@ -44,18 +44,23 @@ void AppendShapeHandles(const AnatomyPart& part, std::size_t shape, const Transf
                                  }));
 }
 
+std::function<void(AnatomyPart&, float)> SettingLimit(float AnatomyJoint::* limit)
+{
+    return [limit](AnatomyPart& changed, float degrees) { SetJointLimit(changed.Joint, limit, ToRadians(degrees)); };
+}
+
 // The two edges of a turn about the joint's axis.
 void AppendTurnHandles(const PlacedJoint& joint, const AnatomyJoint& allowed, std::string_view does,
                        const BeginPartChange& begin, std::vector<ValueHandle>& handles)
 {
-    const auto edge = [&](float side, float value) {
+    const auto edge = [&](float side, float AnatomyJoint::* limit) {
         return TurnLimit{ .Centre = joint.Centre, .Axis = joint.Axis, .Zero = joint.Zero, .Side = side,
-                          .Value = ToDegrees(value) };
+                          .Value = ToDegrees(allowed.*limit) };
     };
-    handles.push_back(Handle("joint:max", std::format("{} this far", does), edge(1.0f, allowed.MaxTurn), begin,
-                             [](AnatomyPart& changed, float degrees) { changed.Joint.MaxTurn = ToRadians(degrees); }));
-    handles.push_back(Handle("joint:min", std::format("{} back this far", does), edge(-1.0f, allowed.MinTurn), begin,
-                             [](AnatomyPart& changed, float degrees) { changed.Joint.MinTurn = ToRadians(degrees); }));
+    handles.push_back(Handle("joint:max", std::format("{} this far", does), edge(1.0f, &AnatomyJoint::MaxTurn), begin,
+                             SettingLimit(&AnatomyJoint::MaxTurn)));
+    handles.push_back(Handle("joint:min", std::format("{} back this far", does), edge(-1.0f, &AnatomyJoint::MinTurn),
+                             begin, SettingLimit(&AnatomyJoint::MinTurn)));
 }
 } // namespace
 
@@ -78,9 +83,7 @@ std::vector<ValueHandle> HandlesOfPart(const PosedCharacter& posed, const Anatom
         handles.push_back(Handle("joint:lean", "Leans this far",
                                  AngleFan{ .Apex = joint->Centre, .Axis = joint->Axis, .Across = std::nullopt,
                                            .Value = ToDegrees(at.Joint.Swing), .Largest = kWidestLean },
-                                 begin, [](AnatomyPart& changed, float degrees) {
-                                     changed.Joint.Swing = ToRadians(degrees);
-                                 }));
+                                 begin, SettingLimit(&AnatomyJoint::Swing)));
         AppendTurnHandles(*joint, at.Joint, "Twists", begin, handles);
     }
     return handles;

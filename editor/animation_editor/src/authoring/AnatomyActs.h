@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -19,6 +20,10 @@ enum class AnatomySides : std::uint8_t
     One,
     Both,
 };
+
+// The part across the middle, where what is done to this one is done to that too.
+[[nodiscard]] std::optional<std::size_t> PartDoneWith(const AnatomyCharacter& character, const AnatomyData& body,
+                                                      std::size_t part, AnatomySides sides);
 
 // What keeping parts of the guess comes to, for whoever says it before it is done and for doing it.
 struct AnatomyKeeping
@@ -42,10 +47,10 @@ struct AnatomyKeeping
 using AnatomyPartChange = std::function<void(AnatomyPart&)>;
 [[nodiscard]] AnatomyData ChangePart(const AnatomyCharacter& character, AnatomyData body, std::size_t part,
                                      const AnatomyPartChange& change, AnatomySides sides);
-// One of a part's shapes made two, each fitted to its half of the flesh. Unchanged where the body has no room for as
-// many as that adds.
+// How many more the body then has: the part across is given all of this one's, however many it had.
 [[nodiscard]] std::size_t ShapesSplittingAdds(const AnatomyCharacter& character, const AnatomyData& body,
                                               std::size_t part, AnatomySides sides);
+// One of a part's shapes made two, each fitted to its half of the flesh.
 [[nodiscard]] AnatomyData SplitShape(const AnatomyCharacter& character, const AnatomyReading& reading, std::size_t part,
                                      std::size_t shape, AnatomySides sides);
 // Across the middle, the shape with the same number.
@@ -63,6 +68,12 @@ using AnatomyPartChange = std::function<void(AnatomyPart&)>;
 // A changed part as the guess has it again.
 [[nodiscard]] AnatomyData UseGuessFor(const AnatomyCharacter& character, const AnatomyReading& reading,
                                       std::size_t part, AnatomySides sides);
-// Its joint allowing what its clips use of it too.
+// The joint its clips suggest in place of its own; none for a part that hangs from nothing.
+[[nodiscard]] AnatomyData GuessJointAgain(const AnatomyCharacter& character, const AnatomyReading& reading,
+                                          std::size_t part, AnatomySides sides);
+// Off what it hangs from, and onto what the guess has it on; from nothing where that is nothing.
+[[nodiscard]] AnatomyData HangAsGuessed(const AnatomyCharacter& character, const AnatomyReading& reading,
+                                        std::size_t part);
+// Its joint allowing all that the clips use of it too, and the one across from it what they use of either.
 [[nodiscard]] AnatomyData AllowWhatClipsUse(const AnatomyCharacter& character, const AnatomyReading& reading,
                                             std::size_t part, AnatomySides sides);

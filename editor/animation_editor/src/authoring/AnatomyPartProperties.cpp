@@ -12,14 +12,32 @@
 
 #include <core/text/JoinText.h>
 
+#include <algorithm>
 #include <format>
 #include <functional>
+#include <iterator>
 #include <utility>
 
 namespace
 {
 constexpr std::string_view kWiden = "widen";
 constexpr std::string_view kEdited = "edited";
+constexpr std::string_view kProblem = "problem";
+
+// What can be done at once about a fault the game refuses the body for.
+struct Mending
+{
+    AnatomyFaultKind Of;
+    const char* Label;
+};
+constexpr Mending kMendings[] = { { AnatomyFaultKind::Joint, "Guess Its Joint" },
+                                  { AnatomyFaultKind::Ring, "Hang It as Guessed" } };
+
+const Mending* MendingOf(const AnatomyProblem& problem)
+{
+    const auto found = std::ranges::find(kMendings, problem.Fault, &Mending::Of);
+    return found != std::end(kMendings) ? &*found : nullptr;
+}
 } // namespace
 
 std::string AnatomyPartProperties::Title() const
@@ -40,16 +58,22 @@ void AnatomyPartProperties::AppendProblem(std::size_t part, std::vector<Property
     const AnatomyProblem* problem = reading.ProblemOf(part);
     if (problem == nullptr)
         return;
-    nodes.push_back(NoteProperty("problem", "Problem", problem->OnPart + "."));
-    if (!problem->PastLimit)
+    nodes.push_back(NoteProperty(std::string(kProblem), "Problem", problem->OnPart + "."));
+    if (const Mending* mending = MendingOf(*problem))
+        nodes.back().Descriptor.Verbs = { { .Id = "mend", .Label = mending->Label } };
+    if (!problem->Past)
         return;
-    const AnatomyJoint& joint = reading.Body.Parts[part].Joint;
-    const std::vector<std::string> widened = WideningTexts(joint, WidenedTo(joint, reading.Used[part]));
+    nodes.back().Descriptor.Tooltip = "Show takes the stage to that clip, where the joint goes furthest.";
+    nodes.back().Descriptor.Verbs = { { .Id = "show", .Label = "Show" } };
+    const AnatomyJoint& widest = AllowWhatClipsUse(Body.Character(), reading, part, Body.Sides).Parts[part].Joint;
+    const std::vector<std::string> widened = WideningTexts(reading.Body.Parts[part].Joint, widest);
     const bool one = widened.size() == 1;
-    nodes.push_back(NoteProperty(std::string(kWiden), "", one ? std::string{} : SentenceStart(JoinText(widened, ", "))));
+    if (!one)
+        nodes.push_back(NoteProperty("widening", "Widening", SentenceStart(JoinText(widened, ", "))));
+    nodes.push_back(NoteProperty(std::string(kWiden), "", ""));
     nodes.back().Descriptor.Tooltip = "Lets the joint go as far as its clips take it.";
     nodes.back().Descriptor.Verbs = {
-        { .Id = std::string(kWiden), .Label = one ? "Allow " + widened.front() : "Allow These" }
+        { .Id = std::string(kWiden), .Label = one ? "Allow " + widened.front() : "Widen the Limit" }
     };
 }
 
@@ -61,14 +85,17 @@ std::vector<PropertyNode> AnatomyPartProperties::Nodes() const
     const AnatomyReading& reading = Body.Reading();
     const std::size_t part = *picked;
     std::vector<PropertyNode> nodes;
+    if (!Body.Editing.Error().empty())
+        nodes.push_back(NoteProperty("error", "Not done", Body.Editing.Error()));
     AppendProblem(part, nodes);
     if (!reading.AsGuessed[part])
     {
-        PropertyNode edited = NoteProperty(std::string(kEdited), "Edited", "By hand");
-        edited.Descriptor.Tooltip = "The guess leaves this part as you made it. Discarding puts back what the mesh "
+        PropertyNode edited = NoteProperty(std::string(kEdited), "Edited by hand", "");
+        edited.Descriptor.Tooltip = "The guess leaves this part as you made it. Going back puts there what the mesh "
                                     "suggests.";
         if (reading.Bones[part] && reading.Guess.PartOn(*reading.Bones[part]))
-            edited.Descriptor.Verbs = { { .Id = "guess", .Label = "Discard My Edits" } };
+            edited.Descriptor.Verbs = { { .Id = "guess",
+                                          .Label = Body.PartWithPicked() ? "Both Back to the Guess" : "Back to the Guess" } };
         nodes.push_back(std::move(edited));
     }
     nodes.push_back(NoteProperty("bone", "Bone", reading.Body.Parts[part].Bone));
@@ -97,12 +124,23 @@ PropertyEditResult AnatomyPartProperties::CommitEdit(std::string_view key, std::
 PropertyEditResult AnatomyPartProperties::Act(std::string_view key, std::string_view, std::string_view)
 {
     const std::optional<std::size_t> part = Body.PickedPart();
+    const auto stepped = [&](const AnatomyData& after) {
+        return Body.Editing.Step(after) ? PropertyEditResult::Applied : PropertyEditResult::Refused;
+    };
     if (part && key == kWiden)
-        Body.Editing.Step(AllowWhatClipsUse(Body.Character(), Body.Reading(), *part, Body.Sides));
-    else if (part && key == kEdited)
-        Body.Editing.Step(UseGuessFor(Body.Character(), Body.Reading(), *part, Body.Sides));
-    else
+        return stepped(AllowWhatClipsUse(Body.Character(), Body.Reading(), *part, Body.Sides));
+    if (part && key == kEdited)
+        return stepped(UseGuessFor(Body.Character(), Body.Reading(), *part, Body.Sides));
+    const AnatomyProblem* problem = part && key == kProblem ? Body.Reading().ProblemOf(*part) : nullptr;
+    if (problem == nullptr)
         return PropertyEditResult::Gone;
+    if (problem->Fault == AnatomyFaultKind::Joint)
+        return stepped(GuessJointAgain(Body.Character(), Body.Reading(), *part, Body.Sides));
+    if (problem->Fault == AnatomyFaultKind::Ring)
+        return stepped(HangAsGuessed(Body.Character(), Body.Reading(), *part));
+    if (!problem->Past)
+        return PropertyEditResult::Gone;
+    Body.ShowMoment(Body.Character().Moments.When[problem->Past.At]);
     return PropertyEditResult::Applied;
 }
 

@@ -25,6 +25,7 @@ add_library(animation_authoring STATIC
     src/authoring/AnatomyProblemProperties.cpp
     src/authoring/AnatomyProblems.cpp
     src/authoring/AnatomyReading.cpp
+    src/authoring/AnatomyRefusal.cpp
     src/authoring/AnatomyRegions.cpp
     src/authoring/AnatomyRoom.cpp
     src/authoring/AnatomyShapeProperties.cpp

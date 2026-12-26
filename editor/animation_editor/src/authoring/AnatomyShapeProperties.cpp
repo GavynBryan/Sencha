@@ -106,19 +106,21 @@ void AnatomyShapeProperties::CancelEdit(std::string_view)
 PropertyEditResult AnatomyShapeProperties::Act(std::string_view, std::string_view verb, std::string_view)
 {
     const std::optional<std::size_t> part = Body.PickedPart();
+    const auto stepped = [&](const AnatomyData& after) {
+        return Body.Editing.Step(after) ? PropertyEditResult::Applied : PropertyEditResult::Refused;
+    };
     const std::size_t count = part ? Body.Reading().Body.Parts[*part].Shapes.size() : 0;
     const std::size_t shape = Body.PickedShape();
     if (count == 0 || (count == 1 && verb != "split"))
         return PropertyEditResult::Gone;
-    if (verb == kPreviousVerb || verb == kNextVerb)
-        Body.PickShapeBeside(verb == kNextVerb ? 1 : -1);
-    else if (verb == "split")
-        Body.Editing.Step(SplitShape(Body.Character(), Body.Reading(), *part, shape, Body.Sides));
-    else if (verb == "remove")
-        Body.Editing.Step(ChangePart(Body.Character(), Body.Reading().Body, *part, [shape](AnatomyPart& changed) {
+    if (verb == "split")
+        return stepped(SplitShape(Body.Character(), Body.Reading(), *part, shape, Body.Sides));
+    if (verb == "remove")
+        return stepped(ChangePart(Body.Character(), Body.Reading().Body, *part, [shape](AnatomyPart& changed) {
             changed.Shapes.erase(changed.Shapes.begin() + static_cast<std::ptrdiff_t>(shape));
         }, Body.Sides));
-    else
+    if (verb != kPreviousVerb && verb != kNextVerb)
         return PropertyEditResult::Gone;
+    Body.PickShapeBeside(verb == kNextVerb ? 1 : -1);
     return PropertyEditResult::Applied;
 }

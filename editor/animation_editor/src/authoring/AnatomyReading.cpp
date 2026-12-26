@@ -92,6 +92,8 @@ AnatomyReading ReadBody(const AnatomyCharacter& character, AnatomyData body, std
         reading.Bones.push_back(bone.Result == SkeletonJointNames::Status::Found ? std::optional(bone.Joint)
                                                                                  : std::nullopt);
     }
+    for (std::size_t part = 0; part < reading.Body.Parts.size(); ++part)
+        reading.Across.push_back(OppositePart(reading.Body, character.Skeleton, character.Bound, part));
     reading.AsGuessed = UntouchedParts(character, reading.Body, character.Fits);
     reading.Fineness = fineness;
     reading.Around = reading.ChangedBones();
