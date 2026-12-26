@@ -4,6 +4,7 @@
 
 #include <physics/CollisionShapeCache.h>
 #include <physics/SensorOverlapSystem.h>
+#include <physics/SensorOverlaps.h>
 #include <physics/components/FluidVolume.h>
 
 #include <gtest/gtest.h>
