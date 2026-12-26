@@ -4,12 +4,11 @@
 #include <logic/ResponseSet.h>
 
 #include <span>
-#include <string>
 
 void ResponseAssetHolds::Attach(std::uint64_t set)
 {
     const ResponseSetKey key{ set };
-    const std::span<const std::string> named = Sets.NamedAssets(key);
+    const std::span<const AssetRef> named = Sets.NamedAssets(key);
     if (named.empty())
         return;
     HeldSet& held = Held[key];
@@ -19,7 +18,7 @@ void ResponseAssetHolds::Attach(std::uint64_t set)
     {
         if (held.Assets[i].Token != 0)
             continue;
-        AssetLease lease = Stores.TryAcquireResident(named[i]);
+        AssetLease lease = Stores.TryAcquireResident(named[i].Path);
         const AssetType kind = lease.Type();
         held.Assets[i] = { .Kind = kind, .Token = lease.Relinquish() };
     }

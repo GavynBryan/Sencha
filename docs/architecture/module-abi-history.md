@@ -4682,7 +4682,12 @@ so what it showed could stay hidden or outlast its release.
 
 **A response keeps loaded what it names.** `ResponseDefinitions` gains `Assets` (`logic/ResponseAssetHolds.h`) and is made
 only by `ResponseDefinitionsOf`. `StartAnswering` and `StopAnswering` were `StartListening` and `StopListening`.
-`WaitingResponse` gains a hold of its own, and `AssetStoreTable` gains `TryAcquireResident`.
+`WaitingResponse` gains a hold of its own, and `AssetStoreTable` gains `TryAcquireResident`. An entity that is spawned
+loads what its responses name, through the new `AssetSystem::LoadNamed`. A zone holds what its scene names until it goes
+(`zone/ZoneSceneAssets.h`), where it was let go once the entities were in, so a mesh no entity shows any more stays loaded
+that long. So does a loaded level with what its world's scene names, and `NetPrefabSpawner` with what a prefab names, for
+as long as it held the prefab before. `ParticleRuntime::Enqueue` takes an optional lease on the effect, and
+`RuntimeContent::Disconnect` takes the `RuntimeWorld`.
 
 `NavigationGeometry` can be authored (`Nav Geometry`, chunk `NVGM`), additive to scene formats. `EncodeRgb9e5`
 (`math/Rgb9e5.h`) was the cook's `EncodeBakedDirectRgb9e5`. No save, wire or cooked format changes.

@@ -220,11 +220,10 @@ std::span<const ResponseBindingDesc> ResponseSetStore::Bindings(ResponseSetKey s
                                   : std::span<const ResponseBindingDesc>();
 }
 
-std::span<const std::string> ResponseSetStore::NamedAssets(ResponseSetKey set) const
+std::span<const AssetRef> ResponseSetStore::NamedAssets(ResponseSetKey set) const
 {
     const auto found = Entries.find(set);
-    return found != Entries.end() ? std::span<const std::string>(found->second.NamedAssets)
-                                  : std::span<const std::string>();
+    return found != Entries.end() ? std::span<const AssetRef>(found->second.NamedAssets) : std::span<const AssetRef>();
 }
 
 std::uint32_t ResponseSetStore::StartsDisabled(ResponseSetKey set) const

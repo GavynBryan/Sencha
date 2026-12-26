@@ -3,6 +3,7 @@
 #include <authored/AuthoredEventId.h>
 #include <authored/AuthoredEventRegistry.h>
 #include <authored/BindingDependencyStamp.h>
+#include <core/assets/AssetRef.h>
 #include <core/identity/Id.h>
 #include <core/json/JsonValue.h>
 #include <ecs/EntityId.h>
@@ -94,8 +95,8 @@ public:
     // In key order; empty for a key this store never interned.
     [[nodiscard]] std::span<const ResponseBindingDesc> Bindings(ResponseSetKey set) const;
 
-    // The path of every asset its bindings name.
-    [[nodiscard]] std::span<const std::string> NamedAssets(ResponseSetKey set) const;
+    // Every asset its bindings name.
+    [[nodiscard]] std::span<const AssetRef> NamedAssets(ResponseSetKey set) const;
 
     // Bit i: binding i is authored to start disabled.
     [[nodiscard]] std::uint32_t StartsDisabled(ResponseSetKey set) const;
@@ -124,7 +125,7 @@ private:
         std::string Text;
         JsonValue Source;
         std::vector<ResponseBindingDesc> Bindings;
-        std::vector<std::string> NamedAssets;
+        std::vector<AssetRef> NamedAssets;
         std::vector<CompiledResponseBinding> Compiled;
         std::vector<std::string> ReadErrors;
         std::vector<std::string> Diagnostics;

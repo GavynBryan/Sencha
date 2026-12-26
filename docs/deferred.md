@@ -3596,3 +3596,14 @@ described in `docs/navigation/runtime.md`, "Agents".
   place, and `UsePlaygroundSmoke.cpp` and `SaveStationSmoke.cpp` ask whether the old one is gone.
 - **Trigger:** clients follow the bodies the host simulates (Stage 4c of `docs/plans/physics-overhaul.md`).
 - **Consumer:** ticket 8 of `docs/plans/kairo.md`, which this is the rest of.
+
+## A particle effect asked for in another colour
+
+- **What:** `vfx.emit` and `vfx.attach` take a scale and no colour, so the same effect in two
+  colours is two files. A colour argument would multiply what each emitter's `color_over_life`
+  and its lights give, and would go with the effects a contact starts, as the scale does.
+- **Where:** `engine/include/particles/ParticleVerbs.h`, and `Scale` in `ParticleSpawnRequest`,
+  `ParticleEffectInstance` and `ParticleStateStep` for the way it would take.
+- **Impact:** Loss Function's `door_shatter_blue` and `door_shatter_red` differ in five colours and
+  in nothing else, and have to be changed together.
+- **Trigger:** once PR #460 is in: it is the next change to these verbs. The two files become one then.

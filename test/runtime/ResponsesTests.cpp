@@ -1526,6 +1526,16 @@ TEST_F(ResponsesFixture, AWaitingResponseKeepsWhatItNamesLoadedPastItsEntity)
     EXPECT_FALSE(effect.IsLoaded());
 }
 
+// The waiting response reads the definitions as it goes, which only a sanitizer sees fail.
+TEST(ResponseMemoryLifetime, AWorldMayEndWithAResponseStillWaiting)
+{
+    World world;
+    ResponseMemory& memory = ResponseMemoryOf(world);
+    WaitingResponse waiting;
+    waiting.Assets = Owned<ResponseSetKey>(&ResponseDefinitionsOf(world).Assets, ResponseSetKey{ 1 });
+    memory.Waiting.push_back(std::move(waiting));
+}
+
 TEST_F(ResponsesFixture, WhatLoadsAfterTheFirstEntityIsHeldByTheNext)
 {
     const std::string bindings = Bindings({ Binding("b", "test.used", NamesTheEffect()) });

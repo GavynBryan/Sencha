@@ -395,6 +395,7 @@ bool LoadedLevel::LoadWorldScene(const LevelReference& level, const AssetRef& sc
         error = "world scene import error: " + importError.Message;
         return false;
     }
+    WorldSceneAssets = LoadSceneDependencies(assets.Assets, contents->Dependencies);
     AttachWorldSceneSidecars(contents->Sidecars);
     return true;
 }
@@ -625,6 +626,7 @@ void LoadedLevel::Unload(UnloadedState state)
                 runtime.Entities().DestroyEntity(entity);
     }
     WorldSceneEntities.clear();
+    WorldSceneAssets.clear();
     if (runtime.Entities().IsAlive(WorldSceneCollision.Collider))
         runtime.Entities().DestroyEntity(WorldSceneCollision.Collider);
     WorldSceneCollision = {};

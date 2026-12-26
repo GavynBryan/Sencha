@@ -439,8 +439,14 @@ from a zone's asset manifest):
 4. When the last asset commits, fire the `OnComplete` callback. The zone loader
    uses this to run its finalize step (entity deserialization), where components
    take their own handle refs.
-5. The preload releases its scaffold refs — it was just keeping assets alive
-   during the gap between commit and entity ownership.
+5. The zone takes the preload's refs (`zone/ZoneSceneAssets.h`), so what its scene
+   names stays loaded until the zone goes. An entity's own refs are not enough: a
+   verb may name an effect after the entity that asked for it has ended, and another
+   machine may be told of it later still. A world's scene, which belongs to no zone,
+   is kept the same way by `LoadedLevel` until the level unloads. A replicated
+   prefab is held with what it names from when it is first resolved until the process lets
+   its content go (`NetPrefabSpawner`): one for each distinct prefab, however many
+   are spawned. `LoadSceneDependencies` is the same load, at once, for those two.
 
 `AssetPreload` is the per-request tracker that holds the scaffold handles and
 counts pending assets. `AssetInFlightTable` coalesces duplicate in-flight

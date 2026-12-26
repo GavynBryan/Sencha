@@ -14,6 +14,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 class AssetSystem;
@@ -29,9 +30,8 @@ struct SmapDependency;
 //
 // The leases collected here are scoped to the preload itself: they exist to
 // keep assets alive (and deduplicated) between their commit and the moment
-// the real consumer takes its own references — for a zone load, that is the
-// finalize step, whose deserialized entities retain through component
-// traits. After that, ReleaseAll() lets go; the preload was scaffolding.
+// the real consumer takes them: a zone load hands them to the zone it
+// published (zone/ZoneSceneAssets.h).
 // They are leases rather than typed handles so one vector holds every kind,
 // including a kind a game module registered.
 //
@@ -62,6 +62,9 @@ public:
 
     // Releases every lease this preload holds. Idempotent.
     void ReleaseAll();
+
+    // Hands over every lease this preload holds.
+    [[nodiscard]] std::vector<AssetLease> TakeHeld() { return std::exchange(HeldAssets, {}); }
 
     // Stops collecting: held leases release now, later commits release their
     // reference immediately instead of storing it, OnComplete is dropped.
@@ -195,3 +198,6 @@ private:
     std::vector<std::shared_ptr<AssetPreload>> FinishedThisDrain;
     uint32_t DeliveryDepth = 0;
 };
+
+// What BeginSceneDependencies loads, at once, for a caller that cannot wait. What did not load is left out.
+[[nodiscard]] std::vector<AssetLease> LoadSceneDependencies(AssetSystem& assets, std::span<const SmapDependency> dependencies);

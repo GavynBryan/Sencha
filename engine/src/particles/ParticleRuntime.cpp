@@ -85,6 +85,7 @@ ParticleRuntime::ParticleRuntime(const ParticleLimits& limits)
     , Pool(Bounds.BlockSize, (Bounds.Particles + Bounds.BlockSize - 1) / Bounds.BlockSize)
 {
     Requests.reserve(Bounds.SpawnRequests);
+    RequestedEffects.reserve(Bounds.SpawnRequests);
     Effects.reserve(Bounds.Effects);
     FreeEffectSlots.reserve(Bounds.Effects);
     StartedThisFrame.reserve(Bounds.SpawnRequests);
@@ -96,7 +97,7 @@ ParticleRuntime::ParticleRuntime(const ParticleLimits& limits)
 
 ParticleRuntime::~ParticleRuntime() = default;
 
-bool ParticleRuntime::Enqueue(const ParticleSpawnRequest& request)
+bool ParticleRuntime::Enqueue(const ParticleSpawnRequest& request, AssetLease effect)
 {
     if (Requests.size() >= Bounds.SpawnRequests)
     {
@@ -104,6 +105,8 @@ bool ParticleRuntime::Enqueue(const ParticleSpawnRequest& request)
         return false;
     }
     Requests.push_back(request);
+    if (effect.IsValid())
+        RequestedEffects.push_back({ request.Holder, std::move(effect) });
     return true;
 }
 
@@ -123,6 +126,7 @@ void ParticleRuntime::Admit(DataAssetCache& effects)
     for (const ParticleSpawnRequest& request : Requests)
         (void)Start(effects, request);
     Requests.clear();
+    RequestedEffects.clear();
 }
 
 void ParticleRuntime::Advance(DataAssetCache& effects, double seconds, const ParticleEnvironment& environment)
@@ -321,6 +325,7 @@ std::size_t ParticleRuntime::Release(const LeaseOwner& holder, const World& worl
         return 0;
     const std::size_t queued = Requests.size();
     std::erase_if(Requests, [&](const ParticleSpawnRequest& request) { return request.Holder == holder; });
+    std::erase_if(RequestedEffects, [&](const RequestedEffect& effect) { return effect.Holder == holder; });
     std::size_t released = queued - Requests.size();
     Retiring.clear();
     Instances.ForEach([&](ParticleEffectHandle handle, const ParticleEffectInstance& instance) {
@@ -387,6 +392,7 @@ void ParticleRuntime::Clear()
         (void)Destroy(handle);
     Retiring.clear();
     Requests.clear();
+    RequestedEffects.clear();
     MarksToLeave.clear();
 }
 

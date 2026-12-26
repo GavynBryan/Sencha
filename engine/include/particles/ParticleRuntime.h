@@ -1,6 +1,7 @@
 #pragma once
 
 #include <assets/data/DataAssetHandle.h>
+#include <core/assets/AssetLease.h>
 #include <core/handle/Handle.h>
 #include <core/handle/HandlePool.h>
 #include <ecs/EntityId.h>
@@ -383,8 +384,9 @@ public:
 
     ParticleSettings Settings;
 
-    // False when this frame's requests are already at the limit.
-    [[nodiscard]] bool Enqueue(const ParticleSpawnRequest& request);
+    // False when this frame's requests are already at the limit. `effect` keeps the request's effect loaded until it
+    // starts, for a caller that does not.
+    [[nodiscard]] bool Enqueue(const ParticleSpawnRequest& request, AssetLease effect = {});
 
     // Admit, then Advance: a frame with no anchored instance to place.
     void Update(DataAssetCache& effects, double seconds, const ParticleEnvironment& environment = {});
@@ -629,6 +631,13 @@ private:
     std::unordered_map<std::uint64_t, std::uint32_t> EffectsByAsset;
     std::unordered_map<EntityId, ParticleEffectHandle, EntityIdHash> Placed;
     std::vector<ParticleSpawnRequest> Requests;
+    // Kept until the request of that holder starts or is withdrawn. A request that nobody holds is never withdrawn.
+    struct RequestedEffect
+    {
+        LeaseOwner Holder;
+        AssetLease Effect;
+    };
+    std::vector<RequestedEffect> RequestedEffects;
     std::vector<ParticleContactMark> MarksToLeave;
     std::vector<ParticleEffectHandle> StartedThisFrame;
     std::vector<ParticleEffectHandle> Retiring;
