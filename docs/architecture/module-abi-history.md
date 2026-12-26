@@ -4681,3 +4681,12 @@ over. The definitions gain both, component codegen checks them, and its format v
 one out. A logic graph's elements may say where their box was drawn (`drawn_at`), which nothing that runs reads.
 `kLogicAnyReason` is the exit taken for any refusal, and `IsHeardAnywhere` tells an event heard anywhere from one heard at
 something. No save, wire or cooked format changes.
+
+## v269
+
+**Packages.** `assets/package/PackageFormat.h` and `PackageReader.h` read a content root packed into `.spak` files, over
+`core/io/ByteRange.h`, bytes read by position from any thread. `core/compression/Zstd.h` compresses and decompresses, and
+`core/io/StagedFile.h` writes a file in parts beside the one it replaces. Nothing mounts a package yet.
+
+`AssetRegistry::AddMount` answers nothing once `kMaxContentMounts` (256) roots are mounted, so what it returns is optional.
+No save, wire or cooked format changes.
