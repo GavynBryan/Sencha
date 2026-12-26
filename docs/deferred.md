@@ -364,14 +364,16 @@ do the work and delete the entry.
 - **What:** a tactic's or a place's setting shows its default until it is
   changed, is lit once it is, and has a verb that leads back. A logic graph's,
   on a step that starts one or on a placed graph, is empty at its default and
-  emptied to go back. Both are called, checked and limited alike.
+  emptied to go back. Both are called alike, and a value typed into either is
+  brought within its limits, but only the first says beside a value already
+  stored why it no longer fits.
 - **Where:** `editor/common/src/vocabulary/AuthoredSettingRows.cpp` (graphs) and
   `editor/common/src/data/ParameterRows.cpp` (data documents); what they share
   is `editor/common/src/vocabulary/AuthoredParameterInput.h`.
-- **Trigger:** anything new a setting's row does, which both would need: the
-  first is picking a value from a list, ticket 6.7 of
-  `docs/plans/enemy-behaviour.md`. One function then lays a setting out, and a
-  graph's steps and `LogicGraphEditorAdapter` take its verb (`ActInspector`).
+- **Trigger:** the next change to what a setting's row shows or does, or a
+  placed graph that stops running because its graph narrowed a limit. One
+  function then lays a setting out, and a graph's steps and
+  `LogicGraphEditorAdapter` take its verb (`ActInspector`).
 
 ## Previewing a material on the selected faces
 
