@@ -21,7 +21,7 @@
 20	cook/src/assets/cook/UiPackageCook.cpp	UiPackageImporter::Import
 28	cook/src/zone/WorldLinkValidation.cpp	ValidateAuthoredLinks
 33	cook/src/zone/WorldTopologyCook.cpp	CookWorldTopology
-31	editor/ability_editor/src/authoring/AbilityPreviewLanes.cpp	AbilityPreviewTimeline
+27	editor/ability_editor/src/authoring/AbilityPreviewLanes.cpp	AbilityPreviewTimeline
 19	editor/ability_editor/src/authoring/AbilityPreviewSession.cpp	AbilityPreviewSession::Apply
 17	editor/ability_editor/src/authoring/AbilityPreviewSession.cpp	AbilityPreviewSession::RunTick
 18	editor/ability_editor/src/authoring/AbilityStrip.cpp	DropAbilityElement
@@ -55,7 +55,6 @@
 64	editor/animation_editor/src/authoring/AnimationScenario.cpp	ReadAnimationScenario
 28	editor/animation_editor/src/authoring/AnimationScenario.cpp	Reader::Action
 19	editor/animation_editor/src/authoring/AnimationScenario.cpp	WriteAnimationScenario
-20	editor/animation_editor/src/authoring/AnimationTraceImport.cpp	ReadAnimationTrace
 16	editor/animation_editor/src/authoring/AnimationViewportExtraction.cpp	AnimationViewportExtraction::Extract
 18	editor/animation_editor/src/authoring/AnimationViewportExtraction.cpp	AnimationViewportExtraction::Palette
 38	editor/common/src/actions/ContextMenuModel.cpp	ContextMenuModel::Build
@@ -240,10 +239,9 @@
 32	engine/src/anim/AnimSelectorData.cpp	Compile
 32	engine/src/anim/AnimSlotMapBinding.cpp	AnimRigBinder::BindSlotMaps
 17	engine/src/anim/AnimSlotMapData.cpp	Compile
-29	engine/src/anim/AnimTrace.cpp	WriteAnimTrace
 42	engine/src/anim/AnimationClip.cpp	ValidateAnimationClipData
 22	engine/src/anim/AnimationClip.cpp	ValidateAnimationClipEvent
-21	engine/src/anim/AnimationRegistration.cpp	RegisterAnimationConsole
+16	engine/src/anim/AnimationRegistration.cpp	RegisterAnimationConsole
 19	engine/src/app/DefaultRenderPipeline.cpp	DefaultRenderPipeline::ExtractRender
 25	engine/src/app/Engine.cpp	Engine::Initialize
 78	engine/src/app/Engine.cpp	Engine::Run

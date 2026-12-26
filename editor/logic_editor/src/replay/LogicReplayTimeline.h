@@ -3,6 +3,7 @@
 #include "workspaces/facets/TimelineFacet.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,6 +23,7 @@ public:
 private:
     // What was last made, and what of: the marks and spans stay as they are while only the moment moves.
     WorkspaceTimelineFacet Made;
+    std::filesystem::path File;
     std::optional<std::uint32_t> Lane;
     std::uint64_t Through = 0;
 };

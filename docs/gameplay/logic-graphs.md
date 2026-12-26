@@ -324,6 +324,9 @@ when an event came but was turned away. A condition that is asked again every ti
 A step or a hold that failed is logged once for each entity, step and answer
 (`logic.graphs.log_refusals`).
 
+The history is also written into a recording of play, which Kairo plays back on the graph's
+map (`play-recordings.md`). Every session Kyusu starts is recorded.
+
 `AuthoredEventDispatcher::Availability` counts a graph as it counts responses
 (`docs/gameplay/responses.md`, "Availability"): *available* when something in it
 would act on the event now, *blocked* when something in it listens for that event

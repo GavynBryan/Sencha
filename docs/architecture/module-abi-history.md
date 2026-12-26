@@ -4697,3 +4697,15 @@ definition declares. `SENCHA_TITLED_BY` names the member a list's records are ti
 `CandidateMeasureDefinition` gains `KindOnceBound`. `DataReferenceConstraints` gains `NamedIn`, the catalog a String field
 names something in. A selection table or candidate evaluation that scored a yes or no by a curve, or by nothing, is refused
 and says to write `expect`. No save, wire or cooked format changes.
+
+## v270
+
+**What ran in play is recorded in one format.** `PlayRecordingSourcesOf(world)` lists what keeps a history, and `PlayRecorder` writes
+them all to a `.playrec` file (`docs/gameplay/play-recordings.md`): graphs, abilities and traced rigs. `WriteAnimTrace` and the
+`anim.trace.export` command are gone for `WriteAnimDecisions` and `recording.start`. `AbilityTraceWords.h` puts an ability's
+records into words, which its preview did for itself.
+
+A compiled graph's part names its asset. `LogicGraphRecord` says when it was so already, and `LogicGraphDid` gains what happens
+to a hold, a branch and a wait. `CompiledLogicStep` keeps the names of its exits. `BoundedRing::ForEachSince` visits what a
+reader has not seen. `FileSeries` names and prunes the files of a series, for logs and recordings. No save, wire or
+cooked format changes.

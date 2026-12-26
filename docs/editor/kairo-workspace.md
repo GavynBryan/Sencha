@@ -75,6 +75,35 @@ event is heard anywhere, since a query is asked of one thing. An event says whic
 where it is declared (`SENCHA_EVENT_ANSWERED_BY`, `authored-api.md`), so a game's own
 events are advised on as the engine's are.
 
+## What it did in play
+
+Every play session Kyusu starts is recorded (`docs/gameplay/play-recordings.md`).
+**Follow the Latest Play** (R) opens the newest recording, even while the game is still
+running; **Recordings** (P) lists the others with each graph that ran in the open one, a
+graph that another ran under it. **Open a Recording...** takes one from anywhere.
+
+The clock at the bottom has the states the graph was in, and a mark where something
+failed. The map shows the moment the clock is at:
+
+- each box has one line: *Here since*, *Waiting for 1, 3* (which of a list), *Held*,
+  *Failed at*, *Done 3 times* or *Not yet*
+- what has just happened is lit
+- an arrow says how often it was taken, and one never taken is dim
+
+Whoever looks inside the state the graph is in goes with it to the next one. The card
+says what the selected part did, latest first, and **Go There** moves the clock to one of
+those. **What Happened** (H) lists everything recorded, abilities and rigs included, and
+can be filtered; choosing one goes to its moment, and to the part of the graph that did
+it.
+
+At the end of a recording the clock follows the game. Moving it back stops that, until
+**Back to Live** (End). Space plays, comma and period go to the last and the next thing
+that happened, and the square brackets change the speed.
+
+A recording is of the graph as it was then. Editing the graph while one is open is
+allowed: the parts that are still there keep their marks, and the card counts those that
+are not. The card also says when something is missing from the recording, and why.
+
 ## How it is built
 
 | Part | What it does |
@@ -87,6 +116,12 @@ events are advised on as the engine's are.
 | `logic/LogicGraphAdvice` | The advice above |
 | `logic/LogicGraphAuthoring` | A graph as a sheet, here and in the Data workspace |
 | `LogicExplorers` | The explorers' lists |
+| `replay/LogicPlayback` | What one graph of a recording had done by a tick. Going forward adds to it; going back starts it over |
+| `replay/LogicReplay` | The open recording, which graph of it is shown, and the moment |
+| `replay/LogicReplayMarks` | What that puts on the map |
+| `replay/LogicReplayTimeline` | The clock's lanes and marks. What is closer than a 400th of its length is drawn as one |
+| `replay/LogicReplayExplorers`, `LogicReplayProperties` | The two lists, and the card's section |
+| `replay/LogicReplayDesk` | Those behind the workspace's actions. It needs no window |
 | `KairoWorkspace` | Those on a window |
 
 The ways on from a step are read from what its kind declares

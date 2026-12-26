@@ -378,6 +378,19 @@ TEST_F(LogicReplayTest, TheClockOfALongPlayStaysSmall)
     EXPECT_GE(facet.Lanes[0].Spans.size(), 100u);
 }
 
+TEST_F(LogicReplayTest, TheClockIsOfTheRecordingThatIsOpen)
+{
+    Play first(Folder / "a.playrec");
+    first.LiftGoesOnce();
+    Play second(Folder / "b.playrec");
+    second.Did(60, second.Lane(kLift), LogicGraphDid::EnteredState, kMoving);
+    second.Flush();
+    OpenIt(first);
+    EXPECT_EQ(Desk->Facet().Lanes[0].Spans.size(), 3u);
+    OpenIt(second);
+    EXPECT_EQ(Desk->Facet().Lanes[0].Spans.size(), 1u) << "though both end at the same tick";
+}
+
 TEST_F(LogicReplayTest, AGraphOpenedHereIsPlayedFromTheRunThatRanIt)
 {
     Project.WriteExpress();

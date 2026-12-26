@@ -105,8 +105,9 @@ WorkspaceTimelineFacet LogicReplayTimeline::Of(const LogicReplay& replay)
         return {};
     }
     const PlayRecordingReader& recording = replay.Recording();
-    if (Made.Clock.empty() || Lane != replay.Lane() || Through != recording.LastTick())
+    if (File != replay.Source().File() || Lane != replay.Lane() || Through != recording.LastTick())
     {
+        File = replay.Source().File();
         Lane = replay.Lane();
         Through = recording.LastTick();
         Made = { .Clock = "Recording", .Start = replay.SecondsOf(recording.FirstTick()),

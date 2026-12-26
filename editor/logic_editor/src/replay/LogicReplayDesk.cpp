@@ -12,6 +12,7 @@
 
 #include <SDL3/SDL_keycode.h>
 
+#include <algorithm>
 #include <format>
 #include <utility>
 
