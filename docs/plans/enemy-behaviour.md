@@ -260,7 +260,7 @@ than the gap between decisions are reported by name.
 *As built, where it differs:*
 
 - A profile with one list of tactics may leave out `states`: it is one state it never leaves.
-- An exit that leads to its own state, one with neither `when` nor `on`, a state with no tactics,
+- An exit that leads to its own state, one with neither `when` nor `on`,
   and a preference in a state that chooses the `first`, are refused when the file loads.
 - A tactic carries on into the next state when what it does there is the same (ability, place, claim,
   tags); what it needs may differ.
@@ -410,6 +410,21 @@ leaves no second reader behind.
 place, the last time any of them saw the target. What a rally is, and when a pack is in position,
 stay rules of the game written over them.
 *Removes:* the walks and counts under `CombatSquad`; a hook with nothing left to do goes.
+
+*As built, where it differs:*
+
+- `CombatSquad` and `SquadRally` are gone altogether. The questions are the engine's `decision.allies.*`,
+  narrowed by kind of enemy, by whether the target sees them and by distance from the target, so "a pack in
+  position" is a count with its numbers in the enemy's own file. Whether a target is dug in is still the
+  game's rule, over the time since any of the group saw it.
+- A rally is a state in the Soldier's file. The game kept a flag for it that was put back at every decision
+  while a squad only heard its target, so the squad gathered, set off and gathered again.
+- A state may have no tactics, for an enemy that knows of nothing yet.
+- Not fixed: a squad of nine searching three hallways sometimes spreads unevenly, most often with one in a
+  hallway where `loss_function_hunt_fan` wants two. That test fails 8 times in 40, before this step and after; from
+  varied starts it is about 2 in 100. More weight on spreading out, and a gentler dislike of places already
+  searched, each only changed which hunts it happened in.
+- The hooks that ran before each decision (`Prepare`) and as a profile bound (`Bound`) are gone from the engine.
 
 **Changes the interface for games.** Damage, death and what a hit region means stay in the game.
 
