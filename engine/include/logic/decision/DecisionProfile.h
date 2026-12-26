@@ -19,7 +19,7 @@ struct SENCHA_RECORD DecisionProfile
     std::string Name{};
 
     SENCHA_FIELD("tactics") SENCHA_LABEL("Tactics") SENCHA_TOOLTIP("What it chooses among. The best score wins.")
-    SENCHA_WIDGET("cards") SENCHA_OPTIONAL
+    SENCHA_WIDGET("cards") SENCHA_TITLED_BY("name") SENCHA_OPTIONAL
     std::vector<DecisionTacticUse> Tactics{};
 
     SENCHA_FIELD("switch_margin") SENCHA_LABEL("Switch margin")
@@ -31,11 +31,13 @@ struct SENCHA_RECORD DecisionProfile
     std::string Start{};
 
     SENCHA_FIELD("from_any_state") SENCHA_LABEL("From any state")
-    SENCHA_TOOLTIP("Exits every state has, looked at before its own.") SENCHA_WIDGET("cards") SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("Exits every state has, looked at before its own.")
+    SENCHA_WIDGET("cards") SENCHA_TITLED_BY("to") SENCHA_OPTIONAL
     std::vector<DecisionExit> FromAnyState{};
 
     SENCHA_FIELD("states") SENCHA_LABEL("States")
-    SENCHA_TOOLTIP("The situations it can be in, in place of one list of tactics.") SENCHA_WIDGET("cards") SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("The situations it can be in, in place of one list of tactics.")
+    SENCHA_WIDGET("cards") SENCHA_TITLED_BY("name") SENCHA_OPTIONAL
     std::vector<DecisionState> States{};
 
     SENCHA_FIELD("decision_seconds") SENCHA_LABEL("Decision interval") SENCHA_TOOLTIP("Seconds between decisions.")

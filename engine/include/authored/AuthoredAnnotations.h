@@ -77,6 +77,11 @@
 #define SENCHA_STABLE_KEY            SENCHA_ANNOTATE("sencha.stable_key")
 // SENCHA_STABLE_KEY, for a key another list declares: a copy of the record keeps it.
 #define SENCHA_DECLARED_KEY          SENCHA_ANNOTATE("sencha.declared_key")
+// On a std::vector<AuthoredParameterValue>: the key of the SENCHA_DATA_ASSET member beside it
+// whose asset declares what the list gives.
+#define SENCHA_PARAMETERS_OF(key)    SENCHA_ANNOTATE("sencha.parameters_of=" key)
+// On a list of records: the key of the member an editor titles each one by.
+#define SENCHA_TITLED_BY(key)        SENCHA_ANNOTATE("sencha.titled_by=" key)
 // How far one nudge of a number moves it in an editor.
 #define SENCHA_STEP(value)           SENCHA_ANNOTATE("sencha.step=" #value)
 // Instead of SENCHA_FIELD: a record member whose fields sit at this level.

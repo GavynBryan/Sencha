@@ -3,6 +3,7 @@
 #include <authored/AuthoredCatalog.h>
 #include <authored/AuthoredQueryRegistry.h>
 #include <authored/AuthoredSchema.h>
+#include <math/ConsiderationRule.h>
 #include <spatial/candidates/CandidateTypes.h>
 #include <core/identity/StrongId.h>
 #include <core/json/JsonValue.h>
@@ -56,6 +57,8 @@ using CandidateBindFn = std::shared_ptr<const void> (*)(const void* prepared,
                                                         const CandidateBindEnvironment& environment,
                                                         std::string_view subject,
                                                         std::vector<std::string>& errors);
+// What a bound state measures, for a measure that cannot say before it binds.
+using CandidateBoundKindFn = MeasuredKind (*)(const void* bound);
 // Writes values[row] and statuses[row] for every row it is given.
 using CandidateMeasureFn = void (*)(CandidateRun& run,
                                     const void* state,
@@ -75,10 +78,12 @@ struct CandidateMeasureDefinition
 
     CandidateCostClass Cost = CandidateCostClass::Geometric;
     CandidateAppliesTo AppliesTo = CandidateAppliesTo::Any;
-    CandidateValueKind Value = CandidateValueKind::Scalar;
+    MeasuredKind Value = MeasuredKind::Number;
 
     CandidatePrepareFn Prepare = nullptr;
     CandidateBindFn Bind = nullptr;
+    // Asked in place of `Value` when set.
+    CandidateBoundKindFn KindOnceBound = nullptr;
     CandidateMeasureFn Measure = nullptr;
 };
 
@@ -134,6 +139,9 @@ struct CandidateGeneratorCatalogTraits
         return AuthoredContractsMatch(left.Arguments, right.Arguments);
     }
 };
+
+// What DataReferenceConstraints::NamedIn says of a field that names a measure.
+inline constexpr std::string_view kCandidateMeasureNames = "candidate_measure";
 
 using CandidateMeasureCatalog = AuthoredCatalog<CandidateMeasureCatalogTraits>;
 using CandidateMeasureRegistrationScope = AuthoredRegistrationScope<CandidateMeasureCatalogTraits>;

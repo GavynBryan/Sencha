@@ -62,6 +62,9 @@ struct PropertyDescriptor
     // A group whose children are worth knowing about but not worth reading
     // every time: presented closed until opened.
     bool Folded = false;
+    // Given here, rather than left as it is inherited or as its definition has
+    // it, even where the two agree; not one wired to a parameter. A verb leads back.
+    bool Changed = false;
     // Names a purpose-built editor that presents this property instead of the
     // generic one; empty for the generic one.
     std::string PresentationHint = {};

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "data/DataDocumentSet.h"
+#include "data/DeclaredParameters.h"
 #include "properties/PropertySource.h"
 
 #include <core/json/JsonValue.h>
@@ -15,6 +16,7 @@ class DataDocument;
 class DataSubtypeAuthoringRegistry;
 class IDataSubtypeAuthoring;
 struct DataFieldSchema;
+struct DataSchema;
 
 // A data document's "data" object as properties, laid out by its authoring
 // schema and keyed by JSON path ("$.data.layers[1].speed"); each edit runs in
@@ -32,6 +34,7 @@ public:
         , Shown(std::move(document))
         , Subtypes(subtypes)
         , Scope(std::move(scope))
+        , Parameters(documents.Store())
     {
     }
 
@@ -60,11 +63,17 @@ private:
     PropertyEditResult Write(std::string_view key, std::string_view value);
     // Nothing for a key the shown document's subtype leaves to its schema.
     std::optional<PropertyEditResult> PreviewSubtypeEdit(std::string_view key, std::string_view value);
+    std::optional<PropertyEditResult> ActAsSubtype(std::string_view key, std::string_view verb, std::string_view choice);
+    // Gives the parameter that a settings row stands for a value, or takes back what was given; nothing for the
+    // key of any other row.
+    std::optional<PropertyEditResult> PreviewParameterEdit(std::string_view key, std::string_view value);
+    PropertyEditResult TakeBackParameterAt(std::string_view key);
 
     DataDocumentSet& Documents;
     std::function<DataDocument*()> Shown;
     const DataSubtypeAuthoringRegistry* Subtypes = nullptr;
     std::function<std::string()> Scope;
+    DeclaredParameters Parameters;
 };
 
 // What a field is called wherever it is shown.

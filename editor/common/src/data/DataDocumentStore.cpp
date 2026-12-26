@@ -23,6 +23,11 @@ DataDocumentStore::DataDocumentStore(RuntimeAssets& assets, DocumentSourceSet& s
     Sources.AddSource(*this);
 }
 
+MeasuredNames DataDocumentStore::Measured() const
+{
+    return { Assets.CandidateOperations, Queries ? Queries() : nullptr };
+}
+
 DataDocumentStore::~DataDocumentStore()
 {
     Sources.RemoveSource(*this);
@@ -81,6 +86,7 @@ DataDocument* DataDocumentStore::Create(std::string_view subtype, const std::fil
 
 void DataDocumentStore::RegisterFile(const DataDocument& document)
 {
+    ++Changes;
     (void)RegisterAssetFile(document.VirtualPath(), document.FilePath(), Assets.Registry, Assets.Assets.Kinds());
 }
 
@@ -125,7 +131,6 @@ bool DataDocumentStore::CloseDocument(std::size_t index, DirtyDisposition dispos
         }
     }
     document.CancelEdit();
-    ++Changes;
     if (document.IsDirty())
         Resident.RestoreFromFile(document);
     else
@@ -135,6 +140,7 @@ bool DataDocumentStore::CloseDocument(std::size_t index, DirtyDisposition dispos
     for (const auto& [token, observer] : CloseObservers)
         observer(document);
     Open_.erase(Open_.begin() + static_cast<std::ptrdiff_t>(index));
+    ++Changes;
     return true;
 }
 
@@ -430,6 +436,7 @@ void DataDocumentStore::DiscardDocument(std::string_view key)
 
 ExternalChange DataDocumentStore::FileChangedOnDisk(const std::filesystem::path& file)
 {
+    ++Changes;
     std::error_code ec;
     for (const Entry& entry : Open_)
     {
@@ -449,7 +456,6 @@ ExternalChange DataDocumentStore::FileChangedOnDisk(const std::filesystem::path&
         }
         return ExternalChange::Adopted;
     }
-    ++Changes;
     RecomposeDependentsOf(file);
     return ExternalChange::NotOpen;
 }
@@ -476,6 +482,7 @@ bool DataDocumentStore::HoldsFile(const std::filesystem::path& file) const
 
 void DataDocumentStore::FileMoved(const MovedFile& moved)
 {
+    ++Changes;
     for (const Entry& entry : Open_)
     {
         DataDocument& document = *entry.Document;

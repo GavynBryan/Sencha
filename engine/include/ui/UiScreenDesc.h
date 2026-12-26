@@ -173,6 +173,9 @@ struct UiRow
 
     std::vector<UiRowVerb> Verbs = {};
 
+    // Holds another value than the one it would have untouched.
+    bool Changed = false;
+
     friend bool operator==(const UiRow&, const UiRow&) = default;
 };
 

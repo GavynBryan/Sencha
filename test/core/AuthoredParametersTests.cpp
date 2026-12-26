@@ -53,6 +53,12 @@ TEST(AuthoredParameters, ADeclarationIsRefusedWithWhereAndWhy)
              Case{ R"([ { "key": "a", "type": "string", "default": 2 } ])", "$.parameters[0]: a string's or tag's default" },
              Case{ R"([ { "key": "a", "default_text": "x" } ])", "$.parameters[0]: a number's default is 'default'" },
              Case{ R"([ { "key": "a", "typ": "tag" } ])", "$.parameters[0].typ: unknown field" },
+             Case{ R"([ { "key": "a", "min": 3, "max": 2, "default": 3 } ])", "$.parameters[0]: 'min' exceeds 'max'" },
+             Case{ R"([ { "key": "a", "min": 1 } ])", "$.parameters[0]: its default is 0, below its least of 1" },
+             Case{ R"([ { "key": "a", "type": "tag", "max": 2 } ])", "$.parameters[0]: only a number has 'min', 'max'" },
+             Case{ R"([ { "key": "a", "default": 1, "min": 0.5, "whole": true } ])", "$.parameters[0]: a whole number's 'min'" },
+             Case{ R"([ { "key": "a", "default": 1.5, "whole": true } ])", "$.parameters[0]: its default is 1.5, not a whole" },
+             Case{ R"([ { "key": "a", "type": "string", "units": "s" } ])", "$.parameters[0]: only a number has" },
          })
     {
         std::string error;
@@ -98,6 +104,20 @@ TEST(AuthoredParameters, WhatCannotBeFilledIsAllReported)
 }
 
 // A user in C++ is not read from a file, which would have refused these.
+TEST(AuthoredParameters, AValueAtALimitIsTakenAndOnePastItIsNot)
+{
+    const std::vector<AuthoredParameter> declared{ { .Key = "turn", .Default = 90.0, .Min = 0.0, .Max = 180.0 },
+                                                   { .Key = "least", .Min = 0.0 },
+                                                   { .Key = "count", .Default = 2.0, .Whole = true } };
+    EXPECT_EQ(AuthoredParameterProblem(declared, { .Key = "turn", .Value = 0.0 }), "");
+    EXPECT_EQ(AuthoredParameterProblem(declared, { .Key = "turn", .Value = 180.0 }), "");
+    EXPECT_EQ(AuthoredParameterProblem(declared, { .Key = "turn", .Value = 181.0 }), "is 181, above its most of 180");
+    EXPECT_EQ(AuthoredParameterProblem(declared, { .Key = "turn", .Value = -1.0 }), "is -1, below its least of 0");
+    EXPECT_EQ(AuthoredParameterProblem(declared, { .Key = "least", .Value = 1e9 }), "");
+    EXPECT_EQ(AuthoredParameterProblem(declared, { .Key = "count", .Value = 3.0 }), "");
+    EXPECT_EQ(AuthoredParameterProblem(declared, { .Key = "count", .Value = 3.5 }), "is 3.5, not a whole number");
+}
+
 TEST(AuthoredParameters, AValueGivenAsBothOrNeitherCannotSetAParameter)
 {
     constexpr std::string_view kWhy = "is given both a number and text, or neither";
