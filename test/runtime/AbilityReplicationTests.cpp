@@ -1476,6 +1476,50 @@ TEST_F(AbilityReplication, TwoPulsesInOneTickAreShownAsTwoOfEachCue)
     }
 }
 
+TEST_F(AbilityReplication, OfTwoPhasesThatPulseInOneTickOnlyTheLatersCuesAreShownOnEveryMachine)
+{
+    Grant(R"({
+        "input_default": { "action": "Input.PrimaryFire" },
+        "phases": [
+          { "key": "p_shot", "while": { "every": 1, "ops": [
+                { "key": "o_muzzle", "op": "cue", "cue": "cue.muzzle", "at": { "port": "aim.origin" } } ] },
+            "then": [ { "key": "t_on", "to": "p_impact" } ] },
+          { "key": "p_impact", "while": { "every": 1, "ops": [
+                { "key": "o_impact", "op": "cue", "cue": "cue.impact", "at": { "port": "aim.origin" } } ] },
+            "then": [ { "key": "t_end", "to": "end" } ] } ] })",
+          "asset://abilities/one_tick.sdata");
+    StepShownEverywhere();
+    StepShownEverywhere({ { kFire, InputEdgeKind::Press } });
+    StepShownEverywhere();
+    ASSERT_EQ(Given(Authority, "cue.muzzle"), 1);
+    ASSERT_EQ(Given(Authority, "cue.impact"), 1);
+    for (const Machine* machine : { &Authority, &Client })
+    {
+        SCOPED_TRACE(machine == &Authority ? "the authority" : "an observer");
+        EXPECT_TRUE(machine->Showings.Counts.empty());
+        EXPECT_EQ(machine->Impacts.Counts, (std::vector<std::int64_t>{ 1 }));
+    }
+}
+
+TEST_F(AbilityReplication, MorePulsesThanOneLookShowsAreShownAsTheMostItDoesAndTheRestNeverAre)
+{
+    Grant(kAutomatic, "asset://abilities/automatic.sdata");
+    StepShownEverywhere();
+    constexpr int kPulses = kAbilityPulsesPerOccurrence + 3;
+    Step({ { kFire, InputEdgeKind::Press } });
+    Steps(2 * kPulses - 1);
+    ASSERT_EQ(Given(Authority, "cue.muzzle"), kPulses);
+    StepShownEverywhere();
+    ASSERT_EQ(Given(Authority, "cue.muzzle"), kPulses + 1);
+    StepShownEverywhere();
+    StepShownEverywhere();
+    for (const Machine* machine : { &Authority, &Client })
+    {
+        SCOPED_TRACE(machine == &Authority ? "the authority" : "an observer");
+        EXPECT_EQ(machine->Showings.Counts, (std::vector<std::int64_t>{ kAbilityPulsesPerOccurrence, 1 }));
+    }
+}
+
 TEST_F(AbilityReplication, ACueIsShownThoughTheSamePulseEndedItsActivation)
 {
     Grant(R"({
