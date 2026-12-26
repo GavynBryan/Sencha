@@ -677,9 +677,8 @@ Three channels carry what happened, all in replicated state:
 - **Pulse cues** — a `cue` op in a pulse list writes nothing new: the record's pulse
   count and its last hit (`LastPoint`, `LastNormal`, `LastTarget`) carry it, so an
   automatic weapon costs no log entries. The record keeps which way the actor fell then (`LastGravityFrame`), and what
-  presents the pulse falls by that on every machine. It holds one place and one such frame, the last pulse's, for all that
-  is shown as one occurrence. Where a pulse has several cues, all are shown at the last one's place, so a flash at
-  `aim.start` before an impact at a hit is shown at the impact.
+  presents the pulse falls by that on every machine. Every cue of a pulse is shown at the place of its last one, so a flash
+  at `aim.start` before an impact at a hit is shown at the impact (`docs/deferred.md`, "A place for each cue of a pulse").
 - **Sustained presentation** — a phase's `present` entries are held as leases while
   that phase is live, and released when it ends or the record goes. What such a cue shows once falls as the actor did
   when it entered the phase (`PhaseGravityFrame`). That is kept apart from a pulse's, since the actor may turn over in the phase

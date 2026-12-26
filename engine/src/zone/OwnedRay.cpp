@@ -118,7 +118,7 @@ RayStart RayStartFromOwner(const World& world, EntityId owner, const Vec3d& orig
 
 GravityFrame GravityFrameOfOwnerPast(const World& world, EntityId owner, const LinkPath& openings)
 {
-    GravityFrame frame = GravityFrameOf(world, owner);
+    GravityFrame frame = GravityFrameOfRoot(world, owner);
     for (const LocalCollisionKey& opening : openings.Hops())
         frame = GravityFramePast(LinkEntered(world, opening), opening.Side, frame);
     return frame;

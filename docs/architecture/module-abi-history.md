@@ -4648,11 +4648,12 @@ origin leaves it in its owner's space. A game that casts a ray of its own from a
 segment past the end it crosses. `IsOpenTo` (`zone/RecentLinkExits.h`) takes a `LinkEntry` and replaces `ShowsWayThroughTo`,
 which is it with `LinkEntry::Shown`. `ForgetLinkExit` is new. `LinkPath` gains `IsOnly`, and `EyeMeetsBodyBy` (`carry/CarryReach.h`) is new.
 
-`AbilityPort` gains `AimStart`, authored `aim.start`: where a shot of the actor's sets out, for a cue. `AbilityHost` gains
-`FindHeldPoint`, which answers it, and `AbilitySystem` `SetFindHeldPoint`. A game's muzzle cue at `aim.origin` moves to
+`AbilityPort` gains `AimStart`, authored `aim.start`: where a shot of the actor's sets out, for a cue. `AimDirection` and the
+values after it move. `AbilityHost` gains `FindHeldPoint`, an `AbilityHeldPointFn`, which answers it, and `AbilitySystem`
+`SetFindHeldPoint`. A game's muzzle cue at `aim.origin` moves to
 `aim.start`; what it launches or traces keeps `aim.origin`. `DataFieldSchema` gains `HeldPoint`, written `SENCHA_HELD_POINT` on
 an argument of type `Vec3d` that its operation takes past a link's openings itself: a game marks its own, and an ability that
-gives such an argument `aim.start` is refused (`past_openings_twice`). A contact line thrown on through an opening is accepted and
+gives such an argument `aim.start` is refused (`past_openings_twice`, `WouldPassOpeningsTwice`). A contact line thrown on through an opening is accepted and
 cut there, with its cue.
 
 `PhysicsAuthoredQueries.h` is in `logic/` and no longer in `physics/`: its trace asks what the zone layer knows.

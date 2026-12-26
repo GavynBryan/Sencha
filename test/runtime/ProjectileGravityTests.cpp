@@ -197,6 +197,21 @@ TEST(ProjectileGravity, WhoFallsAsTheWorldDoesGivesAShotNoFrame)
     ExpectTickFalls(shots, fromNobody, -Vec3d::Up());
 }
 
+// Only a root carries a frame, so a gunner who hangs from something falls the way that does.
+TEST(ProjectileGravity, AShotFromAGunnerWhoHangsFromSomethingFallsAsThatDoes)
+{
+    Shots shots;
+    shots.StandShooter(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    const EntityId gunner = shots.Entities().CreateEntity(shots.Entities().GetEntityPartition(shots.Shooter));
+    shots.Entities().AddComponent<LocalTransform>(gunner, LocalTransform{});
+    shots.Entities().AddComponent<WorldTransform>(gunner, WorldTransform{ shots.Pose(shots.Shooter) });
+    shots.Entities().AddComponent<Parent>(gunner, Parent{ shots.Shooter });
+
+    const EntityId shot = shots.Launch(kFarFromBothDoors, gunner);
+    EXPECT_TRUE(SameFrameBytes(shots.Frame(shot), shots.Frame(shots.Shooter)));
+    ExpectTickFalls(shots, shot, -UpOf(shots.Entities(), shots.Shooter));
+}
+
 TEST(ProjectileGravity, AFrameItsPrefabWasGivenIsReplacedByItsLaunchers)
 {
     const Quatf wall = TurnedByDegrees(0.0f, 0.0f, 90.0f);

@@ -3069,8 +3069,9 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `AbilityPass::GiveCue` (`engine/src/abilities/AbilityPass.cpp`) and `AbilityRecord`
   (`engine/include/abilities/ActiveAbilities.h`); shown by `AbilityPresentationSystem`; sent by `ActiveAbilitiesWire.cpp`.
 - **Consumer:** any automatic weapon with a flash and an impact.
-- **Trigger:** due as a change of its own once the gravity frames of cues travel as well, since it moves what
-  a record sends. Keep a place for each cue op of the pulse, and send one only where it differs from the actor's own.
+- **Trigger:** due now, as the next change to what a record sends. The record already sends one gravity frame for its
+  latest pulse (`LastGravityFrame`). Keep a place and a frame for each cue op of the pulse, and send them only where they
+  differ from the actor's own.
 
 ## A projectile's crossing time when it stops in the tick
 
