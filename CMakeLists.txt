@@ -49,11 +49,16 @@ enable_testing()
 # install rules and the engine's INSTALL_INTERFACE include dir agree on layout.
 include(GNUInstallDirs)
 
-# Physics backend firewall: Jolt must stay behind engine/src/physics/. Same
-# standalone-script form as the framework guard so it runs under ctest without
-# building the engine or Jolt.
-add_test(NAME physics_isolation
-    COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckPhysicsIsolation.cmake")
+# Each library or platform interface named only in its own place, checked from source
+# without building (docs/building.md, "Confined libraries").
+set(_confinement "${CMAKE_SOURCE_DIR}/cmake/CheckConfinement.cmake")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_confinement}")
+file(STRINGS "${_confinement}" _rules REGEX "^confine\\(")
+foreach(_rule IN LISTS _rules)
+    string(REGEX REPLACE "^confine\\(([a-z_]+) .*" "\\1" _rule "${_rule}")
+    add_test(NAME ${_rule}_isolation
+        COMMAND "${CMAKE_COMMAND}" -DRULE=${_rule} -P "${_confinement}")
+endforeach()
 
 # One owner for gravity: its strength is written in world/WorldGravity.h and
 # nowhere else in engine, editor, template or host code.
@@ -64,36 +69,12 @@ add_test(NAME gravity_single_owner
 add_test(NAME gravity_frame_single_writer
     COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckGravityFrameWriter.cmake")
 
-# Transport firewall, on the same terms: platform sockets stay behind
-# engine/src/net/ so the protocol, channel, and session layers can be written
-# and tested without one.
-add_test(NAME net_isolation
-    COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckNetIsolation.cmake")
-
 # Render-domain firewall, inverted: graphics/vulkan/ owns the backend, and
 # engine/{include,src}/render must stay clean so render policy can be read and
 # tested without a device. The one licensed exception is the closed recording
 # set in render/pass/ -- the per-backend surface a second backend would twin.
 add_test(NAME render_isolation
     COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckRenderIsolation.cmake")
-
-# Navigation backend firewall: Recast and Detour stay behind
-# engine/src/navigation/, so every public header and the cook reach them only
-# through Sencha's own navigation types.
-add_test(NAME navigation_isolation
-    COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckNavigationIsolation.cmake")
-
-# RmlUi firewall, on the same terms as the physics one: the retained authored UI
-# runtime owns RmlUi behind engine/src/ui/rml/, so every other first-party file --
-# the installed public headers above all -- stays free of it.
-add_test(NAME ui_isolation
-    COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckUiIsolation.cmake")
-
-# Solid boolean firewall: Manifold stays behind the level editor's
-# brush/SolidBoolean.cpp, which speaks BrushMesh, so the solver can be replaced
-# behind one file.
-add_test(NAME solid_boolean_isolation
-    COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/cmake/CheckSolidBooleanIsolation.cmake")
 
 # All SENCHA_ENABLE_* feature flags are declared here, before any subdirectory
 # consumes them.
