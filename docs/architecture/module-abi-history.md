@@ -4700,6 +4700,101 @@ and says to write `expect`. No save, wire or cooked format changes.
 
 ## v270
 
+**An anatomy can be read before it is sound.** `ReadAnatomy` (`anatomy/AnatomyData.h`) turns an anatomy asset's `data` into an
+`AnatomyData` whatever is wrong with it, for an editor to draw. `FaultsOf` says what is wrong with one, as an `AnatomyFault` for each
+part and for the whole: a kind, the part, a sentence and the field. Loading refuses the first of them, which is what it refused
+before, in plainer words. `UnitsPerMetreOf`
+(`anatomy/AnatomyBinding.h`) and `JointInMetres` (`anatomy/PosedAnatomyShapes.h`) are the size the exporter left on a bone taken
+out, which was inside the binding. `math/geometry/3d/LongestAxis.h` and `SwingTwist.h` are new. Nothing is renamed or removed, and
+no save, wire, scene or cooked format changes.
+
+## v271
+
+**Packages.** `assets/package/PackageFormat.h` and `PackageReader.h` read a content root packed into `.spak` files, over
+`core/io/ByteRange.h`, bytes read by position from any thread. `core/compression/Zstd.h` compresses and decompresses, and
+`core/io/StagedFile.h` writes a file in parts beside the one it replaces. Nothing mounts a package yet.
+
+`AssetRegistry::AddMount` answers nothing once `kMaxContentMounts` (256) roots are mounted, so what it returns is optional.
+No save, wire or cooked format changes.
+
+## v272
+
+**A mesh can wear a tint.** `mesh.tint` and `mesh.tint.hold` ([mesh-tints.md](../renderer/mesh-tints.md)) are new, over
+`MeshTints` (`render/MeshTints.h`). `MeshDrawInstance`, `RenderQueueItem` and `RenderExtractCaches` carry it, and
+`MeshPushConstants` grows by two words to 124 bytes. A material shader built against the old `mesh_material_values.glsli`
+still runs, untinted.
+
+**A mesh can be swept.** `mesh.sweep.hold` ([mesh-sweeps.md](../renderer/mesh-sweeps.md)) is new, over `MeshSweeps`
+(`render/MeshSweeps.h`), and a shader registered with `MaterialShaderDesc::ReadsSweep` reads it with `MeshSweep()`.
+`MeshDrawInstance`, `RenderQueueItem` and `RenderExtractCaches` carry it. `TakeUpHold` and `DropEffectsOfDeadEntities`
+(`presentation/HeldEffects.h`) are what it and the tints share.
+
+**A particle quad can go by the normal.** An emitter gains `facing_axis` (`ParticleFacingAxis`), `up` when it is left out.
+`ParticleEmitterView` gains `Axis`.
+
+**Timing is not the camera's.** `presentation/EffectTiming.h` takes the place of `camera/CameraEffectTiming.h`:
+`EffectTiming`, `EffectEnvelope`, `PresentationClock` and `EffectTickOf` were `CameraEffectTiming`, `CameraEnvelope`,
+`CameraEffectClock` and `CameraEffectTickOf`. Whose view an effect is for is its own `Subject`, on `CameraShakeInstance`
+and `CameraFovPulse`, and no longer an argument of `Once` and `Held`. `CameraEffectStep` and `CameraViewIsOwnedBy`
+are in headers of those names. `camera/CameraEffectArguments.h` is gone. `kReducedFlashingRampSeconds` moved with the timing.
+`PresentEffects` and `EndHeldEffects` (`presentation/EffectResources.h`) are for any World resource of effects, and
+`PresentAttachedLights` is gone. `MeshForwardPass::DrawContext::Tint` is `BaseColorScale`.
+
+**A hold told over the network is taken at no tick.** A client took it at the authority's, which its own clock is not on,
+so what it showed could stay hidden or outlast its release.
+
+**A light held again as it fades goes on from the brightness it shows.** It was a second light beside the first.
+`AttachedLightState::Hold` takes the length of a tick, as every other hold does.
+
+`SENCHA_RANGE`, `SENCHA_MIN` and `SENCHA_MAX` bound each component of a vector, where they were refused on one.
+
+**A response keeps loaded what it names.** `ResponseDefinitions` gains `Assets` (`logic/ResponseAssetHolds.h`) and is made
+only by `ResponseDefinitionsOf`. `StartAnswering` and `StopAnswering` were `StartListening` and `StopListening`.
+`WaitingResponse` gains a hold of its own, and `AssetStoreTable` gains `TryAcquireResident`. An entity that is spawned
+loads what its responses name, through the new `AssetSystem::LoadNamed`. A zone holds what its scene names until it goes
+(`zone/ZoneSceneAssets.h`), where it was let go once the entities were in, so a mesh no entity shows any more stays loaded
+that long. So does a loaded level with what its world's scene names, and `NetPrefabSpawner` with what a prefab names, for
+as long as it held the prefab before. `ParticleRuntime::Enqueue` takes an optional lease on the effect, and
+`RuntimeContent::Disconnect` takes the `RuntimeWorld`.
+
+`NavigationGeometry` can be authored (`Nav Geometry`, chunk `NVGM`), additive to scene formats. `EncodeRgb9e5`
+(`math/Rgb9e5.h`) was the cook's `EncodeBakedDirectRgb9e5`. No save, wire or cooked format changes.
+
+## v273
+
+**Strikes are delivered in one place, and made by verbs.** `StrikeDelivery` (`strike/StrikeDelivery.h`) applies a
+strike's effects and announces `projectile.hit` for projectiles, contact lines and `strike.trace` alike, names the
+region struck with `HitRegionResolver::RegionStruck` and scales it; `ApplyStrikeEffect` and `TakesStrikeEffects` are the
+one rule for what a strike's effect reaches. `FindStruckInArea` (`strike/StrikeArea.h`) finds what a splash or
+`strike.area` reaches. `ProjectileSystem::HitScale` and `ProjectileSystem::NextSeed` are gone: every launch and trace
+draws from `NextShotSeed` (`strike/ShotSeeds.h`), a World resource, and `ProjectileOperations` takes the World it seeds
+in. The verbs `strike.trace` and `strike.area` (`StrikeOperations`, `strike/StrikeVerbs.h`) are authority-only, and
+announce through the `AuthoredEventDispatcher` their `Services` name; `EngineVocabularyBindings::BindStrikes` takes it.
+
+`movement.impulse` takes `along_ground`, and its `speed` may be less than zero: speed along the direction.
+`MovementOperations::Impulse` takes `alongGround` last.
+
+**A mesh stretched between two ends is a `Span`.** `Span` and `SpanEnds` (`span/Span.h`, scene chunk `SPAN`) replace
+`ContactLineSpan` (`CLSP`), and `PlaceSpans` replaces `PlaceContactLines`; a contact line runs its prefab's spans from
+its tip to its thrower's aim. `AimPointOf` (`controller/Aim.h`) is the point an offset from an aim names, which
+`ContactLineRoot` now answers with. `SpanReachBeforeLinks` stops a span at the first link aperture it passes. A scene
+that named "Contact Line Span" names "Span", and a map cooked with one is cooked again.
+
+**A held lease may take new arguments in place.** `LeaseStep::Update`, `VerbDefinition::Updates` (part of the
+contract), `SENCHA_UPDATES` and `VerbDispatcher::UpdateLease`. `PresentedHolds::Follow` updates a held one that
+declares it when the arguments it reads change, which `AbilityPresentationSystem` asks each frame, and `PresentedHolds`
+updates such a hold taken again where it acquired it again. An update records the hold again, so one moved onto another
+target is held on that one (`HeldOn`).
+
+**Beams.** `vfx.beam` and `vfx.beam_hold` (`BeamOperations`, `beam/BeamVerbs.h`) and the `BeamState` resource every
+runtime World carries (`beam/Beams.h`); `PlaceBeams` runs each frame before `PlaceSpans`. `LeaseMesh`
+(`attach/LeasedMesh.h`) leases a mesh and its material, for `presentation.attach` and the beams. A held beam whose
+holder ends is let go by `ReleaseAbandoned`, as every hold is.
+
+No save or wire format changes.
+
+## v274
+
 **A decision can be made outside an agent.** `TacticTable.h`, `DecisionStateGraph.h`,
 `DecisionTransition.h` and `assets/data/LeasedBinding.h` move from the engine's sources to its installed headers, so the
 editor decides by the same code as the game. `ChooseTactic` is the exits, the hold and the choice of one decision;

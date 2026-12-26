@@ -15,6 +15,18 @@
 #include <deque>
 #include <format>
 
+std::string AssetBesideRig(std::string_view rigPath, std::string_view kind)
+{
+    std::string_view name = rigPath;
+    for (const std::string_view suffix : { std::string_view(".rig.sdata"), std::string_view(".sdata") })
+        if (rigPath.ends_with(suffix))
+        {
+            name.remove_suffix(suffix.size());
+            break;
+        }
+    return std::format("{}.{}.sdata", name, kind);
+}
+
 bool EditAnimationRig(DataDocumentSet& documents, const std::string& rigPath,
                       const std::function<bool(JsonValue&)>& edit, std::string& error)
 {
@@ -79,17 +91,13 @@ bool DeclareUndeclaredAnimationNames(DataDocumentSet& documents, const Animation
     const std::vector<std::string> names = UndeclaredAnimationNamesOf(simulation, documents);
     if (names.empty() || rigPath.empty())
         return true;
-    std::string relative(ContentRelativePath(rigPath));
-    const std::size_t suffix = relative.ends_with(".rig.sdata") ? relative.size() - std::string_view(".rig.sdata").size()
-                                                                : relative.size() - std::string_view(".sdata").size();
-    relative = relative.substr(0, suffix) + ".tags.sdata";
-    const std::string path = AssetPathOf(relative);
+    const std::string path = AssetBesideRig(rigPath, "tags");
 
     const std::size_t active = documents.ActiveIndex();
     DataDocument* document = documents.Find(path);
     if (document == nullptr)
         document = documents.Store().IsRegistered(path) ? documents.OpenOrFocus(path, error)
-                                                : documents.Create(kGameplayTagDeclarationsType, relative, error);
+                                                : documents.Create(kGameplayTagDeclarationsType, ContentRelativePath(path), error);
     if (document == nullptr)
         return false;
     JsonValue root = document->CopyRoot();

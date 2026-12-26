@@ -4,6 +4,7 @@
 #include <core/assets/AssetStore.h>
 
 #include <array>
+#include <string_view>
 #include <vector>
 
 //=============================================================================
@@ -27,6 +28,8 @@ class AssetStoreTable
 public:
     void Add(AssetType type, AssetArity arity, IAssetStore& store);
     [[nodiscard]] IAssetStore* Find(AssetType type, AssetArity arity) const;
+    // A lease on whatever is resident at `path`, for a caller that cannot name its kind. Never loads.
+    [[nodiscard]] AssetLease TryAcquireResident(std::string_view path) const;
     // The store that interns lists of `type`, or null when none is.
     [[nodiscard]] IAssetListStore* FindList(AssetType type) const;
 

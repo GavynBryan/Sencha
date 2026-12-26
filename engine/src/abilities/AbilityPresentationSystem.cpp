@@ -224,9 +224,11 @@ private:
         for (std::size_t i = 0; i < shows.Sustain.size(); ++i)
         {
             const PresentedHoldName name{ .Of = occurrence.Actor, .What = record.Identity, .Part = part | i };
+            const CompiledVerbBinding& binding = shows.Sustain[i];
             if (!Holds.Keep(Verbs, Entities, name))
-                Holds.Take(Verbs, name, shows.Sustain[i], Cues.InputsOf(shows.Sustain[i], occurrence),
-                           Cues.Source(occurrence.Actor));
+                Holds.Take(Verbs, name, binding, Cues.InputsOf(binding, occurrence), Cues.Source(occurrence.Actor));
+            else
+                Holds.Follow(Verbs, name, binding, Cues.InputsOf(binding, occurrence), Cues.Source(occurrence.Actor));
         }
     }
 

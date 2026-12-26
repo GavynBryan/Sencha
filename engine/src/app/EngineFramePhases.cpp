@@ -9,8 +9,9 @@
 #include <anim/AnimRequestJournal.h>
 #include <attach/AttachedLight.h>
 #include <attach/Attachment.h>
+#include <beam/Beams.h>
 #include <camera/CameraRightingState.h>
-#include <line/ContactLineSystem.h>
+#include <span/Span.h>
 #include <logic/AttributeCrossed.h>
 #include <app/Engine.h>
 #include <app/Game.h>
@@ -69,6 +70,9 @@
 #include <platform/PlatformServices.h>
 #include <platform/SdlWindow.h>
 #include <platform/SdlWindowService.h>
+#include <presentation/EffectResources.h>
+#include <render/MeshSweeps.h>
+#include <render/MeshTints.h>
 
 namespace
 {
@@ -1024,6 +1028,11 @@ void Engine::RegisterSimulationFramePhases()
         (void)RunPresentationPhase(engine.Schedule(), config, *ctx.Runtime, entities, zones.Visible,
                                    presentedExtent);
         entities.GetResource<CameraRightingState>().ReportRefusals(rightingLog);
+        // Here and not at extraction, so that a host with no window, or a minimized one, drops what ends.
+        const PresentationClock now = PresentationClock::At(ctx.Runtime->GetSimulationClock(), rf.Presentation.Alpha);
+        PresentEffects<AttachedLightState>(entities, now);
+        PresentEffects<MeshTints>(entities, now);
+        PresentEffects<MeshSweeps>(entities, now);
 
 #ifdef SENCHA_ENABLE_UI
         engine.PublishWindowView();
@@ -1278,9 +1287,8 @@ void Engine::RegisterPresentationFramePhases(Game& game)
         // Before propagation, so what is attached is composed onto the pose its
         // body is drawn at in this same pass.
         PlaceAttachments(entities, ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
-        PlaceContactLines(entities, ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
-        PresentAttachedLights(entities, ctx.Runtime->GetSimulationClock(),
-                              ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
+        PlaceBeams(entities, ctx.Runtime->GetSimulationClock(), ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
+        PlaceSpans(entities, ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
 
         const PlatformServices* platform = engine.TryPlatform();
         const SdlWindow* window = platform != nullptr ? platform->Windows.GetPrimaryWindow() : nullptr;

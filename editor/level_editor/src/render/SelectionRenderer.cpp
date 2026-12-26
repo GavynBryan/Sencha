@@ -209,7 +209,7 @@ void SelectionRenderer::DrawViewport(const FrameContext& frame, const EditorView
         Lines.Submit(frame, viewport.Region(), camera, occluded, /*onTop*/ false, "SelectionRenderer.occluded");
     SubmitInstancedCopies(frame, viewport, camera, copies, /*onTop*/ !occludeBody);
     if (!faceFill.empty())
-        Fill.Submit(frame, viewport, camera, faceFill, /*onTop*/ true);
+        Fill.Submit(frame, viewport.Region(), camera, faceFill, /*onTop*/ true);
     SubmitInstancedFaces(frame, viewport, camera, instancedFaces, /*onTop*/ true);
     Lines.Submit(frame, viewport.Region(), camera, onTop, /*onTop*/ true, "SelectionRenderer.onTop");
 }

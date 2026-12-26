@@ -332,6 +332,7 @@ WaitingResponse ResponsesSystem::Capture(EntityId recipient, const Responses& re
              .Occurrence = std::move(occurrence),
              .Source = source,
              .Slots = SlotsHeldFor(recipient),
+             .Assets = { &Entities.GetResource<ResponseDefinitions>().Assets, responses.Set },
              .Binding = static_cast<std::uint8_t>(index),
              .Once = binding.Once,
              .Scope = binding.CooldownScope,

@@ -517,7 +517,7 @@ righting of a view and of a body (`docs/gameplay/camera.md`, "Righting"; "Righti
 
 The tick is the number of ticks the clock has run once the capture that takes the
 relocated pose is made, so a relocation is at `(tick + tick fraction)` times the tick
-length on the presentation clock (`CameraEffectClock`), whether it was made in a tick or
+length on the presentation clock (`PresentationClock`), whether it was made in a tick or
 between two. The host sets it with `SetFrameRelocationsTicksRun` after each tick, to the
 ticks run so far; the engine does that at the end of each fixed tick. A host that never
 calls it times every record at tick one, so a consumer that reads the time sees a

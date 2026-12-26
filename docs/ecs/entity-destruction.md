@@ -20,7 +20,9 @@ asks has none, and the frame pays one resource lookup.
 ## What else follows
 
 - **Zones** remember an authored entity that is gone: `ZoneStateStore` records
-  authored minus live, so nothing extra is written.
+  authored minus live, so nothing extra is written. Every client is told, whether
+  or not the entity is replicated, within what one account holds
+  (`docs/zone/membership.md`, "Client sync").
 - **Replication** sends the destroy of every replicated entity that ended. A
   client told that a prefab root ended despawns the whole prefab group it built
   for it (`INetPrefabSpawner::Despawn`), so a root spawned from a prefab needs no

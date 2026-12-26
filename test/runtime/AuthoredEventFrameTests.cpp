@@ -1,3 +1,5 @@
+#include "EmptyRoot.h"
+
 #include <gtest/gtest.h>
 
 #include <app/Engine.h>
@@ -12,7 +14,6 @@
 #include <SDL3/SDL.h>
 
 #include <cstdint>
-#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -47,26 +48,6 @@ struct AuthoredApiDefinition<FramePulse>
 
 namespace
 {
-class EmptyRoot
-{
-public:
-    EmptyRoot()
-        : Path(std::filesystem::temp_directory_path() / "sencha-authored-event-frame-root")
-    {
-        std::filesystem::remove_all(Path);
-        std::filesystem::create_directories(Path);
-    }
-    ~EmptyRoot()
-    {
-        std::error_code ec;
-        std::filesystem::remove_all(Path, ec);
-    }
-    [[nodiscard]] std::string String() const { return Path.string(); }
-
-private:
-    std::filesystem::path Path;
-};
-
 // Stops after enough frames for several fixed ticks.
 struct PulseSystem
 {

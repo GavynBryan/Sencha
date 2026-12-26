@@ -1,5 +1,6 @@
 #include <camera/CameraFovScale.h>
 
+#include <camera/CameraViewOwner.h>
 #include <ecs/World.h>
 #include <presentation/HeldEffects.h>
 
@@ -16,9 +17,9 @@ float Partial(float scale, float level)
 }
 } // namespace
 
-void CameraFovScaleState::Start(CameraFovPulse pulse, const CameraEffectClock& now)
+void CameraFovScaleState::Start(CameraFovPulse pulse, const PresentationClock& now)
 {
-    StartHeldEffect(Pulses, kCapacity, pulse, now.TickSeconds, [&](const CameraFovPulse& running) {
+    StartEffectWithin(Pulses, kCapacity, pulse, now.TickSeconds, [&](const CameraFovPulse& running) {
         return std::abs(Partial(running.Scale, running.Timing.Level(running.Timing.Elapsed(now))) - 1.0f);
     });
 }
@@ -28,7 +29,7 @@ void CameraFovScaleState::Release(const LeaseOwner& holder, std::uint64_t tick, 
     ReleaseHeldEffects(Pulses, holder, tick, tickSeconds);
 }
 
-void CameraFovScaleState::Update(const World& world, EntityId camera, const CameraEffectClock& now)
+void CameraFovScaleState::Update(const World& world, EntityId camera, const PresentationClock& now)
 {
     Presented = 1.0f;
     PresentedCamera = camera;
@@ -36,7 +37,7 @@ void CameraFovScaleState::Update(const World& world, EntityId camera, const Came
     if (Settings.Intensity <= 0.0f || !camera.IsValid())
         return;
     for (const CameraFovPulse& pulse : Pulses)
-        if (CameraViewIsOwnedBy(world, camera, pulse.Timing.Subject))
+        if (CameraViewIsOwnedBy(world, camera, pulse.Subject))
             Presented *= Partial(pulse.Scale, pulse.Timing.Level(pulse.Timing.Elapsed(now)) * Settings.Intensity);
     Presented = std::clamp(Presented, kCameraFovScaleMin, kCameraFovScaleMax);
 }

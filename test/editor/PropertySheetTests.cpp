@@ -535,3 +535,14 @@ TEST(PropertySheet, SeveralVerbsAreGatheredUnderOneControlAndEachIsStillChosenAn
     EXPECT_EQ(sheet.Act(element, 0, "duplicate"), PropertyEditResult::Applied) << "a gathered verb's id still runs it";
     EXPECT_EQ(element.Log, (std::vector<std::string>{ "up list[1] ", "duplicate list[1] " }));
 }
+
+TEST(PropertySheet, SteppingARowKeepsItsTwoArrowsBesideWhateverElseItOffers)
+{
+    const std::vector<PropertyVerb> verbs{ { .Id = std::string(kPreviousVerb), .Label = "The one before" },
+                                           { .Id = std::string(kNextVerb), .Label = "The next" },
+                                           { .Id = "split", .Label = "Split" } };
+    std::vector<std::string> offered;
+    for (const PropertyVerb& verb : OfferedVerbs(verbs))
+        offered.push_back(verb.Id);
+    EXPECT_EQ(offered, (std::vector<std::string>{ std::string(kPreviousVerb), std::string(kNextVerb), "split" }));
+}

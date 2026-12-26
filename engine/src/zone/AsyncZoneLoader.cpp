@@ -11,6 +11,7 @@
 #include <world/serialization/SceneSerializationContext.h>
 #include <world/scene/SmapFormat.h>
 #include <zone/ZonePackageImporter.h>
+#include <zone/ZoneSceneAssets.h>
 
 #include <algorithm>
 #include <string>
@@ -178,8 +179,9 @@ void AsyncZoneLoader::ImportOnceLoaded(
          finalize = std::move(finalize), &assets,
          sceneLease = std::move(sceneLease)]() mutable {
             ImportAndFinalize(stateScope, zone, std::move(*deferredPackage), finalize, participation);
-            // Published entities and backend records hold their own references now.
-            assets.ReleaseAll();
+            std::vector<AssetLease> held = assets.TakeHeld();
+            if (RuntimeZoneRecord* record = RuntimeWorldState.FindZone(zone))
+                record->Resources.Add<ZoneSceneAssets>(std::move(held));
         });
 }
 

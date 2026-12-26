@@ -52,7 +52,8 @@ GameModuleRun::GameModuleRun(const GameModuleRunSettings& settings)
     ConsoleStartupScript script;
     for (const ConsoleCommandLine& line : settings.Before)
         script.Add(line);
-    script.Add(ConsoleCommandLine{ .Args = { "map", settings.Map } });
+    if (!settings.Map.empty())
+        script.Add(ConsoleCommandLine{ .Args = { "map", settings.Map } });
     script.Add(ConsoleCommandLine{ .Args = { "set", "app.exit_after_frames", std::to_string(settings.Frames) } });
     for (const ConsoleCommandLine& line : settings.After)
         script.Add(line);

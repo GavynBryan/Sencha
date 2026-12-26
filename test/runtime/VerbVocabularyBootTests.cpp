@@ -1,3 +1,4 @@
+#include "EmptyRoot.h"
 #include "StillModeStep.h"
 
 #include <app/ShellVerbs.h>
@@ -21,7 +22,6 @@
 
 #include <SDL3/SDL.h>
 
-#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -44,26 +44,6 @@ SENCHA_DECLARE_COMPONENT_TYPE(BootHoverMode, "test.boot_hover_mode");
 
 namespace
 {
-class EmptyRoot
-{
-public:
-    EmptyRoot()
-        : Path(std::filesystem::temp_directory_path() / "sencha-verb-boot-root")
-    {
-        std::filesystem::remove_all(Path);
-        std::filesystem::create_directories(Path);
-    }
-    ~EmptyRoot()
-    {
-        std::error_code ec;
-        std::filesystem::remove_all(Path, ec);
-    }
-    [[nodiscard]] std::string String() const { return Path.string(); }
-
-private:
-    std::filesystem::path Path;
-};
-
 struct StopAfterFrames
 {
     Engine* Host = nullptr;

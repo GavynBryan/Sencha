@@ -2,14 +2,11 @@
 
 #include <attach/AttachedLight.h>
 #include <attach/Attachment.h>
-#include <camera/CameraEffectArguments.h>
+#include <attach/LeasedMesh.h>
 #include <core/assets/AssetRef.h>
-#include <core/assets/AssetStoreTable.h>
-#include <ecs/World.h>
-#include <time/SimClock.h>
+#include <presentation/EffectResources.h>
 
 #include <algorithm>
-#include <array>
 
 AttachmentOperations::AttachmentOperations(World& world)
     : Entities(&world)
@@ -45,27 +42,17 @@ VerbAdmission AttachmentOperations::Acquire(const VerbInvocation& invocation, En
     if (!AttachmentsInstalled(*Entities))
         return VerbAdmission::Unavailable;
 
-    const AssetStoreTable* stores = Entities->TryGetResource<AssetStoreTable>();
-    IAssetStore* meshes = stores != nullptr ? stores->Find(AssetType::StaticMesh, AssetArity::Single) : nullptr;
-    IAssetStore* materials = stores != nullptr ? stores->Find(AssetType::Material, AssetArity::Single) : nullptr;
-    IAssetListStore* sets = stores != nullptr ? stores->FindList(AssetType::Material) : nullptr;
-    if (meshes == nullptr || materials == nullptr || sets == nullptr)
-        return VerbAdmission::Unavailable;
-    // Leases for the length of this call: the attachment's mesh component
-    // takes its own references when it is added.
-    const AssetLease mesh = meshes->TryAcquireLease(meshRef.Path);
-    const AssetLease material = materials->TryAcquireLease(materialRef.Path);
-    if (!mesh.IsValid() || !material.IsValid())
-        return VerbAdmission::Refused;
-    const std::array<std::uint64_t, 1> members{ material.OpaqueToken() };
-    const AssetLease set = sets->InternList(members);
+    LeasedMesh drawn;
+    const LeasedMeshResult leased = LeaseMesh(*Entities, meshRef, materialRef, drawn);
+    if (leased != LeasedMeshResult::Leased)
+        return leased == LeasedMeshResult::Unavailable ? VerbAdmission::Unavailable : VerbAdmission::Refused;
 
     const MeshAttachmentSpec spec{ .Root = target,
                                    .Socket = socket,
                                    .Mount = {},
                                    .Placement = { .Offset = offset, .Owner = { WriterId, invocation.Owner } },
-                                   .Mesh = StaticMeshHandle::FromToken(mesh.OpaqueToken()),
-                                   .Materials = MaterialSetHandle::FromToken(set.OpaqueToken()),
+                                   .Mesh = drawn.MeshHandle(),
+                                   .Materials = drawn.MaterialsHandle(),
                                    .Visible = true,
                                    .CastShadows = castShadows };
 
@@ -103,17 +90,11 @@ AttachedLightOperations::AttachedLightOperations(World& world, const FixedSimula
 {
 }
 
-void AttachedLightOperations::Release(const VerbInvocation& invocation)
-{
-    if (AttachedLightState* state = Entities->TryGetResource<AttachedLightState>())
-        state->Release(invocation.Owner, CameraEffectTickOf(invocation, *Clock), Clock->GetFixedDt());
-}
-
 VerbAdmission AttachedLightOperations::EndLight(const VerbInvocation& invocation)
 {
     if (Entities->TryGetResource<AttachedLightState>() == nullptr)
         return VerbAdmission::Unavailable;
-    Release(invocation);
+    EndHeldEffects<AttachedLightState>(*Entities, invocation, *Clock);
     return VerbAdmission::Accepted;
 }
 
@@ -130,9 +111,9 @@ VerbAdmission AttachedLightOperations::Light(const VerbInvocation& invocation, E
     spec.Envelope.Release = release;
     spec.PulseSeconds = pulseSeconds;
     spec.PeakScale = peakScale;
-    if (!IsValidCameraEnvelope(spec.Envelope))
+    if (!IsValidEffectEnvelope(spec.Envelope))
     {
-        Release(invocation);
+        EndHeldEffects<AttachedLightState>(*Entities, invocation, *Clock);
         return VerbAdmission::InvalidArguments;
     }
     PointLightComponent& light = spec.Attachment.Light;
@@ -146,9 +127,10 @@ VerbAdmission AttachedLightOperations::Light(const VerbInvocation& invocation, E
                                                         Vec3d::One()),
                                   .Owner = { WriterId, invocation.Owner } };
 
-    const AttachResult result = state->Hold(*Entities, spec, CameraEffectTickOf(invocation, *Clock), invocation.Owner);
+    const AttachResult result = state->Hold(*Entities, spec, EffectTickOf(invocation, *Clock), Clock->GetFixedDt(),
+                                            invocation.Owner);
     if (result == AttachResult::Attached || result == AttachResult::Updated)
         return VerbAdmission::Accepted;
-    Release(invocation);
+    EndHeldEffects<AttachedLightState>(*Entities, invocation, *Clock);
     return result == AttachResult::NotPresenting ? VerbAdmission::Unavailable : VerbAdmission::Refused;
 }

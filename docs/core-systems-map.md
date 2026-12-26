@@ -516,7 +516,7 @@ Flow:
 5. The package is imported into the World's partition for that zone, hidden, then
    published.
 6. Finalize runs on the owner thread.
-7. Preload scaffolding handles are released.
+7. The zone takes the preload's handles, and holds them until it unloads.
 8. `ZoneLoad` discontinuity is marked only if initial participation is nonzero.
 
 Build callback rules:

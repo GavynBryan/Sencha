@@ -33,6 +33,16 @@ Aim AimOf(const World& world, EntityId entity)
     return aim;
 }
 
+Vec3d AimPointOf(const World& world, EntityId entity, const Vec3d& offset)
+{
+    const Aim aim = AimOf(world, entity);
+    const Vec3d level = aim.Direction.Cross(UpOf(world, entity));
+    if (offset == Vec3d::Zero() || level.SqrMagnitude() < 1.0e-6f)
+        return aim.Origin;
+    const Vec3d right = level.Normalized();
+    return aim.Origin + right * offset.X + right.Cross(aim.Direction) * offset.Y + aim.Direction * offset.Z;
+}
+
 LookOrientation LookOf(const World& world, EntityId entity)
 {
     if (const LookOrientation* look = world.TryGetIfRegistered<LookOrientation>(entity))

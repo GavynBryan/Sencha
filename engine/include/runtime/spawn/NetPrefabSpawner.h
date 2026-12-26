@@ -10,6 +10,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 class AssetSystem;
 class ComponentSerializerRegistry;
@@ -76,6 +77,8 @@ private:
     {
         std::string Path;
         AssetLease Scene;
+        // What it names. An effect it is told of may come after the last of its spawns has ended.
+        std::vector<AssetLease> Named;
     };
 
     // Logged once per id: a peer sending the same unresolvable spawn every

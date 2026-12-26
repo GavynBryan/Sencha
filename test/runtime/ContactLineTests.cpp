@@ -33,6 +33,7 @@
 #include <physics/components/CharacterController.h>
 #include <projectile/ProjectileSystem.h>
 #include <runtime/RuntimeFrameLoop.h>
+#include <span/Span.h>
 #include <time/SimClock.h>
 #include <world/ComponentRegistrar.h>
 #include <world/GravityFrame.h>
@@ -117,7 +118,11 @@ protected:
             world.AddComponent<LocalTransform>(root, LocalTransform{});
             world.AddComponent<WorldTransform>(root, WorldTransform{});
             world.AddComponent<ContactLine>(root, authored);
-            return std::vector<EntityId>{ root };
+            const EntityId mesh = world.CreateEntity(partition);
+            world.AddComponent<LocalTransform>(mesh, LocalTransform{});
+            world.AddComponent<Parent>(mesh, Parent{ root });
+            world.AddComponent<Span>(mesh, Span{});
+            return std::vector<EntityId>{ root, mesh };
         });
         Prefabs.Register(shotPrefab, [=, this](World& world, StoragePartitionId partition) {
             Projectile authored;
@@ -283,6 +288,21 @@ TEST_F(ContactLines, ItAnchorsWhereItsProjectileMeetsLevelGeometry)
     ASSERT_TRUE(anchor.has_value());
     EXPECT_NEAR(anchor->X, 10.0f, 0.2f);
     EXPECT_TRUE(Held()) << "an anchored line is still out";
+}
+
+TEST_F(ContactLines, ALineRunsItsSpanFromItsTipToWhereItsInstigatorAims)
+{
+    Offset = Vec3d(0.25f, 0.0f, 0.0f);
+    Throw(Vec3d(10.0f, 0.0f, 0.0f));
+    const World& reader = WorldState;
+    const SpanEnds* found = nullptr;
+    reader.ForEachComponent<SpanEnds>([&](EntityId, const SpanEnds& ends) { found = &ends; });
+    ASSERT_NE(found, nullptr);
+    EXPECT_EQ(found->From.Anchor, SpanAnchor::Entity);
+    EXPECT_EQ(found->From.Entity, LineEntity());
+    EXPECT_EQ(found->To.Anchor, SpanAnchor::Aim);
+    EXPECT_EQ(found->To.Entity, Shooter);
+    EXPECT_NEAR(found->To.Offset.X, 0.25f, 1.0e-6f);
 }
 
 TEST_F(ContactLines, ATipStrikeLeavesTheLineNothingToStrike)
@@ -657,7 +677,9 @@ TEST_F(ContactLines, ALineHeldByABodyTurningUprightRunsFromWhereThatBodyIsDrawnH
     const EntityId span = WorldState.CreateEntity();
     WorldState.AddComponent(span, LocalTransform{});
     WorldState.AddComponent(span, Parent{ line });
-    WorldState.AddComponent(span, ContactLineSpan{ .MeshLength = 1.0f });
+    WorldState.AddComponent(span, Span{ .MeshLength = 1.0f });
+    WorldState.AddComponent(span, SpanEnds{ .From = SpanEnd{ .Anchor = SpanAnchor::Entity, .Entity = line },
+                                            .To = SpanEnd{ .Anchor = SpanAnchor::Aim, .Entity = Shooter } });
 
     const PoseLean lean{ .Offset = Vec3d(0.1f, -0.3f, 0.2f), .Turn = Quatf::FromPitchYawRoll(0.4f, 0.2f, 1.1f) };
     for (const bool leans : { false, true })
@@ -669,7 +691,7 @@ TEST_F(ContactLines, ALineHeldByABodyTurningUprightRunsFromWhereThatBodyIsDrawnH
             history.Stance = DrawnStance::Righting;
             history.Lean = lean;
         }
-        PlaceContactLines(WorldState, 0.5);
+        PlaceSpans(WorldState, 0.5);
         const Transform3f drawn = leans ? LeanedPose(stands, lean) : stands;
         const Vec3d root = drawn.TransformPoint(Vec3d(0.2f, 0.6f, -0.1f));
         const Transform3f& stretched = std::as_const(WorldState).TryGet<LocalTransform>(span)->Value;

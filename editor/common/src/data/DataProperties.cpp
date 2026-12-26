@@ -520,35 +520,9 @@ private:
     std::optional<JudgedRule> Rule;
 };
 
-PropertyEditResult RemoveComposed(JsonValue& data, const DataFieldSchema& root, const JsonValue* composed,
-                                  const JsonValue& inherited, std::string_view path)
+PropertyEditResult AppliedIf(bool found)
 {
-    if (FindDataValue(inherited, root, path) == nullptr)
-        return EraseFromPatch(data, root, path) ? PropertyEditResult::Applied : PropertyEditResult::Gone;
-    const std::optional<std::string_view> parent = DataPathParent(path);
-    const std::optional<std::vector<DataPathStep>> steps = ParseDataPath(path);
-    if (!parent || !steps || steps->empty() || steps->back().Kind == DataPathStepKind::Index)
-        return PropertyEditResult::Refused;
-    const DataPatchLocation holder = LocateInPatch(data, composed, root, *parent, true);
-    if (holder.Value == nullptr)
-        return PropertyEditResult::Gone;
-    const std::string& name = steps->back().Key;
-    if (holder.Value->IsArray())
-    {
-        const JsonValue* element = FindKeyedElement(*holder.Value, UnwrapDataField(*holder.Field), name);
-        if (element == nullptr)
-            return PropertyEditResult::Gone;
-        const auto index = static_cast<std::size_t>(element - holder.Value->AsArray().data());
-        return DeleteDataArrayElement(*holder.Value, index) == DataArrayEditResult::Applied ? PropertyEditResult::Applied
-                                                                                           : PropertyEditResult::Gone;
-    }
-    if (!holder.Value->IsObject())
-        return PropertyEditResult::Gone;
-    if (JsonValue* held = holder.Value->Find(name))
-        *held = JsonValue();
-    else
-        holder.Value->AsObject().emplace_back(name, JsonValue());
-    return PropertyEditResult::Applied;
+    return found ? PropertyEditResult::Applied : PropertyEditResult::Gone;
 }
 
 std::optional<std::string_view> RenamedElement(std::string_view path, const DataFieldSchema& root)
@@ -905,7 +879,7 @@ PropertyEditResult DataProperties::Act(std::string_view key, std::string_view ve
         return TakeBackParameterAt(key);
     if (verb == "revert" || verb == "restore")
         return Rewrite([&](JsonValue& data, const DataDocument&, const DataFieldSchema& root) {
-            return EraseFromPatch(data, root, key) ? PropertyEditResult::Applied : PropertyEditResult::Gone;
+            return AppliedIf(EraseFromPatch(data, root, key));
         }, DataEdit::Step);
     if (verb == "take")
     {
@@ -920,7 +894,7 @@ PropertyEditResult DataProperties::Act(std::string_view key, std::string_view ve
     }
     if (verb == "remove" && ComposedOf(*document) != nullptr)
         return Rewrite([&](JsonValue& data, const DataDocument& shown, const DataFieldSchema& root) {
-            return RemoveComposed(data, root, ComposedOf(shown), shown.InheritedData(), key);
+            return AppliedIf(RemoveFromPatch(data, ComposedOf(shown), shown.InheritedData(), root, key));
         }, DataEdit::Step);
     if (verb == "add")
         return Change(key, [choice](JsonValue& held, const DataFieldSchema& described) {

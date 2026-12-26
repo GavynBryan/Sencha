@@ -7,8 +7,10 @@
 #include <gtest/gtest.h>
 
 #include "BoltThroughLink.h"
+#include "GeneratedVerbCall.h"
 #include "LinkedViewTestScene.h"
 
+#include <abilities/AbilityCueLog.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <math/Angle.h>
@@ -17,6 +19,9 @@
 #include <render/PointLightComponent.h>
 #include <render/extract/RenderViewExtraction.h>
 #include <render/static_mesh/StaticMeshCache.h>
+#include <span/Span.h>
+#include <strike/StrikeVerbs.h>
+#include <world/transform/TransformComponents.h>
 #include <world/relocation/Relocation.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformPropagation.h>
@@ -365,6 +370,91 @@ TEST_F(ProjectileThroughFlushWallTest, ASphereTheSetsServeIsNotCounted)
     EXPECT_EQ(RelocationSerialOf(Entities(), bolt), 1u);
     EXPECT_EQ(System->BeyondReach(), 0u);
     EXPECT_TRUE(warnings.Warnings().empty());
+}
+
+namespace
+{
+// A shooter 4.5 m in front of the room's door, facing it, so a ray from its aim
+// passes the door and goes on from the hall's towards the target.
+class StrikeThroughLinkTest : public ProjectileThroughLinkTest
+{
+protected:
+    StrikeThroughLinkTest()
+    {
+        World& world = Entities();
+        GameplayTagRegistry& tags = world.HasResource<GameplayTagRegistry>() ? world.GetResource<GameplayTagRegistry>()
+                                                                             : world.AddResource<GameplayTagRegistry>();
+        Shot = *tags.RegisterTag("Cue.Test.Shot");
+        Impact = *tags.RegisterTag("Cue.Test.Impact");
+        const Transform3f facing = At(Vec3d(0.0f, 1.0f, -4.5f), 180.0f);
+        world.TryGet<LocalTransform>(Shooter)->Value = facing;
+        world.TryGet<WorldTransform>(Shooter)->Value = facing;
+        world.AddComponent<AbilityCueLog>(Shooter, AbilityCueLog{});
+        Striker.emplace(world, Loop, StrikeOperations::Services{ .Physics = &Physics });
+    }
+
+    VerbAdmission Trace()
+    {
+        AuthoredArguments arguments(8);
+        arguments.Set(0, AuthoredValue::Entity(Shooter));
+        arguments.Set(1, AuthoredValue::DataAsset(
+                             AssetRef{ .Type = AssetType::Data, .Path = "asset://effects/damage.sdata" }));
+        arguments.Set(2, AuthoredValue::Float(60.0));
+        arguments.Set(3, AuthoredValue::Float(0.0));
+        arguments.Set(5, AuthoredValue::Tag(Shot));
+        arguments.Set(6, AuthoredValue::Tag(Impact));
+        VerbInvocation call;
+        call.Arguments = &arguments;
+        call.Tick = TickIndex + 1;
+        return CallGeneratedVerb(*Striker, AuthoredApiDefinition<StrikeOperations>::Name_Trace, call, &Entities())
+            .Status;
+    }
+
+    const AbilityCueEntry* Cue(GameplayTagId cue)
+    {
+        for (const AbilityCueEntry& entry : Entities().TryGet<AbilityCueLog>(Shooter)->Entries)
+            if (entry.Seq != 0 && entry.Cue == cue)
+                return &entry;
+        return nullptr;
+    }
+
+    FixedSimulationLoop Loop{ kDt };
+    std::optional<StrikeOperations> Striker;
+    GameplayTagId Shot;
+    GameplayTagId Impact;
+};
+} // namespace
+
+TEST_F(StrikeThroughLinkTest, ATracersCueIsWhereTheRayLeavesTheShootersSideAndItsImpactWhereItStrikes)
+{
+    ASSERT_EQ(Trace(), VerbAdmission::Accepted);
+    EXPECT_FLOAT_EQ(HealthOf(Target), 90.0f) << "struck past the hall's door";
+    EXPECT_FLOAT_EQ(HealthOf(Wall), 100.0f);
+    const AbilityCueEntry* shot = Cue(Shot);
+    ASSERT_NE(shot, nullptr);
+    EXPECT_NEAR((shot->Point - Vec3d(0.0f, 1.0f, 0.0f)).Magnitude(), 0.0f, 1e-3f)
+        << "at the room's door, so a tracer drawn to it never runs on through the wall behind";
+    EXPECT_NEAR(shot->Normal.Z, 1.0f, 1e-4f) << "facing the way it went on the shooter's side";
+    const AbilityCueEntry* impact = Cue(Impact);
+    ASSERT_NE(impact, nullptr);
+    EXPECT_EQ(impact->Target, Target);
+    EXPECT_NEAR(impact->Point.X, 35.5f, 1e-3f) << "where it struck, in the hall";
+}
+
+TEST_F(ProjectileThroughLinkTest, ASpanAimedThroughALinkStopsAtTheAperture)
+{
+    World& world = Entities();
+    ASSERT_TRUE(world.IsRegistered<Span>() && world.IsRegistered<SpanEnds>()) << "the engine's schema holds them";
+    const EntityId span = world.CreateEntity(Zones.PartitionOf(kRoom));
+    (void)ComponentStorageTraits<LocalTransform>::Add(world, span, LocalTransform{});
+    world.AddComponent<Span>(span, Span{ .MeshLength = 1.0f });
+    const SpanEnds ends{ .From = { .Anchor = SpanAnchor::Point, .Offset = Vec3d(0.0f, 1.0f, -4.5f) },
+                         .To = { .Anchor = SpanAnchor::Point, .Offset = Vec3d(0.0f, 1.0f, 4.0f) } };
+    world.AddComponent<SpanEnds>(span, ends);
+    PlaceSpans(world, 1.0);
+    const Transform3f& placed = world.TryGet<LocalTransform>(span)->Value;
+    EXPECT_NEAR(placed.Scale.Z, 4.5f, 1e-3f) << "drawn to the room's door, not through the wall behind it";
+    EXPECT_NEAR(placed.Position.Z, -2.25f, 1e-3f);
 }
 
 namespace

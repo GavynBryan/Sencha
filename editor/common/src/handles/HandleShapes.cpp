@@ -260,6 +260,11 @@ std::optional<float> HandleValueAt(const HandleShape& shape, const PixelProjecti
         shape);
 }
 
+bool MeasuresAngle(const HandleShape& shape)
+{
+    return std::visit([]<typename Shape>(const Shape&) { return MeasuresAnAngle<Shape>; }, shape);
+}
+
 std::string HandleReadoutText(std::string_view label, const HandleShape& shape)
 {
     return std::visit(

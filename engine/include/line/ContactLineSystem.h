@@ -10,6 +10,7 @@
 #include <ecs/Query.h>
 #include <line/ContactLine.h>
 #include <math/Vec.h>
+#include <strike/StrikeDelivery.h>
 
 #include <optional>
 #include <span>
@@ -25,6 +26,7 @@ class ProjectileSystem;
 class World;
 struct ApertureFrame;
 struct FixedLogicContext;
+struct SpanEnds;
 struct FixedSimTime;
 
 
@@ -133,6 +135,8 @@ private:
     void LetGo(const LeaseOwner& owner, std::uint64_t tick);
     VerbAdmission Throw(const VerbInvocation& invocation, EntityId instigator, const AssetRef& line,
                         const AssetRef& projectile, std::optional<Vec3d> at, bool keep, const Vec3d& offset);
+    // Runs each span of `line`'s prefab between `ends`.
+    void RunSpans(EntityId line, const SpanEnds& ends);
     // Leaves `state` without a projectile when none is thrown. That is no refusal where the throw goes on through an
     // opening its root is past: `line` is cut there, with its cue.
     VerbAdmission ThrowTip(EntityId line, ContactLineState& state, const ContactLine& authored, AssetId shot,
@@ -160,6 +164,7 @@ private:
 
     World* Entities;
     Services Host;
+    StrikeDelivery Delivery;
     std::optional<Query<Read<ContactLineState>>> Lines;
     std::vector<EntityId> Scratch;
     std::vector<EntityId> Overlaps;
@@ -200,10 +205,6 @@ void RetractKeptContactLines(World& world, EntityId instigator);
 // Draws home every line that is one of `entities`, is out from one of them or is
 // being thrown by one of them.
 void RetractContactLinesOf(World& world, std::span<const EntityId> entities);
-
-// Stretches every line's span from its tip to where its instigator is drawn.
-// Each frame on a presenting host, before propagation.
-void PlaceContactLines(World& world, double presentationAlpha);
 
 #if !defined(SENCHA_CODEGEN)
 #  include <line/ContactLineSystem.sencha.h>

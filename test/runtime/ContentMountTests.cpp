@@ -206,6 +206,18 @@ TEST(ContentMount, ADamagedManifestMountsNothingAndIsReported)
     EXPECT_EQ(stack.Log.Errors().size(), 1u);
 }
 
+TEST(ContentMount, ARootPastTheLastMountIsReportedAndMountsNothing)
+{
+    const ContentRoot root("too-many");
+    HeadlessStack stack;
+    while (stack.Assets.Registry.Mounts().size() <= kMaxContentMounts)
+        (void)stack.Assets.Registry.AddMount("root" + std::to_string(stack.Assets.Registry.Mounts().size()));
+    LoggingProvider logging;
+    ASSERT_TRUE(RefreshContentManifest(root.Paths().Authored, logging.GetLogger<ContentManifestEntry>()));
+    EXPECT_NE(stack.Mount(root).Error.find("256 content roots are mounted"), std::string::npos);
+    EXPECT_TRUE(stack.Assets.Registry.Records().empty());
+}
+
 // Found by the version each file says, so nobody has to try to load it.
 TEST(ContentMount, AssetsInAnotherFormatAreCountedAndStillMounted)
 {

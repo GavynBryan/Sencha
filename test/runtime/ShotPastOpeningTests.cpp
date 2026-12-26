@@ -338,7 +338,7 @@ TEST(ShotPastOpening, AShotLaunchedByTheVerbGoesThroughTheOpeningOnlyOnce)
     scene.PlaceEntity(scene.Shooter, pose);
     world.AddComponent<AimOrigin>(scene.Shooter, AimOrigin{ Vec3d(0.0f, 0.0f, -0.9f) });
 
-    ProjectileOperations verbs(*scene.System);
+    ProjectileOperations verbs(world, *scene.System);
     VerbInvocation invocation;
     invocation.Tick = 1;
     const AssetRef bolt{ AssetType::Scene, "asset://bolt.smap", scene.Prefab };

@@ -14,7 +14,7 @@ materials, skeletons, animation clips, audio clips, scenes, data, UI packages,
 fonts), and a game module can register more. Every one of them needs the same lifecycle:
 
 1. Find the file (registry lookup).
-2. Read bytes from disk (or a pack file, eventually).
+2. Read bytes from disk or a package.
 3. Decode into CPU data (mesh geometry, image pixels, JSON parse, etc.).
 4. Upload to GPU or register in a CPU-side cache.
 5. Deduplicate by path — loading the same asset twice returns the same handle.
@@ -54,7 +54,8 @@ preloader, the hot reloader, the front door — read a record instead of branchi
 Each `AssetRecord` carries its own content, so a loader is given a record and
 nothing else, and no loader sees a path into the filesystem. A task thread that
 holds a copy of a record can read it whatever the registry does meanwhile. A
-package adds a second kind of content and changes no loader.
+package adds a second kind of content and changes no loader; its files are described in
+`pipeline.md`, "Packages".
 
 ---
 
@@ -84,6 +85,10 @@ holds them in order and is the one place that says which of two assets is read.
   asset dropped is the one whose id the path went by, the earliest holder left
   decides it, so a renamed asset keeps its own id: the state is the one a fresh
   start would reach.
+
+There can be 256. A root past that is not mounted, with an error that names it, and the mounts
+before it stand. A root whose manifest cannot be read keeps its place in the order, so it is not
+moved over a later one when it is cooked and mounted again.
 
 A file belongs to the innermost mount whose root holds it (`MountHolding`), so a
 file an editor or a cook adds joins the right mount. A file outside every
@@ -439,10 +444,16 @@ from a zone's asset manifest):
 4. When the last asset commits, fire the `OnComplete` callback. The zone loader
    uses this to run its finalize step (entity deserialization), where components
    take their own handle refs.
-5. The preload releases its scaffold refs — it was just keeping assets alive
-   during the gap between commit and entity ownership.
+5. The zone takes the preload's refs (`zone/ZoneSceneAssets.h`), so what its scene
+   names stays loaded until the zone goes. An entity's own refs are not enough: a
+   verb may name an effect after the entity that asked for it has ended, and another
+   machine may be told of it later still. A world's scene, which belongs to no zone,
+   is kept the same way by `LoadedLevel` until the level unloads. A replicated
+   prefab is held with what it names from when it is first resolved until the process lets
+   its content go (`NetPrefabSpawner`): one for each distinct prefab, however many
+   are spawned. `LoadSceneDependencies` is the same load, at once, for those two.
 
-`AssetPreload` is the per-request tracker that holds the scaffold handles and
+`AssetPreload` is the per-request tracker that holds the scaffold handles until the zone takes them, and
 counts pending assets. `AssetInFlightTable` coalesces duplicate in-flight
 requests so two zones that share an asset don't double-load it.
 

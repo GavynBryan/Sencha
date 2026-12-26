@@ -68,7 +68,7 @@ std::optional<TimedCrossing> ToldCrossing(const World& world, EntityId rig, std:
 // The crossing that made the rig's `serial`, from whatever this machine knows of it. `recorded` is its record, if any.
 std::optional<TimedCrossing> CrossingBehind(const World& world, const FrameRelocation* recorded, const PlacedView& view,
                                             std::uint32_t serial, const Quatf& rigRotationBefore,
-                                            const Quatf& rigRotationDrawn, const CameraEffectClock& now)
+                                            const Quatf& rigRotationDrawn, const PresentationClock& now)
 {
     if (recorded != nullptr)
         return TimedCrossingOf(*recorded, now.TickSeconds);
@@ -90,7 +90,7 @@ void ViewRighting::Clear()
     Step.Reset();
 }
 
-void ViewRighting::UpdateHanging(const World& world, EntityId camera, float duration, const CameraEffectClock& now)
+void ViewRighting::UpdateHanging(const World& world, EntityId camera, float duration, const PresentationClock& now)
 {
     if (!Followable(world, camera, duration))
     {
@@ -103,7 +103,7 @@ void ViewRighting::UpdateHanging(const World& world, EntityId camera, float dura
            duration, now);
 }
 
-void ViewRighting::Update(const World& world, const PlacedView& view, float duration, const CameraEffectClock& now)
+void ViewRighting::Update(const World& world, const PlacedView& view, float duration, const PresentationClock& now)
 {
     if (Followable(world, view.Camera, duration))
         Follow(world, view, duration, now);
@@ -111,7 +111,7 @@ void ViewRighting::Update(const World& world, const PlacedView& view, float dura
         Clear();
 }
 
-void ViewRighting::Follow(const World& world, const PlacedView& view, float duration, const CameraEffectClock& now)
+void ViewRighting::Follow(const World& world, const PlacedView& view, float duration, const PresentationClock& now)
 {
     const Transform3f rig = PlacedPoseOf(world, view.Rig, now.Alpha);
     const PlaceOnRig place{ .ViewInRig = MeasuredFrom(rig, view.Pose), .RigRotation = rig.Rotation };
@@ -165,7 +165,7 @@ void ViewRighting::DropAndFollowFrom(std::uint32_t serial)
 }
 
 void ViewRighting::QueueCrossings(const World& world, const PlacedView& view, const PlaceOnRig& place, float duration,
-                                  const CameraEffectClock& now)
+                                  const PresentationClock& now)
 {
     const std::uint32_t serial = RelocationSerialOf(world, Rig);
     if (SerialBefore(serial, FollowedSerial))
@@ -204,7 +204,7 @@ void ViewRighting::RememberPlaceOncePastCrossings(const PlaceOnRig& place, std::
         LastPlace = place;
 }
 
-void CameraRightingState::Update(const World& world, EntityId camera, const CameraEffectClock& now)
+void CameraRightingState::Update(const World& world, EntityId camera, const PresentationClock& now)
 {
     ActiveHangingCamera.UpdateHanging(world, camera, Settings.Seconds, now);
 }
