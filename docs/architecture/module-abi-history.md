@@ -4760,6 +4760,48 @@ as long as it held the prefab before. `ParticleRuntime::Enqueue` takes an option
 `NavigationGeometry` can be authored (`Nav Geometry`, chunk `NVGM`), additive to scene formats. `EncodeRgb9e5`
 (`math/Rgb9e5.h`) was the cook's `EncodeBakedDirectRgb9e5`. No save, wire or cooked format changes.
 
+## v273
+
+**Strikes are delivered in one place, and made by verbs.** `StrikeDelivery` (`strike/StrikeDelivery.h`) applies a
+strike's effects and announces `projectile.hit` for projectiles, contact lines and `strike.trace` alike, names the
+region struck with `HitRegionResolver::RegionStruck` and scales it; `ApplyStrikeEffect` and `TakesStrikeEffects` are the
+one rule for what a strike's effect reaches. `FindStruckInArea` (`strike/StrikeArea.h`) finds what a splash or
+`strike.area` reaches. `ProjectileSystem::HitScale` and `ProjectileSystem::NextSeed` are gone: every launch and trace
+draws from `NextShotSeed` (`strike/ShotSeeds.h`), a World resource, and `ProjectileOperations` takes the World it seeds
+in. The verbs `strike.trace` and `strike.area` (`StrikeOperations`, `strike/StrikeVerbs.h`) are authority-only, and
+announce through the `AuthoredEventDispatcher` their `Services` name; `EngineVocabularyBindings::BindStrikes` takes it.
+
+`movement.impulse` takes `along_ground`, and its `speed` may be less than zero: speed along the direction.
+`MovementOperations::Impulse` takes `alongGround` last.
+
+**A mesh stretched between two ends is a `Span`.** `Span` and `SpanEnds` (`span/Span.h`, scene chunk `SPAN`) replace
+`ContactLineSpan` (`CLSP`), and `PlaceSpans` replaces `PlaceContactLines`; a contact line runs its prefab's spans from
+its tip to its thrower's aim. `AimPointOf` (`controller/Aim.h`) is the point an offset from an aim names, which
+`ContactLineRoot` now answers with. `SpanReachBeforeLinks` stops a span at the first link aperture it passes. A scene
+that named "Contact Line Span" names "Span", and a map cooked with one is cooked again.
+
+**A held lease may take new arguments in place.** `LeaseStep::Update`, `VerbDefinition::Updates` (part of the
+contract), `SENCHA_UPDATES` and `VerbDispatcher::UpdateLease`. `PresentedHolds::Follow` updates a held one that
+declares it when the arguments it reads change, which `AbilityPresentationSystem` asks each frame, and `PresentedHolds`
+updates such a hold taken again where it acquired it again. An update records the hold again, so one moved onto another
+target is held on that one (`HeldOn`).
+
+**Beams.** `vfx.beam` and `vfx.beam_hold` (`BeamOperations`, `beam/BeamVerbs.h`) and the `BeamState` resource every
+runtime World carries (`beam/Beams.h`); `PlaceBeams` runs each frame before `PlaceSpans`. `LeaseMesh`
+(`attach/LeasedMesh.h`) leases a mesh and its material, for `presentation.attach` and the beams. A held beam whose
+holder ends is let go by `ReleaseAbandoned`, as every hold is.
+
+No save or wire format changes.
+
+## v274
+
+**A decision can be made outside an agent.** `TacticTable.h`, `DecisionStateGraph.h`,
+`DecisionTransition.h` and `assets/data/LeasedBinding.h` move from the engine's sources to its installed headers, so the
+editor decides by the same code as the game. `ChooseTactic` is the exits, the hold and the choice of one decision;
+`HoldsWhileItLives` says whether what an agent runs holds it, and `GoesOn` whether what it chose is what it already does.
+`SelectionOptionBit` is an option in `SelectionContext::Unavailable`. The questions about how far, how high and how fast a
+target is say their units. No type that was public changes, and no save, wire or cooked format does.
+
 ## v275
 
 **An effect can be asked for in a colour.** `vfx.emit` and `vfx.attach` gain `color`, last and optional, and
@@ -4767,3 +4809,6 @@ as long as it held the prefab before. `ParticleRuntime::Enqueue` takes an option
 `ParticleEffectInstance` and `ParticleEmitterView` carry it, and `ParticleRuntime::SetColor` changes it while an effect
 plays ([particles.md](../gameplay/particles.md)). `VecOps::ScaledBy` multiplies two vectors component by component. Wire
 and save formats are unchanged; scenes gain one optional field.
+
+A static or kinematic solid made at run time wakes the sleeping bodies it meets
+([rigid-bodies.md](../physics/rigid-bodies.md)).

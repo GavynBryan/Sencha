@@ -14,6 +14,7 @@ class ActorTimeOperations;
 class AnimRequestOperations;
 class AttachedLightOperations;
 class AttachmentOperations;
+class BeamOperations;
 class AuthoredEventDispatcher;
 class AttributeQueries;
 class AudioOperations;
@@ -55,6 +56,7 @@ class PerceptionOperations;
 class PhysicsQueryOperations;
 class ClaimOperations;
 class ProjectileOperations;
+class StrikeOperations;
 class PhysicsWorld;
 class ProjectileSystem;
 class ResponseOperations;
@@ -125,6 +127,8 @@ public:
 
     // projectile.launch, answered by `projectiles`, which must outlive this.
     void BindProjectiles(ProjectileSystem& projectiles, VerbDispatcher& verbs);
+    void BindStrikes(const PhysicsWorld& physics, const LocalCollisionSets* sets, AuthoredEventDispatcher* events,
+                     const AuthoredQueryDispatcher& queries, VerbDispatcher& verbs);
 
     // line.extend, line.cut and the line.* queries, answered by `lines`, which must outlive this.
     void BindContactLines(ContactLineSystem& lines, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
@@ -168,6 +172,7 @@ private:
     std::unique_ptr<CameraFovScaleOperations> FovScale;
     std::unique_ptr<CameraShakeOperations> Shake;
     std::unique_ptr<ParticleOperations> Particles;
+    std::unique_ptr<BeamOperations> Beams;
     std::unique_ptr<ResponseOperations> Responses;
     std::unique_ptr<PerceptionOperations> Perception;
     std::unique_ptr<ClaimOperations> Claims;
@@ -175,6 +180,7 @@ private:
     std::unique_ptr<DecisionAllyQueries> Allies;
     std::unique_ptr<AttributeQueries> Attributes;
     std::unique_ptr<ProjectileOperations> Projectiles;
+    std::unique_ptr<StrikeOperations> Strikes;
     std::unique_ptr<GravityQueries> EntityGravity;
     std::unique_ptr<GravityOperations> EntityGravityVerbs;
     std::unique_ptr<PhysicsQueryOperations> Physics;

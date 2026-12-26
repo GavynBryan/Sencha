@@ -680,7 +680,13 @@ Three channels carry what happened, all in replicated state:
   presents the pulse falls by that on every machine. Every cue of a pulse is shown at the place of its last one, so a flash
   at `aim.start` before an impact at a hit is shown at the impact (`docs/deferred.md`, "A place for each cue of a pulse").
 - **Sustained presentation** — a phase's `present` entries are held as leases while
-  that phase is live, and released when it ends or the record goes. What such a cue shows once falls as the actor did
+  that phase is live, and released when it ends or the record goes. A held lease
+  that declares an update step (`SENCHA_UPDATES`) is given new arguments whenever
+  what its binding reads of the record -- its last hit, its pulse -- comes out
+  different from what it was last given, so a beam's end follows the hit without
+  starting again. A lease that declares none, such as `vfx.attach`, keeps the
+  arguments it was acquired with until the phase changes.
+  What such a cue shows once falls as the actor did
   when it entered the phase (`PhaseGravityFrame`). That is kept apart from a pulse's, since the actor may turn over in the phase
   and one snapshot may tell of both. What is held falls as what it is attached to does.
 

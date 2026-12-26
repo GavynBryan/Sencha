@@ -5,6 +5,7 @@
 #include <core/assets/AssetRef.h>
 #include <ecs/World.h>
 #include <projectile/ProjectileSystem.h>
+#include <strike/ShotSeeds.h>
 
 #include <string>
 #include <utility>
@@ -24,7 +25,7 @@ VerbAdmission ProjectileOperations::Launch(const VerbInvocation& invocation, Ent
     if (!launch.Prefab.IsValid())
         return VerbAdmission::UnresolvedReference;
 
-    const World& world = System->GetWorld();
+    const World& world = *Entities;
     if ((!origin.has_value() || !direction.has_value()) && world.IsAlive(instigator))
     {
         const Aim aim = AimOf(world, instigator);
@@ -35,7 +36,7 @@ VerbAdmission ProjectileOperations::Launch(const VerbInvocation& invocation, Ent
         launch.Origin = *origin;
     if (direction.has_value())
         launch.Direction = *direction;
-    launch.Seed = System->NextSeed(instigator, invocation.Tick);
+    launch.Seed = NextShotSeed(*Entities, instigator, invocation.Tick);
 
     ProjectileLaunchResult result = ProjectileLaunchResult::Refused;
     (void)System->Launch(launch, &result);

@@ -47,9 +47,14 @@ public:
     // gravity frame: what a lease shows falls as what it is on.
     void Take(VerbDispatcher& verbs, const PresentedHoldName& name, const CompiledVerbBinding& binding,
               std::span<const AuthoredValue> inputs, const VerbInvocationSource& source);
+    // A held one whose lease updates is updated as the pass ends when `inputs` differ from those it was
+    // given; one that does not update keeps what it was taken with.
+    void Follow(VerbDispatcher& verbs, const PresentedHoldName& name, const CompiledVerbBinding& binding,
+                std::span<const AuthoredValue> inputs, const VerbInvocationSource& source);
     // It cannot be taken as it was named.
     void Refuse(VerbDispatcher& verbs, const PresentedHoldName& name);
-    // Lets go, newest first, and only then takes, so that two of one thing are never held at once.
+    // Lets go, newest first, and only then takes, so that two of one thing are never held at once. One
+    // taken again while held is updated when its lease updates, and acquired again when it does not.
     void EndPass(VerbDispatcher& verbs, const VerbInvocationSource& source);
 
     [[nodiscard]] std::size_t Count() const { return Holds.size(); }
@@ -83,6 +88,8 @@ private:
     Hold& Name(const PresentedHoldName& name);
     void LetGo(VerbDispatcher& verbs, const VerbInvocationSource& source);
     void TakeAsked(VerbDispatcher& verbs);
+    // Updated when it is held already and its lease updates; acquired otherwise.
+    static VerbAdmission Taken(VerbDispatcher& verbs, const Hold& hold);
     static void Release(VerbDispatcher& verbs, Hold& hold);
     [[nodiscard]] std::size_t CountOf(Status status) const;
 

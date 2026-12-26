@@ -210,6 +210,7 @@ struct MethodFacts
     std::string Refuses;
     bool Cosmetic = false;
     bool Completes = false;
+    bool Updates = false;
     bool TakesInvocation = false;
     std::string Release;
     std::string Standing;
@@ -969,6 +970,7 @@ private:
                 else if (Split(text, "sencha.units=", value))            facts.Units = value;
                 else if (text == "sencha.cosmetic")                      facts.Cosmetic = true;
                 else if (text == "sencha.completes")                     facts.Completes = true;
+                else if (text == "sencha.updates")                       facts.Updates = true;
                 else Error(method->getLocation(), "unknown method annotation '" + text.str() + "'");
             }
             if (!annotated)
@@ -1077,6 +1079,13 @@ private:
                 }
                 CollectParam(param, index, what, facts);
             }
+            if (facts.Updates && !facts.TakesInvocation)
+            {
+                Error(method->getLocation(),
+                      what + ": SENCHA_UPDATES needs the lease to take its VerbInvocation, which tells an update "
+                      "from an acquire");
+                continue;
+            }
             if (facts.Dispatched())
             {
                 for (const ParamFacts& param : facts.Params)
@@ -1113,7 +1122,8 @@ private:
     bool CheckClassification(const clang::CXXMethodDecl* method, const MethodFacts& facts, bool hasPrediction,
                              const std::string& what)
     {
-        const bool classified = facts.Cosmetic || hasPrediction || facts.Completes || !facts.ResultKey.empty()
+        const bool classified = facts.Cosmetic || hasPrediction || facts.Completes || facts.Updates
+                                || !facts.ResultKey.empty()
                                 || !facts.ResultComponent.empty();
         if (classified && !facts.Dispatched())
         {
@@ -1131,6 +1141,11 @@ private:
         {
             Error(method->getLocation(),
                   what + ": SENCHA_COMPLETES on a verb; only a lease is held long enough to complete");
+            return false;
+        }
+        if (facts.Updates && facts.Role != MethodRole::Lease)
+        {
+            Error(method->getLocation(), what + ": SENCHA_UPDATES on a verb; only a lease is held to be updated");
             return false;
         }
         if (facts.Role == MethodRole::Lease && !facts.ResultKey.empty())
@@ -1920,6 +1935,8 @@ void EmitClassification(std::ostream& out, const MethodFacts& method)
         out << "        definition.Prediction = AuthoredPrediction::" << method.Prediction << ";\n";
     if (method.Completes)
         out << "        definition.Completes = true;\n";
+    if (method.Updates)
+        out << "        definition.Updates = true;\n";
     const auto target = std::ranges::find_if(method.Params, &ParamFacts::Target);
     if (method.Role == MethodRole::Lease && target != method.Params.end())
         out << "        definition.HeldOn = " << (target - method.Params.begin()) << ";\n";

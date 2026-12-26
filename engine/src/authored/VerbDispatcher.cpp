@@ -13,6 +13,20 @@
 
 namespace
 {
+// Whether `step` takes or keeps a hold.
+bool Holds(LeaseStep step)
+{
+    return step == LeaseStep::Acquire || step == LeaseStep::Update;
+}
+
+// Whether `step` is one `definition` takes: an instant verb none, a lease a hold, and an update only if it declares one.
+bool StepFits(const VerbDefinition& definition, LeaseStep step)
+{
+    if (step == LeaseStep::Update && !definition.Updates)
+        return false;
+    return (definition.Kind == VerbKind::Lease) == Holds(step);
+}
+
 bool ShowsOnce(const VerbDefinition& definition)
 {
     return definition.Kind == VerbKind::Instant && definition.Scope == AuthoredScope::Cosmetic;
@@ -204,14 +218,29 @@ VerbInvocationResult VerbDispatcher::AcquireLease(const CompiledVerbBinding& bin
                                                   const VerbInvocationSource& source)
 {
     const VerbInvocationResult result = Dispatch(binding, inputs, source, owner, LeaseStep::Acquire, nullptr);
-    if (!result.Accepted())
-        return result;
-    HeldLease held{ .Lease = binding.Verb, .Owner = owner };
-    if (const std::optional<std::size_t> target = Verbs.Get(binding.Verb)->HeldOn)
+    if (result.Accepted())
+        TakeHold(binding.Verb, owner, source);
+    return result;
+}
+
+void VerbDispatcher::TakeHold(VerbId lease, const LeaseOwner& owner, const VerbInvocationSource& source)
+{
+    HeldLease held{ .Lease = lease, .Owner = owner };
+    if (const std::optional<std::size_t> target = Verbs.Get(lease)->HeldOn)
         (void)Scratch.TryGetEntity(*target, held.Target);
-    if (source.RelayToPeers && Verbs.Get(binding.Verb)->Scope == AuthoredScope::Cosmetic)
+    if (source.RelayToPeers && Verbs.Get(lease)->Scope == AuthoredScope::Cosmetic)
         held.ToRelay = std::make_shared<const AuthoredArguments>(WithPlacedIdentities(SourceWorld, Scratch));
     Leases.Take(std::move(held));
+}
+
+VerbInvocationResult VerbDispatcher::UpdateLease(const CompiledVerbBinding& binding,
+                                                 std::span<const AuthoredValue> inputs,
+                                                 const LeaseOwner& owner,
+                                                 const VerbInvocationSource& source)
+{
+    const VerbInvocationResult result = Dispatch(binding, inputs, source, owner, LeaseStep::Update, nullptr);
+    if (result.Accepted())
+        TakeHold(binding.Verb, owner, source);
     return result;
 }
 
@@ -361,9 +390,9 @@ VerbInvocationResult VerbDispatcher::Dispatch(const CompiledVerbBinding& binding
         return reject(VerbAdmission::StaleBinding);
 
     const VerbDefinition& definition = *Verbs.Get(binding.Verb);
-    if ((definition.Kind == VerbKind::Lease) != (step == LeaseStep::Acquire))
+    if (!StepFits(definition, step))
         return reject(VerbAdmission::KindMismatch);
-    if (step == LeaseStep::Acquire && !owner.IsSet())
+    if (Holds(step) && !owner.IsSet())
         return reject(VerbAdmission::InvalidArguments);
     if (source.Scope == AuthoredScope::Cosmetic && definition.Scope != AuthoredScope::Cosmetic)
         return reject(VerbAdmission::ScopeMismatch);

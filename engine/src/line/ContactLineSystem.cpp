@@ -3,8 +3,6 @@
 #include <abilities/AbilityCueLog.h>
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
-#include <attributes/AttributeSet.h>
-#include <authored/AuthoredEventDispatcher.h>
 #include <authored/AuthoredNameResolver.h>
 #include <authored/AuthoredApiDefinition.h>
 #include <authored/AuthoredSchema.h>
@@ -12,7 +10,6 @@
 #include <controller/Aim.h>
 #include <core/assets/AssetRef.h>
 #include <ecs/World.h>
-#include <effects/EffectSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <movement/HeldMotionStep.h>
 #include <math/geometry/3d/ApertureFrame.h>
@@ -26,10 +23,11 @@
 #include <projectile/ProjectileHit.h>
 #include <projectile/ProjectileSystem.h>
 #include <projectile/ProjectileVerbs.h>
+#include <span/Span.h>
+#include <strike/ShotSeeds.h>
 #include <world/GravityFrame.h>
 #include <world/SimulationAuthority.h>
 #include <world/transform/TransformComponents.h>
-#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
 #include <zone/OwnedRay.h>
 #include <zone/ResolvedLinks.h>
@@ -78,6 +76,7 @@ void BeginRetract(ContactLineState& state)
 ContactLineSystem::ContactLineSystem(World& world, const Services& services)
     : Entities(&world)
     , Host(services)
+    , Delivery(services.Events, nullptr)
 {
     Scratch.reserve(32);
     Overlaps.reserve(16);
@@ -198,7 +197,24 @@ VerbAdmission ContactLineSystem::Throw(const VerbInvocation& invocation, EntityI
     }
     world.AddComponent<ContactLineState>(thrown, state);
     PlaceSpawnedRoot(world, thrown, state.Tip, std::nullopt);
+    RunSpans(thrown, SpanEnds{ .From = SpanEnd{ .Anchor = SpanAnchor::Entity, .Entity = thrown },
+                               .To = SpanEnd{ .Anchor = SpanAnchor::Aim, .Entity = instigator, .Offset = offset } });
     return VerbAdmission::Accepted;
+}
+
+void ContactLineSystem::RunSpans(EntityId line, const SpanEnds& ends)
+{
+    World& world = *Entities;
+    if (!world.IsRegistered<Span>())
+        return;
+    Scratch.clear();
+    std::as_const(world).ForEachComponent<Span>([&](EntityId entity, const Span&) {
+        const Parent* parent = std::as_const(world).TryGet<Parent>(entity);
+        if (parent != nullptr && parent->Entity == line)
+            Scratch.push_back(entity);
+    });
+    for (const EntityId span : Scratch)
+        world.AddComponent<SpanEnds>(span, ends);
 }
 
 VerbAdmission ContactLineSystem::ThrowTip(EntityId line, ContactLineState& state, const ContactLine& authored,
@@ -220,7 +236,7 @@ VerbAdmission ContactLineSystem::ThrowTip(EntityId line, ContactLineState& state
     ProjectileLaunch launch{ .Prefab = shot, .Instigator = state.Instigator, .Origin = *beginning,
                              .Direction = direction, .Tick = tick, .SplashScale = 0.0f };
     launch.MaxDistance = authored.MaxLength;
-    launch.Seed = Host.Projectiles->NextSeed(state.Instigator, tick);
+    launch.Seed = NextShotSeed(*Entities, state.Instigator, tick);
     ProjectileLaunchResult result = ProjectileLaunchResult::Refused;
     state.Projectile = Host.Projectiles->Launch(launch, &result);
     return ProjectileLaunchAdmission(result);
@@ -537,17 +553,15 @@ bool ContactLineSystem::CrossesSolid(const ContactLineState& state, const Vec3d&
 void ContactLineSystem::Strike(EntityId line, const ContactLineState& state, GameplayTagId kind, EntityId target,
                                const Vec3d& point, const Vec3d& away, const FixedSimTime& now)
 {
-    World& world = *Entities;
-    const EffectSource source{ .Instigator = state.Instigator, .Point = point, .Direction = away,
-                               .HasPoint = true, .HasDirection = true };
-    if (state.Effect.IsValid() && world.HasComponent<AttributeSet>(target))
-        (void)ApplyEffect(world, target, state.Effect, now, LeaseOwner{}, 1.0f, source);
-    if (Host.Events != nullptr)
-        (void)Host.Events->Announce(target, ProjectileHit{ .Instigator = state.Instigator,
-                                                           .Projectile = line,
-                                                           .Kind = kind,
-                                                           .Point = point,
-                                                           .Normal = away });
+    const ::Strike strike{ .Target = target,
+                           .Hit = ProjectileHit{ .Instigator = state.Instigator,
+                                                 .Projectile = line,
+                                                 .Kind = kind,
+                                                 .Point = point,
+                                                 .Normal = away },
+                           .Direction = away };
+    const std::array<StrikeEffect, 1> effects{ StrikeEffect{ .Effect = state.Effect } };
+    Delivery.Deliver(*Entities, strike, effects, now);
 }
 
 void ContactLineSystem::CueAt(const ContactLineState& state, EntityId line, GameplayTagId cue, const Vec3d& point,
@@ -576,13 +590,7 @@ void ContactLineSystem::Remove(EntityId line, std::uint64_t tick)
 
 Vec3d ContactLineRoot(const World& world, const ContactLineState& state)
 {
-    const Aim aim = AimOf(world, state.Instigator);
-    const Vec3d level = aim.Direction.Cross(UpOf(world, state.Instigator));
-    if (state.Offset == Vec3d::Zero() || level.SqrMagnitude() < 1.0e-6f)
-        return aim.Origin;
-    const Vec3d right = level.Normalized();
-    return aim.Origin + right * state.Offset.X + right.Cross(aim.Direction) * state.Offset.Y
-        + aim.Direction * state.Offset.Z;
+    return AimPointOf(world, state.Instigator, state.Offset);
 }
 
 void CollectContactLines(const World& world, std::vector<ContactLineSegment>& out)
@@ -637,48 +645,4 @@ ContactLineSystem& RegisterContactLineSystem(EngineSchedule& schedule, World& wo
                                              const ContactLineSystem::Services& services)
 {
     return schedule.Register<ContactLineSystem>(world, services);
-}
-
-namespace
-{
-// The turn that takes `body` as it is placed to `body` as it is drawn, in world space.
-Quatf TurnFromPlacedToDrawn(const World& world, EntityId body, double presentationAlpha)
-{
-    if (!IsDrawnLeaning(world, body))
-        return Quatf::Identity();
-    const Quatf placed = PlacedPoseOf(world, body, presentationAlpha).Rotation;
-    const Quatf drawn = PresentationPoseOf(world, body, presentationAlpha).Rotation;
-    return drawn * placed.Conjugate();
-}
-} // namespace
-
-void PlaceContactLines(World& world, double presentationAlpha)
-{
-    if (!world.IsRegistered<ContactLineSpan>())
-        return;
-    const World& reader = world;
-    reader.ForEachComponent<ContactLineSpan>([&](EntityId entity, const ContactLineSpan& span) {
-        const Parent* parent = reader.TryGet<Parent>(entity);
-        const ContactLineState* state = parent != nullptr ? reader.TryGet<ContactLineState>(parent->Entity) : nullptr;
-        LocalTransform* local = const_cast<World&>(reader).TryGet<LocalTransform>(entity);
-        if (state == nullptr || local == nullptr || !reader.IsAlive(state->Instigator))
-            return;
-        const Transform3f tip = PresentationPoseOf(reader, parent->Entity, presentationAlpha);
-        const WorldTransform* simulated = reader.TryGet<WorldTransform>(state->Instigator);
-        const Transform3f drawnInstigator = PresentationPoseOf(reader, state->Instigator, presentationAlpha);
-        const Vec3d rootOnPlacedInstigator =
-            simulated != nullptr ? ContactLineRoot(reader, *state) - simulated->Value.Position : Vec3d::Zero();
-        const Vec3d root = drawnInstigator.Position
-            + TurnFromPlacedToDrawn(reader, state->Instigator, presentationAlpha).RotateVector(rootOnPlacedInstigator);
-        const Vec3d back = tip.Rotation.Inverse().RotateVector(root - tip.Position);
-        const float length = back.Magnitude();
-        if (length < kShortestLine || span.MeshLength <= 0.0f)
-        {
-            local->Value.Scale.Z = 0.0f;
-            return;
-        }
-        local->Value.Position = back * 0.5f;
-        local->Value.Rotation = FacingRotation(back / length);
-        local->Value.Scale.Z = length / span.MeshLength;
-    });
 }
