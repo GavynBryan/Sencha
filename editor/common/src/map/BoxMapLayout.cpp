@@ -19,9 +19,9 @@ constexpr float kBetweenArrows = 16.0f;
 constexpr float kBetweenRounds = 6.0f;
 
 constexpr float kMostLabelWidth = 200.0f;
-constexpr std::size_t kMostLabelLines = 3;
+constexpr std::size_t kMostLabelLines = 4;
 // Of an ordinary letter, and no less: the text is measured only when it is drawn.
-constexpr float kLetterWidth = 7.0f;
+constexpr float kLetterWidth = 6.0f;
 constexpr std::size_t kLabelLineLetters = static_cast<std::size_t>(kMostLabelWidth / kLetterWidth);
 constexpr std::size_t kMostLabelLetters = kMostLabelLines * kLabelLineLetters;
 // Nearer the box an arrow leaves than the one it reaches, where several often meet.
