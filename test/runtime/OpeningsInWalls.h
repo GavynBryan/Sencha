@@ -140,9 +140,11 @@ struct OpeningsInWalls : BoltThroughLink
         return RayStartFromOwner(Entities(), Shooter, origin, direction, &Sets);
     }
     EntityId Fire(const Vec3d& held, const Vec3d& aim) { return Launch(Muzzle(held), Shooter, Toward(aim)); }
-    std::optional<PhysicsTraceAnswer> Trace(const Vec3d& held, const Vec3d& aim)
+    std::optional<PhysicsTraceAnswer> Trace(const Vec3d& held, const Vec3d& aim,
+                                            TraceTriggers triggers = TraceTriggers::All)
     {
-        return PhysicsQueryOperations(Physics, Entities(), &Sets).Trace(Muzzle(held), Toward(aim), 30.0f, Shooter);
+        return PhysicsQueryOperations(Physics, Entities(), &Sets)
+            .Trace(Muzzle(held), Toward(aim), 30.0f, Shooter, std::nullopt, triggers);
     }
 
     // As a character goes through: whole, when its middle passes the plane.

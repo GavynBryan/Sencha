@@ -66,13 +66,15 @@ VerbAdmission BeamOperations::Drawn(const AssetRef& mesh, const AssetRef& materi
 
 VerbAdmission BeamOperations::Beam(const VerbInvocation& invocation, EntityId from, Vec3d point, const AssetRef& mesh,
                                    const AssetRef& material, std::optional<std::string_view> socket,
-                                   std::optional<Vec3d> offset, float width, float seconds, float fade)
+                                   std::optional<Vec3d> offset, std::optional<Vec3d> withoutSocket, float width,
+                                   float seconds, float fade)
 {
     if (!IsFinite(point) || fade > seconds)
         return VerbAdmission::InvalidArguments;
     const BeamSpec spec{ .From = from,
                          .Socket = socket.value_or(""),
                          .Offset = offset.value_or(Vec3d::Zero()),
+                         .WithoutSocket = withoutSocket,
                          .To = { .Anchor = SpanAnchor::Point, .Offset = point },
                          .Width = width };
     const EffectEnvelope shown{ .Hold = seconds - fade, .Release = fade };
@@ -83,7 +85,8 @@ VerbAdmission BeamOperations::Beam(const VerbInvocation& invocation, EntityId fr
 VerbAdmission BeamOperations::Hold(const VerbInvocation& invocation, EntityId from, const AssetRef& mesh,
                                    const AssetRef& material, BeamEndFollows endFollows, std::optional<Vec3d> point,
                                    std::optional<EntityId> endTarget, float range,
-                                   std::optional<std::string_view> socket, std::optional<Vec3d> offset, float width,
+                                   std::optional<std::string_view> socket, std::optional<Vec3d> offset,
+                                   std::optional<Vec3d> withoutSocket, float width,
                                    std::optional<AuthoredDataRef> endEffect, float attack, float release)
 {
     const std::optional<SpanEnd> end = EndOf(from, endFollows, point, endTarget, range);
@@ -95,6 +98,7 @@ VerbAdmission BeamOperations::Hold(const VerbInvocation& invocation, EntityId fr
     const BeamSpec spec{ .From = from,
                          .Socket = socket.value_or(""),
                          .Offset = offset.value_or(Vec3d::Zero()),
+                         .WithoutSocket = withoutSocket,
                          .To = *end,
                          .Width = width,
                          .EndEffect = effect };
