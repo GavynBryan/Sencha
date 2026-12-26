@@ -779,14 +779,15 @@ MeshForwardPass::MaterialShaderFamily* MeshForwardPass::MaterialFamilyOf(const M
         return nullptr;
     if (MaterialShaderFamilies.size() < shaders.Count())
         MaterialShaderFamilies.resize(shaders.Count());
-    return &MaterialShaderFamilies[id.Value - 1];
+    MaterialShaderFamily& family = MaterialShaderFamilies[id.Value - 1];
+    return family.Failed ? nullptr : &family;
 }
 
 VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
                                                    MaterialShaderId id, const RenderQueueItem& item, MeshLayer layer)
 {
     MaterialShaderFamily* const known = MaterialFamilyOf(shaders, id);
-    if (known == nullptr || known->Failed)
+    if (known == nullptr)
         return VK_NULL_HANDLE;
     MaterialShaderFamily& family = *known;
     const MaterialShaderType* const type = shaders.Get(id);
@@ -1161,13 +1162,16 @@ MeshForwardPass::DrawStats MeshForwardPass::DrawPolished(const FrameContext& fra
 {
     const SortedMeshLayer opaque = ctx.Queue.SortedOpaque();
     const bool readable = frame.SceneColorBindless != UINT32_MAX && frame.SceneDepthBindless != UINT32_MAX;
+    const bool showsRooms = RoomReflectionFamily == OnDemandFamilyState::Ready;
+    if (!readable || !showsRooms)
+        return {};
     SecondStageOrder.clear();
     SecondStageRuns.clear();
     for (const RenderQueueRun& run : opaque.Runs)
     {
         const std::span<const uint32_t> drawn = opaque.Order.subspan(run.First, run.Count);
         const RenderQueueItem& first = opaque.Items[drawn.front()];
-        if (!readable || !HasPolishedStage(first, ctx.Materials) || !CutsWithoutFragmentStage(first))
+        if (!HasPolishedStage(first, ctx.Materials) || !CutsWithoutFragmentStage(first))
             continue;
         SecondStageRuns.push_back({ .First = static_cast<uint32_t>(SecondStageOrder.size()), .Count = run.Count });
         SecondStageOrder.insert(SecondStageOrder.end(), drawn.begin(), drawn.end());

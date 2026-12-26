@@ -2,16 +2,18 @@
 #define SENCHA_POLISHED_SURFACE_GLSLI
 
 // What a polished stage writes: docs/renderer/reflections.md, "Polished surfaces". Include standard_lighting.glsli,
-// scene_behind.glsli and scene_reflection.glsli first, and what they ask for.
+// mesh_material.glsli, scene_behind.glsli and scene_reflection.glsli first, and what they ask for.
 
 // A surface up to the first roughness mirrors what is on screen in full, and from the second on nothing of it:
 // the screen has no blurred picture to show. The second is kRoughestPolished in Material.h.
 const float SHARP_ROUGHNESS = 0.15;
 const float ROUGHEST_POLISHED = 0.45;
 
-// What is on screen less the room's picture, to be added to a surface that shows the picture.
+// What is on screen less the room's picture, to be added to a surface that shows the picture. Nothing is drawn inside
+// an opening, as with MeshOutput.
 vec4 PolishedOutput(LitSurface surface)
 {
+    DiscardInsideOpenings();
     const vec4 NOTHING_ADDED = vec4(0.0);
     vec3 viewDirection = normalize(frame.ViewPositionTime.xyz - inWorldPos);
     vec3 mirrorward = reflect(-viewDirection, surface.Normal);

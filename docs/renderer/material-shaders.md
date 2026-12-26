@@ -67,7 +67,8 @@ is one, `ReflectRoom` finds nothing in the surface's own shader, `StandardLighti
 `scene_reflection.glsli`. `sencha_fluid_mirrored.frag.glsl` is one.
 
 An opaque surface brings `PolishedFragmentSpirv` for the same. It is drawn over the surface at full size and added to it, so it
-writes `PolishedOutput` of the `LitSurface` that its first stage gave `StandardLighting`, and discards what that one does.
+writes `PolishedOutput` of the `LitSurface` that its first stage gave `StandardLighting`, and discards what that one does of
+its own accord; `PolishedOutput` leaves openings out, as `MeshOutput` does.
 Without it the surface shows the room's picture alone. `mesh_polished.frag.glsl` is the built-in shading's. A
 polished stage needs nothing in `Reads`: having one is what asks for the scene, while such a surface is in view.
 

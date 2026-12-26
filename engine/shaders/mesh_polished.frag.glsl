@@ -19,7 +19,6 @@ layout(location = 0) out vec4 outColor;
 
 void main()
 {
-    DiscardInsideOpenings();
     vec4 baseColor = SampleBaseColor();
     if (MATERIAL_ALPHA_MASK && baseColor.a < pushData.AlphaCutoff)
         discard;

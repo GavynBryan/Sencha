@@ -183,8 +183,8 @@ machine can do without.
 
 - Smooth opaque surfaces are drawn again once the copy of the scene is made, and only what the search changes is added.
   Brushed metal keeps the room's picture: the screen has no blurred one.
-- The search looks twice, 12 coarse steps and then the one that met something in five finer ones. That is as true as 48
-  steps for the price of 12. The water gains it too.
+- The search looks twice, 12 coarse steps and then the one that met something in five finer ones. It places a crossing as
+  finely as 60 steps would, and only a ray that meets something pays for the five. The water gains it too.
 - **Removes:** the mirrored stage's own pipeline builder and draw, now shared by both second stages, and the reading of a
   material's roughness and metal in the mesh shader, now `SurfaceOfMaterial`.
 - **Cost:** COST_HERE

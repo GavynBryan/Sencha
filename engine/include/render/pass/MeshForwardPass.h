@@ -450,7 +450,7 @@ private:
         SecondStage Polished;
     };
     std::vector<MaterialShaderFamily> MaterialShaderFamilies;
-    // Null for an id the catalog does not have.
+    // Null where the built-in shading draws instead: the catalog does not have the shader, or it did not build.
     [[nodiscard]] MaterialShaderFamily* MaterialFamilyOf(const MaterialShaderCatalog& shaders, MaterialShaderId id);
     // Makes the module on first use. False when it could not be made.
     [[nodiscard]] bool EnsureStage(ShaderHandle& stage, std::span<const std::uint32_t> spirv,

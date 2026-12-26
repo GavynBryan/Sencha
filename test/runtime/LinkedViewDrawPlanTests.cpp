@@ -398,6 +398,8 @@ TEST(LinkedViewScratch, TheMainViewReservesItsPolishedItemsAsOptional)
     view.Queue.Add(ItemOfPass(ShaderPassId::ForwardOpaque));
     const LinkedViewScratchNeeds linked = ScratchNeedsOf(view, 0, uniformAlignment);
     view.PolishedMirrorsSceneOnScreen = true;
+    EXPECT_EQ(ScratchNeedsOf(view, 0, uniformAlignment).Optional, linked.Optional) << "no room has a picture";
+    view.Lights.NeedsReflectionPipelines = true;
     const LinkedViewScratchNeeds main = ScratchNeedsOf(view, 0, uniformAlignment);
     EXPECT_EQ(main.Essential, linked.Essential);
     EXPECT_EQ(main.Optional, CombinedNeed(linked.Optional, MirroredScratchNeed(1, uniformAlignment)));
