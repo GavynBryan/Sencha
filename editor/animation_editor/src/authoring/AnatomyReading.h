@@ -1,5 +1,6 @@
 #pragma once
 
+#include "authoring/AnatomyBends.h"
 #include "authoring/AnatomyFit.h"
 #include "authoring/AnatomyProblems.h"
 
@@ -21,6 +22,8 @@ struct AnatomyReading
     std::vector<std::optional<std::uint16_t>> Bones;
     // Parts nobody has changed since they were guessed.
     std::vector<bool> AsGuessed;
+    // What the character's clips use of each one's joint.
+    std::vector<UsedBend> Used;
     std::vector<AnatomyProblem> Problems;
     AnatomyFit Guess;
     // What it was made at and around.

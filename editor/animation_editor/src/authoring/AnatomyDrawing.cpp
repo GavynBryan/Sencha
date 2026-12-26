@@ -7,18 +7,12 @@
 
 #include "EditorTheme.h"
 #include "handles/CollisionShapeHandles.h"
-#include "render/LineShapes.h"
-#include "render/ShapeFills.h"
-#include "ui/EditorUiStyle.h"
 #include "viewport/PixelProjection.h"
 
-#include <math/geometry/3d/OrthonormalBasis.h>
-
 #include <algorithm>
-#include <cmath>
 #include <format>
-#include <numbers>
 #include <string>
+#include <utility>
 
 namespace
 {
@@ -26,13 +20,8 @@ constexpr float kEdgeWidth = 1.5f;
 constexpr float kGhostEdgeWidth = 1.0f;
 constexpr float kHangWidth = 1.5f;
 constexpr float kPickedHangWidth = 2.5f;
-constexpr float kBandWidth = 4.0f;
 constexpr float kDash = 0.02f; // metres
-// A joint's marks are a fixed size on screen, in design pixels: what it allows, then the band the clips use.
-constexpr float kAllowedDp = 70.0f;
-constexpr float kUsedDp = 80.0f;
-constexpr float kTwistDp = 40.0f;
-constexpr float kFullTurn = 2.0f * std::numbers::pi_v<float>;
+constexpr const char* kProblemMark = "!";
 
 struct PartLook
 {
@@ -97,18 +86,19 @@ void DrawGhosts(const DrawnBody& body, const PixelProjection& view, AnimationSta
     for (const std::size_t index : body.Reading.Ghosts)
     {
         const AnatomyGuess& guess = body.Reading.Guess.Parts[index];
-        const bool pointed = body.Pointed == AnatomyHit{ .What = AnatomyHit::Kind::Guess, .Index = index };
-        DrawShape(guess.Shape, body.Posed.BoneFrame(guess.Bone), pointed ? Brighter(ghost) : ghost, kGhostEdgeWidth,
+        const bool offered = std::ranges::find(body.Offered, index) != body.Offered.end();
+        DrawShape(guess.Shape, body.Posed.BoneFrame(guess.Bone), offered ? Brighter(ghost) : ghost, kGhostEdgeWidth,
                   view, marks);
+        if (!guess.AgainstSkeleton)
+            continue;
+        const AnatomyGuess& held = body.Reading.Guess.Parts[static_cast<std::size_t>(guess.HangsFrom)];
         const Vec3d middle = MiddleOfGuess(body.Posed, guess);
-        if (guess.AgainstSkeleton)
-        {
-            const AnatomyGuess& held = body.Reading.Guess.Parts[static_cast<std::size_t>(guess.HangsFrom)];
-            const Vec3d end = MiddleOfGuess(body.Posed, held);
-            AppendDashes(marks.Strokes, middle, end, EditorTheme::ProblemWarning, kHangWidth);
-            AppendLabel(marks, view, (middle + end) * 0.5f, std::format("hangs from the {}?", SpokenPartName(held.Name)),
-                        true);
-        }
+        const Vec3d end = MiddleOfGuess(body.Posed, held);
+        AppendDashes(marks.Strokes, middle, end, EditorTheme::AnatomyGhostEdge, kHangWidth);
+        if (body.Pointed == AnatomyHit{ .What = AnatomyHit::Kind::Guess, .Index = index })
+            AppendLabel(marks, view, (middle + end) * 0.5f,
+                        std::format("The {} goes on the {}, which it touches: nothing to do",
+                                    SpokenPartName(guess.Name), SpokenPartName(held.Name)), false);
     }
 }
 
@@ -135,10 +125,6 @@ PartLook LookOf(const DrawnBody& body, std::size_t part, std::size_t shape)
     const PartLook picked{ EditorTheme::AnatomyPicked, EditorTheme::AnatomyPickedEdge };
     if (body.Picked == part)
         return body.PickedShape == shape ? picked : Fainter(picked);
-    if (body.Reading.ProblemOf(part) != nullptr)
-        return { EditorTheme::AnatomyWrong, EditorTheme::AnatomyWrongEdge };
-    if (!body.Reading.AsGuessed[part])
-        return { EditorTheme::AnatomyShaped, EditorTheme::AnatomyShapedEdge };
     return { EditorTheme::AnatomyPart, EditorTheme::AnatomyPartEdge };
 }
 
@@ -160,60 +146,30 @@ void DrawParts(const DrawnBody& body, const PixelProjection& view, AnimationStag
     }
 }
 
-void LabelPart(const DrawnBody& body, std::size_t part, bool named, const PixelProjection& view,
+void LabelPart(const DrawnBody& body, std::size_t part, std::string text, bool warns, const PixelProjection& view,
                AnimationStageMarks& marks)
 {
-    const std::optional<Vec3d> middle = MiddleOfPart(body.Posed, body.Reading, part);
-    if (!middle)
-        return;
-    if (const AnatomyProblem* problem = body.Reading.ProblemOf(part))
-        AppendLabel(marks, view, *middle, named ? problem->Text : problem->OnPart, true);
-    else if (named)
-        AppendLabel(marks, view, *middle, SpokenPartName(body.Reading.Body.Parts[part].Name), false);
+    if (const std::optional<Vec3d> middle = MiddleOfPart(body.Posed, body.Reading, part))
+        AppendLabel(marks, view, *middle, std::move(text), warns);
 }
 
-// What is wrong with any part, and over those what the pointer and the pick are on.
+// A mark on every part with a problem, and over those the words of the picked part and of the one pointed at.
 void LabelParts(const DrawnBody& body, const PixelProjection& view, AnimationStageMarks& marks)
 {
+    const std::optional<std::size_t> pointed = body.Pointed && body.Pointed->What == AnatomyHit::Kind::Part
+                                                 ? std::optional(body.Pointed->Index)
+                                                 : std::nullopt;
     for (const AnatomyProblem& problem : body.Reading.Problems)
-        LabelPart(body, problem.Part, false, view, marks);
+        if (problem.Part != body.Picked && problem.Part != pointed)
+            LabelPart(body, problem.Part, kProblemMark, true, view, marks);
     if (body.Picked)
-        LabelPart(body, *body.Picked, false, view, marks);
-    if (!body.Pointed)
+        if (const AnatomyProblem* problem = body.Reading.ProblemOf(*body.Picked))
+            LabelPart(body, *body.Picked, problem->OnPart, true, view, marks);
+    if (!pointed || pointed == body.Picked)
         return;
-    if (body.Pointed->What == AnatomyHit::Kind::Part && body.Pointed->Index != body.Picked)
-        LabelPart(body, body.Pointed->Index, true, view, marks);
-    if (body.Pointed->What == AnatomyHit::Kind::Guess)
-    {
-        const AnatomyGuess& guess = body.Reading.Guess.Parts[body.Pointed->Index];
-        AppendLabel(marks, view, MiddleOfGuess(body.Posed, guess), std::format("Keep the {}", SpokenPartName(guess.Name)),
-                    false);
-    }
-}
-
-void DrawTurns(const PlacedJoint& joint, const AnatomyJoint& allowed, float inside, float outside,
-               AnimationStageMarks& marks)
-{
-    const WireCircle circle{ .Centre = joint.Centre, .Zero = joint.Zero, .Quarter = joint.Axis.Cross(joint.Zero),
-                             .Radius = inside };
-    AppendSectorFill(marks.Fills, circle, allowed.MinTurn, allowed.MaxTurn, EditorTheme::AnatomyAllowed);
-    WireCircle band = circle;
-    band.Radius = outside;
-    const auto used = [&](float from, float to, const Vec4& colour) {
-        if (to > from)
-            AppendArc(marks.Strokes, band, from, to, colour, kBandWidth);
-    };
-    const float least = joint.Used.Least;
-    const float most = joint.Used.Most;
-    used(least, std::min(most, allowed.MinTurn), EditorTheme::AnatomyPastLimit);
-    used(std::max(least, allowed.MinTurn), std::min(most, allowed.MaxTurn), EditorTheme::AnatomyUsed);
-    used(std::max(least, allowed.MaxTurn), most, EditorTheme::AnatomyPastLimit);
-}
-
-WireCircle RimAt(const PlacedJoint& joint, float lean, float length)
-{
-    return { .Centre = joint.Centre + joint.Axis * (length * std::cos(lean)), .Zero = joint.Zero,
-             .Quarter = joint.Axis.Cross(joint.Zero), .Radius = length * std::sin(lean) };
+    const AnatomyProblem* problem = body.Reading.ProblemOf(*pointed);
+    LabelPart(body, *pointed, problem != nullptr ? problem->Text : SpokenPartName(body.Reading.Body.Parts[*pointed].Name),
+              problem != nullptr, view, marks);
 }
 } // namespace
 
@@ -231,27 +187,4 @@ void DrawnBody::Draw(const PixelProjection& view, AnimationStageMarks& marks) co
     DrawGhosts(*this, view, marks);
     DrawParts(*this, view, marks);
     LabelParts(*this, view, marks);
-}
-
-void DrawJoint(const PlacedJoint& joint, const AnatomyJoint& allowed, const PixelProjection& view,
-               AnimationStageMarks& marks)
-{
-    if (allowed.Kind == AnatomyJointKind::Stiff)
-        return;
-    const auto length = [&](float dp) { return view.WorldSizeForPixels(joint.Centre, EditorUi::Px(dp)); };
-    if (allowed.Kind == AnatomyJointKind::Hinge)
-        DrawTurns(joint, allowed, length(kAllowedDp), length(kUsedDp), marks);
-    else
-    {
-        const WireCircle rim = RimAt(joint, allowed.Swing, length(kAllowedDp));
-        AppendConeFill(marks.Fills, joint.Centre, rim, EditorTheme::AnatomyAllowed);
-        AppendArc(marks.Strokes, rim, 0.0f, kFullTurn, EditorTheme::Readout, kEdgeWidth);
-        if (joint.Used.Lean > 0.0f)
-            AppendArc(marks.Strokes, RimAt(joint, joint.Used.Lean, length(kUsedDp)), 0.0f, kFullTurn,
-                      joint.Used.Lean > allowed.Swing ? EditorTheme::AnatomyPastLimit : EditorTheme::AnatomyUsed,
-                      kBandWidth);
-        DrawTurns(joint, allowed, length(kTwistDp), length(kTwistDp + kBandWidth), marks);
-    }
-    marks.Strokes.push_back({ joint.Centre, joint.Centre + joint.Lies * length(kUsedDp), EditorTheme::AnatomyNow,
-                              kEdgeWidth });
 }

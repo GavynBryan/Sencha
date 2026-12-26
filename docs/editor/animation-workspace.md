@@ -110,7 +110,7 @@ This is the one new shell instrument. It is presented from a new
 | Events | An event: name, time, scope, min weight, binding (choice, or "Create binding…"), inputs. | The clip's events, and admissions as authority or client. | Event marks | Clip events, Event admissions |
 | Root motion | Move character, walls. | Walls editor; carried vs achieved. | Root curves | Root motion |
 | Requests | A live request with Cancel. | Issue form, outcomes, the request schema sheet. | Request marks | Requests, Request schema authoring |
-| Body | The body: guesses to keep, the slider, its weight, its problems. A **part**: what it hangs from, what a hit there counts as, how it bends, numbers folded. | The anatomy as a sheet. | None | A file written by hand |
+| Body | The body: guesses to keep, how many parts to guess, its weight, its file, its problems. A **part** in sections: Shape, Joint, Hits, with numbers folded under each. | The anatomy as a sheet. | None | A file written by hand |
 | Facts | A fact: now, next tick, input or derivation, set and clear. | All facts. | Plot of the selected fact | Facts |
 
 Every document sheet is the M11 machinery: `DataProperties` plus a registered
@@ -163,45 +163,75 @@ implementation.
 
 Makes and edits a character's anatomy (`docs/gameplay/anatomy.md`) on the character. The stage is the tool.
 
+On screen it is always the *body*. *Anatomy* is the file and its type.
+
 | On the stage | What it is | What you do |
 |---|---|---|
-| A faint violet shape | A **ghost**: a part guessed from the mesh | Click it to keep it, or *Keep all* on the card |
-| A blue shape, or a green one | A part: blue as guessed, green once you have shaped it. Orange is the picked one, red one with a problem | Click it for its card and its knobs |
-| Several shapes on one part | A limb one shape cannot follow, or a torso whose back counts as something else | Click the picked part again for the shape behind, as often as there are more |
+| A faint violet shape | A **ghost**: a part guessed from the mesh | Click it to keep it, or *Keep All* on the card |
+| A blue shape | A part you have kept, whether or not you have changed it since. The card says which | Click it for its card and its knobs |
+| An orange shape | The part that is picked | |
+| A small **!** | A part with a problem | Point at it or pick it to read the problem |
+| Several shapes on one part | A limb one shape cannot follow, or a torso whose back counts as something else | Click the picked part again for the shape behind, or step through them on the card |
 | The bare limb | No part here | Click it to add one |
 | Knobs on a shape | A capsule's ends and side, a sphere's edge, a box's faces | Drag |
 | A fan | How far a hinge goes, or how far a cone twists | Drag either edge |
 | A cone | How far the part leans | Drag its rim |
-| A pale band on either | How far the character's own clips bend it | Nothing: it is there to compare with |
-| A line between parts | What the part hangs from, dashed where the skeleton says otherwise. A ghost's line asks *hangs from the shin?* | Drag its end onto another part |
+| A band outside either | How far the character's own clips bend it, and in another colour how much of that is past the limit | Point at it to read it |
+| A line between parts | What the part hangs from, dashed where the skeleton says otherwise | Drag its end onto another part |
+
+Everything drawn says what it is where the pointer rests: what a knob does, what a band shows, and what a click on a ghost or
+a bare limb will keep. Those texts are not on the card, and go when the pointer moves onto it.
 
 **The first part makes the file.** Keeping a ghost on a rig with no anatomy writes one beside the rig, under a name nothing
-there has, and names it in the rig. Undo takes back all three, file included.
+there has, and names it in the rig. The card then says which file that is, that the rig uses it, and that saving writes both.
+Undo takes back all three, file included. The rig is read as it stands in the editor, so one with an error in it still names
+the body made for it.
 
-**The slider** divides the body more or less finely, in five steps. It moves guesses and kept parts that are still as guessed.
-A part shaped by hand is one that no step of the slider would have made, so nothing about it is stored; the card says
-*Shaped by you*, and *Use the Guess* gives it back. A part that hangs elsewhere, bends otherwise or is called something else
-keeps that whatever the slider does.
+**A body hangs together, or the game uses none of it.** Keeping two parts that share nothing, as both shins do, also keeps
+the guessed parts up to where they meet: the thighs and the pelvis. The label says so before the click, those ghosts light up
+with the one pointed at, and all of it is one undo. What hung from a part that is removed hangs from what that part hung from.
+Removing the part everything hangs from, or adding one on a bone that comes from none of the others, can still leave a body in
+pieces. The card then says that the game uses none of it, which parts are loose, and offers what joins them: the missing part
+the guess has between them, or the part one of them would hang from. It offers nothing where the guess has no answer, and says
+to drag the line instead.
+
+**The slider** says how many parts the guess has, and dragging it guesses fewer or more. There are five guesses, so it goes
+to the nearest of their counts. It moves guesses and kept parts that are still as guessed. A part edited by hand is one that no
+step of the slider would have made, so nothing about it is stored. The card says *Edited, by hand*, and *Discard My Edits*
+puts the guess back. A part that hangs elsewhere, bends otherwise or is called something else keeps that whatever the slider
+does.
 
 **A part of several shapes** has one picked at a time: its knobs, its numbers and what a hit on it counts as are that shape's.
-Shapes that all but coincide are reached by clicking again, each click going one deeper. *Split in Two* on the card halves
-the picked shape's flesh across its longest way and fits each half, which is how a curved limb gets the shapes it needs.
-*Remove It* takes the picked one away.
+Shapes that all but coincide are reached by clicking again, each click going one deeper, or with the arrows beside *2 of 4*.
+*Split in Two* halves the picked shape's flesh across its longest way and fits each half, which is how a curved limb gets the
+shapes it needs. It is always there, and the card recommends it only where one shape follows the limb poorly and two would
+cover clearly more of it (`AnatomyGuess::BetterInTwo`). *Remove This Shape* takes the picked one away.
+
+**What a hit counts as** is a region the game knows by name, or *A plain hit*, which lands like any other and names none.
 
 **Mirror** makes the other side follow: keeping, adding, dragging, re-hanging, naming and removing. Two parts are a pair where
 their bones stand across from each other in the bind pose. A right leg that is not a left leg reflected still gets the
 same change, taken through where each bone stands. Mirror is how you are working and not a fact about the body, so it is not
-saved.
+saved. Left is the character's own left when it faces the engine's forward.
 
 **A variant** (`extends`) stays one. An edit writes what differs from what it extends and nothing else, and removing a
 part it inherits writes `null` for it.
 
-**One drag is one undo**, both sides together. Escape, losing focus, another lens, another workspace, undo and closing the
-document each put it back. A drag moves the part dragged and the one across from it.
+**One drag is one undo**, both sides together. Escape, losing focus, another lens, another workspace, another rig, undo and
+closing the document each put it back. A drag moves the part dragged and the one across from it.
 
-**A problem is said on the part**, by a red shape with a label on the stage, and on both cards: a part that hangs from nothing, a bone the
-skeleton has not got, clips that bend a joint past its limit. Making a ring is refused as the line is dragged, with the reason
-beside the pointer. At 32 parts or 64 shapes nothing more is offered, and the card says so.
+**Problems** are one list on the body's card, each beside the name of its part, and *Show* picks that part: one that hangs
+from nothing, a bone the skeleton has not got, clips that bend a joint past its limit and which of them goes furthest. On the
+card of a part past its limit, *Allow 40° → 62°* widens the limit to the next whole degree past what the clips use. Making a
+ring is refused as the line is dragged, with the reason beside the pointer.
+
+**A body holds 32 parts and 64 shapes.** A click or a button that would go past either does nothing at all, rather than half of
+what it says, and in place of what it would do the label and the card say how much room there is and how much it needs, or
+that there is none.
+
+What the clips use of each joint is worked out once for each reading of the body, in `ReadBody` (`AnatomyReading.h`), for the
+drawing, the problems and the widening. A reading is made again when the document changes, previews and undo included, when
+what it extends changes, when the slider moves, and when the rig, its skeleton, its mesh or its list of clips is another.
 
 The guess is `FitAnatomy` (`AnatomyFit.h`): points on the mesh, the bone that moves each, and a skeleton in; parts out, and no
 files. The points are spread evenly over the area of the skin and are not its vertices, so a finely modelled spike does not
@@ -209,7 +239,7 @@ pull a limb's shape toward itself. A bone that moves too little to be a part goe
 and two legs begin at one place, that flesh is the pelvis, on the bone that carries them. Each part gets a capsule along its
 flesh, or a sphere where it is as wide as long, widened by up to half until 85% of the part's skin is within 3 cm of it. Parts hang as the skeleton says. One whose bones lead to
 no other part hangs from the part its flesh is nearest to: a rig that hangs its feet from control bones gets feet that hang
-from shins, and the view says that the skeleton does not. Past 32 parts the smallest go into their neighbours.
+from shins, and the view says that the skeleton does not, and that nothing needs doing. Past 32 parts the smallest go into their neighbours.
 
 A part is called what its bone is called. Where the bones say nothing (*Bone.030*), it is called by its place: up the middle
 from pelvis to head, legs for the pairs that reach the ground, arms for those that do not (`AnatomyNamesByPlace.h`). How a

@@ -21,16 +21,20 @@ struct SkeletonData;
 [[nodiscard]] std::optional<std::size_t> RootPart(const AnatomyData& body);
 // Whether `part` is `above` or hangs from it, through any others.
 [[nodiscard]] bool HangsUnder(const AnatomyData& body, std::size_t part, std::size_t above);
+// Those that hang from nothing. An anatomy with more than one does not load.
+[[nodiscard]] std::vector<std::size_t> LooseParts(const AnatomyData& body);
 
 // The guesses as parts, each hanging from the nearest part kept above it in the guess, as do those already in the
-// body that hung from nothing. Stops at what a body can hold.
+// body that hung from nothing. Where several would still be loose, the guesses up to the one they all come from are
+// kept too. May be more than a body can hold.
 [[nodiscard]] AnatomyData WithGuessesKept(AnatomyData body, const AnatomyFit& fit, const SkeletonData& skeleton,
                                           std::span<const std::size_t> guesses);
 // Refused onto itself or anything that hangs from it.
 [[nodiscard]] AnatomyData WithPartHung(AnatomyData body, std::size_t part, std::size_t onto, const AnatomyJoint& joint);
 // What hung from it hangs from what it hung from.
 [[nodiscard]] AnatomyData WithoutPart(AnatomyData body, std::size_t part);
-// Every part that `follows` takes the fit's shape and joint for its bone, or goes where the fit has none for it.
+// Every part that `follows` takes the fit's shape and joint for its bone, or goes where the fit has none for it. What
+// that leaves loose is joined as kept guesses are, where there is room.
 [[nodiscard]] AnatomyData Refitted(AnatomyData body, const AnatomyFit& fit, const SkeletonData& skeleton,
                                    const std::vector<bool>& follows);
 
@@ -43,6 +47,3 @@ struct SkeletonData;
 // Whether a part's shape, joint and hold are one of these fits' guesses for its bone, whatever it is called.
 [[nodiscard]] bool IsAsGuessed(const AnatomyData& body, std::size_t part, const SkeletonData& skeleton,
                                std::span<const AnatomyFit> fits);
-
-[[nodiscard]] std::size_t ShapeCount(const AnatomyData& body);
-[[nodiscard]] bool HoldsNoMoreParts(const AnatomyData& body);

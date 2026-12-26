@@ -13,8 +13,6 @@
 #include <string>
 #include <vector>
 
-struct AnimationClipData;
-
 // The smallest part each step of a guess allows, from few parts to many.
 inline constexpr std::array<float, 5> kFinenessSteps{ 0.3f, 0.17f, 0.12f, 0.08f, 0.05f };
 inline constexpr std::size_t kUsualFineness = 2;
@@ -33,7 +31,7 @@ struct AnatomyCharacter
 };
 
 [[nodiscard]] AnatomyCharacter MakeAnatomyCharacter(SkeletonData skeleton, BoundFlesh flesh,
-                                                    std::span<const AnimationClipData* const> clips);
+                                                    std::span<const NamedClip> clips);
 
 // The guess at one fineness, its joints with it, in which these bones are parts of their own.
 [[nodiscard]] AnatomyFit GuessWith(const AnatomyCharacter& character, std::size_t fineness,

@@ -10,20 +10,29 @@
 #include "authoring/AnatomyAuthoring.h"
 #include "authoring/AnatomyBodyProperties.h"
 #include "authoring/AnatomyChanges.h"
+#include "authoring/AnatomyFileProperties.h"
 #include "authoring/AnatomyHandles.h"
+#include "authoring/AnatomyHitProperties.h"
+#include "authoring/AnatomyJointProperties.h"
 #include "authoring/AnatomyPartProperties.h"
+#include "authoring/AnatomyProblemProperties.h"
+#include "authoring/AnatomyRoom.h"
+#include "authoring/AnatomyShapeProperties.h"
 #include "authoring/AnatomyStageTool.h"
 #include "authoring/AnimationPreviewWorkspace.h"
 #include "authoring/AnimationStageMarks.h"
 #include "project/ProjectFileSteps.h"
 #include "viewport/OrbitCamera.h"
 
+#include <assets/data/DataDefinitionStaging.h>
 #include <core/json/JsonFormat.h>
+#include <core/json/JsonParser.h>
 #include <math/Angle.h>
 #include <render/extract/Camera.h>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <variant>
@@ -33,6 +42,23 @@ struct AnatomyStudio
     static constexpr const char* kSkeleton = "asset://man.sskel";
     static constexpr const char* kRig = "asset://animation/man/man.rig.sdata";
     static constexpr const char* kAnatomy = "asset://animation/man/man.anatomy.sdata";
+
+    // What the lens's cards are made of.
+    struct Cards
+    {
+        explicit Cards(AnatomyAuthoring& body)
+            : Whole(body), Problems(body), File(body), Part(body), Shape(body), Joint(body), Hits(body)
+        {
+        }
+
+        AnatomyBodyProperties Whole;
+        AnatomyProblemProperties Problems;
+        AnatomyFileProperties File;
+        AnatomyPartProperties Part;
+        AnatomyShapeProperties Shape;
+        AnatomyJointProperties Joint;
+        AnatomyHitProperties Hits;
+    };
 
     explicit AnatomyStudio(std::string_view name)
         : Project(name)
@@ -68,14 +94,12 @@ struct AnatomyStudio
     void Begin()
     {
         Tool.reset();
-        PartCard.reset();
-        BodyCard.reset();
+        On.reset();
         Body = std::make_unique<AnatomyAuthoring>(*Workspace, [](const std::string& skeleton, const std::string&) {
             return skeleton == kSkeleton ? SkeletonMesh{ .Path = {}, .Flesh = FleshOf(PlainBody::Mesh(kSkeleton)) }
                                          : SkeletonMesh{};
         }, &Files);
-        BodyCard = std::make_unique<AnatomyBodyProperties>(*Body);
-        PartCard = std::make_unique<AnatomyPartProperties>(*Body);
+        On = std::make_unique<Cards>(*Body);
         Tool = std::make_unique<AnatomyStageTool>(*Body);
     }
 
@@ -131,7 +155,7 @@ struct AnatomyStudio
     void KeepAll()
     {
         Body->Subject.Refresh();
-        EXPECT_EQ(BodyCard->Act("ghosts", "keep", {}), PropertyEditResult::Applied) << Body->Editing.Error();
+        EXPECT_EQ(On->Whole.Act("ghosts", "keep", {}), PropertyEditResult::Applied) << Body->Editing.Error();
         Show();
     }
 
@@ -141,6 +165,68 @@ struct AnatomyStudio
         Body->Subject.Refresh();
         const DataDocument* document = Body->Subject.Document();
         return document != nullptr ? JsonFormat(document->Root()) : std::string{};
+    }
+
+    // What the game's own loader has against the anatomy as its file would say it; empty where it loads.
+    std::string LoaderRefuses()
+    {
+        const std::optional<JsonValue> root = JsonParse(Written());
+        if (!root)
+            return "nothing is written";
+        const AssetCatalog noAssets;
+        const DataDefinitionStaging staged = StageDataDefinition(
+            *root, { .Types = Project.Assets->DataTypes, .Schemas = &Project.Assets->DataSchemas, .Catalog = noAssets,
+                     .Read = [](std::string_view) -> DataSourceRead { return { nullptr, "does not exist" }; },
+                     .Asset = kAnatomy });
+        return staged.Ok() ? std::string{} : staged.Errors.front().Path + " " + staged.Errors.front().Message;
+    }
+
+    static const PropertyNode* NodeOf(const std::vector<PropertyNode>& nodes, std::string_view key)
+    {
+        for (const PropertyNode& node : nodes)
+            if (node.Key == key)
+                return &node;
+            else if (const PropertyNode* found = NodeOf(node.Children, key))
+                return found;
+        return nullptr;
+    }
+    static std::string TextOf(const IPropertySource& card, std::string_view key)
+    {
+        const std::vector<PropertyNode> nodes = card.Nodes();
+        const PropertyNode* node = NodeOf(nodes, key);
+        return node != nullptr ? node->Value : std::string{};
+    }
+    // Of the one thing that can be done about a row; empty where there is none, or no such row.
+    static std::string VerbOf(const IPropertySource& card, std::string_view key)
+    {
+        const std::vector<PropertyNode> nodes = card.Nodes();
+        const PropertyNode* node = NodeOf(nodes, key);
+        return node != nullptr && node->Descriptor.Verbs.size() == 1 ? node->Descriptor.Verbs.front().Label
+                                                                     : std::string{};
+    }
+    PropertyEditResult Set(IPropertySource& card, std::string_view key, std::string_view value)
+    {
+        if (!card.BeginEdit(key))
+            return PropertyEditResult::Gone;
+        const PropertyEditResult result = card.CommitEdit(key, value);
+        Show();
+        return result;
+    }
+
+    // What is said on the stage with the pointer resting there.
+    std::vector<std::string> SaidAt(Vec2d at)
+    {
+        Router.Route(PointerMoveEvent{ .Position = at, .Delta = {}, .Modifiers = {} });
+        Show();
+        std::vector<std::string> said;
+        for (const PictureLabel& label : Show().Labels)
+            said.push_back(label.Text);
+        return said;
+    }
+    bool IsSaidAt(Vec2d at, std::string_view text)
+    {
+        const std::vector<std::string> said = SaidAt(at);
+        return std::ranges::find(said, text) != said.end();
     }
 
     [[nodiscard]] Vec2d PixelOf(const Vec3d& world) const { return View().WorldToPixel(world)->Pixel; }
@@ -195,8 +281,7 @@ struct AnatomyStudio
     ProjectFileSteps Files;
     std::unique_ptr<AnimationPreviewWorkspace> Workspace;
     std::unique_ptr<AnatomyAuthoring> Body;
-    std::unique_ptr<AnatomyBodyProperties> BodyCard;
-    std::unique_ptr<AnatomyPartProperties> PartCard;
+    std::unique_ptr<Cards> On;
     std::unique_ptr<AnatomyStageTool> Tool;
     InputRouter Router;
     OrbitCamera Camera;

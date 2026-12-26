@@ -24,6 +24,9 @@ constexpr std::size_t kLeastHalf = 8;
 // Of a part's flesh, the share its shape is widened to cover, but by no more than this.
 constexpr float kLeastCovered = 0.85f;
 constexpr float kMostWidened = 1.5f;
+// A shape that covers less than this follows its flesh poorly, where two would cover this much more of it.
+constexpr float kFollowsWell = 0.9f;
+constexpr float kWorthTwo = 0.06f;
 constexpr std::size_t kFleshPoints = 8000;
 
 float Percentile(std::vector<float> values, float share)
@@ -69,10 +72,14 @@ CollisionShape ShapeAround(const BoundFlesh& flesh, const FleshPoints& part, con
     return shape;
 }
 
-float ShareCovered(const BoundFlesh& flesh, const FleshPoints& part, const CollisionShape& shape, const Transform3f& bone)
+float ShareCovered(const BoundFlesh& flesh, const FleshPoints& part, std::span<const CollisionShape> shapes,
+                   const Transform3f& bone)
 {
     const auto covered = std::ranges::count_if(part, [&](std::uint32_t point) {
-        return CollisionShapeDistance(shape, bone.InverseTransformPoint(flesh.Positions[point])) <= kFitSlack;
+        const Vec3d inBone = bone.InverseTransformPoint(flesh.Positions[point]);
+        return std::ranges::any_of(shapes, [&](const CollisionShape& shape) {
+            return CollisionShapeDistance(shape, inBone) <= kFitSlack;
+        });
     });
     return static_cast<float>(covered) / static_cast<float>(part.size());
 }
@@ -88,13 +95,21 @@ FittedShape FitShape(const BoundFlesh& flesh, const FleshPoints& part, const Tra
     constexpr float kStep = 1.03f;
     FittedShape fitted{ .Shape = ShapeAround(flesh, part, bone) };
     const float widest = fitted.Shape.Radius * kMostWidened;
-    fitted.Covered = ShareCovered(flesh, part, fitted.Shape, bone);
+    fitted.Covered = ShareCovered(flesh, part, std::span(&fitted.Shape, 1), bone);
     while (fitted.Covered < kLeastCovered && fitted.Shape.Radius * kStep < widest)
     {
         fitted.Shape.Radius *= kStep;
-        fitted.Covered = ShareCovered(flesh, part, fitted.Shape, bone);
+        fitted.Covered = ShareCovered(flesh, part, std::span(&fitted.Shape, 1), bone);
     }
     return fitted;
+}
+
+bool FollowsBetterInTwo(const BoundFlesh& flesh, const FleshPoints& part, float covered, const Transform3f& bone)
+{
+    if (covered >= kFollowsWell)
+        return false;
+    const std::optional<std::array<CollisionShape, 2>> halves = FitInTwo(flesh, part, bone);
+    return halves && ShareCovered(flesh, part, *halves, bone) >= covered + kWorthTwo;
 }
 
 // Up the skeleton from a part's bone, through the bones folded into others.
@@ -216,7 +231,9 @@ AnatomyFit FitAnatomy(const BoundFlesh& flesh, const SkeletonData& skeleton, con
             continue;
         const FittedShape fitted = FitShape(flesh, bones.Of[bone], bound[bone]);
         fit.Parts.push_back({ .Bone = static_cast<std::uint16_t>(bone), .Shape = fitted.Shape,
-                              .Covered = fitted.Covered, .Points = std::move(bones.Of[bone]) });
+                              .Covered = fitted.Covered,
+                              .BetterInTwo = FollowsBetterInTwo(flesh, bones.Of[bone], fitted.Covered, bound[bone]),
+                              .Points = std::move(bones.Of[bone]) });
     }
     HangBySkeleton(fit, skeleton, bones.Into);
     HangByTouch(fit, flesh);

@@ -40,7 +40,7 @@ std::vector<RegionChoice> RegionChoices(std::span<const std::string> used, std::
     for (const std::string& tag : tags)
         (families.contains(TagAbove(tag)) ? regions : others).insert(tag);
 
-    std::vector<RegionChoice> choices{ { .Tag = {}, .Text = "Nothing in particular" } };
+    std::vector<RegionChoice> choices{ { .Tag = {}, .Text = "A plain hit" } };
     for (const std::string& region : regions)
     {
         std::string text = LastWord(region);

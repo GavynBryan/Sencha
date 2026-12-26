@@ -4,12 +4,17 @@
 #include "authoring/AnatomyChanges.h"
 #include "authoring/AnatomyDrawing.h"
 #include "authoring/AnatomyHandles.h"
+#include "authoring/AnatomyJointDrawing.h"
+#include "authoring/AnatomyNames.h"
+#include "authoring/AnatomyRoom.h"
 #include "authoring/AnimationStageMarks.h"
 
 #include "ui/EditorUiStyle.h"
 
 #include <iterator>
 #include <memory>
+#include <span>
+#include <string>
 #include <utility>
 #include <variant>
 
@@ -29,21 +34,51 @@ public:
     {
     }
 
-    void Preview(const float& value) override { Body.Editing.Preview(ChangedTo(value)); }
-    void Commit(const float& value) override { Body.Editing.Commit(ChangedTo(value)); }
+    void Preview(const float& value) override { Body.PreviewPart(Part, SettingTo(value)); }
+    void Commit(const float& value) override { Body.CommitPart(Part, SettingTo(value)); }
     void Cancel() override { Body.Editing.Cancel(); }
 
 private:
-    [[nodiscard]] AnatomyData ChangedTo(float value) const
+    [[nodiscard]] AnatomyPartChange SettingTo(float value) const
     {
-        return ChangePart(Body.Character(), Body.Editing.Before(), Part,
-                          [&](AnatomyPart& part) { Set(part, value); }, Body.Sides);
+        return [this, value](AnatomyPart& part) { Set(part, value); };
     }
 
     AnatomyAuthoring& Body;
     std::size_t Part;
     std::function<void(AnatomyPart&, float)> Set;
 };
+
+std::vector<std::string> NamesOf(const AnatomyData& body, std::span<const std::size_t> parts)
+{
+    std::vector<std::string> names;
+    for (const std::size_t part : parts)
+        names.push_back(body.Parts[part].Name);
+    return names;
+}
+
+std::string OfferText(const AnatomyKeeping& keeping, const AnatomyData& before, bool ghost)
+{
+    if (!keeping.HasRoom)
+        return WhyNoRoomForParts(before, keeping.Added());
+    const bool one = keeping.Asked.size() == 1;
+    std::string text = ghost ? "Keep the " + SpokenPartNames(NamesOf(keeping.Body, keeping.Asked))
+                     : one   ? "Click to add a part here"
+                             : "Click to add a part here and one across from it";
+    if (!keeping.Joining.empty())
+        text += one ? ", and what joins it to the rest" : ", and what joins them";
+    return text;
+}
+
+std::vector<std::size_t> GhostsAmong(const AnatomyKeeping& keeping, const AnatomyReading& reading,
+                                     const AnatomyCharacter& character)
+{
+    std::vector<std::size_t> ghosts;
+    for (const std::size_t ghost : reading.Ghosts)
+        if (PartOnBone(keeping.Body, character.Skeleton.Joints[reading.Guess.Parts[ghost].Bone].Name))
+            ghosts.push_back(ghost);
+    return ghosts;
+}
 } // namespace
 
 AnatomyStageTool::AnatomyStageTool(AnatomyAuthoring& body)
@@ -79,34 +114,60 @@ void AnatomyStageTool::Show(const PixelProjection& view, AnimationStageMarks& ma
         (void)Cancel();
         return;
     }
-    const AnatomyReading& reading = Body.Reading();
-    const std::optional<std::size_t> picked = Body.PickedPart();
-    std::optional<AnatomyHit> pointed;
-    if (Hanging.Onto())
-        pointed = AnatomyHit{ .What = AnatomyHit::Kind::Part, .Index = *Hanging.Onto() };
-    else if (Pointer && !Handles.IsChanging() && !Hanging.IsHeld())
-        pointed = HitOnBody(*posed, reading, view.RayThroughPixel(*Pointer));
-    DrawnBody{ .Posed = *posed, .Reading = reading, .Picked = picked, .PickedShape = Body.PickedShape(),
-               .Pointed = pointed }
-        .Draw(view, marks);
-    if (pointed && Pointer)
-        if (const char* offer = WhatAClickDoes(*posed, view.RayThroughPixel(*Pointer), *pointed))
-            marks.Labels.push_back({ .At = *Pointer, .Text = offer });
-    if (picked)
-        if (const std::optional<PlacedJoint> joint = PlaceJoint(*posed, reading, *picked))
-            DrawJoint(*joint, reading.Body.Parts[*picked].Joint, view, marks);
+    ShowBody(*posed, view, marks);
+    if (const std::optional<std::size_t> picked = Body.PickedPart())
+        ShowJoint(*posed, *picked, view, marks);
     ShowHandles(view, marks);
     Hanging.Show(*posed, view, marks);
 }
 
-// Only where the picture does not say it already.
-const char* AnatomyStageTool::WhatAClickDoes(const PosedCharacter& posed, const Ray3d& ray, const AnatomyHit& on) const
+std::optional<AnatomyHit> AnatomyStageTool::PointedAt(const PosedCharacter& posed, const PixelProjection& view) const
+{
+    if (Hanging.Onto())
+        return AnatomyHit{ .What = AnatomyHit::Kind::Part, .Index = *Hanging.Onto() };
+    if (!Pointer || Handles.IsChanging() || Hanging.IsHeld())
+        return std::nullopt;
+    return HitOnBody(posed, Body.Reading(), view.RayThroughPixel(*Pointer));
+}
+
+void AnatomyStageTool::ShowBody(const PosedCharacter& posed, const PixelProjection& view, AnimationStageMarks& marks)
+{
+    const std::optional<AnatomyHit> pointed = PointedAt(posed, view);
+    const AnatomyKeeping* offer = pointed ? Body.OfferAt(*pointed) : nullptr;
+    DrawnBody{ .Posed = posed, .Reading = Body.Reading(), .Picked = Body.PickedPart(),
+               .PickedShape = Body.PickedShape(), .Pointed = pointed,
+               .Offered = offer != nullptr && offer->HasRoom ? GhostsAmong(*offer, Body.Reading(), Body.Character())
+                                                             : std::vector<std::size_t>{} }
+        .Draw(view, marks);
+    if (pointed && Pointer)
+        ShowOffer(posed, view, *pointed, marks);
+}
+
+void AnatomyStageTool::ShowOffer(const PosedCharacter& posed, const PixelProjection& view, const AnatomyHit& on,
+                                 AnimationStageMarks& marks)
 {
     const AnatomyReading& reading = Body.Reading();
-    if (on.What == AnatomyHit::Kind::Flesh)
-        return HoldsNoMoreParts(reading.Body) ? "This is all the parts a body can have" : "Click to add a part here";
-    const bool again = on.What == AnatomyHit::Kind::Part && Body.PickedPart() == on.Index;
-    return again && ShapesUnder(posed, reading, ray, on.Index).size() > 1 ? "Click for the next shape" : nullptr;
+    if (const AnatomyKeeping* offer = Body.OfferAt(on))
+        marks.Labels.push_back({ .At = *Pointer,
+                                 .Text = OfferText(*offer, reading.Body, on.What == AnatomyHit::Kind::Guess),
+                                 .Warns = !offer->HasRoom });
+    else if (Body.PickedPart() == on.Index
+             && ShapesUnder(posed, reading, view.RayThroughPixel(*Pointer), on.Index).size() > 1)
+        marks.Labels.push_back({ .At = *Pointer, .Text = "Click for the next shape" });
+}
+
+void AnatomyStageTool::ShowJoint(const PosedCharacter& posed, std::size_t part, const PixelProjection& view,
+                                 AnimationStageMarks& marks)
+{
+    const std::optional<PlacedJoint> joint = PlaceJoint(posed, Body.Reading(), part);
+    if (!joint)
+        return;
+    const std::vector<NamedStrokes> named =
+        DrawJoint(*joint, Body.Reading().Body.Parts[part].Joint, Body.Character().Moments, view, marks);
+    if (!Pointer || Handles.IsChanging() || Hanging.IsHeld())
+        return;
+    if (const NamedStrokes* under = StrokesUnder(named, view, marks, *Pointer))
+        marks.Labels.push_back({ .At = *Pointer, .Text = under->Says, .Warns = under->Warns });
 }
 
 void AnatomyStageTool::ShowHandles(const PixelProjection& view, AnimationStageMarks& marks)
@@ -137,6 +198,13 @@ InputConsumed AnatomyStageTool::OnInput(const InputEvent& event, PointerCapture&
     if (!Hanging.IsHeld() && Handles.OnInput(event, capture) == InputConsumed::Yes)
         return InputConsumed::Yes;
     return Hanging.OnInput(event, capture);
+}
+
+void AnatomyStageTool::PointerLeft()
+{
+    Pointer.reset();
+    Handles.PointerLeft();
+    Hanging.PointerLeft();
 }
 
 bool AnatomyStageTool::Click(Vec2d at)

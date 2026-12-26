@@ -2,6 +2,7 @@
 
 #include "authoring/AnatomyFit.h"
 #include "authoring/AnatomyMirror.h"
+#include "authoring/AnatomyRoom.h"
 
 #include <anim/Skeleton.h>
 #include <anim/SkeletonJointNames.h>
@@ -9,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <string>
 #include <utility>
 
@@ -24,36 +26,67 @@ std::int16_t AsIndex(std::size_t part)
     return static_cast<std::int16_t>(part);
 }
 
-std::optional<std::size_t> GuessFor(const AnatomyFit& fit, const SkeletonData& skeleton, const std::string& bone)
+std::optional<std::size_t> GuessFor(const AnatomyFit& fit, const SkeletonJointNames& names, const std::string& bone)
 {
-    const SkeletonJointNames names(skeleton);
     const SkeletonJointNames::Match found = names.Find(bone);
     return found.Result == SkeletonJointNames::Status::Found ? fit.PartOn(found.Joint) : std::nullopt;
 }
 
-// The nearest part of the body on a bone the guess has above this one.
+// The nearest part of the body on a bone the guess has above this part's, but for those that hang from this part.
 std::optional<std::size_t> KeptAbove(const AnatomyData& body, const AnatomyFit& fit, const SkeletonData& skeleton,
-                                     std::size_t guess)
+                                     std::size_t part, std::size_t guess)
 {
     for (std::int16_t above = fit.Parts[guess].HangsFrom; above != kHangsFromNothing;
          above = fit.Parts[static_cast<std::size_t>(above)].HangsFrom)
         if (const std::optional<std::size_t> kept =
-                PartOnBone(body, skeleton.Joints[fit.Parts[static_cast<std::size_t>(above)].Bone].Name))
+                PartOnBone(body, skeleton.Joints[fit.Parts[static_cast<std::size_t>(above)].Bone].Name);
+            kept && !HangsUnder(body, *kept, part))
             return kept;
     return std::nullopt;
 }
 
 void HangLoosePartsAsGuessed(AnatomyData& body, const AnatomyFit& fit, const SkeletonData& skeleton)
 {
-    for (std::size_t part = 0; part < body.Parts.size(); ++part)
+    const SkeletonJointNames names(skeleton);
+    for (const std::size_t part : LooseParts(body))
     {
-        if (body.Parts[part].HangsFrom != kHangsFromNothing)
-            continue;
-        const std::optional<std::size_t> guess = GuessFor(fit, skeleton, body.Parts[part].Bone);
-        const std::optional<std::size_t> onto = guess ? KeptAbove(body, fit, skeleton, *guess) : std::nullopt;
+        const std::optional<std::size_t> guess = GuessFor(fit, names, body.Parts[part].Bone);
+        const std::optional<std::size_t> onto = guess ? KeptAbove(body, fit, skeleton, part, *guess) : std::nullopt;
         if (onto)
             body = WithPartHung(std::move(body), part, *onto, fit.Parts[*guess].Joint);
     }
+}
+
+// A guess and those it comes from, up to the one that hangs from nothing.
+std::vector<std::size_t> UpFrom(const AnatomyFit& fit, std::size_t guess)
+{
+    std::vector<std::size_t> up{ guess };
+    while (fit.Parts[up.back()].HangsFrom != kHangsFromNothing)
+        up.push_back(static_cast<std::size_t>(fit.Parts[up.back()].HangsFrom));
+    return up;
+}
+
+// The guesses from each loose part up to the first that all of them come from. None where fewer than two are loose.
+std::vector<std::size_t> GuessesJoining(const AnatomyData& body, const AnatomyFit& fit, const SkeletonData& skeleton)
+{
+    const SkeletonJointNames names(skeleton);
+    std::vector<std::vector<std::size_t>> ways;
+    for (const std::size_t part : LooseParts(body))
+        if (const std::optional<std::size_t> guess = GuessFor(fit, names, body.Parts[part].Bone))
+            ways.push_back(UpFrom(fit, *guess));
+    std::vector<std::size_t> joining;
+    if (ways.size() < 2)
+        return joining;
+    const auto meeting = std::ranges::find_if(ways.front(), [&](std::size_t guess) {
+        return std::ranges::all_of(ways, [&](const std::vector<std::size_t>& way) {
+            return std::ranges::find(way, guess) != way.end();
+        });
+    });
+    if (meeting == ways.front().end())
+        return joining;
+    for (const std::vector<std::size_t>& way : ways)
+        joining.insert(joining.end(), way.begin(), std::next(std::ranges::find(way, *meeting)));
+    return joining;
 }
 
 std::string UnusedName(const AnatomyData& body, const std::string& wanted)
@@ -62,6 +95,25 @@ std::string UnusedName(const AnatomyData& body, const std::string& wanted)
     for (int number = 2; PartNamed(body, name); ++number)
         name = wanted + "_" + std::to_string(number);
     return name;
+}
+
+void AddGuess(AnatomyData& body, const AnatomyGuess& guess, const SkeletonData& skeleton)
+{
+    const std::string& bone = skeleton.Joints[guess.Bone].Name;
+    if (!PartOnBone(body, bone))
+        body.Parts.push_back({ .Name = UnusedName(body, guess.Name), .Bone = bone, .Joint = {},
+                               .Shapes = { { .Shape = guess.Shape, .Region = {} } } });
+}
+
+AnatomyData HungTogether(AnatomyData body, const AnatomyFit& fit, const SkeletonData& skeleton)
+{
+    HangLoosePartsAsGuessed(body, fit, skeleton);
+    const std::vector<std::size_t> joining = GuessesJoining(body, fit, skeleton);
+    for (const std::size_t guess : joining)
+        AddGuess(body, fit.Parts[guess], skeleton);
+    if (!joining.empty())
+        HangLoosePartsAsGuessed(body, fit, skeleton);
+    return body;
 }
 
 bool SameShape(const CollisionShape& a, const CollisionShape& b)
@@ -87,14 +139,16 @@ bool SameJoint(const AnatomyJoint& a, const AnatomyJoint& b)
         && (a.Kind == AnatomyJointKind::Hinge || near(a.Swing, b.Swing));
 }
 
-bool IsGuess(const AnatomyData& body, const AnatomyPart& part, const SkeletonData& skeleton, const AnatomyFit& fit)
+bool IsGuess(const AnatomyData& body, std::size_t index, const SkeletonData& skeleton, const SkeletonJointNames& names,
+             const AnatomyFit& fit)
 {
-    const std::optional<std::size_t> guess = GuessFor(fit, skeleton, part.Bone);
+    const AnatomyPart& part = body.Parts[index];
+    const std::optional<std::size_t> guess = GuessFor(fit, names, part.Bone);
     if (!guess || part.Shapes.size() != 1 || !SameShape(part.Shapes.front().Shape, fit.Parts[*guess].Shape))
         return false;
     if (part.HangsFrom == kHangsFromNothing)
         return part.Joint.Kind == AnatomyJointKind::Stiff;
-    return KeptAbove(body, fit, skeleton, *guess) == static_cast<std::size_t>(part.HangsFrom)
+    return KeptAbove(body, fit, skeleton, index, *guess) == static_cast<std::size_t>(part.HangsFrom)
         && SameJoint(part.Joint, fit.Parts[*guess].Joint);
 }
 } // namespace
@@ -139,22 +193,21 @@ bool HangsUnder(const AnatomyData& body, std::size_t part, std::size_t above)
     return false;
 }
 
+std::vector<std::size_t> LooseParts(const AnatomyData& body)
+{
+    std::vector<std::size_t> loose;
+    for (std::size_t part = 0; part < body.Parts.size(); ++part)
+        if (body.Parts[part].HangsFrom == kHangsFromNothing)
+            loose.push_back(part);
+    return loose;
+}
+
 AnatomyData WithGuessesKept(AnatomyData body, const AnatomyFit& fit, const SkeletonData& skeleton,
                             std::span<const std::size_t> guesses)
 {
-    for (const std::size_t kept : guesses)
-    {
-        if (HoldsNoMoreParts(body))
-            break;
-        const AnatomyGuess& guess = fit.Parts[kept];
-        const std::string& bone = skeleton.Joints[guess.Bone].Name;
-        if (PartOnBone(body, bone))
-            continue;
-        body.Parts.push_back({ .Name = UnusedName(body, guess.Name), .Bone = bone, .Joint = {},
-                               .Shapes = { { .Shape = guess.Shape, .Region = {} } } });
-    }
-    HangLoosePartsAsGuessed(body, fit, skeleton);
-    return body;
+    for (const std::size_t guess : guesses)
+        AddGuess(body, fit.Parts[guess], skeleton);
+    return HungTogether(std::move(body), fit, skeleton);
 }
 
 AnatomyData WithPartHung(AnatomyData body, std::size_t part, std::size_t onto, const AnatomyJoint& joint)
@@ -187,11 +240,12 @@ AnatomyData WithoutPart(AnatomyData body, std::size_t part)
 AnatomyData Refitted(AnatomyData body, const AnatomyFit& fit, const SkeletonData& skeleton,
                      const std::vector<bool>& follows)
 {
+    const SkeletonJointNames names(skeleton);
     for (std::size_t part = body.Parts.size(); part-- > 0;)
     {
         if (!follows[part])
             continue;
-        const std::optional<std::size_t> guess = GuessFor(fit, skeleton, body.Parts[part].Bone);
+        const std::optional<std::size_t> guess = GuessFor(fit, names, body.Parts[part].Bone);
         if (!guess)
         {
             body = WithoutPart(std::move(body), part);
@@ -202,6 +256,8 @@ AnatomyData Refitted(AnatomyData body, const AnatomyFit& fit, const SkeletonData
         body.Parts[part].HangsFrom = kHangsFromNothing;
         body.Parts[part].Joint = {};
     }
+    if (AnatomyData joined = HungTogether(body, fit, skeleton); FitsInABody(joined))
+        return joined;
     HangLoosePartsAsGuessed(body, fit, skeleton);
     return body;
 }
@@ -238,20 +294,8 @@ AnatomyData WithOppositeAlike(AnatomyData body, const SkeletonData& skeleton, st
 bool IsAsGuessed(const AnatomyData& body, std::size_t part, const SkeletonData& skeleton,
                  std::span<const AnatomyFit> fits)
 {
+    const SkeletonJointNames names(skeleton);
     return std::ranges::any_of(fits, [&](const AnatomyFit& fit) {
-        return IsGuess(body, body.Parts[part], skeleton, fit);
+        return IsGuess(body, part, skeleton, names, fit);
     });
-}
-
-std::size_t ShapeCount(const AnatomyData& body)
-{
-    std::size_t shapes = 0;
-    for (const AnatomyPart& part : body.Parts)
-        shapes += part.Shapes.size();
-    return shapes;
-}
-
-bool HoldsNoMoreParts(const AnatomyData& body)
-{
-    return body.Parts.size() >= kMostAnatomyParts || ShapeCount(body) >= kMostBodyParts;
 }

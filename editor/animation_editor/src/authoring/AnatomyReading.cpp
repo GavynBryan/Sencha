@@ -107,7 +107,8 @@ AnatomyReading ReadBody(const AnatomyCharacter& character, AnatomyData body, std
             if (around[part] && reading.Bones[part] && character.Fits[fineness].PartOn(*reading.Bones[part]))
                 reading.AsGuessed[part] = true;
     }
-    reading.Problems = ProblemsOf(reading.Body, character.Skeleton, character.Moments);
+    reading.Used = BendsUsed(reading.Body, reading.Bones, character.Moments);
+    reading.Problems = ProblemsOf(reading.Body, reading.Bones, reading.Used, character.Moments);
     for (std::size_t guess = 0; guess < reading.Guess.Parts.size(); ++guess)
     {
         const std::uint16_t bone = reading.Guess.Parts[guess].Bone;

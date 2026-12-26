@@ -18,6 +18,8 @@ public:
     // No longer shown: what is in hand is put back.
     virtual void Hide() = 0;
     virtual InputConsumed OnInput(const InputEvent& event, PointerCapture& capture) = 0;
+    // Something laid over the stage has the pointer, and no event says so.
+    virtual void PointerLeft() {}
     // A press let go where it was, which nothing took. False leaves it to whatever else the stage picks.
     virtual bool Click(Vec2d at) = 0;
     // Puts back what is in hand; false when nothing is.

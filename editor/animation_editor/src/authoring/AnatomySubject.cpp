@@ -1,15 +1,16 @@
 #include "authoring/AnatomySubject.h"
 
+#include "authoring/AnimationClipName.h"
 #include "authoring/AnimationPreviewWorkspace.h"
 #include "data/DataDocument.h"
 
 #include <anim/AnimRigData.h>
 #include <anim/AnimationClipCache.h>
 #include <anim/SkeletonCache.h>
+#include <core/assets/AssetRefCodec.h>
 
 #include <algorithm>
 #include <format>
-#include <optional>
 #include <utility>
 
 namespace
@@ -48,6 +49,12 @@ DataDocument* AnatomySubject::Document() const
     return AnatomyPath.empty() ? nullptr : Workspace.Documents.Find(AnatomyPath);
 }
 
+const DataDocument* AnatomySubject::UnsavedRig() const
+{
+    const DataDocument* rig = Workspace.Documents.Find(Workspace.Rig.Path);
+    return rig != nullptr && rig->IsDirty() ? rig : nullptr;
+}
+
 bool AnatomySubject::IsOnStage() const
 {
     return !Character_.Skeleton.Joints.empty() && Workspace.Audition.Session.SkeletonPath() == From.Skeleton
@@ -66,15 +73,28 @@ AnatomySubject::Source AnatomySubject::SourceNow() const
              .Mesh = Workspace.Audition.MeshPath, .Clips = std::move(clips) };
 }
 
-std::vector<const AnimationClipData*> AnatomySubject::RigClips() const
+std::vector<NamedClip> AnatomySubject::RigClips() const
 {
-    std::vector<const AnimationClipData*> clips;
+    std::vector<NamedClip> clips;
     if (const AnimBoundRig* rig = Workspace.Rig.Simulation.Rig())
         for (const AnimBoundContent& content : rig->Contents)
             if (const AnimationClipData* clip = content.IsClip() ? Workspace.Clips().Get(content.Clip) : nullptr;
                 clip != nullptr && clip->SkeletonPath == From.Skeleton)
-                clips.push_back(clip);
+                clips.push_back({ .Name = std::string(AnimationClipName(content.Path)), .Clip = clip });
     return clips;
+}
+
+std::string AnatomySubject::NamedInRig() const
+{
+    const DataDocument* rig = Workspace.Documents.Find(Workspace.Rig.Path);
+    if (rig == nullptr)
+        return Workspace.Rig.Data() != nullptr ? Workspace.Rig.Data()->AnatomyPath : std::string{};
+    // Nothing is composed while what the rig extends cannot be read.
+    const JsonValue* named = rig->ComposedData().Find("anatomy");
+    if (named == nullptr && rig->Data() != nullptr)
+        named = rig->Data()->Find("anatomy");
+    const std::optional<AssetRef> reference = named != nullptr ? AssetRefFromJson(*named) : std::nullopt;
+    return reference ? Workspace.Documents.Store().Current(*reference).Path : std::string{};
 }
 
 void AnatomySubject::ReadCharacter(const Source& before)
@@ -82,7 +102,7 @@ void AnatomySubject::ReadCharacter(const Source& before)
     BoundFlesh flesh = std::move(Character_.Flesh);
     Character_ = {};
     Reading_ = {};
-    Read = {};
+    Read.reset();
     Missing_.clear();
     const SkeletonData* skeleton = Workspace.Skeletons().Get(Workspace.Skeletons().Find(From.Skeleton));
     if (From.Rig.empty())
@@ -111,7 +131,7 @@ void AnatomySubject::OpenAnatomy(const std::string& path)
     const std::size_t active = Workspace.Documents.ActiveIndex();
     std::string error;
     if (Workspace.Documents.OpenOrFocus(path, error) == nullptr)
-        Missing_ = std::format("The rig's anatomy did not open: {}", error);
+        Missing_ = std::format("The rig's body did not open: {}", error);
     else
         Workspace.Documents.SetActive(active);
 }
@@ -122,8 +142,7 @@ void AnatomySubject::Refresh()
         ReadCharacter(std::exchange(From, std::move(now)));
     if (Character_.Skeleton.Joints.empty())
         return;
-    const AnimRigData* rig = Workspace.Rig.Data();
-    if (const std::string path = rig != nullptr ? rig->AnatomyPath : std::string{};
+    if (const std::string path = NamedInRig();
         path != AnatomyPath || (!path.empty() && Missing_.empty() && Document() == nullptr))
         OpenAnatomy(path);
 
@@ -134,6 +153,7 @@ void AnatomySubject::Refresh()
         return;
     const bool sameCharacter = !Reading_.Guess.Parts.empty();
     Read = now;
+    ++Readings;
     AnatomyData body = document != nullptr ? ReadAnatomy(document->ComposedData()) : AnatomyData{};
     Reading_ = ReadBody(Character_, std::move(body), Fineness_, sameCharacter ? &Reading_ : nullptr);
 }

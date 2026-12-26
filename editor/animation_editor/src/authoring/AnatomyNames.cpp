@@ -152,6 +152,16 @@ std::string SpokenPartName(std::string_view name)
     return spoken;
 }
 
+std::string SpokenPartNames(std::span<const std::string> names)
+{
+    if (names.size() == 2 && names[0] != names[1] && OtherSideName(names[0]) == names[1])
+        return "left and right " + SpokenPartName(names[0].substr(0, names[0].size() - kLeft.size()));
+    std::string spoken;
+    for (std::size_t name = 0; name < names.size(); ++name)
+        spoken += (name == 0 ? "" : name + 1 == names.size() ? " and " : ", ") + SpokenPartName(names[name]);
+    return spoken;
+}
+
 std::string PartNameFrom(std::string_view spoken)
 {
     return WithSideLast(Plain(spoken));

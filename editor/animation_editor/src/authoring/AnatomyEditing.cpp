@@ -48,14 +48,20 @@ bool AnatomyEditing::Open()
         return false;
     Before_ = Subject.Reading().Body;
     document->BeginEdit();
-    Editing = document;
+    Edited = document->VirtualPath();
     return true;
+}
+
+DataDocument* AnatomyEditing::EditedDocument() const
+{
+    DataDocument* document = Edited.empty() ? nullptr : Workspace.Documents.Find(Edited);
+    return document != nullptr && document->IsEditing() ? document : nullptr;
 }
 
 bool AnatomyEditing::IsOpen() const
 {
-    const DataDocument* document = Subject.Document();
-    return Editing != nullptr && document == Editing && document->IsEditing();
+    const DataDocument* document = EditedDocument();
+    return document != nullptr && document == Subject.Document();
 }
 
 void AnatomyEditing::Put(const AnatomyData& after)
@@ -76,19 +82,21 @@ void AnatomyEditing::Preview(const AnatomyData& after)
 
 void AnatomyEditing::Commit(const AnatomyData& after)
 {
-    if (IsOpen())
+    if (!IsOpen())
     {
-        Put(after);
-        Workspace.Documents.Store().CommitEdit(*Subject.Document());
+        Cancel();
+        return;
     }
-    Editing = nullptr;
+    Put(after);
+    Workspace.Documents.Store().CommitEdit(*Subject.Document());
+    Edited.clear();
 }
 
 void AnatomyEditing::Cancel()
 {
-    if (IsOpen())
-        Workspace.Documents.Store().CancelEdit(*Subject.Document());
-    Editing = nullptr;
+    if (DataDocument* document = EditedDocument())
+        Workspace.Documents.Store().CancelEdit(*document);
+    Edited.clear();
 }
 
 void AnatomyEditing::Step(const AnatomyData& after)

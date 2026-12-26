@@ -4,7 +4,18 @@
 #include "authoring/AnimationPreviewWorkspace.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <utility>
+
+namespace
+{
+// Of a ghost or of flesh.
+std::uint16_t BoneAt(const AnatomyReading& reading, const AnatomyHit& hit)
+{
+    return hit.What == AnatomyHit::Kind::Guess ? reading.Guess.Parts[hit.Index].Bone
+                                               : static_cast<std::uint16_t>(hit.Index);
+}
+} // namespace
 
 AnatomyAuthoring::AnatomyAuthoring(AnimationPreviewWorkspace& workspace, SkeletonMeshReader meshes,
                                    ProjectFileSteps* files)
@@ -23,6 +34,16 @@ std::size_t AnatomyAuthoring::PickedShape() const
 {
     const std::optional<std::size_t> part = PickedPart();
     return part && Shape < Reading().Body.Parts[*part].Shapes.size() ? Shape : 0;
+}
+
+void AnatomyAuthoring::PickShapeBeside(int steps)
+{
+    if (const std::optional<std::size_t> part = PickedPart())
+    {
+        const auto count = static_cast<std::ptrdiff_t>(Reading().Body.Parts[*part].Shapes.size());
+        if (count > 0)
+            Shape = static_cast<std::size_t>((static_cast<std::ptrdiff_t>(PickedShape()) + steps % count + count) % count);
+    }
 }
 
 std::optional<PosedCharacter> AnatomyAuthoring::Posed() const
@@ -48,21 +69,53 @@ void AnatomyAuthoring::Take(const AnatomyHit& hit, std::span<const std::size_t> 
             Shape = now == shapes.end() || now + 1 == shapes.end() ? shapes.front() : *(now + 1);
         return;
     }
-    if (HoldsNoMoreParts(Reading().Body))
+    const std::string bone = Character().Skeleton.Joints[BoneAt(Reading(), hit)].Name;
+    if (!Keep(*OfferAt(hit)))
         return;
-    const auto bone = hit.What == AnatomyHit::Kind::Guess ? Reading().Guess.Parts[hit.Index].Bone
-                                                       : static_cast<std::uint16_t>(hit.Index);
-    if (hit.What == AnatomyHit::Kind::Guess)
-        Keep({ &hit.Index, 1 });
-    else
-        Editing.Step(AddPartOn(Character(), Reading(), bone, Sides));
     Subject.Refresh();
-    Pick(PartOnBone(Reading().Body, Character().Skeleton.Joints[bone].Name));
+    Pick(PartOnBone(Reading().Body, bone));
 }
 
-void AnatomyAuthoring::Keep(std::span<const std::size_t> guesses)
+const AnatomyKeeping& AnatomyAuthoring::Keeping(const std::vector<std::uint16_t>& bones)
 {
-    Editing.Step(KeepGuesses(Character(), Reading(), guesses, Sides));
+    if (Keepings.Reading != Subject.ReadingCount() || Keepings.Sides != Sides)
+        Keepings = { .Reading = Subject.ReadingCount(), .Sides = Sides };
+    const auto known = Keepings.Of.find(bones);
+    return known != Keepings.Of.end()
+             ? known->second
+             : Keepings.Of.emplace(bones, KeepPartsOn(Character(), Reading(), bones, Sides)).first->second;
+}
+
+const AnatomyKeeping* AnatomyAuthoring::OfferAt(const AnatomyHit& hit)
+{
+    return hit.What == AnatomyHit::Kind::Part ? nullptr : &Keeping({ BoneAt(Reading(), hit) });
+}
+
+const AnatomyKeeping& AnatomyAuthoring::OfferOfEveryGhost()
+{
+    std::vector<std::uint16_t> bones;
+    for (const std::size_t ghost : Reading().Ghosts)
+        bones.push_back(Reading().Guess.Parts[ghost].Bone);
+    return Keeping(bones);
+}
+
+bool AnatomyAuthoring::Keep(const AnatomyKeeping& keeping)
+{
+    if (keeping.HasRoom)
+        Editing.Step(keeping.Body);
+    return keeping.HasRoom;
+}
+
+void AnatomyAuthoring::PreviewPart(std::size_t part, const AnatomyPartChange& change)
+{
+    if (Editing.IsOpen())
+        Editing.Preview(ChangePart(Character(), Editing.Before(), part, change, Sides));
+}
+
+void AnatomyAuthoring::CommitPart(std::size_t part, const AnatomyPartChange& change)
+{
+    if (Editing.IsOpen())
+        Editing.Commit(ChangePart(Character(), Editing.Before(), part, change, Sides));
 }
 
 void AnatomyAuthoring::RemovePicked()

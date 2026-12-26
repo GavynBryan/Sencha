@@ -2,17 +2,20 @@
 
 #include "authoring/AnimationPreviewWorkspace.h"
 #include "data/DataDocument.h"
-#include "text/PathLeaf.h"
 
-#include <format>
 #include <optional>
 #include <string>
 #include <utility>
 
 AnatomyLens::AnatomyLens(AnimationPreviewWorkspace& workspace, SkeletonMeshReader meshes, ProjectFileSteps* files)
     : Body(workspace, std::move(meshes), files)
-    , WholeCard(Body)
-    , PartCard(Body)
+    , Whole(Body)
+    , Problems(Body)
+    , File(Body)
+    , Part(Body)
+    , Shape(Body)
+    , Joint(Body)
+    , Hits(Body)
     , Stage(Body)
 {
 }
@@ -20,19 +23,28 @@ AnatomyLens::AnatomyLens(AnimationPreviewWorkspace& workspace, SkeletonMeshReade
 WorkspaceSelectionFacet AnatomyLens::Card()
 {
     Body.Subject.Refresh();
-    const DataDocument* document = Body.Subject.Document();
-    const std::string from = document != nullptr ? std::string(PathLeaf(document->VirtualPath())) : std::string{};
-    if (!Body.PickedPart())
-        return { .Title = WholeCard.Title(),
-                 .Subtitle = from,
-                 .Actions = document != nullptr ? std::vector<std::string>{ "file.save" } : std::vector<std::string>{},
-                 .Sections = { { .Heading = {}, .Source = &WholeCard } } };
-    return { .Title = PartCard.Title(),
-             .Revision = PartCard.Revision(),
-             .Subtitle = from,
-             .TitleProperty = { .Source = &PartCard, .Key = std::string(kAnatomyPartName) },
+    if (Body.PickedPart())
+        return PartCard();
+    return { .Title = Whole.Title(),
+             .Sections = { { .Heading = {}, .Source = &Whole },
+                           { .Heading = {}, .Source = &File },
+                           { .Heading = "Problems", .Source = &Problems } } };
+}
+
+WorkspaceSelectionFacet AnatomyLens::PartCard()
+{
+    std::vector<PropertySection> sections{ { .Heading = {}, .Source = &Part },
+                                           { .Heading = "Shape", .Source = &Shape },
+                                           { .Heading = "Joint", .Source = &Joint },
+                                           { .Heading = "Hits", .Source = &Hits } };
+    // A click on a ghost may just have made the file, and shows this card and not the body's.
+    if (Body.Subject.UnsavedRig() != nullptr)
+        sections.insert(sections.begin(), { .Heading = {}, .Source = &File });
+    return { .Title = Part.Title(),
+             .Revision = Part.Revision(),
+             .TitleProperty = { .Source = &Part, .Key = std::string(kAnatomyPartName) },
              .Actions = { "edit.delete" },
-             .Sections = { { .Heading = {}, .Source = &PartCard } } };
+             .Sections = std::move(sections) };
 }
 
 std::vector<DocumentRef> AnatomyLens::Documents() const
@@ -41,7 +53,7 @@ std::vector<DocumentRef> AnatomyLens::Documents() const
     std::vector<DocumentRef> documents;
     if (const DataDocument* anatomy = Body.Subject.Document())
         documents.push_back(open.RefOf(*anatomy));
-    if (const DataDocument* rig = open.Find(Body.Workspace.Rig.Path); rig != nullptr && rig->IsDirty())
+    if (const DataDocument* rig = Body.Subject.UnsavedRig())
         documents.push_back(open.RefOf(*rig));
     return documents;
 }

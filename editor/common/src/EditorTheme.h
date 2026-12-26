@@ -70,18 +70,13 @@ inline constexpr Vec4 AnimationBone{ 0.19f, 0.58f, 1.0f, 0.65f };
 inline constexpr Vec4 AnimationTrail{ 0.1f, 0.65f, 0.22f, 1.0f };
 inline constexpr Vec4 AnimationOvershoot{ 0.8f, 0.08f, 0.06f, 1.0f };
 inline constexpr Vec4 AnimationWall{ 0.4f, 0.46f, 0.58f, 0.8f };
-// A body's parts on the stage: the guess's, one kept as guessed, one shaped by hand, the picked one, one with
-// something wrong.
+// A body's parts on the stage: the guess's, one kept, the picked one.
 inline constexpr Vec4 AnatomyGhost{ 0.2f, 0.12f, 0.6f, 0.28f };
 inline constexpr Vec4 AnatomyGhostEdge{ 0.28f, 0.16f, 0.85f, 0.9f };
 inline constexpr Vec4 AnatomyPart{ 0.1f, 0.55f, 0.6f, 0.42f };
 inline constexpr Vec4 AnatomyPartEdge{ 0.25f, 0.85f, 0.9f, 0.9f };
-inline constexpr Vec4 AnatomyShaped{ 0.2f, 0.62f, 0.25f, 0.42f };
-inline constexpr Vec4 AnatomyShapedEdge{ 0.45f, 0.95f, 0.45f, 0.9f };
 inline constexpr Vec4 AnatomyPicked{ 1.0f, 0.6f, 0.1f, 0.45f };
 inline constexpr Vec4 AnatomyPickedEdge = Selection;
-inline constexpr Vec4 AnatomyWrong{ 1.0f, 0.32f, 0.28f, 0.34f };
-inline constexpr Vec4 AnatomyWrongEdge = ProblemError;
 // What a joint allows, the band of it the clips use, and where it is now.
 inline constexpr Vec4 AnatomyAllowed{ 0.2f, 0.5f, 0.95f, 0.28f };
 inline constexpr Vec4 AnatomyUsed{ 0.95f, 0.97f, 1.0f, 0.45f };

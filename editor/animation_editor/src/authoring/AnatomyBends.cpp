@@ -24,6 +24,8 @@ constexpr float kStillTurn = ToRadians(5.0f);
 constexpr float kHingeLean = ToRadians(20.0f);
 constexpr float kHingeLeanShare = 0.4f;
 constexpr float kSpare = ToRadians(10.0f);
+// A clip that turns to 60 degrees comes back as a hair more.
+constexpr float kDegreesOfRounding = 0.01f;
 constexpr float kWidest = ToRadians(180.0f);
 constexpr float kRestingSwing = ToRadians(30.0f);
 constexpr float kRestingTwist = ToRadians(20.0f);
@@ -68,17 +70,18 @@ Vec3d MainPin(std::span<const Vec3d> turned)
 }
 } // namespace
 
-PosedMoments MomentsOf(const SkeletonData& skeleton, std::span<const AnimationClipData* const> clips)
+PosedMoments MomentsOf(const SkeletonData& skeleton, std::span<const NamedClip> clips)
 {
     PosedMoments moments;
     for (const Transform3f& joint : BoundJoints(skeleton))
         moments.Bound.push_back(joint.Rotation);
     std::vector<Transform3f> pose;
     std::vector<Mat4> model;
-    for (const AnimationClipData* clip : clips)
+    for (const auto& [name, clip] : clips)
     {
         if (clip == nullptr)
             continue;
+        moments.Clips.push_back(name);
         const float duration = clip->DurationSeconds;
         const int steps = std::clamp(static_cast<int>(std::ceil(duration / kSecondsApart)), 1, kMostMoments);
         for (int step = 0; step <= steps; ++step)
@@ -86,6 +89,7 @@ PosedMoments MomentsOf(const SkeletonData& skeleton, std::span<const AnimationCl
             SampleAnimationClip(*clip, skeleton, duration * static_cast<float>(step) / static_cast<float>(steps), pose);
             BuildPosedModelTransforms(skeleton, pose, model);
             AppendTurns(model, moments.Turns);
+            moments.ClipOf.push_back(moments.Clips.size() - 1);
         }
     }
     return moments;
@@ -112,24 +116,71 @@ std::vector<Quatf> TurnsAgainst(const PosedMoments& moments, std::uint16_t bone,
 UsedBend BendAbout(const Vec3d& axis, std::span<const Quatf> turns)
 {
     UsedBend used;
-    for (const Quatf& turn : turns)
+    for (std::size_t at = 0; at < turns.size(); ++at)
     {
-        const float twist = TwistAbout(turn, axis);
-        used.Least = std::min(used.Least, twist);
-        used.Most = std::max(used.Most, twist);
-        used.Lean = std::max(used.Lean, SwingFrom(turn, axis));
+        const float twist = TwistAbout(turns[at], axis);
+        const float lean = SwingFrom(turns[at], axis);
+        if (twist < used.Least)
+        {
+            used.Least = twist;
+            used.LeastAt = at;
+        }
+        if (twist > used.Most)
+        {
+            used.Most = twist;
+            used.MostAt = at;
+        }
+        if (lean > used.Lean)
+        {
+            used.Lean = lean;
+            used.LeanAt = at;
+        }
     }
     return used;
 }
 
-float PastLimit(const AnatomyJoint& joint, std::span<const Quatf> turns)
+std::vector<UsedBend> BendsUsed(const AnatomyData& body, std::span<const std::optional<std::uint16_t>> bones,
+                                const PosedMoments& moments)
+{
+    std::vector<UsedBend> used(body.Parts.size());
+    for (std::size_t part = 0; part < body.Parts.size(); ++part)
+        if (const std::int16_t held = body.Parts[part].HangsFrom;
+            held != kHangsFromNothing && bones[part] && bones[static_cast<std::size_t>(held)])
+            used[part] = BendAbout(body.Parts[part].Joint.Axis,
+                                   TurnsAgainst(moments, *bones[part], *bones[static_cast<std::size_t>(held)]));
+    return used;
+}
+
+PastLimit PastLimitOf(const AnatomyJoint& joint, const UsedBend& used)
+{
+    PastLimit past;
+    const auto offer = [&](float by, std::size_t at) {
+        if (by > past.By)
+            past = { .By = by, .At = at };
+    };
+    if (joint.Kind == AnatomyJointKind::Stiff)
+        return past;
+    offer(joint.MinTurn - used.Least, used.LeastAt);
+    offer(used.Most - joint.MaxTurn, used.MostAt);
+    if (joint.Kind == AnatomyJointKind::Cone)
+        offer(used.Lean - joint.Swing, used.LeanAt);
+    return past;
+}
+
+AnatomyJoint WidenedTo(AnatomyJoint joint, const UsedBend& used)
 {
     if (joint.Kind == AnatomyJointKind::Stiff)
-        return 0.0f;
-    const UsedBend used = BendAbout(joint.Axis, turns);
-    const float turned = std::max(joint.MinTurn - used.Least, used.Most - joint.MaxTurn);
-    const float leaned = joint.Kind == AnatomyJointKind::Cone ? used.Lean - joint.Swing : 0.0f;
-    return std::max({ turned, leaned, 0.0f });
+        return joint;
+    const auto outward = [](float turn) {
+        return std::min(ToRadians(std::ceil(ToDegrees(turn) - kDegreesOfRounding)), kWidest);
+    };
+    if (used.Least < joint.MinTurn)
+        joint.MinTurn = -outward(-used.Least);
+    if (used.Most > joint.MaxTurn)
+        joint.MaxTurn = outward(used.Most);
+    if (joint.Kind == AnatomyJointKind::Cone && used.Lean > joint.Swing)
+        joint.Swing = outward(used.Lean);
+    return joint;
 }
 
 AnatomyJoint GuessedJoint(const Vec3d& along, std::span<const Quatf> turns)

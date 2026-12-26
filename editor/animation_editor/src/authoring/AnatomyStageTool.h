@@ -21,13 +21,21 @@ public:
     void Show(const PixelProjection& view, AnimationStageMarks& marks) override;
     void Hide() override;
     InputConsumed OnInput(const InputEvent& event, PointerCapture& capture) override;
+    void PointerLeft() override;
     bool Click(Vec2d at) override;
     bool Cancel() override;
     [[nodiscard]] bool ShowsJoints() const override { return false; }
 
 private:
     [[nodiscard]] std::vector<ValueHandle> PartHandles();
-    [[nodiscard]] const char* WhatAClickDoes(const PosedCharacter& posed, const Ray3d& ray, const AnatomyHit& on) const;
+    [[nodiscard]] std::optional<AnatomyHit> PointedAt(const PosedCharacter& posed, const PixelProjection& view) const;
+    void ShowBody(const PosedCharacter& posed, const PixelProjection& view, AnimationStageMarks& marks);
+    // What a click does, on the pointer.
+    void ShowOffer(const PosedCharacter& posed, const PixelProjection& view, const AnatomyHit& on,
+                   AnimationStageMarks& marks);
+    void ShowJoint(const PosedCharacter& posed, std::size_t part, const PixelProjection& view,
+                   AnimationStageMarks& marks);
+    // What a dragged number has come to, on its knob, over everything else that is said.
     void ShowHandles(const PixelProjection& view, AnimationStageMarks& marks);
 
     AnatomyAuthoring& Body;

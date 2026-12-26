@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
 #include <vector>
 
 namespace
@@ -18,15 +19,23 @@ const Vec3d kPin(1.0f, 0.0f, 0.0f);
 
 PosedMoments Moments(const std::vector<AnimationClipData>& clips)
 {
-    std::vector<const AnimationClipData*> played;
+    std::vector<NamedClip> played;
     for (const AnimationClipData& clip : clips)
-        played.push_back(&clip);
+        played.push_back({ .Name = "clip " + std::to_string(played.size() + 1), .Clip = &clip });
     return MomentsOf(PlainBody::Skeleton(), played);
 }
 
 std::vector<Quatf> ShinTurns(const std::vector<AnimationClipData>& clips)
 {
     return TurnsAgainst(Moments(clips), PlainBody::IndexOf("shin_l"), PlainBody::IndexOf("thigh_l"));
+}
+
+std::vector<AnatomyProblem> ProblemsWith(const AnatomyData& body, const PosedMoments& moments)
+{
+    std::vector<std::optional<std::uint16_t>> bones;
+    for (const AnatomyPart& part : body.Parts)
+        bones.emplace_back(PlainBody::IndexOf(part.Bone));
+    return ProblemsOf(body, bones, BendsUsed(body, bones, moments), moments);
 }
 
 AnatomyData KneeHeldTo(float degrees)
@@ -76,25 +85,42 @@ TEST(AnatomyBends, ALimbHeldByAnotherTurnsAgainstItAndNotTheModel)
     EXPECT_NEAR(used.Lean, 0.0f, 0.002f);
 }
 
-TEST(AnatomyProblems, AKneeBentPastItsLimitSaysByHowMuch)
+TEST(AnatomyProblems, AKneeBentPastItsLimitSaysByHowMuchAndInWhichClipTheFurthest)
 {
-    const PosedMoments moments = Moments({ PlainBody::Bending("shin_l", kPin, ToRadians(100.0f)) });
-    const std::vector<AnatomyProblem> tight = ProblemsOf(KneeHeldTo(80.0f), PlainBody::Skeleton(), moments);
+    const PosedMoments moments = Moments({ PlainBody::Bending("shin_l", kPin, ToRadians(90.0f)),
+                                           PlainBody::Bending("shin_l", kPin, ToRadians(100.0f)),
+                                           PlainBody::Bending("shin_l", kPin, ToRadians(85.0f)) });
+    const std::vector<AnatomyProblem> tight = ProblemsWith(KneeHeldTo(80.0f), moments);
     ASSERT_EQ(tight.size(), 1u);
     EXPECT_EQ(tight.front().Part, 1u);
-    EXPECT_EQ(tight.front().Text, "The left shin's clips bend it 20° past its limit.");
-    EXPECT_EQ(tight.front().OnPart, "Clips bend it 20° past its limit");
-    EXPECT_TRUE(ProblemsOf(KneeHeldTo(105.0f), PlainBody::Skeleton(), moments).empty());
+    EXPECT_EQ(tight.front().Text, "The left shin bends 20° past its limit, furthest in clip 2.");
+    EXPECT_EQ(tight.front().OnPart, "Bends 20° past its limit, furthest in clip 2");
+    EXPECT_TRUE(ProblemsWith(KneeHeldTo(105.0f), moments).empty());
+}
+
+TEST(AnatomyProblems, AWidenedJointAllowsAllThatIsUsedOfItAndNamesEachLimitItMoved)
+{
+    AnatomyJoint knee{ .Kind = AnatomyJointKind::Hinge, .Axis = kPin, .MinTurn = 0.0f, .MaxTurn = ToRadians(40.0f) };
+    const UsedBend on{ .Least = 0.0f, .Most = ToRadians(61.3f) };
+    EXPECT_EQ(WideningTexts(knee, WidenedTo(knee, on)), (std::vector<std::string>{ "40° → 62°" }));
+    EXPECT_EQ(PastLimitOf(WidenedTo(knee, on), on).By, 0.0f);
+    EXPECT_EQ(WidenedTo(knee, on).MinTurn, 0.0f);
+
+    const UsedBend both{ .Least = ToRadians(-10.0f), .Most = ToRadians(61.3f) };
+    EXPECT_EQ(WideningTexts(knee, WidenedTo(knee, both)),
+              (std::vector<std::string>{ "bends 40° → 62°", "bends back 0° → 10°" }));
+    const UsedBend inside{ .Least = 0.0f, .Most = ToRadians(30.0f) };
+    EXPECT_TRUE(WideningTexts(knee, WidenedTo(knee, inside)).empty());
 }
 
 TEST(AnatomyProblems, APartThatHangsFromNothingIsNamedUnlessItIsTheBody)
 {
     AnatomyData body = KneeHeldTo(90.0f);
     body.Parts.push_back({ .Name = "foot_l", .Bone = "foot_l", .Joint = {}, .Shapes = { {} } });
-    const std::vector<AnatomyProblem> loose = ProblemsOf(body, PlainBody::Skeleton(), {});
+    const std::vector<AnatomyProblem> loose = ProblemsWith(body, {});
     ASSERT_EQ(loose.size(), 1u);
     EXPECT_EQ(loose.front().Text, "The left foot hangs from nothing.");
     body.Parts.back().Shapes.clear();
-    EXPECT_EQ(ProblemsOf(body, PlainBody::Skeleton(), {}).front().Text,
+    EXPECT_EQ(ProblemsWith(body, {}).front().Text,
               "The left foot has no shape. Delete it, and click there to add it again.");
 }

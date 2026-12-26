@@ -7,6 +7,7 @@
 #include "authoring/AnatomyProblems.h"
 #include "authoring/AnatomyRegions.h"
 #include "authoring/AnimationRigDocumentEdits.h"
+#include "presenters/PropertySheet.h"
 
 #include <algorithm>
 #include <string>
@@ -22,28 +23,9 @@ struct AnatomyLensTest : ::testing::Test, AnatomyStudio
     {
         return std::filesystem::exists(Project.Root / "animation/man/man.anatomy.sdata");
     }
-    static const PropertyNode* NodeOf(const std::vector<PropertyNode>& nodes, std::string_view key)
+    [[nodiscard]] std::string PartsAt(std::size_t fineness) const
     {
-        for (const PropertyNode& node : nodes)
-            if (node.Key == key)
-                return &node;
-            else if (const PropertyNode* found = NodeOf(node.Children, key))
-                return found;
-        return nullptr;
-    }
-    std::string TextOf(const IPropertySource& card, std::string_view key)
-    {
-        const std::vector<PropertyNode> nodes = card.Nodes();
-        const PropertyNode* node = NodeOf(nodes, key);
-        return node != nullptr ? node->Value : std::string{};
-    }
-    PropertyEditResult Set(IPropertySource& card, std::string_view key, std::string_view value)
-    {
-        if (!card.BeginEdit(key))
-            return PropertyEditResult::Gone;
-        const PropertyEditResult result = card.CommitEdit(key, value);
-        Show();
-        return result;
+        return std::to_string(Body->Character().Fits[fineness].Parts.size());
     }
 };
 } // namespace
@@ -52,14 +34,16 @@ TEST_F(AnatomyLensTest, TheFirstGhostKeptMakesTheAnatomyBesideItsRigAndOneUndoTa
 {
     ASSERT_EQ(NamedInRig(), "");
     ASSERT_FALSE(IsMade());
-    EXPECT_EQ(BodyCard->Title(), "No body yet");
+    EXPECT_EQ(On->Whole.Title(), "No body yet");
     ASSERT_FALSE(Body->Reading().Ghosts.empty());
 
     EXPECT_TRUE(Tool->Click(PixelOf({ -0.1f, 0.3f, 0.0f })));
     EXPECT_EQ(Body->Editing.Error(), "");
     EXPECT_EQ(NamedInRig(), kAnatomy);
     EXPECT_TRUE(IsMade());
-    ASSERT_EQ(Parts().Parts.size(), 2u) << "and the one across from it";
+    ASSERT_EQ(Parts().Parts.size(), 5u) << "the one across from it, their thighs and the pelvis they join at";
+    EXPECT_EQ(LoaderRefuses(), "");
+    EXPECT_EQ(TextOf(On->File, "file"), "man.anatomy.sdata, which man.rig.sdata now uses. Save writes both.");
     EXPECT_EQ(Body->PickedPart(), PartNamed(Parts(), "shin_l"));
     EXPECT_EQ(Parts().SkeletonPath, kSkeleton);
 
@@ -73,7 +57,7 @@ TEST_F(AnatomyLensTest, TheFirstGhostKeptMakesTheAnatomyBesideItsRigAndOneUndoTa
     Show();
     EXPECT_EQ(NamedInRig(), kAnatomy);
     EXPECT_TRUE(IsMade());
-    EXPECT_EQ(Parts().Parts.size(), 2u);
+    EXPECT_EQ(Parts().Parts.size(), 5u);
 }
 
 TEST_F(AnatomyLensTest, AnUndoneBodyIsNotWrittenOverByTheNext)
@@ -92,19 +76,19 @@ TEST_F(AnatomyLensTest, EveryGhostKeptIsAWholeBodyHangingTogether)
     EXPECT_TRUE(Body->Reading().Problems.empty()) << Body->Reading().Problems.front().Text;
     EXPECT_EQ(HeldBy("foot_l"), "shin_l") << "his skeleton hangs it from a control bone";
     EXPECT_TRUE(Body->Reading().HangsAgainstSkeleton(Body->Character(), *PartNamed(Parts(), "foot_l")));
-    EXPECT_EQ(TextOf(*BodyCard, "ghosts"), "Every part is kept. Click one to change it.");
+    EXPECT_EQ(TextOf(On->Whole, "ghosts"), "Every part is kept. Click one to change it.");
 }
 
 TEST_F(AnatomyLensTest, ABareLimbClickedIsAPartOfItsOwn)
 {
-    ASSERT_EQ(BodyCard->BeginEdit("fineness"), true);
-    ASSERT_EQ(BodyCard->CommitEdit("fineness", "0"), PropertyEditResult::Applied);
+    ASSERT_EQ(Set(On->Whole, "fineness", PartsAt(0)), PropertyEditResult::Applied);
     KeepAll();
     ASSERT_FALSE(PartNamed(Parts(), "finger_l"));
     Body->Take({ .What = AnatomyHit::Kind::Flesh, .Index = PlainBody::IndexOf("finger_l") });
     EXPECT_TRUE(PartNamed(Parts(), "finger_l"));
     EXPECT_TRUE(PartNamed(Parts(), "finger_r"));
     EXPECT_EQ(Body->PickedPart(), PartNamed(Parts(), "finger_l"));
+    EXPECT_EQ(LoaderRefuses(), "");
 }
 
 TEST_F(AnatomyLensTest, TheSliderIsOneUndoAndLeavesAPartChangedByHand)
@@ -115,21 +99,24 @@ TEST_F(AnatomyLensTest, TheSliderIsOneUndoAndLeavesAPartChangedByHand)
     Drag(*Knob("shape0:radius"), *Knob("shape0:radius", 0.03f));
     const CollisionShape shaped = Part("shin_l").Shapes[0].Shape;
     ASSERT_FALSE(Body->Reading().AsGuessed[*PartNamed(Parts(), "shin_l")]);
-    EXPECT_NE(TextOf(*PartCard, "shaped"), "");
+    EXPECT_NE(TextOf(On->Part, "edited"), "");
 
     const std::string before = Written();
-    ASSERT_TRUE(BodyCard->BeginEdit("fineness"));
-    for (const char* step : { "0", "1", "3", "4" })
+    ASSERT_TRUE(On->Whole.BeginEdit("fineness"));
+    for (const std::size_t step : { 0u, 1u, 3u, 4u })
     {
-        ASSERT_EQ(BodyCard->PreviewEdit("fineness", step), PropertyEditResult::Applied) << step;
+        const bool already = TextOf(On->Whole, "fineness") == PartsAt(step);
+        ASSERT_EQ(On->Whole.PreviewEdit("fineness", PartsAt(step)),
+                  already ? PropertyEditResult::Unchanged : PropertyEditResult::Applied) << step;
+        EXPECT_EQ(TextOf(On->Whole, "fineness"), PartsAt(step)) << "the slider says how many parts there will be";
         EXPECT_EQ(Part("shin_l").Shapes[0].Shape, shaped) << step;
         EXPECT_EQ(Part("shin_r").Shapes.size(), 1u) << step;
     }
-    BodyCard->CancelEdit("fineness");
+    On->Whole.CancelEdit("fineness");
     EXPECT_EQ(Written(), before);
     EXPECT_EQ(Body->Subject.Fineness(), kUsualFineness);
 
-    ASSERT_EQ(Set(*BodyCard, "fineness", "0"), PropertyEditResult::Applied);
+    ASSERT_EQ(Set(On->Whole, "fineness", PartsAt(0)), PropertyEditResult::Applied);
     EXPECT_NE(Written(), before);
     EXPECT_EQ(Part("shin_l").Shapes[0].Shape, shaped);
     Undo();
@@ -142,19 +129,19 @@ TEST_F(AnatomyLensTest, ThePartsGuessComesBackWhenAskedFor)
     Pick("shin_l");
     Show();
     Drag(*Knob("shape0:radius"), *Knob("shape0:radius", 0.03f));
-    ASSERT_NE(TextOf(*PartCard, "shaped"), "");
-    EXPECT_EQ(PartCard->Act("shaped", "guess", {}), PropertyEditResult::Applied);
+    ASSERT_NE(TextOf(On->Part, "edited"), "");
+    EXPECT_EQ(On->Part.Act("edited", "guess", {}), PropertyEditResult::Applied);
     Show();
-    EXPECT_EQ(TextOf(*PartCard, "shaped"), "");
+    EXPECT_EQ(TextOf(On->Part, "edited"), "");
 }
 
 TEST_F(AnatomyLensTest, ACardsChangesReachBothSidesAndAreOneUndoEach)
 {
     KeepAll();
     Pick("shin_l");
-    const auto undoes = [&](std::string_view key, std::string_view value) {
+    const auto undoes = [&](IPropertySource& card, std::string_view key, std::string_view value) {
         const std::string before = Written();
-        EXPECT_EQ(Set(*PartCard, key, value), PropertyEditResult::Applied) << key;
+        EXPECT_EQ(Set(card, key, value), PropertyEditResult::Applied) << key;
         const std::string after = Written();
         EXPECT_NE(after, before) << key;
         Undo();
@@ -164,20 +151,20 @@ TEST_F(AnatomyLensTest, ACardsChangesReachBothSidesAndAreOneUndoEach)
         EXPECT_EQ(Written(), after) << key;
         Pick(PartNamed(Parts(), "calf_l") ? "calf_l" : "shin_l");
     };
-    undoes("name", "Left calf");
+    undoes(On->Part, "name", "Left calf");
     EXPECT_TRUE(PartNamed(Parts(), "calf_l"));
     EXPECT_TRUE(PartNamed(Parts(), "calf_r"));
     EXPECT_EQ(HeldBy("foot_l"), "calf_l") << "what hung from it follows its name";
-    undoes("bends", "Cone");
+    undoes(On->Joint, "bends", "Cone");
     EXPECT_EQ(Part("calf_r").Joint.Kind, AnatomyJointKind::Cone);
-    undoes("shape.radius", "0.09");
+    undoes(On->Shape, "shape.radius", "0.09");
     EXPECT_FLOAT_EQ(Part("calf_r").Shapes[0].Shape.Radius, 0.09f);
-    undoes("turn.lean", "35");
+    undoes(On->Joint, "turn.lean", "35");
     EXPECT_NEAR(ToDegrees(Part("calf_r").Joint.Swing), 35.0f, 0.1f);
-    undoes("holder", "pelvis");
+    undoes(On->Joint, "holder", "pelvis");
     EXPECT_EQ(HeldBy("calf_r"), "pelvis");
-    EXPECT_EQ(Set(*PartCard, "holder", "foot_l"), PropertyEditResult::Refused);
-    EXPECT_EQ(Set(*PartCard, "name", "thigh"), PropertyEditResult::Refused) << "there is a left thigh";
+    EXPECT_EQ(Set(On->Joint, "holder", "left foot"), PropertyEditResult::Refused);
+    EXPECT_EQ(Set(On->Part, "name", "thigh"), PropertyEditResult::Refused) << "there is a left thigh";
 }
 
 TEST_F(AnatomyLensTest, AShapeIsSplitAndRemovedOnBothSidesAsOneUndoEach)
@@ -186,8 +173,8 @@ TEST_F(AnatomyLensTest, AShapeIsSplitAndRemovedOnBothSidesAsOneUndoEach)
     Pick("shin_l");
     const std::string whole = Written();
     const CollisionShape one = Part("shin_l").Shapes[0].Shape;
-    EXPECT_EQ(PartCard->Act("shape", "remove", {}), PropertyEditResult::Gone) << "a part has one at the least";
-    ASSERT_EQ(PartCard->Act("split", "split", {}), PropertyEditResult::Applied);
+    EXPECT_EQ(On->Shape.Act("remove", "remove", {}), PropertyEditResult::Gone) << "a part has one at the least";
+    ASSERT_EQ(On->Shape.Act("split", "split", {}), PropertyEditResult::Applied);
     ASSERT_EQ(Part("shin_l").Shapes.size(), 2u);
     ASSERT_EQ(Part("shin_r").Shapes.size(), 2u);
     for (const AnatomyShape& half : Part("shin_l").Shapes)
@@ -196,9 +183,9 @@ TEST_F(AnatomyLensTest, AShapeIsSplitAndRemovedOnBothSidesAsOneUndoEach)
         << "each on its own half of the limb";
     EXPECT_FALSE(Body->Reading().AsGuessed[*Body->PickedPart()]);
 
-    EXPECT_EQ(Set(*PartCard, "region", "Nothing in particular"), PropertyEditResult::Applied);
+    EXPECT_EQ(Set(On->Hits, "region", "A plain hit"), PropertyEditResult::Applied);
     const std::string split = Written();
-    ASSERT_EQ(PartCard->Act("shape", "remove", {}), PropertyEditResult::Applied);
+    ASSERT_EQ(On->Shape.Act("remove", "remove", {}), PropertyEditResult::Applied);
     EXPECT_EQ(Part("shin_l").Shapes.size(), 1u);
     EXPECT_EQ(Part("shin_r").Shapes.size(), 1u);
     Undo();
@@ -208,37 +195,46 @@ TEST_F(AnatomyLensTest, AShapeIsSplitAndRemovedOnBothSidesAsOneUndoEach)
     EXPECT_EQ(Written(), whole);
 }
 
-TEST_F(AnatomyLensTest, ABodyHoldsNoMoreThanTheMostShapes)
+TEST_F(AnatomyLensTest, ABodyHoldsNoMoreThanTheMostShapesAndSaysShapes)
 {
     KeepAll();
     Pick("head");
-    Body->Editing.Step(ChangePart(Body->Character(), Parts(), *Body->PickedPart(), [&](AnatomyPart& head) {
-        while (head.Shapes.size() + Parts().Parts.size() < kMostBodyParts)
-            head.Shapes.push_back(AnatomyShape(head.Shapes.front()));
+    Body->RemovePicked();
+    Pick("chest");
+    Body->Editing.Step(ChangePart(Body->Character(), Parts(), *Body->PickedPart(), [&](AnatomyPart& chest) {
+        while (chest.Shapes.size() + Parts().Parts.size() < kMostBodyParts)
+            chest.Shapes.push_back(AnatomyShape(chest.Shapes.front()));
     }, AnatomySides::One));
     ASSERT_EQ(ShapeCount(Parts()), kMostBodyParts - 1);
-    const auto offers = [&] {
-        const std::vector<PropertyNode> nodes = PartCard->Nodes();
-        return std::ranges::find(nodes, "split", &PropertyNode::Key) != nodes.end();
-    };
     Pick("shin_l");
-    EXPECT_FALSE(offers()) << "both shins would have to be split";
-    (void)PartCard->Act("split", "split", {});
-    EXPECT_EQ(ShapeCount(Parts()), kMostBodyParts - 1);
-    Pick("head");
-    EXPECT_TRUE(offers());
-    EXPECT_EQ(PartCard->Act("split", "split", {}), PropertyEditResult::Applied);
+    EXPECT_EQ(TextOf(On->Shape, "split"), "There is room for 1 more shape, and this takes 2.");
+    EXPECT_EQ(VerbOf(On->Shape, "split"), "");
+    (void)On->Shape.Act("split", "split", {});
+    EXPECT_EQ(ShapeCount(Parts()), kMostBodyParts - 1) << "both shins would have to be split";
+    Pick("chest");
+    EXPECT_EQ(VerbOf(On->Shape, "split"), "Split in Two");
+    EXPECT_EQ(On->Shape.Act("split", "split", {}), PropertyEditResult::Applied);
     EXPECT_EQ(ShapeCount(Parts()), kMostBodyParts);
-    EXPECT_FALSE(offers());
+
+    constexpr const char* kFull = "A body has at most 64 shapes, and this one has them all.";
+    EXPECT_EQ(TextOf(On->Shape, "split"), kFull);
+    ASSERT_EQ(Body->Reading().Ghosts.size(), 1u) << "the head";
+    EXPECT_EQ(TextOf(On->Whole, "ghosts"), std::string("1 is still a ghost. ") + kFull);
+    EXPECT_EQ(VerbOf(On->Whole, "ghosts"), "");
+    const Vec2d head = PixelOf(Body->Posed()->BoneFrame(PlainBody::IndexOf("head")).TransformPoint({ 0.0f, 0.12f, 0.0f }));
+    EXPECT_TRUE(IsSaidAt(head, kFull)) << "and not Keep the head";
+    const std::string before = Written();
+    EXPECT_TRUE(Tool->Click(head));
+    EXPECT_EQ(Written(), before);
 }
 
 TEST_F(AnatomyLensTest, TheWeightIsTheWholeBodys)
 {
     KeepAll();
-    EXPECT_EQ(Set(*BodyCard, "weight", "92.5"), PropertyEditResult::Applied);
+    EXPECT_EQ(Set(On->Whole, "weight", "92.5"), PropertyEditResult::Applied);
     EXPECT_FLOAT_EQ(Parts().Mass, 92.5f);
-    EXPECT_EQ(Set(*BodyCard, "weight", "light"), PropertyEditResult::Refused);
-    EXPECT_EQ(Set(*BodyCard, "weight", "-1"), PropertyEditResult::Applied);
+    EXPECT_EQ(Set(On->Whole, "weight", "light"), PropertyEditResult::Refused);
+    EXPECT_EQ(Set(On->Whole, "weight", "-1"), PropertyEditResult::Applied);
     EXPECT_GT(Parts().Mass, 0.0f);
 }
 
@@ -246,17 +242,30 @@ TEST_F(AnatomyLensTest, AProblemIsSaidOnItsPartAndOnBothCards)
 {
     KeepAll();
     Pick("shin_l");
-    ASSERT_EQ(Set(*PartCard, "turn.max", "20"), PropertyEditResult::Applied);
-    ASSERT_EQ(Set(*PartCard, "turn.min", "-20"), PropertyEditResult::Applied);
-    const std::string said = "The left shin's clips bend it 40\xC2\xB0 past its limit.";
-    EXPECT_EQ(TextOf(*PartCard, "problem"), said);
-    EXPECT_EQ(TextOf(*BodyCard, "problem.0"), said);
-    const AnimationStageMarks marks = Show();
-    EXPECT_TRUE(std::ranges::any_of(marks.Labels, [&](const PictureLabel& label) {
-        return label.Warns && label.Text == "Clips bend it 40\xC2\xB0 past its limit";
-    }));
+    ASSERT_EQ(Set(On->Joint, "turn.max", "20"), PropertyEditResult::Applied);
+    ASSERT_EQ(Set(On->Joint, "turn.min", "-20"), PropertyEditResult::Applied);
+    ASSERT_EQ(Body->Reading().Problems.size(), 1u) << "no clip bends the right one";
+    const std::string said = "Bends 40\xC2\xB0 past its limit, furthest in kneel";
+    EXPECT_EQ(TextOf(On->Part, "problem"), said + ".");
+    const auto warnings = [&](Vec2d pointer) {
+        std::vector<std::string> texts;
+        (void)SaidAt(pointer);
+        for (const PictureLabel& label : Show().Labels)
+            if (label.Warns)
+                texts.push_back(label.Text);
+        return texts;
+    };
+    const Vec2d away{ 1.0f, 1.0f };
+    EXPECT_EQ(warnings(away), (std::vector<std::string>{ said }));
     Body->Pick(std::nullopt);
-    EXPECT_EQ(BodyCard->Act("problem.0", "show", {}), PropertyEditResult::Applied);
+    EXPECT_EQ(warnings(away), (std::vector<std::string>{ "!" })) << "a mark, and no words over the body";
+    EXPECT_EQ(warnings(MiddleOf("shin_l")),
+              (std::vector<std::string>{ "The left shin bends 40\xC2\xB0 past its limit, furthest in kneel." }));
+    EXPECT_EQ(TextOf(On->Problems, "problem.0"), said);
+    const std::vector<PropertyNode> problems = On->Problems.Nodes();
+    ASSERT_EQ(problems.size(), 1u);
+    EXPECT_EQ(problems.front().Descriptor.Label, "Left shin");
+    EXPECT_EQ(On->Problems.Act("problem.0", "show", {}), PropertyEditResult::Applied);
     EXPECT_EQ(Body->PickedPart(), PartNamed(Parts(), "shin_l"));
 }
 
@@ -280,7 +289,7 @@ TEST_F(AnatomyLensTest, AVariantsBodyIsWrittenAsAPatchOverWhatItExtends)
     Pick("shin_l");
     Show();
     Drag(*Knob("shape0:radius"), *Knob("shape0:radius", 0.03f));
-    EXPECT_EQ(Set(*PartCard, "bends", "Cone"), PropertyEditResult::Applied);
+    EXPECT_EQ(Set(On->Joint, "bends", "Cone"), PropertyEditResult::Applied);
     Pick("head");
     Body->RemovePicked();
     Show();
@@ -299,28 +308,195 @@ TEST_F(AnatomyLensTest, AVariantsBodyIsWrittenAsAPatchOverWhatItExtends)
 TEST_F(AnatomyLensTest, ABodyHoldsNoMoreThanTheMostPartsAndSaysSo)
 {
     KeepAll();
-    AnatomyData full = Parts();
-    for (std::size_t number = full.Parts.size(); number < kMostAnatomyParts; ++number)
+    for (const char* name : { "head", "foot_l" })
     {
-        AnatomyPart part = full.Parts[1];
-        part.Name = "more_" + std::to_string(number);
-        part.Bone = "root";
-        full.Parts.push_back(part);
+        Pick(name);
+        Body->RemovePicked();
     }
-    full.Parts.erase(full.Parts.begin() + static_cast<std::ptrdiff_t>(*PartNamed(full, "head")));
-    for (AnatomyPart& part : full.Parts)
-        if (part.HangsFrom > static_cast<std::int16_t>(*PartNamed(Parts(), "head")))
-            --part.HangsFrom;
+    AnatomyData full = Parts();
+    while (full.Parts.size() < kMostAnatomyParts - 1)
+    {
+        full.Parts.push_back({ .Name = "more_" + std::to_string(full.Parts.size()), .Bone = "root", .HangsFrom = 0,
+                               .Joint = {}, .Shapes = { { .Shape = CollisionShape::MakeSphere(0.002f), .Region = {} } } });
+    }
     Body->Editing.Step(full);
     Show();
     ASSERT_EQ(Parts().Parts.size(), kMostAnatomyParts - 1);
-    const std::uint16_t head = PlainBody::IndexOf("head");
-    Body->Take({ .What = AnatomyHit::Kind::Flesh, .Index = head });
-    ASSERT_EQ(Parts().Parts.size(), kMostAnatomyParts) << "the last one fits";
-    const std::string before = Written();
-    Body->Take({ .What = AnatomyHit::Kind::Flesh, .Index = PlainBody::IndexOf("finger_l") });
+    ASSERT_EQ(Body->Reading().Ghosts.size(), 3u);
+    const Vec2d foot = PixelOf({ -0.1f, 0.06f, 0.05f });
+    const Vec2d head = PixelOf({ 0.0f, 1.7f, 0.0f });
+    std::string before = Written();
+    EXPECT_TRUE(IsSaidAt(foot, "There is room for 1 more part, and this takes 2.")) << "the feet";
+    EXPECT_TRUE(Tool->Click(foot));
+    EXPECT_EQ(Written(), before) << "neither one of the two";
+    EXPECT_EQ(TextOf(On->Whole, "ghosts"), "3 are still ghosts. There is room for 1 more part, and this takes 3.");
+    EXPECT_EQ(VerbOf(On->Whole, "ghosts"), "");
+    EXPECT_EQ(On->Whole.Act("ghosts", "keep", {}), PropertyEditResult::Refused);
     EXPECT_EQ(Written(), before);
-    EXPECT_EQ(TextOf(*BodyCard, "ghosts"), "32 parts is all a body can have.");
+
+    EXPECT_TRUE(IsSaidAt(head, "Keep the head"));
+    EXPECT_TRUE(Tool->Click(head));
+    Show();
+    ASSERT_EQ(Parts().Parts.size(), kMostAnatomyParts) << "the last one fits";
+    before = Written();
+    constexpr const char* kFull = "A body has at most 32 parts, and this one has them all.";
+    EXPECT_TRUE(IsSaidAt(foot, kFull));
+    EXPECT_TRUE(Tool->Click(foot));
+    EXPECT_EQ(Written(), before);
+    EXPECT_EQ(TextOf(On->Whole, "ghosts"), std::string("2 are still ghosts. ") + kFull);
+}
+
+TEST_F(AnatomyLensTest, EveryKeepLeavesABodyTheGameLoads)
+{
+    const auto kept = [&](std::vector<const char*> bones, AnatomySides sides) {
+        SCOPED_TRACE(bones.front());
+        Body->Sides = sides;
+        std::vector<std::uint16_t> joints;
+        for (const char* bone : bones)
+            joints.push_back(PlainBody::IndexOf(bone));
+        ASSERT_TRUE(Body->Keep(Body->Keeping(joints))) << Body->Editing.Error();
+        Show();
+        EXPECT_EQ(LoaderRefuses(), "");
+        EXPECT_EQ(LooseParts(Parts()).size(), 1u);
+        for (const char* bone : bones)
+            EXPECT_TRUE(PartNamed(Parts(), bone)) << bone;
+        Undo();
+        EXPECT_TRUE(Parts().Parts.empty()) << "one undo";
+    };
+    kept({ "shin_l" }, AnatomySides::One);
+    kept({ "shin_l" }, AnatomySides::Both);
+    kept({ "shin_l", "head" }, AnatomySides::One);
+    kept({ "forearm_l", "forearm_r" }, AnatomySides::One);
+}
+
+TEST_F(AnatomyLensTest, WhatAKeepBringsWithItIsSaidBeforeTheClickAndIsWhatItBrings)
+{
+    const Vec2d shin = PixelOf({ -0.1f, 0.3f, 0.0f });
+    EXPECT_TRUE(IsSaidAt(shin, "Keep the left and right shin, and what joins them"));
+    Body->Sides = AnatomySides::One;
+    EXPECT_TRUE(IsSaidAt(shin, "Keep the left shin"));
+    Body->Sides = AnatomySides::Both;
+    EXPECT_TRUE(Tool->Click(shin));
+    Show();
+    EXPECT_EQ(Parts().Parts.size(), 5u);
+    EXPECT_TRUE(IsSaidAt(PixelOf({ 0.0f, 1.7f, 0.0f }), "Keep the head")) << "it hangs from the pelvis as it is";
+}
+
+TEST_F(AnatomyLensTest, APartRemovedFromTheMiddleLeavesABodyTheGameLoads)
+{
+    KeepAll();
+    Pick("shin_l");
+    Body->RemovePicked();
+    Show();
+    EXPECT_EQ(HeldBy("foot_l"), "thigh_l");
+    EXPECT_EQ(LoaderRefuses(), "");
+    EXPECT_TRUE(On->Problems.Nodes().empty());
+}
+
+TEST_F(AnatomyLensTest, ABodyInPiecesIsSaidToGoUnusedAndIsJoinedByWhatIsMissing)
+{
+    KeepAll();
+    Pick("pelvis");
+    Body->RemovePicked();
+    Show();
+    EXPECT_NE(LoaderRefuses(), "");
+    EXPECT_EQ(TextOf(On->Problems, "loose"),
+              "The game uses none of this body until the left and right thigh are joined to the rest.");
+    EXPECT_EQ(VerbOf(On->Problems, "join"), "Keep the pelvis") << "and not one thigh from the other";
+    EXPECT_EQ(On->Problems.Act("join", "join", {}), PropertyEditResult::Applied);
+    Show();
+    EXPECT_EQ(LoaderRefuses(), "");
+    EXPECT_EQ(HeldBy("thigh_l"), "pelvis");
+    EXPECT_EQ(HeldBy("thigh_r"), "pelvis");
+    EXPECT_EQ(HeldBy("chest"), "pelvis");
+    EXPECT_TRUE(On->Problems.Nodes().empty());
+}
+
+TEST_F(AnatomyLensTest, ARigWithAnErrorInItStillNamesTheBodyMadeForIt)
+{
+    std::string error;
+    DataDocument* rig = Workspace->Documents.OpenOrFocus(kRig, error);
+    ASSERT_NE(rig, nullptr) << error;
+    JsonValue broken = rig->CopyRoot();
+    broken.Find("data")->AsObject().emplace_back("sockets", JsonValue("none"));
+    Workspace->Documents.ApplyEdit(*rig, std::move(broken), DataEdit::Step);
+    ASSERT_FALSE(rig->ValidationErrors().empty());
+
+    EXPECT_TRUE(Tool->Click(PixelOf({ -0.1f, 0.3f, 0.0f })));
+    Show();
+    ASSERT_NE(Body->Subject.Document(), nullptr);
+    EXPECT_EQ(Body->Subject.Document()->VirtualPath(), kAnatomy);
+    EXPECT_EQ(NamedInRig(), "") << "as the last version of it without an error has it";
+    EXPECT_TRUE(Tool->Click(PixelOf({ 0.0f, 1.7f, 0.0f })));
+    Show();
+    EXPECT_TRUE(PartNamed(Parts(), "head"));
+    EXPECT_TRUE(PartNamed(Parts(), "shin_l"));
+    EXPECT_FALSE(std::filesystem::exists(Project.Root / "animation/man/man.anatomy_2.sdata"));
+}
+
+TEST_F(AnatomyLensTest, AllowingWhatTheClipsUseWidensBothSidesAsOneUndo)
+{
+    KeepAll();
+    Pick("shin_l");
+    ASSERT_EQ(Set(On->Joint, "turn.max", "20"), PropertyEditResult::Applied);
+    const std::string before = Written();
+    ASSERT_EQ(VerbOf(On->Part, "widen"), "Allow 20\xC2\xB0 \xE2\x86\x92 60\xC2\xB0");
+    EXPECT_EQ(On->Part.Act("widen", "widen", {}), PropertyEditResult::Applied);
+    Show();
+    EXPECT_NEAR(ToDegrees(Part("shin_l").Joint.MaxTurn), 60.0f, 0.1f);
+    EXPECT_NEAR(ToDegrees(Part("shin_r").Joint.MaxTurn), 60.0f, 0.1f);
+    EXPECT_TRUE(Body->Reading().Problems.empty());
+    EXPECT_EQ(TextOf(On->Part, "problem"), "");
+    EXPECT_EQ(VerbOf(On->Part, "widen"), "");
+    Undo();
+    EXPECT_EQ(Written(), before);
+}
+
+TEST_F(AnatomyLensTest, AnotherRigOpenedMidDragPutsBackTheBodyTheDragBeganOn)
+{
+    KeepAll();
+    Pick("shin_l");
+    Show();
+    const std::string before = Written();
+    Press(*Knob("shape0:radius"));
+    MoveTo(*Knob("shape0:radius", 0.03f));
+    ASSERT_NE(Written(), before);
+    std::string error;
+    ASSERT_TRUE(Workspace->CreateRig({ .Name = "other", .Clips = { "asset://kneel.sanim" },
+                                       .Preset = AnimationRigPreset::Prop, .UpperBodyJoint = {} }, error)) << error;
+    Show();
+    const DataDocument* anatomy = Workspace->Documents.Find(kAnatomy);
+    ASSERT_NE(anatomy, nullptr);
+    EXPECT_FALSE(anatomy->IsEditing());
+    EXPECT_EQ(JsonFormat(anatomy->Root()), before);
+}
+
+TEST_F(AnatomyLensTest, APartsShapesArePickedOneAfterTheOtherFromItsCard)
+{
+    KeepAll();
+    Pick("shin_l");
+    EXPECT_EQ(TextOf(On->Shape, "shape"), "") << "there is only the one";
+    EXPECT_EQ(TextOf(On->Shape, "split"), "") << "one shape follows a straight shin well";
+    ASSERT_EQ(On->Shape.Act("split", "split", {}), PropertyEditResult::Applied);
+    Show();
+    EXPECT_EQ(TextOf(On->Shape, "shape"), "1 of 2");
+    for (const auto& [verb, now] : { std::pair{ kNextVerb, "2 of 2" }, std::pair{ kNextVerb, "1 of 2" },
+                                     std::pair{ kPreviousVerb, "2 of 2" }, std::pair{ kPreviousVerb, "1 of 2" } })
+    {
+        EXPECT_EQ(On->Shape.Act("shape", verb, {}), PropertyEditResult::Applied);
+        EXPECT_EQ(TextOf(On->Shape, "shape"), now);
+    }
+}
+
+TEST_F(AnatomyLensTest, ThePartEverythingHangsFromSaysWhyItHasNoBend)
+{
+    KeepAll();
+    Pick("pelvis");
+    EXPECT_EQ(TextOf(On->Joint, "root"), "It has no joint: everything else hangs from this part.");
+    Pick("foot_l");
+    EXPECT_EQ(TextOf(On->Joint, "holder"), "left shin");
+    EXPECT_EQ(TextOf(On->Joint, "disagrees"),
+              "Its bone hangs elsewhere on the skeleton. That is fine: the left foot goes by this.");
 }
 
 TEST_F(AnatomyLensTest, ARemovedPartsPickGoesWithItAndEscapeStepsBackToTheWholeBody)
@@ -334,14 +510,16 @@ TEST_F(AnatomyLensTest, ARemovedPartsPickGoesWithItAndEscapeStepsBackToTheWholeB
     EXPECT_TRUE(lens.Tool().Click(PixelOf({ -0.1f, 0.3f, 0.0f })));
     const WorkspaceSelectionFacet part = lens.Card();
     EXPECT_EQ(part.Title, "Left shin");
-    EXPECT_EQ(part.Subtitle, "man.anatomy.sdata");
+    ASSERT_EQ(part.Sections.size(), 5u) << "the part, its shape, its joint, its hits, and the file just made";
+    ASSERT_NE(part.Sections.front().Source, nullptr);
+    EXPECT_NE(TextOf(*part.Sections.front().Source, "file"), "");
     EXPECT_EQ(part.TitleProperty.Key, kAnatomyPartName);
     EXPECT_EQ(lens.Documents().size(), 2u) << "the rig is saved with it, or nothing would name it";
     EXPECT_TRUE(lens.CanDelete());
     EXPECT_TRUE(lens.StepBack());
     EXPECT_FALSE(lens.StepBack());
     EXPECT_FALSE(lens.CanDelete());
-    EXPECT_EQ(lens.Card().Title, "2 parts");
+    EXPECT_EQ(lens.Card().Title, "Body of 5 parts");
 }
 
 TEST(AnatomyRegions, WhatBodiesAlreadyUseComesFirstByItsLastWord)
@@ -352,6 +530,6 @@ TEST(AnatomyRegions, WhatBodiesAlreadyUseComesFirstByItsLastWord)
     std::vector<std::string> texts;
     for (const RegionChoice& choice : choices)
         texts.push_back(choice.Text);
-    EXPECT_EQ(texts, (std::vector<std::string>{ "Nothing in particular", "Arm", "Head", "Leg", "Wing.Leg", "Anim.Idle",
+    EXPECT_EQ(texts, (std::vector<std::string>{ "A plain hit", "Arm", "Head", "Leg", "Wing.Leg", "Anim.Idle",
                                                 "Other.Head" }));
 }

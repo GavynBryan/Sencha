@@ -9,6 +9,7 @@
 #include <format>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace
@@ -22,11 +23,21 @@ ValueHandle Handle(std::string key, std::string label, HandleShape shape, const 
              .BeginEdit = [begin, set = std::move(set)] { return begin(set); } };
 }
 
+// What dragging one of a shape's lengths does to the part.
+std::string DoneByDragging(std::string_view length)
+{
+    if (length == "Radius")
+        return "Thicker or thinner";
+    if (length == "Width")
+        return "Wider or narrower";
+    return length == "Depth" ? "Deeper or shallower" : "Longer or shorter";
+}
+
 void AppendShapeHandles(const AnatomyPart& part, std::size_t shape, const Transform3f& frame,
                         const BeginPartChange& begin, std::vector<ValueHandle>& handles)
 {
     for (PlacedShapeHandle& placed : CollisionShapeHandles(part.Shapes[shape].Shape, frame))
-        handles.push_back(Handle(std::format("shape{}:{}", shape, placed.Key), std::move(placed.Label),
+        handles.push_back(Handle(std::format("shape{}:{}", shape, placed.Key), DoneByDragging(placed.Label),
                                  std::move(placed.Shape), begin,
                                  [shape, reshape = std::move(placed.Reshape)](AnatomyPart& changed, float metres) {
                                      changed.Shapes[shape].Shape = reshape(changed.Shapes[shape].Shape, metres);
@@ -34,16 +45,16 @@ void AppendShapeHandles(const AnatomyPart& part, std::size_t shape, const Transf
 }
 
 // The two edges of a turn about the joint's axis.
-void AppendTurnHandles(const PlacedJoint& joint, const AnatomyJoint& allowed, std::string_view label,
+void AppendTurnHandles(const PlacedJoint& joint, const AnatomyJoint& allowed, std::string_view does,
                        const BeginPartChange& begin, std::vector<ValueHandle>& handles)
 {
     const auto edge = [&](float side, float value) {
         return TurnLimit{ .Centre = joint.Centre, .Axis = joint.Axis, .Zero = joint.Zero, .Side = side,
                           .Value = ToDegrees(value) };
     };
-    handles.push_back(Handle("joint:max", std::string(label), edge(1.0f, allowed.MaxTurn), begin,
+    handles.push_back(Handle("joint:max", std::format("{} this far", does), edge(1.0f, allowed.MaxTurn), begin,
                              [](AnatomyPart& changed, float degrees) { changed.Joint.MaxTurn = ToRadians(degrees); }));
-    handles.push_back(Handle("joint:min", std::string(label), edge(-1.0f, allowed.MinTurn), begin,
+    handles.push_back(Handle("joint:min", std::format("{} back this far", does), edge(-1.0f, allowed.MinTurn), begin,
                              [](AnatomyPart& changed, float degrees) { changed.Joint.MinTurn = ToRadians(degrees); }));
 }
 } // namespace
@@ -64,7 +75,7 @@ std::vector<ValueHandle> HandlesOfPart(const PosedCharacter& posed, const Anatom
         AppendTurnHandles(*joint, at.Joint, "Bends", begin, handles);
     else
     {
-        handles.push_back(Handle("joint:lean", "Leans",
+        handles.push_back(Handle("joint:lean", "Leans this far",
                                  AngleFan{ .Apex = joint->Centre, .Axis = joint->Axis, .Across = std::nullopt,
                                            .Value = ToDegrees(at.Joint.Swing), .Largest = kWidestLean },
                                  begin, [](AnatomyPart& changed, float degrees) {

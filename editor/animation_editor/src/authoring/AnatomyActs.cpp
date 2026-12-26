@@ -4,6 +4,7 @@
 #include "authoring/AnatomyCharacter.h"
 #include "authoring/AnatomyMirror.h"
 #include "authoring/AnatomyReading.h"
+#include "authoring/AnatomyRoom.h"
 
 #include <math/Angle.h>
 #include <math/geometry/3d/OrthonormalBasis.h>
@@ -25,11 +26,28 @@ std::optional<std::size_t> Across(const AnatomyCharacter& character, const Anato
     return sides == AnatomySides::Both ? OppositePart(body, character.Skeleton, character.Bound, part) : std::nullopt;
 }
 
-void AddOpposite(const AnatomyCharacter& character, std::uint16_t bone, std::vector<std::uint16_t>& bones)
+// The same bones, and those across the middle from them; for one the guess has a part on, only where it has one there.
+std::vector<std::uint16_t> OnBothSides(const AnatomyCharacter& character, const AnatomyFit& guess,
+                                       std::span<const std::uint16_t> bones)
 {
-    if (const std::optional<std::uint16_t> across = OppositeJoint(character.Skeleton, character.Bound, bone);
-        across && std::ranges::find(bones, *across) == bones.end())
-        bones.push_back(*across);
+    std::vector<std::uint16_t> both(bones.begin(), bones.end());
+    for (const std::uint16_t bone : bones)
+        if (const std::optional<std::uint16_t> across = OppositeJoint(character.Skeleton, character.Bound, bone);
+            across && std::ranges::find(both, *across) == both.end()
+            && (guess.PartOn(*across) || !guess.PartOn(bone)))
+            both.push_back(*across);
+    return both;
+}
+
+// Of the bones to keep parts on and those of loose parts, the ones the guess would have to set apart.
+std::vector<std::uint16_t> BonesToSetApart(const AnatomyReading& reading, std::span<const std::uint16_t> asked)
+{
+    std::vector<std::uint16_t> bones(asked.begin(), asked.end());
+    for (const std::size_t part : LooseParts(reading.Body))
+        if (reading.Bones[part])
+            bones.push_back(*reading.Bones[part]);
+    std::erase_if(bones, [&](std::uint16_t bone) { return reading.Guess.PartOn(bone).has_value(); });
+    return bones;
 }
 
 AnatomyJoint JointAgainst(const AnatomyCharacter& character, const AnatomyReading& reading, std::size_t part,
@@ -91,37 +109,35 @@ AnatomyJoint PlainJoint(AnatomyJointKind kind, const Vec3d& along)
 }
 } // namespace
 
-AnatomyData KeepGuesses(const AnatomyCharacter& character, const AnatomyReading& reading,
-                        std::span<const std::size_t> guesses, AnatomySides sides)
+AnatomyKeeping KeepPartsOn(const AnatomyCharacter& character, const AnatomyReading& reading,
+                           std::span<const std::uint16_t> bones, AnatomySides sides)
 {
-    std::vector<std::size_t> kept(guesses.begin(), guesses.end());
-    for (const std::size_t guess : guesses)
+    const std::vector<std::uint16_t> asked = sides == AnatomySides::Both
+                                               ? OnBothSides(character, reading.Guess, bones)
+                                               : std::vector<std::uint16_t>(bones.begin(), bones.end());
+    std::vector<std::uint16_t> apart = BonesToSetApart(reading, asked);
+    std::optional<AnatomyFit> further;
+    if (!apart.empty())
     {
-        const std::optional<std::uint16_t> across =
-            sides == AnatomySides::Both
-                ? OppositeJoint(character.Skeleton, character.Bound, reading.Guess.Parts[guess].Bone)
-                : std::nullopt;
-        const std::optional<std::size_t> other = across ? reading.Guess.PartOn(*across) : std::nullopt;
-        if (other && std::ranges::find(kept, *other) == kept.end())
-            kept.push_back(*other);
+        apart.insert(apart.end(), reading.Around.begin(), reading.Around.end());
+        further = GuessWith(character, reading.Fineness, std::move(apart));
     }
-    return WithGuessesKept(reading.Body, reading.Guess, character.Skeleton, kept);
-}
-
-AnatomyData AddPartOn(const AnatomyCharacter& character, const AnatomyReading& reading, std::uint16_t bone,
-                      AnatomySides sides)
-{
-    std::vector<std::uint16_t> added{ bone };
-    if (sides == AnatomySides::Both)
-        AddOpposite(character, bone, added);
-    std::vector<std::uint16_t> apart = reading.Around;
-    apart.insert(apart.end(), added.begin(), added.end());
-    const AnatomyFit guess = GuessWith(character, reading.Fineness, std::move(apart));
+    const AnatomyFit& guess = further ? *further : reading.Guess;
     std::vector<std::size_t> kept;
-    for (const std::uint16_t one : added)
-        if (const std::optional<std::size_t> part = guess.PartOn(one))
+    for (const std::uint16_t bone : asked)
+        if (const std::optional<std::size_t> part = guess.PartOn(bone))
             kept.push_back(*part);
-    return WithGuessesKept(reading.Body, guess, character.Skeleton, kept);
+
+    AnatomyKeeping keeping{ .Body = WithGuessesKept(reading.Body, guess, character.Skeleton, kept) };
+    keeping.HasRoom = FitsInABody(keeping.Body);
+    for (std::size_t part = reading.Body.Parts.size(); part < keeping.Body.Parts.size(); ++part)
+    {
+        const bool wanted = std::ranges::any_of(asked, [&](std::uint16_t bone) {
+            return character.Skeleton.Joints[bone].Name == keeping.Body.Parts[part].Bone;
+        });
+        (wanted ? keeping.Asked : keeping.Joining).push_back(part);
+    }
+    return keeping;
 }
 
 AnatomyData RemovePart(const AnatomyCharacter& character, const AnatomyData& body, std::size_t part, AnatomySides sides)
@@ -139,11 +155,17 @@ AnatomyData ChangePart(const AnatomyCharacter& character, AnatomyData body, std:
                                        : body;
 }
 
+std::size_t ShapesSplittingAdds(const AnatomyCharacter& character, const AnatomyData& body, std::size_t part,
+                                AnatomySides sides)
+{
+    return Across(character, body, part, sides) ? 2 : 1;
+}
+
 AnatomyData SplitShape(const AnatomyCharacter& character, const AnatomyReading& reading, std::size_t part,
                        std::size_t shape, AnatomySides sides)
 {
-    const std::size_t added = Across(character, reading.Body, part, sides) ? 2 : 1;
-    if (!reading.Bones[part] || ShapeCount(reading.Body) + added > kMostBodyParts)
+    if (!reading.Bones[part]
+        || ShapesSplittingAdds(character, reading.Body, part, sides) > RoomForShapes(reading.Body))
         return reading.Body;
     const std::array<CollisionShape, 2> halves =
         FitInTwo(character.Flesh, FleshOfShape(character, reading, part, shape), character.Bound[*reading.Bones[part]])
@@ -212,10 +234,10 @@ AnatomyData UseGuessFor(const AnatomyCharacter& character, const AnatomyReading&
     return Refitted(reading.Body, reading.Guess, character.Skeleton, follows);
 }
 
-std::vector<Quatf> ClipTurns(const AnatomyCharacter& character, const AnatomyReading& reading, std::size_t part)
+AnatomyData AllowWhatClipsUse(const AnatomyCharacter& character, const AnatomyReading& reading, std::size_t part,
+                              AnatomySides sides)
 {
-    const std::int16_t held = reading.Body.Parts[part].HangsFrom;
-    if (held == kHangsFromNothing || !reading.Bones[part] || !reading.Bones[static_cast<std::size_t>(held)])
-        return {};
-    return TurnsAgainst(character.Moments, *reading.Bones[part], *reading.Bones[static_cast<std::size_t>(held)]);
+    return ChangePart(character, reading.Body, part, [&](AnatomyPart& changed) {
+        changed.Joint = WidenedTo(changed.Joint, reading.Used[part]);
+    }, sides);
 }

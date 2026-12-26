@@ -22,7 +22,7 @@ void NameAndBend(AnatomyFit& fit, const AnatomyCharacter& character)
 } // namespace
 
 AnatomyCharacter MakeAnatomyCharacter(SkeletonData skeleton, BoundFlesh flesh,
-                                      std::span<const AnimationClipData* const> clips)
+                                      std::span<const NamedClip> clips)
 {
     AnatomyCharacter character;
     character.Bound = BoundJoints(skeleton);

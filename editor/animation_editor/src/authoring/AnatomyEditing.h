@@ -38,6 +38,8 @@ public:
 
 private:
     [[nodiscard]] bool Open();
+    // Null once something else has ended the edit.
+    [[nodiscard]] DataDocument* EditedDocument() const;
     // The document as it was before the open edit, and then changed to `after`.
     void Put(const AnatomyData& after);
     void Make(const AnatomyData& body);
@@ -45,8 +47,8 @@ private:
     AnimationPreviewWorkspace& Workspace;
     AnatomySubject& Subject;
     ProjectFileSteps* Files;
-    // Only compared and looked up again, never read through: a document may close mid-edit.
-    const DataDocument* Editing = nullptr;
+    // What the open edit began on, by its path: it may close mid-edit, or the rig come to name another.
+    std::string Edited;
     AnatomyData Before_;
     std::string Error_;
 };

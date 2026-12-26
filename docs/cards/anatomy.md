@@ -40,6 +40,8 @@ Snapshot `1c07c5170` (2026-12-24). Layer: gameplay simulation, above anim and ph
 - No body outlives its character, anatomy or zone: `PosedHitBody.NothingIsLeftWhenTheCharacterItsAnatomyOrItsZoneGoes` (`test/runtime/PosedHitBodyTests.cpp`).
 - Workers and a window change nothing: `PosedHitBody.TheSamePartsAreInTheSamePlacesWithOrWithoutAWindowForAnyWorkerCount` (`test/runtime/PosedHitBodyTests.cpp`).
 - A fault names the part: `AnatomyData.AFaultNamesThePart` (`test/runtime/AnatomyDataTests.cpp`).
+- What no schema has checked is read without a fault: `AnatomyData.WhatNoSchemaHasCheckedReadsAsWhatItSaysAndNothingForTheRest` (`test/runtime/AnatomyDataTests.cpp`).
+- What the editor writes is what this loads, after every act: `AnatomyLensTest.EveryKeepLeavesABodyTheGameLoads` and `AnatomyLensTest.APartRemovedFromTheMiddleLeavesABodyTheGameLoads` (`test/editor/AnatomyLensTests.cpp`). The format is read here and written in `editor/animation_editor/src/authoring/AnatomyWriting.cpp`, so a change to it touches both.
 - anim and physics do not include each other or this: rule N of `scripts/check_engine_layering.sh`.
 
 ### Unchecked
@@ -48,8 +50,8 @@ Snapshot `1c07c5170` (2026-12-24). Layer: gameplay simulation, above anim and ph
 
 ## 6. Size
 
-- 1,145 lines in 13 files.
-- CCN 12 `AnatomyBindings::Resolve` (`engine/src/anatomy/AnatomyBinding.cpp`); CCN 11 `PosedHitBodySystem::PosedAnatomyOf` (`engine/src/anatomy/PosedHitBodySystem.cpp`); CCN 10 `ReadParts` (`engine/src/anatomy/AnatomyData.cpp`).
+- 1,175 lines in 13 files.
+- CCN 12 `AnatomyBindings::Resolve` (`engine/src/anatomy/AnatomyBinding.cpp`); CCN 11 `PosedHitBodySystem::PosedAnatomyOf` (`engine/src/anatomy/PosedHitBodySystem.cpp`); CCN 11 `FaultOfParts` (`engine/src/anatomy/AnatomyData.cpp`).
 
 ## 7. Docs that contradict the code
 

@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -29,8 +30,12 @@ public:
     [[nodiscard]] const std::string& Missing() const { return Missing_; }
     [[nodiscard]] const AnatomyCharacter& Character() const { return Character_; }
     [[nodiscard]] const AnatomyReading& Reading() const { return Reading_; }
+    // Moves on whenever the reading does.
+    [[nodiscard]] std::uint64_t ReadingCount() const { return Readings; }
     // The rig's anatomy, open in the editor; null where the rig names none.
     [[nodiscard]] DataDocument* Document() const;
+    // The rig's own document, while it has something to save: naming the anatomy there is part of it.
+    [[nodiscard]] const DataDocument* UnsavedRig() const;
     // Whether the pose on the stage is this character's.
     [[nodiscard]] bool IsOnStage() const;
     // What a hit can count as somewhere in the project's anatomies.
@@ -63,12 +68,15 @@ private:
     [[nodiscard]] Source SourceNow() const;
     void ReadCharacter(const Source& before);
     void OpenAnatomy(const std::string& path);
-    [[nodiscard]] std::vector<const AnimationClipData*> RigClips() const;
+    [[nodiscard]] std::vector<NamedClip> RigClips() const;
+    // The anatomy the open rig names as it stands, which its last valid version may not.
+    [[nodiscard]] std::string NamedInRig() const;
 
     AnimationPreviewWorkspace& Workspace;
     SkeletonMeshReader Meshes;
     Source From;
-    Seen Read;
+    // As it was last read; none while there is nothing to read it against.
+    std::optional<Seen> Read;
     // Counts what changed outside the document's own steps too: what it extends, a file read again.
     std::uint64_t Changes = 0;
     std::size_t Observing = 0;
@@ -77,5 +85,6 @@ private:
     std::vector<std::string> Regions;
     AnatomyCharacter Character_;
     AnatomyReading Reading_;
+    std::uint64_t Readings = 0;
     std::size_t Fineness_ = kUsualFineness;
 };

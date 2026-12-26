@@ -7,19 +7,28 @@ add_library(animation_authoring STATIC
     src/authoring/AnatomyCharacter.cpp
     src/authoring/AnatomyDrawing.cpp
     src/authoring/AnatomyEditing.cpp
+    src/authoring/AnatomyFileProperties.cpp
     src/authoring/AnatomyFit.cpp
     src/authoring/AnatomyFolding.cpp
     src/authoring/AnatomyHandles.cpp
     src/authoring/AnatomyHangDrag.cpp
+    src/authoring/AnatomyHitProperties.cpp
+    src/authoring/AnatomyJointDrawing.cpp
+    src/authoring/AnatomyJointProperties.cpp
     src/authoring/AnatomyLens.cpp
     src/authoring/AnatomyMirror.cpp
     src/authoring/AnatomyNames.cpp
     src/authoring/AnatomyNamesByPlace.cpp
+    src/authoring/AnatomyNumberEdits.cpp
     src/authoring/AnatomyPartProperties.cpp
     src/authoring/AnatomyPlacement.cpp
+    src/authoring/AnatomyProblemProperties.cpp
     src/authoring/AnatomyProblems.cpp
     src/authoring/AnatomyReading.cpp
     src/authoring/AnatomyRegions.cpp
+    src/authoring/AnatomyRoom.cpp
+    src/authoring/AnatomyShapeProperties.cpp
+    src/authoring/AnatomySidesProperty.cpp
     src/authoring/AnatomyStageTool.cpp
     src/authoring/AnatomySubject.cpp
     src/authoring/AnatomyWriting.cpp

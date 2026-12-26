@@ -20,6 +20,8 @@ void NameGuesses(AnatomyFit& fit, std::span<const std::string> ofBones);
 
 // A part's name as somebody says it: "shin_l" is "left shin".
 [[nodiscard]] std::string SpokenPartName(std::string_view name);
+// Several of them: "left and right shin", or "left shin, head and chest".
+[[nodiscard]] std::string SpokenPartNames(std::span<const std::string> names);
 // The other way: "Left shin", and "shin_l" itself, are "shin_l". Empty for one with no letter or digit.
 [[nodiscard]] std::string PartNameFrom(std::string_view spoken);
 // "shin_r" for "shin_l", and the other way; a name with no side as it is.

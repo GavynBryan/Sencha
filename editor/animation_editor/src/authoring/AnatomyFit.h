@@ -40,6 +40,8 @@ struct AnatomyGuess
     // Its bone comes from no other part's, so it hangs from the one its flesh is nearest to.
     bool AgainstSkeleton = false;
     float Covered = 0.0f; // of its own points, the share within kFitSlack of the shape
+    // One shape follows its flesh poorly, and two do clearly better: a limb with a bend in it.
+    bool BetterInTwo = false;
     std::vector<std::uint32_t> Points{}; // of BoundFlesh
 };
 

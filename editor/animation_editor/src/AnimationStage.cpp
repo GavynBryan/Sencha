@@ -89,7 +89,11 @@ void AnimationStage::Show(const Rect2d& content)
         AppendPathStrokes(Workspace.Rig.Simulation,
                           ShownAnimationTick(Workspace.Rig.Simulation, Workspace.Rig.Navigation), marks.Strokes);
     if (Tool != nullptr)
+    {
+        if (const UiService* ui = EngineRef.TryUi(); ui != nullptr && ui->Capture().Mouse)
+            Tool->PointerLeft();
         Tool->Show(view, marks);
+    }
     Viewport->SetFills(std::move(marks.Fills));
     Viewport->SetStrokes(std::move(marks.Strokes));
     Picture->MarkDots(marks.Dots);

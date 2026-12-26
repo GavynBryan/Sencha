@@ -3,6 +3,8 @@
 
 #include "AnatomyStudio.h"
 
+#include "EditorTheme.h"
+
 #include <functional>
 #include <string>
 #include <vector>
@@ -216,4 +218,81 @@ TEST_F(AnatomyStageToolTest, ShapesThatAllButCoincideArePickedAndDraggedOneByOne
     EXPECT_NEAR(Part("head").Shapes[1].Shape.Radius, 0.17f, 0.005f);
     Undo();
     EXPECT_EQ(Written(), before);
+}
+
+TEST_F(AnatomyStageToolTest, EveryKnobAndEveryBandSaysWhatItIsWhenPointedAt)
+{
+    const std::vector<std::pair<DraggedKnob, std::string>> knobs{
+        { { "shin_l", "shape0:upper_end", 0.0f }, "Longer or shorter" },
+        { { "shin_l", "shape0:radius", 0.0f }, "Thicker or thinner" },
+        { { "shin_l", "joint:max", 0.0f }, "Bends this far" },
+        { { "shin_l", "joint:min", 0.0f }, "Bends back this far" },
+        { { "upper_arm_l", "joint:lean", 0.0f }, "Leans this far" },
+        { { "upper_arm_l", "joint:max", 0.0f }, "Twists this far" },
+    };
+    for (const auto& [knob, says] : knobs)
+    {
+        SCOPED_TRACE(knob.Part + " " + knob.Key);
+        Pick(knob.Part);
+        Show();
+        const std::vector<std::string> said = SaidAt(*Knob(knob.Key));
+        EXPECT_TRUE(std::ranges::any_of(said, [&](const std::string& text) { return text.starts_with(says); }));
+    }
+
+    Pick("shin_l");
+    ASSERT_TRUE(Body->Editing.Begin());
+    Body->CommitPart(*Body->PickedPart(), [](AnatomyPart& shin) {
+        shin.Joint.MinTurn = 0.0f;
+        shin.Joint.MaxTurn = ToRadians(20.0f);
+    });
+    (void)SaidAt({ 1.0f, 1.0f });
+    const AnimationStageMarks marks = Show();
+    const auto middleOf = [&](const Vec4& colour) {
+        std::vector<Vec2d> middles;
+        for (const EditorLineSegment& stroke : marks.Strokes)
+            if (stroke.Color == colour)
+                middles.push_back(PixelOf((stroke.A + stroke.B) * 0.5f));
+        EXPECT_FALSE(middles.empty());
+        return middles.empty() ? Vec2d{} : middles[middles.size() / 2];
+    };
+    EXPECT_TRUE(IsSaidAt(middleOf(EditorTheme::AnatomyUsed), "Its clips bend it from 0\xC2\xB0 to 60\xC2\xB0"));
+    EXPECT_TRUE(IsSaidAt(middleOf(EditorTheme::AnatomyPastLimit), "40\xC2\xB0 past its limit, furthest in kneel"));
+    EXPECT_TRUE(IsSaidAt(middleOf(EditorTheme::AnatomyNow), "Where it is now"));
+}
+
+TEST_F(AnatomyStageToolTest, NothingIsPointedAtOnceTheCardHasThePointer)
+{
+    Pick("shin_l");
+    const auto saysKnob = [this] {
+        const std::vector<PictureLabel> labels = Show().Labels;
+        return std::ranges::any_of(labels, [](const PictureLabel& label) { return label.Text.starts_with("Thicker"); });
+    };
+    (void)SaidAt(*Knob("shape0:radius"));
+    ASSERT_TRUE(saysKnob()) << "for as long as no event says otherwise";
+    Tool->PointerLeft();
+    EXPECT_FALSE(saysKnob());
+
+    for (const auto& [name, says] : { std::pair{ "forearm_l", "left forearm" },
+                                      std::pair{ "thigh_l", "Drag onto the part it hangs from" } })
+    {
+        SCOPED_TRACE(name);
+        const Vec2d there = MiddleOf(name);
+        ASSERT_TRUE(IsSaidAt(there, says));
+        Tool->PointerLeft();
+        EXPECT_TRUE(Show().Labels.empty());
+        EXPECT_TRUE(IsSaidAt(there, says)) << "and again when it comes back";
+    }
+}
+
+TEST_F(AnatomyStageToolTest, EveryGhostAClickKeepsIsBrightened)
+{
+    Undo();
+    ASSERT_TRUE(Parts().Parts.empty());
+    (void)SaidAt(PixelOf({ -0.1f, 0.3f, 0.0f }));
+    const AnimationStageMarks marks = Show();
+    const auto bright = std::ranges::count(marks.Strokes, EditorTheme::Hover, &EditorLineSegment::Color);
+    Body->Sides = AnatomySides::One;
+    (void)Show();
+    EXPECT_GT(bright, std::ranges::count(Show().Strokes, EditorTheme::Hover, &EditorLineSegment::Color))
+        << "both shins, the thighs and the pelvis, and not one shin alone";
 }

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <anatomy/AnatomyData.h>
-#include <math/Quat.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -21,18 +20,32 @@ enum class AnatomySides : std::uint8_t
     Both,
 };
 
-[[nodiscard]] AnatomyData KeepGuesses(const AnatomyCharacter& character, const AnatomyReading& reading,
-                                      std::span<const std::size_t> guesses, AnatomySides sides);
-// A part for a bone the guess has made part of another.
-[[nodiscard]] AnatomyData AddPartOn(const AnatomyCharacter& character, const AnatomyReading& reading,
-                                    std::uint16_t bone, AnatomySides sides);
+// What keeping parts of the guess comes to, for whoever says it before it is done and for doing it.
+struct AnatomyKeeping
+{
+    AnatomyData Body; // with them kept
+    // Of its parts, the new ones: those asked for, and those that come with them so that everything hangs together.
+    std::vector<std::size_t> Asked = {};
+    std::vector<std::size_t> Joining = {};
+    // The body can hold no such many: nothing of it is to be done.
+    bool HasRoom = true;
+
+    [[nodiscard]] std::size_t Added() const { return Asked.size() + Joining.size(); }
+};
+// Of a bone the guess has made part of another, a part of its own. With no bones, only what joins the body's loose
+// parts.
+[[nodiscard]] AnatomyKeeping KeepPartsOn(const AnatomyCharacter& character, const AnatomyReading& reading,
+                                         std::span<const std::uint16_t> bones, AnatomySides sides);
 [[nodiscard]] AnatomyData RemovePart(const AnatomyCharacter& character, const AnatomyData& body, std::size_t part,
                                      AnatomySides sides);
 
 using AnatomyPartChange = std::function<void(AnatomyPart&)>;
 [[nodiscard]] AnatomyData ChangePart(const AnatomyCharacter& character, AnatomyData body, std::size_t part,
                                      const AnatomyPartChange& change, AnatomySides sides);
-// One of a part's shapes made two, each fitted to its half of the flesh. Unchanged where the body can hold no more.
+// One of a part's shapes made two, each fitted to its half of the flesh. Unchanged where the body has no room for as
+// many as that adds.
+[[nodiscard]] std::size_t ShapesSplittingAdds(const AnatomyCharacter& character, const AnatomyData& body,
+                                              std::size_t part, AnatomySides sides);
 [[nodiscard]] AnatomyData SplitShape(const AnatomyCharacter& character, const AnatomyReading& reading, std::size_t part,
                                      std::size_t shape, AnatomySides sides);
 // Across the middle, the shape with the same number.
@@ -50,7 +63,6 @@ using AnatomyPartChange = std::function<void(AnatomyPart&)>;
 // A changed part as the guess has it again.
 [[nodiscard]] AnatomyData UseGuessFor(const AnatomyCharacter& character, const AnatomyReading& reading,
                                       std::size_t part, AnatomySides sides);
-
-// The turns the character's clips make of a part against what it hangs from.
-[[nodiscard]] std::vector<Quatf> ClipTurns(const AnatomyCharacter& character, const AnatomyReading& reading,
-                                           std::size_t part);
+// Its joint allowing what its clips use of it too.
+[[nodiscard]] AnatomyData AllowWhatClipsUse(const AnatomyCharacter& character, const AnatomyReading& reading,
+                                            std::size_t part, AnatomySides sides);

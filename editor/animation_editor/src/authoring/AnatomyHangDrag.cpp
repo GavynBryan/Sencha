@@ -44,7 +44,7 @@ void AnatomyHangDrag::Show(const PosedCharacter& posed, const PixelProjection& v
     }
     if (IsHeld())
     {
-        ShowHeld(posed, view, *part, *from, marks);
+        ShowHeld(posed, view, *part, *from, *Pointer, marks);
         return;
     }
     const std::optional<Vec3d> rest = EndAtRest(posed, view, *part, *from);
@@ -52,7 +52,7 @@ void AnatomyHangDrag::Show(const PosedCharacter& posed, const PixelProjection& v
     if (!at)
         return;
     Knob = at->Pixel;
-    const bool hot = (Pointer - at->Pixel).Magnitude() <= EditorUi::Px(kReachDp);
+    const bool hot = Pointer && (*Pointer - at->Pixel).Magnitude() <= EditorUi::Px(kReachDp);
     marks.Dots.push_back({ .Centre = at->Pixel, .Radius = EditorUi::Px(kKnobDp), .Selected = hot });
     if (reading.Body.Parts[*part].HangsFrom == kHangsFromNothing)
         marks.Strokes.push_back({ *from, *rest, EditorTheme::AnatomyPickedEdge, kLineWidth });
@@ -61,18 +61,18 @@ void AnatomyHangDrag::Show(const PosedCharacter& posed, const PixelProjection& v
 }
 
 void AnatomyHangDrag::ShowHeld(const PosedCharacter& posed, const PixelProjection& view, std::size_t part,
-                               const Vec3d& from, AnimationStageMarks& marks)
+                               const Vec3d& from, Vec2d pointer, AnimationStageMarks& marks)
 {
-    const Ray3d ray = view.RayThroughPixel(Pointer);
+    const Ray3d ray = view.RayThroughPixel(pointer);
     const float along = (from - ray.Origin).Dot(view.Forward()) / ray.Direction.Dot(view.Forward());
     marks.Strokes.push_back({ from, ray.Origin + ray.Direction * along, EditorTheme::AnatomyPickedEdge, kLineWidth });
-    marks.Dots.push_back({ .Centre = Pointer, .Radius = EditorUi::Px(kKnobDp), .Selected = true });
+    marks.Dots.push_back({ .Centre = pointer, .Radius = EditorUi::Px(kKnobDp), .Selected = true });
     Over = OtherPartUnder(posed, Body.Reading(), ray, part);
     if (!Over)
         return;
     const std::string onto = SpokenPartName(Body.Reading().Body.Parts[*Over].Name);
     const bool can = CanHold(part, *Over);
-    marks.Labels.push_back({ .At = Pointer,
+    marks.Labels.push_back({ .At = pointer,
                              .Text = can ? std::format("Hang it from the {}", onto)
                                          : std::format("The {} hangs from this part", onto),
                              .Warns = !can });
@@ -99,6 +99,12 @@ InputConsumed AnatomyHangDrag::OnInput(const InputEvent& event, PointerCapture& 
     capture.Acquire(PointerCaptureKind::Exclusive);
     Captured.emplace(capture);
     return InputConsumed::Yes;
+}
+
+void AnatomyHangDrag::PointerLeft()
+{
+    if (!IsHeld())
+        Pointer.reset();
 }
 
 InputConsumed AnatomyHangDrag::OnInputHeld(const InputEvent& event)

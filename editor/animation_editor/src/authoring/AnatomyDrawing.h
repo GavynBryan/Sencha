@@ -4,12 +4,14 @@
 
 #include <cstddef>
 #include <optional>
+#include <vector>
 
 class PixelProjection;
 struct AnatomyReading;
 struct AnimationStageMarks;
 
-// A body over its character: its parts, the guess's ghosts, what each hangs from and what is wrong with it.
+// A body over its character: its parts, the guess's ghosts, what each hangs from, a mark where something is wrong,
+// and words on what is picked or pointed at.
 struct DrawnBody
 {
     PosedCharacter Posed;
@@ -17,13 +19,10 @@ struct DrawnBody
     std::optional<std::size_t> Picked;
     std::size_t PickedShape = 0; // of the picked part
     std::optional<AnatomyHit> Pointed;
+    std::vector<std::size_t> Offered{}; // of the ghosts, those a click would keep
 
     void Draw(const PixelProjection& view, AnimationStageMarks& marks) const;
 };
-
-// What a part's joint allows, how much of it the clips use, and where the part is in it now.
-void DrawJoint(const PlacedJoint& joint, const AnatomyJoint& allowed, const PixelProjection& view,
-               AnimationStageMarks& marks);
 
 // The middle of a part's first shape, where what it hangs from is drawn to and from.
 [[nodiscard]] std::optional<Vec3d> MiddleOfPart(const PosedCharacter& posed, const AnatomyReading& reading,

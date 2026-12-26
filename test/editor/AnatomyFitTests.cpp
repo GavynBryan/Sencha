@@ -54,6 +54,7 @@ TEST(AnatomyFit, EveryLimbOfAPlainBodyIsAPartThatCoversIt)
     {
         names.push_back(part.Name);
         EXPECT_GE(part.Covered, 0.85f) << part.Name;
+        EXPECT_FALSE(part.BetterInTwo) << part.Name;
     }
     std::ranges::sort(names);
     EXPECT_EQ(names, (std::vector<std::string>{ "chest", "foot_l", "foot_r", "forearm_l", "forearm_r", "head", "pelvis",
@@ -69,6 +70,18 @@ TEST(AnatomyFit, AShapeLiesAlongItsLimbAndIsAsWide)
     // In its bone, whose own Y runs along it.
     EXPECT_NEAR(std::abs(shin.Shape.Orientation.RotateVector(Vec3d::Up()).Y), 1.0f, 0.001f);
     EXPECT_NEAR(shin.Shape.Center.Y, 0.19f, 0.01f);
+}
+
+TEST(AnatomyFit, ALimbWithABendInItIsSaidToBeBetterInTwo)
+{
+    const std::vector<PlainBody::Bone> bones{ { "blade", "", { 0.0f, 0.0f, 0.0f }, { 0.0f, 0.6f, 0.0f }, 0.04f } };
+    const PlainBody::Bone onward{ "blade", "", { 0.0f, 0.6f, 0.0f }, { 0.6f, 0.6f, 0.0f }, 0.04f };
+    SkinnedMeshData mesh = PlainBody::MeshOf(bones);
+    ASSERT_FALSE(FitAnatomy(FleshOf(mesh), PlainBody::SkeletonOf(bones), kUsual).Parts.front().BetterInTwo);
+    PlainBody::AppendTube(mesh, onward, 0);
+    const AnatomyFit fit = FitAnatomy(FleshOf(mesh), PlainBody::SkeletonOf(bones), kUsual);
+    ASSERT_EQ(fit.Parts.size(), 1u);
+    EXPECT_TRUE(fit.Parts.front().BetterInTwo) << fit.Parts.front().Covered;
 }
 
 TEST(AnatomyFit, AShapeFollowsTheSkinHoweverItsVerticesAreCrowded)
@@ -244,6 +257,41 @@ TEST(AnatomyFit, BonesWhoseNamesSayNothingAreNamedByTheirPlaceHoweverFineThePart
     EXPECT_EQ(On(NamedFit(skeleton, kUsual), "shin_l")->Name, "shin_l");
 }
 
+TEST(AnatomyFit, LeftIsTheLeftOfOneWhoFacesTheEnginesForward)
+{
+    // Who faces forward has this to the right.
+    const Vec3d right = Vec3d::Forward().Cross(Vec3d::Up());
+    std::vector<PlainBody::Bone> bones = PlainBody::Bones();
+    const auto foot = std::ranges::find(bones, "foot_l", &PlainBody::Bone::Name);
+    ASSERT_GT((foot->To - foot->From).Dot(Vec3d::Forward()), 0.2f) << "his toes point forward";
+    for (PlainBody::Bone& bone : bones)
+        for (std::string* name : { &bone.Name, &bone.Parent })
+            if (name->ends_with("_l") || name->ends_with("_r"))
+                *name = (name->ends_with("_l") ? "Left " : "Right ") + name->substr(0, name->size() - 2);
+    const BoundFlesh flesh = FleshOf(PlainBody::MeshOf(bones));
+    SkeletonData skeleton = PlainBody::SkeletonOf(bones);
+    const AnatomyFit fit = FitAnatomy(flesh, skeleton, kUsual);
+    const std::vector<Transform3f> bound = BoundJoints(skeleton);
+    const std::vector<std::string> byName = PartNamesOf(fit, fit, flesh, skeleton, bound);
+    for (std::size_t joint = 0; joint < skeleton.Joints.size(); ++joint)
+        skeleton.Joints[joint].Name = "Bone." + std::to_string(joint);
+    const std::vector<std::string> byPlace = PartNamesOf(fit, fit, flesh, skeleton, bound);
+
+    int sided = 0;
+    for (const AnatomyGuess& part : fit.Parts)
+    {
+        const std::string& bone = bones[part.Bone].Name;
+        if (!bone.starts_with("Left") && !bone.starts_with("Right"))
+            continue;
+        ++sided;
+        const std::string side = bone.starts_with("Left") ? "_l" : "_r";
+        EXPECT_EQ(bones[part.Bone].From.Dot(right) < 0.0f, side == "_l") << bone;
+        EXPECT_TRUE(byName[part.Bone].ends_with(side)) << bone << " is called " << byName[part.Bone];
+        EXPECT_TRUE(byPlace[part.Bone].ends_with(side)) << bone << " is called " << byPlace[part.Bone];
+    }
+    EXPECT_EQ(sided, 10);
+}
+
 TEST(AnatomyFit, OneOnFourLegsHasFrontAndBackOnesAndATail)
 {
     std::vector<PlainBody::Bone> bones{
@@ -274,4 +322,8 @@ TEST(AnatomyFit, APartsNameIsSpokenWithItsSideFirst)
     EXPECT_EQ(SpokenPartName("shin_l"), "left shin");
     EXPECT_EQ(SpokenPartName("upper_arm_r"), "right upper arm");
     EXPECT_EQ(SpokenPartName("pelvis"), "pelvis");
+    const auto together = [](std::vector<std::string> names) { return SpokenPartNames(names); };
+    EXPECT_EQ(together({ "shin_l", "shin_r" }), "left and right shin");
+    EXPECT_EQ(together({ "shin_l", "head", "chest" }), "left shin, head and chest");
+    EXPECT_EQ(together({ "head" }), "head");
 }

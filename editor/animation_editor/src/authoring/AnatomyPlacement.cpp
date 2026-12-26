@@ -1,6 +1,5 @@
 #include "authoring/AnatomyPlacement.h"
 
-#include "authoring/AnatomyActs.h"
 #include "authoring/AnatomyCharacter.h"
 #include "authoring/AnatomyReading.h"
 
@@ -121,7 +120,7 @@ std::optional<PlacedJoint> PlaceJoint(const PosedCharacter& posed, const Anatomy
     const Quatf turn = TurnFromBound(now.Rotation, holding, bound[bone].Rotation, bound[above].Rotation);
     placed.Turn = TwistAbout(turn, at.Joint.Axis);
     placed.Lean = SwingFrom(turn, at.Joint.Axis);
-    placed.Used = BendAbout(at.Joint.Axis, ClipTurns(posed.Character, reading, part));
+    placed.Used = reading.Used[part];
     placed.Lies = now.Rotation.RotateVector(at.Joint.Kind == AnatomyJointKind::Cone ? at.Joint.Axis : zero);
     return placed;
 }

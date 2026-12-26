@@ -6,6 +6,7 @@
 #include "authoring/AnatomyChanges.h"
 #include "authoring/AnatomyFit.h"
 #include "authoring/AnatomyNames.h"
+#include "authoring/AnatomyRoom.h"
 
 #include <math/Angle.h>
 
@@ -61,6 +62,7 @@ TEST(AnatomyChanges, AGuessHangsFromTheNearestOneKeptAboveItWhateverOrderTheyAre
     const std::size_t thigh = *fit.PartOn(PlainBody::IndexOf("thigh_l"));
 
     AnatomyData body = WithGuessesKept({}, fit, kSkeleton, std::array{ shin });
+    ASSERT_EQ(body.Parts.size(), 1u) << "one alone is a body";
     EXPECT_EQ(HeldBy(body, "shin_l"), "");
     body = WithGuessesKept(std::move(body), fit, kSkeleton, std::array{ pelvis });
     EXPECT_EQ(HeldBy(body, "shin_l"), "pelvis");
@@ -145,20 +147,42 @@ TEST(AnatomyChanges, WhatHungFromAPartThatIsRemovedHangsFromWhatItHungFrom)
     EXPECT_EQ(HeldBy(body, "foot_r"), "shin_r");
 }
 
-TEST(AnatomyChanges, ABodyFillsUpAtThirtyTwoPartsOrSixtyFourShapes)
+TEST(AnatomyChanges, GuessesThatShareNothingAreKeptWithThoseUpToWhereTheyMeet)
 {
     const AnatomyFit fit = FitTo(0.17f);
-    AnatomyData parts;
-    while (parts.Parts.size() < kMostAnatomyParts - 1)
-        parts.Parts.push_back({ .Name = "p" + std::to_string(parts.Parts.size()), .Bone = "x", .Joint = {}, .Shapes = { {} } });
-    EXPECT_FALSE(HoldsNoMoreParts(parts));
-    parts = WithGuessesKept(std::move(parts), fit, kSkeleton, std::array<std::size_t, 3>{ 0, 1, 2 });
-    EXPECT_EQ(parts.Parts.size(), kMostAnatomyParts);
-    EXPECT_TRUE(HoldsNoMoreParts(parts));
+    const auto on = [&](const char* bone) { return *fit.PartOn(PlainBody::IndexOf(bone)); };
+    const AnatomyData legs = WithGuessesKept({}, fit, kSkeleton, std::array{ on("shin_l"), on("shin_r") });
+    std::vector<std::string> names;
+    for (const AnatomyPart& part : legs.Parts)
+        names.push_back(part.Name);
+    std::ranges::sort(names);
+    EXPECT_EQ(names, (std::vector<std::string>{ "pelvis", "shin_l", "shin_r", "thigh_l", "thigh_r" }));
+    EXPECT_EQ(LooseParts(legs), (std::vector<std::size_t>{ *PartNamed(legs, "pelvis") }));
 
-    AnatomyData shapes;
-    shapes.Parts.push_back({ .Name = "p", .Bone = "x", .Joint = {}, .Shapes = std::vector<AnatomyShape>(kMostBodyParts) });
-    EXPECT_EQ(WithGuessesKept(shapes, fit, kSkeleton, std::array<std::size_t, 1>{ 0 }).Parts.size(), 1u);
-    shapes.Parts.front().Shapes.pop_back();
-    EXPECT_EQ(WithGuessesKept(shapes, fit, kSkeleton, std::array<std::size_t, 1>{ 0 }).Parts.size(), 2u);
+    const AnatomyData arms = WithGuessesKept({}, fit, kSkeleton, std::array{ on("forearm_l"), on("upper_arm_r") });
+    EXPECT_TRUE(PartNamed(arms, "chest"));
+    EXPECT_FALSE(PartNamed(arms, "pelvis")) << "they meet at the chest";
+    EXPECT_EQ(LooseParts(arms).size(), 1u);
+}
+
+TEST(AnatomyRoom, ABodyHasRoomForThirtyTwoPartsAndSixtyFourShapesAndSaysWhichItLacks)
+{
+    AnatomyData body;
+    while (body.Parts.size() < kMostAnatomyParts)
+        body.Parts.push_back({ .Name = "p", .Bone = "x", .Joint = {}, .Shapes = { {} } });
+    EXPECT_TRUE(FitsInABody(body));
+    EXPECT_EQ(RoomForParts(body), 0u);
+    EXPECT_EQ(WhyNoRoomForParts(body, 1), "A body has at most 32 parts, and this one has them all.");
+    body.Parts.push_back({ .Name = "p", .Bone = "x", .Joint = {}, .Shapes = {} });
+    EXPECT_FALSE(FitsInABody(body));
+
+    body.Parts.assign(1, { .Name = "p", .Bone = "x", .Joint = {}, .Shapes = std::vector<AnatomyShape>(kMostBodyParts - 1) });
+    EXPECT_EQ(RoomForParts(body), 1u);
+    EXPECT_EQ(WhyNoRoomForParts(body, 3), "There is room for 1 more shape, and this takes 3.");
+    EXPECT_EQ(WhyNoRoomForShapes(body, 2), "There is room for 1 more shape, and this takes 2.");
+    body.Parts.front().Shapes.emplace_back();
+    EXPECT_TRUE(FitsInABody(body));
+    EXPECT_EQ(WhyNoRoomForParts(body, 1), "A body has at most 64 shapes, and this one has them all.");
+    body.Parts.front().Shapes.emplace_back();
+    EXPECT_FALSE(FitsInABody(body));
 }

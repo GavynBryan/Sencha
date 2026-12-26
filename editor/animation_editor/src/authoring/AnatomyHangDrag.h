@@ -23,6 +23,7 @@ public:
     // Once a frame: also what ends a drag whose part has gone.
     void Show(const PosedCharacter& posed, const PixelProjection& view, AnimationStageMarks& marks);
     InputConsumed OnInput(const InputEvent& event, PointerCapture& capture);
+    void PointerLeft();
     bool Cancel();
 
     [[nodiscard]] bool IsHeld() const { return Now == Phase::Held; }
@@ -39,7 +40,7 @@ private:
     [[nodiscard]] std::optional<Vec3d> EndAtRest(const PosedCharacter& posed, const PixelProjection& view,
                                                  std::size_t part, const Vec3d& from) const;
     void ShowHeld(const PosedCharacter& posed, const PixelProjection& view, std::size_t part, const Vec3d& from,
-                  AnimationStageMarks& marks);
+                  Vec2d pointer, AnimationStageMarks& marks);
     InputConsumed OnInputHeld(const InputEvent& event);
     void Rest();
     void Drop();
@@ -47,7 +48,8 @@ private:
 
     AnatomyAuthoring& Body;
     Phase Now = Phase::Resting;
-    Vec2d Pointer{};
+    // Always there while the end is held.
+    std::optional<Vec2d> Pointer;
     // Where the end was last drawn; none while nothing can be dragged.
     std::optional<Vec2d> Knob;
     std::optional<std::size_t> Over;
