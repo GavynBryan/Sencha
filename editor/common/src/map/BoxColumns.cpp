@@ -47,21 +47,15 @@ public:
     // In the first gap its arrows cross on their way.
     void MakeRoomFor(const LabelStack& labels)
     {
-        const MapArrow& arrow = Map.Arrows[labels.Arrows.front()];
-        const Spot& from = Spots[arrow.From];
-        const Spot& to = Spots[arrow.To];
-        if (from.Group == to.Group && from.Column != to.Column)
+        bool isMadeForStraight = false;
+        for (const std::size_t index : labels.Arrows)
         {
-            float& room = Columns[from.Column < to.Column ? from.Column : from.Column - 1].RoomAfter;
-            room = std::max(room, UpToGrid(labels.Size.X + kAroundLabels));
-            return;
+            const MapArrow& arrow = Map.Arrows[index];
+            if (arrow.Outlet && arrow.From != arrow.To)
+                Widen(Columns[Spots[arrow.From].Column], labels.Size.X);
+            else if (!std::exchange(isMadeForStraight, true))
+                MakeRoomOnTheWay(arrow, labels);
         }
-        const bool runsDown = from.Column == to.Column && from.Row < to.Row;
-        const std::size_t row = runsDown ? from.Row + 1 : from.Row;
-        float& room = row == 0 ? RoomOverGroup[from.Group] : RoomOverBox[Columns[from.Column].Boxes[row]];
-        // A loop rises above its box, each further than the one before.
-        const float loops = arrow.From == arrow.To ? static_cast<float>(labels.Arrows.size() + 1) * Metrics::kNote : 0.0f;
-        room = std::max(room, UpToGrid(labels.Size.Y + loops + kAroundLabels));
     }
 
     [[nodiscard]] std::vector<Rect2d> Place() const
@@ -103,6 +97,29 @@ private:
         std::vector<std::size_t> Boxes;
         float RoomAfter = kBetweenRanks;
     };
+
+    // One from an outlet runs out to the right wherever it leads.
+    static void Widen(Column& column, float labels)
+    {
+        column.RoomAfter = std::max(column.RoomAfter, UpToGrid(labels + kAroundLabels));
+    }
+
+    void MakeRoomOnTheWay(const MapArrow& arrow, const LabelStack& labels)
+    {
+        const Spot& from = Spots[arrow.From];
+        const Spot& to = Spots[arrow.To];
+        if (from.Group == to.Group && from.Column != to.Column)
+        {
+            Widen(Columns[from.Column < to.Column ? from.Column : from.Column - 1], labels.Size.X);
+            return;
+        }
+        const bool runsDown = from.Column == to.Column && from.Row < to.Row;
+        const std::size_t row = runsDown ? from.Row + 1 : from.Row;
+        float& room = row == 0 ? RoomOverGroup[from.Group] : RoomOverBox[Columns[from.Column].Boxes[row]];
+        // A loop rises above its box, each further than the one before.
+        const float loops = arrow.From == arrow.To ? static_cast<float>(labels.Arrows.size() + 1) * Metrics::kNote : 0.0f;
+        room = std::max(room, UpToGrid(labels.Size.Y + loops + kAroundLabels));
+    }
 
     void AddGroup(std::size_t first)
     {
