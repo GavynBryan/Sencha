@@ -21,7 +21,9 @@ asks has none, and the frame pays one resource lookup.
 
 - **Zones** remember an authored entity that is gone: `ZoneStateStore` records
   authored minus live, so nothing extra is written.
-- **Replication** sends the destroy of every replicated entity that ended. A
+- **Replication** sends the destroy of every replicated entity that ended. One a
+  level placed is replicated when it is authored `Replicated`
+  (`docs/gameplay/responses.md`, "What another machine can be told of"). A
   client told that a prefab root ended despawns the whole prefab group it built
   for it (`INetPrefabSpawner::Despawn`), so a root spawned from a prefab needs no
   other path on the authority: the group's other members are all parented under

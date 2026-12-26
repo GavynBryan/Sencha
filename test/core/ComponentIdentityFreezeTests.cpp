@@ -84,6 +84,7 @@ constexpr FrozenComponent kFrozenComponents[] = {
     { "sencha.navigation.agent",              0x775C60F13B8FA8C4ull },
     { "sencha.navigation.agent_request",      0x6F37578BCE0A31B6ull },
     { "sencha.navigation.agent_progress",     0x2A3EC3789676632Aull },
+    { "sencha.navigation.geometry",           0xA464D6E2743D20F7ull },
     { "Camera",                               0x54D1B2A64667E32Eull },
     { "sencha.camera_exclusion",              0x89656FFE274865DDull },
     { "sencha.camera_subject",                0xDE0D3B8A97EE7B69ull },

@@ -22,17 +22,12 @@ class World;
 // proportional to what actually moves rather than to what exists.
 //=============================================================================
 
-//-----------------------------------------------------------------------------
-// NetReplicated
-//
-// Opts one entity into replication. Deliberately per-entity rather than implied
-// by carrying a replicated component: nearly everything in a level has a
-// transform, and almost none of it is worth a byte per tick.
-//
-// The authority reads this. On a client it means nothing, because a client
-// sends no state.
-//-----------------------------------------------------------------------------
-struct SENCHA_COMPONENT("sencha.net_replicated") NetReplicated
+// The authority tells every peer of an entity that carries this, and of its end. Opt-in, so that a level's
+// geometry costs the wire nothing. It means nothing on a client. docs/gameplay/responses.md, "What another machine can be told of".
+struct SENCHA_COMPONENT("sencha.net_replicated")
+       SENCHA_SCHEMA("Replicated")
+       SENCHA_SCENE_CHUNK("NREP")
+NetReplicated
 {
 };
 

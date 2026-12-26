@@ -2300,7 +2300,9 @@ things this pass landed.
 
   *Since 2026-12-24 a level's dynamic bodies are both authored and replicated
   (`docs/physics/rigid-bodies.md`, "Bodies on a client"), so half of the trigger
-  below has come. What seeding them costs has not been measured in a session.*
+  below has come. What seeding them costs has not been measured in a session.
+  Since 2026-12-25 content can mark any placed entity `Replicated`, which is the
+  other half.*
 
   The other half optimizes something no content does. **Zero replicated authored
   entities exist anywhere in the tree**: level geometry carries neither
