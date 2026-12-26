@@ -1,5 +1,7 @@
 #include <logic/graph/LogicGraphDesc.h>
 
+#include "../steps/LogicStepKindList.h"
+
 #include <authored/AuthoredDataRead.h>
 #include <core/metadata/DataSchemaFields.h>
 #include <core/text/JoinText.h>
@@ -14,10 +16,18 @@
 
 namespace
 {
-constexpr std::array<std::string_view, 9> kExitMembers = { "key",      "to",   "end",  "on_event", "at",
-                                                           "anywhere", "with", "when", "as" };
-constexpr std::array<std::string_view, 4> kExitEventMembers = { "at", "anywhere", "with", "as" };
-constexpr std::array<std::string_view, 3> kStateHoldMembers = { "key", "hold", "arguments" };
+constexpr std::array<LogicStepMember, 8> kExitMembers = { {
+    { .Name = "to", .Form = LogicMemberForm::State, .Label = "Leads to" },
+    { .Name = "end", .Form = LogicMemberForm::Mark, .Label = "Ends the graph" },
+    { .Name = "on_event", .Form = LogicMemberForm::Event, .Label = "When this happens",
+      .Summary = "Left out, it is taken once its conditions hold." },
+    kHeardAt,
+    kHeardAnywhere,
+    kHeardWith,
+    kHeardWhen,
+    kHeardAs,
+} };
+constexpr std::array<std::string_view, 1> kKeyed = { "key" };
 
 DataFieldSchema KeyField(std::string summary)
 {
@@ -104,17 +114,28 @@ bool ReadStateExit(const JsonValue& authored, const std::string& path, LogicStat
 {
     out.Key = authored.TextOr("key");
     const std::string where = std::format("{}exit '{}'", path, out.Key);
-    if (!reading.OnlyMembers(authored, kExitMembers, where) || !ReadWhereExitLeads(authored, where, out, reading)
+    if (!reading.OnlyMembers(authored, LogicMemberNames(kExitMembers), kKeyed, where)
+        || !ReadWhereExitLeads(authored, where, out, reading)
         || !reading.OptionalName(authored, "as", "the event", where, out.As))
         return false;
     if (authored.Find("on_event") != nullptr)
         return ReadHeardEvent(authored, "on_event", where, out.Heard, reading);
-    for (const std::string_view member : kExitEventMembers)
+    for (const std::string_view member : kHeardOfEvent)
         if (authored.Find(member) != nullptr)
             return reading.Refuse(where, std::format("'{}' is about an 'on_event', and it has none", member));
     if (authored.Find("when") == nullptr)
         return reading.Refuse(where, "'on_event' or 'when' says when it is taken");
     return ReadAuthoredConditions(authored, "when", std::format("{} condition", where), out.Heard.When, reading);
+}
+
+// A state's hold is no step of a flow, so it is a lease and none of its members names a step.
+bool LeadsNowhere(const JsonValue& hold, std::string_view where, const AuthoredDescReading& reading)
+{
+    std::vector<std::string_view> members{ kHoldStep.What.Name };
+    for (const LogicStepMember& member : kHoldStep.Members)
+        if (!NamesLogicStep(member.Form))
+            members.push_back(member.Name);
+    return reading.OnlyMembers(hold, members, kKeyed, where);
 }
 
 bool ReadStateHolds(const JsonValue& authored, const std::string& path, LogicStateDesc& out,
@@ -125,8 +146,8 @@ bool ReadStateHolds(const JsonValue& authored, const std::string& path, LogicSta
         return true;
     bool ok = true;
     for (const JsonValue& hold : holds->AsArray())
-        ok = reading.OnlyMembers(hold, kStateHoldMembers,
-                                 std::format("{}{} (held as long as its state)", path, hold.TextOr("key")))
+        ok = LeadsNowhere(hold, std::format("{}{} (held as long as its state)", path, hold.TextOr("key")),
+                          reading)
             && ok;
     const std::size_t first = out.Steps.size();
     ok = ok && ReadLogicSteps(holds, path, out.Steps, reading);
@@ -182,6 +203,11 @@ DataAssetCompileResult CompileLogicGraphAsset(const JsonValue& data)
     return result;
 }
 } // namespace
+
+std::span<const LogicStepMember> LogicStateExitMembers()
+{
+    return kExitMembers;
+}
 
 std::optional<std::size_t> FindLogicState(const LogicGraphDesc& graph, std::string_view key)
 {

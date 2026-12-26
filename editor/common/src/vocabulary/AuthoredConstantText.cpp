@@ -5,24 +5,28 @@
 
 #include <format>
 
+const JsonValue& UnwrappedAuthoredConstant(const JsonValue& argument)
+{
+    const JsonValue* held = FindMember(argument, "const");
+    return held != nullptr ? *held : argument;
+}
+
 std::string AuthoredConstantText(const JsonValue& argument)
 {
-    const JsonValue* held = argument.IsObject() ? FindMember(argument, "const") : &argument;
+    const JsonValue& held = UnwrappedAuthoredConstant(argument);
     for (const std::string_view member : { "tag", "data", "asset" })
         if (const JsonValue* named = FindMember(argument, member); named != nullptr && named->IsString())
             return named->AsString();
-    if (held == nullptr)
-        return {};
-    if (held->IsNumber())
-        return NumberText(held->AsNumber());
-    if (held->IsBool())
-        return held->AsBool() ? "true" : "false";
-    if (held->IsString())
-        return held->AsString();
-    if (held->IsArray())
+    if (held.IsNumber())
+        return NumberText(held.AsNumber());
+    if (held.IsBool())
+        return held.AsBool() ? "true" : "false";
+    if (held.IsString())
+        return held.AsString();
+    if (held.IsArray())
     {
         std::string text;
-        for (const JsonValue& component : held->AsArray())
+        for (const JsonValue& component : held.AsArray())
             text += std::format("{}{}", text.empty() ? "" : ", ", component.IsNumber() ? component.AsNumber() : 0.0);
         return text;
     }

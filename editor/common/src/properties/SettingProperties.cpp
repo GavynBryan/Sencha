@@ -47,6 +47,16 @@ PropertyNode ChoiceProperty(std::string key, std::string label, std::span<const 
     return node;
 }
 
+PropertyNode OpenChoiceProperty(std::string key, std::string label, std::vector<std::string_view> options,
+                                std::string_view current, std::string tooltip)
+{
+    auto found = std::ranges::find(options, current);
+    if (found == options.end())
+        found = options.insert(options.end(), current);
+    const auto index = static_cast<std::size_t>(found - options.begin());
+    return ChoiceProperty(std::move(key), std::move(label), options, index, std::move(tooltip));
+}
+
 PropertyNode NumberProperty(std::string key, std::string label, double value, double min, double max, double step,
                             std::string tooltip)
 {

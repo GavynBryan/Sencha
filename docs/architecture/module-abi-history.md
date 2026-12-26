@@ -4639,6 +4639,43 @@ frame. `kNetProtocolVersion` is 26 and the replication table hash moves. No save
 
 ## v266
 
+**A shot starts on the side of a link its muzzle is.** `RayStartFromOwner` and `RaycastFromOwner` (`zone/OwnedRay.h`) are
+new: where what somebody fires or aims starts when it is past an opening they are not. `ProjectileSystem::Launch`,
+`physics.trace`, `physics.overlap`, `FindUseCandidate`, `CarryReachOf` and contact lines ask them, so a game that hands one an
+origin leaves it in its owner's space. A game that casts a ray of its own from an `AimOf` calls `RaycastFromOwner` in place of
+`RaycastThroughLinks`. `HeldPointFromOwner` is the same for a point, within `kHeldOriginReach` of its owner, and
+`GravityFrameOfOwnerPast` the way something falls from there. `ContinuationPast` (`zone/ResolvedLinks.h`) is the rest of a
+segment past the end it crosses. `IsOpenTo` (`zone/RecentLinkExits.h`) takes a `LinkEntry` and replaces `ShowsWayThroughTo`,
+which is it with `LinkEntry::Shown`. `ForgetLinkExit` is new. `LinkPath` gains `IsOnly`, and `EyeMeetsBodyBy` (`carry/CarryReach.h`) is new.
+
+`AbilityPort` gains `AimStart`, authored `aim.start`: where a shot of the actor's sets out, for a cue. `AimDirection` and the
+values after it move. `AbilityHost` gains `FindHeldPoint`, an `AbilityHeldPointFn`, which answers it, and `AbilitySystem`
+`SetFindHeldPoint`. A game's muzzle cue at `aim.origin` moves to
+`aim.start`; what it launches or traces keeps `aim.origin`. `DataFieldSchema` gains `HeldPoint`, written `SENCHA_HELD_POINT` on
+an argument of type `Vec3d` that its operation takes past a link's openings itself: a game marks its own, and an ability that
+gives such an argument `aim.start` is refused (`past_openings_twice`, `WouldPassOpeningsTwice`). A contact line thrown on through an opening is accepted and
+cut there, with its cue.
+
+`PhysicsAuthoredQueries.h` is in `logic/` and no longer in `physics/`: its trace asks what the zone layer knows.
+`InheritGravityFrame` takes the frame and not its maker. `ContactLineSystem::Services` gains `LocalCollision`. No wire,
+save, scene or cooked format changes.
+
+## v267
+
+**A kind of step declares what it is written with.** `LogicStepKind` holds a `LogicStepMember` for what says which kind it is
+and for each other member, in place of bare names, and `LogicStateExitMembers()` does the same for a state's exits, of which
+`kHeardOfEvent` names those that are about the event. The reader and Kyusu read one declaration. `LogicStepResults` answers
+which earlier answers a step can read. `VerbSequenceNames` and `LogicGraphNames` list what each may read, and
+`CompileLogicGraph` takes a graph that is in no file yet.
+
+A `LogicGraph` brings `EntitySlots` with it, as a derived component. `SetLogicGraphSettings` is new.
+
+`PatchFrom` takes the patch it replaces and keeps what that states and the result still holds. A field that names an
+entity is described by `EntityReferenceField.h`, so `PersistableRef` needs no adapter in the editor, and `RuntimeField` gains
+`EntityReference`, which changes its layout. No save, wire or cooked format changes.
+
+## v268
+
 **An anatomy can be read before it is sound.** `ReadAnatomy` (`anatomy/AnatomyData.h`) turns an anatomy asset's `data` into an
 `AnatomyData` whatever is wrong with it, for an editor to draw. `FaultsOf` says what is wrong with one, as an `AnatomyFault` for each
 part and for the whole: a kind, the part, a sentence and the field. Loading refuses the first of them, which is what it refused

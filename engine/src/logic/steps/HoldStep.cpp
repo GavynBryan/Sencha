@@ -44,13 +44,20 @@ bool CompileHoldStep(const LogicStepDesc& desc, const std::string& where, LogicS
     return SetLogicBody(out, std::move(compiled));
 }
 
-constexpr std::array<std::string_view, 3> kMembers = { "arguments", "until", "failed" };
+constexpr std::array<LogicStepMember, 3> kMembers = { {
+    { .Name = "arguments", .Form = LogicMemberForm::Fields },
+    { .Name = "until", .Form = LogicMemberForm::Step, .Label = "Until",
+      .Summary = "Lets go once this step has ended. Left out, it holds until the state ends." },
+    { .Name = "failed", .Form = LogicMemberForm::Exit, .Label = "If it fails",
+      .Summary = "Where the flow goes when it cannot be held." },
+} };
 } // namespace
 
 const LogicStepKind kHoldStep{
-    .Member = "hold",
-    .Label = "Hold",
-    .Summary = "Keeps something so until the state ends, or a step it names does.",
+    .What = { .Name = "hold",
+              .Form = LogicMemberForm::Lease,
+              .Label = "Hold",
+              .Summary = "Keeps something so until the state ends, or a step it names does." },
     .Part = LogicStepPart::Hold,
     .Members = kMembers,
     .InCommands = false,

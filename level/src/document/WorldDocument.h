@@ -84,6 +84,8 @@ public:
 
     // Forwarded to every zone document, present and future.
     void SetAssetEnvironment(RuntimeAssets& assets);
+    // Null before it is given one.
+    [[nodiscard]] const RuntimeAssets* AssetEnvironment() const { return Assets_; }
 
     // The provider zone documents log through; command factories that refuse an
     // operation report through it too.

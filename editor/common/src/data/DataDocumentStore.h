@@ -72,6 +72,8 @@ public:
     [[nodiscard]] DataSourceRoot ReadRoot(std::string_view virtualPath) const;
     [[nodiscard]] std::vector<std::string> DataAssetPaths(std::string_view subtype,
                                                           DataAbstractPaths abstract = DataAbstractPaths::Exclude) const;
+    // What can be picked where an asset of `type` goes, its data as its documents stand.
+    [[nodiscard]] std::vector<std::string> AssetPaths(AssetType type, std::string_view dataSubtype) const;
     [[nodiscard]] bool IsAbstract(std::string_view virtualPath) const;
     [[nodiscard]] DataRootProvider RootProvider() const;
     [[nodiscard]] std::optional<JsonValue> ComposedData(std::string_view virtualPath) const;
@@ -81,6 +83,8 @@ public:
     void CancelEdit(DataDocument& document);
     void Validate(DataDocument& document);
     void Changed(DataDocument& document);
+    // Moves on whenever what any data asset says may have changed.
+    [[nodiscard]] std::uint64_t Revision() const { return Changes; }
     [[nodiscard]] bool Reload(DataDocument& document, std::string& error);
     // True when a push that was waiting reached a resident asset.
     [[nodiscard]] bool PushWaiting() { return Resident.PushWaiting(); }
@@ -128,4 +132,5 @@ private:
     std::vector<std::pair<std::size_t, ChangeObserver>> ChangeObservers;
     std::vector<std::pair<std::size_t, CloseObserver>> CloseObservers;
     std::size_t NextToken = 1;
+    std::uint64_t Changes = 0;
 };

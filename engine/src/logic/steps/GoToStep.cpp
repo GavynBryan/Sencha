@@ -29,9 +29,10 @@ LogicStepResult RunGoToStep(const CompiledLogicStep& step, LogicStepRun&)
 } // namespace
 
 const LogicStepKind kGoToStep{
-    .Member = "go_to",
-    .Label = "Go to a state",
-    .Summary = "Ends the state and starts another.",
+    .What = { .Name = "go_to",
+              .Form = LogicMemberForm::State,
+              .Label = "Go to a state",
+              .Summary = "Ends the state and starts another." },
     .Part = LogicStepPart::Finish,
     .Members = {},
     .InCommands = false,

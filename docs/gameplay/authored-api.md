@@ -98,6 +98,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_ARG(key)` | parameter | An argument, by its persisted key. |
 | `SENCHA_TARGET(key[, C])` | parameter | An entity argument, optionally expected to carry `C`. On a verb or lease, a target that is not alive is refused before the method runs. A lease is held on its first one: a cosmetic lease with an entity argument must have one. |
 | `SENCHA_OMIT_UNREPLICATED` | `std::optional<EntityId>` parameter of a cosmetic verb | See "Left out for other machines". |
+| `SENCHA_HELD_POINT` | `Vec3d` parameter, optional or not | See "A place somebody holds". |
 | `SENCHA_RANGE(min, max)` | parameter, data member | The numeric range the value accepts. |
 | `SENCHA_MIN(x)`, `SENCHA_MAX(x)` | parameter, data member | One end of that range, or both; not beside `SENCHA_RANGE`. |
 | `SENCHA_UNITS(text)` | parameter, data member, query | `DataFieldSchema::Units`; on a query, of its answer. A decision profile reports a condition too short for its clock by `"s"` (`decision-agent.md`). |
@@ -135,6 +136,12 @@ constrains nothing.
 `SENCHA_OMIT_UNREPLICATED` says that what the verb does is still right without that argument, so the rest is sent. Leave
 it off where no entity means something else, as "every view" does for a camera effect; the verb is then not sent
 ([responses.md](responses.md#what-another-machine-can-be-told-of)).
+
+**A place somebody holds.** `SENCHA_HELD_POINT` says that the operation finds by itself which side of a link's opening the
+place is on, as anything that ends in `HeldPointFromOwner`, `RayStartFromOwner` or `RaycastFromOwner` does
+(`docs/zone/links.md`, "Which side a shot starts on"). It is `DataFieldSchema::HeldPoint` and the reference writes it `held
+vector3`. A producer that has already asked must not fill it: an ability's `aim.start` is refused there and the Ability
+Workbench does not offer it (`WouldPassOpeningsTwice`).
 
 Identity is always written out. The generator infers only what the compiler
 already knows:
@@ -769,6 +776,39 @@ for `equals` and yes for `not_equals`.
 `{"gone": <entity>}` is the one question an absent entity answers: yes when it
 ended or was never given, no when it is here or its zone is only not loaded
 (`docs/zone/membership.md`, "Gone or only away").
+
+## Inspector keys
+
+Kyusu lays authored values, conditions and commands out in one place
+(`editor/common/src/vocabulary/`), for a response, an ability and a graph alike.
+An edit names the row it is made to by a key, which follows the members the JSON
+is written with. `<key>` is whatever holds it.
+
+| Key | Is |
+|---|---|
+| `<key>.source` | where a value comes from: `Constant`, `Entity`, or a kind of thing that can be read there |
+| `<key>.value` | the constant, or which of them: a port, a slot, a query, or a member of a record one answers |
+| `<key>.frame` | the entity whose frame a vector is turned out of, or `World` |
+| `<key>.arguments.<name>.…` | a value a query, a verb, an event or a graph is given; a value again |
+
+A choice offers only what fits the field: its kind, its range and what the thing
+it names can be. Choosing another port, query or result keeps the `frame` and
+`scale` the value had. A value typed for an argument nothing sets yet sets it as
+a constant.
+
+A sequence has two lists, `conditions` and `commands`, whose entries are `c<n>`
+and `k<n>`.
+
+| Key | Is |
+|---|---|
+| `c<n>.entity`, `.has`, `.tags.all`, `.tags.any`, `.tags.none` | an entity by what it has |
+| `c<n>.tag` and the same `.tags` | a tag by a tag query |
+| `c<n>.gone` | an entity that is gone |
+| `c<n>.query`, `.arguments.<name>.…`, and `.expect` or `.require.min` and `.require.max` | a query that answers yes or no, or a number |
+| `c<n>.value`, `.is.<comparison>.compare`, `.is.<comparison>.source` and the rest of a value | a value, and each comparison made with it |
+| `c<n>.c<m>.…` | a condition within `all`, `any` or `not` |
+| `c<n>.unknown` | one that is no condition, shown as it is written |
+| `k<n>.<member>.…` | a command: a step, by its members (`logic-graphs.md`, "Inspector keys") |
 
 ## Events
 

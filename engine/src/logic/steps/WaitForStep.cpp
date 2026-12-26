@@ -27,14 +27,17 @@ bool CompileWaitForStep(const LogicStepDesc& desc, const std::string& where, Log
                              compilation.Environment().Events, compiled.Heard)
         && SetLogicBody(out, std::move(compiled));
 }
+
+constexpr std::array kMembers = { kHeardAt, kHeardAnywhere, kHeardWith, kHeardWhen, kHeardAs };
 } // namespace
 
 const LogicStepKind kWaitForStep{
-    .Member = "wait_for",
-    .Label = "Wait for an event",
-    .Summary = "Waits until an event happens at an entity, or anywhere.",
+    .What = { .Name = "wait_for",
+              .Form = LogicMemberForm::Event,
+              .Label = "Wait for an event",
+              .Summary = "Waits until an event happens at an entity, or anywhere." },
     .Part = LogicStepPart::Wait,
-    .Members = kHeardEventMembers,
+    .Members = kMembers,
     .InCommands = false,
     .Read = ReadWaitForStep,
     .Result = WaitForStepResult,
