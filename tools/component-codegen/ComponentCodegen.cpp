@@ -245,6 +245,8 @@ struct EventFieldFacts
     std::string Step;
     std::string AssetKind;   // SENCHA_ASSET's AssetType enumerator
     std::string DataSubtype; // SENCHA_DATA_ASSET's expression
+    std::string ParametersOf; // SENCHA_PARAMETERS_OF's sibling key
+    std::string TitledBy;     // SENCHA_TITLED_BY's key in the list's records
     bool GameplayTag = false;
     bool StableKey = false;
     bool KeyDeclaredElsewhere = false;
@@ -774,6 +776,8 @@ private:
         else if (Split(text, "sencha.min=", value))          { out.Min = value; ++marks.Bounds; }
         else if (Split(text, "sencha.max=", value))          { out.Max = value; ++marks.Bounds; }
         else if (Split(text, "sencha.step=", value))         out.Step = value;
+        else if (Split(text, "sencha.parameters_of=", value)) out.ParametersOf = value;
+        else if (Split(text, "sencha.titled_by=", value))    out.TitledBy = value;
         else if (Split(text, "sencha.asset=", value))        { out.AssetKind = value; ++marks.References; }
         else if (Split(text, "sencha.data_asset=", value))   { out.DataSubtype = value; ++marks.References; }
         else if (text == "sencha.gameplay_tag")              { out.GameplayTag = true; ++marks.References; }
@@ -899,7 +903,27 @@ private:
             }
             members.push_back(std::move(out));
         }
+        CheckParameterLists(record, members, owner);
         return members;
+    }
+
+    void CheckParameterLists(const clang::CXXRecordDecl* record, const std::vector<EventFieldFacts>& members,
+                             const std::string& owner)
+    {
+        for (const EventFieldFacts& list : members)
+        {
+            if (list.ParametersOf.empty())
+                continue;
+            const bool declared = std::any_of(members.begin(), members.end(), [&](const EventFieldFacts& member) {
+                return member.Name == list.ParametersOf && !member.DataSubtype.empty();
+            });
+            if (!declared)
+                Error(record->getLocation(), "member '" + list.Member + "' of " + owner + " is SENCHA_PARAMETERS_OF(\""
+                                                 + list.ParametersOf + "\"), which is no SENCHA_DATA_ASSET member of it");
+            if (list.Type != "std::vector<AuthoredParameterValue>")
+                Error(record->getLocation(), "member '" + list.Member + "' of " + owner
+                                                 + " is SENCHA_PARAMETERS_OF and not a std::vector<AuthoredParameterValue>");
+        }
     }
 
     void CollectMethods(const clang::CXXRecordDecl* record,
@@ -2240,6 +2264,10 @@ void EmitRecordMemberSchema(std::ostream& out, const EventFieldFacts& field)
         out << "            member.Required = false;\n";
     if (!field.Widget.empty())
         out << "            AuthoredValueField(member).Editor.Widget = " << Literal(field.Widget) << ";\n";
+    if (!field.TitledBy.empty())
+        out << "            AuthoredValueField(member).Editor.TitleKey = " << Literal(field.TitledBy) << ";\n";
+    if (!field.ParametersOf.empty())
+        out << "            member.Reference.ParametersOf = " << Literal(field.ParametersOf) << ";\n";
     EmitRecordMemberReference(out, field);
     if (!field.Min.empty())
         out << "            AuthoredLeafField(member).Numeric.Minimum = static_cast<double>(" << field.Min << ");\n";

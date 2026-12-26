@@ -69,8 +69,8 @@ TEST(GeneratedDataType, NamesItselfAndDescribesEveryMember)
     for (const DataFieldSchema& child : schema.Root.Children)
         keys.push_back(child.Key);
     // The inlined timing's members sit at the top level, after the members before it.
-    EXPECT_EQ(keys, (std::vector<std::string>{ "name", "count", "backdrop", "next", "sky", "wind", "regions",
-                                               "gust", "attack", "release" }));
+    EXPECT_EQ(keys, (std::vector<std::string>{ "name", "count", "backdrop", "next", "next_settings", "sky", "wind",
+                                               "regions", "gust", "attack", "release" }));
 
     const DataFieldSchema* name = Child(schema.Root, "name");
     ASSERT_NE(name, nullptr);
@@ -96,6 +96,10 @@ TEST(GeneratedDataType, NamesItselfAndDescribesEveryMember)
     EXPECT_EQ(next->Kind, DataFieldKind::DataAssetRef);
     EXPECT_EQ(next->Reference.DataSubtype, "test.codegen.golden_weather");
 
+    const DataFieldSchema* settings = Child(schema.Root, "next_settings");
+    ASSERT_NE(settings, nullptr);
+    EXPECT_EQ(settings->Reference.ParametersOf, "next");
+
     const DataFieldSchema* sky = Child(schema.Root, "sky");
     ASSERT_NE(sky, nullptr);
     EXPECT_EQ(sky->Kind, DataFieldKind::Enum);
@@ -110,6 +114,7 @@ TEST(GeneratedDataType, NamesItselfAndDescribesEveryMember)
     ASSERT_NE(regions, nullptr);
     EXPECT_EQ(regions->Kind, DataFieldKind::Array);
     EXPECT_EQ(regions->Editor.Widget, "cards");
+    EXPECT_EQ(regions->Editor.TitleKey, "region");
     ASSERT_EQ(regions->Children.size(), 1u);
     const DataFieldSchema& element = regions->Children.front();
     ASSERT_NE(Child(element, "region"), nullptr);

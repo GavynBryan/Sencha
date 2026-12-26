@@ -81,6 +81,16 @@ struct DataReferenceConstraints
     // StableKey fields only. The key was declared elsewhere and this names it,
     // so a copy of the record keeps it.
     bool KeyDeclaredElsewhere = false;
+
+    // Arrays of AuthoredParameterValue only. Where the record holding the list names the
+    // data asset that declares them: "tactic", "ability.data". Authoring metadata, not part
+    // of the contract.
+    std::string ParametersOf;
+
+    // String fields only. The catalog the name comes from, by the key its owner declares, for an
+    // editor to list. Authoring metadata, not part of the contract: content may be written before
+    // what it names is.
+    std::string NamedIn;
 };
 
 // How an authoring surface should present a field, when the default layout
