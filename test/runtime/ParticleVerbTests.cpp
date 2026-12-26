@@ -36,7 +36,7 @@ AuthoredValue VectorValue(Vec3d value)
 
 struct EmitCall
 {
-    AuthoredArguments Arguments{ 5 };
+    AuthoredArguments Arguments{ 6 };
     VerbInvocation Invocation;
 
     EmitCall(const char* effect, Vec3d point, std::int64_t seed = 3, double scale = 1.0)
@@ -51,7 +51,7 @@ struct EmitCall
 
 struct AttachCall
 {
-    AuthoredArguments Arguments{ 9 };
+    AuthoredArguments Arguments{ 10 };
     VerbInvocation Invocation;
 
     AttachCall(const char* effect, EntityId target, LeaseOwner holder, LeaseStep step = LeaseStep::Acquire)
@@ -173,6 +173,20 @@ TEST(ParticleVerbs, EmitPlaysAtTheScaleItIsGiven)
     runtime.Update(host.Effects, 0.0);
     ASSERT_EQ(runtime.Started().size(), 1u);
     EXPECT_EQ(runtime.Find(runtime.Started().front())->Scale, 0.25f);
+}
+
+TEST(ParticleVerbs, EmitPlaysInTheColorItIsGivenAndAsAuthoredWithout)
+{
+    PresentingHost host;
+    EmitCall red(kImpactPath, Vec3d::Zero());
+    red.Arguments.Set(5, VectorValue(Vec3d(1.0f, 0.25f, 0.0f)));
+    ASSERT_EQ(host.Emit(red), VerbAdmission::Accepted);
+    ASSERT_EQ(host.Emit(EmitCall(kImpactPath, Vec3d::Zero())), VerbAdmission::Accepted);
+    ParticleRuntime& runtime = host.Entities.GetResource<ParticleRuntime>();
+    runtime.Update(host.Effects, 0.0);
+    ASSERT_EQ(runtime.Started().size(), 2u);
+    EXPECT_EQ(runtime.Find(runtime.Started()[0])->Color, Vec3d(1.0f, 0.25f, 0.0f));
+    EXPECT_EQ(runtime.Find(runtime.Started()[1])->Color, Vec3d::One());
 }
 
 TEST(ParticleVerbs, AMachineThatPresentsNothingAnswersUnavailable)
@@ -301,6 +315,7 @@ TEST(ParticleVerbs, AttachAcquiredAgainWithOtherArgumentsStartsOverWithThem)
         { "release policy", 6, AuthoredValue::Enum("expire") },
         { "target-lost policy", 7, AuthoredValue::Enum("destroy") },
         { "seed", 8, AuthoredValue::Int(9) },
+        { "color", 9, VectorValue(Vec3d(1.0f, 0.5f, 0.0f)) },
     };
     AttachCall call(kSmokePath, target, holder);
     for (const Change& change : changes)
@@ -317,6 +332,7 @@ TEST(ParticleVerbs, AttachAcquiredAgainWithOtherArgumentsStartsOverWithThem)
     EXPECT_EQ(instance.OnRelease, ParticleEndPolicy::Expire);
     EXPECT_EQ(instance.OnLost, ParticleEndPolicy::Destroy);
     EXPECT_EQ(instance.Seed, 9u);
+    EXPECT_EQ(instance.Color, Vec3d(1.0f, 0.5f, 0.0f));
 
     call.Arguments.Set(8, AuthoredValue::Int(0));
     EXPECT_EQ(host.Attach(call), VerbAdmission::Accepted);

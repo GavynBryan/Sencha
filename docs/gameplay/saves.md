@@ -580,7 +580,11 @@ it in its holder's zone (`docs/gameplay/inventory.md`, "Where a drop lands").
   `asked_at_entity`, the persistent id of the entity it was asked for at. So a save or
   an unload in between loses neither the scene nor the news of it. An older
   build ignores both: it makes the scene with its root standing at the place
-  itself, and tells nobody.
+  itself, and tells nobody. One that lands while the zone of whoever asked for it
+  sleeps is there, for clients too, but stays in the requests until that zone
+  wakes and hears of it. A capture before then writes it as not yet made, so it
+  returns as its source has it. One destroyed before then, with no capture in
+  between, is announced as one that could not be made.
 
 A kept projectile is a member saved from its source; only a prefab that says
 `kept` makes one (`docs/gameplay/projectiles.md`, "Kept in a save").

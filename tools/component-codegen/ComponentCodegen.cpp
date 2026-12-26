@@ -1824,9 +1824,9 @@ void EmitArgumentSchema(std::ostream& out, const ParamFacts& param, const std::s
         out << "            field.Summary = " << Literal(param.Description) << ";\n";
     if (!param.Units.empty())
         out << "            field.Units = " << Literal(param.Units) << ";\n";
-    if (!param.Widget.empty())
-        out << "            field.Editor.Widget = " << Literal(param.Widget) << ";\n";
     out << "            AuthoredValueTraits<" << param.Type << ">::Describe(field);\n";
+    if (!param.Widget.empty())
+        out << "            AuthoredValueField(field).Editor.Widget = " << Literal(param.Widget) << ";\n";
     if (!param.TargetComponent.empty())
     {
         out << "            AuthoredValueField(field).Reference.ComponentIdentity =\n"

@@ -4829,6 +4829,17 @@ cooked format changes.
 
 ## v277
 
+**An effect can be asked for in a colour.** `vfx.emit` and `vfx.attach` gain `color`, last and optional, and
+`ParticleEmitterComponent` gains `Color`, white when a scene leaves it out. `ParticleSpawnRequest`,
+`ParticleEffectInstance` and `ParticleEmitterView` carry it, and `ParticleRuntime::SetColor` changes it while an effect
+plays ([particles.md](../gameplay/particles.md)). `VecOps::ScaledBy` multiplies two vectors component by component. Wire
+and save formats are unchanged; scenes gain one optional field.
+
+A static or kinematic solid made at run time wakes the sleeping bodies it meets
+([rigid-bodies.md](../physics/rigid-bodies.md)).
+
+## v278
+
 **Debris is each machine's own.** `RigidBody` gains `simulated_by` (`BodySimulator`), `server` by default. A dynamic body
 that says `each_machine` is simulated by every machine for itself and is never sent (`IsDebris`, `physics/BodyFollowing.h`).
 It is on the engine's sixth channel and profile, Debris, and meets World and Debris alone, so it moves and stops nothing that

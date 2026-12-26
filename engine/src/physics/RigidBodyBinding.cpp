@@ -399,6 +399,7 @@ void RigidBodyBinding::MatchTouched(World& world)
     }
     if (!State->New.empty())
     {
+        WakeBodiesOverlappingNewSolids();
         Owned.insert(Owned.end(), State->New.begin(), State->New.end());
         State->New.clear();
         std::ranges::sort(Owned, {}, &BodyRecord::Entity);
@@ -415,6 +416,28 @@ void RigidBodyBinding::MakeBody(const World& world, EntityId entity)
     State->New.push_back({ entity, id, source });
     State->Commands.AddComponent<PhysicsBodyLink>(entity, PhysicsBodyLink{ id });
     DrawWhatMoves(world, State->Commands, entity, source.Motion());
+}
+
+// What was made with them stays as it was authored, so a room of sleeping props loads asleep.
+void RigidBodyBinding::WakeBodiesOverlappingNewSolids()
+{
+    if (Owned.empty())
+        return;
+    std::vector<PhysicsBodyId> overlapping;
+    for (const BodyRecord& made : State->New)
+        if (!made.Made.Volume.IsTrigger && made.Made.MotionHere() != BodyMotion::Dynamic)
+            Simulation->CollectLooseBodies(Simulation->GetWorldBounds(made.Body), overlapping);
+    if (overlapping.empty())
+        return;
+    std::vector<PhysicsBodyId> madeNow;
+    madeNow.reserve(State->New.size());
+    for (const BodyRecord& made : State->New)
+        madeNow.push_back(made.Body);
+    std::ranges::sort(madeNow, {}, &PhysicsBodyId::Value);
+    for (const PhysicsBodyId body : overlapping)
+        if (!Simulation->IsBodyActive(body)
+            && !std::ranges::binary_search(madeNow, body.Value, {}, &PhysicsBodyId::Value))
+            Simulation->WakeBody(body);
 }
 
 void RigidBodyBinding::MatchBody(World& world, BodyRecord& record)

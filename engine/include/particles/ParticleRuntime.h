@@ -148,6 +148,8 @@ struct ParticleAnchor
     EntityId Entity{};
     std::string Socket{};
     Transform3f Offset{};
+
+    friend bool operator==(const ParticleAnchor&, const ParticleAnchor&) = default;
 };
 
 struct ParticleSpawnRequest
@@ -159,6 +161,8 @@ struct ParticleSpawnRequest
     std::uint64_t Seed = 0;
     // Above 0 and at most 1: it only shrinks, as every bound is taken at the authored size.
     float Scale = 1.0f;
+    // Linear, multiplying what each emitter's colour over life gives.
+    Vec3d Color = Vec3d::One();
     ParticleInstanceKind Kind = ParticleInstanceKind::Transient;
     ParticleSimulationSpace Space = ParticleSimulationSpace::World;
     ParticleEndPolicy OnRelease = ParticleEndPolicy::Expire;
@@ -317,6 +321,7 @@ struct ParticleEffectInstance
     std::uint64_t Seed = 0;
     // Of where its particles start, how fast they leave and how large they are.
     float Scale = 1.0f;
+    Vec3d Color = Vec3d::One();
     ParticleInstanceKind Kind = ParticleInstanceKind::Transient;
     ParticleSimulationSpace Space = ParticleSimulationSpace::World;
     ParticleEmission Emission = ParticleEmission::Playing;
@@ -361,6 +366,8 @@ struct ParticleEmitterView
     std::uint32_t Emitter = 0;
     // Its particles' size, of what the emitter authored.
     float Scale = 1.0f;
+    // Multiplies the colour its emitter authored.
+    Vec3d Color = Vec3d::One();
     // Where local-space particles are placed from; null for world space.
     const ParticleEmitterFrame* Local = nullptr;
     // Where a ribbon ends, in world space: its emitter, while it still emits.
@@ -413,6 +420,8 @@ public:
     // left and the mapping it went through.
     void NoteRelocation(ParticleEffectHandle effect, std::uint32_t serial, const Transform3f& mapping);
     void SetSuspended(ParticleEffectHandle effect, bool suspended);
+    // Of every particle it holds, those already spawned too.
+    void SetColor(ParticleEffectHandle effect, const Vec3d& color);
     // Ends an anchored instance by `policy`; it follows nothing afterwards.
     void End(ParticleEffectHandle effect, ParticleEndPolicy policy);
     // How an anchored instance ends when what it is on has gone.
@@ -479,14 +488,14 @@ public:
                 if (instance.Emitters[emitter].Count > 0)
                     visit(ParticleEmitterView{ slot.Effect->Emitters[emitter], instance.Emitters[emitter],
                                                instance.Frame.GravityFrame, instance.Frame.Axis, instance.EffectSlot, slot.Serial,
-                                               emitter, instance.Scale, local ? &instance.Frame : nullptr,
+                                               emitter, instance.Scale, instance.Color, local ? &instance.Frame : nullptr,
                                                RibbonHeadOf(instance, emitter) });
             if (linked) [[unlikely]]
                 for (const ParticleLinkedState& state : LinkedStatesOf(instance))
                     if (state.State.Count > 0)
                         visit(ParticleEmitterView{ slot.Effect->Emitters[state.Emitter], state.State,
                                                    state.GravityFrame, state.Axis, instance.EffectSlot, slot.Serial, state.Emitter,
-                                                   instance.Scale, nullptr, nullptr });
+                                                   instance.Scale, instance.Color, nullptr, nullptr });
         });
     }
 

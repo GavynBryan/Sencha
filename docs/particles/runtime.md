@@ -37,7 +37,7 @@ nothing in the next.
 
 Particles hold no entity and no zone. An effect instance holds an emitter frame
 (`ParticleEmitterFrame`: origin, rotation and axis in world space, and the gravity frame its particles fall by), its seed,
-its scale, its kind and policies, and one `ParticleEmitterState` per emitter. Every step
+its scale and colour, its kind and policies, and one `ParticleEmitterState` per emitter. Every step
 reads the frame; what differs between kinds is data on the instance (below),
 not branches through the step.
 
@@ -705,7 +705,8 @@ The mark lies on the thing the ray struck, so a crate's stays on the crate. Wher
 the ray names no thing that is drawn, as with a level's own collision, it lies on
 what stands still at that point. Its picture, size and roll come from the
 particle's seed, so a particle that strikes twice leaves the same picture twice,
-and its size is multiplied by the instance's scale.
+and its size is multiplied by the instance's scale. The instance's colour is not given to it: a mark is coloured by
+its own asset.
 
 The step only notes a mark (`ParticleRuntime::ContactMarks`). `ParticleSystem`
 hands them to `LeaveDecalMark` on the frame thread right after the step, in the

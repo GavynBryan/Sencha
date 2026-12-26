@@ -125,6 +125,7 @@ void ParticleAnchoring::SweepPlaced(World& world, const StoragePartitionSet& vis
                     continue;
                 handle = runtime.Start(effects, ParticleSpawnRequest{ .Effect = emitter.Effect,
                                                                       .Seed = emitter.Seed,
+                                                                      .Color = emitter.Color,
                                                                       .Kind = ParticleInstanceKind::Placed,
                                                                       .Space = emitter.Space,
                                                                       .OnLost = emitter.WhenDestroyed,
@@ -133,6 +134,7 @@ void ParticleAnchoring::SweepPlaced(World& world, const StoragePartitionSet& vis
                     continue;
             }
             runtime.SetSuspended(handle, !emitter.Active);
+            runtime.SetColor(handle, emitter.Color);
             PlaceAtAnchor(world, alpha, runtime, handle);
         }
     });

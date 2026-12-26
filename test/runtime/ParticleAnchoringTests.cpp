@@ -279,6 +279,25 @@ TEST(ParticleAnchoring, EditingWhatAnEmitterPlaysStartsItAgain)
     EXPECT_EQ(world.Runtime().EffectOf(*world.Runtime().Find(after)), world.Content.Effects.Find("asset://fx/f.sdata"));
 }
 
+TEST(ParticleAnchoring, APlacedEmittersColorIsTheOneItHoldsNowWithoutStartingAgain)
+{
+    constexpr Vec3d kFirst(0.0f, 0.5f, 1.0f);
+    constexpr Vec3d kThen(1.0f, 0.0f, 0.0f);
+    AnchoredWorld world;
+    const EntityId vent = world.Emitter(world.Attach(ZoneId{ 1 }), Vec3d::Zero(),
+                                        world.Content.Add("asset://fx/s.sdata", kSteady));
+    world.Entities().TryGet<ParticleEmitterComponent>(vent)->Color = kFirst;
+    world.Frames(3);
+    const ParticleEffectHandle playing = world.Runtime().PlacedBy(vent);
+    ASSERT_TRUE(world.Runtime().Contains(playing));
+    EXPECT_EQ(world.Runtime().Find(playing)->Color, kFirst);
+
+    world.Entities().TryGet<ParticleEmitterComponent>(vent)->Color = kThen;
+    world.Frame(0.1);
+    EXPECT_EQ(world.Runtime().PlacedBy(vent), playing);
+    EXPECT_EQ(world.Runtime().Find(playing)->Color, kThen);
+}
+
 TEST(ParticleAnchoring, NoneOneOrManyPlacedEmittersEachPlayOnce)
 {
     AnchoredWorld world;
