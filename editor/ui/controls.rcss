@@ -41,11 +41,33 @@
 .setting
 {
     display: flex;
+    position: relative;
     flex-wrap: wrap;
     align-items: center;
     min-height: 26dp;
+    padding: 3dp 0dp;
+    box-sizing: border-box;
     gap: 8dp;
 }
+/* What a row's setting is for. Over the row above, so the rows never move and
+   the list is no longer for it. */
+.setting_tip
+{
+    display: block;
+    position: absolute;
+    left: 0dp;
+    right: 0dp;
+    bottom: 100%;
+    padding: 4dp 6dp;
+    border-width: 1dp;
+    border-radius: 2dp;
+    font-size: 10dp;
+    word-break: break-word;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.1s;
+}
+.setting:hover .setting_tip { opacity: 1; transition: opacity 0.1s 0.4s; }
 
 .setting.theme-focused { border-width: 1dp; }
 .setting_label { display: block; width: 84dp; font-size: 11dp; word-break: break-word; }

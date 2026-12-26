@@ -358,6 +358,7 @@ std::string ProjectFileSteps::RecordMade(std::string_view assetPath)
     step.Changes = { { ProjectFileChange::Kind::Appeared, std::string(assetPath), made->FilePath, root } };
     step.Moved = MovedFile{ AssetPathOf(trashed.generic_string()), std::string(assetPath), root / trashed,
                             made->FilePath };
+    Tell(step, DocumentStep::Redo);
     Record(std::move(step));
     return {};
 }
@@ -436,21 +437,25 @@ void ProjectFileSteps::Take(const Step& step, DocumentStep direction)
         follow();
         write(step.Before);
     }
+    Tell(step, direction);
+}
+
+void ProjectFileSteps::Tell(const Step& step, DocumentStep direction)
+{
     ++Taken;
-    if (Hooks.Changed)
-    {
-        if (redo)
-            for (const ProjectFileChange& change : step.Changes)
-                Hooks.Changed(change);
-        else
-            for (auto it = step.Changes.rbegin(); it != step.Changes.rend(); ++it)
-            {
-                ProjectFileChange undone = *it;
-                undone.What = undone.What == ProjectFileChange::Kind::Gone ? ProjectFileChange::Kind::Appeared
-                                                                            : ProjectFileChange::Kind::Gone;
-                Hooks.Changed(undone);
-            }
-    }
+    if (!Hooks.Changed)
+        return;
+    if (direction == DocumentStep::Redo)
+        for (const ProjectFileChange& change : step.Changes)
+            Hooks.Changed(change);
+    else
+        for (auto it = step.Changes.rbegin(); it != step.Changes.rend(); ++it)
+        {
+            ProjectFileChange undone = *it;
+            undone.What = undone.What == ProjectFileChange::Kind::Gone ? ProjectFileChange::Kind::Appeared
+                                                                        : ProjectFileChange::Kind::Gone;
+            Hooks.Changed(undone);
+        }
 }
 
 void ProjectFileSteps::Record(Step step)

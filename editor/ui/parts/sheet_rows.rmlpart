@@ -71,13 +71,16 @@
         <div class="plot_bar theme-fill" data-for="height : row.parts" data-style-height="height"></div>
     </div>
     <span class="setting_help theme-dim" data-if="${help} &amp;&amp; row.detail != ''">{{row.detail}}</span>
-    <!-- What can be done about the row, at its right end: add as a plus, its
-         other verbs as one key or gathered under one, and the cross last. -->
+    <!-- The same help over the row above while the pointer rests on this one. -->
+    <div class="setting_tip theme-readout" data-if="!${help} &amp;&amp; row.detail != ''">{{row.detail}}</div>
+    <!-- What can be done about the row, at its right end: add as a plus, a step
+         to the one before or the next as an arrow, its other verbs as one key or gathered under one, and the cross last. -->
     <div class="verb glyph theme-icon" data-for="verb : row.verbs"
-         data-if="verb.key == 'add' || verb.key == 'sheet.more'" data-attr-title="verb.label"
-         data-event-click="shell_sheet_act('${sheet}', ri, verb.key, '')"><span data-if="verb.key == 'add'">&#xf067;</span><span data-if="verb.key == 'sheet.more'">&#xf141;</span></div>
+         data-if="verb.key == 'add' || verb.key == 'sheet.more' || verb.key == 'previous' || verb.key == 'next'"
+         data-attr-title="verb.label"
+         data-event-click="shell_sheet_act('${sheet}', ri, verb.key, '')"><span data-if="verb.key == 'add'">&#xf067;</span><span data-if="verb.key == 'sheet.more'">&#xf141;</span><span data-if="verb.key == 'previous'">&#xf053;</span><span data-if="verb.key == 'next'">&#xf054;</span></div>
     <div class="verb_key key theme-key" data-for="verb : row.verbs"
-         data-if="!verb.removes &amp;&amp; verb.key != 'add' &amp;&amp; verb.key != 'sheet.more'"
+         data-if="!verb.removes &amp;&amp; verb.key != 'add' &amp;&amp; verb.key != 'sheet.more' &amp;&amp; verb.key != 'previous' &amp;&amp; verb.key != 'next'"
          data-attr-title="verb.label"
          data-event-click="shell_sheet_act('${sheet}', ri, verb.key, '')">{{verb.label}}</div>
     <div class="remove glyph theme-remove" data-for="verb : row.verbs" data-if="verb.removes"

@@ -143,6 +143,8 @@ private:
                                           const std::filesystem::path& target, std::string_view toAssetPath,
                                           bool asset) const;
     void Take(const Step& step, DocumentStep direction);
+    // Whoever keeps a view of the files that this step was done or undone.
+    void Tell(const Step& step, DocumentStep direction);
     void Record(Step step);
 
     std::vector<std::filesystem::path> Roots;

@@ -49,6 +49,11 @@ std::string AxisName(std::size_t index, std::size_t count)
     return count <= std::size(kAxes) ? std::string(kAxes[index]) : std::to_string(index);
 }
 
+bool HasItsOwnControl(const PropertyVerb& verb)
+{
+    return verb.Removes || !verb.Choices.empty() || verb.Id == kAddVerb || verb.Id == kPreviousVerb
+        || verb.Id == kNextVerb;
+}
 } // namespace
 
 std::vector<PropertyVerb> OfferedVerbs(std::span<const PropertyVerb> verbs)
@@ -56,7 +61,7 @@ std::vector<PropertyVerb> OfferedVerbs(std::span<const PropertyVerb> verbs)
     std::vector<PropertyVerb> offered;
     std::vector<const PropertyVerb*> gathered;
     for (const PropertyVerb& verb : verbs)
-        if (verb.Removes || !verb.Choices.empty() || verb.Id == kAddVerb)
+        if (HasItsOwnControl(verb))
             offered.push_back(verb);
         else
             gathered.push_back(&verb);
