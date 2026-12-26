@@ -28,7 +28,7 @@ namespace
             || (!progress.Committed && agent.StateSeconds >= state.StayAtLeast);
     }
 
-    // Leaves the agent in the state when one of its tactics can run, and where it was when none can.
+    // Leaves the agent in the state when one of its tactics can run or it has none, and where it was when none can.
     [[nodiscard]] bool Enter(const DecisionStateGraph& graph, std::uint32_t state, DecisionAgent& agent, SelectionRun& run)
     {
         const std::uint32_t from = agent.State;
@@ -36,7 +36,8 @@ namespace
         agent.State = state;
         agent.StateSeconds = 0.0f;
         run.AskAgain(graph.StateTimeQuestions);
-        if (AnyCanRun(graph.States[state].Tactics, run))
+        const SelectionGroup& tactics = graph.States[state].Tactics;
+        if (tactics.Count == 0 || AnyCanRun(tactics, run))
             return true;
         agent.State = from;
         agent.StateSeconds = seconds;

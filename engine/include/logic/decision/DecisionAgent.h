@@ -71,6 +71,9 @@ DecisionAgent
 
 static_assert(std::is_trivially_copyable_v<DecisionAgent>);
 
+// Whether it stands at its destination, height aside.
+[[nodiscard]] bool HasArrived(const DecisionAgent& agent, const Vec3d& position, float within);
+
 // Its place in a claim goes with it.
 template <>
 struct ComponentTraits<DecisionAgent>
