@@ -332,16 +332,25 @@ TEST(DecisionAllies, AGroupGathersUntilHalfOfItIsThere)
               { "query": "decision.allies.share_arrived", "arguments": { "tag": { "tag": "test.gathering" } }, "require": { "min": 0.5 } } ] } ] },
         { "name": "fight", "tactics": [ { "name": "stand", "tactic": "asset://data/test/stand.sdata" } ] } ] })", world.Profile), "");
     const std::vector<EntityId> squad = EngagedSquad(world, 4);
+    const auto stepAsMovesEndOnArrival = [&](int ticks) {
+        for (int tick = 0; tick < ticks; ++tick)
+        {
+            for (const EntityId agent : squad)
+                if (world.Decisions.Arrived(agent) == true)
+                    world.EndAbility(agent);
+            world.StepWithAbilities(1);
+        }
+    };
     world.StepWithAbilities(2);
     for (const EntityId agent : squad)
         StandAt(world, agent, 50.0f);
-    world.StepWithAbilities(60);
+    stepAsMovesEndOnArrival(60);
     StandAt(world, squad[0], 0.0f);
-    world.StepWithAbilities(60);
+    stepAsMovesEndOnArrival(60);
     for (const EntityId agent : squad)
         EXPECT_EQ(world.StateOf(agent).State, 0u) << "one of four is there";
 
     StandAt(world, squad[1], 1.0f);
-    world.StepWithAbilities(1);
+    stepAsMovesEndOnArrival(2);
     EXPECT_EQ(world.StateOf(squad[0]).State, 1u) << world.Agents->Describe(squad[0]);
 }

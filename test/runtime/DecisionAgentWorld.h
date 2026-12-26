@@ -332,6 +332,14 @@ struct DecisionAgentWorld
         }
     }
 
+    // Ends the ability the agent runs, as a phase that is over does, without a decision.
+    void EndAbility(EntityId agent)
+    {
+        Entities.GetResource<AbilityRequestQueue>().Push(
+            { .Kind = AbilityRequestKind::Cancel, .Actor = agent, .Ability = StateOf(agent).Running, .Instigator = agent });
+        RunAbilityPass(Entities, AbilityHost{}, FixedSimTime{ .TickIndex = Tick });
+    }
+
     [[nodiscard]] bool Requested(AbilityId ability) const
     {
         return std::ranges::any_of(Entities.TryGetResource<AbilityRequestQueue>()->Pending, [&](const AbilityRequest& request) {

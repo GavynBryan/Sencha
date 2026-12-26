@@ -131,7 +131,7 @@ The first three rows can each be narrowed:
 What a group does with this is content. Two of a pack in place to pounce is
 `{ "query": "decision.allies.count", "arguments": { "view": "unseen", "target_within": 6 }, "require": { "min": 2 } }`.
 Gathering before a fight is a state: a tactic tagged as the rally, and exits on `arrived` with
-`share_arrived`, on `state_seconds` for the longest wait, and on `sees_target`. Native code reads the same
+`share_arrived` (one whose move ended this tick because it is there still counts), on `state_seconds` for the longest wait, and on `sees_target`. Native code reads the same
 allies through `AlliesOf` (`logic/decision/DecisionAllies.h`).
 
 A game adds a fact by declaring a query (`docs/gameplay/authored-api.md`), usually

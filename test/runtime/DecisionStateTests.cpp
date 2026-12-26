@@ -59,14 +59,6 @@ namespace
             EXPECT_EQ(error, "");
         }
 
-        // Ends the ability the agent runs, as a phase that is over does, without a decision.
-        void EndAbility(EntityId agent)
-        {
-            Entities.GetResource<AbilityRequestQueue>().Push(
-                { .Kind = AbilityRequestKind::Cancel, .Actor = agent, .Ability = StateOf(agent).Running, .Instigator = agent });
-            RunAbilityPass(Entities, AbilityHost{}, FixedSimTime{ .TickIndex = Tick });
-        }
-
         [[nodiscard]] bool Says(EntityId agent, std::string_view text) const
         {
             return Agents->Describe(agent).find(text) != std::string::npos;

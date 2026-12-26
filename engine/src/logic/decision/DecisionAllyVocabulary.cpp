@@ -20,11 +20,12 @@ namespace
         return decision != nullptr && decision->SinceTactics.IsRunning(tag);
     }
 
-    [[nodiscard]] bool RunsTaggedAndArrived(const World& world, EntityId agent, GameplayTagId tag, float within)
+    [[nodiscard]] bool ArrivedByTagged(const World& world, EntityId agent, GameplayTagId tag, float within)
     {
+        const DecisionAgent* decision = world.TryGetIfRegistered<DecisionAgent>(agent);
         const WorldTransform* at = world.TryGetIfRegistered<WorldTransform>(agent);
-        return at != nullptr && RunsTagged(world, agent, tag)
-            && HasArrived(*world.TryGet<DecisionAgent>(agent), at->Value.Position, within);
+        return decision != nullptr && at != nullptr && decision->SinceTactics.RanUntilNow(tag)
+            && HasArrived(*decision, at->Value.Position, within);
     }
 }
 
@@ -54,9 +55,9 @@ std::optional<float> DecisionAllyQueries::ShareArrived(EntityId agent, GameplayT
         return std::nullopt;
     const std::span<const DecisionAlly> allies = AlliesOf(*Entities, agent);
     std::ptrdiff_t arrived = std::ranges::count_if(allies, [&](const DecisionAlly& ally) {
-        return RunsTaggedAndArrived(*Entities, ally.Entity, tag, within);
+        return ArrivedByTagged(*Entities, ally.Entity, tag, within);
     });
-    if (RunsTaggedAndArrived(*Entities, agent, tag, within))
+    if (ArrivedByTagged(*Entities, agent, tag, within))
         ++arrived;
     return static_cast<float>(arrived) / static_cast<float>(allies.size() + 1);
 }

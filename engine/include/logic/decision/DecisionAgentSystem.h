@@ -104,7 +104,7 @@ struct DecisionRunSettings
 // Decides for every DecisionAgent on its own clock, on the authority: a target
 // from memory, an option from the profile's tactics, a place for it, and
 // its ability requested by name. The game owns the system that calls Run, and
-// supplies hooks for what it adds; a World has one of these; its rules and places read authored queries. docs/gameplay/decision-agent.md.
+// supplies hooks for what it adds; its rules and places read authored queries. docs/gameplay/decision-agent.md.
 class DecisionAgents
 {
 public:
