@@ -287,8 +287,9 @@ authority over nor predicts (`IsSimulatedHere`, `world/SimulationTimeline.h`).
 
 **What is sent.** Before each snapshot `SharedBodies` (`app/SharedBodies.h`) marks every dynamic body `NetReplicated`. A
 client has to know the entity to have the same one, so the level authored it or it is the root of a prefab. Any other
-moves on the host alone, and the host's log names it once. A pose is all that travels (`LocalTransform`), so a body at
-rest costs nothing and one that moves and turns about 600 bytes a second for each client.
+moves on the host alone, and the host's log names it once. What travels is its pose (`LocalTransform`), and its
+`GravityFrame` when it has one. A body at rest costs nothing, and one that moves and turns costs about 600 bytes a
+second for each client.
 
 **On the client** the body is kinematic from its first step and goes to the pose playback shows
 (`docs/plans/networking.md`, section 6.5), a little behind the host:

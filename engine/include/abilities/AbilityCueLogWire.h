@@ -6,8 +6,10 @@
 #include <core/metadata/TypeSchema.h>
 #include <math/MathSchemas.h>
 #include <net/ReplicationLayout.h>
+#include <world/GravityFrame.h>
 
 #include <cstdint>
+#include <tuple>
 
 // Activation, Tick, Target as a wire entity.
 struct AbilityCueWireTicks
@@ -99,6 +101,10 @@ template <>
 struct ReplicationCodec<AbilityCueLog>
 {
     using Wire = AbilityCueLogWire;
-    static void ToWire(const ReplicationWireContext& context, const AbilityCueLog& log, AbilityCueLogWire& wire);
-    static void FromWire(const ReplicationWireContext& context, const AbilityCueLogWire& wire, AbilityCueLog& log);
+    // The gravity frame of each entry, as the component of that name is sent, and only when it changes. Always as many as
+    // there are entries: a list that grew would send every element it grew by.
+    using Lists = std::tuple<ReplicatedListOf<GravityFrame, kAbilityCueLogCapacity>>;
+    static constexpr std::string_view ListNames[] = { "gravity_frames" };
+    static void ToWire(const ReplicationWireContext& context, const AbilityCueLog& log, ReplicationImage& image);
+    static void FromWire(const ReplicationWireContext& context, const ReplicationImage& image, AbilityCueLog& log);
 };
