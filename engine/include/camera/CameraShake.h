@@ -1,6 +1,6 @@
 #pragma once
 
-#include <camera/CameraEffectTiming.h>
+#include <presentation/EffectTiming.h>
 #include <camera/CameraShakeProfile.h>
 #include <camera/CameraViewOffset.h>
 #include <math/geometry/3d/Transform3d.h>
@@ -27,7 +27,9 @@ struct CameraShakeSettings
 
 struct CameraShakeInstance
 {
-    CameraEffectTiming Timing;
+    EffectTiming Timing;
+    // Only the view this entity owns presents it; none means every view.
+    EntityId Subject;
     CameraShakeProfile Profile;
     float Scale = 1.0f;
     std::uint64_t Seed = 0;
@@ -44,11 +46,11 @@ public:
     CameraShakeSettings Settings;
 
     // When full, the shake contributing least at `now` makes way.
-    void Start(CameraShakeInstance shake, const CameraEffectClock& now);
+    void Start(CameraShakeInstance shake, const PresentationClock& now);
     void Release(const LeaseOwner& holder, std::uint64_t tick, double tickSeconds);
     // Retires what has run out or lost its holder, and sums what `camera`
     // presents, a camera at `cameraPosition`.
-    void Update(const World& world, EntityId camera, Vec3d cameraPosition, const CameraEffectClock& now);
+    void Update(const World& world, EntityId camera, Vec3d cameraPosition, const PresentationClock& now);
     void Clear() { Shakes.clear(); Presented = {}; PresentedCamera = {}; }
 
     [[nodiscard]] std::size_t Count() const { return Shakes.size(); }

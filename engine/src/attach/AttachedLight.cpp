@@ -11,8 +11,7 @@ AttachResult AttachedLightState::Hold(World& world, AttachedLightSpec spec, std:
     if (Settings.ReducedFlashing)
     {
         spec.PeakScale = 1.0f;
-        spec.Envelope.Attack = std::max(spec.Envelope.Attack, kReducedFlashingRampSeconds);
-        spec.Envelope.Release = std::max(spec.Envelope.Release, kReducedFlashingRampSeconds);
+        spec.Envelope = WithoutSuddenRamps(spec.Envelope);
     }
     const float steady = spec.Attachment.Light.Intensity;
     spec.Attachment.Light.Intensity = 0.0f;
@@ -41,7 +40,7 @@ AttachResult AttachedLightState::Hold(World& world, AttachedLightSpec spec, std:
     const EntityId entity = CreateLightAttachment(world, spec.Attachment, &result);
     if (entity.IsValid())
         Lights.push_back({ .Entity = entity,
-                           .Timing = CameraEffectTiming::Held(spec.Envelope, tick, {}, holder),
+                           .Timing = EffectTiming::Held(spec.Envelope, tick, holder),
                            .Intensity = steady,
                            .PeakScale = spec.PeakScale,
                            .PulseSeconds = spec.PulseSeconds });
@@ -53,7 +52,7 @@ void AttachedLightState::Release(const LeaseOwner& holder, std::uint64_t tick, d
     ReleaseHeldEffects(Lights, holder, tick, tickSeconds);
 }
 
-void AttachedLightState::Update(World& world, const CameraEffectClock& now)
+void AttachedLightState::Update(World& world, const PresentationClock& now)
 {
     std::erase_if(Lights, [&](const Held& light) {
         PointLightComponent* shown = world.IsAlive(light.Entity) ? world.TryGet<PointLightComponent>(light.Entity) : nullptr;
@@ -76,5 +75,5 @@ void AttachedLightState::Update(World& world, const CameraEffectClock& now)
 void PresentAttachedLights(World& world, const FixedSimulationLoop& clock, double presentationAlpha)
 {
     if (AttachedLightState* state = world.TryGetResource<AttachedLightState>())
-        state->Update(world, CameraEffectClock::At(clock, presentationAlpha));
+        state->Update(world, PresentationClock::At(clock, presentationAlpha));
 }

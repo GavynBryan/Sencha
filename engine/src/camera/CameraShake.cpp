@@ -1,5 +1,6 @@
 #include <camera/CameraShake.h>
 
+#include <camera/CameraViewOwner.h>
 #include <ecs/World.h>
 #include <math/GradientNoise.h>
 #include <presentation/HeldEffects.h>
@@ -50,7 +51,7 @@ CameraViewOffset EvaluateCameraShake(const CameraShakeProfile& profile, std::uin
              .Translation = Channels(profile.Kick, profile.Noise, false, seed, x) * level };
 }
 
-void CameraShakeState::Start(CameraShakeInstance shake, const CameraEffectClock& now)
+void CameraShakeState::Start(CameraShakeInstance shake, const PresentationClock& now)
 {
     StartHeldEffect(Shakes, kCapacity, std::move(shake), now.TickSeconds, [&](const CameraShakeInstance& running) {
         return running.Timing.Level(running.Timing.Elapsed(now)) * running.Scale;
@@ -62,7 +63,7 @@ void CameraShakeState::Release(const LeaseOwner& holder, std::uint64_t tick, dou
     ReleaseHeldEffects(Shakes, holder, tick, tickSeconds);
 }
 
-void CameraShakeState::Update(const World& world, EntityId camera, Vec3d cameraPosition, const CameraEffectClock& now)
+void CameraShakeState::Update(const World& world, EntityId camera, Vec3d cameraPosition, const PresentationClock& now)
 {
     Presented = {};
     PresentedCamera = camera;
@@ -71,7 +72,7 @@ void CameraShakeState::Update(const World& world, EntityId camera, Vec3d cameraP
         return;
     for (const CameraShakeInstance& shake : Shakes)
     {
-        if (!CameraViewIsOwnedBy(world, camera, shake.Timing.Subject))
+        if (!CameraViewIsOwnedBy(world, camera, shake.Subject))
             continue;
         const double elapsed = shake.Timing.Elapsed(now);
         const float level = shake.Timing.Level(elapsed) * shake.Scale * FalloffAt(shake, cameraPosition);

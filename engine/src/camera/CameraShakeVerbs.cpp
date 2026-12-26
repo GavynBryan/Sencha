@@ -2,7 +2,7 @@
 
 #include <assets/data/DataAssetCache.h>
 #include <authored/VerbDispatcher.h>
-#include <camera/CameraEffectArguments.h>
+#include <presentation/EffectTiming.h>
 #include <camera/CameraShake.h>
 #include <core/assets/AssetRef.h>
 #include <ecs/World.h>
@@ -27,7 +27,7 @@ VerbAdmission CameraShakeOperations::Hold(const VerbInvocation& invocation, Auth
 VerbAdmission CameraShakeOperations::EndHold(const VerbInvocation& invocation)
 {
     if (CameraShakeState* state = Entities->TryGetResource<CameraShakeState>())
-        state->Release(invocation.Owner, CameraEffectTickOf(invocation, *Clock), Clock->GetFixedDt());
+        state->Release(invocation.Owner, EffectTickOf(invocation, *Clock), Clock->GetFixedDt());
     return VerbAdmission::Accepted;
 }
 
@@ -44,10 +44,10 @@ VerbAdmission CameraShakeOperations::Start(const VerbInvocation& invocation, boo
     if (shape == nullptr)
         return VerbAdmission::Refused;
 
-    const EntityId viewer = subject.value_or(EntityId{});
-    const std::uint64_t tick = CameraEffectTickOf(invocation, *Clock);
-    CameraShakeInstance shake{ .Timing = held ? CameraEffectTiming::Held(shape->Envelope, tick, viewer, invocation.Owner)
-                                              : CameraEffectTiming::Once(shape->Envelope, tick, viewer),
+    const std::uint64_t tick = EffectTickOf(invocation, *Clock);
+    CameraShakeInstance shake{ .Timing = held ? EffectTiming::Held(shape->Envelope, tick, invocation.Owner)
+                                              : EffectTiming::Once(shape->Envelope, tick),
+                               .Subject = subject.value_or(EntityId{}),
                                .Profile = *shape,
                                .Scale = scale,
                                .Seed = static_cast<std::uint64_t>(seed),

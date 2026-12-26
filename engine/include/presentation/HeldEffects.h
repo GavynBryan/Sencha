@@ -1,6 +1,6 @@
 #pragma once
 
-#include <camera/CameraEffectTiming.h>
+#include <presentation/EffectTiming.h>
 #include <ecs/LeaseOwner.h>
 
 #include <algorithm>
@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-// For presented effects that each keep their CameraEffectTiming as `Timing`.
+// For presented effects that each keep their EffectTiming as `Timing`.
 
 template <typename Effect>
 void ReleaseHeldEffects(std::vector<Effect>& effects, const LeaseOwner& holder, std::uint64_t tick,
@@ -36,7 +36,7 @@ void StartHeldEffect(std::vector<Effect>& effects, std::size_t capacity, Effect 
 }
 
 template <typename Effect>
-void DropExpiredEffects(std::vector<Effect>& effects, const CameraEffectClock& now)
+void DropExpiredEffects(std::vector<Effect>& effects, const PresentationClock& now)
 {
     std::erase_if(effects, [&](const Effect& effect) { return effect.Timing.Expired(effect.Timing.Elapsed(now)); });
 }

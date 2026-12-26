@@ -1,6 +1,6 @@
 #include <render/post/PostEffectContributions.h>
 
-#include <camera/CameraEffectTiming.h>
+#include <camera/CameraViewOwner.h>
 #include <ecs/World.h>
 
 #include <algorithm>

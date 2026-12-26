@@ -2,7 +2,7 @@
 
 #include <attach/AttachedLight.h>
 #include <attach/Attachment.h>
-#include <camera/CameraEffectArguments.h>
+#include <presentation/EffectTiming.h>
 #include <core/assets/AssetRef.h>
 #include <core/assets/AssetStoreTable.h>
 #include <ecs/World.h>
@@ -106,7 +106,7 @@ AttachedLightOperations::AttachedLightOperations(World& world, const FixedSimula
 void AttachedLightOperations::Release(const VerbInvocation& invocation)
 {
     if (AttachedLightState* state = Entities->TryGetResource<AttachedLightState>())
-        state->Release(invocation.Owner, CameraEffectTickOf(invocation, *Clock), Clock->GetFixedDt());
+        state->Release(invocation.Owner, EffectTickOf(invocation, *Clock), Clock->GetFixedDt());
 }
 
 VerbAdmission AttachedLightOperations::EndLight(const VerbInvocation& invocation)
@@ -130,7 +130,7 @@ VerbAdmission AttachedLightOperations::Light(const VerbInvocation& invocation, E
     spec.Envelope.Release = release;
     spec.PulseSeconds = pulseSeconds;
     spec.PeakScale = peakScale;
-    if (!IsValidCameraEnvelope(spec.Envelope))
+    if (!IsValidEffectEnvelope(spec.Envelope))
     {
         Release(invocation);
         return VerbAdmission::InvalidArguments;
@@ -146,7 +146,7 @@ VerbAdmission AttachedLightOperations::Light(const VerbInvocation& invocation, E
                                                         Vec3d::One()),
                                   .Owner = { WriterId, invocation.Owner } };
 
-    const AttachResult result = state->Hold(*Entities, spec, CameraEffectTickOf(invocation, *Clock), invocation.Owner);
+    const AttachResult result = state->Hold(*Entities, spec, EffectTickOf(invocation, *Clock), invocation.Owner);
     if (result == AttachResult::Attached || result == AttachResult::Updated)
         return VerbAdmission::Accepted;
     Release(invocation);
