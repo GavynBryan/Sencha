@@ -31,6 +31,8 @@ struct TacticClocks
     void Withdraw();
     [[nodiscard]] float SecondsSince(GameplayTagId tag) const;
     [[nodiscard]] bool IsRunning(GameplayTagId tag) const;
+    // Running, or ended this tick, as when its ability is over because the agent has arrived.
+    [[nodiscard]] bool RanUntilNow(GameplayTagId tag) const;
 };
 
 static_assert(std::is_trivially_copyable_v<TacticClocks>);

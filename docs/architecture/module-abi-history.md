@@ -4590,5 +4590,16 @@ cooked format changes.
 
 ## v262
 
+**What an agent's group is doing is asked of the engine.** `DecisionAllies` is a World resource each decision pass writes,
+read through `AlliesOf`, `SecondsSinceGroupSaw` and `AllyNearestTarget`, and by content through the `decision.allies.*`
+queries and `decision.arrived`. `DecisionProfile` gains `ally_radius`: a game's own profile that inlines it and has a field
+of that name drops its own. `HasArrived` says whether an agent stands where it was going.
+
+A decision state may have an empty list of tactics. `DecisionRunStats` gains `AlliesLeftOut`. `DecisionHooks::Prepare` and
+`Bound`, `DecisionAgents::GroupMembers` and `HasBound`, and both `CollectGroupMembersWithin` are gone; a fact a decision
+needs is a query. No save, wire or cooked format changes.
+
+## v263
+
 **The edge of a solid patch can be uneven.** `FluidSolid` gains the optional `unevenness`, which is 0 unless authored. A
 scene that holds one is cooked again. No save or wire format changes.
