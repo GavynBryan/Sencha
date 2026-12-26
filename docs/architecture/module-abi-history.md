@@ -4816,6 +4816,19 @@ wire, scene or cooked format changes.
 
 ## v276
 
+**What an agent lacks can be asked before it decides.** `FindDecisionAgentLacks` (`logic/decision/DecisionAgentLacks.h`)
+holds an entity against its decision profile and names each thing missing. `AbilityDefinition` gains `ActorComponents`,
+the components its operations act on in whoever runs it.
+
+**A claim's share is of the agents in the group.** `DecisionAgents` counts them by `ObservationSharing`
+(`DecisionAllies::MembersOf`) and no longer by gameplay tag, so `GroupRoster` and `DecisionRunStats::GroupCounts` are
+gone. An enemy that carried a tag only to be counted needs it no more; `claims.hold` still counts by tag.
+
+`DecisionAgent` brings `ObservationMemory`, and `TargetAim` has it through the agent it brings. `SelectionContext` is now
+`SelectionRunInput`. No save, wire or cooked format changes.
+
+## v277
+
 **What ran in play is recorded in one format.** `PlayRecordingSourcesOf(world)` lists what keeps a history, and `PlayRecorder` writes
 them all to a `.playrec` file (`docs/gameplay/play-recordings.md`): graphs, abilities and traced rigs. `WriteAnimTrace` and the
 `anim.trace.export` command are gone for `WriteAnimDecisions` and `recording.start`. `AbilityTraceWords.h` puts an ability's
