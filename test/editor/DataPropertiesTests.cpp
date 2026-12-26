@@ -345,7 +345,13 @@ TEST_F(ComposedPropertiesTest, AnElementAddedHereIsWrittenByKeyAndCanBeRenamed)
     ASSERT_NE(Tunic->Data()->Find("modifiers")->Find("m_fire"), nullptr);
     EXPECT_EQ(FindValidationErrorAt(Tunic->ValidationErrors(), "$.data.modifiers{m_fire}.key"), nullptr)
         << "the element composes under its new key";
-    EXPECT_EQ(Commit(*Child, "$.data.modifiers{m_fire}.key", "m_armor"), PropertyEditResult::Refused)
+
+    ASSERT_TRUE(Child->BeginEdit("$.data.modifiers{m_fire}.key"));
+    EXPECT_EQ(Child->PreviewEdit("$.data.modifiers{m_fire}.key", "m_fro"), PropertyEditResult::Unchanged)
+        << "the row is found by the key it would change";
+    ASSERT_EQ(Child->CommitEdit("$.data.modifiers{m_fire}.key", "m_frost"), PropertyEditResult::Applied);
+    ASSERT_NE(Tunic->Data()->Find("modifiers")->Find("m_frost"), nullptr);
+    EXPECT_EQ(Commit(*Child, "$.data.modifiers{m_frost}.key", "m_armor"), PropertyEditResult::Refused)
         << "another element already has that key";
 }
 

@@ -4606,10 +4606,11 @@ scene that holds one is cooked again. No save or wire format changes.
 
 ## v264
 
-**A kind of step declares what it is written with.** `LogicStepKind` holds a `LogicStepMember` for what says which kind it is and
-for each other member, in place of bare names, and `LogicStateExitMembers()` does the same for a state's exits. The reader
-and Kyusu read one declaration. `LogicStepResults` answers which earlier answers a step can read. `VerbSequenceNames` and
-`LogicGraphNames` list what each may read, and `CompileLogicGraph` takes a graph that is in no file yet.
+**A kind of step declares what it is written with.** `LogicStepKind` holds a `LogicStepMember` for what says which kind it is
+and for each other member, in place of bare names, and `LogicStateExitMembers()` does the same for a state's exits, of which
+`kHeardOfEvent` names those that are about the event. The reader and Kyusu read one declaration. `LogicStepResults` answers
+which earlier answers a step can read. `VerbSequenceNames` and `LogicGraphNames` list what each may read, and
+`CompileLogicGraph` takes a graph that is in no file yet.
 
 A `LogicGraph` brings `EntitySlots` with it, as a derived component. `SetLogicGraphSettings` is new.
 

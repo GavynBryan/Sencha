@@ -6,6 +6,7 @@
 #include "interaction/InteractionHost.h"
 #include "overlay/EditorOverlayState.h"
 #include "render/PreviewBuffer.h"
+#include "selection/SelectionService.h"
 #include "tools/ToolContext.h"
 #include "viewport/MarqueeState.h"
 
@@ -21,7 +22,6 @@ class ManipulatorSession;
 class MeshEditService;
 class PickingService;
 class SelectionContext;
-class SelectionService;
 class ToolRegistry;
 class ViewportLayout;
 class ViewportToolDispatcher;
@@ -116,6 +116,8 @@ public:
     EntityPickTool EntityPicking;
     // Editor-lifetime: built on the first rebuild, rebound afterwards.
     std::unique_ptr<ToolRegistry> Tools;
+    // Puts the tool that was in hand back when the selection moves on.
+    std::shared_ptr<SelectionService::ObserverFn> PickEnds;
     // Non-owning; Sessions owns the session. Held so the overlay renderer can
     // ask it for manipulator visuals. Stable from the first rebuild onward.
     ManipulatorSession* Manipulators = nullptr;

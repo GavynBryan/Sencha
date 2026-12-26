@@ -4,7 +4,6 @@
 
 #include <ecs/EntityId.h>
 
-#include <cstdint>
 #include <functional>
 #include <string>
 
@@ -39,10 +38,7 @@ public:
 private:
     // The entity under the pointer, or the nearest it is placed under that will do.
     [[nodiscard]] EntityId AdmittedAt(ToolContext& ctx, EditorViewport& viewport, Vec2d pos) const;
-    // The pick belongs to what was selected when it was asked for.
-    [[nodiscard]] bool IsStale(const ToolContext& ctx) const;
 
     EntityPick Pick;
-    std::uint64_t AskedAtSelection = 0;
     std::string Refused;
 };

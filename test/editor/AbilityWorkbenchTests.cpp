@@ -189,6 +189,25 @@ TEST_F(AbilityWorkbenchTest, AnOpsArgumentsAreLaidOutFromItsContractAndSetAsStep
         << "one step each: back to the first point the switch to a local took";
 }
 
+TEST_F(AbilityWorkbenchTest, AnArgumentThatIsAnAssetOffersThoseOfItsKind)
+{
+    ASSERT_TRUE(Assets.Registry.Register({ .Type = AssetType::Scene, .SourceKind = AssetSourceKind::File,
+                                           .Path = "asset://prefabs/crate.sscene" }));
+    AbilityArgumentProperties arguments(*Bench, {});
+    Bench->Select("o_damage");
+    EXPECT_EQ(arguments.Candidates("arguments.effect.value"), Store.DataAssetPaths(kEffectDefinitionType));
+    ASSERT_FALSE(arguments.Candidates("arguments.effect.value").empty());
+    EXPECT_TRUE(arguments.Candidates("arguments.scale.value").empty());
+
+    ASSERT_TRUE(Bench->Edit([](JsonValue& data) {
+        JsonValue* op = FindDataValue(data, FindAbilityElement(data, "o_damage")->Path);
+        SetMember(*op, "verb", JsonValue("scene.spawn"));
+        SetMember(*op, "arguments", *JsonParse(R"({ "scene": { "asset": "asset://prefabs/crate.sscene" } })"));
+        return true;
+    }));
+    EXPECT_EQ(arguments.Candidates("arguments.scene.value"), std::vector<std::string>{ "asset://prefabs/crate.sscene" });
+}
+
 TEST_F(AbilityWorkbenchTest, ANumberArgumentCanReadAParameter)
 {
     ASSERT_TRUE(Bench->Edit([](JsonValue& data) {

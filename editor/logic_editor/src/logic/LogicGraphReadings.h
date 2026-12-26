@@ -49,6 +49,7 @@ public:
     void Forget();
 
     [[nodiscard]] const RuntimeAssets& ProjectAssets() const { return Assets; }
+    [[nodiscard]] const DataDocumentStore& ProjectDocuments() const { return Documents; }
 
 private:
     [[nodiscard]] bool Stands(const LogicGraphReading& reading) const;

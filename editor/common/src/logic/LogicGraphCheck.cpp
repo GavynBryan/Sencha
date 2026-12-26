@@ -6,11 +6,11 @@
 #include "logic/LogicGraphOutline.h"
 
 #include <assets/data/DataAssetCache.h>
+#include <core/metadata/DataSchema.h>
 #include <logic/graph/LogicGraphCompiler.h>
 #include <logic/graph/LogicGraphDesc.h>
 
 #include <array>
-#include <cctype>
 #include <format>
 #include <memory>
 #include <optional>
@@ -39,6 +39,7 @@ std::vector<NamedPlace> PlacesIn(const JsonValue& data)
 {
     const std::string root(kDataPathRoot);
     std::vector<NamedPlace> places;
+    AppendPlaces(data, "slots", root, "slot '", "'", places);
     AppendPlaces(data, "variables", root, "variable '", "'", places);
     std::vector<NamedPlace> states;
     AppendPlaces(data, "states", root, {}, "/", states);
@@ -58,8 +59,8 @@ bool IsAbout(std::string_view message, std::string_view said)
 {
     if (!message.starts_with(said))
         return false;
-    const char next = message.size() > said.size() ? message[said.size()] : ':';
-    return said.back() == '/' || said.back() == '\'' || (std::isalnum(static_cast<unsigned char>(next)) == 0 && next != '_');
+    return said.back() == '/' || said.back() == '\'' || message.size() == said.size()
+        || !IsValidStableKey(message.substr(said.size(), 1));
 }
 
 DataValidationError Placed(std::string message, std::span<const NamedPlace> places)

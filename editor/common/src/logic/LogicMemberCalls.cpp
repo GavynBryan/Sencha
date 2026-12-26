@@ -5,6 +5,7 @@
 #include "vocabulary/AuthoredValueRows.h"
 
 #include <logic/graph/LogicGraphDesc.h>
+#include <logic/steps/HeardEvent.h>
 
 #include <algorithm>
 #include <format>
@@ -143,6 +144,9 @@ bool SetEvent(const LogicMemberEdit& edit, std::string_view value)
     if ((!none && edit.Members.Names.Event(value) == nullptr) || !edit.Write(none ? JsonValue() : TextValue(value)))
         return false;
     KeepWhatStillFits(edit);
+    if (none)
+        for (const std::string_view member : kHeardOfEvent)
+            EraseMember(edit.Owner, member);
     return true;
 }
 

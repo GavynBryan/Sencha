@@ -20,6 +20,7 @@
 #include <charconv>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -162,10 +163,16 @@ PropertyNode SlotRow(const SlotAsked& asked, const EntitySlot* slot)
     return group;
 }
 
-bool RenameSlot(Slots& slots, const SlotAsked& asked, std::string_view name)
+// One the graph declares is there though nothing is in it.
+bool IsSlotTaken(std::span<const SlotAsked> shown, std::string_view key)
+{
+    return std::ranges::find(shown, key, &SlotAsked::Key) != shown.end();
+}
+
+bool RenameSlot(Slots& slots, const SlotAsked& asked, std::span<const SlotAsked> shown, std::string_view name)
 {
     const auto slot = std::ranges::find(slots, asked.Key, &EntitySlot::Key);
-    const bool taken = asked.Key != name && FindEntitySlot(slots, name) != nullptr;
+    const bool taken = asked.Key != name && IsSlotTaken(shown, name);
     if (asked.Declared || slot == slots.end() || taken || !IsValidStableKey(name))
         return false;
     slot->Key = std::string(name);
@@ -216,11 +223,11 @@ bool MoveInSlot(Slots& slots, std::string_view key, std::size_t place, int place
     return true;
 }
 
-bool AddSlot(Slots& slots)
+bool AddSlot(Slots& slots, std::span<const SlotAsked> shown)
 {
     if (slots.size() == kEntitySlotCapacity)
         return false;
-    slots.push_back({ .Key = FirstFreeKey("slot", [&](const std::string& key) { return FindEntitySlot(slots, key) != nullptr; }),
+    slots.push_back({ .Key = FirstFreeKey("slot", [&](const std::string& key) { return IsSlotTaken(shown, key); }),
                       .Entities = {} });
     return true;
 }
@@ -271,7 +278,7 @@ public:
             return PropertyEditResult::Gone;
         return Commit(context, [&](Slots& slots) {
             if (at->Part == kName)
-                return RenameSlot(slots, *asked, value);
+                return RenameSlot(slots, *asked, AskedOf(context, slots), value);
             const std::optional<std::size_t> place = PlaceIn(at->Part);
             if (!place)
                 return false;
@@ -286,7 +293,7 @@ public:
                                     std::string_view verb, std::string_view) const override
     {
         if (key == kSlots && verb == "add")
-            return Commit(context, AddSlot);
+            return Commit(context, [&](Slots& slots) { return AddSlot(slots, AskedOf(context, slots)); });
         const std::optional<SlotKeyParts> at = ParseSlotKey(key);
         if (!at)
             return PropertyEditResult::Gone;

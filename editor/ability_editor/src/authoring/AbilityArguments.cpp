@@ -5,6 +5,7 @@
 #include "authoring/AbilityWorkbench.h"
 #include "data/DataPath.h"
 #include "json/JsonObjectEdit.h"
+#include "properties/PropertyTree.h"
 #include "properties/SettingProperties.h"
 #include "vocabulary/AuthoredValueRows.h"
 #include "vocabulary/VocabularyCatalog.h"
@@ -113,16 +114,11 @@ PropertyEditResult AbilityArgumentProperties::CommitEdit(std::string_view key, s
 
 std::vector<std::string> AbilityArgumentProperties::Candidates(std::string_view key) const
 {
-    const std::optional<SelectedOp> selected = Selected();
-    if (!selected)
-        return {};
-    const auto field = std::ranges::find(selected->Contract.Children, ArgumentValued(key), &DataFieldSchema::Key);
-    if (field == selected->Contract.Children.end() || UnwrapDataField(*field).Kind != DataFieldKind::DataAssetRef)
-        return {};
-    std::vector<std::string> paths;
-    for (const ProjectFile& file : Workbench.FilesOf(UnwrapDataField(*field).Reference.DataSubtype))
-        paths.push_back(file.AssetPath);
-    return paths;
+    const std::vector<PropertyNode> nodes = Nodes();
+    const PropertyNode* row = FindProperty(nodes, key);
+    return row != nullptr && row->Descriptor.Kind == PropertyKind::Asset
+        ? Workbench.Documents.Store().AssetPaths(row->Descriptor.Asset, row->Descriptor.DataSubtype)
+        : std::vector<std::string>{};
 }
 
 PropertyEditResult AbilityArgumentProperties::Act(std::string_view key, std::string_view verb, std::string_view)

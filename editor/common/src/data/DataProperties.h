@@ -55,6 +55,10 @@ private:
 
     [[nodiscard]] IDataSubtypeAuthoring* AuthoringOf(const DataDocument& document) const;
     // Nothing for a key the shown document's subtype leaves to its schema.
+    // The element whose key `key` is, where elements are found by their keys.
+    [[nodiscard]] std::optional<std::string_view> KeyedElementRenamedBy(std::string_view key) const;
+    // Puts `value` in the document's open edit.
+    PropertyEditResult Write(std::string_view key, std::string_view value);
     std::optional<PropertyEditResult> PreviewSubtypeEdit(std::string_view key, std::string_view value);
 
     DataDocumentSet& Documents;

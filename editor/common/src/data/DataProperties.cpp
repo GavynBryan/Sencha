@@ -377,13 +377,15 @@ private:
             node.Descriptor.Verbs.push_back({ .Id = "take", .Label = "Take value from", .Choices = Composing->Includes });
     }
 
-    // Whether the document itself states anything of what is at `path`.
+    // Whether the document itself states, or takes away, anything of what is at `path`.
     [[nodiscard]] bool StatesWithin(const std::string& path) const
     {
         const std::string reported = ReportPath(path);
-        return std::ranges::any_of(Composing->Report.Provenance, [&](const auto& origin) {
-            return origin.second.Layer == CompositionLayer::Local && DataPathIsUnder(origin.first, reported);
-        });
+        const auto isWithin = [&](const std::string& found) { return DataPathIsUnder(found, reported); };
+        return std::ranges::any_of(Composing->Report.Removed, isWithin)
+            || std::ranges::any_of(Composing->Report.Provenance, [&](const auto& origin) {
+                   return origin.second.Layer == CompositionLayer::Local && isWithin(origin.first);
+               });
     }
 
     [[nodiscard]] bool IsRemoved(const std::string& path) const
@@ -667,6 +669,19 @@ std::optional<PropertyEditResult> DataProperties::PreviewSubtypeEdit(std::string
 
 PropertyEditResult DataProperties::PreviewEdit(std::string_view key, std::string_view value)
 {
+    // The row would lose its own element before the edit ends.
+    return KeyedElementRenamedBy(key) ? PropertyEditResult::Unchanged : Write(key, value);
+}
+
+std::optional<std::string_view> DataProperties::KeyedElementRenamedBy(std::string_view key) const
+{
+    const DataDocument* document = Shown ? Shown() : nullptr;
+    const DataSchema* schema = document != nullptr ? Documents.Store().SchemaOf(*document) : nullptr;
+    return schema != nullptr && ComposedOf(*document) != nullptr ? RenamedElement(key, schema->Root) : std::nullopt;
+}
+
+PropertyEditResult DataProperties::Write(std::string_view key, std::string_view value)
+{
     if (const std::optional<PropertyEditResult> taken = PreviewSubtypeEdit(key, value))
         return *taken;
     if (key.ends_with(kSwitch))
@@ -678,14 +693,11 @@ PropertyEditResult DataProperties::PreviewEdit(std::string_view key, std::string
             held = *on ? CreateDefaultDataValue(*child) : JsonValue();
             return true;
         }, DataEdit::Preview);
-    if (const DataDocument* document = Shown ? Shown() : nullptr; document != nullptr && ComposedOf(*document))
-        if (const DataSchema* schema = Documents.Store().SchemaOf(*document))
-            if (const std::optional<std::string_view> element = RenamedElement(key, schema->Root))
-                return Rewrite([&](JsonValue& data, const DataDocument& shown, const DataFieldSchema& root) {
-                    return RenameKeyedElement(data, shown.InheritedData(), root, *element, value)
-                        ? PropertyEditResult::Applied
-                        : PropertyEditResult::Refused;
-                }, DataEdit::Preview);
+    if (const std::optional<std::string_view> element = KeyedElementRenamedBy(key))
+        return Rewrite([&](JsonValue& data, const DataDocument& shown, const DataFieldSchema& root) {
+            return RenameKeyedElement(data, shown.InheritedData(), root, *element, value) ? PropertyEditResult::Applied
+                                                                                          : PropertyEditResult::Refused;
+        }, DataEdit::Preview);
     return Change(key, [this, value](JsonValue& held, const DataFieldSchema& field) {
         std::optional<JsonValue> parsed = Parse(value, UnwrapDataField(field));
         if (!parsed.has_value())
@@ -701,7 +713,7 @@ PropertyEditResult DataProperties::PreviewEdit(std::string_view key, std::string
 
 PropertyEditResult DataProperties::CommitEdit(std::string_view key, std::string_view value)
 {
-    const PropertyEditResult previewed = PreviewEdit(key, value);
+    const PropertyEditResult previewed = Write(key, value);
     DataDocument* document = Shown ? Shown() : nullptr;
     if (document == nullptr || !document->IsEditing())
         return previewed;
