@@ -37,7 +37,7 @@ other. Boxes are placed and moved in steps of 10 units, and a box drawn at a sca
 one is 200 pixels wide with 11-pixel text. Columns with a labelled arrow between them
 stand far enough apart for the label to lie clear of both.
 
-A label is written on up to three lines of 200 units, and one longer than that ends in an
+A label is written on up to four lines of 200 units, and one longer than that ends in an
 ellipsis. The labels of arrows that join the same two boxes are stacked, so they never lie
 on each other; those of a box's loops are stacked upwards from it.
 
