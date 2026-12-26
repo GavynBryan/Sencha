@@ -80,6 +80,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_COSMETIC` | verb, lease | `Scope = Cosmetic`, `Prediction = Presentation`. |
 | `SENCHA_PREDICTION(p)` | verb, lease | `AuthorityOnly` (the default) or `Simulation`. A cosmetic verb names none. |
 | `SENCHA_COMPLETES` | lease | `Completes = true`: the hold can finish while held. |
+| `SENCHA_UPDATES` | lease taking `const VerbInvocation&` | `Updates = true`: new arguments reach a hold as `LeaseStep::Update` rather than a release and an acquire. The method tells the two apart by `invocation.Step`. |
 | `SENCHA_REFUSES("a,b")` | verb | Of the reasons its return type's enum names, only these: `Refusals` lists them and no others. |
 | `SENCHA_RESULT(key[, C])` | verb | The result a `VerbResult<T, E>` answers, by its key; `C` is the component an entity result is expected to carry. |
 | `SENCHA_QUERY(id)` | const method | A question content may ask. |

@@ -39,6 +39,8 @@
 #include <particles/ParticleEmitterComponent.h>
 #include <physics/BodyParts.h>
 #include <physics/PhysicsWorld.h>
+#include <strike/ShotSeeds.h>
+#include <strike/StrikeVerbs.h>
 #include <physics/RigidBodyBinding.h>
 #include <physics/CharacterMoverPool.h>
 #include <physics/components/HitRegion.h>
@@ -109,6 +111,7 @@ protected:
         Penetrable = *Tags->RegisterTag("Test.Penetrable");
         Charged = *Tags->RegisterTag("Test.Shot.Charged");
         Impact = *Tags->RegisterTag("Cue.Test.Impact");
+        Shot = *Tags->RegisterTag("Cue.Test.Shot");
         Attributes = &WorldState.AddResource<AttributeRegistry>();
         Health = Attributes->RegisterAttribute("Health", 0.0f, 1000.0f, 100.0f);
         Effects = &WorldState.AddResource<EffectRegistry>();
@@ -169,8 +172,11 @@ protected:
                                                                        .Logging = &Logging,
                                                                        .Queries = Queries.get() });
         Schedule.After<ProjectileSystem, ResponsesSystem>();
-        Launcher.emplace(*System);
+        Launcher.emplace(WorldState, *System);
         Launched = BindAuthoredApi(Dispatcher.get(), nullptr, *Launcher);
+        Striker.emplace(WorldState, Loop,
+                        StrikeOperations::Services{
+                            .Physics = &Physics, .Events = Events.get(), .Queries = Queries.get() });
         Schedule.Init();
 
         Shooter = WorldState.CreateEntity();
@@ -337,6 +343,59 @@ protected:
         return count;
     }
 
+    static AuthoredValue EffectNamed(std::string path)
+    {
+        return AuthoredValue::DataAsset(AssetRef{ .Type = AssetType::Data, .Path = std::move(path) });
+    }
+
+    // strike.trace from the shooter along its aim, which is forward (-Z).
+    VerbAdmission Trace(float range = 10.0f, std::string_view scaleQuery = {},
+                        std::string effect = "asset://effects/damage.sdata")
+    {
+        AuthoredArguments arguments(8);
+        arguments.Set(0, AuthoredValue::Entity(Shooter));
+        arguments.Set(1, EffectNamed(std::move(effect)));
+        arguments.Set(2, AuthoredValue::Float(range));
+        arguments.Set(3, AuthoredValue::Float(0.0));
+        arguments.Set(4, AuthoredValue::Tag(Charged));
+        arguments.Set(5, AuthoredValue::Tag(Shot));
+        arguments.Set(6, AuthoredValue::Tag(Impact));
+        if (!scaleQuery.empty())
+            arguments.Set(7, AuthoredValue::String(std::string(scaleQuery)));
+        VerbInvocation call;
+        call.Arguments = &arguments;
+        call.Tick = TickIndex + 1;
+        return CallGeneratedVerb(*Striker, AuthoredApiDefinition<StrikeOperations>::Name_Trace, call, &WorldState).Status;
+    }
+
+    // strike.area of burn at `point`.
+    VerbAdmission Area(const Vec3d& point, float radius, bool strikesInstigator = false, float scale = 1.0f)
+    {
+        AuthoredArguments arguments(9);
+        arguments.Set(0, AuthoredValue::Entity(Shooter));
+        arguments.Set(1, AuthoredValue::Vector({ { point.X, point.Y, point.Z }, 3 }));
+        arguments.Set(2, AuthoredValue::Float(radius));
+        arguments.Set(3, EffectNamed("asset://effects/burn.sdata"));
+        arguments.Set(5, AuthoredValue::Float(scale));
+        arguments.Set(6, AuthoredValue::Bool(true));
+        arguments.Set(7, AuthoredValue::Bool(strikesInstigator));
+        arguments.Set(8, AuthoredValue::Tag(Impact));
+        VerbInvocation call;
+        call.Arguments = &arguments;
+        call.Tick = TickIndex + 1;
+        return CallGeneratedVerb(*Striker, AuthoredApiDefinition<StrikeOperations>::Name_Area, call, &WorldState).Status;
+    }
+
+    const AbilityCueEntry* LastCue(GameplayTagId cue)
+    {
+        const AbilityCueLog& log = *WorldState.TryGet<AbilityCueLog>(Shooter);
+        const AbilityCueEntry* last = nullptr;
+        for (const AbilityCueEntry& entry : log.Entries)
+            if (entry.Seq != 0 && entry.Cue == cue && (last == nullptr || entry.Seq > last->Seq))
+                last = &entry;
+        return last;
+    }
+
     EngineConfig Config;
     RuntimeFrameLoop Runtime;
     ConsoleRegistry Console;
@@ -357,6 +416,7 @@ protected:
     GameplayTagId Penetrable;
     GameplayTagId Charged;
     GameplayTagId Impact;
+    GameplayTagId Shot;
     VerbRegistry* Verbs = nullptr;
     std::unique_ptr<VerbDispatcher> Dispatcher;
     std::unique_ptr<AuthoredEventDispatcher> Events;
@@ -369,6 +429,7 @@ protected:
     ResponsesSystem* Responses = nullptr;
     ProjectileSystem* System = nullptr;
     std::optional<ProjectileOperations> Launcher;
+    std::optional<StrikeOperations> Striker;
     AuthoredApiBindings Launched;
     EntityId Shooter;
     AssetId Prefab;
@@ -755,17 +816,17 @@ TEST_F(ProjectileFixture, ScatterIsChosenByTheSeedAloneAndStaysInsideItsCone)
 TEST_F(ProjectileFixture, AnInstigatorsSeedIsItsOwnWhateverElseLaunchesThatTick)
 {
     const EntityId other = WorldState.CreateEntity();
-    (void)System->NextSeed(other, 6);
-    (void)System->NextSeed(other, 6);
-    const std::uint64_t first = System->NextSeed(Shooter, 6);
-    const std::uint64_t second = System->NextSeed(Shooter, 6);
+    (void)NextShotSeed(WorldState, other, 6);
+    (void)NextShotSeed(WorldState, other, 6);
+    const std::uint64_t first = NextShotSeed(WorldState, Shooter, 6);
+    const std::uint64_t second = NextShotSeed(WorldState, Shooter, 6);
     EXPECT_NE(first, second) << "two launches in one tick scatter apart";
 
-    // The same tick on a machine where nobody else launched.
-    ProjectileSystem alone(WorldState, ProjectileSystem::Services{});
-    EXPECT_EQ(alone.NextSeed(Shooter, 6), first);
-    EXPECT_EQ(alone.NextSeed(Shooter, 6), second);
-    EXPECT_NE(alone.NextSeed(Shooter, 7), first) << "and the next tick's is its own";
+    // The same tick on a machine where nobody else fired.
+    World alone;
+    EXPECT_EQ(NextShotSeed(alone, Shooter, 6), first);
+    EXPECT_EQ(NextShotSeed(alone, Shooter, 6), second);
+    EXPECT_NE(NextShotSeed(alone, Shooter, 7), first) << "and the next tick's is its own";
 }
 
 // The prefab is a Scene asset argument. A binding compiled against the mounted
@@ -883,4 +944,116 @@ TEST_F(ProjectileFixture, AnEndedProjectileStopsItsEmittersOnTheAuthority)
     System->Recall(bolt, TickIndex);
     EXPECT_FALSE(Drawn(bolt));
     EXPECT_FALSE(Emitting(bolt));
+}
+
+TEST_F(ProjectileFixture, ATraceStrikesTheFirstThingAlongTheAimAndItHearsProjectileHit)
+{
+    const EntityId near = Box(Vec3d(0.0f, 0.0f, -3.0f), Vec3d(0.5f, 0.5f, 0.5f));
+    const EntityId far = Box(Vec3d(0.0f, 0.0f, -6.0f), Vec3d(0.5f, 0.5f, 0.5f));
+    WorldState.AddComponent<::Responses>(near, ::Responses{});
+    const std::optional<JsonValue> bindings = JsonParse(R"({"struck": {"on": "projectile.hit", "sequence": {
+        "conditions": [{"tag": "kind", "tags": {"any": ["Test.Shot.Charged"]}}],
+        "commands": [{"verb": "test.record", "arguments": {"target": {"port": "instigator"}}}]}}})");
+    ASSERT_TRUE(bindings.has_value());
+    ASSERT_TRUE(SetResponseBindings(WorldState, near, *bindings));
+    EXPECT_EQ(Trace(), VerbAdmission::Accepted);
+    EXPECT_FLOAT_EQ(HealthOf(near), 90.0f) << "struck at once, not on a later tick";
+    EXPECT_FLOAT_EQ(HealthOf(far), 100.0f) << "behind what it struck";
+    Tick();
+    ASSERT_EQ(Calls.size(), 1u);
+    EXPECT_EQ(Calls.front().Target, Shooter);
+    ASSERT_NE(LastCue(Impact), nullptr);
+    EXPECT_EQ(LastCue(Impact)->Target, near);
+    EXPECT_NEAR(LastCue(Impact)->Point.Z, -2.5f, 1e-3f);
+    ASSERT_NE(LastCue(Shot), nullptr);
+    EXPECT_NEAR(LastCue(Shot)->Point.Z, -2.5f, 1e-3f) << "the ray ends where it struck";
+    EXPECT_EQ(Striker->Struck(), 1u);
+}
+
+TEST_F(ProjectileFixture, ATraceThatMeetsNothingEndsAtItsRangeStrikingNothing)
+{
+    EXPECT_EQ(Trace(4.0f), VerbAdmission::Accepted);
+    EXPECT_EQ(LastCue(Impact), nullptr);
+    ASSERT_NE(LastCue(Shot), nullptr);
+    EXPECT_NEAR(LastCue(Shot)->Point.Z, -4.0f, 1e-4f);
+    EXPECT_NEAR(LastCue(Shot)->Normal.Z, -1.0f, 1e-4f) << "facing the way it went";
+    EXPECT_EQ(Striker->Traces(), 1u);
+    EXPECT_EQ(Striker->Struck(), 0u);
+}
+
+TEST_F(ProjectileFixture, ATraceNeverStrikesItsInstigatorEvenFromInsideItsBody)
+{
+    WorldState.AddComponent<CharacterController>(Shooter, CharacterController{ .Radius = 0.4f, .Height = 1.8f });
+    WorldState.AddComponent<AttributeSet>(Shooter, AttributeSet{});
+    (void)WorldState.TryGet<AttributeSet>(Shooter)->Add(Health, 100.0f);
+    Movers.Reconcile(WorldState, Logic);
+    const EntityId wall = Box(Vec3d(0.0f, 0.0f, -3.0f), Vec3d(0.5f, 0.5f, 0.5f));
+    EXPECT_EQ(Trace(), VerbAdmission::Accepted);
+    EXPECT_FLOAT_EQ(HealthOf(Shooter), 100.0f);
+    EXPECT_FLOAT_EQ(HealthOf(wall), 90.0f);
+}
+
+TEST_F(ProjectileFixture, ATraceNamesTheRegionItStrikesAndScalesByTheGamesQuery)
+{
+    const EntityId target = Box(Vec3d(0.0f, 0.0f, -3.0f), Vec3d(0.5f, 2.0f, 0.5f));
+    HeadOf(target, Vec3d(0.0f, 0.0f, -3.0f), 0.6f);
+    EXPECT_EQ(Trace(10.0f, "test.region_scale"), VerbAdmission::Accepted);
+    EXPECT_FLOAT_EQ(HealthOf(target), 80.0f) << "twice the effect on the head";
+    EXPECT_EQ(Trace(10.0f, "test.no_such_query"), VerbAdmission::InvalidArguments);
+    EXPECT_EQ(Trace(10.0f, {}, "asset://effects/missing.sdata"), VerbAdmission::InvalidArguments);
+    EXPECT_FLOAT_EQ(HealthOf(target), 80.0f) << "neither refused trace struck";
+}
+
+TEST_F(ProjectileFixture, AnAreaReachesWhatItCanSeeScaledAndNotItsInstigatorUnlessAsked)
+{
+    WorldState.AddComponent<CharacterController>(Shooter, CharacterController{ .Radius = 0.4f, .Height = 1.8f });
+    WorldState.AddComponent<AttributeSet>(Shooter, AttributeSet{});
+    (void)WorldState.TryGet<AttributeSet>(Shooter)->Add(Health, 100.0f);
+    Movers.Reconcile(WorldState, Logic);
+    const EntityId wall = Box(Vec3d(2.0f, 0.0f, 0.0f), Vec3d(0.2f, 2.0f, 2.0f), false);
+    const EntityId near = Character(Vec3d(1.0f, 0.0f, 1.5f));
+    const EntityId hidden = Box(Vec3d(2.8f, 0.0f, 0.0f), Vec3d(0.3f, 0.3f, 0.3f));
+    EXPECT_EQ(Area(Vec3d(0.5f, 0.0f, 0.0f), 3.0f, false, 2.0f), VerbAdmission::Accepted);
+    EXPECT_FLOAT_EQ(HealthOf(near), 94.0f) << "within reach and in sight, at twice the burn";
+    EXPECT_FLOAT_EQ(HealthOf(hidden), 100.0f) << "behind the wall";
+    EXPECT_FLOAT_EQ(HealthOf(Shooter), 100.0f);
+    (void)wall;
+    ASSERT_NE(LastCue(Impact), nullptr);
+    EXPECT_NEAR(LastCue(Impact)->Point.X, 0.5f, 1e-5f);
+
+    EXPECT_EQ(Area(Vec3d(0.5f, 0.0f, 0.0f), 3.0f, true), VerbAdmission::Accepted);
+    EXPECT_FLOAT_EQ(HealthOf(Shooter), 97.0f) << "asked to reach its instigator";
+    EXPECT_EQ(Striker->Areas(), 2u);
+    EXPECT_EQ(Striker->Reached(), 3u);
+}
+
+TEST_F(ProjectileFixture, PropsAnAreaReachesNeverTakeThePlacesOfWhatItCanChange)
+{
+    // A ring of props round the point, twice as many as an area strikes, with
+    // three it can change among them: first, halfway and last.
+    constexpr int kProps = 2 * static_cast<int>(kMostAreaStrikes);
+    std::vector<EntityId> changed;
+    for (int i = 0; i <= kProps + 2; ++i)
+    {
+        const float turn = 2.0f * 3.14159265f * static_cast<float>(i) / static_cast<float>(kProps + 3);
+        const bool damageable = i == 0 || i == kProps / 2 || i == kProps + 2;
+        const EntityId box = Box(Vec3d(2.0f * std::cos(turn), 0.0f, 2.0f * std::sin(turn)),
+                                 Vec3d(0.02f, 0.02f, 0.02f), damageable);
+        if (damageable)
+            changed.push_back(box);
+    }
+    EXPECT_EQ(Area(Vec3d::Zero(), 3.0f), VerbAdmission::Accepted);
+    for (const EntityId box : changed)
+        EXPECT_FLOAT_EQ(HealthOf(box), 97.0f);
+    EXPECT_EQ(Striker->Reached(), 3u);
+    EXPECT_EQ(Striker->BeyondMost(), 0u) << "only what it could change counts past the most";
+}
+
+TEST_F(ProjectileFixture, AStrikeIsMadeOnTheAuthorityAlone)
+{
+    const EntityId wall = Box(Vec3d(0.0f, 0.0f, -3.0f), Vec3d(0.5f, 0.5f, 0.5f));
+    WorldState.AddResource<SimulationAuthority>(SimulationAuthority{ .Authoritative = false });
+    EXPECT_EQ(Trace(), VerbAdmission::NotAuthority);
+    EXPECT_EQ(Area(Vec3d(0.0f, 0.0f, -2.0f), 3.0f), VerbAdmission::NotAuthority);
+    EXPECT_FLOAT_EQ(HealthOf(wall), 100.0f);
 }

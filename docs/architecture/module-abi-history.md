@@ -4759,3 +4759,36 @@ as long as it held the prefab before. `ParticleRuntime::Enqueue` takes an option
 
 `NavigationGeometry` can be authored (`Nav Geometry`, chunk `NVGM`), additive to scene formats. `EncodeRgb9e5`
 (`math/Rgb9e5.h`) was the cook's `EncodeBakedDirectRgb9e5`. No save, wire or cooked format changes.
+
+## v273
+
+**Strikes are delivered in one place, and made by verbs.** `StrikeDelivery` (`strike/StrikeDelivery.h`) applies a
+strike's effects and announces `projectile.hit` for projectiles, contact lines and `strike.trace` alike, names the
+region struck with `HitRegionResolver::RegionStruck` and scales it; `ApplyStrikeEffect` and `TakesStrikeEffects` are the
+one rule for what a strike's effect reaches. `FindStruckInArea` (`strike/StrikeArea.h`) finds what a splash or
+`strike.area` reaches. `ProjectileSystem::HitScale` and `ProjectileSystem::NextSeed` are gone: every launch and trace
+draws from `NextShotSeed` (`strike/ShotSeeds.h`), a World resource, and `ProjectileOperations` takes the World it seeds
+in. The verbs `strike.trace` and `strike.area` (`StrikeOperations`, `strike/StrikeVerbs.h`) are authority-only, and
+announce through the `AuthoredEventDispatcher` their `Services` name; `EngineVocabularyBindings::BindStrikes` takes it.
+
+`movement.impulse` takes `along_ground`, and its `speed` may be less than zero: speed along the direction.
+`MovementOperations::Impulse` takes `alongGround` last.
+
+**A mesh stretched between two ends is a `Span`.** `Span` and `SpanEnds` (`span/Span.h`, scene chunk `SPAN`) replace
+`ContactLineSpan` (`CLSP`), and `PlaceSpans` replaces `PlaceContactLines`; a contact line runs its prefab's spans from
+its tip to its thrower's aim. `AimPointOf` (`controller/Aim.h`) is the point an offset from an aim names, which
+`ContactLineRoot` now answers with. `SpanReachBeforeLinks` stops a span at the first link aperture it passes. A scene
+that named "Contact Line Span" names "Span", and a map cooked with one is cooked again.
+
+**A held lease may take new arguments in place.** `LeaseStep::Update`, `VerbDefinition::Updates` (part of the
+contract), `SENCHA_UPDATES` and `VerbDispatcher::UpdateLease`. `PresentedHolds::Follow` updates a held one that
+declares it when the arguments it reads change, which `AbilityPresentationSystem` asks each frame, and `PresentedHolds`
+updates such a hold taken again where it acquired it again. An update records the hold again, so one moved onto another
+target is held on that one (`HeldOn`).
+
+**Beams.** `vfx.beam` and `vfx.beam_hold` (`BeamOperations`, `beam/BeamVerbs.h`) and the `BeamState` resource every
+runtime World carries (`beam/Beams.h`); `PlaceBeams` runs each frame before `PlaceSpans`. `LeaseMesh`
+(`attach/LeasedMesh.h`) leases a mesh and its material, for `presentation.attach` and the beams. A held beam whose
+holder ends is let go by `ReleaseAbandoned`, as every hold is.
+
+No save or wire format changes.

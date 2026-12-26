@@ -58,6 +58,7 @@ public:
                 Held.erase(held);
             return {};
         case LeaseStep::Acquire: break;
+        case LeaseStep::Update:
         case LeaseStep::None: return VerbAdmission::Refused;
         }
         Taken taken{ .Owner = invocation.Owner, .Target = {}, .Amount = 0.0, .Stands = TakenAs };

@@ -60,6 +60,15 @@ void PresentedHolds::Take(VerbDispatcher& verbs, const PresentedHoldName& name, 
     hold.Asked = true;
 }
 
+void PresentedHolds::Follow(VerbDispatcher& verbs, const PresentedHoldName& name, const CompiledVerbBinding& binding,
+                            std::span<const AuthoredValue> inputs, const VerbInvocationSource& source)
+{
+    const VerbDefinition* lease = verbs.Registry().Get(binding.Verb);
+    if (lease == nullptr || !lease->Updates || std::ranges::equal(Name(name).Inputs, inputs))
+        return;
+    Take(verbs, name, binding, inputs, source);
+}
+
 void PresentedHolds::Refuse(VerbDispatcher& verbs, const PresentedHoldName& name)
 {
     Hold& hold = Name(name);
@@ -104,7 +113,7 @@ void PresentedHolds::TakeAsked(VerbDispatcher& verbs)
     for (const std::size_t i : Turns)
     {
         Hold& hold = Holds[i];
-        const VerbAdmission answer = verbs.AcquireLease(hold.Binding, hold.Inputs, hold.Owner, hold.Source).Status;
+        const VerbAdmission answer = Taken(verbs, hold);
         hold.Is = answer == VerbAdmission::Accepted            ? Status::Held
             : answer == VerbAdmission::UnresolvedReference ? Status::Waiting
                                                            : Status::Refused;
@@ -112,4 +121,12 @@ void PresentedHolds::TakeAsked(VerbDispatcher& verbs)
         if (hold.Is != Status::Held)
             Release(verbs, hold);
     }
+}
+
+VerbAdmission PresentedHolds::Taken(VerbDispatcher& verbs, const Hold& hold)
+{
+    const VerbDefinition* lease = verbs.Registry().Get(hold.Binding.Verb);
+    if (lease != nullptr && lease->Updates && verbs.IsHeld(hold.Binding.Verb, hold.Owner))
+        return verbs.UpdateLease(hold.Binding, hold.Inputs, hold.Owner, hold.Source).Status;
+    return verbs.AcquireLease(hold.Binding, hold.Inputs, hold.Owner, hold.Source).Status;
 }

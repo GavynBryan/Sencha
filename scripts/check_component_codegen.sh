@@ -135,6 +135,8 @@ expect_rejected BadUnitsWithoutQuery.h units_without_query "are its query's, and
 expect_rejected BadCosmeticPrediction.h cosmetic_prediction "a cosmetic verb is predicted as presentation"
 expect_rejected BadReleaseArguments.h release_arguments "takes only the invocation"
 expect_rejected BadCompletesOnVerb.h completes_on_verb "only a lease is held long enough to complete"
+expect_rejected BadUpdatesOnVerb.h updates_on_verb "only a lease is held to be updated"
+expect_rejected BadUpdatesWithoutInvocation.h updates_without_invocation "needs the lease to take its VerbInvocation"
 expect_rejected BadCosmeticLeaseTarget.h cosmetic_lease_target "a cosmetic lease on an entity names it with SENCHA_TARGET"
 expect_rejected BadEmptyRecord.h empty_record "has no SENCHA_FIELD"
 expect_rejected BadInlineWithField.h inline_with_field "is both SENCHA_FIELD and SENCHA_INLINE"

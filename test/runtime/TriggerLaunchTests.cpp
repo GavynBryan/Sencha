@@ -64,6 +64,13 @@ constexpr std::string_view kShove = R"({"commands": [{"verb": "movement.impulse"
     "direction": {"const": [1, 0, 0]},
     "speed": 5}}]})";
 
+// Back along a direction that points down and away, kept to the floor: a kick
+// from a shot aimed down at the ground slides rather than lifts.
+constexpr std::string_view kKick = R"({"commands": [{"verb": "movement.impulse", "arguments": {
+    "target": {"port": "activator"},
+    "direction": {"const": [-1, -1, 0]},
+    "speed": -5, "along_ground": true}}]})";
+
 struct LaunchHarness
 {
     EngineConfig Config;
@@ -301,4 +308,20 @@ TEST(TriggerLaunch, AnImpulseAddsToTheWalkWhereALaunchWouldReplaceIt)
     ASSERT_TRUE(shoved) << "the walker crossed the pad and was never shoved";
     EXPECT_GT(harness.Velocity(walker).Z, 3.0f) << "it is still walking the way it was";
     EXPECT_LT(harness.Velocity(walker).Y, 0.5f);
+}
+
+TEST(TriggerLaunch, ANegativeImpulsePushesBackAlongItsDirectionAndAlongTheGroundIfAsked)
+{
+    LaunchHarness harness;
+    const EntityId walker = harness.Character(Vec3d(0.0f, 0.0f, 0.0f), Vec3d(0.0f, 0.0f, 1.0f));
+    (void)harness.Bumper(Vec3d(0.0f, 0.0f, 3.0f), 0.0f, Vec3d(1.0f, 0.25f, 0.5f), Vec3d(0.0f, 0.25f, 0.0f), kKick);
+
+    bool kicked = false;
+    for (int i = 0; i < 240 && !kicked; ++i)
+    {
+        harness.Step();
+        kicked = harness.Velocity(walker).X > 2.0f;
+    }
+    ASSERT_TRUE(kicked) << "the walker crossed the pad and was never pushed back along -X";
+    EXPECT_LT(harness.Velocity(walker).Y, 0.5f) << "the part that would lift it off the floor was dropped";
 }

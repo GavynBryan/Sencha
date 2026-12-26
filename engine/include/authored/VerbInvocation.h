@@ -70,6 +70,9 @@ enum class LeaseStep : std::uint8_t
     Release,
     // Answered with VerbAnswerOf a LeaseStanding; sent only to a lease that Completes.
     Probe,
+    // New arguments for what the owner holds, in place of letting go and taking it
+    // again; sent only to a lease that Updates.
+    Update,
 };
 
 // How a hold stands. Its holder still lets go of one that is over.

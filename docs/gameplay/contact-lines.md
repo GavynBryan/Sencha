@@ -8,7 +8,7 @@ what the tip meets on the way out; the line owns the tip from then on.
 | Piece | Owns |
 |---|---|
 | `ContactLine` (`line/ContactLine.h`) | how far it strikes, what a strike does, how fast it comes home, authored on a prefab root |
-| `ContactLineSpan` | a mesh of that prefab stretched along the line each frame |
+| `Span` (`docs/gameplay/spans.md`) | a mesh of that prefab stretched along the line each frame |
 | `ContactLineState` | the authority's working state: tip, stage, what it has struck |
 | `ContactLineSystem` (`line/ContactLineSystem.h`) | throwing, the stages, strikes, cuts, and the verbs and queries below |
 
@@ -17,9 +17,10 @@ what the tip meets on the way out; the line owns the tip from then on.
 A line is two prefabs named by whatever throws it: a line prefab whose root
 carries `ContactLine`, with whatever draws it beneath the root, and an ordinary
 projectile prefab that carries no mesh. The root stands at the tip, facing out
-along the line, so a barb is a child placed just behind the origin. A child with
-`ContactLineSpan` is stretched from the tip back to the thrower: its mesh spans
-`mesh_length` metres along +Z, centred.
+along the line, so a barb is a child placed just behind the origin. A child with a
+`Span` is run from the tip back to where the thrower aims from, its offset
+included: its mesh spans `mesh_length` metres along +Z, centred. The line owns
+it and ends it with the prefab.
 
 | Field | Meaning |
 |---|---|
@@ -53,6 +54,9 @@ and line. The two have no shared list; geometry does the work. In flight the lin
 stops a metre behind the tip, more than a tick's travel, so the tip reaches what
 is ahead of it first and anything the line touches is already behind the tip. A
 tip that strikes starts the line home the same tick, disarming it.
+
+A line's strike is delivered as a projectile's is (`StrikeDelivery`,
+`docs/gameplay/strikes.md`), pushing away from the line.
 
 A discrete test is enough for the line. At 60 Hz it catches anything crossing it
 slower than about 50 m/s; a faster crossing is missed, which favours the player.
@@ -111,3 +115,9 @@ A phase can hold `line.extend` for the whole activation with `"scope":
 
 A line lives on the authority alone: it is not replicated, so a client draws
 none (`docs/deferred.md`). It cannot wrap round a corner, and it cannot be shot.
+
+A line is never restored. `line.extend` marks nothing `KeptWithZone`, and
+`ContactLineState` has no saved form, so a save leaves it out, a zone that
+unloads takes it with its partition and comes back without it, and a late joiner
+is never sent one. Its spans' ends are set once, when it is thrown; a line that
+came back some other way would draw nothing until it set them again.

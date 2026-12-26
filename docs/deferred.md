@@ -911,6 +911,28 @@ described in `docs/navigation/runtime.md`, "Agents".
   by instigator and launch tick when that arrives, and retire the guess. The
   guess strikes nothing.
 
+## Region scaling for a second game
+
+- **What:** what a region counts for is the game's own hit scale query, which Loss Function answers
+  from its `DamageModel` data. The engine names no region and has no table of its own.
+- **Where:** `StrikeDelivery::Scale`; `hit_scale_query` on a projectile and on `strike.trace`.
+- **Impact:** none while one game uses it: each game writes the query once.
+- **Trigger:** a second game that wants the same region-to-scale table. Then the table moves into
+  the engine as data, and the query reads it.
+
+## A span through a world link
+
+- **What:** a `Span` runs straight between its two ends, so one that passes through a world link
+  is drawn only on the near side, not as one mesh on each.
+- **Where:** `span/Span.h`: `PlaceSpans` stops every span at the first aperture it passes from
+  the front (`SpanReachBeforeLinks`), whatever made it: a beam to a point, a target or along an
+  aim, or a contact line. A beam's end effect is held there too. `strike.trace` puts its `cue`
+  where its ray leaves the shooter's side, so a tracer drawn from it stops at the aperture as well.
+- **Impact:** a beam aimed through a portal is drawn to the aperture and no further; nothing of
+  it shows on the far side.
+- **Trigger:** the ice ray (ticket 8), whose beam must show on the far side. Then a span takes a
+  list of points, as a link passage gives them, and draws one mesh per leg.
+
 ## A cosmetic verb an ability invokes, on machines that do not run it
 
 - **What:** an ability's `invoke` of `audio.play` or another cosmetic verb is
@@ -3209,8 +3231,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** a rope is a chain of capsules, so it bends in steps at each link. Nothing draws one mesh
   that follows the links as a curve.
-- **Where:** `docs/editor/level-design.md`, "Chains and ropes". `engine/include/line` was looked at:
-  `ContactLineSpan` stretches one mesh along one straight line, so it does not fit.
+- **Where:** `docs/editor/level-design.md`, "Chains and ropes". `Span` (`span/Span.h`) was looked at:
+  it stretches one mesh along one straight line, so it does not fit.
 - **Impact:** a short, thick or tightly bent rope shows its links.
 - **Trigger:** a level that shows a rope up close, or a game that needs thin cable. The links then
   serve as the bones of one skinned mesh, or as the points of a drawn curve.
