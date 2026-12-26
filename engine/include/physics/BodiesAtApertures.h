@@ -35,7 +35,8 @@ struct BodySweep
 using BodyApertureClosedFn = bool (*)(const World& world, EntityId entity, LocalCollisionKey aperture);
 
 // Which static collision each dynamic body near an aperture meets, and where each step took it,
-// for whoever decides what crosses (docs/physics/local-collision.md, "Who meets a set"). Only a
+// for whoever decides what crosses (docs/physics/local-collision.md, "Who meets a set"). One that is followed
+// (physics/BodyFollowing.h) is not decided about here, and has only its image at the far end. Only a
 // body that nothing holds where it is has an opening: one on a joint, driven to a place in the world
 // or under a parent meets the level. A vehicle's chassis is held by nothing, and a carried body only
 // by a target that follows it through links.
@@ -88,6 +89,7 @@ private:
         PhysicsBodyId Body{};
         // Held by nothing, so it may stand in an opening.
         bool Free = false;
+        bool Followed = false; // physics/BodyFollowing.h
     };
 
     void Gather(const World& world);
@@ -104,7 +106,7 @@ private:
     [[nodiscard]] bool StillStands(const Stand& stand, const LocalCollisionMotion& motion,
                                    const LocalCollisionChoice& choice) const;
     void AskForReach(const World& world, float dt);
-    void TellWhoReachesThrough();
+    void NoteInOpening(PhysicsBodyId body, const std::optional<LocalCollisionKey>& aperture);
     void Settle(World& world, const Candidate& candidate, float dt);
     void Leave(World& world, const Candidate& candidate, ApertureFrame frame);
     void MoveOut(World& world, const Candidate& candidate, const ApertureFrame& frame, float distance);
