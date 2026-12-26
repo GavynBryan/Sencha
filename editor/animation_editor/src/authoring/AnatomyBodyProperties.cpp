@@ -133,10 +133,13 @@ PropertyEditResult AnatomyBodyProperties::CommitEdit(std::string_view key, std::
         CancelEdit(key);
         return PropertyEditResult::Refused;
     }
-    if (Body.Editing.IsOpen())
-        (void)Body.Editing.Commit(DivideAs(Body.Character(), Divided, Body.Subject.Fineness()));
-    else
+    if (!Body.Editing.IsOpen())
         Body.Editing.Cancel();
+    else if (!Body.Editing.Commit(DivideAs(Body.Character(), Divided, Body.Subject.Fineness())))
+    {
+        Body.Subject.SetFineness(Divided.Fineness);
+        return PropertyEditResult::Refused;
+    }
     return PropertyEditResult::Applied;
 }
 

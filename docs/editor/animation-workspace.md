@@ -233,7 +233,7 @@ room it had. Two sides that turn about different axes are each widened by their 
 the other. A bend is past its limit from one degree on, on the stage and in the list alike (`PastLimitsOf`).
 
 **What the game would refuse is refused here, or said here.** `FaultsOf` (`anatomy/AnatomyData.h`) is the loader's own judgement,
-and the lens asks it twice. Every change is judged by what it leaves (`WhyRefused`), and one that adds a fault, or takes the
+and the lens asks it twice. Every change is judged by what it leaves (`WhyRefused`), and one that puts another part at fault, or takes the
 body past what it holds, is put back whole, with *Not done* and the reason on the card. The exceptions are a body in pieces and
 one with no parts, which the card leads out of. A fault that is in the file already is on the card with *The game uses none of this
 body*, and with what mends it where something does: *Guess Its Joint*, or *Hang It as Guessed* for a ring. A hinge dragged or

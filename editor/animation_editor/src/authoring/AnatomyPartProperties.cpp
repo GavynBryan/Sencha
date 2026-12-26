@@ -65,7 +65,7 @@ void AnatomyPartProperties::AppendProblem(std::size_t part, std::vector<Property
         return;
     nodes.back().Descriptor.Tooltip = "Show takes the stage to that clip, where the joint goes furthest.";
     nodes.back().Descriptor.Verbs = { { .Id = "show", .Label = "Show" } };
-    const AnatomyJoint& widest = AllowWhatClipsUse(Body.Character(), reading, part, Body.Sides).Parts[part].Joint;
+    const AnatomyJoint widest = AllowWhatClipsUse(Body.Character(), reading, part, Body.Sides).Parts[part].Joint;
     const std::vector<std::string> widened = WideningTexts(reading.Body.Parts[part].Joint, widest);
     const bool one = widened.size() == 1;
     if (!one)
@@ -135,7 +135,7 @@ PropertyEditResult AnatomyPartProperties::Act(std::string_view key, std::string_
     if (problem == nullptr)
         return PropertyEditResult::Gone;
     if (problem->Fault == AnatomyFaultKind::Joint)
-        return stepped(GuessJointAgain(Body.Character(), Body.Reading(), *part, Body.Sides));
+        return stepped(GuessJointAgain(Body.Character(), Body.Reading(), *part));
     if (problem->Fault == AnatomyFaultKind::Ring)
         return stepped(HangAsGuessed(Body.Character(), Body.Reading(), *part));
     if (!problem->Past)

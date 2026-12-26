@@ -24,9 +24,8 @@ std::vector<AnatomyFault> FaultsByPart(const AnatomyData& body)
 {
     std::vector<AnatomyFault> faults = FaultsOf(body);
     std::erase_if(faults, [](const AnatomyFault& fault) { return !fault.Part || fault.Kind == AnatomyFaultKind::Loose; });
-    const std::optional<std::size_t> root = RootPart(body);
-    for (const std::size_t part : LooseParts(body))
-        if (part != root && std::ranges::find(faults, std::optional(part), &AnatomyFault::Part) == faults.end())
+    for (const std::size_t part : PartsToJoin(body))
+        if (std::ranges::find(faults, std::optional(part), &AnatomyFault::Part) == faults.end())
             faults.push_back({ .Kind = AnatomyFaultKind::Loose, .Part = part, .Text = "hangs from nothing", .Field = {} });
     return faults;
 }
@@ -46,7 +45,8 @@ std::vector<AnatomyProblem> ProblemsOf(const AnatomyData& body, std::span<const 
     {
         const AnatomyPart& at = body.Parts[part];
         const auto fault = std::ranges::find(faults, std::optional(part), &AnatomyFault::Part);
-        if (fault != faults.end())
+        const bool loose = fault != faults.end() && fault->Kind == AnatomyFaultKind::Loose;
+        if (fault != faults.end() && !(loose && !bones[part]))
         {
             problems.push_back(ProblemThatIt(part, at.Name, fault->Text));
             problems.back().Fault = fault->Kind;

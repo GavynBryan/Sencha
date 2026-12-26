@@ -245,14 +245,14 @@ AnatomyData UseGuessFor(const AnatomyCharacter& character, const AnatomyReading&
     return Refitted(reading.Body, reading.Guess, character.Skeleton, follows);
 }
 
-AnatomyData GuessJointAgain(const AnatomyCharacter& character, const AnatomyReading& reading, std::size_t part,
-                            AnatomySides sides)
+AnatomyData GuessJointAgain(const AnatomyCharacter& character, const AnatomyReading& reading, std::size_t part)
 {
     const std::int16_t held = reading.Body.Parts[part].HangsFrom;
-    const AnatomyJoint joint = held == kHangsFromNothing
-                                 ? AnatomyJoint{}
-                                 : JointAgainst(character, reading, part, static_cast<std::size_t>(held));
-    return ChangePart(character, reading.Body, part, [&](AnatomyPart& changed) { changed.Joint = joint; }, sides);
+    AnatomyData body = reading.Body;
+    body.Parts[part].Joint = held == kHangsFromNothing
+                               ? AnatomyJoint{}
+                               : JointAgainst(character, reading, part, static_cast<std::size_t>(held));
+    return body;
 }
 
 AnatomyData HangAsGuessed(const AnatomyCharacter& character, const AnatomyReading& reading, std::size_t part)

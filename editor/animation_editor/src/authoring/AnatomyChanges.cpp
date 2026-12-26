@@ -204,6 +204,14 @@ std::vector<std::size_t> LooseParts(const AnatomyData& body)
     return loose;
 }
 
+std::vector<std::size_t> PartsToJoin(const AnatomyData& body)
+{
+    std::vector<std::size_t> loose = LooseParts(body);
+    if (const std::optional<std::size_t> root = RootPart(body))
+        std::erase(loose, *root);
+    return loose;
+}
+
 AnatomyData WithGuessesKept(AnatomyData body, const AnatomyFit& fit, const SkeletonData& skeleton,
                             std::span<const std::size_t> guesses)
 {

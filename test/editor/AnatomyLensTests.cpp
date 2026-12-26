@@ -713,6 +713,54 @@ TEST_F(AnatomyLensTest, AFaultWrittenByHandIsSaidOnBothCardsAndPutRightFromThePa
     });
 }
 
+// The game names one fault of a part at a time, so putting one right may bring up the next.
+TEST_F(AnatomyLensTest, APartWithTwoFaultsIsPutRightOneAfterTheOther)
+{
+    KeepAll();
+    WriteByHand([&](JsonValue& data) {
+        *WrittenPart(data, "thigh_l").Find("hangs_from") = "foot_l";
+        *WrittenPart(data, "shin_l").Find("joint") = *JsonParse(R"({ "type": "hinge", "axis": [1, 0, 0] })");
+    });
+    Pick("shin_l");
+    ASSERT_EQ(VerbOf(On->Part, "problem"), "Guess Its Joint");
+    EXPECT_EQ(On->Part.Act("problem", "mend", {}), PropertyEditResult::Applied) << Body->Editing.Error();
+    Pick("thigh_l");
+    ASSERT_EQ(VerbOf(On->Part, "problem"), "Hang It as Guessed");
+    EXPECT_EQ(On->Part.Act("problem", "mend", {}), PropertyEditResult::Applied) << Body->Editing.Error();
+    Show();
+    EXPECT_EQ(LoaderRefuses(), "");
+}
+
+TEST_F(AnatomyLensTest, AJointPutRightLeavesTheOtherSideAlone)
+{
+    KeepAll();
+    Body->Sides = AnatomySides::One;
+    Pick("shin_r");
+    ASSERT_EQ(On->Shape.Act("split", "split", {}), PropertyEditResult::Applied);
+    Body->Sides = AnatomySides::Both;
+    WriteByHand([&](JsonValue& data) {
+        *WrittenPart(data, "shin_l").Find("joint") = *JsonParse(R"({ "type": "hinge", "axis": [1, 0, 0] })");
+    });
+    Pick("shin_l");
+    EXPECT_EQ(On->Part.Act("problem", "mend", {}), PropertyEditResult::Applied) << Body->Editing.Error();
+    EXPECT_EQ(LoaderRefuses(), "");
+    EXPECT_EQ(Part("shin_r").Shapes.size(), 2u);
+}
+
+TEST_F(AnatomyLensTest, EverythingWrongWithTheWholeBodyIsInOneRow)
+{
+    KeepAll();
+    WriteByHand([&](JsonValue& data) {
+        *data.Find("mass") = 0.0;
+        data.Find("parts")->AsArray().clear();
+    });
+    const std::vector<PropertyNode> nodes = On->Problems.Nodes();
+    EXPECT_EQ(std::ranges::count(nodes, "refused", &PropertyNode::Key), 1);
+    const std::string said = TextOf(On->Problems, "refused");
+    EXPECT_NE(said.find("weight"), std::string::npos) << said;
+    EXPECT_NE(said.find("at least one part"), std::string::npos) << said;
+}
+
 TEST_F(AnatomyLensTest, WhatOnlyTheFileKnowsIsSaidInTheLoadersWords)
 {
     KeepAll();

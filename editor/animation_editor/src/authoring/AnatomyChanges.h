@@ -23,6 +23,8 @@ struct SkeletonData;
 [[nodiscard]] bool HangsUnder(const AnatomyData& body, std::size_t part, std::size_t above);
 // Those that hang from nothing. An anatomy with more than one does not load.
 [[nodiscard]] std::vector<std::size_t> LooseParts(const AnatomyData& body);
+// The parts that keep a body from being one: every loose one but that which holds the most.
+[[nodiscard]] std::vector<std::size_t> PartsToJoin(const AnatomyData& body);
 
 // The guesses as parts, each hanging from the nearest part kept above it in the guess, as do those already in the
 // body that hung from nothing. Where several would still be loose, the guesses up to the one they all come from are

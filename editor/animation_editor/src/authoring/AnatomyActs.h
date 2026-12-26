@@ -68,9 +68,9 @@ using AnatomyPartChange = std::function<void(AnatomyPart&)>;
 // A changed part as the guess has it again.
 [[nodiscard]] AnatomyData UseGuessFor(const AnatomyCharacter& character, const AnatomyReading& reading,
                                       std::size_t part, AnatomySides sides);
-// The joint its clips suggest in place of its own; none for a part that hangs from nothing.
+// The joint its clips suggest in place of its own; none for a part that hangs from nothing. The other side keeps its own.
 [[nodiscard]] AnatomyData GuessJointAgain(const AnatomyCharacter& character, const AnatomyReading& reading,
-                                          std::size_t part, AnatomySides sides);
+                                          std::size_t part);
 // Off what it hangs from, and onto what the guess has it on; from nothing where that is nothing.
 [[nodiscard]] AnatomyData HangAsGuessed(const AnatomyCharacter& character, const AnatomyReading& reading,
                                         std::size_t part);

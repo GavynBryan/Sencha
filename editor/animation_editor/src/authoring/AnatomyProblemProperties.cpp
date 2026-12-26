@@ -20,15 +20,6 @@ namespace
 constexpr std::string_view kProblem = "problem.";
 constexpr std::string_view kJoin = "join";
 
-// The parts that keep a body from being one: every loose one but that which holds the most.
-std::vector<std::size_t> PartsToJoin(const AnatomyData& body)
-{
-    std::vector<std::size_t> loose = LooseParts(body);
-    if (const std::optional<std::size_t> root = RootPart(body))
-        std::erase(loose, *root);
-    return loose;
-}
-
 bool JoinsEverything(const AnatomyKeeping& joined)
 {
     return joined.HasRoom && LooseParts(joined.Body).size() == 1;
@@ -89,12 +80,15 @@ void AnatomyProblemProperties::AppendRefusal(std::vector<PropertyNode>& nodes) c
     if (document == nullptr || document->IsSemanticallyValid())
         return;
     const AnatomyData& body = Body.Reading().Body;
+    std::string ofTheWhole;
     std::vector<std::string> names;
     for (const AnatomyFault& fault : FaultsOf(body))
         if (!fault.Part)
-            nodes.push_back(NoteProperty("refused", "Not used", "The game uses none of this body. " + fault.Text));
+            ofTheWhole += " " + fault.Text;
         else if (fault.Kind != AnatomyFaultKind::Loose)
             names.push_back(body.Parts[*fault.Part].Name);
+    if (!ofTheWhole.empty())
+        nodes.push_back(NoteProperty("refused", "Not used", "The game uses none of this body." + ofTheWhole));
     if (!names.empty())
         nodes.push_back(NoteProperty("faults", "Not used",
                                      std::format("The game uses none of this body until the {} {} put right.",
