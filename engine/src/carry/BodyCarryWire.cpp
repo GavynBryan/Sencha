@@ -11,5 +11,5 @@ void ReplicationCodec<BodyCarry>::ToWire(const ReplicationWireContext& context, 
 void ReplicationCodec<BodyCarry>::FromWire(const ReplicationWireContext& context, const BodyCarryWire& wire,
                                            BodyCarry& carry)
 {
-    carry = BodyCarry{ .Body = { .Entity = context.LocalEntity(wire.Body) } };
+    carry = BodyCarry{ .Body = { .Entity = context.LocalEntity(wire.Body), .Target = {} } };
 }
