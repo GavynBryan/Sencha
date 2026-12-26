@@ -2,13 +2,13 @@
 // editor session shows too: the paths it looks up must be exactly the files a
 // level cook and a world cook publish.
 
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
-#include "document/WorldCook.h"
+#include "cook/WorldCook.h"
 #include "document/WorldDocument.h"
-#include "document/PublishedCook.h"
+#include "cook/PublishedCook.h"
 
 #include <assets/material/MaterialFormat.h>
 #include <assets/runtime/ContentMount.h>
@@ -73,7 +73,7 @@ TEST_F(CompiledViewLookupTest, FindsTheSceneALevelCookPublished)
     fs::create_directories(levelPath.parent_path());
     ASSERT_TRUE(doc.SaveAs(levelPath.generic_string()));
 
-    const DocumentCookResult cooked = CookDocument(levelPath, Root, 16.0);
+    const DocumentCookResult cooked = CookDocument(levelPath, Root);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
     EXPECT_EQ(StandaloneCookScenePath(Root, doc), cooked.CookedScenePath);
     EXPECT_TRUE(fs::is_regular_file(StandaloneCookScenePath(Root, doc)));
@@ -94,7 +94,7 @@ TEST_F(CompiledViewLookupTest, ACookedSceneLoadsIntoAnEditorRegistry)
     // wrote must resolve through it without a rescan.
     RuntimeAssets assets(Logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
     ListAndMount(Root, assets, Logging);
-    const DocumentCookResult cooked = CookDocument(levelPath, Root, 16.0, &Logging, &assets);
+    const DocumentCookResult cooked = CookDocument(levelPath, Root, &Logging, &assets);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
 
     SmapContents contents;
@@ -135,7 +135,7 @@ TEST_F(CompiledViewLookupTest, FindsEachZoneSceneAWorldCookPublished)
 
     EXPECT_TRUE(WorldCookScenePath(Root, "test", first, Logging).empty()) << "nothing is cooked yet";
 
-    const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, nullptr);
+    const WorldCookResult cooked = CookWorld(world, Root, Logging, nullptr);
     ASSERT_TRUE(cooked.Success) << cooked.Error;
 
     const fs::path firstScene = WorldCookScenePath(Root, "test", first, Logging);

@@ -3,15 +3,15 @@
 
 #include "LevelWithMeshesFixture.h"
 
-#include "document/BakeTriangleGather.h"
-#include "document/CookSourceFiles.h"
-#include "document/DocumentBakeOcclusion.h"
-#include "document/DocumentCook.h"
-#include "document/DocumentCookFingerprints.h"
-#include "document/DocumentCookRequest.h"
-#include "document/DocumentCookSnapshot.h"
+#include "cook/BakeTriangleGather.h"
+#include "cook/CookSourceFiles.h"
+#include "cook/DocumentBakeOcclusion.h"
+#include "cook/DocumentCook.h"
+#include "cook/DocumentCookFingerprints.h"
+#include "cook/DocumentCookRequest.h"
+#include "cook/DocumentCookSnapshot.h"
 #include "document/EntityLabel.h"
-#include "document/LinkCook.h"
+#include "cook/LinkCook.h"
 
 #include <render/SectionsByMaterial.h>
 #include <gtest/gtest.h>
@@ -25,7 +25,7 @@ class DecalMaterialCookTest : public LevelWithMeshesTest
 protected:
     std::vector<CookDiagnostic> DecalWarnings()
     {
-        const std::optional<DocumentCookInput> input = CollectLevelCookInput(Document, Root, 16.0, Logging);
+        const std::optional<DocumentCookInput> input = CollectLevelCookInput(Document, Root, Logging);
         if (!input.has_value())
             return {};
         std::vector<CookDiagnostic> warnings = input->Snapshot().AuthoringDiagnostics;

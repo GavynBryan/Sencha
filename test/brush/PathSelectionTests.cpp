@@ -1,5 +1,5 @@
 #include "brush/BrushOps.h"
-#include "meshedit/MeshElements.h"
+#include "brush/MeshElements.h"
 #include "meshedit/PathSelection.h"
 
 #include <gtest/gtest.h>

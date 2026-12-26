@@ -7,7 +7,7 @@
 //
 // Skipped unless SENCHA_LIGHTMAP_SPIKE_ROOT names the assets root to cook into.
 
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "brush/BrushMesh.h"
@@ -153,9 +153,10 @@ TEST(LightmapSpike, Generate)
     fs::create_directories(levelPath.parent_path());
     ASSERT_TRUE(doc.SaveAs(levelPath.generic_string()));
 
-    LightingCookParams fine{};
+    CookProfile profile = BuiltInCookProfiles().front();
+    profile.Bake.CellSize = 64.0;
     const DocumentCookResult fineResult =
-        CookDocument(levelPath, root, /*cellSize*/ 64.0, nullptr, nullptr, fine);
+        CookDocument(levelPath, root, nullptr, nullptr, { .Profile = &profile });
     ASSERT_TRUE(fineResult.Success) << fineResult.Error;
     EXPECT_EQ(fineResult.DirectLightCount, 2u);
     EXPECT_GT(fineResult.LightmapAtlasWidth, 0u);
@@ -165,10 +166,9 @@ TEST(LightmapSpike, Generate)
     ASSERT_TRUE(coarseDoc.Load(levelPath.generic_string()));
     const fs::path coarsePath = root / "levels/lightmap_spike_coarse.sscene";
     ASSERT_TRUE(coarseDoc.SaveAs(coarsePath.generic_string()));
-    LightingCookParams coarse{};
-    coarse.LuxelSize = 0.5f;
+    profile.Bake.LightmapTexelSize = 0.5;
     const DocumentCookResult coarseResult =
-        CookDocument(coarsePath, root, /*cellSize*/ 64.0, nullptr, nullptr, coarse);
+        CookDocument(coarsePath, root, nullptr, nullptr, { .Profile = &profile });
     ASSERT_TRUE(coarseResult.Success) << coarseResult.Error;
     EXPECT_EQ(coarseResult.DirectLightCount, 2u);
 }

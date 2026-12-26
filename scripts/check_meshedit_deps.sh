@@ -46,7 +46,7 @@ check "editor/meshedit depends on scene/UI/render/viewport" \
 
 check "retired BrushGeometry face-projection API is referenced" \
       'EnumerateFaces|BrushFaceDescriptor|BrushFaceGeometry' \
-      "$COMMON" "$LEVEL"
+      "$COMMON" "$LEVEL" "$ROOT/level/src"
 
 check "editor/editmodes depends on the scene (must go through ManipulationSink)" \
       'EditorScene|EditorDocument' \

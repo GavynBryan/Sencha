@@ -1,35 +1,29 @@
 #include "project/CookProfileEditor.h"
 
-#include "document/CookGraph.h"
-#include "project/CookProfile.h"
+#include "cook/CookGraph.h"
+#include "cook/CookProfile.h"
 #include "project/Project.h"
+#include "properties/ColorValue.h"
 #include "properties/SettingProperties.h"
+
+#include <core/text/ValueText.h>
 
 #include <algorithm>
 #include <array>
 #include <cctype>
 #include <filesystem>
+#include <optional>
 
 namespace
 {
-constexpr std::array<std::string_view, 8> kSteps{
-    CookStepIds::RenderMeshes,     CookStepIds::Collision,        CookStepIds::ReferencedAssets,
-    CookStepIds::DirectLightmap,   CookStepIds::AmbientOcclusion, CookStepIds::IrradianceProbes,
-    CookStepIds::Navigation,       CookStepIds::Acoustics,
-};
-
-constexpr std::array<std::string_view, 8> kOutputs{
-    CookOutputFamilies::Structure,      CookOutputFamilies::Collision,        CookOutputFamilies::ReferencedAssets,
-    CookOutputFamilies::DirectLightmap, CookOutputFamilies::AmbientOcclusion, CookOutputFamilies::IrradianceProbes,
-    CookOutputFamilies::Navigation,     CookOutputFamilies::Acoustics,
-};
-
 // In CookOutputDisposition's order.
 constexpr std::array<std::string_view, 3> kDispositions{ "Publish", "Preserve", "Withdraw" };
 
+constexpr std::string_view kDefaultKey = "default";
 constexpr std::string_view kStepPrefix = "step.";
 constexpr std::string_view kOutputPrefix = "output.";
 constexpr std::string_view kCleanupPrefix = "cleanup.";
+constexpr std::string_view kBakePrefix = "bake.";
 
 const CookBrushCleanupSwitch* CleanupSwitch(std::string_view key)
 {
@@ -58,10 +52,9 @@ std::string Label(std::string_view id)
     return std::string(id);
 }
 
-CookOutputDisposition DispositionOf(const CookProfile& profile, std::string_view family)
+bool IsAStep(std::string_view CookStepDefinition::*naming, std::string_view name)
 {
-    const auto policy = std::ranges::find(profile.OutputPolicies, family, &CookOutputPolicy::Family);
-    return policy != profile.OutputPolicies.end() ? policy->Disposition : CookOutputDisposition::Preserve;
+    return std::ranges::any_of(ProfileSelectableSteps(), [&](const CookStepDefinition& step) { return step.*naming == name; });
 }
 
 bool Runs(const CookProfile& profile, std::string_view step)
@@ -83,6 +76,41 @@ std::string IdStem(std::string_view name)
     while (!stem.empty() && stem.back() == '_')
         stem.pop_back();
     return stem.empty() ? std::string("profile") : stem;
+}
+
+PropertyNode LightProperty(const CookBakeColor& color, const CookLightColor& light)
+{
+    PropertyNode node;
+    node.Key = std::string(kBakePrefix).append(color.Key);
+    node.Descriptor.Kind = PropertyKind::Color;
+    node.Descriptor.Label = color.Label;
+    node.Descriptor.Tooltip = color.Help;
+    node.Value = ColorValueText({ .Color = { light[0], light[1], light[2] } });
+    return node;
+}
+
+PropertyEditResult SetBake(CookBakeSettings& bake, std::string_view key, std::string_view value)
+{
+    if (const auto number = std::ranges::find(kCookBakeNumbers, key, &CookBakeNumber::Key);
+        number != kCookBakeNumbers.end())
+    {
+        const std::optional<double> typed = ParseNumber(value, number->Min, number->Max);
+        if (!typed)
+            return PropertyEditResult::Refused;
+        bake.*number->Field = *typed;
+        return PropertyEditResult::Applied;
+    }
+    const auto color = std::ranges::find(kCookBakeColors, key, &CookBakeColor::Key);
+    if (color == kCookBakeColors.end())
+        return PropertyEditResult::Gone;
+    const std::optional<ColorValue> typed = ParseColorValue(value);
+    if (!typed)
+        return PropertyEditResult::Refused;
+    const CookLightColor light{ typed->Color.R, typed->Color.G, typed->Color.B };
+    if (!IsCookLight(light))
+        return PropertyEditResult::Refused;
+    bake.*color->Field = light;
+    return PropertyEditResult::Applied;
 }
 
 void MarkReadOnly(PropertyNode& node)
@@ -147,7 +175,9 @@ bool CookProfileEditor::Delete()
     if (Owned() == nullptr)
         return false;
     std::erase_if(Project.CookProfiles, [this](const CookProfile& profile) { return profile.Id == SelectedId; });
-    SelectedId = "full";
+    if (Project.DefaultCookProfile == SelectedId)
+        Project.DefaultCookProfile = kFullCookProfileId;
+    SelectedId = kFullCookProfileId;
     Dirty = true;
     ++Changes;
     Message = Problem();
@@ -208,24 +238,36 @@ std::vector<PropertyNode> CookProfileEditor::Nodes() const
     name.Value = profile.Name;
 
     std::vector<PropertyNode> steps;
-    for (const std::string_view step : kSteps)
-        steps.push_back(ToggleProperty(std::string(kStepPrefix) + std::string(step), Label(step), Runs(profile, step)));
+    for (const CookStepDefinition& step : ProfileSelectableSteps())
+        steps.push_back(ToggleProperty(std::string(kStepPrefix).append(step.Id), Label(step.Id), Runs(profile, step.Id)));
     std::vector<PropertyNode> outputs;
-    for (const std::string_view family : kOutputs)
-        outputs.push_back(ChoiceProperty(std::string(kOutputPrefix) + std::string(family), Label(family),
-                                         kDispositions, static_cast<std::size_t>(DispositionOf(profile, family))));
+    for (const CookStepDefinition& step : ProfileSelectableSteps())
+        outputs.push_back(ChoiceProperty(std::string(kOutputPrefix).append(step.OutputFamily), Label(step.OutputFamily),
+                                         kDispositions, static_cast<std::size_t>(CookProfileOutputDisposition(profile, step.OutputFamily))));
 
     std::vector<PropertyNode> cleanup;
     for (const CookBrushCleanupSwitch& step : kCookBrushCleanupSwitches)
         cleanup.push_back(ToggleProperty(std::string(kCleanupPrefix) + std::string(step.Key), std::string(step.Label),
                                          profile.BrushCleanup.*step.Field, std::string(step.Help)));
 
+    std::vector<PropertyNode> bake;
+    for (const CookBakeNumber& number : kCookBakeNumbers)
+        bake.push_back(NumberProperty(std::string(kBakePrefix).append(number.Key), std::string(number.Label),
+                                      profile.Bake.*number.Field, number.Min, number.Max, number.Step,
+                                      std::string(number.Help)));
+    for (const CookBakeColor& color : kCookBakeColors)
+        bake.push_back(LightProperty(color, profile.Bake.*color.Field));
+
     std::vector<PropertyNode> nodes{ std::move(name), GroupProperty("steps", "Steps", std::move(steps)),
                                      GroupProperty("outputs", "Published outputs", std::move(outputs)),
-                                     GroupProperty("cleanup", "Brush cleanup", std::move(cleanup)) };
+                                     GroupProperty("cleanup", "Brush cleanup", std::move(cleanup)),
+                                     GroupProperty("bake", "Bake", std::move(bake)) };
     if (profile.BuiltIn)
         for (PropertyNode& node : nodes)
             MarkReadOnly(node);
+    nodes.insert(nodes.begin() + 1,
+                 ToggleProperty(std::string(kDefaultKey), "Project default", Project.DefaultCookProfile == profile.Id,
+                                "Cook and Play use this profile until another is chosen, and so does kyusu_batch."));
     return nodes;
 }
 
@@ -244,10 +286,11 @@ std::string CookProfileEditor::ValueOf(std::string_view key) const
 
 bool CookProfileEditor::BeginEdit(std::string_view key)
 {
-    if (SelectedIsBuiltIn())
+    if (SelectedIsBuiltIn() && key != kDefaultKey)
         return false;
     EditKey = std::string(key);
     EditBegan = ValueOf(key);
+    DefaultBegan = Project.DefaultCookProfile;
     return true;
 }
 
@@ -267,16 +310,39 @@ void CookProfileEditor::CancelEdit(std::string_view key)
 {
     if (key == EditKey)
         (void)Set(key, EditBegan);
+    if (key == EditKey && key == kDefaultKey)
+        Project.DefaultCookProfile = DefaultBegan;
     EditKey.clear();
 }
 
 PropertyEditResult CookProfileEditor::Set(std::string_view key, std::string_view value)
 {
+    if (value == ValueOf(key))
+        return PropertyEditResult::Unchanged;
+    const PropertyEditResult result = key == kDefaultKey ? SetDefault(value) : SetOwned(key, value);
+    if (result != PropertyEditResult::Applied)
+        return result;
+    Dirty = true;
+    ++Changes;
+    Message = Problem();
+    return result;
+}
+
+PropertyEditResult CookProfileEditor::SetDefault(std::string_view value)
+{
+    const std::optional<bool> on = ParseToggle(value);
+    if (!on)
+        return PropertyEditResult::Refused;
+    const std::string before = Project.DefaultCookProfile;
+    Project.DefaultCookProfile = *on ? Profiles()[Selected()].Id : std::string(kFullCookProfileId);
+    return Project.DefaultCookProfile != before ? PropertyEditResult::Applied : PropertyEditResult::Refused;
+}
+
+PropertyEditResult CookProfileEditor::SetOwned(std::string_view key, std::string_view value)
+{
     CookProfile* profile = Owned();
     if (profile == nullptr)
         return PropertyEditResult::Refused;
-    if (value == ValueOf(key))
-        return PropertyEditResult::Unchanged;
 
     if (key == "name")
     {
@@ -288,7 +354,7 @@ PropertyEditResult CookProfileEditor::Set(std::string_view key, std::string_view
     {
         const std::string_view step = key.substr(kStepPrefix.size());
         const std::optional<bool> on = ParseToggle(value);
-        if (!on.has_value() || std::ranges::find(kSteps, step) == kSteps.end())
+        if (!on.has_value() || !IsAStep(&CookStepDefinition::Id, step))
             return PropertyEditResult::Refused;
         if (*on)
             profile->TargetSteps.emplace_back(step);
@@ -299,7 +365,7 @@ PropertyEditResult CookProfileEditor::Set(std::string_view key, std::string_view
     {
         const std::string_view family = key.substr(kOutputPrefix.size());
         const std::optional<std::size_t> choice = ParseChoice(value, kDispositions);
-        if (!choice.has_value() || std::ranges::find(kOutputs, family) == kOutputs.end())
+        if (!choice.has_value() || !IsAStep(&CookStepDefinition::OutputFamily, family))
             return PropertyEditResult::Refused;
         const auto disposition = static_cast<CookOutputDisposition>(*choice);
         const auto policy = std::ranges::find(profile->OutputPolicies, family, &CookOutputPolicy::Family);
@@ -316,12 +382,13 @@ PropertyEditResult CookProfileEditor::Set(std::string_view key, std::string_view
             return PropertyEditResult::Refused;
         profile->BrushCleanup.*step->Field = *on;
     }
+    else if (key.starts_with(kBakePrefix))
+    {
+        return SetBake(profile->Bake, key.substr(kBakePrefix.size()), value);
+    }
     else
     {
         return PropertyEditResult::Gone;
     }
-    Dirty = true;
-    ++Changes;
-    Message = Problem();
     return PropertyEditResult::Applied;
 }

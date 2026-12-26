@@ -1,7 +1,7 @@
 #pragma once
 
 #include "document/DecalPlacement.h"
-#include "document/DecalReceiver.h"
+#include "cook/DecalReceiver.h"
 
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/Aabb3d.h>

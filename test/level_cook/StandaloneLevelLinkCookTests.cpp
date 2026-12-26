@@ -8,13 +8,13 @@
 
 #include "../physics/LinkCrossingHost.h"
 
-#include "document/CookSourceFiles.h"
-#include "document/DocumentCook.h"
-#include "document/DocumentCookSnapshot.h"
+#include "cook/CookSourceFiles.h"
+#include "cook/DocumentCook.h"
+#include "cook/DocumentCookSnapshot.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
-#include "document/LinkCook.h"
+#include "cook/LinkCook.h"
 #include "document/WorldDocument.h"
 
 #include <core/assets/AssetRef.h>
@@ -104,7 +104,7 @@ protected:
     void ImportCookedDoor(LinkCrossingTest::LinkCrossingHost& host, const WorldLink& settings = {})
     {
         AddDoor(settings);
-        const DocumentCookResult cooked = CookDocument(Save(), Root, 16.0);
+        const DocumentCookResult cooked = CookDocument(Save(), Root);
         ASSERT_TRUE(cooked.Success) << cooked.Error;
         const CookedScenePackage level(cooked.CookedScenePath);
         host.Import(kSceneLevelZone, level.Package, level.Serializers);
@@ -153,7 +153,7 @@ TEST_F(StandaloneLevelLinkCookTest, ALinkCompilesAsAOneZoneWorld)
 
     std::string inputError;
     const std::optional<DocumentCookInput> input =
-        CollectLevelCookInput(Level, Root, 16.0, Logging, nullptr, {}, {}, &inputError);
+        CollectLevelCookInput(Level, Root, Logging, nullptr, {}, &inputError);
     ASSERT_TRUE(input.has_value()) << inputError;
     EXPECT_EQ(input->Snapshot().WorldLinkNavLinks.size(), 2u);
 }
@@ -165,7 +165,7 @@ TEST_F(StandaloneLevelLinkCookTest, ALinkWithoutItsEndsFailsTheCook)
     WorldLink unpicked;
     unpicked.Id = kDoor;
     AddLink(unpicked);
-    const DocumentCookResult result = CookDocument(Save(), Root, 16.0);
+    const DocumentCookResult result = CookDocument(Save(), Root);
     EXPECT_FALSE(result.Success);
     EXPECT_NE(result.Error.find("link"), std::string::npos) << result.Error;
 }
@@ -174,7 +174,7 @@ TEST_F(StandaloneLevelLinkCookTest, ALinkToAMissingApertureFailsTheCook)
 {
     const PersistentEntityId room = AddAperture({ 0, 1, 0 }, 0.0f);
     AddLink(LinkCrossingTest::LinkBetween(kDoor, kSceneLevelZone, room, kSceneLevelZone, PersistentEntityId{ 0x777 }));
-    const DocumentCookResult result = CookDocument(Save(), Root, 16.0);
+    const DocumentCookResult result = CookDocument(Save(), Root);
     EXPECT_FALSE(result.Success);
     EXPECT_NE(result.Error.find("CookDocument: partition.link"), std::string::npos) << result.Error;
 }
@@ -186,7 +186,7 @@ TEST_F(StandaloneLevelLinkCookTest, ALevelHoldingOnlyAperturesCooksWithoutJudgin
     AddAperture({ 0, 1, 0 }, 0.0f);
     AddAperture({ 40, 1, 0 }, 90.0f);
     CapturedLog& log = Logging.AddSink<CapturedLog>();
-    const DocumentCookResult result = CookDocument(Save(), Root, 16.0, &Logging);
+    const DocumentCookResult result = CookDocument(Save(), Root, &Logging);
     ASSERT_TRUE(result.Success) << result.Error;
     EXPECT_EQ(log.Count(LinkRule::ApertureUnlinked), 0u);
 }
@@ -196,7 +196,7 @@ TEST_F(StandaloneLevelLinkCookTest, ALevelWithALinkStillWarnsOfAnUnlinkedApertur
     AddDoor();
     AddAperture({ 20, 1, 0 }, 0.0f);
     CapturedLog& log = Logging.AddSink<CapturedLog>();
-    const DocumentCookResult result = CookDocument(Save(), Root, 16.0, &Logging);
+    const DocumentCookResult result = CookDocument(Save(), Root, &Logging);
     ASSERT_TRUE(result.Success) << result.Error;
     EXPECT_EQ(log.Count(LinkRule::ApertureUnlinked), 1u);
 }
@@ -208,7 +208,7 @@ TEST_F(StandaloneLevelLinkCookTest, AWorldScenesLinksFailTheCookNamingTheWorldTo
     const fs::path scene = Root / "levels/portal_demo_world.sscene";
     fs::create_directories(scene.parent_path());
     fs::copy_file(fs::path(SENCHA_REPO_ROOT) / "templates/fps/assets/levels/portal_demo_world.sscene", scene);
-    const DocumentCookResult result = CookDocument(scene, Root, 16.0);
+    const DocumentCookResult result = CookDocument(scene, Root);
     EXPECT_FALSE(result.Success);
     EXPECT_NE(result.Error.find(LinkRule::ZoneUnknown), std::string::npos) << result.Error;
     EXPECT_NE(result.Error.find(".sworld"), std::string::npos) << result.Error;
@@ -224,7 +224,7 @@ TEST_F(StandaloneLevelLinkCookTest, ALevelWithoutLinksCooksAsBefore)
             AddAperture({ 0, 1, 0 }, 0.0f);
         const fs::path path = Save();
         const DocumentCookOptions rebuild{ .ForceRebuild = true };
-        const DocumentCookResult level = CookDocument(path, Root, 16.0, &Logging, nullptr, {}, rebuild);
+        const DocumentCookResult level = CookDocument(path, Root, &Logging, nullptr, rebuild);
         ASSERT_TRUE(level.Success) << level.Error;
         const std::string levelBytes = Bytes(level.CookedScenePath);
 
@@ -232,7 +232,7 @@ TEST_F(StandaloneLevelLinkCookTest, ALevelWithoutLinksCooksAsBefore)
         ASSERT_TRUE(LoadDocumentForCook(loaded, path, { &Root, 1 }, nullptr));
         CookSourceFiles files(Root, Logging);
         std::optional<DocumentCookInput> direct =
-            CollectDocumentCookInput(loaded, files, 16.0, Logging, nullptr, {}, {}, rebuild);
+            CollectDocumentCookInput(loaded, files, Logging, nullptr, {}, rebuild);
         ASSERT_TRUE(direct.has_value());
         const DocumentCookResult before =
             ExecuteDocumentCook(std::move(*direct), "door", "levels/door.sscene", Root, Logging);

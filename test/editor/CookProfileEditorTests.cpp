@@ -1,5 +1,5 @@
-#include "document/CookGraph.h"
-#include "project/CookProfile.h"
+#include "cook/CookGraph.h"
+#include "cook/CookProfile.h"
 #include "project/Project.h"
 #include "project/CookProfileEditor.h"
 
@@ -60,8 +60,9 @@ TEST_F(CookProfileEditorTest, ABuiltInReadsAsPropertiesNoneOfWhichCanBeWritten)
     Editor.Select(IndexOf("full"));
     ASSERT_TRUE(Editor.SelectedIsBuiltIn());
     for (const PropertyNode& node : Editor.Nodes())
-        EXPECT_TRUE(node.Descriptor.ReadOnly) << node.Key;
+        EXPECT_EQ(node.Descriptor.ReadOnly, node.Key != "default") << node.Key;
     EXPECT_EQ(Commit("name", "Mine"), PropertyEditResult::Refused);
+    EXPECT_EQ(Commit("bake.cellSize", "8"), PropertyEditResult::Refused);
     EXPECT_FALSE(Editor.Delete());
     EXPECT_FALSE(Editor.Changed());
 }
@@ -169,4 +170,56 @@ TEST_F(CookProfileEditorTest, EachBrushCleanupStepIsAToggleOnAnOwnedProfileAndFi
     ASSERT_EQ(group->Children.size(), kCookBrushCleanupSwitches.size());
     for (const PropertyNode& toggle : group->Children)
         EXPECT_TRUE(toggle.Descriptor.ReadOnly) << toggle.Key;
+}
+
+TEST_F(CookProfileEditorTest, TheProjectsDefaultIsOneProfileBuiltInOrItsOwn)
+{
+    EXPECT_EQ(Project.DefaultCookProfile, "full");
+    Editor.Select(IndexOf("nightly"));
+    EXPECT_EQ(Commit("default", "true"), PropertyEditResult::Applied);
+    EXPECT_EQ(Project.DefaultCookProfile, "nightly");
+    Editor.Select(IndexOf("no_lighting"));
+    EXPECT_EQ(Commit("default", "true"), PropertyEditResult::Applied);
+    EXPECT_EQ(Project.DefaultCookProfile, "no_lighting");
+    EXPECT_EQ(Commit("default", "false"), PropertyEditResult::Applied);
+    EXPECT_EQ(Project.DefaultCookProfile, "full");
+    EXPECT_TRUE(Editor.Changed());
+}
+
+TEST_F(CookProfileEditorTest, CancellingTheDefaultLeavesTheOneThatWasDefault)
+{
+    Project.DefaultCookProfile = "no_lighting";
+    Editor.Select(IndexOf("nightly"));
+    ASSERT_TRUE(Editor.BeginEdit("default"));
+    EXPECT_EQ(Editor.PreviewEdit("default", "true"), PropertyEditResult::Applied);
+    Editor.CancelEdit("default");
+    EXPECT_EQ(Project.DefaultCookProfile, "no_lighting");
+}
+
+TEST_F(CookProfileEditorTest, DeletingTheDefaultProfileLeavesTheFullCookAsDefault)
+{
+    Editor.Select(IndexOf("nightly"));
+    ASSERT_EQ(Commit("default", "true"), PropertyEditResult::Applied);
+    ASSERT_TRUE(Editor.Delete());
+    EXPECT_EQ(Project.DefaultCookProfile, "full");
+}
+
+TEST_F(CookProfileEditorTest, EveryBakeSettingIsEditedOnTheProfileAndABadValueIsRefused)
+{
+    Editor.Select(IndexOf("nightly"));
+    const CookProfile& owned = Project.CookProfiles.front();
+    for (const CookBakeNumber& number : kCookBakeNumbers)
+    {
+        const std::string key = "bake." + std::string(number.Key);
+        EXPECT_EQ(Commit(key, std::to_string(number.Min)), PropertyEditResult::Applied) << key;
+        EXPECT_EQ(owned.Bake.*number.Field, number.Min) << key;
+        EXPECT_EQ(Commit(key, "much"), PropertyEditResult::Refused) << key;
+    }
+    for (const CookBakeColor& color : kCookBakeColors)
+    {
+        const std::string key = "bake." + std::string(color.Key);
+        EXPECT_EQ(Commit(key, "0.5, 0.25, 1"), PropertyEditResult::Applied) << key;
+        EXPECT_EQ(owned.Bake.*color.Field, (CookLightColor{ 0.5, 0.25, 1.0 })) << key;
+        EXPECT_EQ(Commit(key, "bright"), PropertyEditResult::Refused) << key;
+    }
 }

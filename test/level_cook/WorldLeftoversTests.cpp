@@ -1,10 +1,10 @@
 #include "../support/ReadBytes.h"
-#include "document/CookedLeftovers.h"
+#include "cook/CookedLeftovers.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/DocumentSerialization.h"
-#include "document/PublishedCook.h"
-#include "document/WorldCook.h"
+#include "cook/PublishedCook.h"
+#include "cook/WorldCook.h"
 #include "document/WorldDocument.h"
 
 #include <assets/cook/CookedCache.h>
@@ -64,7 +64,7 @@ protected:
 
     void Cook(WorldDocument& world)
     {
-        const WorldCookResult cooked = CookWorld(world, Root, 16.0, Logging, nullptr);
+        const WorldCookResult cooked = CookWorld(world, Root, Logging, nullptr);
         ASSERT_TRUE(cooked.Success) << cooked.Error;
     }
 

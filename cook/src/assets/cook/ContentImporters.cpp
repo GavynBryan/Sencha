@@ -12,4 +12,5 @@ ContentImporterSet::ContentImporterSet(JobSystem* jobs)
     (void)Importers.Register(Blend);
     (void)Importers.Register(Font);
     (void)Importers.Register(UiPackage);
+    (void)Importers.Register(Audio);
 }

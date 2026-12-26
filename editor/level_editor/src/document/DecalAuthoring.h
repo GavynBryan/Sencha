@@ -1,6 +1,6 @@
 #pragma once
 
-#include "DecalComponent.h"
+#include "document/DecalComponent.h"
 
 #include <core/assets/AssetLease.h>
 #include <ecs/EntityId.h>

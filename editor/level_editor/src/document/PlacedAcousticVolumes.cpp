@@ -1,8 +1,8 @@
 #include "PlacedAcousticVolumes.h"
 
-#include "EditorDocument.h"
-#include "PlacedComponents.h"
-#include "PlacedSensors.h"
+#include "document/EditorDocument.h"
+#include "document/PlacedComponents.h"
+#include "document/PlacedSensors.h"
 
 #include <physics/components/Collider.h>
 #include <spatial/acoustic/AcousticVolumes.h>

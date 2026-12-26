@@ -29,9 +29,6 @@ struct ApertureClaim;
 // Which aperture is end A: references, zones and directions turn together.
 void SwapWorldLinkEnds(WorldLink& link);
 
-// 'A' or 'B', as sheets and messages name an end.
-[[nodiscard]] char LetterOfLinkEnd(DockSide end);
-
 // The schema's field of that name on a link, whose label and tooltip every place that shows it reads.
 [[nodiscard]] const RuntimeField& WorldLinkField(std::string_view name);
 
@@ -52,21 +49,6 @@ struct LinkFace
     float Height = 0.0f;
     bool FloorOrCeiling = false;
 };
-
-// How far a face may lean from vertical, or from horizontal, as a sine, and
-// still count as upright, or as a floor or ceiling. An upright face's frame is
-// stood exactly upright; every other face's lies in the face.
-inline constexpr float kLinkFaceLean = 0.17f;
-
-enum class FaceTilt : std::uint8_t
-{
-    Upright,
-    Sloped,
-    FloorOrCeiling,
-};
-
-// How the face whose unit normal is `normal` lies.
-[[nodiscard]] FaceTilt TiltOf(const Vec3d& normal);
 
 // Face `face` of `entity`'s brush where its scene places it, or nothing when
 // there is no such face. On a floor or ceiling the top is the edge nearest to

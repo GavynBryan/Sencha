@@ -7,7 +7,7 @@
 #include "document/BrushPlacementFacts.h"
 #include "document/SceneBrushWalk.h"
 #include "meshedit/MeshElementKindTraits.h" // MeshElementKindCount
-#include "meshedit/MeshElements.h"
+#include "brush/MeshElements.h"
 
 #include "brush/CarveSurround.h"
 #include "handles/GizmoMath.h"
