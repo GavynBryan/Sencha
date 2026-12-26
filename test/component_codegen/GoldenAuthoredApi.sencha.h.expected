@@ -38,9 +38,9 @@ struct AuthoredApiDefinition<GoldenTorch>
     using Target = const World;
 
     static_assert(IsAuthoredResultType<AuthoredQueryValueType<bool>>,
-                  "test/component_codegen/GoldenAuthoredApi.h:76: SENCHA_QUERY(\"lit\"): member 'Lit' has type 'bool', which is not an authored result type");
+                  "test/component_codegen/GoldenAuthoredApi.h:77: SENCHA_QUERY(\"lit\"): member 'Lit' has type 'bool', which is not an authored result type");
     static_assert(IsAuthoredResultType<AuthoredQueryValueType<bool>>,
-                  "test/component_codegen/GoldenAuthoredApi.h:84: SENCHA_QUERY(\"hot\"): member 'Hot' has type 'bool', which is not an authored result type");
+                  "test/component_codegen/GoldenAuthoredApi.h:85: SENCHA_QUERY(\"hot\"): member 'Hot' has type 'bool', which is not an authored result type");
 
     static AuthoredQueryDefinition Describe_Lit()
     {
@@ -72,9 +72,9 @@ template <>
 struct AuthoredValueTraits<GoldenFlame>
 {
     static_assert(IsAuthoredResultType<float>,
-                  "test/component_codegen/GoldenAuthoredApi.h:60: SENCHA_RECORD 'GoldenFlame': member 'Height' has type 'float', which is not an authored result type");
+                  "test/component_codegen/GoldenAuthoredApi.h:61: SENCHA_RECORD 'GoldenFlame': member 'Height' has type 'float', which is not an authored result type");
     static_assert(IsAuthoredResultType<GoldenLamp>,
-                  "test/component_codegen/GoldenAuthoredApi.h:64: SENCHA_RECORD 'GoldenFlame': member 'Lamp' has type 'GoldenLamp', which is not an authored result type");
+                  "test/component_codegen/GoldenAuthoredApi.h:65: SENCHA_RECORD 'GoldenFlame': member 'Lamp' has type 'GoldenLamp', which is not an authored result type");
 
     static void Describe(DataFieldSchema& field)
     {
@@ -121,95 +121,99 @@ struct AuthoredApiDefinition<GoldenTorchSystem>
     using Target = GoldenTorchSystem;
 
     static_assert(IsAuthoredArgumentType<EntityId>,
-                  "test/component_codegen/GoldenAuthoredApi.h:98: SENCHA_VERB(\"test.torch.ignite\"): parameter 'torch' has type 'EntityId', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:99: SENCHA_VERB(\"test.torch.ignite\"): parameter 'torch' has type 'EntityId', which is not an authored argument type");
     static_assert(AuthoredComponentType<GoldenTorch>,
-                  "test/component_codegen/GoldenAuthoredApi.h:98: SENCHA_VERB(\"test.torch.ignite\"): SENCHA_TARGET(GoldenTorch) on parameter 'torch' names a type that is not a component");
+                  "test/component_codegen/GoldenAuthoredApi.h:99: SENCHA_VERB(\"test.torch.ignite\"): SENCHA_TARGET(GoldenTorch) on parameter 'torch' names a type that is not a component");
     static_assert(IsAuthoredArgumentType<GoldenLamp>,
-                  "test/component_codegen/GoldenAuthoredApi.h:99: SENCHA_VERB(\"test.torch.ignite\"): parameter 'brightness' has type 'GoldenLamp', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:100: SENCHA_VERB(\"test.torch.ignite\"): parameter 'brightness' has type 'GoldenLamp', which is not an authored argument type");
     static_assert(CanRepresentSchemaDefault<GoldenLamp>,
-                  "test/component_codegen/GoldenAuthoredApi.h:99: SENCHA_VERB(\"test.torch.ignite\"): parameter 'brightness' of type 'GoldenLamp' cannot declare a schema default");
+                  "test/component_codegen/GoldenAuthoredApi.h:100: SENCHA_VERB(\"test.torch.ignite\"): parameter 'brightness' of type 'GoldenLamp' cannot declare a schema default");
     static_assert(IsAuthoredArgumentType<float>,
-                  "test/component_codegen/GoldenAuthoredApi.h:100: SENCHA_VERB(\"test.torch.ignite\"): parameter 'seconds' has type 'float', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:101: SENCHA_VERB(\"test.torch.ignite\"): parameter 'seconds' has type 'float', which is not an authored argument type");
     static_assert(CanRepresentSchemaDefault<float>,
-                  "test/component_codegen/GoldenAuthoredApi.h:100: SENCHA_VERB(\"test.torch.ignite\"): parameter 'seconds' of type 'float' cannot declare a schema default");
+                  "test/component_codegen/GoldenAuthoredApi.h:101: SENCHA_VERB(\"test.torch.ignite\"): parameter 'seconds' of type 'float' cannot declare a schema default");
     static_assert(AuthoredRangeFits<float>(0.5, 60),
-                  "test/component_codegen/GoldenAuthoredApi.h:100: SENCHA_VERB(\"test.torch.ignite\"): SENCHA_RANGE(0.5, 60) on parameter 'seconds' is not an ordered range inside what 'float' holds");
+                  "test/component_codegen/GoldenAuthoredApi.h:101: SENCHA_VERB(\"test.torch.ignite\"): SENCHA_RANGE(0.5, 60) on parameter 'seconds' is not an ordered range inside what 'float' holds");
     static_assert(IsAuthoredArgumentType<std::optional<EntityId>>,
-                  "test/component_codegen/GoldenAuthoredApi.h:101: SENCHA_VERB(\"test.torch.ignite\"): parameter 'instigator' has type 'std::optional<EntityId>', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:102: SENCHA_VERB(\"test.torch.ignite\"): parameter 'instigator' has type 'std::optional<EntityId>', which is not an authored argument type");
     static_assert(IsAuthoredArgumentType<EntityId>,
-                  "test/component_codegen/GoldenAuthoredApi.h:107: SENCHA_VERB(\"test.torch.rename\"): parameter 'torch' has type 'EntityId', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:108: SENCHA_VERB(\"test.torch.rename\"): parameter 'torch' has type 'EntityId', which is not an authored argument type");
     static_assert(IsAuthoredArgumentType<std::string>,
-                  "test/component_codegen/GoldenAuthoredApi.h:108: SENCHA_VERB(\"test.torch.rename\"): parameter 'name' has type 'std::string', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:109: SENCHA_VERB(\"test.torch.rename\"): parameter 'name' has type 'std::string', which is not an authored argument type");
     static_assert(CanRepresentSchemaDefault<std::string>,
-                  "test/component_codegen/GoldenAuthoredApi.h:108: SENCHA_VERB(\"test.torch.rename\"): parameter 'name' of type 'std::string' cannot declare a schema default");
+                  "test/component_codegen/GoldenAuthoredApi.h:109: SENCHA_VERB(\"test.torch.rename\"): parameter 'name' of type 'std::string' cannot declare a schema default");
     static_assert(IsAuthoredArgumentType<EntityId>,
-                  "test/component_codegen/GoldenAuthoredApi.h:112: SENCHA_QUERY(\"test.torch.can_ignite\"): parameter 'torch' has type 'EntityId', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:113: SENCHA_QUERY(\"test.torch.can_ignite\"): parameter 'torch' has type 'EntityId', which is not an authored argument type");
     static_assert(AuthoredComponentType<GoldenTorch>,
-                  "test/component_codegen/GoldenAuthoredApi.h:112: SENCHA_QUERY(\"test.torch.can_ignite\"): SENCHA_TARGET(GoldenTorch) on parameter 'torch' names a type that is not a component");
+                  "test/component_codegen/GoldenAuthoredApi.h:113: SENCHA_QUERY(\"test.torch.can_ignite\"): SENCHA_TARGET(GoldenTorch) on parameter 'torch' names a type that is not a component");
     static_assert(IsAuthoredArgumentType<int32_t>,
-                  "test/component_codegen/GoldenAuthoredApi.h:113: SENCHA_QUERY(\"test.torch.can_ignite\"): parameter 'level' has type 'int32_t', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:114: SENCHA_QUERY(\"test.torch.can_ignite\"): parameter 'level' has type 'int32_t', which is not an authored argument type");
     static_assert(AuthoredRangeFits<int32_t>(0, 10),
-                  "test/component_codegen/GoldenAuthoredApi.h:113: SENCHA_QUERY(\"test.torch.can_ignite\"): SENCHA_RANGE(0, 10) on parameter 'level' is not an ordered range inside what 'int32_t' holds");
+                  "test/component_codegen/GoldenAuthoredApi.h:114: SENCHA_QUERY(\"test.torch.can_ignite\"): SENCHA_RANGE(0, 10) on parameter 'level' is not an ordered range inside what 'int32_t' holds");
     static_assert(IsAuthoredResultType<AuthoredQueryValueType<bool>>,
-                  "test/component_codegen/GoldenAuthoredApi.h:112: SENCHA_QUERY(\"test.torch.can_ignite\"): the result of 'CanIgnite' has type 'bool', which is not an authored result type");
+                  "test/component_codegen/GoldenAuthoredApi.h:113: SENCHA_QUERY(\"test.torch.can_ignite\"): the result of 'CanIgnite' has type 'bool', which is not an authored result type");
     static_assert(IsAuthoredArgumentType<EntityId>,
-                  "test/component_codegen/GoldenAuthoredApi.h:117: SENCHA_QUERY(\"test.torch.burn_time\"): parameter 'torch' has type 'EntityId', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:118: SENCHA_QUERY(\"test.torch.burn_time\"): parameter 'torch' has type 'EntityId', which is not an authored argument type");
     static_assert(AuthoredComponentType<GoldenTorch>,
-                  "test/component_codegen/GoldenAuthoredApi.h:117: SENCHA_QUERY(\"test.torch.burn_time\"): SENCHA_TARGET(GoldenTorch) on parameter 'torch' names a type that is not a component");
+                  "test/component_codegen/GoldenAuthoredApi.h:118: SENCHA_QUERY(\"test.torch.burn_time\"): SENCHA_TARGET(GoldenTorch) on parameter 'torch' names a type that is not a component");
     static_assert(IsAuthoredResultType<AuthoredQueryValueType<std::optional<double>>>,
-                  "test/component_codegen/GoldenAuthoredApi.h:117: SENCHA_QUERY(\"test.torch.burn_time\"): the result of 'BurnTime' has type 'std::optional<double>', which is not an authored result type");
+                  "test/component_codegen/GoldenAuthoredApi.h:118: SENCHA_QUERY(\"test.torch.burn_time\"): the result of 'BurnTime' has type 'std::optional<double>', which is not an authored result type");
     static_assert(IsAuthoredArgumentType<EntityId>,
-                  "test/component_codegen/GoldenAuthoredApi.h:120: SENCHA_QUERY(\"test.torch.wicks\"): parameter 'torch' has type 'EntityId', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:121: SENCHA_QUERY(\"test.torch.wicks\"): parameter 'torch' has type 'EntityId', which is not an authored argument type");
     static_assert(AuthoredComponentType<GoldenTorch>,
-                  "test/component_codegen/GoldenAuthoredApi.h:120: SENCHA_QUERY(\"test.torch.wicks\"): SENCHA_TARGET(GoldenTorch) on parameter 'torch' names a type that is not a component");
+                  "test/component_codegen/GoldenAuthoredApi.h:121: SENCHA_QUERY(\"test.torch.wicks\"): SENCHA_TARGET(GoldenTorch) on parameter 'torch' names a type that is not a component");
     static_assert(IsAuthoredResultType<AuthoredQueryValueType<AuthoredQueryAnswer<int64_t>>>,
-                  "test/component_codegen/GoldenAuthoredApi.h:120: SENCHA_QUERY(\"test.torch.wicks\"): the result of 'Wicks' has type 'AuthoredQueryAnswer<int64_t>', which is not an authored result type");
+                  "test/component_codegen/GoldenAuthoredApi.h:121: SENCHA_QUERY(\"test.torch.wicks\"): the result of 'Wicks' has type 'AuthoredQueryAnswer<int64_t>', which is not an authored result type");
     static_assert(IsAuthoredArgumentType<EntityId>,
-                  "test/component_codegen/GoldenAuthoredApi.h:125: SENCHA_VERB(\"test.torch.light\"): parameter 'torch' has type 'EntityId', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:126: SENCHA_VERB(\"test.torch.light\"): parameter 'torch' has type 'EntityId', which is not an authored argument type");
     static_assert(AuthoredComponentType<GoldenTorch>,
-                  "test/component_codegen/GoldenAuthoredApi.h:125: SENCHA_VERB(\"test.torch.light\"): SENCHA_TARGET(GoldenTorch) on parameter 'torch' names a type that is not a component");
+                  "test/component_codegen/GoldenAuthoredApi.h:126: SENCHA_VERB(\"test.torch.light\"): SENCHA_TARGET(GoldenTorch) on parameter 'torch' names a type that is not a component");
     static_assert(IsAuthoredArgumentType<float>,
-                  "test/component_codegen/GoldenAuthoredApi.h:128: SENCHA_VERB(\"test.torch.light\"): parameter 'fuel' has type 'float', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:129: SENCHA_VERB(\"test.torch.light\"): parameter 'fuel' has type 'float', which is not an authored argument type");
     static_assert(CanRepresentSchemaDefault<float>,
-                  "test/component_codegen/GoldenAuthoredApi.h:128: SENCHA_VERB(\"test.torch.light\"): parameter 'fuel' of type 'float' cannot declare a schema default");
+                  "test/component_codegen/GoldenAuthoredApi.h:129: SENCHA_VERB(\"test.torch.light\"): parameter 'fuel' of type 'float' cannot declare a schema default");
     static_assert(AuthoredBoundFits<float>(0),
-                  "test/component_codegen/GoldenAuthoredApi.h:128: SENCHA_VERB(\"test.torch.light\"): SENCHA_MIN(0) on parameter 'fuel' is not a number inside what 'float' holds");
+                  "test/component_codegen/GoldenAuthoredApi.h:129: SENCHA_VERB(\"test.torch.light\"): SENCHA_MIN(0) on parameter 'fuel' is not a number inside what 'float' holds");
     static_assert(IsAuthoredArgumentType<std::optional<EntityId>>,
-                  "test/component_codegen/GoldenAuthoredApi.h:132: SENCHA_VERB(\"test.torch.douse\"): parameter 'torch' has type 'std::optional<EntityId>', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:133: SENCHA_VERB(\"test.torch.douse\"): parameter 'torch' has type 'std::optional<EntityId>', which is not an authored argument type");
     static_assert(IsAuthoredArgumentType<EntityId>,
-                  "test/component_codegen/GoldenAuthoredApi.h:138: SENCHA_LEASE(\"test.torch.hold\"): parameter 'torch' has type 'EntityId', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:139: SENCHA_LEASE(\"test.torch.hold\"): parameter 'torch' has type 'EntityId', which is not an authored argument type");
     static_assert(AuthoredComponentType<GoldenTorch>,
-                  "test/component_codegen/GoldenAuthoredApi.h:138: SENCHA_LEASE(\"test.torch.hold\"): SENCHA_TARGET(GoldenTorch) on parameter 'torch' names a type that is not a component");
+                  "test/component_codegen/GoldenAuthoredApi.h:139: SENCHA_LEASE(\"test.torch.hold\"): SENCHA_TARGET(GoldenTorch) on parameter 'torch' names a type that is not a component");
     static_assert(IsAuthoredArgumentType<float>,
-                  "test/component_codegen/GoldenAuthoredApi.h:139: SENCHA_LEASE(\"test.torch.hold\"): parameter 'seconds' has type 'float', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:140: SENCHA_LEASE(\"test.torch.hold\"): parameter 'seconds' has type 'float', which is not an authored argument type");
     static_assert(CanRepresentSchemaDefault<float>,
-                  "test/component_codegen/GoldenAuthoredApi.h:139: SENCHA_LEASE(\"test.torch.hold\"): parameter 'seconds' of type 'float' cannot declare a schema default");
+                  "test/component_codegen/GoldenAuthoredApi.h:140: SENCHA_LEASE(\"test.torch.hold\"): parameter 'seconds' of type 'float' cannot declare a schema default");
     static_assert(AuthoredRangeFits<float>(0, 30),
-                  "test/component_codegen/GoldenAuthoredApi.h:139: SENCHA_LEASE(\"test.torch.hold\"): SENCHA_MIN(0) and SENCHA_MAX(30) on parameter 'seconds' are not an ordered range inside what 'float' holds");
+                  "test/component_codegen/GoldenAuthoredApi.h:140: SENCHA_LEASE(\"test.torch.hold\"): SENCHA_MIN(0) and SENCHA_MAX(30) on parameter 'seconds' are not an ordered range inside what 'float' holds");
     static_assert(IsAuthoredArgumentType<int32_t>,
-                  "test/component_codegen/GoldenAuthoredApi.h:147: SENCHA_LEASE(\"test.torch.flicker\"): parameter 'rate' has type 'int32_t', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:148: SENCHA_LEASE(\"test.torch.flicker\"): parameter 'rate' has type 'int32_t', which is not an authored argument type");
     static_assert(AuthoredBoundFits<int32_t>(8),
-                  "test/component_codegen/GoldenAuthoredApi.h:147: SENCHA_LEASE(\"test.torch.flicker\"): SENCHA_MAX(8) on parameter 'rate' is not a number inside what 'int32_t' holds");
+                  "test/component_codegen/GoldenAuthoredApi.h:148: SENCHA_LEASE(\"test.torch.flicker\"): SENCHA_MAX(8) on parameter 'rate' is not a number inside what 'int32_t' holds");
     static_assert(IsAuthoredArgumentType<AssetRef>,
-                  "test/component_codegen/GoldenAuthoredApi.h:153: SENCHA_VERB(\"test.torch.glint\"): parameter 'mesh' has type 'AssetRef', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:154: SENCHA_VERB(\"test.torch.glint\"): parameter 'mesh' has type 'AssetRef', which is not an authored argument type");
     static_assert(IsAuthoredArgumentType<std::string_view>,
-                  "test/component_codegen/GoldenAuthoredApi.h:154: SENCHA_VERB(\"test.torch.glint\"): parameter 'note' has type 'std::string_view', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:155: SENCHA_VERB(\"test.torch.glint\"): parameter 'note' has type 'std::string_view', which is not an authored argument type");
     static_assert(CanRepresentSchemaDefault<std::string_view>,
-                  "test/component_codegen/GoldenAuthoredApi.h:154: SENCHA_VERB(\"test.torch.glint\"): parameter 'note' of type 'std::string_view' cannot declare a schema default");
+                  "test/component_codegen/GoldenAuthoredApi.h:155: SENCHA_VERB(\"test.torch.glint\"): parameter 'note' of type 'std::string_view' cannot declare a schema default");
     static_assert(IsAuthoredArgumentType<AuthoredDataRef>,
-                  "test/component_codegen/GoldenAuthoredApi.h:157: SENCHA_VERB(\"test.torch.fuel_with\"): parameter 'fuel' has type 'AuthoredDataRef', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:158: SENCHA_VERB(\"test.torch.fuel_with\"): parameter 'fuel' has type 'AuthoredDataRef', which is not an authored argument type");
     static_assert(IsAuthoredArgumentType<EntityId>,
-                  "test/component_codegen/GoldenAuthoredApi.h:160: SENCHA_QUERY(\"test.torch.flame\"): parameter 'torch' has type 'EntityId', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:161: SENCHA_QUERY(\"test.torch.flame\"): parameter 'torch' has type 'EntityId', which is not an authored argument type");
     static_assert(AuthoredComponentType<GoldenTorch>,
-                  "test/component_codegen/GoldenAuthoredApi.h:160: SENCHA_QUERY(\"test.torch.flame\"): SENCHA_TARGET(GoldenTorch) on parameter 'torch' names a type that is not a component");
+                  "test/component_codegen/GoldenAuthoredApi.h:161: SENCHA_QUERY(\"test.torch.flame\"): SENCHA_TARGET(GoldenTorch) on parameter 'torch' names a type that is not a component");
     static_assert(IsAuthoredResultType<AuthoredQueryValueType<std::optional<GoldenFlame>>>,
-                  "test/component_codegen/GoldenAuthoredApi.h:160: SENCHA_QUERY(\"test.torch.flame\"): the result of 'Flame' has type 'std::optional<GoldenFlame>', which is not an authored result type");
+                  "test/component_codegen/GoldenAuthoredApi.h:161: SENCHA_QUERY(\"test.torch.flame\"): the result of 'Flame' has type 'std::optional<GoldenFlame>', which is not an authored result type");
     static_assert(IsAuthoredResultType<AuthoredQueryValueType<std::vector<EntityId>>>,
-                  "test/component_codegen/GoldenAuthoredApi.h:163: SENCHA_QUERY(\"test.torch.lit\"): the result of 'LitTorches' has type 'std::vector<EntityId>', which is not an authored result type");
+                  "test/component_codegen/GoldenAuthoredApi.h:164: SENCHA_QUERY(\"test.torch.lit\"): the result of 'LitTorches' has type 'std::vector<EntityId>', which is not an authored result type");
+    static_assert(IsAuthoredArgumentType<Vec3d>,
+                  "test/component_codegen/GoldenAuthoredApi.h:167: SENCHA_VERB(\"test.torch.throw\"): parameter 'from' has type 'Vec3d', which is not an authored argument type");
+    static_assert(IsAuthoredArgumentType<std::optional<Vec3d>>,
+                  "test/component_codegen/GoldenAuthoredApi.h:168: SENCHA_VERB(\"test.torch.throw\"): parameter 'at' has type 'std::optional<Vec3d>', which is not an authored argument type");
     static_assert(requires(const GoldenTorchSystem& provider) {
                       { provider.AuthoredWorld() } -> std::same_as<const World&>;
                   },
-                  "test/component_codegen/GoldenAuthoredApi.h:98: a verb of 'GoldenTorchSystem' takes a SENCHA_TARGET, so 'GoldenTorchSystem' answers const World& AuthoredWorld() const, which the adapter asks whether the target is alive");
+                  "test/component_codegen/GoldenAuthoredApi.h:99: a verb of 'GoldenTorchSystem' takes a SENCHA_TARGET, so 'GoldenTorchSystem' answers const World& AuthoredWorld() const, which the adapter asks whether the target is alive");
 
     static constexpr std::string_view Name_Ignite = "test.torch.ignite";
     static constexpr std::string_view Name_ExtinguishAll = "test.torch.extinguish_all";
@@ -225,6 +229,7 @@ struct AuthoredApiDefinition<GoldenTorchSystem>
     static constexpr std::string_view Name_FuelWith = "test.torch.fuel_with";
     static constexpr std::string_view Name_Flame = "test.torch.flame";
     static constexpr std::string_view Name_LitTorches = "test.torch.lit";
+    static constexpr std::string_view Name_Throw = "test.torch.throw";
 
     static VerbDefinition Describe_Ignite()
     {
@@ -662,7 +667,39 @@ struct AuthoredApiDefinition<GoldenTorchSystem>
         return AnswerAuthoredQuery(self.LitTorches(), result);
     }
 
-    static constexpr std::array<AuthoredVerbEntry<GoldenTorchSystem>, 9> Verbs{ {
+    static VerbDefinition Describe_Throw()
+    {
+        VerbDefinition definition;
+        definition.Name = "test.torch.throw";
+        {
+            DataFieldSchema field;
+            field.Key = "from";
+            AuthoredValueTraits<Vec3d>::Describe(field);
+            AuthoredValueField(field).HeldPoint = true;
+            definition.Arguments.Children.push_back(std::move(field));
+        }
+        {
+            DataFieldSchema field;
+            field.Key = "at";
+            AuthoredValueTraits<std::optional<Vec3d>>::Describe(field);
+            AuthoredValueField(field).HeldPoint = true;
+            definition.Arguments.Children.push_back(std::move(field));
+        }
+        return definition;
+    }
+
+    static VerbAnswer Invoke_Throw(GoldenTorchSystem& self, const VerbInvocation& invocation)
+    {
+        Vec3d from{};
+        if (!DecodeAuthoredArgument<Vec3d>(self, invocation.Arguments->At(0), from))
+            return VerbArgumentAnswer(VerbAdmission::InvalidArguments, 0);
+        std::optional<Vec3d> at{};
+        if (!DecodeAuthoredArgument<std::optional<Vec3d>>(self, invocation.Arguments->At(1), at))
+            return VerbArgumentAnswer(VerbAdmission::InvalidArguments, 1);
+        return AnswerAuthoredVerb(self.Throw(std::move(from), std::move(at)), invocation.Result);
+    }
+
+    static constexpr std::array<AuthoredVerbEntry<GoldenTorchSystem>, 10> Verbs{ {
         { "test.torch.ignite", &Describe_Ignite, &Invoke_Ignite },
         { "test.torch.extinguish_all", &Describe_ExtinguishAll, &Invoke_ExtinguishAll },
         { "test.torch.rename", &Describe_Rename, &Invoke_Rename },
@@ -672,6 +709,7 @@ struct AuthoredApiDefinition<GoldenTorchSystem>
         { "test.torch.flicker", &Describe_Flicker, &Invoke_Flicker },
         { "test.torch.glint", &Describe_Glint, &Invoke_Glint },
         { "test.torch.fuel_with", &Describe_FuelWith, &Invoke_FuelWith },
+        { "test.torch.throw", &Describe_Throw, &Invoke_Throw },
     } };
 
     static constexpr std::array<AuthoredQueryEntry<GoldenTorchSystem>, 5> Queries{ {
@@ -689,21 +727,21 @@ struct AuthoredApiDefinition<GoldenBenchVerbs>
     using Target = GoldenBenchVerbs;
 
     static_assert(IsAuthoredArgumentType<EntityId>,
-                  "test/component_codegen/GoldenAuthoredApi.h:176: SENCHA_VERB(\"test.bench.touch\"): parameter 'target' has type 'EntityId', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:181: SENCHA_VERB(\"test.bench.touch\"): parameter 'target' has type 'EntityId', which is not an authored argument type");
     static_assert(IsAuthoredArgumentType<EntityId>,
-                  "test/component_codegen/GoldenAuthoredApi.h:183: SENCHA_VERB(\"test.bench.paint\"): parameter 'target' has type 'EntityId', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:188: SENCHA_VERB(\"test.bench.paint\"): parameter 'target' has type 'EntityId', which is not an authored argument type");
     static_assert(IsAuthoredArgumentType<std::string_view>,
-                  "test/component_codegen/GoldenAuthoredApi.h:184: SENCHA_VERB(\"test.bench.paint\"): parameter 'label' has type 'std::string_view', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:189: SENCHA_VERB(\"test.bench.paint\"): parameter 'label' has type 'std::string_view', which is not an authored argument type");
     static_assert(IsAuthoredArgumentType<AssetRef>,
-                  "test/component_codegen/GoldenAuthoredApi.h:185: SENCHA_VERB(\"test.bench.paint\"): parameter 'decal' has type 'AssetRef', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:190: SENCHA_VERB(\"test.bench.paint\"): parameter 'decal' has type 'AssetRef', which is not an authored argument type");
     static_assert(IsAuthoredArgumentType<float>,
-                  "test/component_codegen/GoldenAuthoredApi.h:186: SENCHA_VERB(\"test.bench.paint\"): parameter 'scale' has type 'float', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:191: SENCHA_VERB(\"test.bench.paint\"): parameter 'scale' has type 'float', which is not an authored argument type");
     static_assert(IsAuthoredArgumentType<int32_t>,
-                  "test/component_codegen/GoldenAuthoredApi.h:187: SENCHA_VERB(\"test.bench.paint\"): parameter 'layer' has type 'int32_t', which is not an authored argument type");
+                  "test/component_codegen/GoldenAuthoredApi.h:192: SENCHA_VERB(\"test.bench.paint\"): parameter 'layer' has type 'int32_t', which is not an authored argument type");
     static_assert(requires(const GoldenBenchVerbs& provider) {
                       { provider.AuthoredWorld() } -> std::same_as<const World&>;
                   },
-                  "test/component_codegen/GoldenAuthoredApi.h:176: a verb of 'GoldenBenchVerbs' takes a SENCHA_TARGET, so 'GoldenBenchVerbs' answers const World& AuthoredWorld() const, which the adapter asks whether the target is alive");
+                  "test/component_codegen/GoldenAuthoredApi.h:181: a verb of 'GoldenBenchVerbs' takes a SENCHA_TARGET, so 'GoldenBenchVerbs' answers const World& AuthoredWorld() const, which the adapter asks whether the target is alive");
 
     static constexpr std::string_view Name_Touch = "test.bench.touch";
     static constexpr std::string_view Name_Paint = "test.bench.paint";
@@ -801,11 +839,11 @@ template <>
 struct AuthoredApiDefinition<GoldenTorchLitEvent>
 {
     static_assert(IsAuthoredResultType<EntityId>,
-                  "test/component_codegen/GoldenAuthoredApi.h:207: SENCHA_EVENT(\"test.torch.lit\"): member 'Instigator' has type 'EntityId', which is not an authored result type");
+                  "test/component_codegen/GoldenAuthoredApi.h:212: SENCHA_EVENT(\"test.torch.lit\"): member 'Instigator' has type 'EntityId', which is not an authored result type");
     static_assert(IsAuthoredResultType<GoldenLamp>,
-                  "test/component_codegen/GoldenAuthoredApi.h:211: SENCHA_EVENT(\"test.torch.lit\"): member 'Brightness' has type 'GoldenLamp', which is not an authored result type");
+                  "test/component_codegen/GoldenAuthoredApi.h:216: SENCHA_EVENT(\"test.torch.lit\"): member 'Brightness' has type 'GoldenLamp', which is not an authored result type");
     static_assert(AuthoredComponentType<GoldenTorch>,
-                  "test/component_codegen/GoldenAuthoredApi.h:204: SENCHA_EVENT(\"test.torch.lit\"): SENCHA_EVENT_SOURCE(GoldenTorch) names a type that is not a component");
+                  "test/component_codegen/GoldenAuthoredApi.h:209: SENCHA_EVENT(\"test.torch.lit\"): SENCHA_EVENT_SOURCE(GoldenTorch) names a type that is not a component");
 
     static constexpr std::string_view EventName = "test.torch.lit";
 
