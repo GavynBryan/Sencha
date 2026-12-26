@@ -30,10 +30,11 @@ public:
     [[nodiscard]] std::uint64_t Size() const override { return Bytes.size(); }
     [[nodiscard]] bool ReadAt(std::uint64_t offset, std::span<std::byte> out) const override
     {
+        if (out.empty())
+            return true;
         if (offset > Bytes.size() || out.size() > Bytes.size() - offset)
             return false;
-        if (!out.empty())
-            std::memcpy(out.data(), Bytes.data() + offset, out.size());
+        std::memcpy(out.data(), Bytes.data() + offset, out.size());
         return true;
     }
 

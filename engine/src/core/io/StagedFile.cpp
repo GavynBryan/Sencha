@@ -79,7 +79,7 @@ std::optional<StagedFile> StagedFile::Beside(std::filesystem::path target)
         std::filesystem::path staged = UniqueStagingPathFor(target);
         if (const int file = CreateNew(staged); file != kClosed)
             return StagedFile(std::move(target), std::move(staged), file);
-        // One left by a process that crashed under the number this one has.
+        // A name can be taken: by what a process that crashed under this one's number left.
         if (errno != EEXIST)
             return std::nullopt;
     }

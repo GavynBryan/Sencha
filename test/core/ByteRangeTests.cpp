@@ -48,6 +48,8 @@ TEST(FileRange, IsNothingForWhatIsNotAFile)
     EXPECT_EQ(OpenFileRange(TestFile().parent_path()), nullptr);
 }
 
+// Windows may refuse to replace a file that is open.
+#if !defined(_WIN32)
 TEST(FileRange, GoesOnReadingAFileThatWasReplaced)
 {
     ASSERT_TRUE(WriteFileText(TestFile(), "first"));
@@ -56,6 +58,7 @@ TEST(FileRange, GoesOnReadingAFileThatWasReplaced)
     ASSERT_TRUE(WriteFileText(TestFile(), "other"));
     EXPECT_EQ(ReadText(*range, 0, 5), "first");
 }
+#endif
 
 TEST(FileRange, SeveralThreadsReadDifferentPlacesAtOnce)
 {

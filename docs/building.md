@@ -251,8 +251,8 @@ ctest named after it, and needs no build:
 | `solid_boolean_isolation` | Manifold | `level/src/brush/SolidBoolean.cpp` | the solver can be replaced behind one file |
 | `compression_isolation` | zstd | `engine/src/core/compression/` | as for RmlUi |
 
-A new library that must stay in one place is a `confine()` line there and a name in the root
-`CMakeLists.txt`. A second place for one of these is a decision to review, not a formality. A rule
+A new library that must stay in one place is a `confine()` line there, which is all its
+ctest needs. A second place for one of these is a decision to review, not a formality. A rule
 fails when one of its patterns finds nothing even where the library is allowed, since that pattern
 must be wrong.
 

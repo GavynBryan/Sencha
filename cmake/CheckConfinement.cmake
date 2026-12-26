@@ -52,7 +52,7 @@ function(confine rule what)
                 message(WARNING "${source} names ${what} ('${named}'), which stays in ${CONFINED_TO}")
             endif()
         endforeach()
-        # A pattern that matches nothing where it is allowed would match nothing anywhere.
+        # A pattern that matches nothing even where it is allowed is probably wrong.
         if(allowed_files STREQUAL "")
             message(FATAL_ERROR "${rule} confinement: nothing in ${CONFINED_TO} matches '${pattern}', so it proves nothing")
         endif()

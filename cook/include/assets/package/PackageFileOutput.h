@@ -13,8 +13,8 @@
 #include <string>
 #include <vector>
 
-// A package written to its files. A volume that comes out as it already stands on the disk
-// is left alone; the others wait beside theirs until the package is whole.
+// A package written to its files. A volume that comes out the same as the file already on
+// the disk leaves that file alone; the others are staged until the package is whole.
 class PackageFileOutput final : public IPackageOutput
 {
 public:
@@ -40,13 +40,15 @@ private:
         [[nodiscard]] bool StageWhatMatched();
 
         std::filesystem::path File;
-        // Null when there is no such file yet.
+        // Null when no file there can be read, so there is nothing to keep.
         std::shared_ptr<const IByteRange> Standing;
         // How much of the standing file the bytes so far are the same as.
         std::uint64_t Matched = 0;
         // From the first difference on.
         std::optional<StagedFile> Staged;
     };
+
+    [[nodiscard]] bool RemoveVolumesPast(std::uint32_t count, std::string& error) const;
 
     std::filesystem::path First;
     std::vector<Volume> Volumes;

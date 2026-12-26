@@ -119,7 +119,7 @@ std::shared_ptr<const PackageReader> PackageReader::Open(const VolumeSource& vol
 {
     std::vector<std::shared_ptr<const IByteRange>> volumes{ volumeAt(0) };
     if (volumes.front() == nullptr)
-        return Refuse(error, "the package is not there");
+        return Refuse(error, "the package could not be opened");
     PackageTable table;
     if (const std::string wrong = ReadTable(*volumes.front(), table); !wrong.empty())
         return Refuse(error, "the package " + wrong);
@@ -130,7 +130,7 @@ std::shared_ptr<const PackageReader> PackageReader::Open(const VolumeSource& vol
         if (volume > 0)
             volumes.push_back(volumeAt(volume));
         if (volumes.back() == nullptr)
-            return Refuse(error, std::format("volume {} of the package is not there", volume));
+            return Refuse(error, std::format("volume {} of the package could not be opened", volume));
         if (const std::string wrong = CheckVolume(*volumes.back(), PackageVolumeBlobs(table.Blobs, volume)); !wrong.empty())
             return Refuse(error, std::format("volume {} of the package {}", volume, wrong));
     }

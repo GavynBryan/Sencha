@@ -165,7 +165,7 @@ TEST(PackageReader, RefusesATableWhoseBlobsAreNotInTheFiles)
           "stored in a way" },
         { "volume left out", [](PackageTable& t) { t.Blobs[3].Volume = 3; }, "out of order" },
         { "volumes backwards", [](PackageTable& t) { t.Blobs[1].Volume = 1; t.Blobs[2].Volume = 0; }, "out of order" },
-        { "volume that is not there", [](PackageTable& t) { t.Blobs[3].Volume = 2; }, "volume 2 of the package is not there" },
+        { "volume that is not there", [](PackageTable& t) { t.Blobs[3].Volume = 2; }, "volume 2 of the package could not be opened" },
         { "asset with no such blob", [](PackageTable& t) { t.Entries[0].Blob = "4"; }, "no blob for 'asset://0'" },
         { "asset with another's blob", [](PackageTable& t) { t.Entries[0].Blob = "1"; }, "wrong blob for 'asset://0'" },
         { "asset with a file for a blob", [](PackageTable& t) { t.Entries[1].Blob = "levels/a"; }, "no blob for 'asset://1'" },
@@ -200,7 +200,7 @@ TEST(PackageReader, RefusesABlobPastTheLimitAndReadsTheOthers)
 {
     MemoryPackage package = TwoVolumes();
     PackageTable table = package.Table();
-    table.Blobs[0].RawSize = std::numeric_limits<std::uint64_t>::max();
+    table.Blobs[0].RawSize = kMaxPackagedAssetBytes + 1;
     package.Replace(table);
     EXPECT_NE(WhyUnread(package, PackageBlobId{ 0 }).find("may be 268435456"), std::string::npos);
 
@@ -225,9 +225,9 @@ TEST(PackageReader, SaysWhichVolumeIsMissing)
 {
     MemoryPackage package = TwoVolumes();
     package.Volumes.pop_back();
-    EXPECT_NE(WhyRefused(package).find("volume 1 of the package is not there"), std::string::npos);
+    EXPECT_NE(WhyRefused(package).find("volume 1 of the package could not be opened"), std::string::npos);
     package.Volumes.clear();
-    EXPECT_NE(WhyRefused(package).find("the package is not there"), std::string::npos);
+    EXPECT_NE(WhyRefused(package).find("the package could not be opened"), std::string::npos);
 }
 
 TEST(PackageReader, RefusesALaterVolumeAsTheFirst)

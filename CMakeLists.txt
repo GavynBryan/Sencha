@@ -51,9 +51,13 @@ include(GNUInstallDirs)
 
 # Each library or platform interface named only in its own place, checked from source
 # without building (docs/building.md, "Confined libraries").
-foreach(_rule physics navigation net ui solid_boolean compression)
+set(_confinement "${CMAKE_SOURCE_DIR}/cmake/CheckConfinement.cmake")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_confinement}")
+file(STRINGS "${_confinement}" _rules REGEX "^confine\\(")
+foreach(_rule IN LISTS _rules)
+    string(REGEX REPLACE "^confine\\(([a-z_]+) .*" "\\1" _rule "${_rule}")
     add_test(NAME ${_rule}_isolation
-        COMMAND "${CMAKE_COMMAND}" -DRULE=${_rule} -P "${CMAKE_SOURCE_DIR}/cmake/CheckConfinement.cmake")
+        COMMAND "${CMAKE_COMMAND}" -DRULE=${_rule} -P "${_confinement}")
 endforeach()
 
 # One owner for gravity: its strength is written in world/WorldGravity.h and

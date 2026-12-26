@@ -28,13 +28,24 @@ bool PackageFileOutput::Finish(std::string& error)
                                 PackageVolumeFile(First, static_cast<std::uint32_t>(volume)).generic_string());
             return false;
         }
+    return RemoveVolumesPast(static_cast<std::uint32_t>(Volumes.size()), error);
+}
+
+bool PackageFileOutput::RemoveVolumesPast(std::uint32_t count, std::string& error) const
+{
     std::error_code ec;
-    auto left = static_cast<std::uint32_t>(Volumes.size());
-    while (std::filesystem::remove(PackageVolumeFile(First, left), ec))
-        ++left;
-    if (ec)
-        error = std::format("could not remove a volume '{}' no longer has: {}", First.generic_string(), ec.message());
-    return !ec;
+    std::uint32_t end = count;
+    while (std::filesystem::exists(PackageVolumeFile(First, end), ec))
+        ++end;
+    // The last one first: stopped part way, the rest are still found by counting up.
+    while (end-- > count)
+        if (const std::filesystem::path old = PackageVolumeFile(First, end); !std::filesystem::remove(old, ec))
+        {
+            error = std::format("the package is written, but '{}' of the one before it could not be removed: {}",
+                                old.generic_string(), ec.message());
+            return false;
+        }
+    return true;
 }
 
 PackageFileOutput::Volume::Volume(std::filesystem::path file)
@@ -59,7 +70,7 @@ bool PackageFileOutput::Volume::Publish()
         return true;
     if (!Staged && !StageWhatMatched())
         return false;
-    // Windows replaces no file that is open.
+    // Windows may refuse to replace a file that is open.
     Standing.reset();
     return Staged->Publish();
 }
@@ -74,13 +85,15 @@ bool PackageFileOutput::Volume::StandsNext(std::span<const std::byte> bytes) con
 
 bool PackageFileOutput::Volume::StageWhatMatched()
 {
-    Staged = StagedFile::Beside(File);
+    std::optional<StagedFile> staged = StagedFile::Beside(File);
     std::vector<std::byte> copied;
-    for (std::uint64_t at = 0; Staged && at < Matched; at += copied.size())
+    for (std::uint64_t at = 0; staged && at < Matched; at += copied.size())
     {
         copied.resize(std::min<std::uint64_t>(Matched - at, 4 * 1024 * 1024));
-        if (!Standing->ReadAt(at, copied) || !Staged->Append(copied))
+        if (!Standing->ReadAt(at, copied) || !staged->Append(copied))
             return false;
     }
-    return Staged.has_value();
+    if (staged)
+        Staged.emplace(std::move(*staged));
+    return staged.has_value();
 }

@@ -3,7 +3,9 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <span>
 #include <string>
@@ -82,9 +84,16 @@ TEST_F(FileBytes, AWriteCanMakeTheFoldersItNeeds)
 TEST_F(FileBytes, AnotherWritersStagingFileIsLeftAlone)
 {
     const std::filesystem::path path = Root / "settings.json";
-    std::filesystem::path theirs = path;
-    theirs += ".tmp";
-    ASSERT_TRUE(WriteFileText(theirs, "theirs"));
+    std::filesystem::path theirs;
+    {
+        const std::optional<StagedFile> staged = StagedFile::Beside(path);
+        ASSERT_TRUE(staged);
+        const std::string name = std::filesystem::directory_iterator(Root)->path().filename().string();
+        const std::size_t number = name.rfind('-') + 1;
+        const std::uint64_t next = std::stoull(name.substr(number)) + 1;
+        theirs = Root / (name.substr(0, number) + std::to_string(next) + ".tmp");
+    }
+    std::ofstream(theirs) << "theirs";
 
     ASSERT_TRUE(WriteFileText(path, "mine"));
     EXPECT_EQ(Read(path), "mine");

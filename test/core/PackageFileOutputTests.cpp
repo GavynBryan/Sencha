@@ -137,6 +137,22 @@ TEST_F(PackageFileOutputTest, VolumesThePackageNoLongerHasAreRemoved)
     ExpectHolds({ Zone("a", 1) });
 }
 
+TEST_F(PackageFileOutputTest, AnOldVolumeThatCannotBeRemovedIsNamedAndFoundTheNextTime)
+{
+    Write({ Zone("a", 1), Zone("b", 2) });
+    fs::create_directories(Root / "game.002.spak" / "held");
+    {
+        PackageFileOutput output(First());
+        std::string error;
+        EXPECT_FALSE(WritePackage(std::vector{ Zone("a", 1) }, 1, output, error));
+        EXPECT_NE(error.find("game.002.spak"), std::string::npos) << error;
+    }
+    ExpectHolds({ Zone("a", 1) });
+    fs::remove(Root / "game.002.spak" / "held");
+    Write({ Zone("a", 1) });
+    EXPECT_EQ(NamesOnceAged(), Names{ "game.spak" });
+}
+
 TEST_F(PackageFileOutputTest, APackageThatFailsChangesNothing)
 {
     Write({ Zone("a", 1), Zone("b", 2) });
@@ -155,12 +171,14 @@ TEST_F(PackageFileOutputTest, APackageThatFailsChangesNothing)
 
 TEST_F(PackageFileOutputTest, SaysWhichFileCouldNotBeWritten)
 {
+    Write({ Zone("a", 1) });
     fs::create_directories(Root / "game.001.spak");
     PackageFileOutput output(First());
     std::string error;
-    EXPECT_FALSE(WritePackage(std::vector{ Zone("a", 1), Zone("b", 2) }, 1, output, error));
+    EXPECT_FALSE(WritePackage(std::vector{ Zone("c", 3), Zone("b", 2) }, 1, output, error));
     EXPECT_NE(error.find("game.001.spak"), std::string::npos) << error;
-    EXPECT_FALSE(fs::exists(First())) << "the first file is put in place last";
+    // The first file is put in place last, so the old package still opens.
+    ExpectHolds({ Zone("a", 1) });
 }
 
 TEST(PackageVolumeFile, NumbersEveryVolumeButTheFirst)

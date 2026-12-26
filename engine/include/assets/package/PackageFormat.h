@@ -53,8 +53,9 @@ struct PackageVolumeFooter
     // HashBytes64 of the table's records for this volume, so volumes of two builds are not
     // read together.
     std::uint64_t BlobsHash = 0;
-    // Where the blobs end. The table's size is zero in every volume but the first.
+    // Where the blobs end.
     std::uint64_t TableOffset = 0;
+    // Zero in every volume but the first.
     std::uint64_t TableSize = 0;
     BinaryHeader Closing = kPackageVolumeHeader;
 };

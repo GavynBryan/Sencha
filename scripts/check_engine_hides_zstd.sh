@@ -10,7 +10,7 @@ set -uo pipefail
 exported="$(nm -D --defined-only "$1")" || { echo "FAIL: cannot read $1" >&2; exit 1; }
 [[ -n "${exported}" ]] || { echo "FAIL: read no symbols from $1" >&2; exit 1; }
 
-shown="$(awk '{ print $NF }' <<< "${exported}" | grep -E '^_?(ZSTD|FSE|HUF|HIST|POOL|ERR)_')"
+shown="$(awk '{ print $NF }' <<< "${exported}" | grep -E '^_?(ZSTD[A-Z]*|FSE|HUF|HIST|POOL|ERR)_')"
 if [[ -n "${shown}" ]]; then
     echo "FAIL: $1 exports zstd's own functions:" >&2
     head -10 <<< "${shown}" >&2
