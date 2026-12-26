@@ -2,7 +2,7 @@
 
 #include "authoring/AbilityExplorers.h"
 #include "data/DataPath.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "vocabulary/VocabularyCatalog.h"
 
 #include <authored/AuthoredClassification.h>

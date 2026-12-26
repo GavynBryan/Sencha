@@ -3,7 +3,7 @@
 #include "authoring/AffordanceStrokes.h"
 #include "document/LinkArrival.h"
 #include "document/LinkAuthoring.h"
-#include "document/LinkCook.h"
+#include "cook/LinkCook.h"
 #include "document/WorldDocument.h"
 #include "properties/SettingProperties.h"
 #include "render/LineShapes.h"

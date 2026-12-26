@@ -1,4 +1,5 @@
 #include "support/MemoryContent.h"
+#include "support/WavBytes.h"
 #include <core/assets/LooseFile.h>
 #include <assets/audio_clip/AudioClipAssetLoader.h>
 #include <assets/audio_clip/CompressedClipAssetLoader.h>
@@ -43,31 +44,6 @@ namespace
         for (size_t i = 0; i < clip.Samples.size(); ++i)
             clip.Samples[i] = static_cast<int16_t>(int(i) * 7 - 100);
         return clip;
-    }
-
-    // Minimal PCM16 RIFF/WAVE writer — enough for SDL to decode, byte-exact
-    // on the way back out because no format conversion is involved.
-    std::vector<std::byte> MakeWavBytes(uint32_t sampleRate, uint16_t channels,
-                                        const std::vector<int16_t>& samples)
-    {
-        const uint32_t dataBytes = static_cast<uint32_t>(samples.size() * sizeof(int16_t));
-        const uint16_t blockAlign = static_cast<uint16_t>(channels * sizeof(int16_t));
-        const uint32_t byteRate = sampleRate * blockAlign;
-
-        std::vector<std::byte> out(44 + dataBytes);
-        auto* p = reinterpret_cast<uint8_t*>(out.data());
-        auto put32 = [&p](uint32_t v) { std::memcpy(p, &v, 4); p += 4; };
-        auto put16 = [&p](uint16_t v) { std::memcpy(p, &v, 2); p += 2; };
-        auto putTag = [&p](const char* tag) { std::memcpy(p, tag, 4); p += 4; };
-
-        putTag("RIFF"); put32(36 + dataBytes); putTag("WAVE");
-        putTag("fmt "); put32(16);
-        put16(1); // PCM
-        put16(channels); put32(sampleRate); put32(byteRate);
-        put16(blockAlign); put16(16);
-        putTag("data"); put32(dataBytes);
-        std::memcpy(p, samples.data(), dataBytes);
-        return out;
     }
 
     AssetRecord MakeAudioRecord(std::string_view path,

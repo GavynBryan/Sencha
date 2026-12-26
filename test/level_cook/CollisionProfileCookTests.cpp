@@ -3,7 +3,7 @@
 
 #include "../support/CapturedLog.h"
 #include "CookedSmapReaders.h"
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "../support/LooseContent.h"
@@ -47,7 +47,7 @@ protected:
     DocumentCookResult Cook(RuntimeAssets& assets)
     {
         (void)ScanAssetsDirectory(Root.generic_string(), assets.Registry, assets.Assets.Kinds());
-        return CookDocument(Root / "levels/room.sscene", Root, 16.0, &Logging, &assets);
+        return CookDocument(Root / "levels/room.sscene", Root, &Logging, &assets);
     }
 
     fs::path Root = fs::temp_directory_path()

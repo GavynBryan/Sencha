@@ -10,7 +10,7 @@
 
 EditorCookRuntime::EditorCookRuntime(Engine& engine, WorldDocument& world, ProjectDescriptor* project,
                                      RuntimeAssets* assets)
-    : Session(engine.Logging(), engine.Console().Registry(), engine.Tasks(), world, project, assets)
+    : Session(engine.Logging(), engine.Tasks(), world, project, assets)
     , Driver(engine, project)
     , Loop(engine.Logging(), Session, world, project,
            { .CanLaunch = [this](std::string& error) { return Driver.CanLaunch(error); },
@@ -24,12 +24,12 @@ void EditorCookRuntime::RegisterConsoleCommands(ConsoleRegistry& registry, std::
 {
     Session.RegisterCommands(registry, commandOwner);
     Driver.RegisterCommands(registry, commandOwner);
-    Loop.RegisterCommands(registry, commandOwner, [this] { return SelectedProfile; });
+    Loop.RegisterCommands(registry, commandOwner, [this] { return SelectedProfileId(); });
 }
 
 void EditorCookRuntime::Start(bool rebuild)
 {
-    (void)Session.StartById(SelectedProfile, rebuild);
+    (void)Session.StartById(SelectedProfileId(), rebuild);
 }
 
 void EditorCookRuntime::Cancel()

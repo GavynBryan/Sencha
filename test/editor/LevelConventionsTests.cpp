@@ -7,7 +7,7 @@
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/LevelConventions.h"
-#include "document/NavigationCookInput.h"
+#include "cook/NavigationCookInput.h"
 #include "document/WorldDocument.h"
 #include "operations/EditorOperations.h"
 #include "operations/LevelQueries.h"

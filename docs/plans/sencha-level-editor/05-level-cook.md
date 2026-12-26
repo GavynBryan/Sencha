@@ -89,7 +89,7 @@ source of truth where they disagree):
   brush types (`LevelScene`/`BrushTessellate`) and the engine layer must not
   depend on the editor. The engine keeps only the brush-*agnostic* reusable
   pieces: the bake (`BrushGeometryCook`), clustering (`BrushClustering`), the
-  shared cooked-scene output (`SceneCookOutput::WriteCookedScene`, the "shared
+  shared cooked-scene output (`SceneCookOutput::CompileCookedScene`, the "shared
   CookScene lib" §10 asked for, now also used by `GenerateCubeDemoAssets`), and
   prune (`CookPrune`).
 - **Cooked-scene assembly is hybrid, not a registry rebuild.** Load the level,

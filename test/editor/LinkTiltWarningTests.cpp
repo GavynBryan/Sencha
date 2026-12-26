@@ -1,7 +1,7 @@
 // Which links Kyusu and the cook advise against because they stand whoever falls into a floor on something else
 // (docs/zone/links.md, "Validation").
 
-#include "document/LinkCook.h"
+#include "cook/LinkCook.h"
 
 #include <zone/WorldConnectionComponents.h>
 #include <zone/WorldLinkValidation.h>

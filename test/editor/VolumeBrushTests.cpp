@@ -4,7 +4,7 @@
 #include "WorkspaceFixture.h"
 
 #include "document/BrushComponents.h"
-#include "document/BrushCookInput.h"
+#include "cook/BrushCookInput.h"
 #include "operations/FloorPlan.h"
 #include "render/BrushDrawSet.h"
 #include "viewport/Picking.h"

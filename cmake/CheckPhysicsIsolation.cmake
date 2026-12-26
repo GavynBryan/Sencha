@@ -34,6 +34,8 @@ file(GLOB_RECURSE ENGINE_FILES
     "${REPO}/engine/src/*"
     "${REPO}/cook/*.h"
     "${REPO}/cook/*.cpp"
+    "${REPO}/level/*.h"
+    "${REPO}/level/*.cpp"
 )
 foreach(file ${ENGINE_FILES})
     set(allowed FALSE)

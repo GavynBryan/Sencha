@@ -2,10 +2,11 @@
 
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/FaceTilt.h"
 #include "document/WorldDockAuthoring.h"
 #include "document/WorldDocument.h"
 #include "editmodes/AffordanceHandleMath.h"
-#include "meshedit/MeshElements.h"
+#include "brush/MeshElements.h"
 #include "viewport/GridFrame.h"
 
 #include <core/metadata/RuntimeSchema.h>
@@ -119,11 +120,6 @@ LinkFace ExtentInBasis(std::span<const Vec3d> corners, const FaceBasis& basis)
 }
 } // namespace
 
-char LetterOfLinkEnd(DockSide end)
-{
-    return end == DockSide::A ? 'A' : 'B';
-}
-
 const RuntimeField& WorldLinkField(std::string_view name)
 {
     const std::vector<RuntimeField>& fields = RuntimeFieldsOf<WorldLink>();
@@ -145,13 +141,6 @@ ApertureFit FitApertureToFace(const LinkFace& face, Vec2d halfExtents)
     fit.Frame.Scale = Vec3d(1.0f, 1.0f, 1.0f);
     fit.Frame.Position += face.Frame.Up() * (face.FloorOrCeiling ? 0.5f * face.Height : halfExtents.Y);
     return fit;
-}
-
-FaceTilt TiltOf(const Vec3d& normal)
-{
-    if (std::abs(normal.Y) <= kLinkFaceLean)
-        return FaceTilt::Upright;
-    return std::hypot(normal.X, normal.Z) <= kLinkFaceLean ? FaceTilt::FloorOrCeiling : FaceTilt::Sloped;
 }
 
 std::optional<LinkFace> LinkFaceOf(const EditorScene& scene, EntityId entity, std::uint32_t face,
