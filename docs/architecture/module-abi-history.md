@@ -4596,8 +4596,9 @@ cooked format changes.
 (`MaterialShaderDesc::MirroredFragmentSpirv`), which the SDK's new `scene_reflection.glsli` reads. `SceneReads` gains `Mirrored`,
 which registration sets, and `FrameContext` gains `MirroredBindless`.
 
-`RenderViewFrame` gains `MirrorsSceneOnScreen`, off by default: a host that fills its own view sets it to get the search, and a
-view without perspective is never searched. `ScratchTag` gains `MirroredViewUniforms` and `MirroredInstanceData`, so
+`RenderViewFrame` gains `MirrorsSceneOnScreen`, off by default: a host that fills its own view sets it to get the search, and
+registers `MirroredMeshRenderFeature`, without which its water mirrors the ambient light alone. A view without perspective is
+never searched. `ScratchTag` gains `MirroredViewUniforms` and `MirroredInstanceData`, so
 `ImmediateVertices` and the values after it move. `MeshDrawVariant::RoomReflections` is now `Reflections`, a `ReflectionSource`,
 and `kRoomReflectionVariantCount` is gone.
 
