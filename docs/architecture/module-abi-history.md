@@ -4601,6 +4601,11 @@ needs is a query. No save, wire or cooked format changes.
 
 ## v263
 
+**The edge of a solid patch can be uneven.** `FluidSolid` gains the optional `unevenness`, which is 0 unless authored. A
+scene that holds one is cooked again. No save or wire format changes.
+
+## v264
+
 **A setting says what it is.** `AuthoredParameter` gains `Label`, `Summary`, `Units`, `Min` and `Max`; a default or a given
 value past a limit is refused wherever parameters are checked. `DataReferenceConstraints::ParametersOf`
 (`SENCHA_PARAMETERS_OF`) says which asset declares what a list of `AuthoredParameterValue` gives, so an editor can show
