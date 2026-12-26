@@ -97,6 +97,15 @@ An argument reads `key: type = default [minimum .. maximum] (units)`; `key?` may
 | `claims.count` | `group: tag`<br>`claim: tag` | `int` | How many places in a group's claim are held. |
 | `claims.held` | `holder: entity`<br>`group: tag`<br>`claim: tag` | `bool` | Whether the entity holds a place in a group's claim. |
 | `counter.value` | `name: tag`<br>`holder?: entity` | `int` | A named number; zero when it was never set. |
+| `decision.allies.bearing` | `agent: entity` | `{position: vector3, forward: vector3, entity: entity}` | The way the allies' places lie from the target, which a flank goes around; unavailable when they lie on every side. |
+| `decision.allies.count` | `agent: entity`<br>`kind: choice(any, own, other) = "any"`<br>`view: choice(any, seen, unseen) = "any"`<br>`target_within: float = 0 [0 ..] (m)` | `int` | How many of the agent's group are in this fight near it. |
+| `decision.allies.count_running` | `agent: entity`<br>`tag: tag`<br>`kind: choice(any, own, other) = "any"` | `int` | How many of its allies are running a tactic carrying the tag. |
+| `decision.allies.nearest_target` | `agent: entity`<br>`kind: choice(any, own, other) = "any"`<br>`view: choice(any, seen, unseen) = "any"`<br>`target_within: float = 0 [0 ..] (m)` | `vector3` | Where the ally nearest the target stands; unavailable when no ally qualifies. |
+| `decision.allies.places` | `agent: entity`<br>`kind: choice(any, own, other) = "any"`<br>`view: choice(any, seen, unseen) = "any"`<br>`target_within: float = 0 [0 ..] (m)` | `array of vector3` | Where each ally is headed, or stands. |
+| `decision.allies.seconds_since_seen` | `agent: entity` | `float (s)` | Seconds since the agent or any ally saw its own target; 1000 if none has. |
+| `decision.allies.share_arrived` | `agent: entity`<br>`tag: tag`<br>`within: float = 2 [0 ..] (m)` | `float` | The share of the agent and its allies, 0 to 1, that have reached where a tactic carrying the tag sent them, while they run it or as it ends. |
+| `decision.allies.target_distance` | `agent: entity`<br>`kind: choice(any, own, other) = "any"`<br>`view: choice(any, seen, unseen) = "any"`<br>`target_within: float = 0 [0 ..] (m)` | `float (m)` | Metres from the target to the ally nearest it; unavailable when no ally qualifies. |
+| `decision.arrived` | `agent: entity`<br>`within: float = 2 [0 ..] (m)` | `bool` | Whether the agent stands where its current option goes, height aside. |
 | `decision.contact_ahead` | `agent: entity`<br>`seconds: float = 2 [0 ..] (s)` | `{position: vector3, forward: vector3, entity: entity}` | Where a lost target would be had it kept going, for up to the seconds. |
 | `decision.destination` | `agent: entity` | `vector3` | Where the agent's current option goes; unavailable when nowhere. |
 | `decision.engaged` | `agent: entity` | `bool` | Whether the agent has known of a target, which it goes on pursuing after memory lets go. |

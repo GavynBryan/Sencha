@@ -31,6 +31,7 @@ class CounterOperations;
 class DataAssetCache;
 class DecalMarkOperations;
 class DecalMarks;
+class DecisionAllyQueries;
 class DecisionQueries;
 class EffectOperations;
 class EntityDestroyOperations;
@@ -172,6 +173,7 @@ private:
     std::unique_ptr<PerceptionOperations> Perception;
     std::unique_ptr<ClaimOperations> Claims;
     std::unique_ptr<DecisionQueries> Decisions;
+    std::unique_ptr<DecisionAllyQueries> Allies;
     std::unique_ptr<AttributeQueries> Attributes;
     std::unique_ptr<ProjectileOperations> Projectiles;
     std::unique_ptr<StrikeOperations> Strikes;

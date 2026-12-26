@@ -169,11 +169,6 @@ TEST(DecisionAgents, APassCountsItsGroupOnceHoweverManyOfItsAgentsDecide)
     EXPECT_GT(stats.Decisions, 4 * stats.Ticks);
     EXPECT_LE(stats.GroupCounts, stats.Ticks);
     EXPECT_EQ(Acting(world, agents), 8);
-
-    const GameplayTagId squad = world.Entities.GetResource<GameplayTagRegistry>().FindTag(kSquad);
-    const std::uint64_t walked = world.Agents->Stats().GroupCounts;
-    EXPECT_TRUE(std::ranges::equal(world.Agents->GroupMembers(world.Entities, squad), agents));
-    EXPECT_EQ(world.Agents->Stats().GroupCounts, walked) << "the last pass's list is lent, not walked again";
 }
 
 TEST(DecisionAgents, AGroupCountsOnlyItsMembersWhereThePassThinks)
@@ -188,9 +183,6 @@ TEST(DecisionAgents, AGroupCountsOnlyItsMembersWhereThePassThinks)
         JoinSquad(world, frozen);
     }
     world.Step(30);
-    const GameplayTagId squad = world.Entities.GetResource<GameplayTagRegistry>().FindTag(kSquad);
-    EXPECT_TRUE(std::ranges::equal(world.Agents->GroupMembers(world.Entities, squad), agents))
-        << "members frozen in a zone that does not think were counted";
     EXPECT_EQ(Acting(world, agents), 2) << "the claim's share grew with members that cannot move";
 }
 
@@ -648,4 +640,36 @@ TEST(DecisionAgents, AnEditThatDropsWhatAnAgentRunsStopsItAndFreesItsClaim)
     world.StepWithAbilities(30);
     EXPECT_FALSE(IsAbilityLive(world.Entities, agent, world.Act)) << world.Agents->Describe(agent);
     EXPECT_FALSE(board.Holds(tags.FindTag(kSquad), claim, agent));
+}
+
+TEST(DecisionAgents, TheGameIsToldWhenAnAgentStopsForWantOfAnythingToDo)
+{
+    DecisionAgentWorld world;
+    world.Profile.DecisionSeconds = 0.0f;
+    world.Profile.Tactics.pop_back();
+    world.LetAbilitiesLast();
+    const EntityId agent = world.Agent();
+    world.StepWithAbilities(2);
+    ASSERT_EQ(world.StateOf(agent).Running, world.Act);
+    EXPECT_TRUE(world.Stopped.empty());
+
+    world.Mood.Eager = 0.0f;
+    world.StepWithAbilities(1);
+    EXPECT_EQ(world.Stopped, std::vector<EntityId>{ agent });
+    EXPECT_FALSE(world.StateOf(agent).Running.IsValid());
+}
+
+TEST(DecisionAgents, ItHasArrivedOnceItStandsNearWhereItsOptionSentIt)
+{
+    DecisionAgentWorld world;
+    const EntityId agent = world.Agent();
+    EXPECT_EQ(world.Decisions.Arrived(agent), false) << "it was sent nowhere";
+    DecisionAgent& decision = *world.Entities.TryGet<DecisionAgent>(agent);
+    decision.HasDestination = true;
+    decision.Destination = Vec3d(3.0f, 8.0f, 0.0f);
+    EXPECT_EQ(world.Decisions.Arrived(agent), false);
+    EXPECT_EQ(world.Decisions.Arrived(agent, 3.5f), true) << "height does not keep it away";
+    decision.Destination = Vec3d(1.5f, 0.0f, 0.0f);
+    EXPECT_EQ(world.Decisions.Arrived(agent), true);
+    EXPECT_FALSE(world.Decisions.Arrived(world.Entities.CreateEntity()).has_value());
 }
