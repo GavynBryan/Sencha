@@ -259,7 +259,13 @@ curve's keys. Only appending at the end
 (`push_back`) and dropping elements by value (a flow's branches to a removed
 section) are written by each list's owner;
 a list element's moves offered and named alike in every list (`properties/PropertyMoveVerbs`);
-validation errors as notes beside their field and as problems),
+validation errors as notes beside their field and as problems; a list of
+`AuthoredParameterValue` whose field says which asset declares it
+(`Reference.ParametersOf`) shown as that asset's settings instead,
+`data/ParameterRows`: one row for each, by its label, unit and limits, whether or
+not the document gives it. A row that differs from what the document would have
+without its own changes, a setting's or an inherited value's, is
+`PropertyDescriptor::Changed`: its label is lit and a verb leads back),
 or its JSON through `DataSourceText` (View Source).
 A new asset is a `DataCreation` card; files move by their path property
 (`properties/FilePathProperty`, shared with Materials). Above the fields, `data/DataEnvelopeProperties` chooses what the

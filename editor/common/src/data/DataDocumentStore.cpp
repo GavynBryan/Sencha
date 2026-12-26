@@ -80,6 +80,7 @@ DataDocument* DataDocumentStore::Create(std::string_view subtype, const std::fil
 
 void DataDocumentStore::RegisterFile(const DataDocument& document)
 {
+    ++Revision_;
     (void)RegisterAssetFile(document.VirtualPath(), document.FilePath(), Assets.Registry, Assets.Assets.Kinds());
 }
 
@@ -133,6 +134,7 @@ bool DataDocumentStore::CloseDocument(std::size_t index, DirtyDisposition dispos
     for (const auto& [token, observer] : CloseObservers)
         observer(document);
     Open_.erase(Open_.begin() + static_cast<std::ptrdiff_t>(index));
+    ++Revision_;
     return true;
 }
 
@@ -309,6 +311,7 @@ void DataDocumentStore::Changed(DataDocument& document)
 
 void DataDocumentStore::Recompose(DataDocument& document)
 {
+    ++Revision_;
     Validate(document);
     const bool residentChanged = Resident.Push(document);
     for (const auto& [token, observer] : ChangeObservers)
@@ -417,6 +420,7 @@ void DataDocumentStore::DiscardDocument(std::string_view key)
 
 ExternalChange DataDocumentStore::FileChangedOnDisk(const std::filesystem::path& file)
 {
+    ++Revision_;
     std::error_code ec;
     for (const Entry& entry : Open_)
     {
@@ -462,6 +466,7 @@ bool DataDocumentStore::HoldsFile(const std::filesystem::path& file) const
 
 void DataDocumentStore::FileMoved(const MovedFile& moved)
 {
+    ++Revision_;
     for (const Entry& entry : Open_)
     {
         DataDocument& document = *entry.Document;

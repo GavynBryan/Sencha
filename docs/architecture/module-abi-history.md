@@ -4598,3 +4598,12 @@ of that name drops its own. `HasArrived` says whether an agent stands where it w
 A decision state may have an empty list of tactics. `DecisionRunStats` gains `AlliesLeftOut`. `DecisionHooks::Prepare` and
 `Bound`, `DecisionAgents::GroupMembers` and `HasBound`, and both `CollectGroupMembersWithin` are gone; a fact a decision
 needs is a query. No save, wire or cooked format changes.
+
+## v263
+
+**A setting says what it is.** `AuthoredParameter` gains `Label`, `Summary`, `Units`, `Min` and `Max`; a default or a given
+value past a limit is refused wherever parameters are checked. `DataReferenceConstraints::ParametersOf`
+(`SENCHA_PARAMETERS_OF`) says which asset declares what a list of `AuthoredParameterValue` gives, so an editor can show
+that asset's settings in its place, and `AuthoredParameterValuesField` takes it. `ReadDeclaredParameters` reads what a
+definition declares. `SENCHA_TITLED_BY` names the member a list's records are titled by. `UiRow` gains
+`Changed`. Files written before load as they did; no save, wire or cooked format changes.

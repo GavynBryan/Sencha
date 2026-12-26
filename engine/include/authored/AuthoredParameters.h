@@ -40,8 +40,18 @@ struct SENCHA_RECORD AuthoredParameter
     SENCHA_STABLE_KEY
     std::string Key{};
 
+    SENCHA_FIELD("label") SENCHA_LABEL("Label") SENCHA_TOOLTIP("What the editor calls it.") SENCHA_OPTIONAL
+    std::string Label{};
+
+    SENCHA_FIELD("summary") SENCHA_LABEL("Summary") SENCHA_TOOLTIP("What changing it does, for whoever sets it.")
+    SENCHA_OPTIONAL
+    std::string Summary{};
+
     SENCHA_FIELD("type") SENCHA_LABEL("Type") SENCHA_OPTIONAL
     AuthoredParameterType Type = AuthoredParameterType::Number;
+
+    SENCHA_FIELD("units") SENCHA_LABEL("Units") SENCHA_TOOLTIP("What the number counts: s, m, degrees.") SENCHA_OPTIONAL
+    std::string Units{};
 
     SENCHA_FIELD("default") SENCHA_LABEL("Default") SENCHA_TOOLTIP("The number used when none is given.") SENCHA_OPTIONAL
     double Default = 0.0;
@@ -50,7 +60,13 @@ struct SENCHA_RECORD AuthoredParameter
     SENCHA_TOOLTIP("The text or tag used when none is given. An empty tag is no tag.") SENCHA_OPTIONAL
     std::string DefaultText{};
 
-    // Refuses a default of the wrong kind for the type.
+    SENCHA_FIELD("min") SENCHA_LABEL("Minimum") SENCHA_TOOLTIP("The least it may be given; open when off.")
+    std::optional<double> Min{};
+
+    SENCHA_FIELD("max") SENCHA_LABEL("Maximum") SENCHA_TOOLTIP("The most it may be given; open when off.")
+    std::optional<double> Max{};
+
+    // Refuses a default of the wrong kind for the type or outside the limits, and limits on text.
     static std::string Finish(AuthoredParameter& parameter);
     bool operator==(const AuthoredParameter&) const = default;
 };
@@ -73,8 +89,14 @@ struct SENCHA_RECORD AuthoredParameterValue
 };
 
 // The list a definition declares its parameters in, and the one a user gives them in.
+// `declaredBy` is where the record names the definition, as DataReferenceConstraints::ParametersOf has it.
 [[nodiscard]] DataFieldSchema AuthoredParametersField(std::string key, std::string label);
-[[nodiscard]] DataFieldSchema AuthoredParameterValuesField(std::string key, std::string label);
+[[nodiscard]] DataFieldSchema AuthoredParameterValuesField(std::string key, std::string label,
+                                                           std::string declaredBy = {});
+
+// The `parameters` a definition's data declares, none when it has no such member. False with
+// `error` when they cannot be read.
+[[nodiscard]] bool ReadDeclaredParameters(const JsonValue& data, std::vector<AuthoredParameter>& out, std::string& error);
 
 // Empty, or why `given` cannot set one of `declared`: "is not declared".
 [[nodiscard]] std::string AuthoredParameterProblem(std::span<const AuthoredParameter> declared,

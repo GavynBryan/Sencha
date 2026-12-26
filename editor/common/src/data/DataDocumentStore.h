@@ -76,6 +76,8 @@ public:
     [[nodiscard]] DataRootProvider RootProvider() const;
     [[nodiscard]] std::optional<JsonValue> ComposedData(std::string_view virtualPath) const;
     [[nodiscard]] std::optional<CompositionReport> CompositionOf(std::string_view virtualPath) const;
+    // Moves whenever some asset may read differently than it did, for whoever keeps what it read.
+    [[nodiscard]] std::uint64_t Revision() const { return Revision_; }
 
     void CommitEdit(DataDocument& document);
     void CancelEdit(DataDocument& document);
@@ -128,4 +130,5 @@ private:
     std::vector<std::pair<std::size_t, ChangeObserver>> ChangeObservers;
     std::vector<std::pair<std::size_t, CloseObserver>> CloseObservers;
     std::size_t NextToken = 1;
+    std::uint64_t Revision_ = 0;
 };

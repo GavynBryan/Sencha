@@ -158,6 +158,7 @@ void PropertySheet::Append(const PropertyNode& node, int depth, std::size_t sect
                 && descriptor.Kind != PropertyKind::Unsupported;
     row.Choices = descriptor.Choices;
     row.Mixed = node.Mixed;
+    row.Changed = descriptor.Changed;
     if (row.Control == RowControls::Color)
         row.Parts = { ColorSwatch(ParseColorValue(node.Value).value_or(ColorValue{}).Color) };
     if (row.Control == RowControls::Asset && !node.Value.empty())

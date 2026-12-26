@@ -29,14 +29,14 @@ DecisionTactic
     std::string Label{};
 
     SENCHA_FIELD("parameters") SENCHA_LABEL("Parameters") SENCHA_TOOLTIP("The numbers an agent may change.")
-    SENCHA_WIDGET("cards") SENCHA_OPTIONAL
+    SENCHA_WIDGET("cards") SENCHA_TITLED_BY("key") SENCHA_OPTIONAL
     std::vector<AuthoredParameter> Parameters{};
 
     SENCHA_INLINE
     DecisionAction Action{};
 
     SENCHA_FIELD("needs") SENCHA_LABEL("Needs") SENCHA_TOOLTIP("What must be true for it to be chosen at all.")
-    SENCHA_WIDGET("cards") SENCHA_OPTIONAL
+    SENCHA_WIDGET("cards") SENCHA_TITLED_BY("query") SENCHA_OPTIONAL
     std::vector<DecisionRule> Needs{};
 
     // Refuses a need that scores: how much an agent wants a tactic is the agent's to say.

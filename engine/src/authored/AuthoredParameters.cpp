@@ -8,6 +8,16 @@
 
 namespace
 {
+    // Empty, or why `value` lies outside the parameter's limits.
+    std::string LimitProblem(const AuthoredParameter& parameter, double value)
+    {
+        if (parameter.Min && value < *parameter.Min)
+            return std::format("is {}, below its least of {}", value, *parameter.Min);
+        if (parameter.Max && value > *parameter.Max)
+            return std::format("is {}, above its most of {}", value, *parameter.Max);
+        return {};
+    }
+
     JsonValue ValueOf(const AuthoredParameter& declared, std::span<const AuthoredParameterValue> given)
     {
         const auto set = std::ranges::find(given, declared.Key, &AuthoredParameterValue::Key);
@@ -75,6 +85,13 @@ std::string AuthoredParameter::Finish(AuthoredParameter& parameter)
         return "a number's default is 'default'";
     if (parameter.Type != AuthoredParameterType::Number && parameter.Default != 0.0)
         return "a string's or tag's default is 'default_text'";
+    if (parameter.Type != AuthoredParameterType::Number && (parameter.Min || parameter.Max || !parameter.Units.empty()))
+        return "only a number has 'min', 'max' and 'units'";
+    if (parameter.Min && parameter.Max && *parameter.Min > *parameter.Max)
+        return "'min' exceeds 'max'";
+    if (const std::string problem = LimitProblem(parameter, parameter.Default);
+        parameter.Type == AuthoredParameterType::Number && !problem.empty())
+        return "its default " + problem;
     return {};
 }
 
@@ -90,9 +107,18 @@ DataFieldSchema AuthoredParametersField(std::string key, std::string label)
     return AuthoredRecordCards<AuthoredParameter>(std::move(key), std::move(label));
 }
 
-DataFieldSchema AuthoredParameterValuesField(std::string key, std::string label)
+DataFieldSchema AuthoredParameterValuesField(std::string key, std::string label, std::string declaredBy)
 {
-    return AuthoredRecordCards<AuthoredParameterValue>(std::move(key), std::move(label));
+    DataFieldSchema field = AuthoredRecordCards<AuthoredParameterValue>(std::move(key), std::move(label));
+    field.Reference.ParametersOf = std::move(declaredBy);
+    return field;
+}
+
+bool ReadDeclaredParameters(const JsonValue& data, std::vector<AuthoredParameter>& out, std::string& error)
+{
+    out.clear();
+    const JsonValue* parameters = data.IsObject() ? data.Find("parameters") : nullptr;
+    return parameters == nullptr || CheckAndReadAuthoredData(*parameters, out, error, "$.parameters");
 }
 
 std::string AuthoredParameterProblem(std::span<const AuthoredParameter> declared, const AuthoredParameterValue& given)
@@ -103,9 +129,9 @@ std::string AuthoredParameterProblem(std::span<const AuthoredParameter> declared
     if (given.Value.has_value() == given.Text.has_value())
         return "is given both a number and text, or neither";
     const bool number = found->Type == AuthoredParameterType::Number;
-    if (number == given.Value.has_value())
-        return {};
-    return number ? "is a number, not text" : "is text, not a number";
+    if (number != given.Value.has_value())
+        return number ? "is a number, not text" : "is text, not a number";
+    return number ? LimitProblem(*found, *given.Value) : std::string{};
 }
 
 bool FillAuthoredParameters(const JsonValue& document, std::span<const AuthoredParameter> declared,
@@ -131,14 +157,10 @@ bool CheckAndFillAuthoredParameters(const JsonValue& data, DataSchema schema, st
         errors.push_back(FormatDataValidationErrors(problems));
         return false;
     }
-    if (const JsonValue* parameters = data.Find("parameters"))
+    if (std::string problem; !ReadDeclaredParameters(data, declared, problem))
     {
-        std::string problem;
-        if (!CheckAndReadAuthoredData(*parameters, declared, problem, "$.parameters"))
-        {
-            errors.push_back(std::move(problem));
-            return false;
-        }
+        errors.push_back(std::move(problem));
+        return false;
     }
     if (!FillAuthoredParameters(data, declared, given, out, errors))
         return false;

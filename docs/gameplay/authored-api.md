@@ -94,6 +94,8 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_GAMEPLAY_TAG` | data member | A `std::string` naming a gameplay tag. |
 | `SENCHA_STABLE_KEY` | data member | A `std::string` that tells a list's elements apart; no two may share one. |
 | `SENCHA_DECLARED_KEY` | data member | The same, for a key declared elsewhere that this record names: a copy of the record keeps it. |
+| `SENCHA_PARAMETERS_OF(key)` | `std::vector<AuthoredParameterValue>` data member | What it gives is declared by the asset the `SENCHA_DATA_ASSET` member `key` beside it names; Kyusu shows that asset's settings in its place. |
+| `SENCHA_TITLED_BY(key)` | `std::vector` of records data member | The member an editor titles each record by (`DataFieldSchema::Editor.TitleKey`); numbered without it. |
 | `SENCHA_STEP(x)` | data member | How far one nudge moves a number in an editor. |
 | `SENCHA_ARG(key)` | parameter | An argument, by its persisted key. |
 | `SENCHA_TARGET(key[, C])` | parameter | An entity argument, optionally expected to carry `C`. On a verb or lease, a target that is not alive is refused before the method runs. A lease is held on its first one: a cosmetic lease with an entity argument must have one. |
@@ -352,7 +354,9 @@ evaluations and tactics do, through `authored/AuthoredParameters.h`:
 
 - The definition **declares** them: `[ { "key", "type", "default" } ]`, where `type`
   is `number` (when left out), `string` or `tag`, and a string or tag has
-  `default_text` in place of `default` (`AuthoredParameter`).
+  `default_text` in place of `default` (`AuthoredParameter`). `label` and `summary` say
+  what an editor calls it and what it does; a number may have `units`, and `min` and `max`,
+  which hold for its default and for every value given.
 - It **uses** one by writing `{ "param": key }` where the value goes.
 - A user **gives** values: `[ { "key", "value" } ]`, or `"text"` for a string or tag
   (`AuthoredParameterValue`). What it does not give keeps its default.
