@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ecs/World.h>
+#include <math/UnitRotation.h>
 #include <physics/PhysicsTypes.h>
 #include <world/transform/TransformComponents.h>
 
@@ -13,8 +14,9 @@
     return transform != nullptr ? transform->Value : Transform3f::Identity();
 }
 
+// The same for the backend, which takes a unit rotation alone.
 [[nodiscard]] inline BodyTransform ReadPose(const World& world, EntityId entity)
 {
     const Transform3f place = PlaceOf(world, entity);
-    return { place.Position, place.Rotation };
+    return { place.Position, UnitRotation(place.Rotation) };
 }

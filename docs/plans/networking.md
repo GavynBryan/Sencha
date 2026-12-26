@@ -648,6 +648,7 @@ no migration; this list is what each version changed.
 | 21 | Which way is down for an entity is sent (`GravityFrame`, section 7.5). A record says which components it introduces, and leaves out their runs at the default (section 6.3). |
 | 22 | The owner is told how rough the ground under it is (`SupportState`). |
 | 23 | `RelocationTurns` also says after which relocations what is drawn of the body needs righting (`NeedsRightingBits`). |
+| 24 | A level's dynamic bodies are sent, and which body a carrier holds (`BodyCarry`). |
 
 ---
 
@@ -2296,6 +2297,10 @@ things this pass landed.
   has touched would cost nothing. What shipped is the identity half -- an
   authored entity binds to the copy the client's own level load produced instead
   of being duplicated (Section 6.1) -- and that half is what correctness needed.
+
+  *Since 2026-12-24 a level's dynamic bodies are both authored and replicated
+  (`docs/physics/rigid-bodies.md`, "Bodies on a client"), so half of the trigger
+  below has come. What seeding them costs has not been measured in a session.*
 
   The other half optimizes something no content does. **Zero replicated authored
   entities exist anywhere in the tree**: level geometry carries neither

@@ -381,6 +381,31 @@ bool DropsSeamContacts(const BodyDesc& desc, const JPH::Shape& shape)
     const bool round = kind == JPH::EShapeSubType::Sphere || kind == JPH::EShapeSubType::Capsule;
     return round && desc.Motion == BodyMotion::Dynamic && !desc.IsTrigger;
 }
+// What the world keeps of a body beside the backend, until RemoveBody.
+void NoteBody(PhysicsWorldImpl& world, const BodyDesc& desc, PhysicsBodyId id)
+{
+    if (desc.ReportsContacts)
+        world.Contacts.SetReports(id, true);
+    if (desc.IsTrigger && desc.Layer == CollisionLayer::Trigger)
+        ++world.SensorCount;
+    if (desc.Layer == CollisionLayer::LocalCollision)
+        world.PairFilters.AddLocalSet(id, desc.Opening);
+    if (desc.Motion != BodyMotion::Static && !desc.IsTrigger)
+        world.SensorActivators.push_back({ id, desc.Position });
+    if (!desc.TriangleSources.empty())
+        world.TriangleSources.emplace(
+            id.Value, std::vector<TriangleSource>(desc.TriangleSources.begin(), desc.TriangleSources.end()));
+    if (desc.IsFollowed)
+        world.Followed.insert(id);
+    if (desc.SurfaceKind.IsValid())
+        world.SurfaceKinds.emplace(id.Value, desc.SurfaceKind);
+    if (desc.Layer == CollisionLayer::Static && !desc.IsTrigger)
+    {
+        const JPH::BodyLockRead lock(world.System.GetBodyLockInterface(), ToJph(id));
+        if (lock.Succeeded())
+            RecordStaticChange(world, lock.GetBody().GetWorldSpaceBounds());
+    }
+}
 } // namespace
 
 PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
@@ -417,28 +442,8 @@ PhysicsBodyId PhysicsWorld::AddBody(const BodyDesc& desc)
         : JPH::EActivation::Activate;
 
     const PhysicsBodyId id = Impl->CreateBody(settings, activation);
-    if (!id.IsValid())
-        return id;
-    if (desc.ReportsContacts)
-        Impl->Contacts.SetReports(id, true);
-    if (desc.IsTrigger && desc.Layer == CollisionLayer::Trigger)
-        ++Impl->SensorCount;
-    if (desc.Layer == CollisionLayer::LocalCollision)
-        Impl->PairFilters.AddLocalSet(id, desc.Opening);
-    if (desc.Motion != BodyMotion::Static && !desc.IsTrigger)
-        Impl->SensorActivators.push_back({ id, desc.Position });
-    if (!desc.TriangleSources.empty())
-        Impl->TriangleSources.emplace(id.Value,
-                                      std::vector<TriangleSource>(desc.TriangleSources.begin(),
-                                                                  desc.TriangleSources.end()));
-    if (desc.SurfaceKind.IsValid())
-        Impl->SurfaceKinds.emplace(id.Value, desc.SurfaceKind);
-    if (desc.Layer == CollisionLayer::Static && !desc.IsTrigger)
-    {
-        const JPH::BodyLockRead lock(Impl->System.GetBodyLockInterface(), ToJph(id));
-        if (lock.Succeeded())
-            RecordStaticChange(*Impl, lock.GetBody().GetWorldSpaceBounds());
-    }
+    if (id.IsValid())
+        NoteBody(*Impl, desc, id);
     return id;
 }
 
@@ -477,6 +482,7 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     bodies.DestroyBody(bid);
     Impl->TriangleSources.erase(id.Value);
     Impl->SurfaceKinds.erase(id.Value);
+    Impl->Followed.erase(id);
     Impl->PartsOfBodies.erase(id);
     Impl->Contacts.SetReports(id, false);
     Wake(*Impl, resting);
@@ -954,13 +960,18 @@ std::vector<Aabb3d> PhysicsWorld::TakeStaticChanges()
     return std::exchange(Impl->StaticChanges, {});
 }
 
-void PhysicsWorld::CollectDynamicBodies(const Aabb3d& box, std::vector<PhysicsBodyId>& out)
+bool PhysicsWorld::IsFollowed(PhysicsBodyId id) const
+{
+    return Impl->Followed.contains(id);
+}
+
+void PhysicsWorld::CollectLooseBodies(const Aabb3d& box, std::vector<PhysicsBodyId>& out)
 {
     const JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
     const JPH::AABox region = ToJph(box);
     const MovingLayersOnly moving;
     for (const JPH::BodyID id : Impl->BodiesInBox(region, moving))
-        if (bodies.GetMotionType(id) == JPH::EMotionType::Dynamic)
+        if (bodies.GetMotionType(id) == JPH::EMotionType::Dynamic || IsFollowed(FromJph(id)))
             out.push_back(FromJph(id));
 }
 

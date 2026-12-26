@@ -10,6 +10,7 @@
 #include <world/RuntimeWorld.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/transform/DerivedTransform.h>
+#include <world/transform/TransformHistory.h>
 
 #include <algorithm>
 #include <cassert>
@@ -1498,7 +1499,11 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
             // new, which is what keeps its zone, its authored components, and
             // every handle already held on it.
             if (update.BindIdentity)
+            {
                 identity.Bind(update.Id, entity, true);
+                // It stood where the level put it, and did not travel from there to where the authority has it.
+                RequestTransformHistorySnap(world, entity);
+            }
             ++result.EntitiesUpdated;
             if (update.ZoneNamed)
                 zoneMoves.push_back(ZoneTransfer{ .Entity = entity, .Destination = update.Zone });

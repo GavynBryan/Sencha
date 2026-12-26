@@ -73,6 +73,9 @@ struct BodyDesc
     Vec3d Position = Vec3d::Zero();
     Quatf Rotation = Quatf::Identity();
     BodyMotion Motion = BodyMotion::Static;
+    // A kinematic body that stands for a loose one another machine simulates (physics/BodyFollowing.h). It is found
+    // with the loose ones, and shoves no character: where a blow leaves the character is that machine's to say.
+    bool IsFollowed = false;
     CollisionLayer Layer = CollisionLayer::Moving;
     float Mass = 1.0f;
     // Of a dynamic body: where it balances, from its shape's own centre, in the body's space.
@@ -252,8 +255,11 @@ public:
     // The bodies whose pairs the step asks about, past their layers.
     [[nodiscard]] uint32_t PairFilterCount() const;
 
-    // The dynamic bodies, asleep or awake, whose bounds meet the world box `box`, appended to `out`.
-    void CollectDynamicBodies(const Aabb3d& box, std::vector<PhysicsBodyId>& out);
+    // BodyDesc::IsFollowed, as the body was made with.
+    [[nodiscard]] bool IsFollowed(PhysicsBodyId id) const;
+
+    // The dynamic and the followed bodies, asleep or awake, whose bounds meet the world box `box`, appended to `out`.
+    void CollectLooseBodies(const Aabb3d& box, std::vector<PhysicsBodyId>& out);
 
     [[nodiscard]] uint64_t GetUserData(PhysicsBodyId id) const;
 

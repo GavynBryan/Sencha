@@ -3,11 +3,14 @@
 // Internal Jolt-side header: answers for the bodies a character meets that stand for something else
 // (docs/physics/rigid-bodies.md). An image has the speed of its body, and what is done to it reaches that body
 // ("Images through a link"). The body another character carries has the speed of that one under the feet, and none
-// beside them ("Characters and characters").
+// beside them ("Characters and characters"). So has a followed body, whose blows another machine settles ("Bodies on
+// a client").
 
 #include <Jolt/Jolt.h>
 
 #include <Jolt/Physics/Character/CharacterVirtual.h>
+
+#include <physics/PhysicsTypes.h>
 
 struct PhysicsWorldImpl;
 
@@ -31,6 +34,7 @@ public:
                             JPH::CharacterContactSettings& settings) override;
 
 private:
+    [[nodiscard]] bool IsFollowedBesideFeet(const JPH::CharacterVirtual& character, PhysicsBodyId met) const;
     // `normal` points into the body.
     void Push(const JPH::CharacterVirtual& character, const JPH::BodyID& body, JPH::RVec3Arg point,
               JPH::Vec3Arg normal);

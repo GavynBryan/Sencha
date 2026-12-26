@@ -132,7 +132,9 @@ void VehicleBinding::Examine(const World& world, Record& record)
     record.IsSettled = false;
     Simulation->RemoveConstraint(record.Constraint);
     record.Constraint = {};
-    Make(world, record);
+    // Another machine drives it.
+    if (!Simulation->IsFollowed(now.Chassis))
+        Make(world, record);
 }
 
 void VehicleBinding::Make(const World& world, Record& record)

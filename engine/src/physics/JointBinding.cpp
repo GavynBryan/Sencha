@@ -8,9 +8,11 @@
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <physics/AuthoredJoint.h>
+#include <physics/BodyFollowing.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
 #include <physics/components/PhysicsBodyLink.h>
+#include <physics/components/RigidBody.h>
 #include <world/identity/PersistableRef.h>
 #include <world/identity/PersistentIdComponent.h>
 
@@ -34,13 +36,17 @@ struct EndNow
     }
 };
 
+// A body another machine simulates counts as not here: what holds it is that machine's joint.
 EndNow FindEnd(const World& world, const PersistableRef& end)
 {
     if (IsWorldEnd(end))
         return { .Tied = JointEnd::World() };
     const EntityId entity = ResolvePersistableRef(world, end);
     const PhysicsBodyLink* link = entity.IsValid() ? world.TryGet<PhysicsBodyLink>(entity) : nullptr;
-    return link != nullptr ? EndNow{ .Tied = link->Body, .Entity = entity } : EndNow{};
+    const RigidBody* body = link != nullptr ? world.TryGetIfRegistered<RigidBody>(entity) : nullptr;
+    if (link == nullptr || (body != nullptr && IsFollowedHere(world, entity, *body)))
+        return {};
+    return { .Tied = link->Body, .Entity = entity };
 }
 
 JointEndNow PlacedNow(const World& world, const EndNow& end)

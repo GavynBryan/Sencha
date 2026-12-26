@@ -4580,6 +4580,16 @@ sustained presentation is held through `PresentedHolds`, so `kAbilityMaxPhasePre
 
 ## v261
 
+**A client follows the bodies the host simulates.** In a session a dynamic body is the host's: `SharedBodies`
+(`app/SharedBodies.h`) marks it to be sent, and on a client it is kinematic and goes where it is told (`IsFollowedHere`,
+`MotionHere`, `physics/BodyFollowing.h`). Before, each machine simulated its own copy and nothing compared them.
+`BodyDesc` gains `IsFollowed`, `PhysicsWorld` the same question of a body, and `CollectDynamicBodies` is
+`CollectLooseBodies`. A client makes no joint to a followed body and no vehicle of one. `BodyCarry` is sent, as which body
+and not how (`BodyCarryWire`), and `CarriedPairs` is new. Net protocol 25. No save, scene or
+cooked format changes.
+
+## v263
+
 **A kind of step declares what it is written with.** `LogicStepKind` holds a `LogicStepMember` for what says which kind it is and
 for each other member, in place of bare names, and `LogicStateExitMembers()` does the same for a state's exits. The reader
 and Kyusu read one declaration. `LogicStepResults` answers which earlier answers a step can read. `VerbSequenceNames` and
