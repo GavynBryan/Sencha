@@ -1,6 +1,7 @@
 #include <render/extract/RenderExtractionSystem.h>
 
 #include <render/MeshOverrides.h>
+#include <render/MeshSweeps.h>
 #include <render/MeshTints.h>
 #include <render/PresentedWith.h>
 #include <render/extract/ExtractedPose.h>
@@ -141,6 +142,7 @@ void RenderExtractionSystem::ExtractStill(const World& world, const StorageParti
     RenderExtractCaches authored = caches;
     authored.Marks = nullptr;
     authored.Tints = nullptr;
+    authored.Sweeps = nullptr;
     EmitStillMeshes(world, partitions, ViewTarget{ .Caches = authored, .Camera = camera, .Queue = queue });
 }
 
@@ -219,14 +221,17 @@ std::optional<MeshDrawInstance> RenderExtractionSystem::EmitMesh(const MeshRow<R
     instance.ClipPlane = clipPlane;
     if (caches.Tints != nullptr)
         instance.Tint = caches.Tints->On(row.Entity);
+    if (caches.Sweeps != nullptr)
+        instance.Sweep = SweepInWorld(caches.Sweeps->On(row.Entity), worldMatrix);
     configure(instance);
     EmitMeshSections(instance, *mesh, *sectionMaterials, caches.Materials, target.Queue);
     if (target.Outlines != nullptr)
         if (RenderQueue* mask = target.Outlines->QueueFor(row.Entity))
         {
-            // The mask has no colour, so what differs only by tint draws together there.
+            // The mask has no material, so what differs only by what its shader is told draws together there.
             MeshDrawInstance outlined = instance;
             outlined.Tint = {};
+            outlined.Sweep = {};
             EmitMeshSections(outlined, *mesh, *sectionMaterials, caches.Materials, *mask);
         }
     return instance;

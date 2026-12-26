@@ -27,4 +27,10 @@ layout(push_constant) uniform MeshPush
 
 layout(set = 1, binding = 0) uniform sampler2D BindlessTextures[1024];
 
+// Where in the world a sweep of this mesh started, and in w how far it has gone, 0 to 1: mesh-sweeps.md.
+vec4 MeshSweep()
+{
+    return pushData.Params[1];
+}
+
 #endif

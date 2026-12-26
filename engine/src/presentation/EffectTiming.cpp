@@ -64,9 +64,16 @@ void EffectTiming::ReleaseAfter(std::uint64_t tick, double tickSeconds)
     Holder = {};
 }
 
+double EffectTiming::Progress(double elapsed) const
+{
+    if (Envelope.Attack <= 0.0f)
+        return 1.0;
+    return std::min(std::min(elapsed, ReleaseAt) / Envelope.Attack, 1.0);
+}
+
 float EffectTiming::Risen(double elapsed) const
 {
-    return Envelope.Attack > 0.0f ? static_cast<float>(SmoothStep(std::min(elapsed, ReleaseAt) / Envelope.Attack)) : 1.0f;
+    return static_cast<float>(SmoothStep(Progress(elapsed)));
 }
 
 float EffectTiming::Remaining(double elapsed) const

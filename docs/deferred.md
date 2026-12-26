@@ -2315,21 +2315,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   instance by an authored prewarm time, in steps of `particles.max_step`, before
   its first draw, within a per-frame prewarm budget.
 
-## Particle quads drawn along the surface struck
-
-- **What:** `upright` and `flat` quads stand along and lie across the up of whatever emits them. A contact effect played
-  facing a surface's normal still lies across that up, so a splash ring from somebody on the floor cannot lie on a wall
-  or a slope.
-- **Where:** `QuadOf` and `PackedUpFor` in `engine/src/render/extract/ParticleExtraction.cpp`.
-  The instance record already carries each quad's axis and the shader already
-  builds axial and across quads about any axis, so only an authored choice of the axis is missing.
-  `ParticleEmitterView` names the gravity frame and not the instance's axis, which it would have to carry too.
-- **Consumer:** contact effects on walls and ceilings (`contact_effect`, played
-  facing away from the surface), impacts against slopes.
-- **Trigger:** the first such effect authored. Add an authored axis choice (that up, or the instance's normal,
-  `ParticleEmitterFrame::Axis`, taken when the particle is drawn) and pack that in `PackedUpFor`; a flat quad on a normal keeps
-  its turn in the high half of `EmissiveShape`, so the record does not grow.
-
 ## The aperture test for emitters far from every link
 
 - **What:** while any link is active, `FindApertures` tests every world-space
@@ -3604,6 +3589,5 @@ described in `docs/navigation/runtime.md`, "Agents".
   and its lights give, and would go with the effects a contact starts, as the scale does.
 - **Where:** `engine/include/particles/ParticleVerbs.h`, and `Scale` in `ParticleSpawnRequest`,
   `ParticleEffectInstance` and `ParticleStateStep` for the way it would take.
-- **Impact:** Loss Function's `door_shatter_blue` and `door_shatter_red` differ in five colours and
-  in nothing else, and have to be changed together.
-- **Trigger:** once PR #460 is in: it is the next change to these verbs. The two files become one then.
+- **Trigger:** the first two effects that differ in nothing but their colours, or one that takes its
+  colour from what set it off.

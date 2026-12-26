@@ -82,8 +82,9 @@ struct MeshDrawInstance
     std::optional<Plane> ClipPlane = std::nullopt;
     // Which of two overlapping decals lies on top, the higher. Sections of other materials ignore it.
     std::int32_t DecalOrder = 0;
-    // On its sections and not on the marks that lie on it.
+    // Both on its sections and not on the marks that lie on it.
     PackedMeshTint Tint;
+    Vec4 Sweep{}; // SweepInWorld
 };
 
 // Appends one item per section `instance.SectionMask` selects and returns how many. A slot past

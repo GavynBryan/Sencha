@@ -34,19 +34,10 @@ void MeshTints::Hold(MeshTintSpec spec, std::uint64_t tick, double tickSeconds, 
 {
     if (ReducedFlashing)
         spec.Envelope = WithoutSuddenRamps(spec.Envelope);
-    auto held = std::ranges::find_if(HeldTints, [&](const HeldTint& before) {
-        return before.LastHolder == holder && before.Entity == spec.Entity;
-    });
-    const MeshTint from = held != HeldTints.end()
-        ? held->ShownAt(held->Timing.Elapsed(PresentationClock::JustAfter(tick, tickSeconds)))
-        : MeshTint{};
-    // What it holds on any other mesh fades as this one is taken.
-    Release(holder, tick, tickSeconds);
-    if (held == HeldTints.end())
-        held = HeldTints.insert(held, { .Entity = spec.Entity, .LastHolder = holder });
-    held->From = from;
-    held->To = spec.Tint;
-    held->Timing = EffectTiming::Held(spec.Envelope, tick, holder);
+    HeldTint& held = TakeUpHold(HeldTints, spec.Entity, holder, tick, tickSeconds);
+    held.From = held.ShownAt(held.Timing.Elapsed(PresentationClock::JustAfter(tick, tickSeconds)));
+    held.To = spec.Tint;
+    held.Timing = EffectTiming::Held(spec.Envelope, tick, holder);
 }
 
 void MeshTints::Release(const LeaseOwner& holder, std::uint64_t tick, double tickSeconds)
@@ -65,9 +56,8 @@ void MeshTints::Update(const World& world, const PresentationClock& now)
     // Emptied and not cleared, so that a tint that stays allocates nothing each frame.
     for (auto& [entity, tint] : Shown)
         tint = {};
-    const auto gone = [&](const auto& tint) { return !world.IsAlive(tint.Entity); };
-    std::erase_if(HeldTints, gone);
-    std::erase_if(Flashes, gone);
+    DropEffectsOfDeadEntities(HeldTints, world);
+    DropEffectsOfDeadEntities(Flashes, world);
     DropExpiredEffects(HeldTints, now);
     DropExpiredEffects(Flashes, now);
     for (const HeldTint& held : HeldTints)

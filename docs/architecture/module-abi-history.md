@@ -4667,6 +4667,14 @@ save, scene or cooked format changes.
 `MeshPushConstants` grows by two words to 124 bytes. A material shader built against the old `mesh_material_values.glsli`
 still runs, untinted.
 
+**A mesh can be swept.** `mesh.sweep.hold` ([mesh-sweeps.md](../renderer/mesh-sweeps.md)) is new, over `MeshSweeps`
+(`render/MeshSweeps.h`), and a shader reads it with `MeshSweep()`. `MeshDrawInstance`, `RenderQueueItem` and
+`RenderExtractCaches` carry it. `TakeUpHold` and `DropEffectsOfDeadEntities` (`presentation/HeldEffects.h`) are what it and
+the tints share.
+
+**A particle quad can go by the normal.** An emitter gains `facing_axis` (`ParticleFacingAxis`), `up` when it is left out.
+`ParticleEmitterView` gains `Axis`.
+
 **Timing is not the camera's.** `presentation/EffectTiming.h` takes the place of `camera/CameraEffectTiming.h`:
 `EffectTiming`, `EffectEnvelope`, `PresentationClock` and `EffectTickOf` were `CameraEffectTiming`, `CameraEnvelope`,
 `CameraEffectClock` and `CameraEffectTickOf`. Whose view an effect is for is its own `Subject`, on `CameraShakeInstance`

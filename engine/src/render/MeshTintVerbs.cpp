@@ -1,18 +1,11 @@
 #include <render/MeshTintVerbs.h>
 
 #include <presentation/EffectResources.h>
+#include <render/HasMesh.h>
 #include <render/MeshTints.h>
-#include <render/StaticMeshComponent.h>
-#include <render/skinned_mesh/SkinnedMeshComponent.h>
 
 namespace
 {
-bool HasMesh(const World& world, EntityId entity)
-{
-    return world.TryGetIfRegistered<StaticMeshComponent>(entity) != nullptr
-        || world.TryGetIfRegistered<SkinnedMeshComponent>(entity) != nullptr;
-}
-
 VerbAdmission AdmitTint(const World& world, const MeshTints* tints, const MeshTintSpec& spec)
 {
     if (tints == nullptr)

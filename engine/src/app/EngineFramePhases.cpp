@@ -70,6 +70,7 @@
 #include <platform/SdlWindow.h>
 #include <platform/SdlWindowService.h>
 #include <presentation/EffectResources.h>
+#include <render/MeshSweeps.h>
 #include <render/MeshTints.h>
 
 namespace
@@ -1030,6 +1031,7 @@ void Engine::RegisterSimulationFramePhases()
         const PresentationClock now = PresentationClock::At(ctx.Runtime->GetSimulationClock(), rf.Presentation.Alpha);
         PresentEffects<AttachedLightState>(entities, now);
         PresentEffects<MeshTints>(entities, now);
+        PresentEffects<MeshSweeps>(entities, now);
 
 #ifdef SENCHA_ENABLE_UI
         engine.PublishWindowView();

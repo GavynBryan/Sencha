@@ -193,6 +193,8 @@ namespace
         push.AoTextureIndex = item.AoTextureIndex;
         push.AlphaCutoff = material.AlphaCutoff;
         push.Params = material.ShaderParams;
+        if (item.Sweep.W > 0.0f)
+            push.Params[kMeshSweepParam] = item.Sweep;
         push.OpeningCutMask = item.OpeningCutMask;
         push.TintCovering = item.Tint.Covering;
         push.TintGlow = item.Tint.Glow;

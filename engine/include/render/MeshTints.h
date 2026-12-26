@@ -51,8 +51,7 @@ private:
     struct HeldTint
     {
         EntityId Entity;
-        // Kept after Timing.Holder is let go, so that taking it again goes on from the fade.
-        LeaseOwner LastHolder;
+        LeaseOwner LastHolder; // TakeUpHold
         EffectTiming Timing{};
         MeshTint From{};
         MeshTint To{};

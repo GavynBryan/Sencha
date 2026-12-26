@@ -258,8 +258,9 @@ struct ParticleLinkedState
     LinkId Link{};
     DockSide Entered = DockSide::A;
     std::uint32_t Emitter = 0;
-    // Fixed when the state is made.
+    // Both fixed when the state is made.
     ::GravityFrame GravityFrame{};
+    Vec3d Axis = Vec3d::Up();
     ParticleEmitterState State;
 };
 
@@ -352,6 +353,8 @@ struct ParticleEmitterView
     const ParticleEmitterDefinition& Definition;
     const ParticleEmitterState& State;
     const ::GravityFrame& GravityFrame;
+    // The way the effect faces, where these particles are.
+    const Vec3d& Axis;
     std::uint32_t EffectSlot = 0;
     // Changes whenever the slot holds a different compiled effect.
     std::uint32_t EffectSerial = 0;
@@ -475,13 +478,14 @@ public:
             for (std::uint32_t emitter = 0; emitter < instance.EmitterCount; ++emitter)
                 if (instance.Emitters[emitter].Count > 0)
                     visit(ParticleEmitterView{ slot.Effect->Emitters[emitter], instance.Emitters[emitter],
-                                               instance.Frame.GravityFrame, instance.EffectSlot, slot.Serial, emitter,
-                                               instance.Scale, local ? &instance.Frame : nullptr, RibbonHeadOf(instance, emitter) });
+                                               instance.Frame.GravityFrame, instance.Frame.Axis, instance.EffectSlot, slot.Serial,
+                                               emitter, instance.Scale, local ? &instance.Frame : nullptr,
+                                               RibbonHeadOf(instance, emitter) });
             if (linked) [[unlikely]]
                 for (const ParticleLinkedState& state : LinkedStatesOf(instance))
                     if (state.State.Count > 0)
                         visit(ParticleEmitterView{ slot.Effect->Emitters[state.Emitter], state.State,
-                                                   state.GravityFrame, instance.EffectSlot, slot.Serial, state.Emitter,
+                                                   state.GravityFrame, state.Axis, instance.EffectSlot, slot.Serial, state.Emitter,
                                                    instance.Scale, nullptr, nullptr });
         });
     }
@@ -542,7 +546,7 @@ private:
     {
         ParticleEffectHandle Effect;
         // Of its anchor, where that was last placed.
-        GravityFrame GravityFrameBefore{};
+        ParticleEmitterFrame FrameBefore;
     };
 
     void Refresh(DataAssetCache& effects);
@@ -560,14 +564,14 @@ private:
     // Turns each Relocated path into a path through the link its anchor passed, or a jump.
     void ResolveRelocations(std::span<const ResolvedLink> links);
     // Swaps each emitter's particles with its linked state's for an anchor that entered `link` at
-    // `entered`, on whose near side they fall by `nearSideGravityFrame`. False, and nothing changed, past
+    // `entered`, whose frame on that side was `nearSide`. False, and nothing changed, past
     // kMaxLinkedParticleStates.
     bool Rehome(ParticleEffectInstance& instance, LinkId link, DockSide entered,
-                const GravityFrame& nearSideGravityFrame);
+                const ParticleEmitterFrame& nearSide);
     // Before a jump that turns its gravity: what its emitters hold stays behind in linked states of no link.
     // Returns how many emitters had no linked state free: what those hold falls the new way.
     [[nodiscard]] std::uint32_t LeaveBehindFallingAsBefore(ParticleEffectInstance& instance,
-                                                           const GravityFrame& gravityFrameBefore);
+                                                           const ParticleEmitterFrame& before);
     // Marks the states whose particles may reach an aperture this update.
     void FindApertures(const ParticleEnvironment& environment, double seconds, double elapsed);
     [[nodiscard]] const Vec3d* RibbonHeadOf(const ParticleEffectInstance& instance, std::uint32_t emitter) const;

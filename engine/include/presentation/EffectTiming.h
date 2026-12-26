@@ -69,7 +69,9 @@ struct EffectTiming
     [[nodiscard]] double Elapsed(const PresentationClock& now) const;
     // Lets go as of the end of `tick`; a later release than one already begun is ignored.
     void ReleaseAfter(std::uint64_t tick, double tickSeconds);
-    // How much of the rise is done, which stands still once let go.
+    // How far through the rise it is, at one pace. It stands still once let go.
+    [[nodiscard]] double Progress(double elapsed) const;
+    // How much of the rise is done, on its ramp.
     [[nodiscard]] float Risen(double elapsed) const;
     // How much of the release is still to come.
     [[nodiscard]] float Remaining(double elapsed) const;

@@ -48,6 +48,7 @@
 #include <seat/SeatVerbs.h>
 #include <time/ActorTimeVerbs.h>
 #include <logic/AttributeCrossed.h>
+#include <render/MeshSweepVerbs.h>
 #include <render/MeshTintVerbs.h>
 #include <world/EntityDestruction.h>
 #include <world/GravityQueries.h>
@@ -79,6 +80,7 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredApi<AttachmentOperations>(&scope, nullptr);
     DeclareAuthoredApi<AttachedLightOperations>(&scope, nullptr);
     DeclareAuthoredApi<MeshTintOperations>(&scope, nullptr);
+    DeclareAuthoredApi<MeshSweepOperations>(&scope, nullptr);
     DeclareAuthoredApi<CameraShakeOperations>(&scope, nullptr);
     DeclareAuthoredApi<CameraFovScaleOperations>(&scope, nullptr);
     DeclareAuthoredApi<ParticleOperations>(&scope, nullptr);

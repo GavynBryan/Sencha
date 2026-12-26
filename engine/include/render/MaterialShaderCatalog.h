@@ -11,6 +11,8 @@
 #include <vector>
 
 inline constexpr std::size_t kMaterialShaderParamCount = 2;
+// The one a sweep of the mesh takes the place of, docs/renderer/mesh-sweeps.md.
+inline constexpr std::size_t kMeshSweepParam = 1;
 
 struct MaterialShaderId
 {

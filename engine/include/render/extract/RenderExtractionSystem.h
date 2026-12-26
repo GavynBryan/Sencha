@@ -29,6 +29,7 @@
 
 class DecalMarks;
 class Logger;
+class MeshSweeps;
 class MeshTints;
 class StraddlingMeshTable;
 class TextureCache;
@@ -102,6 +103,8 @@ struct RenderExtractCaches
     const DecalMarks* Marks = nullptr;
     // Optional: the colours meshes wear for now.
     const MeshTints* Tints = nullptr;
+    // Optional: how far something has swept over them.
+    const MeshSweeps* Sweeps = nullptr;
 };
 
 // Emits one RenderQueueItem per enabled mesh section of every entity standing in

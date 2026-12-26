@@ -530,7 +530,7 @@ TEST(ParticleEffect, EveryRefusableMemberIsRefusedOffItsInertValueWithAReason)
             refused.insert(field.Key);
         }
     }
-    EXPECT_EQ(refused.size(), 19u) << "a member the table refuses needs a context reaching it";
+    EXPECT_EQ(refused.size(), 20u) << "a member the table refuses needs a context reaching it";
 }
 
 TEST(ParticleEffect, WhatAFieldIsUsedForFollowsTheRecordsOtherSettings)
@@ -547,6 +547,8 @@ TEST(ParticleEffect, WhatAFieldIsUsedForFollowsTheRecordsOtherSettings)
         { R"({ "render": "ribbon" })", "rotation", ParticleFieldUse::Refused },
         { R"({ "render": "mesh" })", "rotation", ParticleFieldUse::Read },
         { R"({ "facing": "upright" })", "spin", ParticleFieldUse::Refused },
+        { R"({ "facing": "upright" })", "facing_axis", ParticleFieldUse::Read },
+        { R"({ "facing": "velocity" })", "facing_axis", ParticleFieldUse::Refused },
         { R"({ "additive": 1 })", "sort", ParticleFieldUse::Refused },
         { R"({})", "restitution", ParticleFieldUse::Idle },
         { R"({ "collides": true })", "restitution", ParticleFieldUse::Read },

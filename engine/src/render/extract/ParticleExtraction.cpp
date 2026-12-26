@@ -63,16 +63,16 @@ struct ParticleQuad
     ParticleQuadShape Shape = ParticleQuadShape::Facing;
 };
 
-inline ParticleQuad QuadOf(const ParticleEmitterDefinition& emitter, std::uint32_t packedUp, float turn, const Vec3d& velocity)
+inline ParticleQuad QuadOf(const ParticleEmitterDefinition& emitter, std::uint32_t packedAxis, float turn, const Vec3d& velocity)
 {
     switch (emitter.Facing)
     {
     case ParticleFacing::Camera:
         return { .High = PackTurn(turn), .Shape = ParticleQuadShape::Facing };
     case ParticleFacing::Upright:
-        return { .Axis = packedUp, .Shape = ParticleQuadShape::Axial };
+        return { .Axis = packedAxis, .Shape = ParticleQuadShape::Axial };
     case ParticleFacing::Flat:
-        return { .High = PackTurn(turn), .Axis = packedUp, .Shape = ParticleQuadShape::Across };
+        return { .High = PackTurn(turn), .Axis = packedAxis, .Shape = ParticleQuadShape::Across };
     case ParticleFacing::Velocity:
         break;
     }
@@ -110,7 +110,7 @@ struct QuadLook
     // Appearance, but for the frame and the quad shape.
     std::uint32_t Appearance = 0;
     std::uint32_t Soft = 0;
-    std::uint32_t PackedUp = 0;
+    std::uint32_t PackedAxis = 0;
     bool Velocity = false;
     // Its quads turn: facing the camera or lying flat.
     bool Turns = false;
@@ -120,14 +120,16 @@ struct QuadLook
     const ParticleEmitterFrame* Local = nullptr;
 };
 
-std::uint32_t PackedUpFor(const ParticleEmitterDefinition& emitter, const GravityFrame& gravityFrame)
+std::uint32_t PackedAxisFor(const ParticleEmitterView& view)
 {
-    const bool goesByUp = emitter.Facing == ParticleFacing::Upright || emitter.Facing == ParticleFacing::Flat;
-    return goesByUp ? PackOctahedral(UpOf(gravityFrame)) : 0u;
+    const ParticleEmitterDefinition& emitter = view.Definition;
+    if (emitter.Facing != ParticleFacing::Upright && emitter.Facing != ParticleFacing::Flat)
+        return 0u;
+    return PackOctahedral(emitter.FacingAxis == ParticleFacingAxis::Normal ? view.Axis : UpOf(view.GravityFrame));
 }
 
 QuadLook QuadLookOf(const ParticleEmitterDefinition& emitter, std::uint32_t texture, float scale,
-                    std::uint32_t packedUp, const ParticleEmitterFrame* local)
+                    std::uint32_t packedAxis, const ParticleEmitterFrame* local)
 {
     return { .Emitter = &emitter,
              .Coverage = 1.0f - emitter.Additive,
@@ -135,7 +137,7 @@ QuadLook QuadLookOf(const ParticleEmitterDefinition& emitter, std::uint32_t text
              .Appearance = texture | (emitter.FlipbookColumns - 1) << 12 | (emitter.FlipbookRows - 1) << 16
                          | LitBit(emitter),
              .Soft = SoftBits(emitter),
-             .PackedUp = packedUp,
+             .PackedAxis = packedAxis,
              .Velocity = emitter.Facing == ParticleFacing::Velocity,
              .Turns = emitter.Facing == ParticleFacing::Camera || emitter.Facing == ParticleFacing::Flat,
              .Rests = emitter.Collision.Enabled,
@@ -173,7 +175,7 @@ inline void WriteQuad(const QuadLook& look, const ParticleColumnsView& columns, 
         if (look.Local != nullptr)
             moving = look.Local->Rotation.RotateVector(moving);
     }
-    const ParticleQuad quad = QuadOf(emitter, look.PackedUp, turn, moving);
+    const ParticleQuad quad = QuadOf(emitter, look.PackedAxis, turn, moving);
     instance.EmissiveShape = look.Emissive | quad.High << 16;
     instance.AxisSoft = quad.Axis | look.Soft;
     instance.Appearance = look.Appearance | (ParticleFrameOf(emitter, seed) & 0xFFu) << 20 | ShapeBits(quad.Shape);
@@ -263,7 +265,7 @@ void ParticleExtractor::Extract(const ParticleRuntime& runtime, const CameraRend
                          .Scale = view.Scale,
                          .Local = view.Local,
                          .Head = view.Head,
-                         .PackedUp = PackedUpFor(view.Definition, view.GravityFrame),
+                         .PackedAxis = PackedAxisFor(view),
                          .Count = view.State.Count + (view.Head != nullptr ? 1u : 0u),
                          .Centre = bounds.Center() };
         if (view.Definition.Render == ParticleRenderMode::Mesh)
@@ -468,7 +470,7 @@ void ParticleExtractor::Write(const ParticleRuntime& runtime, const WriteRange& 
                               ParticleRenderFrame& out) const
 {
     const Unit& unit = *range.Of;
-    const QuadLook look = QuadLookOf(*unit.Definition, range.Texture, unit.Scale, unit.PackedUp, unit.Local);
+    const QuadLook look = QuadLookOf(*unit.Definition, range.Texture, unit.Scale, unit.PackedAxis, unit.Local);
     const ParticleColumnsView columns = runtime.Blocks().Columns();
     ParticleRenderInstance* record = out.Instances.data() + range.Out;
     ForEachFrom(runtime.Blocks(), range.Block, range.First, range.Count,
@@ -479,7 +481,7 @@ void ParticleExtractor::WriteSorted(const ParticleRuntime& runtime, const WriteR
                                     ParticleRenderFrame& out) const
 {
     const Unit& unit = *range.Of;
-    const QuadLook look = QuadLookOf(*unit.Definition, range.Texture, unit.Scale, unit.PackedUp, unit.Local);
+    const QuadLook look = QuadLookOf(*unit.Definition, range.Texture, unit.Scale, unit.PackedAxis, unit.Local);
     const ParticleColumnsView columns = runtime.Blocks().Columns();
     // Local-space particles are sorted against the camera brought into their space.
     const Vec3d sortFrom = unit.Local != nullptr

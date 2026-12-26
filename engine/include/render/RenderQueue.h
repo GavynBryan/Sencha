@@ -112,8 +112,9 @@ struct RenderQueueItem
     // The openings cut out of the mesh, one bit for each of the queue's OpeningCuts.
     // Uniform per draw, run-merge identity.
     uint32_t OpeningCutMask = 0;
-    // Uniform per draw, run-merge identity.
+    // Both uniform per draw, run-merge identity.
     PackedMeshTint Tint;
+    Vec4 Sweep{}; // SweepInWorld
     uint64_t SortKey = 0;
 
     // A half behind a plane or a wall with an opening cut out: either takes the pipelines that discard.
