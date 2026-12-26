@@ -223,3 +223,24 @@ TEST_F(TwoSources, SavingChangesStopsAtAConflictOrAFailureAndNamesTheDocument)
     Events.Documents["walk"].SaveAs = DocumentSaveStatus::SavedWithProblems;
     EXPECT_TRUE(Set.SaveChanged(error)) << "a document written with problems is still written";
 }
+
+TEST_F(TwoSources, StepsTakenAsOneAreRetakenAsOne)
+{
+    Data.Edit("rig");
+    {
+        const DocumentSourceSet::JoinedSteps together(Set);
+        Events.Edit("walk");
+        Data.Edit("rig");
+    }
+    Events.Edit("walk");
+    (void)Drain();
+
+    Set.Undo();
+    EXPECT_EQ(Drain(), (Strings{ "events:walk:undo" })) << "the step after them is its own";
+    Set.Undo();
+    EXPECT_EQ(Drain(), (Strings{ "data:rig:undo", "events:walk:undo" }));
+    EXPECT_TRUE(Set.CanUndo()) << "the step before them is its own";
+    Set.Redo();
+    EXPECT_EQ(Drain(), (Strings{ "events:walk:redo", "data:rig:redo" }));
+    EXPECT_TRUE(Set.CanRedo());
+}

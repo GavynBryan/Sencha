@@ -146,14 +146,15 @@ void ContextMenuModel::Build(const WorkspaceSelectionFacet& selection)
     }
     const std::size_t direct = available.size() > kActionLimit + 1 ? kActionLimit : available.size();
     for (std::size_t i = 0; i < direct; ++i)
-        Entries.push_back({ .Kind = EntryKind::Action, .Label = Catalog.Find(available[i])->Label, .Action = available[i] });
+        Entries.push_back({ .Kind = EntryKind::Action, .Label = selection.LabelOf(*Catalog.Find(available[i])),
+                            .Action = available[i] });
     if (direct < available.size())
     {
         Entry rest{ .Kind = EntryKind::Actions, .Label = "Actions" };
         for (std::size_t i = direct; i < available.size(); ++i)
         {
             rest.Options.push_back(available[i]);
-            rest.OptionLabels.push_back(Catalog.Find(available[i])->Label);
+            rest.OptionLabels.push_back(selection.LabelOf(*Catalog.Find(available[i])));
         }
         Entries.push_back(std::move(rest));
     }

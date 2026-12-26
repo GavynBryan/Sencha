@@ -16,6 +16,7 @@ struct HandleMarks
     {
         Vec3d World;
         bool Hot = false;
+        bool OfAngle = false; // and not of a length
     };
 
     struct Readout

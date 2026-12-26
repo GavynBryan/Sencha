@@ -738,11 +738,15 @@ void ShellWindow::PlaceFloatingSurfaces()
     for (const std::optional<Rect2d>& instrument : { station, MeasureBorder("readout"), holding, view, crumbs })
         if (instrument.has_value())
             instruments.push_back(*instrument);
-    if (const std::optional<UiElementBox> deck = Deck->Area())
-        instruments.emplace_back(deck->X, deck->Y, deck->Width, deck->Height);
-    // The lowest a surface reaches: above the stations along the bottom.
+    std::optional<Rect2d> deck;
+    if (const std::optional<UiElementBox> area = Deck->Area())
+    {
+        deck = Rect2d(area->X, area->Y, area->Width, area->Height);
+        instruments.push_back(*deck);
+    }
+    // The lowest a surface reaches: above the stations and the deck along the bottom.
     float floor = bounds.Max().Y - AssetShelf->Reach();
-    for (const std::optional<Rect2d>& instrument : { station, holding })
+    for (const std::optional<Rect2d>& instrument : { station, holding, deck })
         if (instrument.has_value())
             floor = std::min(floor, instrument->Min().Y - gap);
 
@@ -1005,7 +1009,7 @@ void ShellWindow::PublishSelection(IWorkspace* workspace)
         const ActionContextStack::State state = Services.Actions.Query(id);
         if (definition == nullptr || !state.Claimed || !state.Enabled)
             continue;
-        UiRow verb{ definition->Label, Services.Catalog.ChordText(id), "" };
+        UiRow verb{ selection.LabelOf(*definition), Services.Catalog.ChordText(id), "" };
         verb.Key = id;
         verbs.push_back(std::move(verb));
     }
