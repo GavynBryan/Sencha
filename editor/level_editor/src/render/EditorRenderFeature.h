@@ -3,7 +3,7 @@
 #include "BrushPreviewRenderer.h"
 #include "BrushSolidRenderer.h"
 #include "ComponentVisualRenderer.h"
-#include "EditorFillPipeline.h"
+#include "render/EditorFillPipeline.h"
 #include <graphics/vulkan/ColoredVertexPipelines.h>
 #include "EditorSolidPipeline.h"
 #include <graphics/vulkan/BloomPass.h>

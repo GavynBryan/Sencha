@@ -68,6 +68,7 @@ protected:
             return {};
         return { .Title = "lamp_03",
                  .Actions = { "a.one", "a.off", "a.two", "a.three", "a.four", "a.five" },
+                 .ActionLabels = OwnLabels,
                  .Sections = {},
                  .Details = { { .Heading = "Light", .Source = &Light } } };
     }
@@ -86,6 +87,7 @@ protected:
     ActionContextStack::Layer Layer;
     LightSource Light;
     bool Selecting = true;
+    std::map<std::string, std::string> OwnLabels;
     std::vector<std::string> Invoked;
     Vec2d AimedAt{ -1.0f, -1.0f };
     ContextMenuModel Model{ { .Aim = [this](Vec2d pointer) { AimedAt = pointer; },
@@ -153,6 +155,15 @@ TEST_F(ContextMenuModelTest, AChoiceIsOneEditAndAnActionIsPerformed)
     Model.Opening({});
     Model.Select(Model.Count() - 1, -1);
     EXPECT_EQ(Invoked, (std::vector<std::string>{ "a.two", "a.five", "details" }));
+}
+
+TEST_F(ContextMenuModelTest, AnActionReadsAsWhatItDoesToThisSelection)
+{
+    OwnLabels["a.two"] = "Two of Them";
+    Model.Opening({});
+    EXPECT_GE(IndexOf(Model, "a.one"), 0);
+    EXPECT_GE(IndexOf(Model, "Two of Them"), 0);
+    EXPECT_EQ(IndexOf(Model, "a.two"), -1);
 }
 
 TEST_F(ContextMenuModelTest, NothingSelectedLeavesTheWheelShut)

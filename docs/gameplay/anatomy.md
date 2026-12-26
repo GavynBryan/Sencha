@@ -1,8 +1,11 @@
 # Anatomy: what a character's body is made of
 
 An **anatomy** says what parts a character has: which bone each moves with, what shape it is, what a hit on it counts
-as, and how it hangs from the next one. One file holds it, one for each skeleton. Shots read it now. Ragdolls, feet that
-find the ground and the view that edits it are later tickets of `docs/plans/anatomy.md` and read the same file.
+as, and how it hangs from the next one. One file holds it, one for each skeleton. Shots read it now. Ragdolls and feet that
+find the ground are later tickets of `docs/plans/anatomy.md` and read the same file.
+
+It is made and changed on the character, in the **Body** lens of Kyusu's Animation workspace
+(`docs/editor/animation-workspace.md`, "The Body lens"). Nobody has to write the file by hand.
 
 A character with one is struck where its pose is. A head that a lunge carries a metre forward is struck there, and a shot
 between the legs goes on past.
@@ -58,13 +61,20 @@ A variant changes one part by naming it, and keeps the rest:
 
 Parts are a list where they are first written and a map where a variant patches them, as every keyed array is.
 
+The engine reads the format (`ReadAnatomy`, `anatomy/AnatomyData.h`) and only the editor writes it (`AnatomyWriting`,
+`editor/animation_editor/src/authoring/AnatomyWriting.h`), so **a change to the format touches both**.
+`ReadAnatomy` also reads a file no schema has checked, as one open in an editor is: what is missing or of the wrong kind reads
+as its default.
+
 ### What is refused
 
-Loading refuses these, naming the asset and the part, and an anatomy already loaded stays as it was:
+Loading refuses these, naming the asset and the part, and an anatomy already loaded stays as it was. `FaultsOf` is the one
+judgement of it, for the loader and for the editor's Body lens:
 
 - more than 32 parts, or more than 64 shapes in all, the most one body holds
 - a part with no shape, or a shape with no size
-- two parts of one name, one that hangs from a part that is not there, a ring, or two that hang from nothing
+- two parts of one name, one that hangs from a part that is not there, a ring, or two that hang from nothing. That a holder's
+  name is no part's is the one fault only the file can show, so loading looks for it itself
 - a hinge or a cone with no axis or with limits that do not hold the bind pose
 
 A bone that the skeleton does not have, or has twice, is known only once there is a skeleton. It is a warning, once,

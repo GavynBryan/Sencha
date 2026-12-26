@@ -95,6 +95,8 @@ constexpr Rule kRules[] = {
     { ".theme-frame.caution", [] { return Edge(EditorUi::Warning); } },
     // A point marked on a picture, and the one picked.
     { ".theme-dot", [] { return ShapeFill(EditorUi::Accent); } },
+    // A handle on an angle, in the colour of the fans and cones such angles are drawn as.
+    { ".theme-dot.angle", [] { return ShapeFill(EditorUi::Angle) + ShapeStroke(EditorUi::TextPrimary); } },
     { ".theme-dot.selected", [] { return ShapeFill(EditorUi::SelectedOutline); } },
     // A clock's playhead and the marks along it: cosmetic, gameplay, picked.
     { ".theme-playhead", [] { return Fill(EditorUi::SelectedOutline); } },
@@ -164,6 +166,7 @@ constexpr Rule kRules[] = {
     { ".theme-key.disabled", [] { return Fill(EditorUi::WindowBg) + Edge(EditorUi::Border) + Color(EditorUi::TextDim); } },
     { ".theme-key.destructive", [] { return Color(EditorUi::Danger); } },
     { ".theme-readout", [] { return Fill(EditorUi::ChassisBg) + Edge(EditorUi::Border) + Color(EditorUi::Accent); } },
+    { ".theme-readout.warn", [] { return Color(EditorUi::Warning); } },
     { ".theme-art", [] { return Tint(EditorUi::MetalHighlight); } },
 
     // A radial menu, machined: the plate the petals are set into, the rim

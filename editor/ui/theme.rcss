@@ -34,6 +34,7 @@ body { color: #d8dce4ff; }
 .theme-frame.hover  { border-color: #4c7fd0ff; }
 .theme-frame.caution { border-color: #d8a24aff; }
 .theme-dot          { fill-color: #4c7fd0ff; }
+.theme-dot.angle    { fill-color: #4b91ffff; stroke-color: #e8ecf4ff; }
 .theme-dot.selected { fill-color: #ffb347ff; }
 .theme-playhead     { background-color: #ffb347ff; }
 .theme-mark         { fill-color: #8d95a5ff; }
@@ -94,6 +95,7 @@ body { color: #d8dce4ff; }
 .theme-key.disabled { background-color: #080b10ff; border-color: #24303cff; color: #6e8296ff; }
 .theme-key.destructive { color: #d86a5aff; }
 .theme-readout      { background-color: #05070aff; border-color: #24303cff; color: #2ed0eaff; }
+.theme-readout.warn { color: #ffb347ff; }
 
 .theme-wheel-plate  { fill-color: #03050aff; }
 .theme-wheel-rim    { fill-color: #1a222cff; }
