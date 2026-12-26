@@ -62,7 +62,7 @@ std::vector<UiRow> RowsOf(std::span<const MapMark> marks, Vec2d corner)
         row.Selected = mark.Lit;
         const Vec2d at = mark.At.Min() - corner;
         row.Parts = { PixelLength(at.X), PixelLength(at.Y), PixelLength(mark.At.Width()),
-                      PixelLength(mark.At.Height()) };
+                      PixelLength(mark.At.Height()), PixelLength(mark.At.Height() / mark.Lines) };
         rows.push_back(std::move(row));
     }
     return rows;

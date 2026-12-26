@@ -18,9 +18,12 @@ constexpr float kBetweenArrows = 16.0f;
 // Between arrows that go around their own box.
 constexpr float kBetweenRounds = 6.0f;
 
-constexpr float kMostLabelWidth = 160.0f;
+constexpr float kMostLabelWidth = 200.0f;
+constexpr std::size_t kMostLabelLines = 3;
 // Of an ordinary letter, and no less: the text is measured only when it is drawn.
 constexpr float kLetterWidth = 7.0f;
+constexpr std::size_t kLabelLineLetters = static_cast<std::size_t>(kMostLabelWidth / kLetterWidth);
+constexpr std::size_t kMostLabelLetters = kMostLabelLines * kLabelLineLetters;
 // Nearer the box an arrow leaves than the one it reaches, where several often meet.
 constexpr float kLabelAlong = 0.4f;
 
@@ -38,9 +41,12 @@ Vec2d SizeOf(const MapBox& box)
     return { box.Width, UpToGrid(rows + Metrics::kPadding) };
 }
 
-float LabelWidth(const MapArrow& arrow)
+Vec2d LabelSize(const MapArrow& arrow)
 {
-    return std::min(static_cast<float>(arrow.Label.size()) * kLetterWidth, kMostLabelWidth) + 2.0f * Metrics::kPadding;
+    const std::size_t letters = std::min(arrow.Label.size(), kMostLabelLetters);
+    const std::size_t lines = std::max<std::size_t>(1, (letters + kLabelLineLetters - 1) / kLabelLineLetters);
+    return { std::min(static_cast<float>(letters) * kLetterWidth, kMostLabelWidth) + 2.0f * Metrics::kPadding,
+             static_cast<float>(lines) * Metrics::kNote };
 }
 
 // Boxes in columns: one the arrows lead to is a column after the first that leads to it. A box
@@ -105,7 +111,7 @@ private:
         for (const MapArrow& arrow : Arrows)
             if (!arrow.Label.empty() && ((holds(column, arrow.From) && holds(after, arrow.To))
                                          || (holds(after, arrow.From) && holds(column, arrow.To))))
-                room = std::max(room, UpToGrid((LabelWidth(arrow) * 0.5f + Metrics::kPadding) / kLabelAlong));
+                room = std::max(room, UpToGrid((LabelSize(arrow).X * 0.5f + Metrics::kPadding) / kLabelAlong));
         return room;
     }
 
@@ -136,18 +142,25 @@ struct AmongAlike
     std::size_t Count = 1;
 };
 
-// By their place in the map. One from an outlet is alone: its outlet keeps it apart.
-std::vector<AmongAlike> CountAlike(const BoxMap& map)
+// The arrows that join the same two boxes, by their place in the map.
+using ArrowsByBoxes = std::map<std::pair<std::size_t, std::size_t>, std::vector<std::size_t>>;
+
+// One from an outlet is in none: its outlet keeps it apart.
+ArrowsByBoxes GroupByBoxes(const BoxMap& map)
 {
-    const auto pairOf = [](const MapArrow& arrow) { return std::minmax({ arrow.From, arrow.To }); };
-    std::map<std::pair<std::size_t, std::size_t>, std::size_t> together;
-    std::vector<AmongAlike> alike(map.Arrows.size());
+    ArrowsByBoxes groups;
     for (std::size_t i = 0; i < map.Arrows.size(); ++i)
-        if (!map.Arrows[i].Outlet)
-            alike[i].Place = together[pairOf(map.Arrows[i])]++;
-    for (std::size_t i = 0; i < map.Arrows.size(); ++i)
-        if (!map.Arrows[i].Outlet)
-            alike[i].Count = together[pairOf(map.Arrows[i])];
+        if (const MapArrow& arrow = map.Arrows[i]; !arrow.Outlet)
+            groups[std::minmax({ arrow.From, arrow.To })].push_back(i);
+    return groups;
+}
+
+std::vector<AmongAlike> PlaceInGroups(const ArrowsByBoxes& groups, std::size_t arrows)
+{
+    std::vector<AmongAlike> alike(arrows);
+    for (const auto& [boxes, group] : groups)
+        for (std::size_t place = 0; place < group.size(); ++place)
+            alike[group[place]] = { .Place = place, .Count = group.size() };
     return alike;
 }
 
@@ -182,7 +195,37 @@ std::vector<Vec2d> RouteOf(const MapArrow& arrow, const AmongAlike& alike, const
 
 Rect2d LabelOf(const MapArrow& arrow, const std::vector<Vec2d>& route)
 {
-    return Rect2d::FromCenterSize(PointAlongRoute(route, kLabelAlong), { LabelWidth(arrow), Metrics::kNote });
+    const Vec2d size = LabelSize(arrow);
+    Vec2d center = PointAlongRoute(route, kLabelAlong);
+    // Over its own box there is room only upwards.
+    if (arrow.From == arrow.To)
+        center.Y -= (size.Y - Metrics::kNote) * 0.5f;
+    return Rect2d::FromCenterSize(center, size);
+}
+
+// One over another, about where they were: the arrows of a group run closer than their labels are tall.
+void StackLabels(const BoxMap& map, std::vector<std::size_t> group, std::vector<Rect2d>& labels)
+{
+    std::erase_if(group, [&](std::size_t arrow) { return map.Arrows[arrow].Label.empty(); });
+    if (group.size() < 2)
+        return;
+    std::ranges::stable_sort(group, {}, [&](std::size_t arrow) { return labels[arrow].Center().Y; });
+    float height = 0.0f;
+    float middle = 0.0f;
+    float lowest = labels[group.front()].Max().Y;
+    for (const std::size_t arrow : group)
+    {
+        height += labels[arrow].Height();
+        middle += labels[arrow].Center().Y / static_cast<float>(group.size());
+        lowest = std::max(lowest, labels[arrow].Max().Y);
+    }
+    const MapArrow& any = map.Arrows[group.front()];
+    float top = any.From == any.To ? lowest - height : middle - height * 0.5f;
+    for (const std::size_t arrow : group)
+    {
+        labels[arrow].Position.Y = top;
+        top += labels[arrow].Height();
+    }
 }
 } // namespace
 
@@ -215,11 +258,25 @@ LaidOutBoxMap LayOutBoxMap(const BoxMap& map)
     for (std::size_t i = 0; i < map.Boxes.size(); ++i)
         if (map.Boxes[i].At)
             laid.Boxes[i].Position = *map.Boxes[i].At;
-    const std::vector<AmongAlike> alike = CountAlike(map);
+    const ArrowsByBoxes groups = GroupByBoxes(map);
+    const std::vector<AmongAlike> alike = PlaceInGroups(groups, map.Arrows.size());
     for (std::size_t i = 0; i < map.Arrows.size(); ++i)
     {
         laid.Arrows.push_back(RouteOf(map.Arrows[i], alike[i], map, laid.Boxes));
         laid.Labels.push_back(LabelOf(map.Arrows[i], laid.Arrows.back()));
     }
+    for (const auto& [boxes, group] : groups)
+        StackLabels(map, group, laid.Labels);
     return laid;
+}
+
+std::string MapLabelText(const std::string& label)
+{
+    if (label.size() <= kMostLabelLetters)
+        return label;
+    const std::size_t space = label.rfind(' ', kMostLabelLetters);
+    std::size_t end = space != std::string::npos ? space : kMostLabelLetters;
+    while (end > 0 && (static_cast<unsigned char>(label[end]) & 0xC0) == 0x80)
+        --end;
+    return label.substr(0, end) + "\u2026";
 }

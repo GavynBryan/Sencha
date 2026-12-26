@@ -3,6 +3,7 @@
 #include "map/ArrowRoute.h"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace
@@ -70,9 +71,11 @@ private:
     {
         const MapArrow& arrow = Asked.Map.Arrows[index];
         AddLine(Asked.Laid.Arrows[index], arrow.Tone, arrow.Selected);
-        if (CanRead && !arrow.Label.empty())
-            Add(Out.Over, { .Kind = MapMarkKind::Label, .At = Asked.Laid.Labels[index], .Text = arrow.Label,
-                            .Tone = arrow.Tone, .Lit = arrow.Selected });
+        if (!CanRead || arrow.Label.empty())
+            return;
+        const Rect2d& at = Asked.Laid.Labels[index];
+        Add(Out.Over, { .Kind = MapMarkKind::Label, .At = at, .Text = MapLabelText(arrow.Label), .Tone = arrow.Tone,
+                        .Lit = arrow.Selected, .Lines = std::round(at.Height() / Metrics::kNote) });
     }
 
     void AddDot(Vec2d at)

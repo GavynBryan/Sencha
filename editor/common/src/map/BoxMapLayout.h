@@ -35,5 +35,8 @@ struct LaidOutBoxMap
 
 [[nodiscard]] LaidOutBoxMap LayOutBoxMap(const BoxMap& map);
 
+// As much of an arrow's label as there is room for, ending in an ellipsis when that is not all of it.
+[[nodiscard]] std::string MapLabelText(const std::string& label);
+
 // Where an arrow from `outlet` of `box` begins, or from the box itself without one.
 [[nodiscard]] Vec2d MapOutletPoint(const MapBox& box, const Rect2d& at, std::optional<std::size_t> outlet);

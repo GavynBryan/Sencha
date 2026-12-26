@@ -23,8 +23,8 @@ body
 .title { font-weight: 600; text-overflow: ellipsis; }
 .text { font-size: 0.91em; text-overflow: ellipsis; }
 .outlet { font-size: 0.91em; text-align: right; text-overflow: ellipsis; }
-.label { font-size: 0.91em; text-align: center; text-overflow: ellipsis; }
-.label .words { padding: 0dp 0.4em; border-radius: 3dp; }
+.label { font-size: 0.91em; text-align: center; white-space: normal; }
+.label .words { padding: 0dp 0.4em; border-radius: 3dp; white-space: normal; }
 .dot { border-radius: 100dp; }
 .marquee { border-width: 1dp; }
 
