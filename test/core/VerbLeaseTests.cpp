@@ -45,7 +45,8 @@ class RecordingOperation
 public:
     VerbAnswer Invoke(const VerbInvocation& invocation)
     {
-        Calls.push_back({ invocation.Step, invocation.Owner, invocation.Tick, invocation.Arguments != nullptr });
+        Calls.push_back({ invocation.Step, invocation.Owner, invocation.Tick, invocation.Arguments != nullptr,
+                          invocation.GravityFrame != nullptr });
         if (Reenter != nullptr)
             ReentrantStatus = Reenter->ReleaseLease(invocation.Verb, invocation.Owner);
         if (invocation.Step == LeaseStep::Probe)
@@ -59,6 +60,7 @@ public:
         LeaseOwner Owner;
         std::uint64_t Tick = 0;
         bool HadArguments = false;
+        bool HadGravityFrame = false;
     };
 
     std::vector<Call> Calls;
@@ -299,6 +301,24 @@ TEST_F(VerbLeaseTest, OnlyALeaseCompletes)
     EXPECT_FALSE(Declare(Verbs, { .Name = "test.once", .Completes = true }));
 }
 
+// The machines that are told of a lease are told no frame of it, so the authority may not go by one either.
+TEST_F(VerbLeaseTest, OnlyWhatIsShownOnceIsToldWhichWayItFalls)
+{
+    ASSERT_TRUE(Declare(Verbs, { .Name = "test.glow", .Kind = VerbKind::Lease, .Scope = AuthoredScope::Cosmetic,
+                                 .Prediction = AuthoredPrediction::Presentation }));
+    ASSERT_TRUE(Declare(Verbs, { .Name = "test.flash", .Scope = AuthoredScope::Cosmetic,
+                                 .Prediction = AuthoredPrediction::Presentation }));
+    RecordingOperation operation;
+    VerbDispatcher dispatcher(Verbs);
+    const VerbBindingToken glow = dispatcher.Bind(Verbs.Find("test.glow"), operation);
+    const VerbBindingToken flash = dispatcher.Bind(Verbs.Find("test.flash"), operation);
+    EXPECT_TRUE(dispatcher.AcquireLease(Compile("test.glow"), {}, Holder).Accepted());
+    EXPECT_TRUE(dispatcher.Invoke(Compile("test.flash"), {}).Accepted());
+    ASSERT_EQ(operation.Calls.size(), 2u);
+    EXPECT_FALSE(operation.Calls[0].HadGravityFrame);
+    EXPECT_TRUE(operation.Calls[1].HadGravityFrame);
+}
+
 #ifndef NDEBUG
 // It is kept until the pass ends, and what the frame was borrowed from need not be.
 TEST_F(VerbLeaseTest, AHoldWhoseSourceNamesAGravityFrameIsRefusedLoudly)
@@ -311,6 +331,6 @@ TEST_F(VerbLeaseTest, AHoldWhoseSourceNamesAGravityFrameIsRefusedLoudly)
     const GravityFrame passing;
     holds.BeginPass(1);
     EXPECT_DEATH(holds.Take(dispatcher, { .Of = EntityId{ 1, 1 } }, glow, {}, { .GravityFrame = &passing }),
-                 "as the pass ends");
+                 "a lease takes no gravity frame");
 }
 #endif

@@ -4588,7 +4588,7 @@ phase that presents something. The codecs of
 `NetCosmeticVerb` gain `GravityFrame`, and `CosmeticVerbLog::Record` and `NetEncodeCosmeticVerb` take it.
 
 `VerbDispatcher::SetAuthority` is now `SetWorld`: the dispatcher also reads there which way a cosmetic verb's effect falls.
-`VerbInvocation::GravityFrame` is set for each cosmetic verb it calls and each cosmetic lease it acquires, so an operation
-reads it and never asks the producer. `GravityFrameOfRoot` (`world/GravityFrame.h`) finds the frame of what an entity hangs
+`VerbInvocation::GravityFrame` is set for each instant cosmetic verb it calls, so an operation reads it and never asks
+the producer. It is null for a lease, which shows what falls as the thing it is on. `GravityFrameOfRoot` (`world/GravityFrame.h`) finds the frame of what an entity hangs
 from, `GravityFrameForEffect` leaves out a turn that is only about up, and `net/NetGravityFrame.h` puts a frame into a
 message. `PresentedHolds::Take` asserts that its source names no frame. `kNetProtocolVersion` is 25 and the replication table hash moves. No save, scene or cooked format changes.

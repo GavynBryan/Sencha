@@ -11,6 +11,14 @@
 #include <cassert>
 #include <utility>
 
+namespace
+{
+bool ShowsOnce(const VerbDefinition& definition)
+{
+    return definition.Kind == VerbKind::Instant && definition.Scope == AuthoredScope::Cosmetic;
+}
+} // namespace
+
 const char* VerbAdmissionName(VerbAdmission admission)
 {
     switch (admission)
@@ -157,12 +165,6 @@ VerbInvocation VerbDispatcher::Begin(VerbId verb, const VerbInvocationSource& so
 bool VerbDispatcher::IsRelayed(const VerbDefinition& definition, const VerbInvocationSource& source) const
 {
     return CosmeticLog != nullptr && source.RelayToPeers && definition.Scope == AuthoredScope::Cosmetic;
-}
-
-void VerbDispatcher::LogForPeers(const VerbInvocation& invocation)
-{
-    if (invocation.Step == LeaseStep::None)
-        CosmeticLog->Record(SourceWorld, invocation.Verb, Scratch, invocation.Tick, *invocation.GravityFrame);
 }
 
 GravityFrame VerbDispatcher::GravityFrameShownWith(const VerbInvocationSource& source) const
@@ -381,13 +383,13 @@ VerbInvocationResult VerbDispatcher::Dispatch(const CompiledVerbBinding& binding
     if (const VerbAnswer resolved = ResolveArguments(binding, inputs); !resolved.Accepted())
         return reject(resolved);
     GravityFrame shownWith;
-    if (definition.Scope == AuthoredScope::Cosmetic)
+    if (ShowsOnce(definition))
     {
         shownWith = GravityFrameShownWith(source);
         invocation.GravityFrame = &shownWith;
+        if (relayed)
+            CosmeticLog->Record(SourceWorld, binding.Verb, Scratch, source.Tick, shownWith);
     }
-    if (relayed)
-        LogForPeers(invocation);
 
     invocation.Arguments = &Scratch;
     invocation.Result = definition.Result.has_value() ? result : nullptr;

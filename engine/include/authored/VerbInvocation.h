@@ -145,8 +145,8 @@ struct VerbInvocation
     // says that participant may do.
     EntityId Instigator;
 
-    // What a cosmetic operation shows falls by this: what the source named, or else the way Producer falls.
-    // Borrowed, as Arguments are. Null for a gameplay operation and for a release.
+    // What an instant cosmetic operation shows falls by this: what the source named, or else the way Producer falls.
+    // Borrowed, as Arguments are. Null for a gameplay operation, and for a lease: what it shows falls as what it is on.
     const ::GravityFrame* GravityFrame = nullptr;
 
     // The fixed tick the request was produced in, or zero from a producer on

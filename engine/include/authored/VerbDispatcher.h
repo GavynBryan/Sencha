@@ -219,9 +219,7 @@ private:
     void Deliver(const VerbDefinition& definition, VerbId verb, AuthoredValue& result);
     [[nodiscard]] VerbInvocation Begin(VerbId verb, const VerbInvocationSource& source);
     [[nodiscard]] bool IsRelayed(const VerbDefinition& definition, const VerbInvocationSource& source) const;
-    // Of one that is relayed, with the arguments in Scratch. A lease is not logged: it is told for as long as it is held.
-    void LogForPeers(const VerbInvocation& invocation);
-    // The one answer to which way what a cosmetic verb shows falls, on this machine and on those it is relayed to.
+    // The one answer to which way what an instant cosmetic verb shows falls, on this machine and on those it is relayed to.
     [[nodiscard]] GravityFrame GravityFrameShownWith(const VerbInvocationSource& source) const;
 
     [[nodiscard]] VerbBindingToken BindErased(VerbId verb, void* target, InvokeFn invoke);

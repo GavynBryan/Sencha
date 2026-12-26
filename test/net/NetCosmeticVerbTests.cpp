@@ -13,6 +13,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 // A cosmetic verb the authority's own content ran, on its way to every other machine: how it is written, what is
@@ -276,6 +277,27 @@ TEST(NetCosmeticVerbWire, WhatCannotTravelIsNotWritten)
     EXPECT_EQ(status, NetEncodeResult::Ok);
     (void)Encoded({ .Verb = std::string(kNetMaxVerbNameBytes + 1, 'a'), .Arguments = {} }, names, status);
     EXPECT_EQ(status, NetEncodeResult::OverLimit);
+}
+
+TEST(NetCosmeticVerbWire, AVerbWhoseGravityFrameDoesNotFitIsTooLong)
+{
+    const NetWireNames names;
+    VerbDefinition definition;
+    definition.Name = "vfx.emit";
+    const GravityFrame onTheWall{ .Rotation = Quatf::FromAxisAngle(Vec3d::Forward(), 1.0f) };
+    const auto writtenInto = [&](std::size_t room, const GravityFrame& falls) {
+        std::vector<std::byte> bytes(room);
+        NetWriter writer(bytes);
+        const NetEncodeResult result = NetEncodeCosmeticVerb(definition, {}, falls, names, writer);
+        return std::pair(result, writer.Size());
+    };
+    const auto [bare, bareSize] = writtenInto(64, {});
+    const auto [turned, turnedSize] = writtenInto(64, onTheWall);
+    ASSERT_EQ(bare, NetEncodeResult::Ok);
+    ASSERT_EQ(turned, NetEncodeResult::Ok);
+    EXPECT_EQ(writtenInto(bareSize, {}).first, NetEncodeResult::Ok);
+    EXPECT_EQ(writtenInto(turnedSize, onTheWall).first, NetEncodeResult::Ok);
+    EXPECT_EQ(writtenInto(turnedSize - 1, onTheWall).first, NetEncodeResult::OverLimit);
 }
 
 TEST(NetCosmeticVerbWire, AnEntityThatIsNotHereMayComeAndATagThisBuildLacksNeverWill)

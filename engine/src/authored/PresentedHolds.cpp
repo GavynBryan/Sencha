@@ -49,7 +49,7 @@ PresentedHolds::Hold& PresentedHolds::Name(const PresentedHoldName& name)
 void PresentedHolds::Take(VerbDispatcher& verbs, const PresentedHoldName& name, const CompiledVerbBinding& binding,
                           std::span<const AuthoredValue> inputs, const VerbInvocationSource& source)
 {
-    assert(source.GravityFrame == nullptr && "a hold is taken as the pass ends, when a frame its source names may be gone");
+    assert(source.GravityFrame == nullptr && "a lease takes no gravity frame, and one named here may be gone as the pass ends");
     Hold& hold = Name(name);
     // Another verb's lease is another hold, which taking this one would not replace.
     if (hold.Binding.Verb != binding.Verb)
