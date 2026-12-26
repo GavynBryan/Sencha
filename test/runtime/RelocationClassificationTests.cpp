@@ -49,6 +49,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "SightTarget",
     "sencha.attachment",
     "sencha.attachment_set",
+    "sencha.socket_stand_in",
     "sencha.navigation.link",
     "sencha.fluid_solid_tile",
     // Records of what happened where it happened, which stay there.

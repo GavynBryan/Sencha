@@ -15,6 +15,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 
 using namespace attach_test;
 
@@ -27,6 +28,7 @@ struct Beams : ::testing::Test, AttachFixture
     FixedSimulationLoop Clock{ 1.0 / 60.0 };
     std::optional<BeamOperations> Operations;
     LeaseOwner Holder;
+    AuthoredValue WithoutSocket;
 
     Beams()
     {
@@ -44,7 +46,7 @@ struct Beams : ::testing::Test, AttachFixture
     VerbAdmission Hold(LeaseStep step, std::string_view follows, const AuthoredValue& point = {},
                        const AuthoredValue& target = {}, float range = 30.0f, EntityId from = {})
     {
-        AuthoredArguments arguments(13);
+        AuthoredArguments arguments(14);
         arguments.Set(0, AuthoredValue::Entity(from.IsValid() ? from : Body));
         arguments.Set(1, AuthoredValue::Asset(AssetRef{ AssetType::StaticMesh, "asset://meshes/prop.smesh" }));
         arguments.Set(2, AuthoredValue::Asset(AssetRef{ AssetType::Material, "asset://materials/prop.smat" }));
@@ -53,9 +55,10 @@ struct Beams : ::testing::Test, AttachFixture
         arguments.Set(5, target);
         arguments.Set(6, AuthoredValue::Float(range));
         arguments.Set(7, AuthoredValue::String("hand_r"));
-        arguments.Set(9, AuthoredValue::Float(0.1));
-        arguments.Set(11, AuthoredValue::Float(0.0));
+        arguments.Set(9, WithoutSocket);
+        arguments.Set(10, AuthoredValue::Float(0.1));
         arguments.Set(12, AuthoredValue::Float(0.0));
+        arguments.Set(13, AuthoredValue::Float(0.0));
         VerbInvocation call;
         call.Arguments = step == LeaseStep::Release ? nullptr : &arguments;
         call.Step = step;
@@ -65,14 +68,14 @@ struct Beams : ::testing::Test, AttachFixture
 
     VerbAdmission Timed(const Vec3d& to, float seconds, EntityId from = {})
     {
-        AuthoredArguments arguments(9);
+        AuthoredArguments arguments(10);
         arguments.Set(0, AuthoredValue::Entity(from.IsValid() ? from : Body));
         arguments.Set(1, Point(to));
         arguments.Set(2, AuthoredValue::Asset(AssetRef{ AssetType::StaticMesh, "asset://meshes/prop.smesh" }));
         arguments.Set(3, AuthoredValue::Asset(AssetRef{ AssetType::Material, "asset://materials/prop.smat" }));
-        arguments.Set(6, AuthoredValue::Float(0.1));
-        arguments.Set(7, AuthoredValue::Float(seconds));
-        arguments.Set(8, AuthoredValue::Float(0.0));
+        arguments.Set(7, AuthoredValue::Float(0.1));
+        arguments.Set(8, AuthoredValue::Float(seconds));
+        arguments.Set(9, AuthoredValue::Float(0.0));
         VerbInvocation call;
         call.Arguments = &arguments;
         return CallGeneratedVerb(*Operations, AuthoredApiDefinition<BeamOperations>::Name_Beam, call).Status;
@@ -168,6 +171,43 @@ TEST_F(Beams, AHeldBeamEndsAtATargetOrAlongItsStartsAim)
         << "seven metres along the body's aim, from its origin";
 
     EXPECT_EQ(Hold(LeaseStep::Update, "target"), VerbAdmission::InvalidArguments) << "a target end names no target";
+}
+
+// As through a view model: it starts there, is not hidden with the body, and goes on
+// from the body when the stand-in is gone.
+TEST_F(Beams, AHeldBeamStartsAtTheStandInsSocketAndAtTheBodysOnceThatIsGone)
+{
+    const EntityId standIn = MakeBody(kElsewhere);
+    Entities.TryGet<LocalTransform>(standIn)->Value.Position = Vec3d(0.0f, 10.0f, 0.0f);
+    Entities.AddComponent<SocketStandIn>(Body, SocketStandIn{ standIn });
+    const Vec3d end = Hand() + Vec3d(0.0f, 0.0f, -5.0f);
+    ASSERT_EQ(Hold(LeaseStep::Acquire, "point", Point(end)), VerbAdmission::Accepted);
+    Frame();
+    (void)DispatchPartitionMoves(Entities);
+    const EntityId drawn = Drawn();
+    EXPECT_NEAR(Local(drawn).Scale.Z, Vec3d(0.0f, 10.0f, 5.0f).Magnitude(), 1.0e-4f);
+    EXPECT_EQ(std::as_const(Entities).TryGet<PresentedWith>(drawn)->Root, standIn);
+    EXPECT_EQ(Entities.GetEntityPartition(drawn), kElsewhere);
+
+    Entities.DestroyEntity(standIn);
+    Frame();
+    (void)DispatchPartitionMoves(Entities);
+    EXPECT_EQ(Drawn(), drawn) << "the same beam";
+    EXPECT_NEAR(Local(drawn).Scale.Z, 5.0f, 1.0e-4f);
+    EXPECT_EQ(std::as_const(Entities).TryGet<PresentedWith>(drawn)->Root, Body);
+    EXPECT_EQ(Entities.GetEntityPartition(drawn), kZone);
+}
+
+TEST_F(Beams, ABeamFromAStartWithoutTheSocketStartsWhereItIsToldForThatOrIsNotShown)
+{
+    const EntityId bare = Entities.CreateEntity(kZone);
+    (void)ComponentStorageTraits<LocalTransform>::Add(Entities, bare, LocalTransform{});
+    const AuthoredValue end = Point(Vec3d(0.0f, 1.0f, -4.0f));
+    EXPECT_EQ(Hold(LeaseStep::Acquire, "point", end, {}, 30.0f, bare), VerbAdmission::Refused);
+    WithoutSocket = Point(Vec3d(0.0f, 1.0f, 0.0f));
+    ASSERT_EQ(Hold(LeaseStep::Acquire, "point", end, {}, 30.0f, bare), VerbAdmission::Accepted);
+    Frame();
+    EXPECT_NEAR(Local(Drawn()).Scale.Z, 4.0f, 1.0e-4f);
 }
 
 TEST_F(Beams, ABeamGoesWhenLetGoWhenItsHolderGoesAndWhenItsTimeIsUp)
@@ -275,14 +315,14 @@ TEST(BeamsUnpresented, AMachineThatPresentsNothingShowsNoBeam)
     FixedSimulationLoop clock(1.0 / 60.0);
     fixture.Entities.AddResource<BeamState>(fixture.Entities);
     BeamOperations operations(fixture.Entities, clock, verbs);
-    AuthoredArguments arguments(9);
+    AuthoredArguments arguments(10);
     arguments.Set(0, AuthoredValue::Entity(fixture.Body));
     arguments.Set(1, AuthoredValue::Vector({ .Components = { 0.0, 0.0, -5.0, 0.0 }, .Length = 3 }));
     arguments.Set(2, AuthoredValue::Asset(AssetRef{ AssetType::StaticMesh, "asset://meshes/prop.smesh" }));
     arguments.Set(3, AuthoredValue::Asset(AssetRef{ AssetType::Material, "asset://materials/prop.smat" }));
-    arguments.Set(6, AuthoredValue::Float(0.1));
     arguments.Set(7, AuthoredValue::Float(0.1));
-    arguments.Set(8, AuthoredValue::Float(0.0));
+    arguments.Set(8, AuthoredValue::Float(0.1));
+    arguments.Set(9, AuthoredValue::Float(0.0));
     VerbInvocation call;
     call.Arguments = &arguments;
     EXPECT_EQ(CallGeneratedVerb(operations, AuthoredApiDefinition<BeamOperations>::Name_Beam, call).Status,
