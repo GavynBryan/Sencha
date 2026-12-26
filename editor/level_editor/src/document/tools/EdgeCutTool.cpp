@@ -4,15 +4,12 @@
 
 #include <array>
 
-
-
-
 #include "brush/BrushOps.h"
 #include "brush/BrushValidation.h"
 #include "document/EditorScene.h"
 #include "meshedit/ManipulationSink.h"
 #include "meshedit/MeshEditService.h"
-#include "meshedit/MeshElements.h"
+#include "brush/MeshElements.h"
 #include "overlay/EditorOverlayState.h"
 #include "selection/SelectableRef.h"
 #include "tools/ToolContext.h"

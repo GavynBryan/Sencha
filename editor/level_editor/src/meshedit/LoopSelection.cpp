@@ -1,6 +1,6 @@
 #include "LoopSelection.h"
 
-#include "MeshElements.h"
+#include "brush/MeshElements.h"
 #include "brush/BrushOps.h"
 
 #include <algorithm>

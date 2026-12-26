@@ -1,7 +1,7 @@
 #include "RotateManipulator.h"
 
 #include "ManipulatorTargets.h"
-#include "meshedit/MeshElements.h"
+#include "brush/MeshElements.h"
 #include "SelectionPivot.h"
 #include "EditorTheme.h"
 #include "handles/GizmoMath.h"

@@ -5,9 +5,9 @@
 #include "CookedSmapReaders.h"
 #include "brush/BrushOps.h"
 #include "document/BrushComponents.h"
-#include "document/DocumentCook.h"
+#include "cook/DocumentCook.h"
 #include "document/EditorDocument.h"
-#include "document/FluidSurfaceCook.h"
+#include "cook/FluidSurfaceCook.h"
 
 #include <assets/static_mesh/MeshLoader.h>
 #include <assets/static_mesh/MeshValidation.h>
@@ -82,7 +82,7 @@ protected:
     {
         const std::string level = (Root / "levels/pool.sscene").generic_string();
         EXPECT_TRUE(Doc.SaveAs(level));
-        return CookDocument(level, Root, 16.0, &Logging, nullptr, {}, { .ForceRebuild = rebuild });
+        return CookDocument(level, Root, &Logging, nullptr, { .ForceRebuild = rebuild });
     }
 
     // The cooked entity that holds fluid.

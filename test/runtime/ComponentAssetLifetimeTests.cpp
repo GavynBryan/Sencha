@@ -7,6 +7,8 @@
 // they have to agree, because the same component is destroyed the same way in
 // both cases.
 
+#include "../support/WavBytes.h"
+
 #include <core/assets/LooseFile.h>
 #include <gtest/gtest.h>
 
@@ -20,6 +22,7 @@
 #include <audio/AudioSourceComponent.h>
 #include <audio/MixState.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/io/FileBytes.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
 #include <physics/components/FluidVolume.h>
@@ -28,7 +31,6 @@
 #include <world/serialization/SceneSerializer.h>
 
 #include <cstdint>
-#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -41,37 +43,9 @@ namespace
     constexpr std::string_view kSoundPath = "asset://sounds/test/tone.sdata";
     constexpr std::string_view kMixPath = "asset://mix/test/water.sdata";
 
-    // A four-sample mono PCM wave. Written rather than fixtured because the
-    // asset under test only has to be loadable and releasable; nothing here
-    // listens to it.
     void WriteTinyWav(const std::filesystem::path& path)
     {
-        const std::int16_t samples[4] = { 0, 8000, 0, -8000 };
-        const std::uint32_t dataBytes = sizeof(samples);
-        const std::uint32_t sampleRate = 8000;
-        const std::uint16_t channels = 1;
-        const std::uint16_t bitsPerSample = 16;
-        const std::uint32_t byteRate = sampleRate * channels * bitsPerSample / 8;
-        const std::uint16_t blockAlign = channels * bitsPerSample / 8;
-
-        std::ofstream out(path, std::ios::binary | std::ios::trunc);
-        const auto u32 = [&out](std::uint32_t v) { out.write(reinterpret_cast<const char*>(&v), 4); };
-        const auto u16 = [&out](std::uint16_t v) { out.write(reinterpret_cast<const char*>(&v), 2); };
-
-        out.write("RIFF", 4);
-        u32(36 + dataBytes);
-        out.write("WAVE", 4);
-        out.write("fmt ", 4);
-        u32(16);
-        u16(1); // PCM
-        u16(channels);
-        u32(sampleRate);
-        u32(byteRate);
-        u16(blockAlign);
-        u16(bitsPerSample);
-        out.write("data", 4);
-        u32(dataBytes);
-        out.write(reinterpret_cast<const char*>(samples), dataBytes);
+        ASSERT_TRUE(WriteFileBytes(path, MakeWavBytes(8000, 1, std::vector<std::int16_t>{ 0, 8000, 0, -8000 })));
     }
 
     class ComponentAssetLifetimeTest : public ::testing::Test

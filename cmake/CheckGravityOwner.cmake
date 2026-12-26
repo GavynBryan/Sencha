@@ -15,7 +15,7 @@ set(OWNER "engine/include/world/WorldGravity.h")
 set(STANDARD_GRAVITY "(^|[^0-9A-Za-z_.])9\\.8[0-9]*")
 
 set(SOURCES "")
-foreach(tree engine cook editor templates example app tools)
+foreach(tree engine cook level editor templates example app tools)
     foreach(extension h hpp inl cpp)
         file(GLOB_RECURSE found RELATIVE "${REPO}" "${REPO}/${tree}/*.${extension}")
         list(APPEND SOURCES ${found})

@@ -1,8 +1,8 @@
 #include "FluidSurfaceDraws.h"
 
-#include "document/BrushCookInput.h"
+#include "cook/BrushCookInput.h"
 #include "document/EditorScene.h"
-#include "document/FluidSurfaceCook.h"
+#include "cook/FluidSurfaceCook.h"
 #include "document/FluidSurfaceGrid.h"
 
 #include <assets/cook/BrushGeometryCook.h>

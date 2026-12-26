@@ -8,7 +8,7 @@
 #include "editmodes/IManipulator.h"
 #include "document/EditorScene.h"
 #include "brush/BrushMesh.h"
-#include "meshedit/MeshElements.h"
+#include "brush/MeshElements.h"
 #include "selection/SelectionService.h"
 #include "viewport/EditorViewport.h"
 

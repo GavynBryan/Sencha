@@ -1,5 +1,6 @@
 #include "project/TextureImportStore.h"
 
+#include <assets/cook/CookedCache.h>
 #include <assets/texture/TextureFormat.h>
 
 #include <cstring>
@@ -26,7 +27,7 @@ std::string TextureSourceLocation::MetaFile() const
 
 std::string TextureSourceLocation::CookedFile() const
 {
-    return (std::filesystem::path(Root) / ".cooked" / (RelPath + ".stex")).string();
+    return (std::filesystem::path(Root) / CookedFilePath(RelPath + ".stex")).string();
 }
 
 std::optional<TextureSourceLocation> ResolveTextureSource(

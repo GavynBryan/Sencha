@@ -3,7 +3,7 @@
 #include "authoring/AbilityConditionText.h"
 
 #include "data/DataPath.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 
 #include <array>
 #include <format>

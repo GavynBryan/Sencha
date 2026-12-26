@@ -1,7 +1,7 @@
 #include "authoring/ParticleEmitterEdits.h"
 
 #include "data/DataPath.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "identity/RandomKey.h"
 
 #include <core/metadata/DataSchema.h>

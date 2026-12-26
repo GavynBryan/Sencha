@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/json/JsonValue.h>
 #include <math/Vec.h>
 #include <zone/ZoneDemand.h>
 #include <zone/ZoneId.h>
@@ -55,3 +56,7 @@ struct WorldViewSettings
 [[nodiscard]] WorldPartitionStreamingConfig
 ResolvePreviewStreamingConfig(const WorldPartitionManifest& manifest, ZoneId focus,
                               const WorldViewSettings& view);
+
+void WriteWorldViewSettings(const WorldViewSettings& view, JsonValue::Object& state);
+// What `state` does not say stays as it is.
+void ReadWorldViewSettings(const JsonValue& state, WorldViewSettings& view);

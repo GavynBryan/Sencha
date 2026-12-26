@@ -1,7 +1,7 @@
 # Scene composition: prefabs that place, extend and include
 
 A `.sscene` is composed by one resolver, `ResolveSceneComposition`
-(`editor/common/src/scene_source/SceneComposition.h`). Kyusu's live projection
+(`level/src/scene_source/SceneComposition.h`). Kyusu's live projection
 and the cook both consume it, so they cannot disagree. The runtime never
 composes: it loads the flattened `.smap` the cook writes. Component values
 merge through the shared operator (`docs/assets/composition.md`).
@@ -58,7 +58,7 @@ cooked format alone: a derived prefab cooks to an ordinary flat map.
 
 ## Upgrading a project
 
-`UpgradeSceneSourceText` (`editor/common/src/scene_source/SceneSourceUpgrade.h`)
+`UpgradeSceneSourceText` (`level/src/scene_source/SceneSourceUpgrade.h`)
 rewrites one file's text at format 3, and `kyusu_batch` runs it over a
 project:
 

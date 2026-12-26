@@ -1,7 +1,7 @@
 #include "SceneAlone.h"
 
-#include "EditorDocument.h"
-#include "EditorScene.h"
+#include "document/EditorDocument.h"
+#include "document/EditorScene.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 

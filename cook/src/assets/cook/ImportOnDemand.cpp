@@ -253,7 +253,7 @@ namespace
             whyNot = "importer produced no artifacts";
             return false;
         }
-        const std::string requiredPrefix = std::string(kCookedCacheDirName) + "/";
+        const std::string requiredPrefix = CookedFilePath({});
         for (const CookedArtifact& artifact : artifacts)
         {
             if (!artifact.FileRelPath.starts_with(requiredPrefix))
