@@ -9,7 +9,7 @@
 
 namespace
 {
-bool Duration(float seconds)
+bool IsDuration(float seconds)
 {
     return std::isfinite(seconds) && seconds >= 0.0f;
 }
@@ -20,9 +20,14 @@ PresentationClock PresentationClock::At(const FixedSimulationLoop& clock, double
     return { .Tick = clock.GetTickIndex(), .Alpha = presentationAlpha, .TickSeconds = clock.GetFixedDt() };
 }
 
+PresentationClock PresentationClock::JustAfter(std::uint64_t tick, double tickSeconds)
+{
+    return { .Tick = tick + 1, .Alpha = 0.0, .TickSeconds = tickSeconds };
+}
+
 bool IsValidEffectEnvelope(const EffectEnvelope& envelope)
 {
-    return Duration(envelope.Attack) && Duration(envelope.Hold) && Duration(envelope.Release);
+    return IsDuration(envelope.Attack) && IsDuration(envelope.Hold) && IsDuration(envelope.Release);
 }
 
 EffectEnvelope WithoutSuddenRamps(EffectEnvelope envelope)

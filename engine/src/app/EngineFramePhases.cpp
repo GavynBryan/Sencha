@@ -69,6 +69,7 @@
 #include <platform/PlatformServices.h>
 #include <platform/SdlWindow.h>
 #include <platform/SdlWindowService.h>
+#include <presentation/EffectResources.h>
 #include <render/MeshTints.h>
 
 namespace
@@ -1025,8 +1026,10 @@ void Engine::RegisterSimulationFramePhases()
         (void)RunPresentationPhase(engine.Schedule(), config, *ctx.Runtime, entities, zones.Visible,
                                    presentedExtent);
         entities.GetResource<CameraRightingState>().ReportRefusals(rightingLog);
-        // Here and not at extraction, so that a host with no window drops the ones that end.
-        PresentMeshTints(entities, ctx.Runtime->GetSimulationClock(), rf.Presentation.Alpha);
+        // Here and not at extraction, so that a host with no window, or a minimized one, drops what ends.
+        const PresentationClock now = PresentationClock::At(ctx.Runtime->GetSimulationClock(), rf.Presentation.Alpha);
+        PresentEffects<AttachedLightState>(entities, now);
+        PresentEffects<MeshTints>(entities, now);
 
 #ifdef SENCHA_ENABLE_UI
         engine.PublishWindowView();
@@ -1282,8 +1285,6 @@ void Engine::RegisterPresentationFramePhases(Game& game)
         // body is drawn at in this same pass.
         PlaceAttachments(entities, ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
         PlaceContactLines(entities, ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
-        PresentAttachedLights(entities, ctx.Runtime->GetSimulationClock(),
-                              ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
 
         const PlatformServices* platform = engine.TryPlatform();
         const SdlWindow* window = platform != nullptr ? platform->Windows.GetPrimaryWindow() : nullptr;

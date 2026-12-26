@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <vector>
 
-class FixedSimulationLoop;
 
 struct AttachedLightSettings
 {
@@ -53,6 +52,3 @@ private:
 
     std::vector<Held> Lights;
 };
-
-// Advances the World's worn lights to this frame's presentation time.
-void PresentAttachedLights(World& world, const FixedSimulationLoop& clock, double presentationAlpha);

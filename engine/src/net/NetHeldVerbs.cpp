@@ -32,16 +32,17 @@ void NetNameHeldVerbs(std::span<const HeldLease> held, const VerbRegistry& verbs
 }
 
 void NetHeldVerbPresenter::TakeAsTold(const NetFactStore::Fact& fact, VerbDispatcher& verbs, const NetWireNames& names,
-                                      const PresentedHoldName& name, std::uint64_t tick)
+                                      const PresentedHoldName& name)
 {
     NetCosmeticVerb verb;
     CompiledVerbBinding binding;
     const NetDecodeResult read = NetDecodeCosmeticVerb(fact.Bytes, names, verb);
     if (read == NetDecodeResult::Absent)
         return;
+    // At no tick, which is this machine's own now: the authority's says nothing of the clock effects are timed by here.
     if (read == NetDecodeResult::Ok
         && NetBindCosmeticVerb(verb, VerbKind::Lease, verbs.Registry(), binding) == VerbAdmission::Accepted)
-        Holds.Take(verbs, name, binding, {}, { .Producer = name.Of, .Tick = tick, .Scope = AuthoredScope::Cosmetic });
+        Holds.Take(verbs, name, binding, {}, { .Producer = name.Of, .Scope = AuthoredScope::Cosmetic });
     else
         Holds.Refuse(verbs, name);
 }
@@ -70,11 +71,11 @@ void NetHeldVerbPresenter::Present(World& world, VerbDispatcher& verbs, const Ne
         const PresentedHoldName name{ .Of = Holder, .What = fact.Key.Id };
         // Told again, it was taken again with other arguments.
         if (fact.Version > LastTold || !Holds.Keep(verbs, world, name))
-            TakeAsTold(fact, verbs, names, name, tick);
+            TakeAsTold(fact, verbs, names, name);
         newest = std::max(newest, fact.Version);
     }
     LastTold = newest;
-    Holds.EndPass(verbs, { .Producer = Holder, .Tick = tick, .Scope = AuthoredScope::Cosmetic });
+    Holds.EndPass(verbs, { .Producer = Holder, .Scope = AuthoredScope::Cosmetic });
     if (told.empty())
         world.DestroyEntity(Holder);
 }

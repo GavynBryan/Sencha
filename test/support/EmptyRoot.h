@@ -6,7 +6,8 @@
 #include <string>
 #include <system_error>
 
-// A content root with nothing in it, for as long as this lives. One to a test.
+// A content root with nothing in it, for as long as this lives. Named for the running test, in the folder
+// TestMain.cpp gives each test program, so a test may have one at a time.
 class EmptyRoot
 {
 public:

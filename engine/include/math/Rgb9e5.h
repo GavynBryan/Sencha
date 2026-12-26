@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-// The brightest channel three 9-bit mantissas under one 5-bit exponent hold.
+// The largest value one channel can hold.
 inline constexpr float kRgb9e5Max = 65408.0f;
 
 // A linear colour in the bit layout of VK_FORMAT_E5B9G9R9_UFLOAT_PACK32, clamped to [0, kRgb9e5Max].

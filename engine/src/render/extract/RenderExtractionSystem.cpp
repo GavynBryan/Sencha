@@ -223,7 +223,12 @@ std::optional<MeshDrawInstance> RenderExtractionSystem::EmitMesh(const MeshRow<R
     EmitMeshSections(instance, *mesh, *sectionMaterials, caches.Materials, target.Queue);
     if (target.Outlines != nullptr)
         if (RenderQueue* mask = target.Outlines->QueueFor(row.Entity))
-            EmitMeshSections(instance, *mesh, *sectionMaterials, caches.Materials, *mask);
+        {
+            // The mask has no colour, so what differs only by tint draws together there.
+            MeshDrawInstance outlined = instance;
+            outlined.Tint = {};
+            EmitMeshSections(outlined, *mesh, *sectionMaterials, caches.Materials, *mask);
+        }
     return instance;
 }
 

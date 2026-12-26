@@ -1,9 +1,7 @@
 #include <camera/CameraFovScaleVerbs.h>
 
-#include <presentation/EffectTiming.h>
 #include <camera/CameraFovScale.h>
-#include <ecs/World.h>
-#include <time/SimClock.h>
+#include <presentation/EffectResources.h>
 
 VerbAdmission CameraFovScaleOperations::Pulse(const VerbInvocation& invocation, float scale, float attack, float hold,
                                               float release, std::optional<EntityId> subject)
@@ -21,8 +19,7 @@ VerbAdmission CameraFovScaleOperations::Hold(const VerbInvocation& invocation, f
 
 VerbAdmission CameraFovScaleOperations::EndHold(const VerbInvocation& invocation)
 {
-    if (CameraFovScaleState* state = Entities->TryGetResource<CameraFovScaleState>())
-        state->Release(invocation.Owner, EffectTickOf(invocation, *Clock), Clock->GetFixedDt());
+    EndHeldEffects<CameraFovScaleState>(*Entities, invocation, *Clock);
     return VerbAdmission::Accepted;
 }
 
@@ -39,6 +36,6 @@ VerbAdmission CameraFovScaleOperations::Start(const VerbInvocation& invocation, 
                                   : EffectTiming::Once(envelope, tick),
                    .Subject = subject.value_or(EntityId{}),
                    .Scale = scale },
-                 { .Tick = tick + 1, .Alpha = 0.0, .TickSeconds = Clock->GetFixedDt() });
+                 PresentationClock::JustAfter(tick, Clock->GetFixedDt()));
     return VerbAdmission::Accepted;
 }

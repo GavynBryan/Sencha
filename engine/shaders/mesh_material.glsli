@@ -47,7 +47,7 @@ vec3 TintGlow()
 {
     uint packed = pushData.TintGlow;
     vec3 mantissas = vec3(packed & 0x1FFu, (packed >> 9) & 0x1FFu, (packed >> 18) & 0x1FFu);
-    return mantissas * exp2(float(packed >> 27) - 24.0);
+    return mantissas * exp2(float(packed >> 27) - 24.0); // 15 of bias and 9 of mantissa
 }
 
 // A shader whose colours are its own takes them through these two: mesh-tints.md.

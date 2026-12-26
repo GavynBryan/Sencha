@@ -26,17 +26,20 @@ Held tints lie over each other in the order they were first taken, and every fla
 covers half hides half of what is under it. Glows add up.
 
 **A hold taken again** by the same holder on the same entity eases from the tint it shows now to the new one over
-`attack`, also when it was let go in the same tick, which is how a logic graph's step that is come to again takes it. So
-a graph that watches a value follows it by taking its hold again with the new `amount`. A client is told of a held
-tint as of every lasting cosmetic lease, and shows it however late it joined.
+`attack`. That holds also where it was let go in the same tick, as it is when a logic graph comes back to the step that
+holds it. So a graph follows a changing value by taking its hold again with the new `amount`. Taken again and refused,
+the tint that was held stays.
+
+A client shows every tint the host holds, also one that was held before it joined
+([lasting-facts.md](../architecture/lasting-facts.md)), and eases it in from when it is told.
 
 **Reduced flashing** (`render.reduced_flashing`) makes no rise or fade shorter than a quarter of a second and takes the
 glow out of `mesh.tint`. A held tint keeps its glow.
 
 ## How it draws
 
-`PresentMeshTints` settles each entity's tints into one, once a frame, before anything is extracted, and
-on a host with no window too, so that what has ended is dropped there.
+`MeshTints::Update` settles each entity's tints into one, once a frame, before anything is extracted. It runs also on a
+host with no window or a minimized one, so that what has ended is dropped there.
 Extraction puts it on the entity's draw items as two words (`PackedMeshTint`), and the mesh pass gives them to the
 shader. `SampleBaseColor` and `ResolveEmission` (`mesh_material.glsli`) apply it after the textures, so a dark or a
 textured mesh flashes as brightly as a plain one, and light falls on the tinted colour as it did on the old. A mesh's own
@@ -54,6 +57,5 @@ Meshes draw together only when their tints are equal, so a tinted mesh is a draw
 extraction looks nothing up.
 
 At most 256 flashes run at once in a World (`MeshTints::kMaxFlashes`). One more ends the one that had the least time
-left, and nothing reports it: a flash lasts a moment, and the limit is above one on every mesh of a crowded view. A held
-tint is not counted and never gives way. There is one for each lease on it, and one that was let go is gone when its
-release ends.
+left, and nothing reports it, since a flash is over in a moment anyway. A held tint is not counted and never gives way.
+There is one for each holder on each mesh, and it is gone once it was let go and its release has ended.

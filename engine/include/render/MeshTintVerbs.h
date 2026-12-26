@@ -29,7 +29,8 @@ public:
         const VerbInvocation& invocation,
         SENCHA_TARGET("target") SENCHA_LABEL("Target") SENCHA_DESCRIPTION("The entity whose mesh takes the colour.")
             EntityId target,
-        SENCHA_ARG("color") SENCHA_LABEL("Color") SENCHA_DESCRIPTION("Linear red, green and blue.") Vec3d color,
+        SENCHA_ARG("color") SENCHA_LABEL("Color") SENCHA_DESCRIPTION("Linear red, green and blue.")
+            SENCHA_RANGE(0, 1) Vec3d color,
         SENCHA_ARG("amount") SENCHA_LABEL("Amount")
             SENCHA_DESCRIPTION("How much of the mesh's own colour it hides: 0 none, 1 all of it.") SENCHA_RANGE(0, 1)
                 float amount = 1.0f,
@@ -52,7 +53,8 @@ public:
         const VerbInvocation& invocation,
         SENCHA_TARGET("target") SENCHA_LABEL("Target") SENCHA_DESCRIPTION("The entity whose mesh takes the colour.")
             EntityId target,
-        SENCHA_ARG("color") SENCHA_LABEL("Color") SENCHA_DESCRIPTION("Linear red, green and blue.") Vec3d color,
+        SENCHA_ARG("color") SENCHA_LABEL("Color") SENCHA_DESCRIPTION("Linear red, green and blue.")
+            SENCHA_RANGE(0, 1) Vec3d color,
         SENCHA_ARG("amount") SENCHA_LABEL("Amount")
             SENCHA_DESCRIPTION("How much of the mesh's own colour it hides: 0 none, 1 all of it.") SENCHA_RANGE(0, 1)
                 float amount = 1.0f,
@@ -68,8 +70,6 @@ public:
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
-    void Release(const VerbInvocation& invocation);
-
     World* Entities;
     const FixedSimulationLoop* Clock;
 };

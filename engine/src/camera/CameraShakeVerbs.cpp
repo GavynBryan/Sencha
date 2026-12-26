@@ -2,11 +2,9 @@
 
 #include <assets/data/DataAssetCache.h>
 #include <authored/VerbDispatcher.h>
-#include <presentation/EffectTiming.h>
 #include <camera/CameraShake.h>
 #include <core/assets/AssetRef.h>
-#include <ecs/World.h>
-#include <time/SimClock.h>
+#include <presentation/EffectResources.h>
 
 #include <utility>
 
@@ -26,8 +24,7 @@ VerbAdmission CameraShakeOperations::Hold(const VerbInvocation& invocation, Auth
 
 VerbAdmission CameraShakeOperations::EndHold(const VerbInvocation& invocation)
 {
-    if (CameraShakeState* state = Entities->TryGetResource<CameraShakeState>())
-        state->Release(invocation.Owner, EffectTickOf(invocation, *Clock), Clock->GetFixedDt());
+    EndHeldEffects<CameraShakeState>(*Entities, invocation, *Clock);
     return VerbAdmission::Accepted;
 }
 
@@ -52,6 +49,6 @@ VerbAdmission CameraShakeOperations::Start(const VerbInvocation& invocation, boo
                                .Scale = scale,
                                .Seed = static_cast<std::uint64_t>(seed),
                                .Point = point };
-    state->Start(std::move(shake), { .Tick = tick + 1, .Alpha = 0.0, .TickSeconds = Clock->GetFixedDt() });
+    state->Start(std::move(shake), PresentationClock::JustAfter(tick, Clock->GetFixedDt()));
     return VerbAdmission::Accepted;
 }

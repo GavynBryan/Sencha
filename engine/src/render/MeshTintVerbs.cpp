@@ -1,10 +1,9 @@
 #include <render/MeshTintVerbs.h>
 
-#include <ecs/World.h>
+#include <presentation/EffectResources.h>
 #include <render/MeshTints.h>
 #include <render/StaticMeshComponent.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
-#include <time/SimClock.h>
 
 namespace
 {
@@ -47,19 +46,11 @@ VerbAdmission MeshTintOperations::Hold(const VerbInvocation& invocation, EntityI
     const VerbAdmission admission = AdmitTint(*Entities, tints, spec);
     if (admission == VerbAdmission::Accepted)
         tints->Hold(spec, EffectTickOf(invocation, *Clock), Clock->GetFixedDt(), invocation.Owner);
-    else
-        Release(invocation);
     return admission;
 }
 
 VerbAdmission MeshTintOperations::EndHold(const VerbInvocation& invocation)
 {
-    Release(invocation);
+    EndHeldEffects<MeshTints>(*Entities, invocation, *Clock);
     return VerbAdmission::Accepted;
-}
-
-void MeshTintOperations::Release(const VerbInvocation& invocation)
-{
-    if (MeshTints* tints = Entities->TryGetResource<MeshTints>())
-        tints->Release(invocation.Owner, EffectTickOf(invocation, *Clock), Clock->GetFixedDt());
 }

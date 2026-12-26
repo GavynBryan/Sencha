@@ -133,7 +133,8 @@ public:
         StaticMeshCache& Meshes;
         MaterialCache& Materials;
         const SkinnedMeshCache* SkinnedMeshes = nullptr;
-        Vec4 Tint = Vec4{ 1.0f, 1.0f, 1.0f, 1.0f };
+        // Multiplies the base colour of everything in the queue.
+        Vec4 BaseColorScale = Vec4{ 1.0f, 1.0f, 1.0f, 1.0f };
         // Nonzero draws the queue into the outline mask instead of shading it,
         // writing this slot where the surface passes the scene's depth.
         std::uint8_t OutlineStyleSlot = 0;

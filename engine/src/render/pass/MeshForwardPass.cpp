@@ -158,14 +158,14 @@ namespace
         return pipeline;
     }
 
-    MeshPushConstants MakePushConstants(const Material& material, const RenderQueueItem& item, Vec4 tint,
+    MeshPushConstants MakePushConstants(const Material& material, const RenderQueueItem& item, Vec4 scale,
                                         const TargetTextureTable& targets)
     {
         MeshPushConstants push{};
         // A decal's glow is scaled by its alpha as its colour is, so a fading mark loses both together.
         const float opacity = item.Mark.has_value() ? item.Mark->Opacity : 1.0f;
-        push.BaseColor = Vec4{ material.BaseColor.X * tint.X, material.BaseColor.Y * tint.Y,
-                               material.BaseColor.Z * tint.Z, material.BaseColor.W * tint.W * opacity };
+        push.BaseColor = Vec4{ material.BaseColor.X * scale.X, material.BaseColor.Y * scale.Y,
+                               material.BaseColor.Z * scale.Z, material.BaseColor.W * scale.W * opacity };
         push.EmissiveFactor = Vec4(material.EmissiveFactor.X, material.EmissiveFactor.Y,
                                    material.EmissiveFactor.Z, material.EmissiveStrength);
         push.NormalScale = material.NormalScale;
@@ -815,7 +815,7 @@ void MeshForwardPass::RecordItem(const FrameContext& frame, const DrawContext& c
         return;
 
     // Layout-scoped, so independent of whatever the submitter decides to rebind.
-    const MeshPushConstants push = MakePushConstants(*material, item, ctx.Tint, ctx.Materials.TargetTextures());
+    const MeshPushConstants push = MakePushConstants(*material, item, ctx.BaseColorScale, ctx.Materials.TargetTextures());
     vkCmdPushConstants(frame.Cmd, PipelineLayout, kPushStages, 0, sizeof(push), &push);
     ++Stats.MaterialSwitches;
 

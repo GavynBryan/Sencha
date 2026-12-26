@@ -36,8 +36,8 @@ inline constexpr float kReducedFlashingRampSeconds = 0.25f;
 
 [[nodiscard]] EffectEnvelope WithoutSuddenRamps(EffectEnvelope envelope);
 
-// Presentation time on the fixed clock: the last completed tick plus how far
-// this frame sits past it. A suspended simulation stops both, so effects pause
+// Presentation time on the fixed clock: the ticks completed plus how far this
+// frame sits past them. A suspended simulation stops both, so effects pause
 // with it, and nothing here depends on the frame rate.
 struct PresentationClock
 {
@@ -46,6 +46,8 @@ struct PresentationClock
     double TickSeconds = 1.0 / 60.0;
 
     [[nodiscard]] static PresentationClock At(const FixedSimulationLoop& clock, double presentationAlpha);
+    // The moment an effect begun by `tick` is zero seconds old.
+    [[nodiscard]] static PresentationClock JustAfter(std::uint64_t tick, double tickSeconds);
     [[nodiscard]] double Seconds() const { return (static_cast<double>(Tick) + Alpha) * TickSeconds; }
 };
 

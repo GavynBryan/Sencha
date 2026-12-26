@@ -1,4 +1,4 @@
-// A prefab says what changes where agents walk, by the component being there.
+// A scene says what changes where agents walk, by the component being there.
 
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
@@ -25,7 +25,7 @@ Registry EngineRegistry()
 }
 } // namespace
 
-TEST(NavigationGeometryAuthoring, ASceneKeepsWhichEntityCarriesIt)
+TEST(NavigationGeometryAuthoring, ASceneKeepsIt)
 {
     ComponentSerializerRegistry serializers;
     RegisterEngineSceneSerializers(serializers);

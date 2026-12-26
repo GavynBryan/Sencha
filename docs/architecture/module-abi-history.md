@@ -4611,6 +4611,11 @@ still runs, untinted.
 `CameraEffectClock` and `CameraEffectTickOf`. Whose view an effect is for is its own `Subject`, on `CameraShakeInstance`
 and `CameraFovPulse`, and no longer an argument of `Once` and `Held`. `CameraEffectStep` and `CameraViewIsOwnedBy`
 are in headers of those names. `camera/CameraEffectArguments.h` is gone. `kReducedFlashingRampSeconds` moved with the timing.
+`PresentEffects` and `EndHeldEffects` (`presentation/EffectResources.h`) are for any World resource of effects, and
+`PresentAttachedLights` is gone. `MeshForwardPass::DrawContext::Tint` is `BaseColorScale`.
+
+**A hold told over the network is taken at no tick.** A client took it at the authority's, which its own clock is not on,
+so what it showed could stay hidden or outlast its release.
 
 `NavigationGeometry` can be authored (`Nav Geometry`, chunk `NVGM`), additive to scene formats. `EncodeRgb9e5`
 (`math/Rgb9e5.h`) was the cook's `EncodeBakedDirectRgb9e5`. No save, wire or cooked format changes.

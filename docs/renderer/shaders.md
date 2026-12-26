@@ -221,7 +221,7 @@ layout(set = 1, binding = 0) uniform sampler2D BindlessTextures[1024]; // materi
 layout(set = 2, binding = 0) uniform sampler2DShadow        SpotShadowAtlas;
 layout(set = 2, binding = 1) uniform samplerCubeArrayShadow PointShadowCubes;
 layout(set = 2, binding = 2) uniform sampler3D ProbeVolumes[8 * 3];
-layout(push_constant) uniform MeshPush { ... } pushData;               // 112 bytes, FS only
+layout(push_constant) uniform MeshPush { ... } pushData;               // 124 bytes, either stage
 ```
 
 Vertex attribute locations are shared between the forward and shadow vertex

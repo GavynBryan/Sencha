@@ -2,11 +2,9 @@
 
 #include <attach/AttachedLight.h>
 #include <attach/Attachment.h>
-#include <presentation/EffectTiming.h>
 #include <core/assets/AssetRef.h>
 #include <core/assets/AssetStoreTable.h>
-#include <ecs/World.h>
-#include <time/SimClock.h>
+#include <presentation/EffectResources.h>
 
 #include <algorithm>
 #include <array>
@@ -103,17 +101,11 @@ AttachedLightOperations::AttachedLightOperations(World& world, const FixedSimula
 {
 }
 
-void AttachedLightOperations::Release(const VerbInvocation& invocation)
-{
-    if (AttachedLightState* state = Entities->TryGetResource<AttachedLightState>())
-        state->Release(invocation.Owner, EffectTickOf(invocation, *Clock), Clock->GetFixedDt());
-}
-
 VerbAdmission AttachedLightOperations::EndLight(const VerbInvocation& invocation)
 {
     if (Entities->TryGetResource<AttachedLightState>() == nullptr)
         return VerbAdmission::Unavailable;
-    Release(invocation);
+    EndHeldEffects<AttachedLightState>(*Entities, invocation, *Clock);
     return VerbAdmission::Accepted;
 }
 
@@ -132,7 +124,7 @@ VerbAdmission AttachedLightOperations::Light(const VerbInvocation& invocation, E
     spec.PeakScale = peakScale;
     if (!IsValidEffectEnvelope(spec.Envelope))
     {
-        Release(invocation);
+        EndHeldEffects<AttachedLightState>(*Entities, invocation, *Clock);
         return VerbAdmission::InvalidArguments;
     }
     PointLightComponent& light = spec.Attachment.Light;
@@ -149,6 +141,6 @@ VerbAdmission AttachedLightOperations::Light(const VerbInvocation& invocation, E
     const AttachResult result = state->Hold(*Entities, spec, EffectTickOf(invocation, *Clock), invocation.Owner);
     if (result == AttachResult::Attached || result == AttachResult::Updated)
         return VerbAdmission::Accepted;
-    Release(invocation);
+    EndHeldEffects<AttachedLightState>(*Entities, invocation, *Clock);
     return result == AttachResult::NotPresenting ? VerbAdmission::Unavailable : VerbAdmission::Refused;
 }

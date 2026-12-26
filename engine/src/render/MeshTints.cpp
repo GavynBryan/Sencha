@@ -7,15 +7,9 @@
 
 namespace
 {
-double EndsAfter(const EffectTiming& timing, double tickSeconds)
+double EndSeconds(const EffectTiming& timing, double tickSeconds)
 {
     return static_cast<double>(timing.StartTick) * tickSeconds + timing.ReleaseAt + timing.Envelope.Release;
-}
-
-// The moment an effect begun by `tick` is zero seconds old.
-PresentationClock JustAfter(std::uint64_t tick, double tickSeconds)
-{
-    return { .Tick = tick + 1, .Alpha = 0.0, .TickSeconds = tickSeconds };
 }
 } // namespace
 
@@ -31,23 +25,26 @@ void MeshTints::Flash(MeshTintSpec spec, std::uint64_t tick, double tickSeconds)
         spec.Envelope = WithoutSuddenRamps(spec.Envelope);
         spec.Tint.Glow = Vec3d::Zero();
     }
-    StartHeldEffect(Flashes, kMaxFlashes,
-                    FlashTint{ .Entity = spec.Entity, .Timing = EffectTiming::Once(spec.Envelope, tick), .Tint = spec.Tint },
-                    tickSeconds, [&](const FlashTint& flash) { return EndsAfter(flash.Timing, tickSeconds); });
+    StartEffectWithin(Flashes, kMaxFlashes,
+                      FlashTint{ .Entity = spec.Entity, .Timing = EffectTiming::Once(spec.Envelope, tick), .Tint = spec.Tint },
+                      tickSeconds, [&](const FlashTint& flash) { return EndSeconds(flash.Timing, tickSeconds); });
 }
 
 void MeshTints::Hold(MeshTintSpec spec, std::uint64_t tick, double tickSeconds, const LeaseOwner& holder)
 {
     if (ReducedFlashing)
         spec.Envelope = WithoutSuddenRamps(spec.Envelope);
-    Release(holder, tick, tickSeconds);
     auto held = std::ranges::find_if(HeldTints, [&](const HeldTint& before) {
-        return before.Taker == holder && before.Entity == spec.Entity;
+        return before.LastHolder == holder && before.Entity == spec.Entity;
     });
+    const MeshTint from = held != HeldTints.end()
+        ? held->ShownAt(held->Timing.Elapsed(PresentationClock::JustAfter(tick, tickSeconds)))
+        : MeshTint{};
+    // What it holds on any other mesh fades as this one is taken.
+    Release(holder, tick, tickSeconds);
     if (held == HeldTints.end())
-        held = HeldTints.insert(held, { .Entity = spec.Entity, .Taker = holder });
-    else
-        held->From = held->ShownAt(held->Timing.Elapsed(JustAfter(tick, tickSeconds)));
+        held = HeldTints.insert(held, { .Entity = spec.Entity, .LastHolder = holder });
+    held->From = from;
     held->To = spec.Tint;
     held->Timing = EffectTiming::Held(spec.Envelope, tick, holder);
 }
@@ -65,6 +62,7 @@ void MeshTints::LayOver(EntityId entity, const MeshTint& tint)
 
 void MeshTints::Update(const World& world, const PresentationClock& now)
 {
+    // Emptied and not cleared, so that a tint that stays allocates nothing each frame.
     for (auto& [entity, tint] : Shown)
         tint = {};
     const auto gone = [&](const auto& tint) { return !world.IsAlive(tint.Entity); };
@@ -85,10 +83,4 @@ PackedMeshTint MeshTints::On(EntityId entity) const
         return {};
     const auto shown = Shown.find(entity);
     return shown != Shown.end() ? Packed(shown->second) : PackedMeshTint{};
-}
-
-void PresentMeshTints(World& world, const FixedSimulationLoop& clock, double presentationAlpha)
-{
-    if (MeshTints* tints = world.TryGetResource<MeshTints>())
-        tints->Update(world, PresentationClock::At(clock, presentationAlpha));
 }

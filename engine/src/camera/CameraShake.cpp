@@ -53,7 +53,7 @@ CameraViewOffset EvaluateCameraShake(const CameraShakeProfile& profile, std::uin
 
 void CameraShakeState::Start(CameraShakeInstance shake, const PresentationClock& now)
 {
-    StartHeldEffect(Shakes, kCapacity, std::move(shake), now.TickSeconds, [&](const CameraShakeInstance& running) {
+    StartEffectWithin(Shakes, kCapacity, std::move(shake), now.TickSeconds, [&](const CameraShakeInstance& running) {
         return running.Timing.Level(running.Timing.Elapsed(now)) * running.Scale;
     });
 }

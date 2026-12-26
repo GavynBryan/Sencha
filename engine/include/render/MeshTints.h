@@ -10,7 +10,6 @@
 #include <unordered_map>
 #include <vector>
 
-class FixedSimulationLoop;
 class World;
 
 struct MeshTintSpec
@@ -53,7 +52,7 @@ private:
     {
         EntityId Entity;
         // Kept after Timing.Holder is let go, so that taking it again goes on from the fade.
-        LeaseOwner Taker;
+        LeaseOwner LastHolder;
         EffectTiming Timing{};
         MeshTint From{};
         MeshTint To{};
@@ -68,6 +67,3 @@ private:
     std::vector<FlashTint> Flashes;
     std::unordered_map<EntityId, MeshTint, EntityIdHash> Shown;
 };
-
-// Advances the World's tints to this frame's presentation time.
-void PresentMeshTints(World& world, const FixedSimulationLoop& clock, double presentationAlpha);

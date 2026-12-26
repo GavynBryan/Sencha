@@ -194,6 +194,17 @@ TEST(MeshTints, PastTheLimitTheFlashThatEndsSoonestGivesWayAndNoHeldOneDoes)
     EXPECT_EQ(scene.Tints.On(brief), PackedMeshTint{});
 }
 
+TEST(MeshTints, PastTheLimitTheNewestFlashStillLiesOnTop)
+{
+    TintScene scene;
+    const EntityId other = scene.PlaceWall();
+    scene.Flash(other, MeshTint::Of(kRed, 1.0f, 0.0f), { .Hold = 0.1f });
+    for (std::size_t i = 1; i < MeshTints::kMaxFlashes; ++i)
+        scene.Flash(scene.Wall, MeshTint::Of(kRed, 1.0f, 0.0f), { .Hold = 1.0f });
+    scene.Flash(scene.Wall, MeshTint::Of(kBlue, 1.0f, 0.0f), { .Hold = 1.0f });
+    EXPECT_EQ(scene.At(0.0), Packed(MeshTint::Of(kBlue, 1.0f, 0.0f)));
+}
+
 TEST(MeshTints, UnderReducedFlashingAFlashRisesSlowlyAndDoesNotGlow)
 {
     TintScene scene;
@@ -281,14 +292,16 @@ TEST(MeshTintVerbs, FlashesAndHoldsAndLetsGo)
     EXPECT_NEAR(CoverageOf(scene.At(0.1)), 0.5f, 0.005f);
 }
 
-TEST(MeshTintVerbs, AreRefusedOnAnEntityWithNoMeshAndLetGoWhatWasHeld)
+TEST(MeshTintVerbs, AreRefusedOnAnEntityWithNoMeshAndKeepWhatWasHeld)
 {
     TintVerbScene scene;
     const EntityId bare = scene.Entities.CreateEntity();
     const std::string_view hold = AuthoredApiDefinition<MeshTintOperations>::Name_Hold;
     ASSERT_EQ(scene.Step(hold, LeaseStep::Acquire, scene.Wall), VerbAdmission::Accepted);
+    const PackedMeshTint held = scene.At(0.1);
     EXPECT_EQ(scene.Step(hold, LeaseStep::Acquire, bare), VerbAdmission::Refused);
-    EXPECT_EQ(scene.At(0.1), PackedMeshTint{});
+    EXPECT_NE(held, PackedMeshTint{});
+    EXPECT_EQ(scene.At(0.1), held) << "as every other machine still shows it";
     EXPECT_EQ(scene.Step(AuthoredApiDefinition<MeshTintOperations>::Name_Flash, LeaseStep::None, bare),
               VerbAdmission::Refused);
 }

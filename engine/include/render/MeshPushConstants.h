@@ -6,7 +6,7 @@
 #include <array>
 #include <cstdint>
 
-// The GLSL twin is MeshPush in engine/shaders/mesh_material.glsli.
+// The GLSL twin is MeshPush in engine/shaders/mesh_material_values.glsli.
 struct MeshPushConstants
 {
     Vec4 BaseColor;

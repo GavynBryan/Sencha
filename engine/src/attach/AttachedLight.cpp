@@ -71,9 +71,3 @@ void AttachedLightState::Update(World& world, const PresentationClock& now)
         return false;
     });
 }
-
-void PresentAttachedLights(World& world, const FixedSimulationLoop& clock, double presentationAlpha)
-{
-    if (AttachedLightState* state = world.TryGetResource<AttachedLightState>())
-        state->Update(world, PresentationClock::At(clock, presentationAlpha));
-}
