@@ -114,10 +114,14 @@ TEST(CollisionChannels, ACharacterWalksThroughWhatItsProfileDoesNotMeet)
     BodyDesc block = Wall(2.0f, kOther);
     block.Motion = BodyMotion::Kinematic;
     block.Layer = CollisionLayer::Moving;
-    (void)world.AddBody(block);
+    const PhysicsBodyId prop = world.AddBody(With(block, kPropCollision));
 
     EXPECT_LT(WalkedAlongX(world, kCharacterCollision), 2.0f);
     EXPECT_GT(WalkedAlongX(world, ghost), 5.0f) << "a prop it does not meet held it";
+
+    world.RemoveBody(prop);
+    (void)world.AddBody(block);
+    EXPECT_LT(WalkedAlongX(world, ghost), 2.0f) << "a platform is of the level as well";
 }
 
 TEST(CollisionChannels, AShotPassesACharacterThatDoesNotMeetShot)

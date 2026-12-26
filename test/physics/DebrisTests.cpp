@@ -40,18 +40,21 @@ TEST(Debris, LiesOnTheLevelAndOnOtherDebris)
     EXPECT_NEAR(HeightOf(scene, upper), 3.0f * kHalf, kSettled);
 }
 
-TEST(Debris, RidesAPlatform)
+TEST(Debris, RidesAPlatformAsACrateDoes)
 {
     CarryScene scene;
     const EntityId lift =
         scene.Solid(CarryScene::At(Vec3d(0.0f, 0.2f, 0.0f)), Vec3d(2.0f, 0.2f, 2.0f), BodyMotion::Kinematic);
-    const EntityId debris = Debris(scene, Vec3d(0.0f, 0.7f, 0.0f));
+    const EntityId debris = Debris(scene, Vec3d(-1.0f, 0.7f, 0.0f));
+    const EntityId crate = scene.Box(Vec3d(1.0f, 0.7f, 0.0f), 10.0f, kHalf);
     scene.Tick(60);
     for (int tick = 0; tick < 60; ++tick)
     {
         scene.Entities().TryGet<LocalTransform>(lift)->Value.Position.Y += 1.0f * CarryScene::kDt;
         scene.Tick();
+        ASSERT_NEAR(HeightOf(scene, debris), HeightOf(scene, crate), 1.0e-4f) << tick;
     }
+    scene.Tick(30);
     EXPECT_NEAR(HeightOf(scene, debris), 1.4f + kHalf, kSettled);
 }
 
