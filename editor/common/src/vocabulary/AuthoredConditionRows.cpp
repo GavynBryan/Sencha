@@ -1,12 +1,13 @@
-#include "vocabulary/SequenceConditionRows.h"
+#include "vocabulary/AuthoredConditionRows.h"
 
 #include "data/DataArrayEdit.h"
 #include "json/JsonObjectEdit.h"
 #include "properties/PropertyMoveVerbs.h"
 #include "properties/PropertyTree.h"
 #include "properties/SettingProperties.h"
-#include "vocabulary/SequenceArgumentRows.h"
-#include "vocabulary/SequenceComparisonRows.h"
+#include "vocabulary/AuthoredComparisonRows.h"
+#include "vocabulary/AuthoredSubjectRows.h"
+#include "vocabulary/AuthoredValueRows.h"
 
 #include <core/json/JsonStringify.h>
 #include <core/metadata/DataSchema.h>
@@ -15,6 +16,7 @@
 #include <array>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,6 +25,7 @@ namespace
 {
 constexpr std::string_view kEntityCondition = "Entity has\xE2\x80\xA6";
 constexpr std::string_view kTagCondition = "Tag is\xE2\x80\xA6";
+constexpr std::string_view kGoneCondition = "Entity is gone";
 constexpr std::string_view kValueCondition = "Value is\xE2\x80\xA6";
 
 // The conditions that hold others, by the member that says so.
@@ -44,7 +47,7 @@ struct ConditionView
 {
     const JsonValue& Condition;
     const std::string& Key;
-    const VerbSequenceVocabulary& Vocabulary;
+    const AuthoringNames& Names;
     std::size_t Depth = 0;
 };
 
@@ -60,37 +63,18 @@ bool AnswersANumber(const AuthoredQueryDefinition& query)
     return IsNumberKind(UnwrapDataField(query.Result).Kind);
 }
 
-std::vector<std::string_view> ConditionQueries(const VerbSequenceVocabulary& vocabulary)
+std::vector<std::string_view> ConditionQueries(const AuthoringNames& names)
 {
-    std::vector<std::string_view> names;
-    if (vocabulary.Queries == nullptr)
-        return names;
-    for (const AuthoredQueryId id : vocabulary.Queries->Live())
+    std::vector<std::string_view> asked;
+    if (names.Queries == nullptr)
+        return asked;
+    for (const AuthoredQueryId id : names.Queries->Live())
     {
-        const AuthoredQueryDefinition& query = *vocabulary.Queries->Get(id);
+        const AuthoredQueryDefinition& query = *names.Queries->Get(id);
         if (UnwrapDataField(query.Result).Kind == DataFieldKind::Bool || AnswersANumber(query))
-            names.push_back(query.Name);
+            asked.push_back(query.Name);
     }
-    return names;
-}
-
-JsonValue NamesIn(std::string_view text)
-{
-    JsonValue::Array names;
-    std::size_t start = 0;
-    while (start <= text.size())
-    {
-        const std::size_t comma = std::min(text.find(',', start), text.size());
-        std::string_view name = text.substr(start, comma - start);
-        while (!name.empty() && name.front() == ' ')
-            name.remove_prefix(1);
-        while (!name.empty() && name.back() == ' ')
-            name.remove_suffix(1);
-        if (!name.empty())
-            names.emplace_back(std::string(name));
-        start = comma + 1;
-    }
-    return JsonValue(std::move(names));
+    return asked;
 }
 
 void AppendTagRows(const ConditionView& view, PropertyNode& row)
@@ -108,17 +92,7 @@ bool SetTags(JsonValue& condition, std::string_view clause, std::string_view val
         return false;
     if (FindMember(condition, "tags") == nullptr)
         SetMember(condition, "tags", JsonValue(JsonValue::Object{}));
-    SetMember(*FindMember(condition, "tags"), clause, NamesIn(value));
-    return true;
-}
-
-bool SetPort(JsonValue& condition, const VerbSequenceVocabulary& vocabulary, DataFieldKind kind,
-             std::string_view member, std::string_view port)
-{
-    const std::vector<std::string_view> ports = SequencePortsOfKind(vocabulary.Ports, kind);
-    if (std::ranges::find(ports, port) == ports.end())
-        return false;
-    SetMember(condition, member, JsonValue(std::string(port)));
+    SetMember(*FindMember(condition, "tags"), clause, JsonNamesFromText(value));
     return true;
 }
 
@@ -127,48 +101,77 @@ std::optional<std::string_view> WithoutPrefix(std::string_view key, std::string_
     return key.starts_with(prefix) ? std::optional(key.substr(prefix.size())) : std::nullopt;
 }
 
-void EntityRows(const ConditionView& view, PropertyNode& row)
+// The conditions about one thing: the member that names it, what it must be, and what else is asked of it.
+struct SubjectForm
 {
-    const std::string port = ReadMemberString(view.Condition, "entity");
-    row.Descriptor.Label = std::format("{} has", port);
-    row.Children.push_back(SequenceChoice(view.Key + ".entity", "Entity",
-                                          SequencePortsOfKind(view.Vocabulary.Ports, DataFieldKind::Entity), port));
-    row.Children.push_back(TextProperty(view.Key + ".has", "Components", ReadMemberNames(view.Condition, "has"),
-                                        "Component identities, separated by commas."));
-    AppendTagRows(view, row);
+    std::string_view Member;
+    DataFieldKind Kind = DataFieldKind::Entity;
+    std::string_view Label;
+    std::string_view Asks;
+    bool Has = false;
+    bool Tags = false;
+};
+constexpr SubjectForm kEntityForm{ .Member = "entity", .Label = "Entity", .Asks = "has", .Has = true, .Tags = true };
+constexpr SubjectForm kTagForm{ .Member = "tag", .Kind = DataFieldKind::GameplayTag, .Label = "Tag", .Asks = "is",
+                                .Tags = true };
+constexpr SubjectForm kGoneForm{ .Member = "gone", .Label = "Entity", .Asks = "is gone" };
+
+JsonValue SubjectIn(const JsonValue& condition, const SubjectForm& form)
+{
+    const JsonValue* written = FindMember(condition, form.Member);
+    return written != nullptr ? ReadingByName(*written) : JsonValue();
 }
 
-bool SetEntity(JsonValue& condition, const VerbSequenceVocabulary& vocabulary, std::string_view part,
-               std::string_view value)
+template <const SubjectForm& Form>
+void SubjectFormRows(const ConditionView& view, PropertyNode& row)
 {
-    if (part == "entity")
-        return SetPort(condition, vocabulary, DataFieldKind::Entity, "entity", value);
-    if (part == "has")
+    const std::vector<ReadableValue> offered = ReadableOfKind(view.Names.Sources, Form.Kind);
+    const JsonValue subject = SubjectIn(view.Condition, Form);
+    row.Descriptor.Label = std::format("{} {}", ReadableName(offered, subject), Form.Asks);
+    AppendSubjectRows(std::format("{}.{}", view.Key, Form.Member), std::string(Form.Label),
+                      { .Reading = &subject, .Offered = offered, .Names = view.Names }, row);
+    if (Form.Has)
+        row.Children.push_back(TextProperty(view.Key + ".has", "Components", ReadMemberNames(view.Condition, "has"),
+                                            "Component identities, separated by commas."));
+    if (Form.Tags)
+        AppendTagRows(view, row);
+}
+
+template <const SubjectForm& Form>
+bool SetSubjectForm(JsonValue& condition, const AuthoringNames& names, std::string_view part, std::string_view value)
+{
+    if (Form.Has && part == "has")
     {
-        SetMember(condition, "has", NamesIn(value));
+        SetMember(condition, "has", JsonNamesFromText(value));
         return true;
     }
-    const std::optional<std::string_view> clause = WithoutPrefix(part, "tags.");
-    return clause && SetTags(condition, *clause, value);
+    if (const std::optional<std::string_view> clause = WithoutPrefix(part, "tags."))
+        return Form.Tags && SetTags(condition, *clause, value);
+    if (!part.starts_with(Form.Member))
+        return false;
+    const std::vector<ReadableValue> offered = ReadableOfKind(names.Sources, Form.Kind);
+    const JsonValue subject = SubjectIn(condition, Form);
+    const std::string_view rest = part.substr(Form.Member.size());
+    const std::optional<JsonValue> edited = EditedSubject({ .Reading = &subject, .Offered = offered, .Names = names },
+                                                          rest.starts_with('.') ? rest.substr(1) : rest, value);
+    if (edited)
+        SetMember(condition, Form.Member, PortByName(*edited));
+    return edited.has_value();
 }
 
-void TagRows(const ConditionView& view, PropertyNode& row)
+std::optional<JsonValue> StartedSubject(const SubjectForm& form, const AuthoringNames& names)
 {
-    const std::string port = ReadMemberString(view.Condition, "tag");
-    row.Descriptor.Label = std::format("{} is", port);
-    row.Children.push_back(SequenceChoice(view.Key + ".tag", "Tag",
-                                          SequencePortsOfKind(view.Vocabulary.Ports, DataFieldKind::GameplayTag), port,
-                                          "Matches hierarchically: a tag counts as each of its parents."));
-    AppendTagRows(view, row);
-}
-
-bool SetTag(JsonValue& condition, const VerbSequenceVocabulary& vocabulary, std::string_view part,
-            std::string_view value)
-{
-    if (part == "tag")
-        return SetPort(condition, vocabulary, DataFieldKind::GameplayTag, "tag", value);
-    const std::optional<std::string_view> clause = WithoutPrefix(part, "tags.");
-    return clause && SetTags(condition, *clause, value);
+    const std::vector<ReadableValue> offered = ReadableOfKind(names.Sources, form.Kind);
+    const ReadableValue* starts = StartingEntity(offered, names);
+    if (starts == nullptr)
+        return std::nullopt;
+    JsonValue condition(JsonValue::Object{
+        { std::string(form.Member), PortByName(StartingReading(*starts, names)) } });
+    if (form.Has)
+        SetMember(condition, "has", JsonValue(JsonValue::Array{}));
+    else if (form.Tags)
+        SetMember(condition, "tags", JsonValue(JsonValue::Object{ { "any", JsonValue(JsonValue::Array{}) } }));
+    return condition;
 }
 
 std::string BoundText(const JsonValue* require, std::string_view bound)
@@ -180,9 +183,9 @@ std::string BoundText(const JsonValue* require, std::string_view bound)
 void QueryRows(const ConditionView& view, PropertyNode& row)
 {
     const std::string name = ReadMemberString(view.Condition, "query");
-    const AuthoredQueryDefinition* query = view.Vocabulary.Query(name);
+    const AuthoredQueryDefinition* query = view.Names.Query(name);
     row.Descriptor.Label = query != nullptr && !query->DisplayName.empty() ? query->DisplayName : name;
-    row.Children.push_back(SequenceChoice(view.Key + ".query", "Query", ConditionQueries(view.Vocabulary), name));
+    row.Children.push_back(OpenChoiceProperty(view.Key + ".query", "Query", ConditionQueries(view.Names), name));
     if (query != nullptr && AnswersANumber(*query))
     {
         const JsonValue* require = FindMember(view.Condition, "require");
@@ -198,8 +201,8 @@ void QueryRows(const ConditionView& view, PropertyNode& row)
                                               expect == nullptr || !expect->IsBool() || expect->AsBool()));
     }
     if (query != nullptr)
-        AppendArgumentRows(view.Key, query->Arguments, FindMember(view.Condition, "arguments"),
-                           { .Vocabulary = view.Vocabulary }, row);
+        AppendAuthoredFieldRows(view.Key + ".arguments", query->Arguments, FindMember(view.Condition, "arguments"),
+                                view.Names, row);
 }
 
 JsonValue QueryConditionOf(const AuthoredQueryDefinition& query, JsonValue arguments)
@@ -228,12 +231,12 @@ bool SetBound(JsonValue& condition, std::string_view bound, std::string_view val
     return number.has_value();
 }
 
-bool SetQuery(JsonValue& condition, const VerbSequenceVocabulary& vocabulary, std::string_view part,
+bool SetQuery(JsonValue& condition, const AuthoringNames& names, std::string_view part,
               std::string_view value)
 {
     if (part == "query")
     {
-        const AuthoredQueryDefinition* query = vocabulary.Query(value);
+        const AuthoredQueryDefinition* query = names.Query(value);
         if (query != nullptr)
             condition = QueryConditionOf(*query, JsonValue(JsonValue::Object{}));
         return query != nullptr;
@@ -247,10 +250,10 @@ bool SetQuery(JsonValue& condition, const VerbSequenceVocabulary& vocabulary, st
     }
     if (const std::optional<std::string_view> bound = WithoutPrefix(part, "require."))
         return SetBound(condition, *bound, value);
-    const std::optional<std::string_view> argument = WithoutPrefix(part, "arg.");
-    const AuthoredQueryDefinition* query = vocabulary.Query(ReadMemberString(condition, "query"));
+    const std::optional<std::string_view> argument = WithoutPrefix(part, "arguments.");
+    const AuthoredQueryDefinition* query = names.Query(ReadMemberString(condition, "query"));
     return argument && query != nullptr
-        && SetSequenceArgument(condition, query->Arguments, *argument, value, { .Vocabulary = vocabulary });
+        && SetAuthoredField(condition, "arguments", query->Arguments, *argument, value, names);
 }
 
 // The member that says what kind a condition is, its rows, and the edit of one of them.
@@ -258,17 +261,18 @@ struct ConditionForm
 {
     std::string_view Member;
     void (*Rows)(const ConditionView&, PropertyNode&);
-    bool (*Set)(JsonValue&, const VerbSequenceVocabulary&, std::string_view part, std::string_view value);
+    bool (*Set)(JsonValue&, const AuthoringNames&, std::string_view part, std::string_view value);
 };
 
 void ValueRows(const ConditionView& view, PropertyNode& row)
 {
-    AppendComparedValueRows(view.Condition, view.Key, view.Vocabulary, row);
+    AppendComparedValueRows(view.Condition, view.Key, view.Names, row);
 }
 
-constexpr std::array<ConditionForm, 4> kForms{ {
-    { "entity", EntityRows, SetEntity },
-    { "tag", TagRows, SetTag },
+constexpr std::array<ConditionForm, 5> kForms{ {
+    { kEntityForm.Member, SubjectFormRows<kEntityForm>, SetSubjectForm<kEntityForm> },
+    { kTagForm.Member, SubjectFormRows<kTagForm>, SetSubjectForm<kTagForm> },
+    { kGoneForm.Member, SubjectFormRows<kGoneForm>, SetSubjectForm<kGoneForm> },
     { "query", QueryRows, SetQuery },
     { "value", ValueRows, SetComparedValue },
 } };
@@ -280,21 +284,22 @@ const ConditionForm* FormOf(const JsonValue& condition)
     return form != kForms.end() ? &*form : nullptr;
 }
 
-PropertyVerb AddConditionVerb(const VerbSequenceVocabulary& vocabulary, std::size_t depth)
+PropertyVerb AddConditionVerb(const AuthoringNames& names, std::size_t depth)
 {
     PropertyVerb add{ .Id = "add", .Label = "Add Condition" };
     const auto offer = [&add](std::string_view choice, std::string_view note) {
         add.Choices.emplace_back(choice);
         add.ChoiceNotes.emplace_back(note);
     };
-    offer(kEntityCondition, "An entity port carries components and gameplay tags.");
-    if (!SequencePortsOfKind(vocabulary.Ports, DataFieldKind::GameplayTag).empty())
-        offer(kTagCondition, "A tag the occurrence carries, such as the attack that made it.");
-    offer(kValueCondition, "A port or a query's answer, compared with another value.");
+    offer(kEntityCondition, "An entity carries components and gameplay tags.");
+    if (!ReadableOfKind(names.Sources, DataFieldKind::GameplayTag).empty())
+        offer(kTagCondition, "A tag that can be read here, such as the attack that struck.");
+    offer(kGoneCondition, "An entity has ended, or was never given.");
+    offer(kValueCondition, "Anything that can be read here, compared with another value.");
     if (depth + 1 < kAuthoredConditionDepth)
         for (const ConditionGroup& group : kGroups)
             offer(group.Choice, group.Note);
-    for (const std::string_view query : ConditionQueries(vocabulary))
+    for (const std::string_view query : ConditionQueries(names))
         offer(query, {});
     return add;
 }
@@ -302,15 +307,16 @@ PropertyVerb AddConditionVerb(const VerbSequenceVocabulary& vocabulary, std::siz
 PropertyNode ConditionRow(const ConditionView& view, std::size_t index, std::size_t count);
 
 void AppendConditionRows(const JsonValue* conditions, const std::string& prefix,
-                         const VerbSequenceVocabulary& vocabulary, std::size_t depth, PropertyNode& into)
+                         const AuthoringNames& names, std::size_t depth, PropertyNode& into)
 {
-    if (conditions == nullptr || !conditions->IsArray())
+    if (conditions == nullptr || (!conditions->IsArray() && !conditions->IsObject()))
         return;
-    const std::size_t count = conditions->AsArray().size();
-    for (std::size_t i = 0; i < count; ++i)
+    const std::span<const JsonValue> listed =
+        conditions->IsArray() ? std::span<const JsonValue>(conditions->AsArray()) : std::span(conditions, 1);
+    for (std::size_t i = 0; i < listed.size(); ++i)
     {
         const std::string key = std::format("{}c{}", prefix, i);
-        into.Children.push_back(ConditionRow({ conditions->AsArray()[i], key, vocabulary, depth }, i, count));
+        into.Children.push_back(ConditionRow({ listed[i], key, names, depth }, i, listed.size()));
     }
 }
 
@@ -326,13 +332,13 @@ void GroupRows(const ConditionView& view, const ConditionGroup& group, PropertyN
     row.Descriptor.Tooltip = group.Note;
     const JsonValue& within = *FindMember(view.Condition, group.Member);
     if (group.Member != kNegated || HoldsNothing(within))
-        row.Descriptor.Verbs.push_back(AddConditionVerb(view.Vocabulary, view.Depth + 1));
+        row.Descriptor.Verbs.push_back(AddConditionVerb(view.Names, view.Depth + 1));
     if (group.Member != kNegated)
-        AppendConditionRows(&within, view.Key + ".", view.Vocabulary, view.Depth + 1, row);
+        AppendConditionRows(&within, view.Key + ".", view.Names, view.Depth + 1, row);
     else if (!HoldsNothing(within))
     {
         const std::string key = view.Key + ".c0";
-        row.Children.push_back(ConditionRow({ within, key, view.Vocabulary, view.Depth + 1 }, 0, 1));
+        row.Children.push_back(ConditionRow({ within, key, view.Names, view.Depth + 1 }, 0, 1));
     }
 }
 
@@ -385,38 +391,27 @@ std::optional<ConditionPlace> ConditionAt(JsonValue& conditions, std::string_vie
     return place.Condition != nullptr ? std::optional(place) : std::nullopt;
 }
 
-std::optional<JsonValue> StartedCondition(std::string_view choice, const VerbSequenceVocabulary& vocabulary)
+std::optional<JsonValue> StartedCondition(std::string_view choice, const AuthoringNames& names)
 {
     if (choice == kValueCondition)
-        return StartedComparedValue(vocabulary);
+        return StartedComparedValue(names);
     if (const auto group = std::ranges::find(kGroups, choice, &ConditionGroup::Choice); group != kGroups.end())
         return JsonValue(JsonValue::Object{ { std::string(group->Member),
                                               group->Member == kNegated ? JsonValue(JsonValue::Object{})
                                                                         : JsonValue(JsonValue::Array{}) } });
-    if (choice == kEntityCondition || choice == kTagCondition)
-    {
-        const bool entity = choice == kEntityCondition;
-        const std::vector<std::string_view> ports =
-            SequencePortsOfKind(vocabulary.Ports, entity ? DataFieldKind::Entity : DataFieldKind::GameplayTag);
-        if (ports.empty())
-            return std::nullopt;
-        JsonValue condition(JsonValue::Object{});
-        SetMember(condition, entity ? "entity" : "tag",
-                  JsonValue(std::string(StartingPortOf(ports, vocabulary.StartingPort))));
-        SetMember(condition, entity ? "has" : "tags",
-                  entity ? JsonValue(JsonValue::Array{})
-                         : JsonValue(JsonValue::Object{ { "any", JsonValue(JsonValue::Array{}) } }));
-        return condition;
-    }
-    const AuthoredQueryDefinition* query = vocabulary.Query(choice);
+    for (const auto& [offered, form] : { std::pair{ kEntityCondition, &kEntityForm }, std::pair{ kTagCondition, &kTagForm },
+                                         std::pair{ kGoneCondition, &kGoneForm } })
+        if (choice == offered)
+            return StartedSubject(*form, names);
+    const AuthoredQueryDefinition* query = names.Query(choice);
     return query != nullptr
-        ? std::optional(QueryConditionOf(*query, StartingArguments(query->Arguments, vocabulary)))
+        ? std::optional(QueryConditionOf(*query, StartingAuthoredFields(query->Arguments, names)))
         : std::nullopt;
 }
 
-bool AddWithin(JsonValue& within, const VerbSequenceVocabulary& vocabulary, std::size_t depth, std::string_view choice)
+bool AddWithin(JsonValue& within, const AuthoringNames& names, std::size_t depth, std::string_view choice)
 {
-    std::optional<JsonValue> started = StartedCondition(choice, vocabulary);
+    std::optional<JsonValue> started = StartedCondition(choice, names);
     if (!started || (GroupOf(*started) != nullptr && depth + 1 >= kAuthoredConditionDepth))
         return false;
     if (within.IsArray())
@@ -437,39 +432,49 @@ bool RemoveCondition(const ConditionPlace& place)
 }
 } // namespace
 
-PropertyNode ConditionListRow(const JsonValue* conditions, const VerbSequenceVocabulary& vocabulary)
+PropertyNode AuthoredConditionListRow(const ConditionListPlace& place, const JsonValue* conditions,
+                                      const AuthoringNames& names)
 {
-    PropertyNode when = GroupProperty("conditions", "Only when");
-    when.Descriptor.Tooltip = "Every condition must hold for the commands to run.";
-    when.Descriptor.Verbs.push_back(AddConditionVerb(vocabulary, 0));
-    AppendConditionRows(conditions, {}, vocabulary, 0, when);
-    return when;
+    PropertyNode list = GroupProperty(place.Key, place.Label);
+    list.Descriptor.Tooltip = place.Tooltip;
+    list.Descriptor.Verbs.push_back(AddConditionVerb(names, 0));
+    AppendConditionRows(conditions, place.Within, names, 0, list);
+    return list;
 }
 
-bool SetConditionValue(JsonValue& conditions, const VerbSequenceVocabulary& vocabulary, std::string_view key,
+JsonValue& ConditionListIn(JsonValue& owner, std::string_view member)
+{
+    const JsonValue* held = FindMember(owner, member);
+    if (held == nullptr || !held->IsArray())
+        SetMember(owner, member, JsonValue(held != nullptr && held->IsObject() ? JsonValue::Array{ *held }
+                                                                               : JsonValue::Array{}));
+    return *FindMember(owner, member);
+}
+
+bool SetAuthoredCondition(JsonValue& conditions, const AuthoringNames& names, std::string_view key,
                        std::string_view value)
 {
     const std::optional<ConditionPlace> place = ConditionAt(conditions, key);
     const ConditionForm* form = place ? FormOf(*place->Condition) : nullptr;
-    return form != nullptr && form->Set(*place->Condition, vocabulary, place->Rest, value);
+    return form != nullptr && form->Set(*place->Condition, names, place->Rest, value);
 }
 
-bool ActOnConditions(JsonValue& conditions, const VerbSequenceVocabulary& vocabulary, std::string_view key,
+bool ActOnAuthoredConditions(JsonValue& conditions, const AuthoringNames& names, std::string_view key,
                      std::string_view verb, std::string_view choice)
 {
     if (key.empty())
-        return verb == "add" && AddWithin(conditions, vocabulary, 0, choice);
+        return verb == "add" && AddWithin(conditions, names, 0, choice);
     const std::optional<ConditionPlace> place = ConditionAt(conditions, key);
     if (!place)
         return false;
     if (FindMember(*place->Condition, "value") != nullptr && (verb == "add" || !place->Rest.empty()))
-        return ActOnComparedValue(*place->Condition, vocabulary, place->Rest, verb, choice);
+        return ActOnComparedValue(*place->Condition, names, place->Rest, verb, choice);
     if (!place->Rest.empty())
         return false;
     if (verb == "remove")
         return RemoveCondition(*place);
     if (const ConditionGroup* group = GroupOf(*place->Condition); group != nullptr && verb == "add")
-        return AddWithin(*FindMember(*place->Condition, group->Member), vocabulary, place->Depth + 1, choice);
+        return AddWithin(*FindMember(*place->Condition, group->Member), names, place->Depth + 1, choice);
     const int places = MoveVerbPlaces(verb);
     return places != 0 && place->Within->IsArray()
         && MoveDataArrayElement(*place->Within, place->Index, places) == DataArrayEditResult::Applied;

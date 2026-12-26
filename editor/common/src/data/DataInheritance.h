@@ -23,6 +23,8 @@ public:
     // The value at `path` without this document's own changes, or null.
     [[nodiscard]] const JsonValue* InheritedAt(std::string_view path) const;
     [[nodiscard]] const CompositionOrigin* OriginOf(std::string_view path) const;
+    // Whether the document itself states, or takes away, anything of what is at `path`.
+    [[nodiscard]] bool StatesWithin(std::string_view path) const;
     // Whether this document takes away what it inherits at `path`.
     [[nodiscard]] bool IsRemoved(std::string_view path) const;
     // The keys of the elements it takes away from the keyed list at `path`.

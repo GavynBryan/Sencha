@@ -40,6 +40,16 @@ const CompositionOrigin* DataInheritance::OriginOf(std::string_view path) const
     return FindCompositionOrigin(Report->Provenance, ReportPath(path));
 }
 
+bool DataInheritance::StatesWithin(std::string_view path) const
+{
+    const std::string reported = ReportPath(path);
+    const auto isWithin = [&](const std::string& found) { return DataPathIsUnder(found, reported); };
+    return std::ranges::any_of(Report->Removed, isWithin)
+        || std::ranges::any_of(Report->Provenance, [&](const auto& origin) {
+               return origin.second.Layer == CompositionLayer::Local && isWithin(origin.first);
+           });
+}
+
 bool DataInheritance::IsRemoved(std::string_view path) const
 {
     return std::ranges::find(Report->Removed, ReportPath(path)) != Report->Removed.end();

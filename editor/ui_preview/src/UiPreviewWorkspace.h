@@ -16,7 +16,7 @@
 #include "documents/SnapshotDocument.h"
 #include "prompts/PromptQueue.h"
 #include "render/UiSurfaceTargetRenderFeature.h"
-#include "vocabulary/VocabularyCatalog.h"
+#include "vocabulary/ProjectVocabulary.h"
 #include "workspaces/ExplorerTable.h"
 #include "workspaces/IWorkspace.h"
 
@@ -45,7 +45,7 @@ class UiPreviewWorkspace final : public IWorkspace
 {
 public:
     // `vocabulary` is what documents may name, and outlives the workspace.
-    UiPreviewWorkspace(Engine& engine, const ProjectDescriptor* project, const VocabularyCatalog& vocabulary,
+    UiPreviewWorkspace(Engine& engine, const ProjectDescriptor* project, ProjectVocabulary& vocabulary,
                        DocumentSourceSet& sources, SourceReloadRoots& watch, PromptQueue& prompts,
                        ActionCatalog& catalog, ProblemList& problems, NoticeQueue& notices);
     ~UiPreviewWorkspace() override;
@@ -101,7 +101,7 @@ private:
     SourceReloadRoots& Watch;
     ProblemList& Problems;
     NoticeQueue& Notices;
-    const VocabularyCatalog& Vocabulary;
+    ProjectVocabulary& Vocabulary;
     DocumentLibrary Library;
     std::unique_ptr<UiPreviewSession> Session;
     // The open document's preview model, as its sidecar's journal document.

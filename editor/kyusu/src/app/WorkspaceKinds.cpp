@@ -21,8 +21,9 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
 {
     std::vector<WorkspaceKind> kinds;
     // Every workspace that shows data documents reads them the same way.
-    const DataSubtypeAuthoringSetup authorings = [](DataSubtypeAuthoringRegistry& registry) {
+    const DataSubtypeAuthoringSetup authorings = [&session](DataSubtypeAuthoringRegistry& registry) {
         RegisterBuiltInSubtypeAuthoring(registry);
+        RegisterLogicSubtypeAuthoring(registry, session.Assets(), session.DataDocuments(), session.Vocabulary());
         RegisterAnimationSubtypeAuthoring(registry);
         RegisterParticleSubtypeAuthoring(registry);
     };
@@ -77,7 +78,7 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
         .Id = "ability",
         .DisplayName = "Abilities",
         .Create = [&engine, &session, &prompts, &actions, &problems, authorings] {
-            return std::make_unique<AbilityWorkspace>(engine, *session.Project(), session.Module(),
+            return std::make_unique<AbilityWorkspace>(engine, *session.Project(), session.Module(), session.Vocabulary(),
                                                       session.Documents(), session.DataDocuments(), session.Files(),
                                                       prompts, actions, problems, authorings);
         },

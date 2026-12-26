@@ -31,6 +31,15 @@ ProjectSession::ProjectSession(Engine& engine, std::optional<std::string> projec
     , WatchedSources(engine.Logging(), &engine.Jobs(), engine.Tasks(), engine.Content().Assets().Assets,
                      engine.Content().Assets().Registry)
     , DataDocumentFiles(engine.Content().Assets(), Journal)
+    , ContentNames(engine.Content().Assets(),
+                   [this](VocabularyCatalog& names) {
+                       if (!GameModule.IsValid())
+                           return;
+                       names.InstallModuleVocabulary(*GameModule.Instance);
+                       for (const std::string& refusal : names.Errors())
+                           Host.Logging().GetLogger<ProjectSession>().Warn("vocabulary: {}", refusal);
+                   })
+    , SavedNames(Journal.SubscribeReport([this](const DocumentSaveResult*) { ContentNames.Forget(); }))
 {
     Logger& log = engine.Logging().GetLogger<ProjectSession>();
     std::string modulePath;
@@ -58,7 +67,7 @@ ProjectSession::ProjectSession(Engine& engine, std::optional<std::string> projec
     // that holds them is scanned.
     RegisterLevelConventionsData(Assets().DataTypes, Assets().DataSchemas);
     LoadModule(modulePath);
-    DataDocumentFiles.SetQueries(&Declared->Queries());
+    DataDocumentFiles.SetQueries([this] { return &ContentNames.Names().Queries(); });
     MountContent();
     if (!Descriptor)
         return;
@@ -75,10 +84,11 @@ ProjectSession::~ProjectSession()
 {
     if (ListedContent)
         ListedContent->Update();
-    DataDocumentFiles.SetQueries(nullptr);
-    Declared.reset();
+    DataDocumentFiles.SetQueries({});
     if (!GameModule.IsValid())
         return;
+    // Declared by the module about to go.
+    ContentNames.Forget();
     (void)UnregisterGameDataAssets(Assets(), Host.Logging().GetLogger<ProjectSession>());
     Host.MaterialShaders() = MaterialShaderCatalog{};
     RegisterEngineMaterialShaders(Host.MaterialShaders());
@@ -88,7 +98,8 @@ ProjectSession::~ProjectSession()
 
 void ProjectSession::Update()
 {
-    (void)WatchedSources.Poll(std::chrono::steady_clock::now());
+    if (WatchedSources.Poll(std::chrono::steady_clock::now()) != 0)
+        ContentNames.Forget();
     if (ListedContent)
         ListedContent->Update();
     UpdatePictures();
@@ -124,6 +135,7 @@ void ProjectSession::FileChanged(const ProjectFileChange& change)
     if (Descriptor)
         MaterialList.Rescan(Descriptor->ContentRoots);
     PictureSources.Forget();
+    ContentNames.Forget();
 }
 
 RuntimeAssets& ProjectSession::Assets() const
@@ -150,9 +162,6 @@ void ProjectSession::LoadModule(const std::string& modulePath)
     // What the engine loads names the game's components too: a prefab that data spawns.
     ModuleSerializers = LendModuleSerializers(*GameModule.Instance, Host.SceneSerializers());
     RegisterGameDataAssets(*GameModule.Instance, Assets());
-    Declared->InstallModuleVocabulary(*GameModule.Instance);
-    for (const std::string& refusal : Declared->Errors())
-        log.Warn("vocabulary: {}", refusal);
     GameModule.Instance->OnRegisterMaterialShaders(Host.MaterialShaders());
     for (const std::string& refusal : Host.MaterialShaders().Refusals())
         log.Warn("{}", refusal);

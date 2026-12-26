@@ -4662,6 +4662,20 @@ save, scene or cooked format changes.
 
 ## v267
 
+**A kind of step declares what it is written with.** `LogicStepKind` holds a `LogicStepMember` for what says which kind it is
+and for each other member, in place of bare names, and `LogicStateExitMembers()` does the same for a state's exits, of which
+`kHeardOfEvent` names those that are about the event. The reader and Kyusu read one declaration. `LogicStepResults` answers
+which earlier answers a step can read. `VerbSequenceNames` and `LogicGraphNames` list what each may read, and
+`CompileLogicGraph` takes a graph that is in no file yet.
+
+A `LogicGraph` brings `EntitySlots` with it, as a derived component. `SetLogicGraphSettings` is new.
+
+`PatchFrom` takes the patch it replaces and keeps what that states and the result still holds. A field that names an
+entity is described by `EntityReferenceField.h`, so `PersistableRef` needs no adapter in the editor, and `RuntimeField` gains
+`EntityReference`, which changes its layout. No save, wire or cooked format changes.
+
+## v268
+
 **A setting says what it is.** `AuthoredParameter` gains `Label`, `Summary`, `Units`, `Min`, `Max` and `Whole`; a default or a
 given value past a limit, or a fraction of what is whole, is refused wherever parameters are checked. `DataReferenceConstraints::ParametersOf`
 (`SENCHA_PARAMETERS_OF`) says which asset declares what a list of `AuthoredParameterValue` gives, so an editor can show

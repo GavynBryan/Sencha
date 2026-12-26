@@ -54,18 +54,21 @@ private:
     // The document's root with `change` applied to the value at `key`.
     PropertyEditResult Change(std::string_view key,
                               const std::function<bool(JsonValue& value, const DataFieldSchema&)>& change, DataEdit edit);
-    PropertyEditResult Replace(JsonValue data, DataEdit edit);
-
-    // What the document's subtype makes of a write or a verb, or nothing when it leaves it alone.
-    std::optional<PropertyEditResult> WriteAsSubtype(const DataDocument& document, const DataSchema& schema,
-                                                     std::string_view key, std::string_view value);
-    std::optional<PropertyEditResult> ActAsSubtype(std::string_view key, std::string_view verb, std::string_view choice);
-
-    // Gives the parameter that a settings row stands for a value, or takes back what was given.
-    PropertyEditResult GiveParameterAt(std::string_view key, std::string_view value);
-    PropertyEditResult TakeBackParameterAt(std::string_view key);
+    // Makes the document say `whole`, stating only what differs from what it inherits.
+    PropertyEditResult Replace(JsonValue whole, DataEdit edit);
 
     [[nodiscard]] IDataSubtypeAuthoring* AuthoringOf(const DataDocument& document) const;
+    // The element whose key `key` is, where elements are found by their keys.
+    [[nodiscard]] std::optional<std::string_view> KeyedElementRenamedBy(std::string_view key) const;
+    // Puts `value` in the document's open edit.
+    PropertyEditResult Write(std::string_view key, std::string_view value);
+    // Nothing for a key the shown document's subtype leaves to its schema.
+    std::optional<PropertyEditResult> PreviewSubtypeEdit(std::string_view key, std::string_view value);
+    std::optional<PropertyEditResult> ActAsSubtype(std::string_view key, std::string_view verb, std::string_view choice);
+    // Gives the parameter that a settings row stands for a value, or takes back what was given; nothing for the
+    // key of any other row.
+    std::optional<PropertyEditResult> PreviewParameterEdit(std::string_view key, std::string_view value);
+    PropertyEditResult TakeBackParameterAt(std::string_view key);
 
     DataDocumentSet& Documents;
     std::function<DataDocument*()> Shown;

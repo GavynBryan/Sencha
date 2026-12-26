@@ -4,11 +4,19 @@
 #include <logic/steps/LogicStepKind.h>
 #include <logic/steps/LogicStepReader.h>
 
+#include <array>
 #include <string_view>
 
 // What a flow that an event begins does when the event comes again while it is still running.
 
-inline constexpr std::string_view kIfRunningMember = "if_running";
+inline constexpr std::array<LogicMemberChoice, 2> kIfRunningChoices = { {
+    { "ignore", "Carry on" },
+    { "restart", "Start again" },
+} };
+inline constexpr LogicStepMember kIfRunning{ .Name = "if_running", .Form = LogicMemberForm::Choice,
+                                             .Label = "If still running",
+                                             .Summary = "What its flow does when it happens again meanwhile.",
+                                             .Choices = kIfRunningChoices };
 
 struct StartHearingDesc
 {
@@ -16,9 +24,7 @@ struct StartHearingDesc
     bool Restarts = false;
 };
 
-// "ignore", which it does unless told, or "restart".
-bool ReadIfRunning(const JsonValue& authored, std::string_view where, bool& restarts,
-                   const AuthoredDescReading& reading);
+bool ReadIfRunning(const JsonValue& authored, std::string_view where, bool& restarts, const LogicStepReading& reading);
 
 // Compiles to a CompiledLogicStart.
 bool CompileStartHearing(const LogicStepDesc& desc, const std::string& where, LogicStepCompilation& compilation,

@@ -1,6 +1,9 @@
 #include "DataSheetFixture.h"
 #include "vocabulary/VocabularyCatalog.h"
 
+#include <authored/AuthoredValueTraits.h>
+#include <logic/decision/DecisionProfile.h>
+
 #include <algorithm>
 
 // A rule in the sheet: its question is picked from the ones there are, and only what can judge
@@ -28,16 +31,23 @@ struct RuleRowsTest : DataSheetFixture
                 { "measure": "candidates.measure.visibility", "score": {}, "require": {} },
                 { "measure": "candidates.measure.authored_query", "score": {},
                   "arguments": { "query": "decision.sees_target", "entity_argument": "Target" } } ] } })");
-        Write("fighter.sdata", R"({ "type": "decision.agent", "version": 1, "data": { "tactics": [
+        // Every game has a type of its own for what its agents decide with.
+        DataSchema agents;
+        agents.TypeName = "test.agent";
+        AuthoredValueTraits<DecisionProfile>::Describe(agents.Root);
+        ASSERT_TRUE(Assets.DataSchemas.Register(std::move(agents)));
+        ASSERT_TRUE(Assets.DataTypes.Register(
+            { .Name = "test.agent", .Compile = [](const JsonValue&) { return DataAssetCompileResult{}; } }));
+        Write("fighter.sdata", R"({ "type": "test.agent", "version": 1, "data": { "tactics": [
             { "name": "rush", "prefers": [ { "query": "decision.allies.count", "score": {} },
                                            { "query": "decision.sees_target", "score": {} } ] } ] } })");
-        OpenContent({ "decision.agent", "candidates.evaluation" });
-        Store.SetQueries(&Vocabulary.Queries());
+        OpenContent({ "test.agent", "candidates.evaluation" });
+        Store.SetQueries([this] { return &Vocabulary.Queries(); });
     }
 
     void TearDown() override
     {
-        Store.SetQueries(nullptr);
+        Store.SetQueries({});
         DataSheetFixture::TearDown();
     }
 
@@ -88,7 +98,7 @@ TEST_F(RuleRowsTest, AQuestionNobodyDeclaresIsKeptAndEveryWayToJudgeItIsOffered)
     EXPECT_EQ(Offered(kSees, ".score"), (std::vector<std::string>{ "Curve", "Expect", "Weight" }));
     EXPECT_EQ(ProblemOf(kSees), "");
 
-    Store.SetQueries(nullptr);
+    Store.SetQueries({});
     EXPECT_EQ(Row(query).Descriptor.Kind, PropertyKind::Text) << "with no names to pick from it is typed";
 }
 

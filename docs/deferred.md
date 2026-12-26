@@ -826,39 +826,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   belongs on the sensor occurrence, as a vector field of the `sensor.*`
   events' payload, which a response then reads as a port.
 
-## Response inspector: query sources and picking entities in the view
-
-- **What:** a sequence argument may be a query's answer (or one member of it),
-  and an entity named by identity; both run and are tested. The inspector
-  offers constants, ports, results and an entity picked by name from every
-  loaded zone (the entity-reference property), but no query source, and an
-  entity cannot be picked by clicking it in a view. A command that is an `if`, a
-  `signal` or an `announce` shows as a verb with no name, and `on_refused` does
-  not show; choosing a verb for such a row spoils it, and one with `on_refused`
-  keeps the reasons of the verb it had.
-- **Where:** `editor/common/src/vocabulary/VerbSequenceRows.cpp` (the argument
-  sources), `editor/level_editor/src/authoring/ResponsesEditorAdapter.cpp`, and
-  for picking in a view, `editor/level_editor/src/authoring/EntityReferences.h`
-  (the filter a view pick would be checked against).
-- **Trigger:** a designer authoring a query-driven argument, or asking to aim a
-  command at an entity by clicking it, or the owner's walkthrough of response
-  authoring.
-
-## Component fields holding an entity reference
-
-- **What:** an entity reference is edited only where an adapter lays out its
-  row (`Held`, an equipment slot, a response command's argument). A
-  `PersistableRef` or `EntityId` field the generic inspector walks still shows
-  as unsupported: a flattened `RuntimeField` does not say that its leaf is a
-  reference, and nothing writes one through the byte path.
-- **Where:** `KindOf` in
-  `editor/level_editor/src/authoring/ComponentPropertySource.cpp`;
-  `RuntimeField` in `engine/include/core/metadata/RuntimeSchema.h`.
-- **Trigger:** the first component whose reference field a designer must edit
-  and that has no adapter of its own. The link endpoints of the spatial portals
-  plan are adapter rows (a filter of unclaimed apertures, zones written with
-  them), so they do not trigger it.
-
 ## Which closed zone holds a reference's target
 
 - **What:** a reference whose target is in no loaded document names the zone it
@@ -1709,6 +1676,21 @@ described in `docs/navigation/runtime.md`, "Agents".
   content stack's "installs no inventory" warning in a real project), or the
   owner finding Kyusu's lists noisy for a game without inventory. Then the
   editor asks the loaded module which kits it installs and offers only those.
+
+## The level's own reading of the project's vocabulary
+
+- **What:** what a project's code can be told to do is read twice in Kyusu.
+  Data, Abilities and graphs share one World of it (`ProjectVocabulary`), rebuilt
+  when the project's content changes. A level's responses ask the World of the
+  level itself, which also holds its entities and reads the declared names once,
+  when the level is opened. So a tag or an ability declared and saved while a
+  level is open is offered to a graph at once, and to a response only when the
+  level is opened again.
+- **Where:** `EditorDocument.cpp` (what fills a level's World) and
+  `ResponsesEditorAdapter.cpp`, which hands it to the shared rows.
+- **Trigger:** a name that one offers and the other does not, met in authoring, or
+  the next adapter of a level that authors values or conditions. Then the level's
+  rows are given the project's vocabulary and keep their World for entities alone.
 
 ## Owner-only fields a former owner keeps
 

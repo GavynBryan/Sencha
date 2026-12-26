@@ -5,6 +5,7 @@
 #include <core/metadata/DataSchema.h>
 #include <logic/steps/CompiledLogicSteps.h>
 #include <logic/steps/LogicStepDesc.h>
+#include <logic/steps/LogicStepMember.h>
 
 #include <cstdint>
 #include <memory>
@@ -63,12 +64,10 @@ struct LogicStepResult
 struct LogicStepKind
 {
     // The member that says a step is of this kind.
-    std::string_view Member;
-    std::string_view Label;
-    std::string_view Summary;
+    LogicStepMember What;
     LogicStepPart Part = LogicStepPart::Act;
     // The other members it takes, beside those every step has.
-    std::span<const std::string_view> Members;
+    std::span<const LogicStepMember> Members;
     // Whether a response's list of commands may have it.
     bool InCommands = false;
 
@@ -84,6 +83,8 @@ struct LogicStepKind
 };
 
 [[nodiscard]] std::span<const LogicStepKind* const> LogicStepKinds();
+// The kind `authored` is, by the member it has. Null when it has none.
+[[nodiscard]] const LogicStepKind* LogicStepKindOf(const JsonValue& authored);
 
 // A kind's own description or compiled form, which only the kind reads back.
 template<typename Body, typename Step>

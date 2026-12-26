@@ -42,6 +42,7 @@ struct AbilityWorkbenchTest : testing::Test
     RuntimeAssets Assets{ Logging, Serializers };
     DocumentSourceSet Sources;
     DataDocumentStore Store{ Assets, Sources };
+    ProjectVocabulary Vocabulary{ Assets, {} };
     std::unique_ptr<AbilityWorkbench> Bench;
 
     void SetUp() override
@@ -50,7 +51,7 @@ struct AbilityWorkbenchTest : testing::Test
                               std::filesystem::copy_options::recursive);
         (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
         Bench = std::make_unique<AbilityWorkbench>(Assets, Store, std::vector<std::filesystem::path>{ Root },
-                                                   std::function<void(VocabularyCatalog&)>{});
+                                                   Vocabulary);
         std::string error;
         ASSERT_TRUE(Bench->Open(kCharge, error)) << error;
     }
@@ -168,22 +169,43 @@ TEST_F(AbilityWorkbenchTest, AnOpsArgumentsAreLaidOutFromItsContractAndSetAsStep
     AbilityArgumentProperties arguments(*Bench, {});
     Bench->Select("o_trace");
     const std::vector<PropertyNode> nodes = arguments.Nodes();
-    const PropertyNode* range = Find(nodes, "arg.range.value");
+    const PropertyNode* range = Find(nodes, "arguments.range.value");
     ASSERT_NE(range, nullptr) << "physics.trace declares a range";
     EXPECT_EQ(range->Value, "80");
-    EXPECT_EQ(Find(nodes, "arg.origin.source")->Value, "Port");
-    EXPECT_EQ(Find(nodes, "arg.origin.value")->Value, "aim.origin");
+    EXPECT_EQ(Find(nodes, "arguments.origin.source")->Value, "Port");
+    EXPECT_EQ(Find(nodes, "arguments.origin.value")->Value, "aim.origin");
 
-    ASSERT_EQ(arguments.CommitEdit("arg.range.value", "40"), PropertyEditResult::Applied);
+    ASSERT_EQ(arguments.CommitEdit("arguments.range.value", "40"), PropertyEditResult::Applied);
     EXPECT_EQ(FindMember(ArgumentOf("o_trace", "range"), "const")->AsNumber(), 40.0);
-    EXPECT_EQ(arguments.CommitEdit("arg.range.value", "far"), PropertyEditResult::Refused);
-    ASSERT_EQ(arguments.CommitEdit("arg.origin.source", "Local"), PropertyEditResult::Applied);
-    ASSERT_EQ(arguments.CommitEdit("arg.origin.value", "Hit.point"), PropertyEditResult::Applied);
+    EXPECT_EQ(arguments.CommitEdit("arguments.range.value", "far"), PropertyEditResult::Refused);
+    ASSERT_EQ(arguments.CommitEdit("arguments.origin.source", "Local"), PropertyEditResult::Applied);
+    ASSERT_EQ(arguments.CommitEdit("arguments.origin.value", "Hit.normal"), PropertyEditResult::Applied);
     EXPECT_EQ(ReadMemberString(ArgumentOf("o_trace", "origin"), "local"), "l_hit");
-    EXPECT_EQ(ReadMemberString(ArgumentOf("o_trace", "origin"), "field"), "point");
+    EXPECT_EQ(ReadMemberString(ArgumentOf("o_trace", "origin"), "field"), "normal");
+    EXPECT_EQ(arguments.CommitEdit("arguments.origin.value", "Charge"), PropertyEditResult::Refused)
+        << "a charge is a number, and an origin is a point";
     Sources.Undo();
-    EXPECT_EQ(ReadMemberString(ArgumentOf("o_trace", "origin"), "local"), "l_charge")
-        << "one step each: back to the first local the switch to a local took";
+    EXPECT_EQ(ReadMemberString(ArgumentOf("o_trace", "origin"), "field"), "point")
+        << "one step each: back to the first point the switch to a local took";
+}
+
+TEST_F(AbilityWorkbenchTest, AnArgumentThatIsAnAssetOffersThoseOfItsKind)
+{
+    ASSERT_TRUE(Assets.Registry.Register({ .Type = AssetType::Scene, .SourceKind = AssetSourceKind::File,
+                                           .Path = "asset://prefabs/crate.sscene" }));
+    AbilityArgumentProperties arguments(*Bench, {});
+    Bench->Select("o_damage");
+    EXPECT_EQ(arguments.Candidates("arguments.effect.value"), Store.DataAssetPaths(kEffectDefinitionType));
+    ASSERT_FALSE(arguments.Candidates("arguments.effect.value").empty());
+    EXPECT_TRUE(arguments.Candidates("arguments.scale.value").empty());
+
+    ASSERT_TRUE(Bench->Edit([](JsonValue& data) {
+        JsonValue* op = FindDataValue(data, FindAbilityElement(data, "o_damage")->Path);
+        SetMember(*op, "verb", JsonValue("scene.spawn"));
+        SetMember(*op, "arguments", *JsonParse(R"({ "scene": { "asset": "asset://prefabs/crate.sscene" } })"));
+        return true;
+    }));
+    EXPECT_EQ(arguments.Candidates("arguments.scene.value"), std::vector<std::string>{ "asset://prefabs/crate.sscene" });
 }
 
 TEST_F(AbilityWorkbenchTest, AnArgumentThatFindsItsPlacePastOpeningsIsNotOfferedAimStart)
@@ -195,9 +217,9 @@ TEST_F(AbilityWorkbenchTest, AnArgumentThatFindsItsPlacePastOpeningsIsNotOffered
         const std::vector<std::string>& ports = Find(nodes, argument)->Descriptor.Choices;
         return std::ranges::find(ports, "aim.start") != ports.end();
     };
-    EXPECT_FALSE(offers("arg.origin.value"));
-    EXPECT_TRUE(offers("arg.direction.value")) << "a vector that is no such place";
-    EXPECT_EQ(arguments.CommitEdit("arg.origin.value", "aim.start"), PropertyEditResult::Refused);
+    EXPECT_FALSE(offers("arguments.origin.value"));
+    EXPECT_TRUE(offers("arguments.direction.value")) << "a vector that is no such place";
+    EXPECT_EQ(arguments.CommitEdit("arguments.origin.value", "aim.start"), PropertyEditResult::Refused);
 
     ASSERT_TRUE(Bench->Edit([](JsonValue& data) {
         JsonValue* op = FindDataValue(data, FindAbilityElement(data, "o_trace")->Path);
@@ -207,9 +229,9 @@ TEST_F(AbilityWorkbenchTest, AnArgumentThatFindsItsPlacePastOpeningsIsNotOffered
     EXPECT_TRUE(std::ranges::any_of(Bench->Diagnostics(), [](const AbilityDiagnostic& diagnostic) {
         return diagnostic.Code == "past_openings_twice";
     }));
-    EXPECT_TRUE(offers("arg.origin.value")) << "a file that has it is shown as it is";
-    EXPECT_EQ(Find(arguments.Nodes(), "arg.origin.value")->Value, "aim.start");
-    EXPECT_EQ(arguments.CommitEdit("arg.origin.value", "aim.origin"), PropertyEditResult::Applied);
+    EXPECT_TRUE(offers("arguments.origin.value")) << "a file that has it is shown as it is";
+    EXPECT_EQ(Find(arguments.Nodes(), "arguments.origin.value")->Value, "aim.start");
+    EXPECT_EQ(arguments.CommitEdit("arguments.origin.value", "aim.origin"), PropertyEditResult::Applied);
 }
 
 TEST_F(AbilityWorkbenchTest, ANumberArgumentCanReadAParameter)
@@ -220,13 +242,13 @@ TEST_F(AbilityWorkbenchTest, ANumberArgumentCanReadAParameter)
     }));
     AbilityArgumentProperties arguments(*Bench, {});
     Bench->Select("o_trace");
-    ASSERT_EQ(arguments.CommitEdit("arg.range.source", "Parameter"), PropertyEditResult::Applied);
+    ASSERT_EQ(arguments.CommitEdit("arguments.range.source", "Parameter"), PropertyEditResult::Applied);
     EXPECT_EQ(ReadMemberString(ArgumentOf("o_trace", "range"), "param"), "reach");
     const std::vector<PropertyNode> nodes = arguments.Nodes();
-    EXPECT_EQ(Find(nodes, "arg.range.source")->Value, "Parameter");
-    EXPECT_EQ(Find(nodes, "arg.range.value")->Value, "reach");
-    EXPECT_EQ(arguments.CommitEdit("arg.range.value", "nowhere"), PropertyEditResult::Refused);
-    EXPECT_EQ(arguments.CommitEdit("arg.origin.source", "Parameter"), PropertyEditResult::Refused)
+    EXPECT_EQ(Find(nodes, "arguments.range.source")->Value, "Parameter");
+    EXPECT_EQ(Find(nodes, "arguments.range.value")->Value, "reach");
+    EXPECT_EQ(arguments.CommitEdit("arguments.range.value", "nowhere"), PropertyEditResult::Refused);
+    EXPECT_EQ(arguments.CommitEdit("arguments.origin.source", "Parameter"), PropertyEditResult::Refused)
         << "a parameter is a number, and an origin is a point";
 }
 

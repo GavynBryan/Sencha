@@ -72,4 +72,6 @@ struct ToolContext
     // Lets a tool hand off to another tool by id (e.g. the edge cut switches to
     // Select after committing). Set by the workspace once the registry exists.
     std::function<void(std::string_view)> ActivateTool;
+    // Ends a borrowed tool: the one it interrupted is in hand again.
+    std::function<void()> PutToolBack;
 };

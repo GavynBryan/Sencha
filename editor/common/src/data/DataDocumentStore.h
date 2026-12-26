@@ -36,6 +36,7 @@ class DataDocumentStore final : public DocumentSource
 public:
     using ChangeObserver = std::function<void(DataDocument& document, bool residentChanged)>;
     using CloseObserver = std::function<void(const DataDocument& document)>;
+    using QueryProvider = std::function<const AuthoredQueryRegistry*()>;
 
     DataDocumentStore(RuntimeAssets& assets, DocumentSourceSet& sources);
     ~DataDocumentStore() override;
@@ -62,8 +63,9 @@ public:
     [[nodiscard]] const DataSchema* SchemaOf(const DataDocument& document) const;
     [[nodiscard]] const DataSchema* SchemaOf(std::string_view subtype) const;
     [[nodiscard]] const DataAssetTypeRegistry& Types() const;
-    // The queries a document's rules may ask, held by whoever set them; null when none is known.
-    void SetQueries(const AuthoredQueryRegistry* queries) { Queries = queries; }
+    // Answers with the queries a document's rules may ask, or null when none is known; asked each time they
+    // are read, since they may be declared afresh in between.
+    void SetQueries(QueryProvider queries) { Queries = std::move(queries); }
     [[nodiscard]] MeasuredNames Measured() const;
     // Every asset there is now, for compiling a document's references.
     [[nodiscard]] std::shared_ptr<const AssetCatalog> CatalogSnapshot() const;
@@ -76,17 +78,19 @@ public:
     [[nodiscard]] DataSourceRoot ReadRoot(std::string_view virtualPath) const;
     [[nodiscard]] std::vector<std::string> DataAssetPaths(std::string_view subtype,
                                                           DataAbstractPaths abstract = DataAbstractPaths::Exclude) const;
+    // What can be picked where an asset of `type` goes, its data as its documents stand.
+    [[nodiscard]] std::vector<std::string> AssetPaths(AssetType type, std::string_view dataSubtype) const;
     [[nodiscard]] bool IsAbstract(std::string_view virtualPath) const;
     [[nodiscard]] DataRootProvider RootProvider() const;
     [[nodiscard]] std::optional<JsonValue> ComposedData(std::string_view virtualPath) const;
     [[nodiscard]] std::optional<CompositionReport> CompositionOf(std::string_view virtualPath) const;
-    // Moves whenever some asset may read differently than it did, for whoever keeps what it read.
-    [[nodiscard]] std::uint64_t Revision() const { return Revision_; }
 
     void CommitEdit(DataDocument& document);
     void CancelEdit(DataDocument& document);
     void Validate(DataDocument& document);
     void Changed(DataDocument& document);
+    // Moves on whenever what any data asset says may have changed.
+    [[nodiscard]] std::uint64_t Revision() const { return Changes; }
     [[nodiscard]] bool Reload(DataDocument& document, std::string& error);
     // True when a push that was waiting reached a resident asset.
     [[nodiscard]] bool PushWaiting() { return Resident.PushWaiting(); }
@@ -129,11 +133,11 @@ private:
 
     RuntimeAssets& Assets;
     DocumentSourceSet& Sources;
-    const AuthoredQueryRegistry* Queries = nullptr;
+    QueryProvider Queries;
     DataResidentSync Resident;
     std::vector<Entry> Open_;
     std::vector<std::pair<std::size_t, ChangeObserver>> ChangeObservers;
     std::vector<std::pair<std::size_t, CloseObserver>> CloseObservers;
     std::size_t NextToken = 1;
-    std::uint64_t Revision_ = 0;
+    std::uint64_t Changes = 0;
 };

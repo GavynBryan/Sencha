@@ -25,15 +25,10 @@ struct GraphToUnfold
 
 std::vector<AuthoredName> NamesOfSlots(const GraphToUnfold& unfold)
 {
-    std::vector<AuthoredName> names{ { .Kind = AuthoredNameKind::Port,
-                                       .Name = "self",
-                                       .Field = MakeDataField(DataFieldKind::Entity, "self", "Self"),
-                                       .Input = kLogicSelfInput } };
+    std::vector<AuthoredName> names = LogicGraphNames(unfold.Graph.Slots);
+    names.front().Input = kLogicSelfInput;
     for (std::size_t i = 0; i < unfold.Slots.size(); ++i)
-        names.push_back({ .Kind = AuthoredNameKind::Slot,
-                          .Name = unfold.Graph.Slots[i].Key,
-                          .Field = LogicSlotField(unfold.Graph.Slots[i]),
-                          .Input = unfold.Slots[i] });
+        names[i + 1].Input = unfold.Slots[i];
     return names;
 }
 
@@ -241,7 +236,7 @@ std::uint64_t DigestOf(const CompiledLogicGraph& graph)
     std::string places = std::format("{} {} {} {}", graph.Table.Values, graph.Table.Holds, graph.Measure.Flows,
                                      graph.Runs);
     for (const CompiledLogicStep& step : graph.Table.Steps)
-        places += std::format("\n{} {} {}", step.Key, step.Kind->Member, step.Body != nullptr);
+        places += std::format("\n{} {} {}", step.Key, step.Kind->What.Name, step.Body != nullptr);
     for (const LogicInputName& input : graph.Table.InputNames)
         places += std::format("\n{}", input.Key);
     for (const CompiledLogicGraphPart& part : graph.Parts)
@@ -269,15 +264,35 @@ std::shared_ptr<const LogicGraphDesc> FindLogicGraph(const DataAssetCache* asset
     return ReadLogicGraph(*asset->Authored, given, *graph, errors) ? graph : nullptr;
 }
 
+std::vector<AuthoredName> LogicGraphNames(std::span<const LogicSlot> slots)
+{
+    std::vector<AuthoredName> names{ { .Kind = AuthoredNameKind::Port,
+                                       .Name = "self",
+                                       .Field = MakeDataField(DataFieldKind::Entity, "self", "Self") } };
+    for (const LogicSlot& slot : slots)
+        names.push_back({ .Kind = AuthoredNameKind::Slot, .Name = slot.Key, .Field = LogicSlotField(slot) });
+    return names;
+}
+
 bool CompileLogicGraph(std::string_view path, std::span<const AuthoredParameterValue> given,
                        const LogicStepEnvironment& environment, CompiledLogicGraph& out,
                        std::vector<std::string>& errors)
 {
+    const std::shared_ptr<const LogicGraphDesc> graph =
+        FindLogicGraph(environment.Values.Bindings.DataAssets, path, given, errors);
+    if (graph != nullptr)
+        return CompileLogicGraph(*graph, path, environment, out, errors);
+    out = CompiledLogicGraph{};
+    out.Data.emplace_back(path);
+    return false;
+}
+
+bool CompileLogicGraph(const LogicGraphDesc& graph, std::string_view path, const LogicStepEnvironment& environment,
+                       CompiledLogicGraph& out, std::vector<std::string>& errors)
+{
     out = CompiledLogicGraph{};
     std::vector<std::string> problems;
-    const std::shared_ptr<const LogicGraphDesc> graph =
-        FindLogicGraph(environment.Values.Bindings.DataAssets, path, given, problems);
-    const bool ok = graph != nullptr && GraphUnfolder(path, environment, problems).Unfold(*graph, out);
+    const bool ok = GraphUnfolder(path, environment, problems).Unfold(graph, out);
     out.Data.emplace_back(path);
     out.Digest = ok ? DigestOf(out) : 0;
     errors.insert(errors.end(), problems.begin(), problems.end());

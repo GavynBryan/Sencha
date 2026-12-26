@@ -9,7 +9,7 @@
 #include "project/Project.h"
 #include "project/ReferenceIndex.h"
 #include "thumbnails/AssetPictures.h"
-#include "vocabulary/VocabularyCatalog.h"
+#include "vocabulary/ProjectVocabulary.h"
 
 #include <app/GameModuleLoader.h>
 #include <assets/cook/ContentImporters.h>
@@ -46,14 +46,14 @@ public:
     // Mutable: cook profiles are edited into the descriptor and saved with it.
     [[nodiscard]] ProjectDescriptor* Project() { return Descriptor ? &*Descriptor : nullptr; }
     [[nodiscard]] Game* Module() const { return GameModule.Instance; }
-    // The verbs, queries and events the engine and the project's module declare.
-    [[nodiscard]] const VocabularyCatalog& Vocabulary() const { return *Declared; }
     [[nodiscard]] RuntimeAssets& Assets() const;
     [[nodiscard]] MaterialLibrary& Materials() { return MaterialList; }
     // The one journal and save-all across every workspace's documents.
     [[nodiscard]] DocumentSourceSet& Documents() { return Journal; }
     // One document per data file, however many workspaces show it.
     [[nodiscard]] DataDocumentStore& DataDocuments() { return DataDocumentFiles; }
+    // What its content may name, declared afresh after a save.
+    [[nodiscard]] ProjectVocabulary& Vocabulary() { return ContentNames; }
     // Pictures of content files, for every workspace and the shelf: materials
     // and textures from one texture cache, other kinds as workspaces provide.
     [[nodiscard]] AssetPictures& Pictures() { return PictureSources; }
@@ -96,13 +96,13 @@ private:
     GameModuleLoader ModuleLoader;
     LoadedModule GameModule;
     LentComponentSerializers ModuleSerializers;
-    // Let go before the module is, whose definitions it holds.
-    std::optional<VocabularyCatalog> Declared{ std::in_place };
     MaterialLibrary MaterialList;
     DocumentSourceSet Journal;
     // After the journal, which its filters ask.
     SourceReloadRoots WatchedSources;
     DataDocumentStore DataDocumentFiles;
+    ProjectVocabulary ContentNames;
+    std::shared_ptr<DocumentSourceSet::ReportObserver::Fn> SavedNames;
     AssetPictures PictureSources;
     ReferenceIndex ContentReferences;
     AssetAdoption Adopted;

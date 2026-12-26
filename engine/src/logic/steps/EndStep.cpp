@@ -27,9 +27,10 @@ LogicStepResult RunEndStep(const CompiledLogicStep&, LogicStepRun&)
 } // namespace
 
 const LogicStepKind kEndStep{
-    .Member = "end",
-    .Label = "End the graph",
-    .Summary = "Ends the graph. It does not start again.",
+    .What = { .Name = "end",
+              .Form = LogicMemberForm::Mark,
+              .Label = "End the graph",
+              .Summary = "Ends the graph. It does not start again." },
     .Part = LogicStepPart::Finish,
     .Members = {},
     .InCommands = false,

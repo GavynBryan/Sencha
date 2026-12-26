@@ -117,7 +117,7 @@ Vec3d PreviewGroundLinear()
 } // namespace
 
 UiPreviewWorkspace::UiPreviewWorkspace(Engine& engine, const ProjectDescriptor* project,
-                                       const VocabularyCatalog& vocabulary,
+                                       ProjectVocabulary& vocabulary,
                                        DocumentSourceSet& sources, SourceReloadRoots& watch, PromptQueue& prompts,
                                        ActionCatalog& catalog, ProblemList& problems, NoticeQueue& notices)
     : EngineRef(engine)
@@ -128,7 +128,7 @@ UiPreviewWorkspace::UiPreviewWorkspace(Engine& engine, const ProjectDescriptor* 
     , Notices(notices)
     , Vocabulary(vocabulary)
 {
-    for (const std::string& diagnostic : Vocabulary.Errors())
+    for (const std::string& diagnostic : Vocabulary.Names().Errors())
         Notices.Post("Vocabulary: " + diagnostic, NoticeTone::Failed, NoticeClockNow());
     BuildLibrary(project);
     BuildUi();
@@ -219,9 +219,9 @@ void UiPreviewWorkspace::ScanVocabulary()
         const auto* library = stack.DataAssets.TryGet<VerbBindingLibrary>(
             DataAssetHandle::FromToken(lease.OpaqueToken()), kVerbBindingsTypeName);
         if (library != nullptr)
-            Bindings.push_back({ path, Vocabulary.Inspect(*library, &stack.Registry, &stack.DataAssets) });
+            Bindings.push_back({ path, Vocabulary.Names().Inspect(*library, &stack.Registry, &stack.DataAssets) });
     }
-    Problems.Publish(kVocabularyProblemSource, VocabularyProblems(Vocabulary, Bindings));
+    Problems.Publish(kVocabularyProblemSource, VocabularyProblems(Vocabulary.Names(), Bindings));
 }
 
 void UiPreviewWorkspace::DefineActions(ActionCatalog& catalog)
@@ -344,7 +344,7 @@ void UiPreviewWorkspace::DefineExplorers(ActionCatalog& catalog)
                        { .Id = std::string(kVocabularyExplorer), .Title = "Vocabulary", .Chords = { { SDLK_V, {} } },
                          .Explore =
                              [this](const ExplorerQuery& query) {
-                                 return VocabularyExplorer.Explore(Vocabulary, Bindings, query);
+                                 return VocabularyExplorer.Explore(Vocabulary.Names(), Bindings, query);
                              },
                          .Choose =
                              [this](std::string_view key, ExplorerChoice, std::size_t) {

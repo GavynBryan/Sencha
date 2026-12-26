@@ -10,10 +10,13 @@
 #include "data/MeasuredNames.h"
 #include "data/ParameterRows.h"
 #include "identity/RandomKey.h"
+#include "json/JsonObjectEdit.h"
 #include "properties/PropertyMoveVerbs.h"
 #include "properties/SettingProperties.h"
 
 #include <core/assets/AssetRefCodec.h>
+#include <core/composition/CompositionPatch.h>
+#include <core/composition/JsonComposition.h>
 #include <core/metadata/DataSchema.h>
 
 #include <algorithm>
@@ -173,6 +176,14 @@ const JsonValue* ComposedOf(const DataDocument& document)
 {
     return document.CompositionResult() != nullptr && document.ComposedData().IsObject() ? &document.ComposedData()
                                                                                          : nullptr;
+}
+
+void OfferRevert(PropertyNode& node)
+{
+    constexpr std::string_view revert = "revert";
+    std::vector<PropertyVerb>& verbs = node.Descriptor.Verbs;
+    if (std::ranges::find(verbs, revert, &PropertyVerb::Id) == verbs.end())
+        verbs.push_back({ .Id = std::string(revert), .Label = "Revert to inherited" });
 }
 
 void Freeze(PropertyNode& node)
@@ -391,7 +402,7 @@ private:
         if (origin->Layer == CompositionLayer::Local && Composing->InheritedAt(path) != nullptr)
         {
             node.Descriptor.Changed = true;
-            node.Descriptor.Verbs.push_back({ .Id = "revert", .Label = "Revert to inherited" });
+            OfferRevert(node);
         }
         const std::span<const std::string> includes = Composing->Includes();
         if (!includes.empty() && Composing->IsConflicted(path))
@@ -444,13 +455,23 @@ private:
         }
     }
 
+    // An inherited element keeps its key. What it changes can be reverted here as well, since a subtype that lays out
+    // its members itself has no row to revert them by.
+    void KeepInherited(PropertyNode& card, std::string_view key) const
+    {
+        for (PropertyNode& row : card.Children)
+            if (row.Key == std::format("{}.{}", card.Key, key))
+                row.Descriptor.ReadOnly = true;
+        if (Composing->StatesWithin(card.Key))
+            OfferRevert(card);
+    }
+
     void KeyedElements(PropertyNode& array, const JsonValue& value, const DataFieldSchema& field,
                        const DataFieldSchema& element, const DataFieldSchema& key, const std::string& path) const
     {
         const JsonValue* inherited = Composing->InheritedAt(path);
         const bool appendOnly = field.MergePolicy == DataMergePolicy::AppendOnly;
-        const JsonValue::Array none;
-        for (const JsonValue& item : value.IsArray() ? value.AsArray() : none)
+        for (const JsonValue& item : JsonElementsOf(&value))
         {
             const JsonValue* stated = item.IsObject() ? item.Find(key.Key) : nullptr;
             if (stated == nullptr || !stated->IsString())
@@ -465,13 +486,13 @@ private:
             card.Descriptor.Folded = field.Editor.Widget == "cards";
             const bool isInherited = inherited != nullptr && FindKeyedElement(*inherited, field, name) != nullptr;
             if (appendOnly && isInherited)
+            {
                 Freeze(card);
-            else
-                card.Descriptor.Verbs.push_back({ .Id = "remove", .Label = "Remove", .Removes = true });
+                continue;
+            }
+            card.Descriptor.Verbs.push_back({ .Id = "remove", .Label = "Remove", .Removes = true });
             if (isInherited)
-                for (PropertyNode& row : card.Children)
-                    if (row.Key == elementPath + "." + key.Key)
-                        row.Descriptor.ReadOnly = true;
+                KeepInherited(card, key.Key);
         }
         if (inherited == nullptr)
             return;
@@ -588,10 +609,12 @@ std::optional<ParameterRowPlace> ParameterRowAt(std::string_view key, const Data
     return ParameterRowPlace{ .List = *list, .Field = field, .Parameter = std::move(steps->back().Key) };
 }
 
-const JsonValue& ShownData(const DataDocument& document)
+// By its key an element is told from a new one, so one that is inherited keeps it.
+bool RenamesInherited(const DataDocument& document, const DataFieldSchema& root, std::string_view path)
 {
-    const JsonValue* composed = ComposedOf(document);
-    return composed != nullptr ? *composed : *document.Data();
+    const std::optional<std::string_view> element =
+        ComposedOf(document) != nullptr ? RenamedElement(path, root) : std::nullopt;
+    return element.has_value() && FindDataValue(document.InheritedData(), root, *element) != nullptr;
 }
 } // namespace
 
@@ -608,7 +631,7 @@ std::vector<PropertyNode> DataProperties::Nodes() const
     if (schema == nullptr || local == nullptr)
         return {};
     const std::optional<DataInheritance> inheritance = DataInheritance::Of(*document, *schema);
-    const JsonValue& data = inheritance ? document->ComposedData() : *local;
+    const JsonValue& data = *document->WholeData();
     std::vector<PropertyNode> nodes;
     const MeasuredNames names = Documents.Store().Measured();
     const Layout layout(document->ValidationErrors(), inheritance ? &*inheritance : nullptr, &Parameters, &names);
@@ -674,12 +697,16 @@ PropertyEditResult DataProperties::Change(std::string_view key,
     }, edit);
 }
 
-PropertyEditResult DataProperties::GiveParameterAt(std::string_view key, std::string_view value)
+std::optional<PropertyEditResult> DataProperties::PreviewParameterEdit(std::string_view key, std::string_view value)
 {
+    const DataDocument* shown = Shown ? Shown() : nullptr;
+    const DataSchema* schema = shown != nullptr ? Documents.Store().SchemaOf(*shown) : nullptr;
+    const std::optional<ParameterRowPlace> place = schema != nullptr ? ParameterRowAt(key, schema->Root) : std::nullopt;
+    if (!place)
+        return std::nullopt;
     return Rewrite([&](JsonValue& data, const DataDocument& document, const DataFieldSchema& root) {
-        const std::optional<ParameterRowPlace> place = ParameterRowAt(key, root);
-        const std::optional<std::string_view> recordPath = place ? DataPathParent(place->List) : std::nullopt;
-        const JsonValue* record = recordPath ? FindDataValue(ShownData(document), root, *recordPath) : nullptr;
+        const std::optional<std::string_view> recordPath = DataPathParent(place->List);
+        const JsonValue* record = recordPath ? FindDataValue(*document.WholeData(), root, *recordPath) : nullptr;
         const DeclaredParameters::Reading* declared =
             record != nullptr ? Parameters.Of(Parameters.AssetNamedBy(*record, *place->Field)) : nullptr;
         if (declared == nullptr)
@@ -706,11 +733,13 @@ PropertyEditResult DataProperties::TakeBackParameterAt(std::string_view key)
     }, DataEdit::Step);
 }
 
-PropertyEditResult DataProperties::Replace(JsonValue data, DataEdit edit)
+PropertyEditResult DataProperties::Replace(JsonValue whole, DataEdit edit)
 {
-    return Change(kDataPathRoot, [&](JsonValue& held, const DataFieldSchema&) {
-        held = std::move(data);
-        return true;
+    return Rewrite([&](JsonValue& data, const DataDocument& document, const DataFieldSchema& root) {
+        data = ComposedOf(document) == nullptr
+            ? std::move(whole)
+            : PatchFrom(document.InheritedData(), whole, &root, &data).value_or(JsonValue(JsonValue::Object{}));
+        return PropertyEditResult::Applied;
     }, edit);
 }
 
@@ -729,14 +758,17 @@ bool DataProperties::BeginEdit(std::string_view key)
     return true;
 }
 
-std::optional<PropertyEditResult> DataProperties::WriteAsSubtype(const DataDocument& document, const DataSchema& schema,
-                                                                 std::string_view key, std::string_view value)
+std::optional<PropertyEditResult> DataProperties::PreviewSubtypeEdit(std::string_view key, std::string_view value)
 {
-    const IDataSubtypeAuthoring* authoring = AuthoringOf(document);
-    if (authoring == nullptr || document.Data() == nullptr)
+    const DataDocument* document = Shown ? Shown() : nullptr;
+    const IDataSubtypeAuthoring* authoring = document != nullptr ? AuthoringOf(*document) : nullptr;
+    const DataSchema* schema = authoring != nullptr ? Documents.Store().SchemaOf(*document) : nullptr;
+    if (schema == nullptr || document->Data() == nullptr)
         return std::nullopt;
-    JsonValue data = *document.Data();
-    const DataSubtypeEdit written = authoring->Write(key, value, data, schema);
+    if (RenamesInherited(*document, schema->Root, key))
+        return PropertyEditResult::Refused;
+    JsonValue data = *document->WholeData();
+    const DataSubtypeEdit written = authoring->Write(key, value, data, *schema);
     if (written == DataSubtypeEdit::Applied)
         return Replace(std::move(data), DataEdit::Preview);
     return written != DataSubtypeEdit::NotMine ? std::optional(PropertyEditResultOf(written)) : std::nullopt;
@@ -744,14 +776,23 @@ std::optional<PropertyEditResult> DataProperties::WriteAsSubtype(const DataDocum
 
 PropertyEditResult DataProperties::PreviewEdit(std::string_view key, std::string_view value)
 {
+    // The row would lose its own element before the edit ends.
+    return KeyedElementRenamedBy(key) ? PropertyEditResult::Unchanged : Write(key, value);
+}
+
+std::optional<std::string_view> DataProperties::KeyedElementRenamedBy(std::string_view key) const
+{
     const DataDocument* document = Shown ? Shown() : nullptr;
     const DataSchema* schema = document != nullptr ? Documents.Store().SchemaOf(*document) : nullptr;
-    if (schema == nullptr)
-        return PropertyEditResult::Gone;
-    if (const std::optional<PropertyEditResult> written = WriteAsSubtype(*document, *schema, key, value))
-        return *written;
-    if (ParameterRowAt(key, schema->Root))
-        return GiveParameterAt(key, value);
+    return schema != nullptr && ComposedOf(*document) != nullptr ? RenamedElement(key, schema->Root) : std::nullopt;
+}
+
+PropertyEditResult DataProperties::Write(std::string_view key, std::string_view value)
+{
+    if (const std::optional<PropertyEditResult> taken = PreviewSubtypeEdit(key, value))
+        return *taken;
+    if (const std::optional<PropertyEditResult> given = PreviewParameterEdit(key, value))
+        return *given;
     if (key.ends_with(kSwitch))
         return Change(key.substr(0, key.size() - 1), [value](JsonValue& held, const DataFieldSchema& field) {
             const std::optional<bool> on = ParseToggle(value);
@@ -761,10 +802,10 @@ PropertyEditResult DataProperties::PreviewEdit(std::string_view key, std::string
             held = *on ? CreateDefaultDataValue(*child) : JsonValue();
             return true;
         }, DataEdit::Preview);
-    if (const std::optional<std::string_view> element = RenamedElement(key, schema->Root); element && ComposedOf(*document))
+    if (const std::optional<std::string_view> element = KeyedElementRenamedBy(key))
         return Rewrite([&](JsonValue& data, const DataDocument& shown, const DataFieldSchema& root) {
             return RenameKeyedElement(data, shown.InheritedData(), root, *element, value) ? PropertyEditResult::Applied
-                                                                                         : PropertyEditResult::Refused;
+                                                                                          : PropertyEditResult::Refused;
         }, DataEdit::Preview);
     return Change(key, [this, value](JsonValue& held, const DataFieldSchema& field) {
         std::optional<JsonValue> parsed = Parse(value, UnwrapDataField(field));
@@ -781,7 +822,7 @@ PropertyEditResult DataProperties::PreviewEdit(std::string_view key, std::string
 
 PropertyEditResult DataProperties::CommitEdit(std::string_view key, std::string_view value)
 {
-    const PropertyEditResult previewed = PreviewEdit(key, value);
+    const PropertyEditResult previewed = Write(key, value);
     DataDocument* document = Shown ? Shown() : nullptr;
     if (document == nullptr || !document->IsEditing())
         return previewed;
@@ -804,7 +845,7 @@ std::vector<std::string> DataProperties::Candidates(std::string_view key) const
 {
     const DataDocument* document = Shown ? Shown() : nullptr;
     const DataSchema* schema = document != nullptr ? Documents.Store().SchemaOf(*document) : nullptr;
-    const JsonValue* data = document != nullptr ? document->Data() : nullptr;
+    const JsonValue* data = document != nullptr ? document->WholeData() : nullptr;
     if (schema == nullptr || data == nullptr)
         return {};
     if (const IDataSubtypeAuthoring* authoring = AuthoringOf(*document))
@@ -825,7 +866,7 @@ std::optional<PropertyEditResult> DataProperties::ActAsSubtype(std::string_view 
         return std::nullopt;
     if (const DataSubtypeEdit taken = authoring->Act(key, verb, *document); taken != DataSubtypeEdit::NotMine)
         return PropertyEditResultOf(taken);
-    JsonValue changed = document->Data() != nullptr ? *document->Data() : JsonValue();
+    JsonValue changed = document->Data() != nullptr ? *document->WholeData() : JsonValue();
     const DataSubtypeEdit performed = authoring->Perform(key, verb, choice, changed);
     if (performed == DataSubtypeEdit::Applied)
         return Replace(std::move(changed), DataEdit::Step);
@@ -842,7 +883,7 @@ PropertyEditResult DataProperties::Act(std::string_view key, std::string_view ve
         return PropertyEditResult::Gone;
     if (verb == "open")
     {
-        const JsonValue* held = FindDataValue(ShownData(*document), schema->Root, key);
+        const JsonValue* held = FindDataValue(*document->WholeData(), schema->Root, key);
         const std::optional<AssetRef> ref = held != nullptr ? AssetRefFromJson(*held) : std::nullopt;
         if (!ref || ref->Path.empty())
             return PropertyEditResult::Gone;
