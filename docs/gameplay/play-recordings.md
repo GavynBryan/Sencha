@@ -89,7 +89,7 @@ since*.
 | Limit | Past it |
 |---|---|
 | `recording.max_mb`, 64 | The recording stops, with a `cut_short` line, and the log says so once. Play goes on. It may be a line over |
-| What a history holds: 4,096 for graphs | More than that in one frame is counted as `lost`, never silently missing |
+| What a history holds: 4,096 for graphs, 512 for abilities, 64 for each rig | More than that in one frame, or before a recording begins, is counted as `lost`, never silently missing |
 | Ten recordings for each game, and for each level or zone in Kyusu | The oldest is deleted when an eleventh begins |
 | Two million lanes and records read of one recording, some 600 MB | The rest is not read, and it is shown as cut short there |
 | A line of 1 MB | It is passed over and counted |

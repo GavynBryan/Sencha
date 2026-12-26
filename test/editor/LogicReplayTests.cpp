@@ -554,6 +554,9 @@ TEST_F(LogicReplayTest, WhoeverFollowsAGameGoesOnWithALevelLoadedAgain)
     play.Flush();
     Desk->Advance(0.0);
     EXPECT_EQ(NoteOn(kResting).Text, "Here since 1.00 s") << "and so does whoever looks at an earlier moment";
+    Do("timeline.live");
+    Desk->Advance(0.0);
+    EXPECT_EQ(NoteOn(kMoving).Text, "Here since 3.00 s") << "until they are back with the game";
 }
 
 // However long play went on, a deck is given no more than it can tell apart.

@@ -97,8 +97,8 @@ those. **What Happened** (H) lists everything recorded, abilities and rigs inclu
 can be filtered; choosing one goes to its moment, and to the part of the graph that did
 it.
 
-At the end of a recording the clock follows the game. Moving it back stops that, until
-**Back to Live** (End). Space plays, comma and period go to the last and the next thing
+At the end of a recording the clock follows the game, into the level when it is loaded
+again too. Moving it back stops that, until **Back to Live** (End). Space plays, comma and period go to the last and the next thing
 that happened, and the square brackets change the speed.
 
 A recording is of the graph as it was then. Editing the graph while one is open is

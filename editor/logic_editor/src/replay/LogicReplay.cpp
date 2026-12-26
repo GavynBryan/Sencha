@@ -94,8 +94,8 @@ void LogicReplay::FollowIntoNewLanes()
     // A level loaded again gives an entity the name it had and another number, and so its graph another lane.
     const std::vector<PlayLane>& lanes = Recording().Lanes();
     std::optional<std::uint32_t> anew;
-    for (; LanesSeen < lanes.size(); ++LanesSeen)
-        if (const PlayLane& lane = lanes[LanesSeen]; Live && Played && LanesSeen > *Played
+    for (; Live && LanesSeen < lanes.size(); ++LanesSeen)
+        if (const PlayLane& lane = lanes[LanesSeen]; Played && LanesSeen > *Played
             && lane.Kind == lanes[*Played].Kind && lane.Entity == lanes[*Played].Entity
             && lane.Asset == lanes[*Played].Asset && lane.Label == lanes[*Played].Label)
             anew = static_cast<std::uint32_t>(LanesSeen);
@@ -105,7 +105,11 @@ void LogicReplay::FollowIntoNewLanes()
 
 void LogicReplay::ChooseLane(std::uint32_t lane)
 {
-    if (lane < Recording().Lanes().size() && Played != lane)
+    if (lane >= Recording().Lanes().size())
+        return;
+    // It stays with this one until another comes.
+    LanesSeen = Recording().Lanes().size();
+    if (Played != lane)
         TakeLane(lane);
 }
 
