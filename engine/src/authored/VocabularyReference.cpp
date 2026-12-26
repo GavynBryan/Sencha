@@ -84,7 +84,8 @@ namespace
             return std::format("{}({})", DataFieldKindName(field.Kind), choices);
         }
         case DataFieldKind::Vector:
-            return std::format("{}{}", DataFieldKindName(field.Kind), field.VectorLength);
+            return std::format("{}{}{}", field.HeldPoint ? "held " : "", DataFieldKindName(field.Kind),
+                               field.VectorLength);
         case DataFieldKind::AssetRef:
             if (field.Reference.AssetTypeFilter != AssetType::Unknown)
                 return std::format("{} ({})", DataFieldKindName(field.Kind),
@@ -226,7 +227,9 @@ std::string RenderVocabularyReference(const World& names, std::string_view provi
     out += "\nGenerated from the World's catalog by `RenderVocabularyReference` "
            "(`authored/VocabularyReference.h`); change a declaration, not this file.\n"
            "An argument reads `key: type = default [minimum .. maximum] (units)`; "
-           "`key?` may be left out and has no default.\n";
+           "`key?` may be left out and has no default.\n"
+           "A `held vector3` is a place somebody holds: what takes it finds which side of a link's opening it is on, so an "
+           "ability gives it `aim.origin` and never `aim.start`.\n";
     AppendVerbs(out, FindVerbRegistry(names), provider);
     AppendQueries(out, FindAuthoredQueryRegistry(names), provider);
     AppendEvents(out, FindAuthoredEventRegistry(names), provider);

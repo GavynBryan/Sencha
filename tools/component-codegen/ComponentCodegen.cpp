@@ -164,6 +164,7 @@ struct ParamFacts
     bool Entity = false;         // an EntityId, or an optional one
     bool Target = false;
     bool OmitUnreplicated = false;
+    bool HeldPoint = false;
     bool Borrowed = false;
     unsigned Line = 0;
 };
@@ -1298,6 +1299,7 @@ private:
             else if (Split(text, "sencha.target=", value))             { out.Key = value; out.Target = true; }
             else if (Split(text, "sencha.target_component=", value))   out.TargetComponent = value;
             else if (text == "sencha.omit_unreplicated")               out.OmitUnreplicated = true;
+            else if (text == "sencha.held_point")                      out.HeldPoint = true;
             else if (Split(text, "sencha.label=", value))              out.Label = value;
             else if (Split(text, "sencha.description=", value))        out.Description = value;
             else if (Split(text, "sencha.units=", value))              out.Units = value;
@@ -1386,6 +1388,13 @@ private:
             Error(param->getLocation(),
                   what + ": parameter '" + shown + "' is SENCHA_OMIT_UNREPLICATED but has type " + TypeName(declared)
                       + "; only a std::optional<EntityId> can be left out");
+            return;
+        }
+        if (out.HeldPoint && !IsVector3(value) && !IsVector3(OptionalElement(value)))
+        {
+            Error(param->getLocation(),
+                  what + ": parameter '" + shown + "' is SENCHA_HELD_POINT but has type " + TypeName(declared)
+                      + "; only a Vec3d can be a place somebody holds");
             return;
         }
         if (hasRange && out.RangeMax.empty())
@@ -1536,6 +1545,25 @@ private:
         const clang::TemplateArgumentList& arguments = specialization->getTemplateArgs();
         return arguments.size() == 1 && arguments[0].getKind() == clang::TemplateArgument::Type
             && IsNamed(arguments[0].getAsType(), element);
+    }
+
+    // What a std::optional holds; null for any other type.
+    static clang::QualType OptionalElement(clang::QualType type)
+    {
+        if (!IsOptionalOf(type, ""))
+            return {};
+        const clang::CXXRecordDecl* record = type.getCanonicalType()->getAsCXXRecordDecl();
+        return llvm::cast<clang::ClassTemplateSpecializationDecl>(record)->getTemplateArgs()[0].getAsType();
+    }
+
+    static bool IsVector3(clang::QualType type)
+    {
+        if (type.isNull() || !IsSpecializationOf(type, "Vec"))
+            return false;
+        const clang::CXXRecordDecl* record = type.getCanonicalType()->getAsCXXRecordDecl();
+        const clang::TemplateArgument& length =
+            llvm::cast<clang::ClassTemplateSpecializationDecl>(record)->getTemplateArgs()[0];
+        return length.getKind() == clang::TemplateArgument::Integral && length.getAsIntegral() == 3;
     }
 
     static bool IsSpecializationOf(clang::QualType type, llvm::StringRef qualified)
@@ -1773,6 +1801,8 @@ void EmitArgumentSchema(std::ostream& out, const ParamFacts& param, const std::s
     }
     if (param.OmitUnreplicated)
         out << "            field.Reference.OmitUnreplicated = true;\n";
+    if (param.HeldPoint)
+        out << "            AuthoredValueField(field).HeldPoint = true;\n";
     if (!param.AssetKind.empty())
         out << "            AuthoredValueField(field).Reference.AssetTypeFilter = AssetType::" << param.AssetKind << ";\n";
     if (!param.DataSubtype.empty())

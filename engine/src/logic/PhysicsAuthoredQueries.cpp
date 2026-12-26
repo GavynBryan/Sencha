@@ -1,7 +1,7 @@
-#include <physics/PhysicsAuthoredQueries.h>
+#include <logic/PhysicsAuthoredQueries.h>
 
 #include <ecs/World.h>
-#include <physics/LinkedPhysicsQueries.h>
+#include <zone/OwnedRay.h>
 
 #include <algorithm>
 #include <span>
@@ -12,6 +12,9 @@ namespace
     {
         return ignore ? std::span(&*ignore, 1) : std::span<const EntityId>{};
     }
+
+    // Whoever asks passes itself over, so whom a query ignores is taken for the owner of the place it asks from.
+    EntityId OwnerOfPlace(const std::optional<EntityId>& ignore) { return ignore.value_or(EntityId{}); }
 }
 
 CollisionFilter PhysicsQueryOperations::FilterOf(const std::optional<CollisionProfileId>& profile) const
@@ -28,8 +31,8 @@ std::optional<PhysicsTraceAnswer> PhysicsQueryOperations::Trace(Vec3d origin, Ve
     const PhysicsQueryFilter filter{ .IncludeTriggers = true,
                                      .IgnoreEntities = Ignored(ignore),
                                      .Collision = FilterOf(profile) };
-    const LinkedRaycastHit traced = RaycastThroughLinks(Physics, ActiveLinksOf(Entities), Sets, origin,
-                                                        direction.Normalized(), range, filter);
+    const LinkedRaycastHit traced = RaycastFromOwner(Entities, OwnerOfPlace(ignore), Physics, Sets, origin,
+                                                     direction.Normalized(), range, filter);
     const RaycastHit& hit = traced.Hit;
     return PhysicsTraceAnswer{ .Hit = hit.Hit,
                                .Entity = hit.Entity,
@@ -47,7 +50,8 @@ std::vector<EntityId> PhysicsQueryOperations::Overlap(Vec3d position, float radi
     const PhysicsQueryFilter filter{ .IncludeTriggers = true,
                                      .IgnoreEntities = Ignored(ignore),
                                      .Collision = FilterOf(profile) };
-    Physics.OverlapShape(CollisionShape::MakeSphere(radius), position, Quatf::Identity(), entities, filter);
+    const Vec3d centre = HeldPointFromOwner(Entities, OwnerOfPlace(ignore), position, Sets).Point;
+    Physics.OverlapShape(CollisionShape::MakeSphere(radius), centre, Quatf::Identity(), entities, filter);
     return entities;
 }
 

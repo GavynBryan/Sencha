@@ -76,8 +76,9 @@ resolves no path. The limit is the World's: `ProjectileCapacity` beside
 a phase's hold, before its cost and cooldown -- compares exactly what the launch
 will.
 
-A launch builds the prefab in the instigator's partition, so a projectile lives
-and unloads with the zone it was fired in, places it at the origin facing its
+A launch builds the prefab in the instigator's partition, or in that of the zone
+past an opening its muzzle is through ("Which side it starts on"), so a projectile
+lives and unloads with the zone it was fired in, places it at the origin facing its
 scattered direction, and marks it for replication. Scatter is uniform over the
 cone and chosen by the launch's seed alone; the verb seeds from the instigator,
 the tick and which of that instigator's launches this tick it is
@@ -106,11 +107,27 @@ none and falls as the World does, whatever its prefab was authored with.
   ("Through a world link").
 - **Rolled alike.** Its scatter and the way it is turned onto its path are worked out in its own frame, so a shot fired
   from a wall is the floor's shot turned with the wall.
-- **Which side it starts on.** A muzzle ahead of its owner can be past an opening before they are, and one behind them
-  short of an opening they have come out of. Nothing carries the muzzle through: the shot starts in its owner's room,
-  behind the opening's plane, so its owner's gravity is the right one there. It then meets what is behind the opening:
-  for a door set flat on a solid wall that is the wall, which stops it at the muzzle (`docs/deferred.md`, "A muzzle on
-  the other side of an opening from its owner", which says what a cooked wall does).
+- **Past an opening from the start.** A shot that starts past a link its instigator is not through falls as one that flew
+  through it does ("Which side it starts on").
+
+### Which side it starts on
+
+A muzzle held ahead can be past an opening before its owner is, and one still behind them short of an opening they have
+come out of. `Launch` starts the shot on the side the muzzle really is (`RayStartFromOwner`, `docs/zone/links.md`,
+"Which side a shot starts on"), so a slow walk through a doorway with a long gun loses no shot:
+
+- **Going in,** it starts in front of the far opening, as far out as the gun reaches in, going the way the gun points there.
+- **Coming out,** it starts in front of the opening they went in by, goes through it as any shot does, on its first tick or
+  as soon as its speed takes it there, and comes out on their side. That is its one link that tick, and it is not going back.
+- **Stored** in the zone it starts in, so views of that zone draw it from its first tick, on every machine.
+- **Where that zone is outside the Logic set** nothing would fly it, so it is stored with its instigator and recorded as
+  standing there (`docs/zone/membership.md`, "Standing in another zone"). The authority draws it from its first tick. A
+  client's mirror has no such record, so there it is drawn by views of its instigator's zone only (`docs/deferred.md`,
+  "Displaced entities on a client").
+
+`ProjectileLaunch::Origin` and `Direction` are always given in the space the instigator stands in. An origin farther
+than `kHeldOriginReach` (2.5 m) from its instigator, or of a shot with none, is where it was put and stays. The flash and the
+sound of a shot belong at `aim.start`, which a launch is not given (`docs/gameplay/abilitykit.md`, "Authoring").
 
 A projectile flies on the tick it is launched: the system runs after the ability
 pass, where most launches come from, and before attributes resolve, so what it
@@ -328,6 +345,7 @@ written at every capture of its zone.
 A flying projectile costs one shape sweep against the physics world and one
 capsule test per character per tick, plus a sweep per pass-through, plus one
 segment test per active link end, and a second sweep on a tick it crosses one. A launch
+asks which side of a link it starts on (`docs/zone/links.md`, "Which side a shot starts on"),
 builds a cached prefab package -- a decode of resident data, no file read -- and
 the prefab is resolved once. Which way it falls is one component looked for each tick, and 16 bytes on a shot whose
 launcher does not fall as the World does or that a link turned. Capacity is a cvar; the default is 256

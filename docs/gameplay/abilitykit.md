@@ -358,11 +358,18 @@ An ability is content: an `ability.definition` data asset
   groups, emit a `cue`, or (in `hold`) a `lease`. Each may carry a `when` guard.
   Arguments come from a constant (the verb-binding forms: `const`, `tag`, `data`,
   `asset`, `entity`), a `port` (`actor`, `instigator`, `aim.origin`,
-  `aim.direction`, `phase.progress`, `phase.ticks`, `pulse`, `time.scale`,
+  `aim.start`, `aim.direction`, `phase.progress`, `phase.ticks`, `pulse`, `time.scale`,
   `source`, and `target` inside an op with `targets`), a `local` (with `field`
   on a hit), or a `param`. `source` is the entity the activation's grant came from (below);
   like `target` and entity locals, it may be dead or absent, so an operation
   that needs a component on it needs an `entity` guard.
+  `aim.start` is where a shot of the actor's sets out: `aim.origin`, or past an opening of a link that the
+  actor is not through, the place beyond it (`docs/zone/links.md`, "Which side a shot starts on"). A cue for the flash
+  or the sound of a shot goes there. An argument that finds that place itself, a `held vector3` in the
+  [vocabulary](../reference/vocabulary.md), is given `aim.origin`: `aim.start`, or a local that any `set` takes from it, would
+  go through an opening twice there and is refused (`past_openings_twice`). It is read once, as its op runs. A lease that is
+  given it, such as an `audio.loop` at a `point`, stays at that place and does not follow the gun. What the cue shows falls
+  as the actor does (`docs/deferred.md`, "Emitters attached to a straddling entity's far half").
 - **Parameters.** Declared and given as every definition's are
   (`docs/gameplay/authored-api.md`, "Parameters"). Up to eight
   (`kAbilityParameterCapacity`; a ninth is refused at declaration), each a `number`, a `string` or a `tag` (`type`, `number` when left
@@ -670,7 +677,8 @@ Three channels carry what happened, all in replicated state:
 - **Pulse cues** — a `cue` op in a pulse list writes nothing new: the record's pulse
   count and its last hit (`LastPoint`, `LastNormal`, `LastTarget`) carry it, so an
   automatic weapon costs no log entries. The record keeps which way the actor fell then (`LastGravityFrame`), and what
-  presents the pulse falls by that on every machine. Pulses shown as one occurrence fall as the last of them.
+  presents the pulse falls by that on every machine. Every cue of a pulse is shown at the place of its last one, so a flash
+  at `aim.start` before an impact at a hit is shown at the impact (`docs/deferred.md`, "A place for each cue of a pulse").
 - **Sustained presentation** — a phase's `present` entries are held as leases while
   that phase is live, and released when it ends or the record goes. A held lease
   that declares an update step (`SENCHA_UPDATES`) is given new arguments whenever

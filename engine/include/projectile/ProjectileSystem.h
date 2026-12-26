@@ -88,8 +88,9 @@ struct ProjectileDefinitions
     std::unordered_map<AssetId, std::uint32_t> ByPrefab;
 };
 
-// One launch. Origin and direction are in world space; the direction need not
-// be normalized.
+// One launch. Origin and direction are given in the space the instigator stands in, as
+// though no opening lay between them: Launch asks where the shot starts itself
+// (zone/OwnedRay.h). The direction need not be normalized.
 struct ProjectileLaunch
 {
     AssetId Prefab{};
@@ -174,8 +175,9 @@ public:
 
     ProjectileSystem(World& world, const Services& services);
 
-    // The authority's only. Builds the prefab in the instigator's partition,
-    // oriented along its path, falling the way its instigator falls, and marks it for replication.
+    // The authority's only. Builds the prefab in the zone it starts in, on the side of a link its origin
+    // really is (zone/OwnedRay.h), oriented along its path, falling the way its instigator falls
+    // there, and marks it for replication.
     EntityId Launch(const ProjectileLaunch& launch, ProjectileLaunchResult* result = nullptr);
     // The prefab a path names, or an invalid id when nothing resolves it.
     [[nodiscard]] AssetId PrefabOf(std::string_view path) const;

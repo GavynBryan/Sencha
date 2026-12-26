@@ -25,6 +25,7 @@
 #include <runtime/spawn/SceneSpawnVerbs.h>
 #include <save/SavedGameVocabulary.h>
 #include <logic/InteractUse.h>
+#include <logic/PhysicsAuthoredQueries.h>
 #include <logic/ResponseVerbs.h>
 #include <movement/MovementRegistration.h>
 #include <movement/MovementVerbs.h>
@@ -40,7 +41,6 @@
 #include <perception/PerceptionVocabulary.h>
 #include <physics/JointBrokenEvent.h>
 #include <physics/JointVerbs.h>
-#include <physics/PhysicsAuthoredQueries.h>
 #include <physics/SensorQueries.h>
 #include <physics/VehicleVerbs.h>
 #include <projectile/ProjectileHit.h>

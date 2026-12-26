@@ -4,10 +4,9 @@
 #include <ecs/World.h>
 #include <math/geometry/3d/AabbDistance.h>
 #include <math/geometry/3d/ApertureFrame.h>
-#include <physics/LinkPath.h>
-#include <physics/LinkedPhysicsQueries.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/components/PhysicsBodyLink.h>
+#include <zone/OwnedRay.h>
 #include <zone/ResolvedLinks.h>
 
 #include <algorithm>
@@ -35,12 +34,15 @@ CarryReach ReachThrough(const ResolvedLink& link, DockSide side, const Vec3d& or
              .BodyToCarrier = MappingFrom(link, OtherSide(side)).Rotation };
 }
 
-bool LinePassesOpening(const ResolvedLink& link, DockSide side, const Vec3d& origin, const PlacedBounds& body)
-{
-    const Vec3d middleAsSeen = MappingFrom(link, OtherSide(side)).TransformPoint(body.Middle());
-    return CrossApertureFromFront(*EndOf(link, side).Frame, origin, middleAsSeen, body.Radius()).has_value();
-}
 } // namespace
+
+bool EyeMeetsBodyBy(const LocalCollisionKey& entered, const ApertureFrame& opening, const Vec3d& eye,
+                    const LinkPath& eyeIsPast, const Vec3d& middle, float radius)
+{
+    if (!eyeIsPast.Hops().empty())
+        return eyeIsPast.IsOnly(entered);
+    return CrossApertureFromFront(opening, eye, middle, radius).has_value();
+}
 
 CarryReach CarryReachOf(const World& world, const PhysicsWorld& physics, const LocalCollisionSets* sets,
                         EntityId carrier, EntityId body)
@@ -53,6 +55,12 @@ CarryReach CarryReachOf(const World& world, const PhysicsWorld& physics, const L
     if (links.empty())
         return straight;
 
+    const RayStart look = RayStartFromOwner(world, carrier, aim.Origin, aim.Direction, sets);
+    const auto meetsTheBodyBy = [&](const ResolvedLink& link, DockSide side) {
+        const Vec3d middleAsSeen = MappingFrom(link, OtherSide(side)).TransformPoint(bounds.Middle());
+        return EyeMeetsBodyBy({ link.Id, side }, *EndOf(link, side).Frame, aim.Origin, look.Past, middleAsSeen,
+                              bounds.Radius());
+    };
     CarryReach shortest = straight;
     float farthest = straight.Distance;
     for (const ResolvedLink& link : links)
@@ -62,18 +70,18 @@ CarryReach CarryReachOf(const World& world, const PhysicsWorld& physics, const L
                 continue;
             const CarryReach reach = ReachThrough(link, side, aim.Origin, bounds);
             farthest = std::max(farthest, reach.Distance);
-            if (reach.Distance < shortest.Distance && LinePassesOpening(link, side, aim.Origin, bounds))
+            if (reach.Distance < shortest.Distance && meetsTheBodyBy(link, side))
                 shortest = reach;
         }
 
     // Distances are to the nearest side; the aim may meet the body as much as its diagonal further.
     const float rayLength = farthest + 2.0f * bounds.Radius();
     const std::array<EntityId, 1> ignored{ carrier };
-    const LinkedRaycastHit aimed = RaycastThroughLinks(PhysicsQueries(physics), links, sets, aim.Origin, aim.Direction,
+    const LinkedRaycastHit aimed = RaycastThroughLinks(PhysicsQueries(physics), links, sets, look.Origin, look.Direction,
                                                        rayLength, { .IgnoreEntities = ignored });
     if (!aimed.Hit.Hit || aimed.Hit.Entity != body)
         return shortest;
-    LinkPath toBody;
+    LinkPath toBody = look.Past;
     if (aimed.Through)
         (void)toBody.Append(LocalCollisionKey{ aimed.Through->Id, aimed.Through->Entered });
     (void)toBody.Append(aimed.Hit.SticksOutOf);
