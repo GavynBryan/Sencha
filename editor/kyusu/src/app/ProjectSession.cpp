@@ -31,6 +31,12 @@ ProjectSession::ProjectSession(Engine& engine, std::optional<std::string> projec
     , WatchedSources(engine.Logging(), &engine.Jobs(), engine.Tasks(), engine.Content().Assets().Assets,
                      engine.Content().Assets().Registry)
     , DataDocumentFiles(engine.Content().Assets(), Journal)
+    , ContentNames(engine.Content().Assets(),
+                   [this](VocabularyCatalog& names) {
+                       if (GameModule.IsValid())
+                           names.InstallModuleVocabulary(*GameModule.Instance);
+                   })
+    , SavedNames(Journal.SubscribeReport([this](const DocumentSaveResult*) { ContentNames.Forget(); }))
 {
     Logger& log = engine.Logging().GetLogger<ProjectSession>();
     std::string modulePath;
@@ -76,6 +82,8 @@ ProjectSession::~ProjectSession()
         ListedContent->Update();
     if (!GameModule.IsValid())
         return;
+    // Declared by the module about to go.
+    ContentNames.Forget();
     (void)UnregisterGameDataAssets(Assets(), Host.Logging().GetLogger<ProjectSession>());
     Host.MaterialShaders() = MaterialShaderCatalog{};
     RegisterEngineMaterialShaders(Host.MaterialShaders());
@@ -85,7 +93,8 @@ ProjectSession::~ProjectSession()
 
 void ProjectSession::Update()
 {
-    (void)WatchedSources.Poll(std::chrono::steady_clock::now());
+    if (WatchedSources.Poll(std::chrono::steady_clock::now()) != 0)
+        ContentNames.Forget();
     if (ListedContent)
         ListedContent->Update();
     UpdatePictures();
@@ -121,6 +130,7 @@ void ProjectSession::FileChanged(const ProjectFileChange& change)
     if (Descriptor)
         MaterialList.Rescan(Descriptor->ContentRoots);
     PictureSources.Forget();
+    ContentNames.Forget();
 }
 
 RuntimeAssets& ProjectSession::Assets() const

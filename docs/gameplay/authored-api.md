@@ -778,6 +778,39 @@ for `equals` and yes for `not_equals`.
 ended or was never given, no when it is here or its zone is only not loaded
 (`docs/zone/membership.md`, "Gone or only away").
 
+## Inspector keys
+
+Kyusu lays authored values, conditions and commands out in one place
+(`editor/common/src/vocabulary/`), for a response, an ability and a graph alike.
+An edit names the row it is made to by a key, which follows the members the JSON
+is written with. `<key>` is whatever holds it.
+
+| Key | Is |
+|---|---|
+| `<key>.source` | where a value comes from: `Constant`, `Entity`, or a kind of thing that can be read there |
+| `<key>.value` | the constant, or which of them: a port, a slot, a query, or a member of a record one answers |
+| `<key>.frame` | the entity whose frame a vector is turned out of, or `World` |
+| `<key>.arguments.<name>.…` | a value a query, a verb, an event or a graph is given; a value again |
+
+A choice offers only what fits the field: its kind, its range and what the thing
+it names can be. Choosing another port, query or result keeps the `frame` and
+`scale` the value had. A value typed for an argument nothing sets yet sets it as
+a constant.
+
+A sequence has two lists, `conditions` and `commands`, whose entries are `c<n>`
+and `k<n>`.
+
+| Key | Is |
+|---|---|
+| `c<n>.entity`, `.has`, `.tags.all`, `.tags.any`, `.tags.none` | an entity by what it has |
+| `c<n>.tag` and the same `.tags` | a tag by a tag query |
+| `c<n>.gone` | an entity that is gone |
+| `c<n>.query`, `.arguments.<name>.…`, and `.expect` or `.require.min` and `.require.max` | a query that answers yes or no, or a number |
+| `c<n>.value`, `.is.<comparison>.compare`, `.is.<comparison>.source` and the rest of a value | a value, and each comparison made with it |
+| `c<n>.c<m>.…` | a condition within `all`, `any` or `not` |
+| `c<n>.unknown` | one that is no condition, shown as it is written |
+| `k<n>.<member>.…` | a command: a step, by its members (`logic-graphs.md`, "Inspector keys") |
+
 ## Events
 
 ```cpp

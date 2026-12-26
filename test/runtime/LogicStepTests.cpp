@@ -2,6 +2,8 @@
 
 #include <logic/steps/LogicSignal.h>
 #include <logic/steps/LogicStepKind.h>
+#include <logic/steps/LogicStepResults.h>
+#include <logic/steps/LogicStepWires.h>
 
 #include <format>
 #include <map>
@@ -103,14 +105,14 @@ TEST(LogicStepKind, IsToldByOneMemberThatNoOtherKindHas)
     std::set<std::string_view> named;
     for (const LogicStepKind* kind : LogicStepKinds())
     {
-        EXPECT_TRUE(named.insert(kind->Member).second) << kind->Member;
-        EXPECT_FALSE(kind->Label.empty() || kind->Summary.empty()) << kind->Member;
-        EXPECT_NE(kind->Read, nullptr) << kind->Member;
-        EXPECT_NE(kind->Compile, nullptr) << kind->Member;
+        EXPECT_TRUE(named.insert(kind->What.Name).second) << kind->What.Name;
+        EXPECT_FALSE(kind->What.Label.empty() || kind->What.Summary.empty()) << kind->What.Name;
+        EXPECT_NE(kind->Read, nullptr) << kind->What.Name;
+        EXPECT_NE(kind->Compile, nullptr) << kind->What.Name;
     }
     for (const LogicStepKind* kind : LogicStepKinds())
-        for (const std::string_view member : kind->Members)
-            EXPECT_FALSE(named.contains(member)) << kind->Member << " has " << member;
+        for (const std::string_view member : LogicMemberNames(kind->Members))
+            EXPECT_FALSE(named.contains(member)) << kind->What.Name << " has " << member;
 }
 
 TEST(LogicStepKind, OneThatRunsInAResponseNeverNeedsItsFlowKept)
@@ -118,7 +120,7 @@ TEST(LogicStepKind, OneThatRunsInAResponseNeverNeedsItsFlowKept)
     for (const LogicStepKind* kind : LogicStepKinds())
     {
         const bool runsWhole = kind->Part == LogicStepPart::Act && kind->Run != nullptr;
-        EXPECT_TRUE(runsWhole || !kind->InCommands) << kind->Member;
+        EXPECT_TRUE(runsWhole || !kind->InCommands) << kind->What.Name;
     }
 }
 
@@ -346,10 +348,10 @@ TEST(LogicStepReading, SaysWhatIsWrongWithAStep)
         { R"({"key": "first", "choose": "last", "options": [{}]})", "'choose' is \"first\"" },
         { R"({"key": "first", "choose": "random", "options": []})", "'options' is a list" },
         { R"({"key": "first", "choose": "random", "options": [{"weight": 0}]})", "'weight' is a number above zero" },
-        { R"({"key": "first", "set": "took"})", "'to' is the value it is set to" },
-        { R"({"key": "first", "signal": "Lift.Stop"})", "'at' is the entity whose graph it signals" },
+        { R"({"key": "first", "set": "took"})", "'to' is needed" },
+        { R"({"key": "first", "signal": "Lift.Stop"})", "'at' is needed" },
         { R"({"key": "first", "for_each": "doors", "do": "first"})", "'as'" },
-        { R"({"key": "first", "for_each": "doors", "as": "one"})", "'do' is the step it starts for each" },
+        { R"({"key": "first", "for_each": "doors", "as": "one"})", "'do' is needed" },
         { R"({"key": "first", "first_of": [{"then": "first"}]})", "a branch is {do, then}" },
         { R"({"key": "first", "all_of": []})", "'all_of' lists the steps it starts" },
         { R"({"key": "first", "verb": "test.open", "on_failure": "halt"})", "'on_failure' is" },
@@ -439,4 +441,29 @@ TEST(LogicStepCompiling, TheEntityAListIsAtIsReadOnlyByTheStepsStartedForIt)
     (void)after.Compile(kGraph);
     EXPECT_TRUE(after.Reported("only/outside"));
     EXPECT_FALSE(after.Reported("only/inside"));
+}
+
+TEST(LogicStepResults, AnAnswerIsReadOnlyWhereTheWiresLeadFromTheStepThatGaveIt)
+{
+    LogicGraphWorld world;
+    ASSERT_EQ(world.Load(kGraph, OneState(R"(
+        {"key": "first", "verb": "test.open", "arguments": {"target": {"slot": "door"}}, "as": "it", "next": "each"},
+        {"key": "each", "for_each": "doors", "as": "one", "do": "inside", "next": "last"},
+        {"key": "inside", "wait": 1},
+        {"key": "last", "wait": 1})")), "");
+    const std::shared_ptr<const LogicGraphAsset> asset =
+        world.Data.TryGetShared<LogicGraphAsset>(world.Data.Find(kGraph), kLogicGraphType);
+    ASSERT_NE(asset, nullptr);
+    const std::vector<LogicStepDesc>& steps = asset->Graph->States[0].Steps;
+    const LogicStepEnvironment environment = LogicStepEnvironmentOf(world.Entities, nullptr, &world.Data);
+    const auto readableAt = [&](std::string_view key) {
+        std::set<std::string> names;
+        const LogicStepBlock block{ .Steps = steps, .Names = {}, .States = {}, .Path = {} };
+        for (const AuthoredName& name : NamesReadableAtStep(block, environment, FindLogicStep(steps, key).value()))
+            names.insert(name.Name);
+        return names;
+    };
+    EXPECT_EQ(readableAt("first"), std::set<std::string>{}) << "a verb cannot read its own answer";
+    EXPECT_EQ(readableAt("inside"), (std::set<std::string>{ "it", "one" }));
+    EXPECT_EQ(readableAt("last"), std::set<std::string>{ "it" }) << "the list is worked through by then";
 }

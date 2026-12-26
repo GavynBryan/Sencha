@@ -4,6 +4,7 @@
 #include "workspaces/facets/SelectionFacet.h"
 
 #include <core/json/JsonValue.h>
+#include <core/metadata/DataSchema.h>
 
 #include <cstdint>
 #include <functional>
@@ -15,7 +16,6 @@
 #include <vector>
 
 union SDL_Event;
-struct DataSchema;
 class DataDocument;
 class DataDocumentSet;
 
@@ -56,7 +56,10 @@ public:
                         const DataSchema& /*schema*/) const
     {
     }
-    // A write it takes itself, made to the document's data object.
+    // What is wrong with it that its schema cannot say, each at its path.
+    [[nodiscard]] virtual std::vector<DataValidationError> Problems(const DataDocument& /*document*/) const { return {}; }
+    // A write it takes itself, made to the whole of the data, with whatever the document inherits. What that
+    // changes is stated in the document alone.
     [[nodiscard]] virtual DataSubtypeEdit Write(std::string_view /*key*/, std::string_view /*value*/,
                                                 JsonValue& /*data*/, const DataSchema& /*schema*/) const
     {
@@ -67,7 +70,7 @@ public:
     {
         return std::nullopt;
     }
-    // A verb it takes that changes the data, made to the data object as one step.
+    // A verb it takes that changes the data, made to the whole of it as one step.
     [[nodiscard]] virtual DataSubtypeEdit Perform(std::string_view /*key*/, std::string_view /*verb*/,
                                                   std::string_view /*choice*/, JsonValue& /*data*/) const
     {

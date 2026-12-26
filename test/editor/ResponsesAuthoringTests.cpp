@@ -99,10 +99,10 @@ TEST_F(ResponsesAuthoringTest, ATriggerVolumeOffersAnEnterResponseAndALaunchIsCo
     ASSERT_NE(Find(rows, "responses:b.enter.s.commands"), nullptr);
 
     ASSERT_EQ(Inspector->Act("responses:b.enter.s.commands", "add", "movement.launch"), PropertyEditResult::Applied);
-    ASSERT_EQ(Set("responses:b.enter.s.k0.arg.direction.value", "1, 0, 0"), PropertyEditResult::Applied);
-    ASSERT_EQ(Set("responses:b.enter.s.k0.arg.direction.frame", "self"), PropertyEditResult::Applied);
-    ASSERT_EQ(Set("responses:b.enter.s.k0.arg.speed.value", "12"), PropertyEditResult::Applied);
-    ASSERT_EQ(Set("responses:b.enter.s.k0.arg.rise.value", "6"), PropertyEditResult::Applied);
+    ASSERT_EQ(Set("responses:b.enter.s.k0.arguments.direction.value", "1, 0, 0"), PropertyEditResult::Applied);
+    ASSERT_EQ(Set("responses:b.enter.s.k0.arguments.direction.frame", "self"), PropertyEditResult::Applied);
+    ASSERT_EQ(Set("responses:b.enter.s.k0.arguments.speed.value", "12"), PropertyEditResult::Applied);
+    ASSERT_EQ(Set("responses:b.enter.s.k0.arguments.rise.value", "6"), PropertyEditResult::Applied);
     const std::string configured = Sequence(brush);
     EXPECT_NE(configured.find("movement.launch"), std::string::npos);
 
@@ -182,7 +182,7 @@ TEST_F(ResponsesAuthoringTest, TheConfiguredTriggerSavesAndLoads)
     SelectEntity(brush);
     Workspace.Actions.AddComponentsToBrushes(kTriggerVolume);
     ASSERT_EQ(Inspector->Act("responses:b.enter.s.commands", "add", "movement.launch"), PropertyEditResult::Applied);
-    ASSERT_EQ(Set("responses:b.enter.s.k0.arg.speed.value", "9"), PropertyEditResult::Applied);
+    ASSERT_EQ(Set("responses:b.enter.s.k0.arguments.speed.value", "9"), PropertyEditResult::Applied);
     ASSERT_EQ(Set("responses:b.enter.cooldown", "2"), PropertyEditResult::Applied);
     const std::string configured = Sequence(brush);
 
@@ -215,7 +215,7 @@ TEST_F(ResponsesAuthoringTest, UndoingAPolicyEditAcrossASequenceEditKeepsTheSequ
     ASSERT_EQ(Inspector->Act("responses:b.enter.s.commands", "add", "movement.launch"), PropertyEditResult::Applied);
     const std::string withLaunch = Sequence(brush);
     ASSERT_EQ(Set("responses:b.enter.cooldown", "2"), PropertyEditResult::Applied);
-    ASSERT_EQ(Set("responses:b.enter.s.k0.arg.speed.value", "9"), PropertyEditResult::Applied);
+    ASSERT_EQ(Set("responses:b.enter.s.k0.arguments.speed.value", "9"), PropertyEditResult::Applied);
     const std::string configured = Sequence(brush);
 
     Workspace.Commands.Undo();
@@ -239,11 +239,11 @@ TEST_F(ResponsesAuthoringTest, ATakeNamesItsEntryAndAnEquipReadsItInUndoableStep
     ASSERT_EQ(Inspector->Act("responses:b.enter.s.commands", "add", "equipment.equip"), PropertyEditResult::Applied);
     const std::string unnamed = Sequence(brush);
     ASSERT_EQ(Set("responses:b.enter.s.k0.as", "taken"), PropertyEditResult::Applied);
-    ASSERT_EQ(Set("responses:b.enter.s.k1.arg.entry.source", "Result of"), PropertyEditResult::Applied);
+    ASSERT_EQ(Set("responses:b.enter.s.k1.arguments.entry.source", "Result of"), PropertyEditResult::Applied);
     const std::string configured = Sequence(brush);
     EXPECT_NE(configured.find(R"("as":"taken")"), std::string::npos) << configured;
     EXPECT_NE(configured.find(R"({"result":"taken"})"), std::string::npos) << configured;
-    EXPECT_EQ(Find(Inspector->Nodes(), "responses:b.enter.s.k1.arg.entry.value")->Value, "taken");
+    EXPECT_EQ(Find(Inspector->Nodes(), "responses:b.enter.s.k1.arguments.entry.value")->Value, "taken");
 
     Workspace.Commands.Undo();
     Workspace.Commands.Undo();

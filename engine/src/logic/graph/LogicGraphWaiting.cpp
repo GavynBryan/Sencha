@@ -3,6 +3,7 @@
 #include "LogicGraphMemory.h"
 
 #include <authored/AuthoredEventDispatcher.h>
+#include <authored/AuthoredValueText.h>
 #include <logic/steps/KeptLogicSteps.h>
 #include <logic/steps/LogicStepKind.h>
 
@@ -67,10 +68,30 @@ private:
     std::string Event(const CompiledHeardEvent& heard, LogicPlace place)
     {
         const AuthoredEventDefinition* event = Host.Events.Registry().Get(heard.Event.Slot);
-        const std::string name = std::format("'{}'{}", event != nullptr ? std::string_view(event->Name) : "an unknown event",
-                                             heard.Anywhere ? " anywhere" : "");
+        if (event == nullptr)
+            return "an unknown event";
+        const std::string name =
+            std::format("'{}'{}{}", event->Name, Fields(heard, *event, place), heard.Anywhere ? " anywhere" : "");
         const std::span<const std::uint16_t> terms = TermsOf(heard);
         return terms.empty() ? name : std::format("{} when{}", name, Conditions(terms, place, heard.Payload));
+    }
+
+    // What it says to be the one listened for: " with signal Storm.Calm".
+    std::string Fields(const CompiledHeardEvent& heard, const AuthoredEventDefinition& event, LogicPlace place)
+    {
+        const LogicGraphMemory memory(Run, Host.Entities, place);
+        const AuthoredReadContext context = LogicReadContext(Host, memory);
+        std::string text;
+        for (const std::uint16_t field : std::span(heard.When).first(heard.Fields))
+        {
+            const CompiledAuthoredCondition& asked = Run.Graph->Table.Conditions[field];
+            AuthoredValue value;
+            const bool known = Scratch.Evaluator.Read(asked.Comparisons.front().With, context, value);
+            text += std::format("{} {} {}", text.empty() ? " with" : ",",
+                                event.Payload.Children[static_cast<std::size_t>(asked.Subject.Member)].Key,
+                                known ? AuthoredValueText(value, context.Tags) : "not known");
+        }
+        return text;
     }
 
     // What is asked of `unheard`, an event yet to come, is not known.

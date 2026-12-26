@@ -8,11 +8,15 @@
 #include <authored/VerbBindingCompiler.h>
 #include <authored/WorldVocabulary.h>
 #include <movement/MovementRegistration.h>
+#include <world/ComponentRegistrar.h>
+#include <world/RuntimeComponentSchema.h>
 
 #include <utility>
 
 VocabularyCatalog::VocabularyCatalog()
 {
+    ComponentRegistrar components(Metadata);
+    RegisterEngineComponents(components);
     // The registries a module's hook may fill: tags, attributes, abilities,
     // items, modes -- what Kyusu gives a document, for the same reason. A module
     // declaring a tag into a World with no tag registry would be told nothing.
@@ -27,6 +31,8 @@ VocabularyCatalog::VocabularyCatalog()
 
 void VocabularyCatalog::InstallModuleVocabulary(Game& game)
 {
+    ComponentRegistrar components(Metadata);
+    game.OnRegisterComponents(components);
     game.OnRegisterVocabulary(Metadata);
     TakeInstallationErrors();
 }

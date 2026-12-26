@@ -110,13 +110,18 @@ bool CompileGraphStep(const LogicStepDesc& desc, const std::string& where, Logic
     return SetLogicBody(out, std::move(compiled));
 }
 
-constexpr std::array<std::string_view, 2> kMembers = { "slots", "parameters" };
+constexpr std::array<LogicStepMember, 2> kMembers = { {
+    { .Name = "slots", .Form = LogicMemberForm::Fields },
+    { .Name = "parameters", .Form = LogicMemberForm::GraphSettings, .Label = "Settings",
+      .Summary = "What this use sets the graph's parameters to." },
+} };
 } // namespace
 
 const LogicStepKind kGraphStep{
-    .Member = "graph",
-    .Label = "Run a graph",
-    .Summary = "Runs another graph whole, and goes on once it has ended.",
+    .What = { .Name = "graph",
+              .Form = LogicMemberForm::Graph,
+              .Label = "Run a graph",
+              .Summary = "Runs another graph whole, and goes on once it has ended." },
     .Part = LogicStepPart::RunGraph,
     .Members = kMembers,
     .InCommands = false,

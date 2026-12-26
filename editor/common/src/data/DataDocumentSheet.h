@@ -59,6 +59,7 @@ public:
     void SetError(std::string error) { OperationError = std::move(error); }
 
 private:
+    [[nodiscard]] std::vector<DataValidationError> ErrorsIn(const DataDocument& document) const;
     [[nodiscard]] IDataSubtypeAuthoring* ActiveAuthoring(const DataDocument*& document);
 
     DataDocumentSet& Set;

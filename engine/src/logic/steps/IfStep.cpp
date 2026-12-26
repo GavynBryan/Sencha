@@ -58,13 +58,19 @@ LogicStepResult RunIfStep(const CompiledLogicStep& step, LogicStepRun& run)
     return { .Exit = answer == ConditionAnswer::Yes ? Then : Else };
 }
 
-constexpr std::array<std::string_view, 3> kMembers = { "then", "else", "unknown" };
+constexpr std::array<LogicStepMember, 3> kMembers = { {
+    { .Name = "then", .Form = LogicMemberForm::Exit, .Label = "If so" },
+    { .Name = "else", .Form = LogicMemberForm::Exit, .Label = "If not" },
+    { .Name = "unknown", .Form = LogicMemberForm::Exit, .Label = "If it cannot be told yet",
+      .Summary = "Such as what is inside a volume just after a load. Left out, it goes the way of \"If not\"." },
+} };
 } // namespace
 
 const LogicStepKind kIfStep{
-    .Member = "if",
-    .Label = "If",
-    .Summary = "Goes one way when its conditions hold and another when they do not.",
+    .What = { .Name = "if",
+              .Form = LogicMemberForm::Conditions,
+              .Label = "If",
+              .Summary = "Goes one way when its conditions hold and another when they do not." },
     .Part = LogicStepPart::Act,
     .Members = kMembers,
     .InCommands = true,
