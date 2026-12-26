@@ -9,6 +9,7 @@
 #include "data/DataSubtypeAuthoring.h"
 #include "data/MeasuredNames.h"
 #include "data/ParameterRows.h"
+#include "data/SliderRange.h"
 #include "identity/RandomKey.h"
 #include "json/JsonObjectEdit.h"
 #include "properties/PropertyMoveVerbs.h"
@@ -394,11 +395,9 @@ private:
         node.Descriptor.ReadOnly = field.ReadOnly;
         node.Descriptor.Advanced = field.Advanced;
         node.Descriptor.Multiline = field.Editor.Multiline;
-        if (field.Numeric.Minimum.has_value() && field.Numeric.Maximum.has_value())
-        {
-            node.Descriptor.Min = *field.Numeric.Minimum;
-            node.Descriptor.Max = *field.Numeric.Maximum;
-        }
+        const SliderRange range = SliderRangeOf(field.Numeric);
+        node.Descriptor.Min = range.Min;
+        node.Descriptor.Max = range.Max;
         node.Descriptor.Step = field.Numeric.Step.value_or(field.Kind == DataFieldKind::Int ? 1.0 : 0.0);
     }
 

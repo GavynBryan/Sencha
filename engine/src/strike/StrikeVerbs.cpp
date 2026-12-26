@@ -21,6 +21,38 @@ namespace
 // The cue families a strike's cues are drawn from (AppendSourcedCue).
 constexpr std::uint16_t kTraceCues = 0x5354;
 constexpr std::uint16_t kAreaCues = 0x5341;
+
+struct ShownAt
+{
+    Vec3d Point;
+    Vec3d Normal;
+    ::GravityFrame GravityFrame;
+    EntityId Target;
+};
+
+void ShowCue(World& world, EntityId instigator, std::uint16_t family, std::optional<GameplayTagId> cue,
+             std::uint64_t tick, const ShownAt& at)
+{
+    AppendSourcedCue(world, instigator, family, instigator, at.GravityFrame,
+                     AbilityCueEntry{ .Cue = cue.value_or(GameplayTagId{}),
+                                      .Tick = tick,
+                                      .Point = at.Point,
+                                      .Normal = at.Normal,
+                                      .Target = at.Target });
+}
+
+Vec3d EndPointOf(const OwnedRaycastHit& traced)
+{
+    return traced.Ray.Hit.Hit ? traced.Ray.Hit.Point : traced.Last().End();
+}
+
+// In the instigator's own space, where `origin` and `direction` are given. A ray that went through an opening and came
+// back is on their straight line again.
+Vec3d EndSeenByInstigator(const OwnedRaycastHit& traced, const Vec3d& origin, const Vec3d& direction)
+{
+    const std::optional<LinkPassage>& through = traced.Ray.Through;
+    return through ? origin + direction * through->Distance : EndPointOf(traced);
+}
 } // namespace
 
 StrikeOperations::StrikeOperations(World& world, const FixedSimulationLoop& clock, const Services& services)
@@ -30,26 +62,6 @@ StrikeOperations::StrikeOperations(World& world, const FixedSimulationLoop& cloc
     , Delivery(services.Events, services.Queries)
 {
     Reach.reserve(kMostAreaStrikes);
-}
-
-StrikeOperations::TraceEnd StrikeOperations::EndOf(const OwnedRaycastHit& owned, const Vec3d& origin,
-                                                   const Vec3d& direction, float range)
-{
-    const LinkedRaycastHit& traced = owned.Ray;
-    TraceEnd end{
-        .Hit = traced.Hit, .LegFrom = origin, .LegDirection = direction, .GravityFrame = owned.GravityFrame
-    };
-    float travelled = 0.0f;
-    if (traced.Through)
-    {
-        end.LegFrom = traced.Through->Exit;
-        end.LegDirection = traced.Through->ExitDirection;
-        travelled = traced.Through->Distance;
-    }
-    end.LegDistance = (traced.Hit.Hit ? traced.Hit.Distance : range) - travelled;
-    end.Point = traced.Hit.Hit ? traced.Hit.Point : end.LegFrom + end.LegDirection * end.LegDistance;
-    end.Leaves = traced.Through ? origin + direction * travelled : end.Point;
-    return end;
 }
 
 EffectId StrikeOperations::EffectOf(AuthoredDataRef effect) const
@@ -72,25 +84,27 @@ AuthoredQueryHandle StrikeOperations::ScaleQuery(std::string_view name)
 }
 
 void StrikeOperations::StrikeAlong(EntityId instigator, EffectId effect, AuthoredQueryHandle scaleQuery,
-                                   GameplayTagId kind, const TraceEnd& end, const FixedSimTime& now)
+                                   GameplayTagId kind, const OwnedRaycastHit& traced, const FixedSimTime& now)
 {
     World& world = *Entities;
-    const EntityId target = end.Hit.Entity;
+    const RaycastHit& hit = traced.Ray.Hit;
+    const OwnedRayStretch& last = traced.Last();
+    const EntityId target = hit.Entity;
     const GameplayTagId region = Delivery.Region(world, { .Target = target,
-                                                          .Region = end.Hit.Region,
-                                                          .From = end.LegFrom,
-                                                          .Direction = end.LegDirection,
-                                                          .Distance = end.LegDistance });
+                                                          .Region = hit.Region,
+                                                          .From = last.From,
+                                                          .Direction = last.Direction,
+                                                          .Distance = last.Length });
     const float scale = Delivery.Scale(scaleQuery, target, region, kind);
     const std::array<StrikeEffect, 1> effects{ StrikeEffect{ .Effect = effect, .Scale = scale } };
     const ::Strike strike{ .Target = target,
                            .Hit = ProjectileHit{ .Instigator = instigator,
                                                  .Kind = kind,
-                                                 .Point = end.Point,
-                                                 .Normal = end.Hit.Normal,
+                                                 .Point = hit.Point,
+                                                 .Normal = hit.Normal,
                                                  .Region = region,
-                                                 .SurfaceKind = end.Hit.SurfaceKind },
-                           .Direction = end.LegDirection };
+                                                 .SurfaceKind = hit.SurfaceKind },
+                           .Direction = last.Direction };
     Delivery.Deliver(world, strike, effects, now);
     ++StruckCount;
 }
@@ -115,28 +129,21 @@ VerbAnswer StrikeOperations::Trace(const VerbInvocation& invocation, EntityId in
     const Vec3d direction = ScatterInCone(aim.Direction, spread, NextShotSeed(world, instigator, invocation.Tick));
     const std::array<EntityId, 1> ignored{ instigator };
     const PhysicsQueryFilter filter{ .IncludeTriggers = false, .IgnoreEntities = ignored, .Collision = kShotQuery };
-    const TraceEnd end = EndOf(RaycastFromOwner(world, instigator, PhysicsQueries(*Host.Physics), Host.LocalCollision,
-                                                aim.Origin, direction, range, filter),
-                               aim.Origin, direction, range);
+    const OwnedRaycastHit traced = RaycastFromOwner(world, instigator, PhysicsQueries(*Host.Physics),
+                                                    Host.LocalCollision, aim.Origin, direction, range, filter);
+    const RaycastHit& hit = traced.Ray.Hit;
     ++TraceCount;
-    if (end.Hit.Hit)
+    if (hit.Hit)
     {
-        if (world.IsAlive(end.Hit.Entity))
-            StrikeAlong(instigator, applied, scaleQuery, kind.value_or(GameplayTagId{}), end,
+        if (world.IsAlive(hit.Entity))
+            StrikeAlong(instigator, applied, scaleQuery, kind.value_or(GameplayTagId{}), traced,
                         Clock->TimeOfTick(invocation.Tick));
-        AppendSourcedCue(world, instigator, kTraceCues, instigator, end.GravityFrame,
-                         AbilityCueEntry{ .Cue = impactCue.value_or(GameplayTagId{}),
-                                          .Tick = invocation.Tick,
-                                          .Point = end.Point,
-                                          .Normal = end.Hit.Normal,
-                                          .Target = end.Hit.Entity });
+        ShowCue(world, instigator, kTraceCues, impactCue, invocation.Tick,
+                { hit.Point, hit.Normal, traced.Last().GravityFrame, hit.Entity });
     }
-    AppendSourcedCue(world, instigator, kTraceCues, instigator, GravityFrameOfRoot(world, instigator),
-                     AbilityCueEntry{ .Cue = cue.value_or(GameplayTagId{}),
-                                      .Tick = invocation.Tick,
-                                      .Point = end.Leaves,
-                                      .Normal = direction,
-                                      .Target = EntityId{} });
+    ShowCue(world, instigator, kTraceCues, cue, invocation.Tick,
+            { EndSeenByInstigator(traced, aim.Origin, direction), direction, GravityFrameOfRoot(world, instigator),
+              EntityId{} });
     return VerbAnswer{};
 }
 
@@ -153,12 +160,8 @@ VerbAdmission StrikeOperations::Area(const VerbInvocation& invocation, EntityId 
     const Vec3d up = normal.value_or(Vec3d::Up());
     ++AreaCount;
     // Shown whatever it reaches, or whether anything can be struck at all.
-    AppendSourcedCue(world, instigator, kAreaCues, instigator, GravityFrameOfRoot(world, instigator),
-                     AbilityCueEntry{ .Cue = cue.value_or(GameplayTagId{}),
-                                      .Tick = invocation.Tick,
-                                      .Point = point,
-                                      .Normal = up,
-                                      .Target = EntityId{} });
+    ShowCue(world, instigator, kAreaCues, cue, invocation.Tick,
+            { point, up, GravityFrameOfRoot(world, instigator), EntityId{} });
     FindStruckInArea(*Host.Physics, world,
                      StrikeArea{ .Point = point,
                                  .Normal = up,

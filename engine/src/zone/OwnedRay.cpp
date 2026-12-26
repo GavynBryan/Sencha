@@ -70,6 +70,11 @@ namespace
         return last;
     }
 
+    EntityId LastLinkOf(const World& world, const LinkPath& past)
+    {
+        return past.Hops().empty() ? EntityId{} : LinkEntered(world, past.Hops().back()).Link;
+    }
+
     GravityFrame GravityFrameOfOwnerPast(const World& world, EntityId owner, const LinkPath& openings)
     {
         GravityFrame frame = GravityFrameOfRoot(world, owner);
@@ -126,9 +131,24 @@ OwnedRaycastHit RaycastFromOwner(const World& world, EntityId owner, const Physi
     const RayStart start = RayStartFromOwner(world, owner, origin, unitDirection, sets);
     LinkedRaycastHit ray = RaycastThroughLinks(queries, ActiveLinksOf(world), sets, start.Origin, start.Direction,
                                                maxDistance, filter);
+    const std::optional<LinkPassage> met = ray.Through;
+    const float length = ray.Hit.Hit ? ray.Hit.Distance : maxDistance;
+    const OwnedRayStretch first{ .From = start.Origin,
+                                 .Direction = start.Direction,
+                                 .Length = met ? met->Distance : length,
+                                 .PastLink = LastLinkOf(world, start.Past),
+                                 .GravityFrame = start.GravityFrame };
     LinkPath past = start.Past;
-    if (ray.Through)
-        (void)past.Append(LocalCollisionKey{ ray.Through->Id, ray.Through->Entered });
-    ray.Through = LastOpeningBeforeHit(world, start, past, ray.Through);
-    return { .Ray = ray, .GravityFrame = GravityFrameOfOwnerPast(world, owner, past) };
+    std::optional<OwnedRayStretch> beyond;
+    if (met)
+    {
+        (void)past.Append(LocalCollisionKey{ met->Id, met->Entered });
+        beyond = OwnedRayStretch{ .From = met->Exit,
+                                  .Direction = met->ExitDirection,
+                                  .Length = length - met->Distance,
+                                  .PastLink = LastLinkOf(world, past),
+                                  .GravityFrame = GravityFrameOfOwnerPast(world, owner, past) };
+    }
+    ray.Through = LastOpeningBeforeHit(world, start, past, met);
+    return { .Ray = ray, .First = first, .Beyond = beyond };
 }

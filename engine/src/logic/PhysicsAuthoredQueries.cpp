@@ -1,6 +1,7 @@
 #include <logic/PhysicsAuthoredQueries.h>
 
 #include <ecs/World.h>
+#include <physics/FluidQuery.h>
 #include <zone/OwnedRay.h>
 
 #include <algorithm>
@@ -15,6 +16,34 @@ namespace
 
     // Whoever asks passes itself over, so whom a query ignores is taken for the owner of the place it asks from.
     EntityId OwnerOfPlace(const std::optional<EntityId>& ignore) { return ignore.value_or(EntityId{}); }
+
+    // Which way is up along `stretch` for `owner`. Zero for nobody.
+    Vec3d UpFor(const World& world, EntityId owner, const OwnedRayStretch& stretch)
+    {
+        return world.IsAlive(owner) ? UpOf(stretch.GravityFrame) : Vec3d::Zero();
+    }
+
+    std::optional<PhysicsTraceAnswer> FluidMetAlong(const World& world, const PhysicsQueries& physics, EntityId owner,
+                                                    const OwnedRayStretch& stretch)
+    {
+        const std::optional<FluidSurfaceHit> met =
+            FluidSurfaceAlong(world, physics, stretch.From, stretch.Direction, stretch.Length);
+        if (!met)
+            return std::nullopt;
+        return PhysicsTraceAnswer{ .Hit = true,
+                                   .Entity = met->Volume,
+                                   .Point = stretch.From + stretch.Direction * met->Distance,
+                                   .Normal = met->Surface.Normal,
+                                   .Link = stretch.PastLink,
+                                   .Up = UpFor(world, owner, stretch) };
+    }
+
+    std::optional<PhysicsTraceAnswer> FirstFluidMetBy(const World& world, const PhysicsQueries& physics, EntityId owner,
+                                                      const OwnedRaycastHit& ray)
+    {
+        const std::optional<PhysicsTraceAnswer> first = FluidMetAlong(world, physics, owner, ray.First);
+        return first || !ray.Beyond ? first : FluidMetAlong(world, physics, owner, *ray.Beyond);
+    }
 }
 
 CollisionFilter PhysicsQueryOperations::FilterOf(const std::optional<CollisionProfileId>& profile) const
@@ -24,26 +53,39 @@ CollisionFilter PhysicsQueryOperations::FilterOf(const std::optional<CollisionPr
 
 std::optional<PhysicsTraceAnswer> PhysicsQueryOperations::Trace(Vec3d origin, Vec3d direction, float range,
                                                                 std::optional<EntityId> ignore,
-                                                                std::optional<CollisionProfileId> profile) const
+                                                                std::optional<CollisionProfileId> profile,
+                                                                TraceTriggers triggers) const
 {
     if (direction.SqrMagnitude() == 0.0)
         return std::nullopt;
-    const PhysicsQueryFilter filter{ .IncludeTriggers = true,
+    const PhysicsQueryFilter filter{ .IncludeTriggers = triggers == TraceTriggers::All,
                                      .IgnoreEntities = Ignored(ignore),
                                      .Collision = FilterOf(profile) };
-    const OwnedRaycastHit traced = RaycastFromOwner(Entities, OwnerOfPlace(ignore), Physics, Sets, origin,
-                                                    direction.Normalized(), range, filter);
+    const EntityId owner = OwnerOfPlace(ignore);
+    const OwnedRaycastHit traced =
+        RaycastFromOwner(Entities, owner, Physics, Sets, origin, direction.Normalized(), range, filter);
+    if (triggers == TraceTriggers::Fluids)
+        if (const std::optional<PhysicsTraceAnswer> fluid = FirstFluidMetBy(Entities, Physics, owner, traced))
+            return fluid;
     const RaycastHit& hit = traced.Ray.Hit;
-    const std::optional<LinkPassage>& through = traced.Ray.Through;
+    const OwnedRayStretch& last = traced.Last();
     return PhysicsTraceAnswer{ .Hit = hit.Hit,
                                .Entity = hit.Entity,
-                               .Point = hit.Point,
+                               .Point = hit.Hit ? hit.Point : last.End(),
                                .Normal = hit.Normal,
-                               .Link = hit.Hit && through ? through->Link : EntityId{},
+                               .Link = hit.Hit ? last.PastLink : EntityId{},
                                .SurfaceKind = hit.SurfaceKind,
                                .Region = hit.Region,
-                               .Up = hit.Hit && Entities.IsAlive(OwnerOfPlace(ignore)) ? UpOf(traced.GravityFrame)
-                                                                                       : Vec3d::Zero() };
+                               .Up = UpFor(Entities, owner, last) };
+}
+
+std::optional<Vec3d> PhysicsQueryOperations::RayEnd(Vec3d origin, Vec3d direction, float range,
+                                                    std::optional<EntityId> ignore,
+                                                    std::optional<CollisionProfileId> profile,
+                                                    TraceTriggers triggers) const
+{
+    const std::optional<PhysicsTraceAnswer> traced = Trace(origin, direction, range, ignore, profile, triggers);
+    return traced ? std::optional(traced->Point) : std::nullopt;
 }
 
 std::vector<EntityId> PhysicsQueryOperations::Overlap(Vec3d position, float radius, std::optional<EntityId> ignore,

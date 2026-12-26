@@ -7,6 +7,7 @@
 #include <world/GravityFrame.h>
 
 #include <cstddef>
+#include <optional>
 
 class LocalCollisionSets;
 class World;
@@ -45,14 +46,31 @@ struct RayStart
     ::GravityFrame GravityFrame{};
 };
 
+// A straight part of a ray, in the space it runs through there.
+struct OwnedRayStretch
+{
+    Vec3d From = Vec3d::Zero();
+    Vec3d Direction = Vec3d::Forward();
+    float Length = 0.0f;
+    // The link of the last opening between the owner and this. None on the owner's side.
+    EntityId PastLink{};
+    // As HeldPoint's.
+    ::GravityFrame GravityFrame{};
+
+    [[nodiscard]] Vec3d End() const { return From + Direction * Length; }
+};
+
 struct OwnedRaycastHit
 {
     // `Through` is the last opening between the owner and what was hit, and none for a hit on the owner's side. Its
     // `Distance`, `Exit` and `ExitDirection` are where the ray began to run in the space of the hit: at its start, when
     // it started past that opening and met no other.
     LinkedRaycastHit Ray;
-    // As HeldPoint's, where the ray ended.
-    ::GravityFrame GravityFrame{};
+    OwnedRayStretch First;
+    // From the opening the ray went through on its way, if it did.
+    std::optional<OwnedRayStretch> Beyond;
+
+    [[nodiscard]] const OwnedRayStretch& Last() const { return Beyond ? *Beyond : First; }
 };
 
 // HeldPointFromOwner for `origin`, with `direction` turned by each opening. Ask once for a ray.

@@ -14,6 +14,7 @@
 #include <gtest/gtest.h>
 
 #include <optional>
+#include <utility>
 
 namespace
 {
@@ -73,7 +74,8 @@ protected:
 
 TEST_F(PhysicsAuthoredQueryTest, ATraceAnswersWhatItStruckAndWhere)
 {
-    const AuthoredValue arguments[] = { Vector(0, 5, 0), Vector(0, -1, 0), AuthoredValue::Float(10.0), {}, {} };
+    const AuthoredValue arguments[] = { Vector(0, 5, 0), Vector(0, -1, 0), AuthoredValue::Float(10.0), {}, {},
+                                        AuthoredValue::Enum("all") };
     ASSERT_EQ(Ask(AuthoredApiDefinition<PhysicsQueryOperations>::Name_Trace, arguments), AuthoredQueryStatus::Value);
     ASSERT_EQ(Result.Children().size(), 8u);
     bool hit = false;
@@ -101,17 +103,34 @@ TEST_F(PhysicsAuthoredQueryTest, ATraceAnswersWhatItStruckAndWhere)
 
 TEST_F(PhysicsAuthoredQueryTest, AMissIsAnAnswerNotAnAbsence)
 {
-    const AuthoredValue arguments[] = { Vector(20, 5, 0), Vector(0, -1, 0), AuthoredValue::Float(10.0), {}, {} };
+    const AuthoredValue arguments[] = { Vector(20, 5, 0), Vector(0, -1, 0), AuthoredValue::Float(10.0), {}, {},
+                                        AuthoredValue::Enum("all") };
     ASSERT_EQ(Ask(AuthoredApiDefinition<PhysicsQueryOperations>::Name_Trace, arguments), AuthoredQueryStatus::Value);
     bool hit = true;
     ASSERT_TRUE(Result.Children()[0].TryGetBool(hit));
     EXPECT_FALSE(hit);
+    AuthoredVectorValue point;
+    ASSERT_TRUE(Result.Children()[2].TryGetVector(point));
+    EXPECT_NEAR(point.Components[1], -5.0, 1e-4) << "where the ray ended";
+}
+
+TEST_F(PhysicsAuthoredQueryTest, ARayEndsAtWhatItStrikesOrAtItsRange)
+{
+    for (const auto& [x, end] : { std::pair{ 0.0, 1.0 }, std::pair{ 20.0, -5.0 } })
+    {
+        const AuthoredValue arguments[] = { Vector(x, 5, 0), Vector(0, -1, 0), AuthoredValue::Float(10.0), {}, {},
+                                        AuthoredValue::Enum("all") };
+        ASSERT_EQ(Ask(AuthoredApiDefinition<PhysicsQueryOperations>::Name_RayEnd, arguments), AuthoredQueryStatus::Value);
+        AuthoredVectorValue point;
+        ASSERT_TRUE(Result.TryGetVector(point));
+        EXPECT_NEAR(point.Components[1], end, 0.05);
+    }
 }
 
 TEST_F(PhysicsAuthoredQueryTest, ATracePassesThroughTheEntityItIgnores)
 {
     const AuthoredValue arguments[] = { Vector(0, 0, -5), Vector(0, 0, 1), AuthoredValue::Float(20.0),
-                                        AuthoredValue::Entity(kBox), {} };
+                                        AuthoredValue::Entity(kBox), {}, AuthoredValue::Enum("all") };
     ASSERT_EQ(Ask(AuthoredApiDefinition<PhysicsQueryOperations>::Name_Trace, arguments), AuthoredQueryStatus::Value);
     EntityId entity;
     ASSERT_TRUE(Result.Children()[1].TryGetEntity(entity));
@@ -134,7 +153,8 @@ TEST_F(PhysicsAuthoredQueryTest, AnOverlapListsEveryEntityButTheIgnoredOne)
 
 TEST_F(PhysicsAuthoredQueryTest, ANegativeRangeIsRefused)
 {
-    const AuthoredValue arguments[] = { Vector(0, 5, 0), Vector(0, -1, 0), AuthoredValue::Float(-1.0), {}, {} };
+    const AuthoredValue arguments[] = { Vector(0, 5, 0), Vector(0, -1, 0), AuthoredValue::Float(-1.0), {}, {},
+                                        AuthoredValue::Enum("all") };
     EXPECT_EQ(Ask(AuthoredApiDefinition<PhysicsQueryOperations>::Name_Trace, arguments), AuthoredQueryStatus::InvalidArguments);
 }
 
@@ -162,7 +182,8 @@ protected:
     AuthoredQueryStatus Trace(float from, AuthoredValue profile)
     {
         const AuthoredValue arguments[] = { Point(kWhere + kChest - kAhead * from), Point(kAhead),
-                                            AuthoredValue::Float(10.0), {}, std::move(profile) };
+                                            AuthoredValue::Float(10.0), {}, std::move(profile),
+                                            AuthoredValue::Enum("all") };
         return Ask(Queried::Name_Trace, arguments);
     }
 

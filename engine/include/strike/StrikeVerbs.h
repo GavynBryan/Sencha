@@ -8,9 +8,7 @@
 #include <effects/EffectDefinitionData.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
-#include <physics/PhysicsQueries.h>
 #include <strike/StrikeDelivery.h>
-#include <world/GravityFrame.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -73,9 +71,9 @@ public:
                 "A tag the projectile.hit occurrence carries, so a response can tell one strike from another.")
                 std::optional<GameplayTagId> kind = std::nullopt,
         SENCHA_ARG("cue") SENCHA_LABEL("Cue")
-            SENCHA_DESCRIPTION("Appended to the instigator's cue log where the ray leaves the instigator's side, "
-                               "facing the way it went: where it ends, or the aperture of the first link it passes "
-                               "through.")
+            SENCHA_DESCRIPTION("Appended to the instigator's cue log at the end of what is seen of the ray from the "
+                               "instigator's side, facing the way it went: where it ends, or the aperture of the link "
+                               "it passes through. For one aimed from past an opening, where it is aimed from.")
                 std::optional<GameplayTagId> cue = std::nullopt,
         SENCHA_ARG("impact_cue") SENCHA_LABEL("Impact cue")
             SENCHA_DESCRIPTION("Appended to the instigator's cue log where the ray meets something.")
@@ -121,23 +119,8 @@ public:
     [[nodiscard]] std::uint64_t BeyondMost() const { return BeyondMostCount; }
 
 private:
-    // Where a ray ended: what it met, where it left the instigator's side, where its last leg
-    // set out from, which way, how far along that leg, and which way something falls at its end.
-    struct TraceEnd
-    {
-        RaycastHit Hit;
-        Vec3d Point = Vec3d::Zero();
-        Vec3d Leaves = Vec3d::Zero();
-        Vec3d LegFrom = Vec3d::Zero();
-        Vec3d LegDirection = Vec3d::Forward();
-        float LegDistance = 0.0f;
-        ::GravityFrame GravityFrame{};
-    };
-
-    [[nodiscard]] static TraceEnd EndOf(const OwnedRaycastHit& owned, const Vec3d& origin, const Vec3d& direction,
-                                        float range);
     void StrikeAlong(EntityId instigator, EffectId effect, AuthoredQueryHandle scaleQuery, GameplayTagId kind,
-                     const TraceEnd& end, const FixedSimTime& now);
+                     const OwnedRaycastHit& traced, const FixedSimTime& now);
     [[nodiscard]] EffectId EffectOf(AuthoredDataRef effect) const;
     [[nodiscard]] AuthoredQueryHandle ScaleQuery(std::string_view name);
 

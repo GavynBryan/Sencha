@@ -8,6 +8,8 @@
 #include <controller/AimOrigin.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <jobs/JobSystem.h>
+#include <physics/components/Collider.h>
+#include <physics/components/FluidVolume.h>
 #include <projectile/ProjectileVerbs.h>
 #include <strike/StrikeVerbs.h>
 #include <world/relocation/RelocationSerial.h>
@@ -250,6 +252,46 @@ TEST(ShotPastOpening, ATraceSaysWhichLinkItsHitIsPastAndNoneForAHitOnItsOwnSide)
     ASSERT_TRUE(out && out->Hit);
     EXPECT_EQ(out->Entity, scene.HallTarget);
     EXPECT_FALSE(out->Link.IsValid()) << "it went through and came back to where they stand";
+}
+
+TEST(ShotPastOpening, ATraceFindsTheSurfaceOfAFluidPastTheOpening)
+{
+    OpeningsInWalls scene({ .Name = "wall to ceiling", .Hall = Turned(-90.0f, 0.0f) });
+    World& world = scene.Entities();
+    const auto addPool = [&](const Vec3d& position) {
+        const EntityId pool = world.CreateEntity(PersistentStoragePartition);
+        const CollisionShape box = CollisionShape::MakeBox(Vec3d(2.0f, 1.0f, 2.0f));
+        world.AddComponent<LocalTransform>(pool, LocalTransform{ At(position) });
+        world.AddComponent<WorldTransform>(pool, WorldTransform{ At(position) });
+        world.AddComponent<Collider>(pool, Collider{ .Shape = box, .IsTrigger = true });
+        world.AddComponent<FluidVolume>(pool, FluidVolume{});
+        BodyDesc body;
+        body.Shape = box;
+        body.Position = position;
+        body.Layer = CollisionLayer::Trigger;
+        body.IsTrigger = true;
+        body.UserData = PackEntity(pool);
+        EXPECT_TRUE(scene.Physics.AddBody(body).IsValid());
+        return pool;
+    };
+    const EntityId pool = addPool(Vec3d(40.0f, -2.0f, 0.0f));
+    (void)addPool(Vec3d(40.0f, 2.0f, 0.0f));
+
+    for (const float ahead : { 0.5f, 2.0f })
+    {
+        scene.Stand(scene.RoomDoor, ahead);
+        const std::optional<PhysicsTraceAnswer> met = scene.Trace(kGunAhead, kIn, TraceTriggers::Fluids);
+        ASSERT_TRUE(met && met->Hit);
+        EXPECT_EQ(met->Entity, pool);
+        EXPECT_EQ(met->Link, scene.Door().Link);
+        ExpectAt(met->Point, Vec3d(40.0f, -1.0f, 0.0f), "on the surface past the opening");
+        EXPECT_EQ(met->Up, Vec3d::Up());
+    }
+
+    scene.Stand(scene.RoomDoor, 0.5f);
+    const std::optional<PhysicsTraceAnswer> back = scene.Trace(kGunAhead, kOut, TraceTriggers::Fluids);
+    ASSERT_TRUE(back && back->Hit);
+    EXPECT_EQ(back->Entity, scene.RoomTarget) << "it left by the opening, short of the pool above the ceiling";
 }
 
 TEST(ShotPastOpening, AnOverlapHeldPastTheOpeningFindsWhatIsThere)
@@ -613,15 +655,47 @@ TEST(ShotPastOpening, ATraceSaysWhichWayIsUpForItsOwnerWhereItStruck)
 
             const std::optional<PhysicsTraceAnswer> missed = scene.Trace(kIn * 0.4f, Vec3d(0.0f, 1.0f, 0.0f));
             ASSERT_TRUE(missed && !missed->Hit);
-            EXPECT_EQ(missed->Up, Vec3d::Zero());
+            EXPECT_TRUE(SameBytes(missed->Up, UpOf(here)));
 
             const PhysicsQueryOperations queries(scene.Physics, scene.Entities(), &scene.Sets);
+            const EntityId gone = scene.Entities().CreateEntity();
+            scene.Entities().DestroyEntity(gone);
+            const std::optional<PhysicsTraceAnswer> ofOneThatIsGone =
+                queries.Trace(scene.Muzzle(kIn * 0.4f), scene.Toward(kIn), 30.0f, gone);
+            ASSERT_TRUE(ofOneThatIsGone && ofOneThatIsGone->Hit);
+            EXPECT_EQ(ofOneThatIsGone->Up, Vec3d::Zero());
+
             const std::optional<PhysicsTraceAnswer> ofNobody =
                 queries.Trace(scene.Muzzle(kIn * 0.4f), scene.Toward(kIn), 30.0f);
             ASSERT_TRUE(ofNobody && ofNobody->Hit);
             EXPECT_EQ(ofNobody->Entity, scene.HallTarget);
             EXPECT_EQ(ofNobody->Up, Vec3d::Zero()) << "nobody is ignored, so nobody holds the origin";
         }
+}
+
+TEST(ShotPastOpening, ATraceThatMeetsNothingEndsOnTheSideItCameTo)
+{
+    for (const OpeningPair& pair : EveryPairOfOpenings())
+    {
+        SCOPED_TRACE(pair.Name);
+        OpeningsInWalls scene(pair);
+        const GravityFrame here = StandOn(scene, Turned(37.0f, 71.0f));
+        const GravityFrame there = GravityFramePast(scene.Door(), DockSide::A, here);
+        scene.Stand(scene.RoomDoor, 0.5f);
+        const PhysicsQueryOperations queries(scene.Physics, scene.Entities(), &scene.Sets);
+        const auto endsAt = [&](float ahead, const Vec3d& aim, const Vec3d& end, const GravityFrame& falls) {
+            constexpr float kRange = 2.0f;
+            const std::optional<PhysicsTraceAnswer> missed =
+                queries.Trace(scene.Muzzle(kIn * ahead), scene.Toward(aim), kRange, scene.Shooter);
+            ASSERT_TRUE(missed && !missed->Hit);
+            ExpectAt(missed->Point, end, "where it ended");
+            EXPECT_TRUE(SameBytes(missed->Up, UpOf(falls)));
+        };
+        endsAt(0.4f, kIn, scene.HallDoor.TransformPoint(kOut * 1.9f), there);
+        endsAt(kGunLength, kIn, scene.HallDoor.TransformPoint(kOut * 2.7f), there);
+        endsAt(kGunLength, kOut, scene.RoomDoor.TransformPoint(kOut * 1.3f), here);
+        endsAt(0.4f, kOut, scene.RoomDoor.TransformPoint(kOut * 2.1f), here);
+    }
 }
 
 TEST(ShotPastOpening, ATracePastTwoOpeningsHasTheUpThatBothMake)
@@ -695,10 +769,10 @@ TEST(ShotPastOpening, AnOverlapWhereATraceStruckLooksThereOnlyWhenItIsNotToldWho
 
 namespace
 {
-// `scene`'s shooter strikes along their aim, from `ahead` metres in front of them.
+// `scene`'s shooter strikes along `aim` from a point they hold, both in the axes of the opening they stand at.
 struct StrikeAtOpening
 {
-    StrikeAtOpening(OpeningsInWalls& scene, float ahead)
+    StrikeAtOpening(OpeningsInWalls& scene, const Vec3d& held, const Vec3d& aim)
         : Entities(scene.Entities())
         , Shooter(scene.Shooter)
         , Operations(Entities, Loop, { .Physics = &scene.Physics, .LocalCollision = &scene.Sets })
@@ -706,28 +780,28 @@ struct StrikeAtOpening
         GameplayTagRegistry& tags = Entities.EnsureResource<GameplayTagRegistry>();
         Shot = *tags.RegisterTag("Cue.Test.Shot");
         Impact = *tags.RegisterTag("Cue.Test.Impact");
-        Transform3f facingIn = scene.ShooterPose();
-        facingIn.Rotation = facingIn.Rotation * Turned(0.0f, 180.0f);
-        scene.PlaceEntity(Shooter, facingIn);
-        Entities.AddComponent<AimOrigin>(Shooter, AimOrigin{ Vec3d::Forward() * ahead });
+        const Quatf facing = aim == kOut ? Quatf::Identity() : Turned(0.0f, 180.0f);
+        Transform3f pose = scene.ShooterPose();
+        pose.Rotation = pose.Rotation * facing;
+        scene.PlaceEntity(Shooter, pose);
+        Entities.AddComponent<AimOrigin>(Shooter, AimOrigin{ facing.Conjugate().RotateVector(held) });
         Entities.AddComponent<AbilityCueLog>(Shooter, AbilityCueLog{});
     }
 
-    bool Strike()
+    bool Strike(float range = 30.0f)
     {
         const AssetRef damage{ .Type = AssetType::Data, .Path = "asset://effects/damage.sdata" };
         VerbInvocation call;
         call.Tick = 1;
-        return Operations.Trace(call, Shooter, AuthoredDataRef{ &damage }, 30.0f, 0.0f, std::nullopt, Shot, Impact).Status
+        return Operations.Trace(call, Shooter, AuthoredDataRef{ &damage }, range, 0.0f, std::nullopt, Shot, Impact).Status
             == VerbAdmission::Accepted;
     }
 
-    AbilityCueEntry Cue(GameplayTagId cue) const
+    std::optional<AbilityCueEntry> Cue(GameplayTagId cue) const
     {
         const auto& entries = std::as_const(Entities).TryGet<AbilityCueLog>(Shooter)->Entries;
         const auto found = std::ranges::find(entries, cue, &AbilityCueEntry::Cue);
-        EXPECT_NE(found, std::end(entries));
-        return found != std::end(entries) ? *found : AbilityCueEntry{};
+        return found != std::end(entries) ? std::optional(*found) : std::nullopt;
     }
 
     World& Entities;
@@ -737,6 +811,11 @@ struct StrikeAtOpening
     GameplayTagId Shot;
     GameplayTagId Impact;
 };
+
+void ExpectFallsAs(const AbilityCueEntry& cue, const GravityFrame& frame)
+{
+    EXPECT_TRUE(SameFrameBytes(cue.GravityFrame, GravityFrameForEffect(frame)));
+}
 } // namespace
 
 TEST(ShotPastOpening, WhatAStrikeShowsFallsTheWayOfTheSideItIsOn)
@@ -749,15 +828,75 @@ TEST(ShotPastOpening, WhatAStrikeShowsFallsTheWayOfTheSideItIsOn)
             const GravityFrame here = StandOn(scene, Turned(37.0f, 71.0f));
             const GravityFrame there = GravityFramePast(scene.Door(), DockSide::A, here);
             scene.Stand(scene.RoomDoor, 0.5f);
-            StrikeAtOpening striker(scene, ahead);
+            StrikeAtOpening striker(scene, kIn * ahead, kIn);
             ASSERT_TRUE(striker.Strike());
 
-            const AbilityCueEntry impact = striker.Cue(striker.Impact);
-            EXPECT_EQ(impact.Target, scene.HallTarget);
-            EXPECT_EQ(scene.TargetWhoseFaceHolds(impact.Point), scene.HallTarget);
-            EXPECT_TRUE(SameFrameBytes(impact.GravityFrame, GravityFrameForEffect(there)));
-            EXPECT_TRUE(SameFrameBytes(striker.Cue(striker.Shot).GravityFrame, GravityFrameForEffect(here)));
+            const std::optional<AbilityCueEntry> impact = striker.Cue(striker.Impact);
+            ASSERT_TRUE(impact);
+            EXPECT_EQ(impact->Target, scene.HallTarget);
+            EXPECT_EQ(scene.TargetWhoseFaceHolds(impact->Point), scene.HallTarget);
+            ExpectFallsAs(*impact, there);
+            const std::optional<AbilityCueEntry> shot = striker.Cue(striker.Shot);
+            ASSERT_TRUE(shot);
+            ExpectFallsAs(*shot, here);
         }
+}
+
+TEST(ShotPastOpening, AStrikeShowsItsShotOnItsOwnersSideAndItsImpactPastEveryOpeningBetween)
+{
+    struct StrikeCase
+    {
+        std::string Name;
+        // Metres into the door the aim is from, and which way it goes.
+        float Held;
+        Vec3d Aim;
+        float Range;
+        EntityId WindowFacingTheDoor::*Meets;
+        std::size_t OpeningsToItsEnd;
+        // Metres into the door, in the room's own space.
+        float ShotShownAt;
+    };
+    constexpr float kFar = 30.0f;
+    constexpr float kFromTheDoor = 0.3f;
+    constexpr float kWindow = WindowFacingTheDoor::kDoorToWindow;
+    constexpr float kFace = OpeningsInWalls::kTargetFace;
+    const StrikeCase cases[] = {
+        { "past the door, and on through the window", 0.6f, kIn, kFar, &WindowFacingTheDoor::AnnexTarget, 2, kWindow },
+        { "past the door, and back through it", 0.6f, kOut, kFar, &WindowFacingTheDoor::RoomTarget, 0, -kFace },
+        { "past both", kGunLength, kIn, kFar, &WindowFacingTheDoor::AnnexTarget, 2, GunsReachFrom(kFromTheDoor) },
+        { "past both, and back through the window", kGunLength, kOut, kFar, &WindowFacingTheDoor::HallWall, 1, kWindow },
+        { "to nothing, in at the door", 0.2f, kIn, 0.3f, nullptr, 1, 0.0f },
+        { "to nothing, past the door", 0.6f, kIn, 0.1f, nullptr, 1, 0.3f },
+        { "to nothing, back through the door", 0.6f, kOut, 1.0f, nullptr, 0, -0.7f },
+        { "to nothing, away from the door", 0.2f, kOut, 1.0f, nullptr, 0, -1.1f },
+    };
+    for (const StrikeCase& made : cases)
+    {
+        SCOPED_TRACE(made.Name);
+        WindowFacingTheDoor scene({ "", Quatf::Identity(), Turned(90.0f, 0.0f), LinkGravity::Carried },
+                                  LinkGravity::Carried);
+        const GravityFrame here = StandOn(scene, Turned(0.0f, 90.0f) * Turned(37.0f, 0.0f));
+        const GravityFrame inTheHall = GravityFramePast(scene.Door(), DockSide::A, here);
+        const GravityFrame falls[] = { here, inTheHall,
+                                       GravityFramePast(*scene.Zones.Links().Find(scene.kWindow), DockSide::A, inTheHall) };
+        scene.Stand(scene.RoomDoor, kFromTheDoor);
+        StrikeAtOpening striker(scene, kIn * made.Held, made.Aim);
+        ASSERT_TRUE(striker.Strike(made.Range));
+
+        const std::optional<AbilityCueEntry> shot = striker.Cue(striker.Shot);
+        ASSERT_TRUE(shot);
+        ExpectAt(shot->Point, scene.RoomDoor.TransformPoint(kIn * made.ShotShownAt), "the shot");
+        ExpectAt(shot->Normal, scene.RoomDoor.Rotation.RotateVector(made.Aim), "the way it went");
+        ExpectFallsAs(*shot, here);
+
+        const std::optional<AbilityCueEntry> impact = striker.Cue(striker.Impact);
+        ASSERT_EQ(impact.has_value(), made.Meets != nullptr);
+        if (impact)
+        {
+            EXPECT_EQ(impact->Target, scene.*made.Meets);
+            ExpectFallsAs(*impact, falls[made.OpeningsToItsEnd]);
+        }
+    }
 }
 
 TEST(ShotPastOpening, ItFallsTheWayOneThatFlewThroughDoes)

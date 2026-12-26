@@ -12,6 +12,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -30,6 +31,8 @@ struct BeamSpec
     std::string_view Socket{};
     // Metres from the socket, in its space.
     Vec3d Offset = Vec3d::Zero();
+    // Metres from the origin of a start that has no such socket; none, and it shows nothing there.
+    std::optional<Vec3d> WithoutSocket{};
     SpanEnd To{};
     StaticMeshHandle Mesh{};
     MaterialSetHandle Materials{};

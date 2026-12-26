@@ -38,14 +38,6 @@ FilesByWorld FindZoneCopies(const fs::path& cooked)
     return copies;
 }
 
-// A cooked folder that none of its sources is beside belongs to a packaged game, or to content that is not here now.
-bool MayHoldSourcesOf(const CookedCacheIndex& index, std::span<const fs::path> contentRoots)
-{
-    return std::ranges::any_of(index.Entries(), [&](const auto& cooked) {
-        return !IsSourceGone(contentRoots, cooked.first.Source);
-    });
-}
-
 // As asset paths, like the index names them.
 std::map<std::string, fs::path> CopiesNoWorldLoads(const fs::path& root, const fs::path& cooked, Logger& log)
 {

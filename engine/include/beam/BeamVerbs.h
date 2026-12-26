@@ -64,6 +64,10 @@ public:
                 std::optional<std::string_view> socket = std::nullopt,
         SENCHA_ARG("offset") SENCHA_LABEL("Offset") SENCHA_DESCRIPTION("Metres from the socket, in its space.")
             std::optional<Vec3d> offset = std::nullopt,
+        SENCHA_ARG("without_socket") SENCHA_LABEL("Without the socket")
+            SENCHA_DESCRIPTION("Metres from the origin of `from` to start at when it has no such socket; left out, no "
+                               "beam shows there.")
+            std::optional<Vec3d> withoutSocket = std::nullopt,
         SENCHA_ARG("width") SENCHA_LABEL("Width") SENCHA_MIN(0.001) SENCHA_UNITS("m") float width = 0.0625f,
         SENCHA_ARG("seconds") SENCHA_LABEL("Seconds") SENCHA_DESCRIPTION("How long it shows, fading at the end.")
             SENCHA_MIN(0.001) SENCHA_UNITS("s") float seconds = 0.125f,
@@ -99,6 +103,10 @@ public:
                 std::optional<std::string_view> socket = std::nullopt,
         SENCHA_ARG("offset") SENCHA_LABEL("Offset") SENCHA_DESCRIPTION("Metres from the socket, in its space.")
             std::optional<Vec3d> offset = std::nullopt,
+        SENCHA_ARG("without_socket") SENCHA_LABEL("Without the socket")
+            SENCHA_DESCRIPTION("Metres from the origin of `from` to start at when it has no such socket; left out, no "
+                               "beam shows there.")
+            std::optional<Vec3d> withoutSocket = std::nullopt,
         SENCHA_ARG("width") SENCHA_LABEL("Width") SENCHA_MIN(0.001) SENCHA_UNITS("m") float width = 0.0625f,
         SENCHA_ARG("end_effect") SENCHA_LABEL("End effect")
             SENCHA_DESCRIPTION("A particle effect held where it ends, following the end.")

@@ -1390,7 +1390,10 @@ so past an opening they are not. `zone/OwnedRay.h` is the one answer to where su
   through another says the other. One that came back through the last says the one before it, or none when that leaves it on
   the owner's side.
 - All three functions say which way something falls there that the owner lets go of (`GravityFrame`): as the owner does, changed by
-  the rule of every link on the way. For a ray that is where it ended, past those before its start and the one it went through.
+  the rule of every link on the way.
+- `RaycastFromOwner` answers the straight stretches the ray ran along too (`OwnedRayStretch`): from its start, and from the
+  opening it went through if it did. Each says which link it is past and which way something falls there, and `Last` is
+  the one it ended on. A caller that wants more of the way than the hit reads those and works out none of it.
 
 What decides it:
 
@@ -1420,7 +1423,7 @@ The reach is longer than an arm and what it holds, and no longer than it has to 
 | Asks | For |
 |---|---|
 | `ProjectileSystem::Launch`, and so `projectile.launch` | where a shot starts, which way it falls and the zone it is in |
-| `physics.trace`, `physics.overlap` | the origin, when it has an `ignore`: that is taken for whose it is. A trace answers which way is `up` at its hit as well, and with no `ignore` that is the World's as the link changes it |
+| `physics.trace`, `physics.overlap` | the origin, when it has an `ignore`: that is taken for whose it is. A trace answers which way is `up` at its point as well, struck or not, and zero with no living `ignore` |
 | `FindUseCandidate`, and so `interact.use` | the activator's ray |
 | `CarryReachOf`, and a hold through a link | the carrier's eye |
 | `ContactLineSystem` | which opening a line has to begin at (`docs/gameplay/contact-lines.md`) |
