@@ -30,6 +30,12 @@ bool CompileFieldMatch(const AuthoredArgumentDesc& given, const DataFieldSchema&
 }
 } // namespace
 
+bool IsHeardAnywhere(const JsonValue& authored)
+{
+    const JsonValue* anywhere = authored.Find(kHeardAnywhere.Name);
+    return anywhere != nullptr && anywhere->IsBool() && anywhere->AsBool();
+}
+
 bool ReadHeardEvent(const JsonValue& authored, std::string_view member, std::string_view where, HeardEventDesc& out,
                     const AuthoredDescReading& reading)
 {
@@ -39,7 +45,7 @@ bool ReadHeardEvent(const JsonValue& authored, std::string_view member, std::str
     const JsonValue* anywhere = authored.Find("anywhere");
     if (anywhere != nullptr && !anywhere->IsBool())
         return reading.Refuse(where, "'anywhere' is true or false");
-    out.Anywhere = anywhere != nullptr && anywhere->AsBool();
+    out.Anywhere = IsHeardAnywhere(authored);
     if (out.Anywhere && at != nullptr)
         return reading.Refuse(where, "'at' or 'anywhere', not both");
     if (at != nullptr && !ReadAuthoredValue(*at, where, out.At.emplace(), reading))

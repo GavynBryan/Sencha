@@ -359,6 +359,22 @@ do the work and delete the entry.
   a single setting rather than a list -- which would then say it presents
   several together, or a designer asking to apply one stack to many brushes.
 
+## A graph's settings shown as an enemy's are
+
+- **What:** a tactic's or a place's setting shows its default until it is
+  changed, is lit once it is, and has a verb that leads back. A logic graph's,
+  on a step that starts one or on a placed graph, is empty at its default and
+  emptied to go back. Both are called alike, and a value typed into either is
+  brought within its limits, but only the first says beside a value already
+  stored why it no longer fits.
+- **Where:** `editor/common/src/vocabulary/AuthoredSettingRows.cpp` (graphs) and
+  `editor/common/src/data/ParameterRows.cpp` (data documents); what they share
+  is `editor/common/src/vocabulary/AuthoredParameterInput.h`.
+- **Trigger:** the next change to what a setting's row shows or does, or a
+  placed graph that stops running because its graph narrowed a limit. One
+  function then lays a setting out, and a graph's steps and
+  `LogicGraphEditorAdapter` take its verb (`ActInspector`).
+
 ## Previewing a material on the selected faces
 
 - **What:** picking a material on the Shelf (M) does not show it on the
@@ -825,39 +841,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first content needing a one-way trigger. The direction
   belongs on the sensor occurrence, as a vector field of the `sensor.*`
   events' payload, which a response then reads as a port.
-
-## Response inspector: query sources and picking entities in the view
-
-- **What:** a sequence argument may be a query's answer (or one member of it),
-  and an entity named by identity; both run and are tested. The inspector
-  offers constants, ports, results and an entity picked by name from every
-  loaded zone (the entity-reference property), but no query source, and an
-  entity cannot be picked by clicking it in a view. A command that is an `if`, a
-  `signal` or an `announce` shows as a verb with no name, and `on_refused` does
-  not show; choosing a verb for such a row spoils it, and one with `on_refused`
-  keeps the reasons of the verb it had.
-- **Where:** `editor/common/src/vocabulary/VerbSequenceRows.cpp` (the argument
-  sources), `editor/level_editor/src/authoring/ResponsesEditorAdapter.cpp`, and
-  for picking in a view, `editor/level_editor/src/authoring/EntityReferences.h`
-  (the filter a view pick would be checked against).
-- **Trigger:** a designer authoring a query-driven argument, or asking to aim a
-  command at an entity by clicking it, or the owner's walkthrough of response
-  authoring.
-
-## Component fields holding an entity reference
-
-- **What:** an entity reference is edited only where an adapter lays out its
-  row (`Held`, an equipment slot, a response command's argument). A
-  `PersistableRef` or `EntityId` field the generic inspector walks still shows
-  as unsupported: a flattened `RuntimeField` does not say that its leaf is a
-  reference, and nothing writes one through the byte path.
-- **Where:** `KindOf` in
-  `editor/level_editor/src/authoring/ComponentPropertySource.cpp`;
-  `RuntimeField` in `engine/include/core/metadata/RuntimeSchema.h`.
-- **Trigger:** the first component whose reference field a designer must edit
-  and that has no adapter of its own. The link endpoints of the spatial portals
-  plan are adapter rows (a filter of unclaimed apertures, zones written with
-  them), so they do not trigger it.
 
 ## Which closed zone holds a reference's target
 
@@ -1709,6 +1692,21 @@ described in `docs/navigation/runtime.md`, "Agents".
   content stack's "installs no inventory" warning in a real project), or the
   owner finding Kyusu's lists noisy for a game without inventory. Then the
   editor asks the loaded module which kits it installs and offers only those.
+
+## The level's own reading of the project's vocabulary
+
+- **What:** what a project's code can be told to do is read twice in Kyusu.
+  Data, Abilities and graphs share one World of it (`ProjectVocabulary`), rebuilt
+  when the project's content changes. A level's responses ask the World of the
+  level itself, which also holds its entities and reads the declared names once,
+  when the level is opened. So a tag or an ability declared and saved while a
+  level is open is offered to a graph at once, and to a response only when the
+  level is opened again.
+- **Where:** `EditorDocument.cpp` (what fills a level's World) and
+  `ResponsesEditorAdapter.cpp`, which hands it to the shared rows.
+- **Trigger:** a name that one offers and the other does not, met in authoring, or
+  the next adapter of a level that authors values or conditions. Then the level's
+  rows are given the project's vocabulary and keep their World for entities alone.
 
 ## Owner-only fields a former owner keeps
 
@@ -3591,3 +3589,24 @@ described in `docs/navigation/runtime.md`, "Agents".
   `ParticleEffectInstance` and `ParticleStateStep` for the way it would take.
 - **Trigger:** the first two effects that differ in nothing but their colours, or one that takes its
   colour from what set it off.
+
+## A hunting squad spreads unevenly between hallways
+
+- **What:** eight soldiers who lose the player in Loss Function's hunt arena search every hallway, but now and then
+  three take one and one another. The `loss_function_hunt_fan` test wants two to four in each and fails about 8 runs in
+  40 from its own start, always split east 3, hub 3, north 1, west 2; from varied starts, about 2 in 100.
+- **Where:** `assets/data/combat/search_place.sdata` in Loss Function, whose `crowding` criterion spreads them, and
+  `tests/HuntSmoke.cpp` there (its `fan` scenario). A heavier weight and a longer reach for visited places were tried and changed nothing.
+- **Trigger:** the situation lab (ticket 6.2 of `docs/plans/enemy-behaviour.md`), which shows what each soldier weighed
+  when it chose. Settle there whether the search or the test's bound is wrong.
+- **Consumer:** the test, which until then may be run again when it fails with that split.
+
+## An item's grant shows its settings as a plain list
+
+- **What:** an ability's grant and a tactic's use show what the asset they name declares, each setting by its label and
+  unit. An item's grant does not: the ability is the property's `value`, outside the record that holds the list.
+- **Where:** `grant` in `engine/src/inventory/ItemDefinitionData.cpp`; `DataReferenceConstraints::ParametersOf` is a
+  path down from the record holding the list, read by `DeclaringAsset` in `editor/common/src/data/ParameterRows.cpp`.
+- **Trigger:** the first item whose grant gives an ability a setting. Let the path start at an outer record, or move
+  the reference into the grant.
+- **Consumer:** that item, edited in Kyusu's Data workspace.

@@ -21,6 +21,7 @@ public:
 
     SENCHA_LEASE("mesh.sweep.hold")
     SENCHA_LABEL("Hold sweep")
+    SENCHA_PHRASE("Hold a sweep of {target} from {point}")
     SENCHA_CATEGORY("Presentation")
     SENCHA_DESCRIPTION("Tells the shader of the target's material how far something has swept over the mesh, and from "
                        "where. Held again by the same holder, it goes on from the amount it shows.")

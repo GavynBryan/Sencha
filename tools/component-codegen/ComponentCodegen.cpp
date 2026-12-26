@@ -88,7 +88,7 @@ llvm::cl::opt<std::string> gSource(
 // Stamped into every companion so an SDK whose generator predates its headers
 // fails at compile naming both versions, and reported by --format-version so
 // the build can refuse such a generator at configure time.
-constexpr unsigned kFormatVersion = 5;
+constexpr unsigned kFormatVersion = 6;
 
 // ─── The facts a declaration can state ───────────────────────────────────────
 
@@ -111,14 +111,22 @@ struct FieldFacts
     bool HasDefault = false; // member initializer present
 };
 
+// How an editor shows a declaration.
+struct PresentationFacts
+{
+    std::string Label;
+    std::string Description;
+    std::string Phrase;
+    std::string Category;
+};
+
 // Independent of whether the member is also a SENCHA_FIELD.
 struct FieldQueryFacts
 {
     std::string Member;
     std::string Query;       // the part after the component identity
     std::string Type;        // qualified member type
-    std::string Label;
-    std::string Description;
+    PresentationFacts Shown;
     std::string Units;
     unsigned Line = 0;
 };
@@ -191,9 +199,7 @@ struct MethodFacts
     MethodRole Role = MethodRole::Verb;
     std::string Identity;
     std::string Method;
-    std::string Label;
-    std::string Description;
-    std::string Category;
+    PresentationFacts Shown;
     std::string ResultType;      // a query's qualified return type
     std::string Units;           // of a query's answer
     std::string ReturnType;
@@ -239,6 +245,8 @@ struct EventFieldFacts
     std::string Step;
     std::string AssetKind;   // SENCHA_ASSET's AssetType enumerator
     std::string DataSubtype; // SENCHA_DATA_ASSET's expression
+    std::string ParametersOf; // SENCHA_PARAMETERS_OF's sibling key
+    std::string TitledBy;     // SENCHA_TITLED_BY's key in the list's records
     bool GameplayTag = false;
     bool StableKey = false;
     bool KeyDeclaredElsewhere = false;
@@ -256,9 +264,8 @@ struct EventFacts
     std::string Identity;
     std::string Source;          // as annotated
     std::string Instigator;      // the key of the field that is who is responsible
-    std::string Label;
-    std::string Description;
-    std::string Category;
+    std::string AnsweredBy;      // the query that answers for it afterwards
+    PresentationFacts Shown;
     std::vector<EventFieldFacts> Fields;
     unsigned Line = 0;
 };
@@ -394,9 +401,11 @@ public:
             else if (Split(text, "sencha.event=", value))         { event.Identity = value; isEvent = true; }
             else if (Split(text, "sencha.event_source=", value))  { event.Source = value; eventOnly = true; }
             else if (Split(text, "sencha.event_instigator=", value)) { event.Instigator = value; eventOnly = true; }
-            else if (Split(text, "sencha.label=", value))         { event.Label = value; presented = true; }
-            else if (Split(text, "sencha.description=", value))   { event.Description = value; presented = true; }
-            else if (Split(text, "sencha.category=", value))      { event.Category = value; eventOnly = true; }
+            else if (Split(text, "sencha.event_answered_by=", value)) { event.AnsweredBy = value; eventOnly = true; }
+            else if (Split(text, "sencha.label=", value))         { event.Shown.Label = value; presented = true; }
+            else if (Split(text, "sencha.description=", value))   { event.Shown.Description = value; presented = true; }
+            else if (Split(text, "sencha.phrase=", value))        { event.Shown.Phrase = value; eventOnly = true; }
+            else if (Split(text, "sencha.category=", value))      { event.Shown.Category = value; eventOnly = true; }
             else Error(record->getLocation(), "unknown component annotation '" + text.str() + "'");
         }
         eventOnly = eventOnly || (presented && !isDataType);
@@ -407,8 +416,8 @@ public:
 
         if (isDataType)
         {
-            dataType.Label = event.Label;
-            dataType.Description = event.Description;
+            dataType.Label = event.Shown.Label;
+            dataType.Description = event.Shown.Description;
             CollectDataType(record, dataType, isRecord || isEvent || eventOnly || !facts.Identity.empty(),
                             templated);
             return true;
@@ -558,7 +567,8 @@ private:
             std::string value;
             if (Split(text, "sencha.field=", value))            { out.Name = value; tagged = true; }
             else if (Split(text, "sencha.query=", value))       { query.Query = value; queried = true; }
-            else if (Split(text, "sencha.description=", value)) query.Description = value;
+            else if (Split(text, "sencha.description=", value)) query.Shown.Description = value;
+            else if (Split(text, "sencha.phrase=", value))      query.Shown.Phrase = value;
             else if (Split(text, "sencha.units=", value))       query.Units = value;
             else if (Split(text, "sencha.asset=", value))       BindAsset(field, out, "AsAsset(AssetType::" + value + ", AssetArity::Single)");
             else if (Split(text, "sencha.asset_list=", value))  BindAsset(field, out, "AsAsset(AssetType::" + value + ", AssetArity::List)");
@@ -588,7 +598,7 @@ private:
         {
             query.Member = field->getNameAsString();
             query.Type = TypeName(field->getType().getUnqualifiedType());
-            query.Label = out.Label;
+            query.Shown.Label = out.Label;
             query.Line = Line(field->getLocation());
             if (query.Query.empty())
                 Error(field->getLocation(), "SENCHA_QUERY on member '" + query.Member + "' has no name");
@@ -609,10 +619,10 @@ private:
                   "SENCHA_UNITS on member '" + field->getNameAsString() + "' of component '" + facts.Type
                       + "' are its query's, and it has no SENCHA_QUERY");
         }
-        else if (!query.Description.empty())
+        else if (!query.Shown.Description.empty() || !query.Shown.Phrase.empty())
         {
             Error(field->getLocation(),
-                  "member '" + field->getNameAsString() + "' has a SENCHA_DESCRIPTION but no "
+                  "member '" + field->getNameAsString() + "' has a SENCHA_DESCRIPTION or a SENCHA_PHRASE but no "
                   "SENCHA_QUERY for it to describe");
         }
 
@@ -766,6 +776,8 @@ private:
         else if (Split(text, "sencha.min=", value))          { out.Min = value; ++marks.Bounds; }
         else if (Split(text, "sencha.max=", value))          { out.Max = value; ++marks.Bounds; }
         else if (Split(text, "sencha.step=", value))         out.Step = value;
+        else if (Split(text, "sencha.parameters_of=", value)) out.ParametersOf = value;
+        else if (Split(text, "sencha.titled_by=", value))    out.TitledBy = value;
         else if (Split(text, "sencha.asset=", value))        { out.AssetKind = value; ++marks.References; }
         else if (Split(text, "sencha.data_asset=", value))   { out.DataSubtype = value; ++marks.References; }
         else if (text == "sencha.gameplay_tag")              { out.GameplayTag = true; ++marks.References; }
@@ -891,7 +903,27 @@ private:
             }
             members.push_back(std::move(out));
         }
+        CheckParameterLists(record, members, owner);
         return members;
+    }
+
+    void CheckParameterLists(const clang::CXXRecordDecl* record, const std::vector<EventFieldFacts>& members,
+                             const std::string& owner)
+    {
+        for (const EventFieldFacts& list : members)
+        {
+            if (list.ParametersOf.empty())
+                continue;
+            const bool declared = std::any_of(members.begin(), members.end(), [&](const EventFieldFacts& member) {
+                return member.Name == list.ParametersOf && !member.DataSubtype.empty();
+            });
+            if (!declared)
+                Error(record->getLocation(), "member '" + list.Member + "' of " + owner + " is SENCHA_PARAMETERS_OF(\""
+                                                 + list.ParametersOf + "\"), which is no SENCHA_DATA_ASSET member of it");
+            if (list.Type != "std::vector<AuthoredParameterValue>")
+                Error(record->getLocation(), "member '" + list.Member + "' of " + owner
+                                                 + " is SENCHA_PARAMETERS_OF and not a std::vector<AuthoredParameterValue>");
+        }
     }
 
     void CollectMethods(const clang::CXXRecordDecl* record,
@@ -926,9 +958,10 @@ private:
                 else if (Split(text, "sencha.lease=", value))            { facts.Identity = value; facts.Role = MethodRole::Lease; ++roles; }
                 else if (Split(text, "sencha.lease_release=", value))    { facts.Identity = value; facts.Role = MethodRole::Release; ++roles; }
                 else if (Split(text, "sencha.lease_standing=", value))      { facts.Identity = value; facts.Role = MethodRole::Standing; ++roles; }
-                else if (Split(text, "sencha.label=", value))            facts.Label = value;
-                else if (Split(text, "sencha.description=", value))      facts.Description = value;
-                else if (Split(text, "sencha.category=", value))         facts.Category = value;
+                else if (Split(text, "sencha.label=", value))            facts.Shown.Label = value;
+                else if (Split(text, "sencha.description=", value))      facts.Shown.Description = value;
+                else if (Split(text, "sencha.phrase=", value))           facts.Shown.Phrase = value;
+                else if (Split(text, "sencha.category=", value))         facts.Shown.Category = value;
                 else if (Split(text, "sencha.prediction=", value))       { facts.Prediction = value; hasPrediction = true; }
                 else if (Split(text, "sencha.result=", value))           facts.ResultKey = value;
                 else if (Split(text, "sencha.result_component=", value)) facts.ResultComponent = value;
@@ -1814,15 +1847,16 @@ void EmitArgumentSchema(std::ostream& out, const ParamFacts& param, const std::s
         << "        }\n";
 }
 
-void EmitPresentation(std::ostream& out, const std::string& label,
-                      const std::string& description, const std::string& category)
+void EmitPresentation(std::ostream& out, const PresentationFacts& shown)
 {
-    if (!label.empty())
-        out << "        definition.DisplayName = " << Literal(label) << ";\n";
-    if (!description.empty())
-        out << "        definition.Description = " << Literal(description) << ";\n";
-    if (!category.empty())
-        out << "        definition.Category = " << Literal(category) << ";\n";
+    if (!shown.Label.empty())
+        out << "        definition.DisplayName = " << Literal(shown.Label) << ";\n";
+    if (!shown.Description.empty())
+        out << "        definition.Description = " << Literal(shown.Description) << ";\n";
+    if (!shown.Phrase.empty())
+        out << "        definition.Phrase = " << Literal(shown.Phrase) << ";\n";
+    if (!shown.Category.empty())
+        out << "        definition.Category = " << Literal(shown.Category) << ";\n";
 }
 
 std::string ArgumentValue(const ParamFacts& param)
@@ -1918,7 +1952,7 @@ void EmitVerb(std::ostream& out, const ProviderFacts& provider, const MethodFact
     out << "\n    static VerbDefinition Describe_" << method.Method << "()\n    {\n"
         << "        VerbDefinition definition;\n"
         << "        definition.Name = " << Literal(method.Identity) << ";\n";
-    EmitPresentation(out, method.Label, method.Description, method.Category);
+    EmitPresentation(out, method.Shown);
     EmitClassification(out, method);
     for (const ParamFacts& param : method.Params)
         EmitArgumentSchema(out, param, "definition.Arguments");
@@ -1960,7 +1994,7 @@ void EmitQuery(std::ostream& out, const ProviderFacts& provider, const MethodFac
     out << "\n    static AuthoredQueryDefinition Describe_" << method.Method << "()\n    {\n"
         << "        AuthoredQueryDefinition definition;\n"
         << "        definition.Name = " << Literal(method.Identity) << ";\n";
-    EmitPresentation(out, method.Label, method.Description, method.Category);
+    EmitPresentation(out, method.Shown);
     for (const ParamFacts& param : method.Params)
         EmitArgumentSchema(out, param, "definition.Arguments");
     EmitQueryResult(out, method.ResultType, method.Units);
@@ -2077,7 +2111,7 @@ void EmitComponentQueries(std::ostream& out, const ComponentFacts& component,
         out << "\n    static AuthoredQueryDefinition Describe_" << query.Member << "()\n    {\n"
             << "        AuthoredQueryDefinition definition;\n"
             << "        definition.Name = " << Literal(component.Identity + "." + query.Query) << ";\n";
-        EmitPresentation(out, query.Label, query.Description, "");
+        EmitPresentation(out, query.Shown);
         out << "        DescribeAuthoredComponentTarget<" << component.QualifiedType
             << ">(definition.Arguments);\n";
         EmitQueryResult(out, query.Type, query.Units);
@@ -2230,6 +2264,10 @@ void EmitRecordMemberSchema(std::ostream& out, const EventFieldFacts& field)
         out << "            member.Required = false;\n";
     if (!field.Widget.empty())
         out << "            AuthoredValueField(member).Editor.Widget = " << Literal(field.Widget) << ";\n";
+    if (!field.TitledBy.empty())
+        out << "            AuthoredValueField(member).Editor.TitleKey = " << Literal(field.TitledBy) << ";\n";
+    if (!field.ParametersOf.empty())
+        out << "            member.Reference.ParametersOf = " << Literal(field.ParametersOf) << ";\n";
     EmitRecordMemberReference(out, field);
     if (!field.Min.empty())
         out << "            AuthoredLeafField(member).Numeric.Minimum = static_cast<double>(" << field.Min << ");\n";
@@ -2342,7 +2380,7 @@ void EmitEvent(std::ostream& out, const EventFacts& event, const std::string& lo
     out << "\n    static AuthoredEventDefinition DescribeEvent()\n    {\n"
         << "        AuthoredEventDefinition definition;\n"
         << "        definition.Name = " << Literal(event.Identity) << ";\n";
-    EmitPresentation(out, event.Label, event.Description, event.Category);
+    EmitPresentation(out, event.Shown);
     if (!event.Source.empty())
     {
         out << "        definition.SourceComponent = AuthoredComponentIdentity<" << event.Source
@@ -2350,6 +2388,8 @@ void EmitEvent(std::ostream& out, const EventFacts& event, const std::string& lo
     }
     if (!event.Instigator.empty())
         out << "        definition.Instigator = " << Literal(event.Instigator) << ";\n";
+    if (!event.AnsweredBy.empty())
+        out << "        definition.AnsweredBy = " << Literal(event.AnsweredBy) << ";\n";
     EmitMemberSchemas(out, event.Fields, "definition.Payload");
     out << "        return definition;\n    }\n";
 

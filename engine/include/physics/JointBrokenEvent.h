@@ -7,6 +7,7 @@
 // Delivered to the joint.
 struct SENCHA_EVENT("joint.broken")
        SENCHA_LABEL("Broken")
+       SENCHA_PHRASE("{source} breaks")
        SENCHA_CATEGORY("Physics")
        SENCHA_DESCRIPTION("This joint carried more than it can and let go, or a portal parted its ends.")
 JointBroken

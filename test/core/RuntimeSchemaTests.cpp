@@ -1,5 +1,6 @@
 #include <core/assets/AssetRef.h>
 #include <core/identity/StrongId.h>
+#include <core/metadata/EntityReferenceField.h>
 #include <core/metadata/EnumSchema.h>
 #include <core/handle/Handle.h>
 #include <core/metadata/Field.h>
@@ -499,4 +500,41 @@ TEST(RuntimeSchema, ADataReferenceCarriesTheSubtypeItAccepts)
     EXPECT_EQ(fields[0].Asset, AssetType::Data);
     EXPECT_EQ(fields[0].Arity, AssetArity::Single);
     EXPECT_EQ(fields[0].DataSubtype, "test.subtype");
+}
+
+namespace
+{
+struct NamedEntity
+{
+    std::uint64_t Id = 0;
+};
+
+struct PointingComp
+{
+    NamedEntity Partner;
+    std::uint32_t Count = 0;
+};
+} // namespace
+
+template <>
+inline constexpr bool NamesEntity<NamedEntity> = true;
+
+template <>
+struct TypeSchema<PointingComp>
+{
+    static constexpr std::string_view Name = "test.pointing";
+    static auto Fields()
+    {
+        return std::tuple{ MakeField("partner", &PointingComp::Partner), MakeField("count", &PointingComp::Count) };
+    }
+};
+
+TEST(RuntimeSchema, OnlyWhatNamesAnotherEntityIsAReferenceToOne)
+{
+    const std::vector<RuntimeField>& fields = RuntimeFieldsOf<PointingComp>();
+    const RuntimeField* partner = Find(fields, "partner");
+    ASSERT_NE(partner, nullptr);
+    EXPECT_TRUE(partner->EntityReference);
+    EXPECT_EQ(partner->Size, sizeof(NamedEntity));
+    EXPECT_FALSE(Find(fields, "count")->EntityReference);
 }

@@ -1483,7 +1483,6 @@ const JsonValue&)`, declared before the destructor, so every later slot moves;
 `CaptureEntityPatch` asks it before writing a baseline component, and the
 responses serializer answers it. One bump covers the whole series: ABI 62.
 
-
 ## v63
 
 A verb answers a reason. `VerbAnswer` (`authored/VerbInvocation.h`) is a
@@ -4662,15 +4661,54 @@ save, scene or cooked format changes.
 
 ## v267
 
+**A kind of step declares what it is written with.** `LogicStepKind` holds a `LogicStepMember` for what says which kind it is
+and for each other member, in place of bare names, and `LogicStateExitMembers()` does the same for a state's exits, of which
+`kHeardOfEvent` names those that are about the event. The reader and Kyusu read one declaration. `LogicStepResults` answers
+which earlier answers a step can read. `VerbSequenceNames` and `LogicGraphNames` list what each may read, and
+`CompileLogicGraph` takes a graph that is in no file yet.
+
+A `LogicGraph` brings `EntitySlots` with it, as a derived component. `SetLogicGraphSettings` is new.
+
+`PatchFrom` takes the patch it replaces and keeps what that states and the result still holds. A field that names an
+entity is described by `EntityReferenceField.h`, so `PersistableRef` needs no adapter in the editor, and `RuntimeField` gains
+`EntityReference`, which changes its layout. No save, wire or cooked format changes.
+
+## v268
+
+**What a name means can be read as a sentence.** `SENCHA_PHRASE` on a verb, a query, an event or a kind of step says how it
+reads with its arguments in place, and `SENCHA_EVENT_ANSWERED_BY` names the query that still answers for an event once it is
+over. The definitions gain both, component codegen checks them, and its format version moves. `SayAuthoredPhrase` writes
+one out. A logic graph's elements may say where their box was drawn (`drawn_at`), which nothing that runs reads.
+`kLogicAnyReason` is the exit taken for any refusal, and `IsHeardAnywhere` tells an event heard anywhere from one heard at
+something. No save, wire or cooked format changes.
+
+## v269
+
+**A setting says what it is.** `AuthoredParameter` gains `Label`, `Summary`, `Units`, `Min`, `Max` and `Whole`; a default or a
+given value past a limit, or a fraction of what is whole, is refused wherever parameters are checked. `DataReferenceConstraints::ParametersOf`
+(`SENCHA_PARAMETERS_OF`) says which asset declares what a list of `AuthoredParameterValue` gives, so an editor can show
+that asset's settings in its place, and `AuthoredParameterValuesField` takes it. `ReadDeclaredParameters` reads what a
+definition declares. `SENCHA_TITLED_BY` names the member a list's records are titled by. `UiRow` gains
+`Changed`. Files written before load as they did; no save, wire or cooked format changes.
+
+**A yes or no is worth a weight and never a curve.** `ConsiderationRule` gains `Expect`, the answer that earns its weight, and
+`CompileConsiderationRule` loses its curve message: `ConsiderationScoreProblem` says why a rule cannot score what a
+`MeasuredKind` measures. `CandidateValueKind` is gone for `MeasuredKind`, `CandidateCriterion` loses `Value`, and
+`CandidateMeasureDefinition` gains `KindOnceBound`. `DataReferenceConstraints` gains `NamedIn`, the catalog a String field
+names something in. A selection table or candidate evaluation that scored a yes or no by a curve, or by nothing, is refused
+and says to write `expect`. No save, wire or cooked format changes.
+
+## v270
+
 **A mesh can wear a tint.** `mesh.tint` and `mesh.tint.hold` ([mesh-tints.md](../renderer/mesh-tints.md)) are new, over
 `MeshTints` (`render/MeshTints.h`). `MeshDrawInstance`, `RenderQueueItem` and `RenderExtractCaches` carry it, and
 `MeshPushConstants` grows by two words to 124 bytes. A material shader built against the old `mesh_material_values.glsli`
 still runs, untinted.
 
 **A mesh can be swept.** `mesh.sweep.hold` ([mesh-sweeps.md](../renderer/mesh-sweeps.md)) is new, over `MeshSweeps`
-(`render/MeshSweeps.h`), and a shader registered with `MaterialShaderDesc::ReadsSweep` reads it with `MeshSweep()`. `MeshDrawInstance`, `RenderQueueItem` and
-`RenderExtractCaches` carry it. `TakeUpHold` and `DropEffectsOfDeadEntities` (`presentation/HeldEffects.h`) are what it and
-the tints share.
+(`render/MeshSweeps.h`), and a shader registered with `MaterialShaderDesc::ReadsSweep` reads it with `MeshSweep()`.
+`MeshDrawInstance`, `RenderQueueItem` and `RenderExtractCaches` carry it. `TakeUpHold` and `DropEffectsOfDeadEntities`
+(`presentation/HeldEffects.h`) are what it and the tints share.
 
 **A particle quad can go by the normal.** An emitter gains `facing_axis` (`ParticleFacingAxis`), `up` when it is left out.
 `ParticleEmitterView` gains `Axis`.

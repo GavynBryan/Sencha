@@ -5,6 +5,7 @@
 #include "AbilityWorkspace.h"
 #include "AnimationWorkspace.h"
 #include "DataWorkspace.h"
+#include "KairoWorkspace.h"
 #include "MaterialWorkspace.h"
 #include "ParticleWorkspace.h"
 #include "ProjectWorkspace.h"
@@ -12,6 +13,8 @@
 #include "UiPreviewWorkspace.h"
 #include "authoring/AnimationPredicateAuthoring.h"
 #include "authoring/ParticleSubtypeAuthoring.h"
+#include "logic/LogicGraphAuthoring.h"
+#include "logic/LogicGraphReadings.h"
 
 #include <memory>
 
@@ -20,9 +23,12 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
                                                NoticeQueue& notices, EditorOperations& operations)
 {
     std::vector<WorkspaceKind> kinds;
+    // One reading of a graph for the sheets and the map of it.
+    const auto graphs = std::make_shared<LogicGraphReadings>(session.Assets(), session.DataDocuments(), session.Vocabulary());
     // Every workspace that shows data documents reads them the same way.
-    const DataSubtypeAuthoringSetup authorings = [](DataSubtypeAuthoringRegistry& registry) {
+    const DataSubtypeAuthoringSetup authorings = [graphs](DataSubtypeAuthoringRegistry& registry) {
         RegisterBuiltInSubtypeAuthoring(registry);
+        (void)registry.Register(CreateLogicGraphAuthoring(*graphs));
         RegisterAnimationSubtypeAuthoring(registry);
         RegisterParticleSubtypeAuthoring(registry);
     };
@@ -77,12 +83,24 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
         .Id = "ability",
         .DisplayName = "Abilities",
         .Create = [&engine, &session, &prompts, &actions, &problems, authorings] {
-            return std::make_unique<AbilityWorkspace>(engine, *session.Project(), session.Module(),
+            return std::make_unique<AbilityWorkspace>(engine, *session.Project(), session.Module(), session.Vocabulary(),
                                                       session.Documents(), session.DataDocuments(), session.Files(),
                                                       prompts, actions, problems, authorings);
         },
         .Opens = { { ".sdata", "ability.definition" } },
         .Creates = { NewAbilityAction() },
+    });
+    kinds.push_back(WorkspaceKind{
+        .Id = "logic",
+        // The name designers know logic graphs by.
+        .DisplayName = "Kairo",
+        .Create = [&engine, &session, &prompts, &actions, &problems, authorings, graphs] {
+            return std::make_unique<KairoWorkspace>(engine, *session.Project(), *graphs,
+                                                    session.Documents(), session.DataDocuments(), session.Files(),
+                                                    prompts, actions, problems, authorings);
+        },
+        .Opens = { { ".sdata", "logic.graph" } },
+        .Creates = { NewLogicGraphAction() },
     });
     kinds.push_back(WorkspaceKind{
         .Id = "particles",
@@ -102,7 +120,7 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
         // The engine's and the editor's own documents are there without one.
         .RequiresProject = false,
         .Create = [&engine, &session, &prompts, &actions, &problems, &notices] {
-            return std::make_unique<UiPreviewWorkspace>(engine, session.Project(), session.Module(),
+            return std::make_unique<UiPreviewWorkspace>(engine, session.Project(), session.Vocabulary(),
                                                         session.Documents(), session.Sources(), prompts, actions,
                                                         problems, notices);
         },

@@ -22,6 +22,7 @@ public:
 
     SENCHA_VERB("mesh.tint")
     SENCHA_LABEL("Flash tint")
+    SENCHA_PHRASE("Flash {color} over {target}")
     SENCHA_CATEGORY("Presentation")
     SENCHA_DESCRIPTION("Lays a colour over the target's mesh once.")
     SENCHA_COSMETIC
@@ -45,6 +46,7 @@ public:
 
     SENCHA_LEASE("mesh.tint.hold")
     SENCHA_LABEL("Hold tint")
+    SENCHA_PHRASE("Hold {color} over {target}")
     SENCHA_CATEGORY("Presentation")
     SENCHA_DESCRIPTION("Lays a colour over the target's mesh while held. Held again by the same holder, it eases from "
                        "what it shows to the new colour.")

@@ -2,6 +2,7 @@
 
 #include "data/DataAssetFiles.h"
 #include "documents/DocumentSourceSet.h"
+#include "properties/AssetCandidates.h"
 
 #include <assets/cook/AssetFiles.h>
 #include <assets/data/DataDefinitionStaging.h>
@@ -20,6 +21,11 @@ DataDocumentStore::DataDocumentStore(RuntimeAssets& assets, DocumentSourceSet& s
     , Resident(assets, RootProvider())
 {
     Sources.AddSource(*this);
+}
+
+MeasuredNames DataDocumentStore::Measured() const
+{
+    return { Assets.CandidateOperations, Queries ? Queries() : nullptr };
 }
 
 DataDocumentStore::~DataDocumentStore()
@@ -80,6 +86,7 @@ DataDocument* DataDocumentStore::Create(std::string_view subtype, const std::fil
 
 void DataDocumentStore::RegisterFile(const DataDocument& document)
 {
+    ++Changes;
     (void)RegisterAssetFile(document.VirtualPath(), document.FilePath(), Assets.Registry, Assets.Assets.Kinds());
 }
 
@@ -133,6 +140,7 @@ bool DataDocumentStore::CloseDocument(std::size_t index, DirtyDisposition dispos
     for (const auto& [token, observer] : CloseObservers)
         observer(document);
     Open_.erase(Open_.begin() + static_cast<std::ptrdiff_t>(index));
+    ++Changes;
     return true;
 }
 
@@ -274,6 +282,16 @@ std::vector<std::string> DataDocumentStore::DataAssetPaths(std::string_view subt
     return paths;
 }
 
+std::vector<std::string> DataDocumentStore::AssetPaths(AssetType type, std::string_view dataSubtype) const
+{
+    if (type == AssetType::Data)
+        return DataAssetPaths(dataSubtype);
+    std::vector<std::string> paths;
+    for (AssetCandidate& candidate : FindAssetCandidates(Assets.Registry, type, dataSubtype))
+        paths.push_back(std::move(candidate.Path));
+    return paths;
+}
+
 void DataDocumentStore::CommitEdit(DataDocument& document)
 {
     if (!document.IsEditing())
@@ -309,6 +327,7 @@ void DataDocumentStore::Changed(DataDocument& document)
 
 void DataDocumentStore::Recompose(DataDocument& document)
 {
+    ++Changes;
     Validate(document);
     const bool residentChanged = Resident.Push(document);
     for (const auto& [token, observer] : ChangeObservers)
@@ -417,6 +436,7 @@ void DataDocumentStore::DiscardDocument(std::string_view key)
 
 ExternalChange DataDocumentStore::FileChangedOnDisk(const std::filesystem::path& file)
 {
+    ++Changes;
     std::error_code ec;
     for (const Entry& entry : Open_)
     {
@@ -462,6 +482,7 @@ bool DataDocumentStore::HoldsFile(const std::filesystem::path& file) const
 
 void DataDocumentStore::FileMoved(const MovedFile& moved)
 {
+    ++Changes;
     for (const Entry& entry : Open_)
     {
         DataDocument& document = *entry.Document;

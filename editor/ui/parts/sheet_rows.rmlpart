@@ -8,7 +8,7 @@
      data-class-theme-muted="!row.editable &amp;&amp; row.control != 'section'">
     <span class="fold glyph theme-dim" data-if="row.control == 'section' &amp;&amp; row.value != ''"
           data-event-click="shell_sheet_fold('${sheet}', ri)"><span data-if="row.value == 'closed'">&#xf0da;</span><span data-if="row.value == 'open'">&#xf0d7;</span></span>
-    <span class="setting_label" data-if="row.control != 'action'" data-event-click="shell_sheet_fold('${sheet}', ri)">{{row.label}}</span>
+    <span class="setting_label" data-class-theme-accent="row.changed" data-if="row.control != 'action'" data-event-click="shell_sheet_fold('${sheet}', ri)">{{row.label}}</span>
     <input style="tab-index: none;" type="text" class="setting_control theme-field" data-if="row.control == 'text' &amp;&amp; row.editable"
            data-value="row.value"
            data-event-focus="shell_sheet_hold('${sheet}', ri)"
@@ -68,7 +68,7 @@
         <span class="asset_name">{{row.parts.size > 0 ? row.parts[0] : row.value}}</span>
     </div>
     <div class="setting_plot theme-field" data-if="row.control == 'plot'">
-        <div class="plot_bar theme-fill" data-for="height : row.parts" data-style-height="height"></div>
+        <line class="plot theme-plot" unit="box" data-attr-points="row.parts.size > 0 ? row.parts[0] : ''"/>
     </div>
     <span class="setting_help theme-dim" data-if="${help} &amp;&amp; row.detail != ''">{{row.detail}}</span>
     <!-- What can be done about the row, at its right end: add as a plus, its

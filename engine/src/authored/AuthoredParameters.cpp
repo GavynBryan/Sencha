@@ -3,11 +3,47 @@
 #include <authored/AuthoredDataRead.h>
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <utility>
 
 namespace
 {
+    [[nodiscard]] bool IsWhole(double value) { return value == std::floor(value); }
+
+    // Empty, or why the parameter may not be the number `value`.
+    std::string NumberProblem(const AuthoredParameter& parameter, double value)
+    {
+        if (parameter.Whole && !IsWhole(value))
+            return std::format("is {}, not a whole number", value);
+        if (parameter.Min && value < *parameter.Min)
+            return std::format("is {}, below its least of {}", value, *parameter.Min);
+        if (parameter.Max && value > *parameter.Max)
+            return std::format("is {}, above its most of {}", value, *parameter.Max);
+        return {};
+    }
+
+    std::string NumberDeclarationProblem(const AuthoredParameter& parameter)
+    {
+        if (!parameter.DefaultText.empty())
+            return "a number's default is 'default'";
+        if (parameter.Min && parameter.Max && *parameter.Min > *parameter.Max)
+            return "'min' exceeds 'max'";
+        if (parameter.Whole && (!IsWhole(parameter.Min.value_or(0.0)) || !IsWhole(parameter.Max.value_or(0.0))))
+            return "a whole number's 'min' and 'max' are whole";
+        const std::string problem = NumberProblem(parameter, parameter.Default);
+        return problem.empty() ? problem : "its default " + problem;
+    }
+
+    std::string TextDeclarationProblem(const AuthoredParameter& parameter)
+    {
+        if (parameter.Default != 0.0)
+            return "a string's or tag's default is 'default_text'";
+        if (parameter.Min || parameter.Max || parameter.Whole || !parameter.Units.empty())
+            return "only a number has 'min', 'max', 'whole' and 'units'";
+        return {};
+    }
+
     JsonValue ValueOf(const AuthoredParameter& declared, std::span<const AuthoredParameterValue> given)
     {
         const auto set = std::ranges::find(given, declared.Key, &AuthoredParameterValue::Key);
@@ -71,11 +107,8 @@ namespace
 
 std::string AuthoredParameter::Finish(AuthoredParameter& parameter)
 {
-    if (parameter.Type == AuthoredParameterType::Number && !parameter.DefaultText.empty())
-        return "a number's default is 'default'";
-    if (parameter.Type != AuthoredParameterType::Number && parameter.Default != 0.0)
-        return "a string's or tag's default is 'default_text'";
-    return {};
+    return parameter.Type == AuthoredParameterType::Number ? NumberDeclarationProblem(parameter)
+                                                           : TextDeclarationProblem(parameter);
 }
 
 std::string AuthoredParameterValue::Finish(AuthoredParameterValue& value)
@@ -90,9 +123,18 @@ DataFieldSchema AuthoredParametersField(std::string key, std::string label)
     return AuthoredRecordCards<AuthoredParameter>(std::move(key), std::move(label));
 }
 
-DataFieldSchema AuthoredParameterValuesField(std::string key, std::string label)
+DataFieldSchema AuthoredParameterValuesField(std::string key, std::string label, std::string declaredBy)
 {
-    return AuthoredRecordCards<AuthoredParameterValue>(std::move(key), std::move(label));
+    DataFieldSchema field = AuthoredRecordCards<AuthoredParameterValue>(std::move(key), std::move(label));
+    field.Reference.ParametersOf = std::move(declaredBy);
+    return field;
+}
+
+bool ReadDeclaredParameters(const JsonValue& data, std::vector<AuthoredParameter>& out, std::string& error)
+{
+    out.clear();
+    const JsonValue* parameters = data.IsObject() ? data.Find("parameters") : nullptr;
+    return parameters == nullptr || CheckAndReadAuthoredData(*parameters, out, error, "$.parameters");
 }
 
 std::string AuthoredParameterProblem(std::span<const AuthoredParameter> declared, const AuthoredParameterValue& given)
@@ -103,9 +145,9 @@ std::string AuthoredParameterProblem(std::span<const AuthoredParameter> declared
     if (given.Value.has_value() == given.Text.has_value())
         return "is given both a number and text, or neither";
     const bool number = found->Type == AuthoredParameterType::Number;
-    if (number == given.Value.has_value())
-        return {};
-    return number ? "is a number, not text" : "is text, not a number";
+    if (number != given.Value.has_value())
+        return number ? "is a number, not text" : "is text, not a number";
+    return number ? NumberProblem(*found, *given.Value) : std::string{};
 }
 
 bool FillAuthoredParameters(const JsonValue& document, std::span<const AuthoredParameter> declared,
@@ -131,14 +173,10 @@ bool CheckAndFillAuthoredParameters(const JsonValue& data, DataSchema schema, st
         errors.push_back(FormatDataValidationErrors(problems));
         return false;
     }
-    if (const JsonValue* parameters = data.Find("parameters"))
+    if (std::string problem; !ReadDeclaredParameters(data, declared, problem))
     {
-        std::string problem;
-        if (!CheckAndReadAuthoredData(*parameters, declared, problem, "$.parameters"))
-        {
-            errors.push_back(std::move(problem));
-            return false;
-        }
+        errors.push_back(std::move(problem));
+        return false;
     }
     if (!FillAuthoredParameters(data, declared, given, out, errors))
         return false;

@@ -54,5 +54,5 @@ TEST_F(WorldMapModeTest, ALoneLevelHasNoMapButItsTitleStillReads)
     ASSERT_FALSE(Workspace.World.IsWorld());
     EXPECT_EQ(Mode.Title(), "World") << "asked every frame, a lone level has no manifest to read";
     EXPECT_FALSE(Stack.Query(WorldMapMode::kAction).Enabled);
-    EXPECT_EQ(Mode.LayOut(Rect2d::FromMinMax({ 0, 0 }, { 100, 100 }), true), nullptr);
+    EXPECT_FALSE(Mode.Draw(Rect2d::FromMinMax({ 0, 0 }, { 100, 100 }), true).has_value());
 }

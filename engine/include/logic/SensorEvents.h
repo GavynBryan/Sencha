@@ -8,7 +8,9 @@
 
 struct SENCHA_EVENT("sensor.enter")
        SENCHA_EVENT_INSTIGATOR("activator")
+       SENCHA_EVENT_ANSWERED_BY("sensor.occupants")
        SENCHA_LABEL("Enter")
+       SENCHA_PHRASE("{source} is entered[ by {activator}]")
        SENCHA_CATEGORY("Sensor")
        SENCHA_DESCRIPTION("Something entered the volume.")
 SensorEntered
@@ -22,6 +24,7 @@ SensorEntered
 struct SENCHA_EVENT("sensor.stay")
        SENCHA_EVENT_INSTIGATOR("activator")
        SENCHA_LABEL("Stay")
+       SENCHA_PHRASE("{source} is occupied[ by {activator}]")
        SENCHA_CATEGORY("Sensor")
        SENCHA_DESCRIPTION("Something is inside the volume: every sample, its entry included.")
 SensorStayed
@@ -34,7 +37,9 @@ SensorStayed
 
 struct SENCHA_EVENT("sensor.exit")
        SENCHA_EVENT_INSTIGATOR("activator")
+       SENCHA_EVENT_ANSWERED_BY("sensor.occupants")
        SENCHA_LABEL("Exit")
+       SENCHA_PHRASE("{source} is left[ by {activator}]")
        SENCHA_CATEGORY("Sensor")
        SENCHA_DESCRIPTION("Something left the volume.")
 SensorExited
@@ -48,6 +53,7 @@ SensorExited
 struct SENCHA_EVENT("sensor.interact")
        SENCHA_EVENT_INSTIGATOR("activator")
        SENCHA_LABEL("Interact")
+       SENCHA_PHRASE("{source} is interacted with[ by {activator}]")
        SENCHA_CATEGORY("Sensor")
        SENCHA_DESCRIPTION("Something inside the volume asked to interact.")
 SensorInteracted

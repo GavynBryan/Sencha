@@ -60,6 +60,8 @@ wires, which wait and go on. What answers at once and is then over is a response
   conditions holds: an exit's or an option's `when`, an `if`, a response's
   `conditions`. A `wait_until`, an `all` and an `any` may not be empty.
 - A state's **`holds`** last exactly as long as it does.
+- **`drawn_at`**, on a state, a step, a hold or an exit, is where the editor's map
+  draws it, `[x, y]`. Running reads nothing of it.
 
 Reading checks each step's form, its wires and the limits, and reports every
 problem with the way to it: `fighting/settle: leads to 'nowhere', which the state
@@ -311,7 +313,7 @@ of that graph and logs it once: the two run different content.
 both that and what each is in the middle of:
 
 ```
-graph.waiting [entity]    the state it is in, how each exit's conditions stand, what each flow waits for
+graph.waiting [entity]    the state it is in, how each exit's conditions stand, what each flow waits for and which signal
 graph.history [entity]    states entered and left, steps that ran, what a verb answered, what a flow was stopped by
 ```
 
@@ -362,6 +364,52 @@ and when it is over, and is counted in `LogicGraphSystem::Counters`.
 | `logic.graphs.step_budget` | 4,096 steps a tick, over all graphs | graphs whose turn did not come run first in the next tick, longest waiting first, with their events kept. A graph is never stopped half way |
 | `logic.graphs.event_capacity` | 256 events kept for one graph until it runs | the event is refused, and the receipt of whoever announced it says so. A graph that listens anywhere, or at an entity only known while it runs, keeps every event of that name until its turn |
 
+## Editing a graph
+
+A graph opens in the Kairo workspace as a map of its states, and of the steps
+in each (`docs/editor/kairo-workspace.md`). The card beside it, and the Data
+workspace, show the same graph as a sheet: its settings, slots and variables,
+then its states, each with its exits, its holds and its steps. A step's card
+says what it does and shows what that takes. **Add** on a list of steps offers
+each kind of step and each verb by name.
+
+- **Everything named is picked.** A step's `next`, an exit's state, a slot, a
+  variable or an earlier answer is chosen from what can stand there, so a step
+  offers another step of its own state and an answer only where the wires can
+  have come from the step that gave it.
+- **A name is changed once.** Giving a state, step, slot, variable, setting or
+  answer another name changes it wherever the graph uses it, as one undo step.
+- **Deleting a step closes the gap.** What led to it leads to the step after it.
+- **What stops the graph from running** is a note on the step it is about, and a
+  problem in the list. The whole graph is checked, with the graphs it runs, as
+  it is edited; it can be saved unfinished.
+- **A graph can inherit another** (`"extends"`). It then states only what it
+  changes, element by element by key, and each of those can be reverted. What it
+  inherits keeps its name.
+
+To place one, give an entity a **Logic Graph** and pick the asset. Its settings
+show below it, each at its default until it is set, and the entity gets **Entity
+Slots** with a row for each slot the graph declares (`entity-slots.md`).
+
+## Inspector keys
+
+A graph's document is keyed by its path, as any data asset is
+(`$.data.states[0].steps[2]`), and what a step shows by that and the member it
+sets: `$.data.states[0].steps[2].arguments.speed.value`. A command in a list is
+`k<n>` in place of the path.
+
+| Member's form | Its rows |
+|---|---|
+| a word: a verb, an event, a tag, a state, a step, a variable, a slot, a choice, an answer's name | `<key>.<member>` |
+| a value: `to`, `at`, a time | `<key>.<member>.source` and the rest of a value (`authored-api.md`, "Inspector keys") |
+| a time drawn between two | `<key>.<member>.drawn`, `<key>.<member>.between.0.…` and `.between.1.…` |
+| `arguments`, `with`, `slots` | `<key>.<member>.<field>.…`, a value for each |
+| `parameters` | `<key>.<member>.<parameter>` |
+| `when`, `if`, `wait_until` | `<key>.<member>.c<n>.…`, conditions |
+| an exit | `<key>.<member>` in a graph, and `<key>.<member>.k<n>.…` in a list of commands |
+| `on_refused` | `<key>.on_refused.<reason>`, an exit for each, `*` for any other |
+| a list, as `options` | `<key>.<member>.<index>.<member>` |
+
 ## Adding a kind of step
 
 Write its entry in a file of its own in `engine/src/logic/steps/` (`graph` is in
@@ -369,3 +417,12 @@ Write its entry in a file of its own in `engine/src/logic/steps/` (`graph` is in
 `LogicStepKindList.h` and list it in `LogicStepKinds.cpp`. The reader, the shape
 checks, the compiler and the runner know no kind by name. An entry says what part
 of a flow it is (`LogicStepPart`), and one that needs its flow kept has no `Run`.
+
+The editor needs nothing more. An entry's `What` is the member that says a step is
+of the kind, with the label and summary the editor offers it by, and `Members`
+are the others it takes, each a `LogicStepMember`: its name, its form, a label
+and whether it has to be there. The reader refuses any other member, the sheet
+lays out a row for each by its form, and the map draws an outlet for each that
+leads to a step. `Phrase` is how one reads, over those members
+(`authored-api.md`, "Phrases"). A form the editor has no rows for is
+a new `LogicMemberRowForm`, listed in `LogicMemberRows.cpp`.

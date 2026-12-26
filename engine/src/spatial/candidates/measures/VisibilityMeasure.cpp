@@ -158,7 +158,7 @@ namespace candidate_operation
         heights.Children.push_back(MakeDataField(DataFieldKind::Float, "height", "Height"));
         definition.Arguments.Children.push_back(std::move(heights));
         definition.Cost = CandidateCostClass::Physics;
-        definition.Value = CandidateValueKind::UnitInterval;
+        definition.Value = MeasuredKind::Fraction;
         definition.Prepare = PrepareVisibility;
         definition.Measure = MeasureVisibility;
         return definition;

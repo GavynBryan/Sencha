@@ -20,11 +20,6 @@ namespace
         return geometry;
     }
 
-    bool Mentions(const std::vector<std::string>& errors, std::string_view text)
-    {
-        return std::ranges::any_of(errors, [&](const std::string& error) { return error.find(text) != std::string::npos; });
-    }
-
     // Every candidate a run returns, through a buffer larger than any grid here.
     std::vector<Vec3d> ReturnedPositions(CandidateHarness& harness, const CandidateEvaluation& evaluation,
                                          CandidateRunResult& result)

@@ -32,10 +32,12 @@ bool CompileWaitUntilStep(const LogicStepDesc& desc, const std::string& where, L
 } // namespace
 
 const LogicStepKind kWaitUntilStep{
-    .Member = "wait_until",
-    .Label = "Wait until",
-    .Summary = "Waits until its conditions hold.",
+    .What = { .Name = "wait_until",
+              .Form = LogicMemberForm::Conditions,
+              .Label = "Wait until",
+              .Summary = "Waits until its conditions hold." },
     .Part = LogicStepPart::Wait,
+    .Phrase = "Wait until {wait_until}",
     .Members = {},
     .InCommands = false,
     .Read = ReadWaitUntilStep,

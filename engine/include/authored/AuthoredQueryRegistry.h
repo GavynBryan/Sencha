@@ -17,6 +17,8 @@ struct AuthoredQueryDefinition
 
     std::string DisplayName;
     std::string Description;
+    // AuthoredPhrase.h, over its arguments: a clause when it answers yes or no, else what it answers.
+    std::string Phrase;
     std::string Category;
 
     DataFieldSchema Arguments = AuthoredRecordRoot();
@@ -43,6 +45,10 @@ struct AuthoredQueryCatalogTraits
             && AuthoredContractsMatch(left.Result, right.Result);
     }
 };
+
+// What DataReferenceConstraints::NamedIn says of a field that names a query whose answer can be
+// measured: a number or a yes or no.
+inline constexpr std::string_view kMeasurableQueryNames = "authored_query.measurable";
 
 using AuthoredQueryRegistry = AuthoredCatalog<AuthoredQueryCatalogTraits>;
 using AuthoredQueryRegistrationScope = AuthoredRegistrationScope<AuthoredQueryCatalogTraits>;

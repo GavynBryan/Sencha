@@ -31,6 +31,7 @@
 #include "problems/ProblemList.h"
 #include "project/Project.h"
 #include "render/RenderFeatureDetach.h"
+#include "workspaces/ProjectFileNodes.h"
 #include "workspaces/WorkspaceWindow.h"
 
 #include <abilities/AbilityDefinitionData.h>
@@ -65,27 +66,22 @@ ActionDefinition NewAbilityAction()
 }
 
 AbilityWorkspace::AbilityWorkspace(Engine& engine, const ProjectDescriptor& project, Game* module,
-                                   DocumentSourceSet& sources, DataDocumentStore& store, ProjectFileSteps* files,
-                                   PromptQueue& prompts, ActionCatalog& catalog, ProblemList& problems,
-                                   const DataSubtypeAuthoringSetup& authorings)
+                                   ProjectVocabulary& vocabulary, DocumentSourceSet& sources, DataDocumentStore& store,
+                                   ProjectFileSteps* files, PromptQueue& prompts, ActionCatalog& catalog,
+                                   ProblemList& problems, const DataSubtypeAuthoringSetup& authorings)
     : EngineRef(engine)
     , Sources(sources)
     , Problems(problems)
     , Prompts(prompts.MakeAsker())
 {
-    std::function<void(VocabularyCatalog&)> vocabulary;
-    if (module != nullptr)
-        vocabulary = [module](VocabularyCatalog& names) { names.InstallModuleVocabulary(*module); };
     std::vector<std::filesystem::path> roots;
     for (const std::string& root : project.ContentRoots)
         roots.emplace_back(root);
     Workbench = std::make_unique<AbilityWorkbench>(engine.Content().Assets(), store, std::move(roots),
-                                                   std::move(vocabulary));
+                                                   vocabulary);
     Sheet = std::make_unique<DataDocumentSheet>(Workbench->Documents, prompts, authorings, files);
-    if (authorings)
-        authorings(Authoring);
-    ElementFields = std::make_unique<DataProperties>(
-        Workbench->Documents, [this] { return Workbench->Ability(); }, &Authoring,
+    ElementFields = Sheet->FieldsWithin(
+        [this] { return Workbench->Ability(); },
         [this] {
             const std::optional<AbilityElement> element = Workbench->SelectedElement();
             return element ? element->Path : std::string{};
@@ -117,7 +113,8 @@ AbilityWorkspace::AbilityWorkspace(Engine& engine, const ProjectDescriptor& proj
         previewVocabulary = [module](World& world) { module->OnRegisterVocabulary(world); };
     Preview = std::make_unique<AbilityPreviewSession>(engine.Content().Assets(), std::move(previewVocabulary));
     PreviewControls = std::make_unique<AbilityPreviewControls>(*Preview);
-    PreviewInspector = std::make_unique<AbilityPreviewInspector>(*Preview, [this] { return Workbench->AbilityData(); });
+    PreviewInspector = std::make_unique<AbilityPreviewInspector>(*Preview, [this] { return Workbench->AbilityData(); },
+                                                                 [this] { return Workbench->Names().Declared(); });
     Palette = AbilityPaletteOf(Workbench->Names());
     Stage = AttachRenderFeature(engine, std::make_unique<AbilityStageRenderFeature>(), "ability_stage");
     if (UiService* ui = engine.TryUi(); ui != nullptr && ui->IsReady())
@@ -245,7 +242,8 @@ void AbilityWorkspace::SyncPreview()
 
 WorkspaceTimelineFacet AbilityWorkspace::Facet()
 {
-    return AbilityPreviewTimeline(*Preview, Workbench->AbilityData(), PreviewControls->Plotted());
+    return AbilityPreviewTimeline(*Preview, Workbench->AbilityData(), Workbench->Names().Declared(),
+                                  PreviewControls->Plotted());
 }
 
 void AbilityWorkspace::Scrub(double time, TimelineDrag drag)
@@ -296,7 +294,7 @@ void AbilityWorkspace::DefineExplorers(ActionCatalog& catalog)
                              [this](const ExplorerQuery& query) {
                                  const DataDocument* open = Workbench->Ability();
                                  ExplorerPage page = AssetOutline.Explore(
-                                     AbilityAssetNodes(Workbench->Abilities(),
+                                     ProjectFileNodes(Workbench->Abilities(),
                                                        open != nullptr ? open->VirtualPath() : std::string_view{}),
                                      query);
                                  page.Actions = { NewAbilityAction().Id, "ability.refresh_names" };
@@ -311,7 +309,8 @@ void AbilityWorkspace::DefineExplorers(ActionCatalog& catalog)
                              [this](const ExplorerQuery& query) {
                                  const JsonValue* data = Workbench->AbilityData();
                                  ExplorerPage page = ElementOutline.Explore(
-                                     data != nullptr ? AbilityElementNodes(*data, Workbench->Selected())
+                                     data != nullptr ? AbilityElementNodes(*data, Workbench->Names().Declared(),
+                                                                           Workbench->Selected())
                                                      : std::vector<OutlineNode>{},
                                      query);
                                  page.Actions = { "ability.phase.add" };
@@ -340,7 +339,9 @@ void AbilityWorkspace::DefineExplorers(ActionCatalog& catalog)
                                  PaletteOutline.Flip(key);
                              else
                                  InsertOp(key);
-                         } });
+                         },
+                         .DoubleClick = ExplorerDoubleClick::PicksOnce,
+                         .Closed = [this] { InsertSlot.clear(); } });
 }
 
 void AbilityWorkspace::DeleteSelected()
@@ -361,7 +362,7 @@ void AbilityWorkspace::DeleteSelected()
         remove();
         return;
     }
-    Prompts.Ask({ .Title = std::format("Delete {}", AbilityElementLabel(*data, *element)),
+    Prompts.Ask({ .Title = std::format("Delete {}", AbilityElementLabel(*data, *element, Workbench->Names().Declared())),
                   .Message = std::format("{} transition{} go{} to this phase; they will end the ability instead.", into,
                                          into == 1 ? "" : "s", into == 1 ? "es" : ""),
                   .Choices = { { .Key = "delete", .Label = "Delete", .Tone = ActionTone::Destructive },
@@ -377,12 +378,6 @@ void AbilityWorkspace::PublishProblems()
     std::vector<Problem> problems = Workbench->Problems();
     for (Problem& problem : Sheet->Problems())
         problems.push_back(std::move(problem));
-    std::string signature;
-    for (const Problem& problem : problems)
-        signature += problem.Message + problem.Location + "\n";
-    if (signature == ProblemSignature)
-        return;
-    ProblemSignature = std::move(signature);
     Problems.Publish(kProblemSource, std::move(problems));
 }
 
@@ -420,7 +415,8 @@ void AbilityWorkspace::ShowStrip()
     if (Strip == nullptr)
         return;
     const JsonValue* data = Workbench->AbilityData();
-    const AbilityStripRows rows = data != nullptr ? AbilityStripOf(*data, Workbench->Diagnostics(), Workbench->Selected())
+    const AbilityStripRows rows = data != nullptr ? AbilityStripOf(*data, Workbench->Names().Declared(), Workbench->Diagnostics(),
+                                                                   Workbench->Selected())
                                                   : AbilityStripRows{};
     for (const AbilityStripRequest& request :
          Strip->Update(ContentRect, rows, "Open an ability from the Abilities explorer (A), or make one with Ctrl+N."))
@@ -445,8 +441,7 @@ void AbilityWorkspace::ShowStrip()
             break;
         case AbilityStripAsk::Add:
             InsertSlot = request.Key;
-            if (WindowActions != nullptr)
-                (void)WindowActions->Invoke(ExplorerTable::ActionOf(kPaletteExplorer));
+            ExplorerRows.Ask(kPaletteExplorer);
             break;
         case AbilityStripAsk::AddPhase:
             AddPhase();
@@ -470,13 +465,14 @@ void AbilityWorkspace::SetVisible(bool visible)
         Strip->SetVisible(visible);
     if (Picture != nullptr)
         Picture->SetShown(visible);
-    if (!visible)
-        Interrupt();
+    if (visible)
+        return;
+    Interrupt();
+    InsertSlot.clear();
 }
 
 void AbilityWorkspace::MoveTo(const WorkspaceWindow& window)
 {
-    WindowActions = window.Actions;
     if (Strip != nullptr)
         Strip->MoveTo(window.Interactive);
     if (Picture != nullptr)
@@ -660,7 +656,8 @@ WorkspaceSelectionFacet AbilityWorkspace::Selection()
                  .Primary = true };
     const JsonValue* data = Workbench->AbilityData();
     if (const std::optional<AbilityElement> element = Workbench->SelectedElement(); element && data != nullptr)
-        return { .Title = AbilityElementLabel(*data, *element),
+        return { .Title = AbilityElementLabel(*data, *element, Workbench->Names().Declared()),
+                 .Revision = Subjects.Of(std::format("{}#{}#{}", document->VirtualPath(), element->Key, element->Path)),
                  .Subtitle = std::string(PathLeaf(document->VirtualPath())),
                  .Actions = { DuplicateAction().Id, DeleteAction().Id },
                  .Sections = { { .Heading = {}, .Source = ElementFields.get() },

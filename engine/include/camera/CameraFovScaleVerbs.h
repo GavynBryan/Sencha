@@ -25,6 +25,7 @@ public:
 
     SENCHA_VERB("camera.fov_scale")
     SENCHA_LABEL("Scale field of view")
+    SENCHA_PHRASE("Scale the field of view by {scale}")
     SENCHA_CATEGORY("Camera")
     SENCHA_DESCRIPTION("Narrows or widens the view for a moment.")
     SENCHA_COSMETIC
@@ -44,6 +45,7 @@ public:
 
     SENCHA_LEASE("camera.fov_scale.hold")
     SENCHA_LABEL("Hold field of view scale")
+    SENCHA_PHRASE("Keep the field of view scaled by {scale}")
     SENCHA_CATEGORY("Camera")
     SENCHA_DESCRIPTION("Narrows or widens the view while held, then eases back.")
     SENCHA_COSMETIC

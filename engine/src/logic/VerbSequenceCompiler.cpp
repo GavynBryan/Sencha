@@ -3,9 +3,7 @@
 #include <string>
 #include <vector>
 
-namespace
-{
-std::vector<AuthoredName> NamesOf(std::span<const SequencePort> ports, std::span<const std::string> slots)
+std::vector<AuthoredName> VerbSequenceNames(std::span<const SequencePort> ports, std::span<const std::string> slots)
 {
     std::vector<AuthoredName> names;
     for (const SequencePort& port : ports)
@@ -20,7 +18,6 @@ std::vector<AuthoredName> NamesOf(std::span<const SequencePort> ports, std::span
                           .Input = static_cast<std::uint16_t>(names.size()) });
     return names;
 }
-} // namespace
 
 void CompileVerbSequence(const VerbSequenceDesc& desc,
                          const VerbSequenceEnvironment& environment,
@@ -30,7 +27,7 @@ void CompileVerbSequence(const VerbSequenceDesc& desc,
     out = {};
     out.Ports = static_cast<std::uint16_t>(environment.Ports.size());
     out.Slots = desc.Slots;
-    const std::vector<AuthoredName> names = NamesOf(environment.Ports, desc.Slots);
+    const std::vector<AuthoredName> names = VerbSequenceNames(environment.Ports, desc.Slots);
     LogicStepCompiler steps(environment.Steps, static_cast<std::uint16_t>(names.size()), diagnostics);
     out.Required = steps.ValuesOver(names).EachCondition(desc.Conditions, "condition");
     steps.Append({ .Steps = desc.Commands, .Names = names, .States = {}, .Path = {} });

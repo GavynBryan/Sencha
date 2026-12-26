@@ -16,8 +16,6 @@ bool ReadForEachStep(const JsonValue& authored, const std::string& where, LogicS
     const JsonValue* inTurn = authored.Find("in_turn");
     if (inTurn != nullptr && !inTurn->IsBool())
         return reading.Refuse(where, "'in_turn' is true or false");
-    if (authored.Find("do") == nullptr)
-        return reading.Refuse(where, "'do' is the step it starts for each");
     out.Shape.Join = LogicJoin::Each;
     out.Shape.Together = inTurn == nullptr || !inTurn->AsBool();
     return reading.Branch("each", authored.Find("do"), where, out) && SetLogicBody(out, out.Shape.Together);
@@ -45,14 +43,23 @@ bool CompileForEachStep(const LogicStepDesc& desc, const std::string& where, Log
     return SetLogicBody(out, std::move(compiled));
 }
 
-constexpr std::array<std::string_view, 3> kMembers = { "as", "in_turn", "do" };
+constexpr std::array<LogicStepMember, 3> kMembers = { {
+    { .Name = "as", .Form = LogicMemberForm::ResultName, .Label = "Call each",
+      .Summary = "What its steps call the entity they are at.", .Needed = true },
+    { .Name = "in_turn", .Form = LogicMemberForm::Toggle, .Label = "One at a time",
+      .Summary = "Each starts once the one before has ended, not all at once." },
+    { .Name = "do", .Form = LogicMemberForm::Exit, .Label = "Starts", .Summary = "The step it starts for each.",
+      .Needed = true },
+} };
 } // namespace
 
 const LogicStepKind kForEachStep{
-    .Member = "for_each",
-    .Label = "For each",
-    .Summary = "Starts the same steps for every entity in a list, at once or in turn, and goes on once all have ended.",
+    .What = { .Name = "for_each",
+              .Form = LogicMemberForm::ListSlot,
+              .Label = "For each",
+              .Summary = "Starts the same steps for every entity in a list, at once or in turn, and goes on once all have ended." },
     .Part = LogicStepPart::Join,
+    .Phrase = "For each[ {as}] of {for_each}[, one at a time{in_turn}]",
     .Members = kMembers,
     .InCommands = false,
     .Read = ReadForEachStep,

@@ -87,6 +87,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_EVENT(id)` | struct | A typed announcement; its `SENCHA_FIELD` members are the payload, each with an optional `SENCHA_LABEL` and `SENCHA_TOOLTIP`. |
 | `SENCHA_EVENT_SOURCE(C)` | event | The component a source entity is expected to carry. |
 | `SENCHA_EVENT_INSTIGATOR(key)` | event | The key of the `EntityId` field that is who is responsible. Commands answering the event carry it as their instigator, and an instigator's cooldown is kept by it. |
+| `SENCHA_EVENT_ANSWERED_BY(query)` | event | The query that still answers for it once it is past, as `sensor.occupants` does for `sensor.enter`. The Kairo workspace offers it to a flow that could have missed the event (`docs/editor/kairo-workspace.md`). |
 | `SENCHA_RECORD` | struct | A result answered whole, or a record inside a data type: its `SENCHA_FIELD` members are the record's. |
 | `SENCHA_DATA_TYPE(name, version)` | struct | A structured-data asset type (see "Data types"). |
 | `SENCHA_OPTIONAL` | data member | May be left out of the file; it then keeps its initialiser. |
@@ -94,6 +95,8 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_GAMEPLAY_TAG` | data member | A `std::string` naming a gameplay tag. |
 | `SENCHA_STABLE_KEY` | data member | A `std::string` that tells a list's elements apart; no two may share one. |
 | `SENCHA_DECLARED_KEY` | data member | The same, for a key declared elsewhere that this record names: a copy of the record keeps it. |
+| `SENCHA_PARAMETERS_OF(key)` | `std::vector<AuthoredParameterValue>` data member | What it gives is declared by the asset the `SENCHA_DATA_ASSET` member `key` beside it names; Kyusu shows that asset's settings in its place. |
+| `SENCHA_TITLED_BY(key)` | `std::vector` of records data member | The member an editor titles each record by (`DataFieldSchema::Editor.TitleKey`); numbered without it. |
 | `SENCHA_STEP(x)` | data member | How far one nudge moves a number in an editor. |
 | `SENCHA_ARG(key)` | parameter | An argument, by its persisted key. |
 | `SENCHA_TARGET(key[, C])` | parameter | An entity argument, optionally expected to carry `C`. On a verb or lease, a target that is not alive is refused before the method runs. A lease is held on its first one: a cosmetic lease with an entity argument must have one. |
@@ -105,6 +108,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_WIDGET(name)` | parameter, data member | The editor widget its row uses (`DataFieldSchema::Editor.Widget`), such as `direction`. |
 | `SENCHA_ASSET(Kind)` | `AssetRef` parameter, `std::string` data member | The `AssetType` the value names (`Reference.AssetTypeFilter`). |
 | `SENCHA_DATA_ASSET(subtype)` | `AuthoredDataRef` parameter, `std::string` data member | A structured-data asset of that subtype, written as the literal or the constant naming it. |
+| `SENCHA_PHRASE(text)` | verb, lease, query, event | How it reads with what it is given: see "Phrases". |
 | `SENCHA_LABEL`, `SENCHA_DESCRIPTION`, `SENCHA_CATEGORY` | any | Presentation only. On a parameter, the description is its `Summary`. |
 
 A data member is a member of a `SENCHA_RECORD` or `SENCHA_DATA_TYPE` struct.
@@ -217,6 +221,37 @@ Some types go one way only:
 A declaration that breaks a rule is refused by the generator or by a
 `static_assert` in the companion, naming the header, line, declaration and
 parameter.
+
+### Phrases
+
+`SENCHA_PHRASE` says how a verb, lease, query or event reads once it has been
+given something, so that a sheet, a map and a log can all say *Hold gate shut*
+where the content says `joint.motor_hold`. It is one line over the declaration's
+own names:
+
+```cpp
+SENCHA_PHRASE("Launch {target} along {direction}[ at {speed}]")
+```
+
+- `{name}` is an argument, by its key. On an event it is a field of the payload,
+  or `{source}`, the entity it happens at.
+- `[ … ]` is said only when every name in it was given. A name that may be left
+  out stands only in brackets, and on an event every field of the payload may be.
+  One with a default always has something to say, so it may stand outside them.
+- A verb or lease is an order ("Launch …"), a query with a yes or no is a
+  clause ("{agent}'s order is over"), any other query is what it answers
+  ("how {agent}'s order stands"), and an event is a clause ("{source} is
+  entered").
+
+A phrase that names what the declaration does not have, or leaves a brace open,
+is refused as the declaration is registered (`ValidateAuthoredPhrase`). One that
+has none is said by its name. It is presentation and never part of the contract:
+changing one breaks no content.
+
+`SayAuthoredPhrase` (`authored/AuthoredPhrase.h`) puts the words in. The editor
+finds them, for graphs, responses and abilities alike, in
+`editor/common/src/vocabulary/AuthoredWords.h`, and each kind of step has a phrase
+of its own over its members (`logic-graphs.md`, "Adding a kind of step").
 
 ## Registering and binding
 
@@ -359,7 +394,9 @@ evaluations and tactics do, through `authored/AuthoredParameters.h`:
 
 - The definition **declares** them: `[ { "key", "type", "default" } ]`, where `type`
   is `number` (when left out), `string` or `tag`, and a string or tag has
-  `default_text` in place of `default` (`AuthoredParameter`).
+  `default_text` in place of `default` (`AuthoredParameter`). `label` and `summary` say
+  what an editor calls it and what it does; a number may have `units`, and `min` and `max`,
+  which hold for its default and for every value given; one that counts something is `whole`.
 - It **uses** one by writing `{ "param": key }` where the value goes.
 - A user **gives** values: `[ { "key", "value" } ]`, or `"text"` for a string or tag
   (`AuthoredParameterValue`). What it does not give keeps its default.
@@ -776,6 +813,39 @@ for `equals` and yes for `not_equals`.
 `{"gone": <entity>}` is the one question an absent entity answers: yes when it
 ended or was never given, no when it is here or its zone is only not loaded
 (`docs/zone/membership.md`, "Gone or only away").
+
+## Inspector keys
+
+Kyusu lays authored values, conditions and commands out in one place
+(`editor/common/src/vocabulary/`), for a response, an ability and a graph alike.
+An edit names the row it is made to by a key, which follows the members the JSON
+is written with. `<key>` is whatever holds it.
+
+| Key | Is |
+|---|---|
+| `<key>.source` | where a value comes from: `Constant`, `Entity`, or a kind of thing that can be read there |
+| `<key>.value` | the constant, or which of them: a port, a slot, a query, or a member of a record one answers |
+| `<key>.frame` | the entity whose frame a vector is turned out of, or `World` |
+| `<key>.arguments.<name>.…` | a value a query, a verb, an event or a graph is given; a value again |
+
+A choice offers only what fits the field: its kind, its range and what the thing
+it names can be. Choosing another port, query or result keeps the `frame` and
+`scale` the value had. A value typed for an argument nothing sets yet sets it as
+a constant.
+
+A sequence has two lists, `conditions` and `commands`, whose entries are `c<n>`
+and `k<n>`.
+
+| Key | Is |
+|---|---|
+| `c<n>.entity`, `.has`, `.tags.all`, `.tags.any`, `.tags.none` | an entity by what it has |
+| `c<n>.tag` and the same `.tags` | a tag by a tag query |
+| `c<n>.gone` | an entity that is gone |
+| `c<n>.query`, `.arguments.<name>.…`, and `.expect` or `.require.min` and `.require.max` | a query that answers yes or no, or a number |
+| `c<n>.value`, `.is.<comparison>.compare`, `.is.<comparison>.source` and the rest of a value | a value, and each comparison made with it |
+| `c<n>.c<m>.…` | a condition within `all`, `any` or `not` |
+| `c<n>.unknown` | one that is no condition, shown as it is written |
+| `k<n>.<member>.…` | a command: a step, by its members (`logic-graphs.md`, "Inspector keys") |
 
 ## Events
 

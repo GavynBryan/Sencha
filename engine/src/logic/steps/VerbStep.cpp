@@ -11,8 +11,6 @@
 
 namespace
 {
-constexpr std::string_view kAnyReason = "*";
-
 struct CompiledVerbStep
 {
     CompiledVerbCall Call;
@@ -22,13 +20,31 @@ struct CompiledVerbStep
     std::uint16_t AnyReason = 0;
 };
 
-bool ReadFailurePolicy(const JsonValue& authored, std::string_view where, bool& stops,
-                       const AuthoredDescReading& reading)
+constexpr std::array<LogicMemberChoice, 2> kFailurePolicies = { {
+    { "continue", "Continue" },
+    { "stop", "Stop" },
+} };
+constexpr LogicStepMember kOnFailure{ .Name = "on_failure",
+                                      .Form = LogicMemberForm::Choice,
+                                      .Label = "If it fails",
+                                      .Summary = "Continue goes on to the next step; Stop ends the flow.",
+                                      .Choices = kFailurePolicies };
+constexpr std::array<LogicStepMember, 4> kMembers = { {
+    { .Name = "arguments", .Form = LogicMemberForm::Fields },
+    kOnFailure,
+    { .Name = "on_refused", .Form = LogicMemberForm::RefusalExits, .Label = "If refused",
+      .Summary = "Where it goes for each reason the verb refuses for, or for any failure." },
+    { .Name = "as", .Form = LogicMemberForm::ResultName, .Label = "Name its result",
+      .Summary = "What later steps call what it answered." },
+} };
+
+bool ReadFailurePolicy(const JsonValue& authored, std::string_view where, bool& stops, const LogicStepReading& reading)
 {
-    const std::string_view policy =
-        authored.Find("on_failure") != nullptr ? authored.TextOr("on_failure") : "continue";
-    stops = policy != "continue";
-    return !stops || policy == "stop" || reading.Refuse(where, "'on_failure' is \"continue\" or \"stop\"");
+    std::size_t chosen = 0;
+    const bool read = reading.Choice(authored, kOnFailure, where, chosen);
+    // A misspelled "stop" still stops.
+    stops = !read || chosen == 1;
+    return read;
 }
 
 bool ReadRefusals(const JsonValue* refusals, std::string_view where, LogicStepDesc& out, LogicStepReading& reading)
@@ -69,7 +85,7 @@ bool CompileRefusals(const LogicStepDesc& desc, const VerbDefinition& verb, cons
     {
         const std::string& reason = desc.Exits[exit].Name;
         const auto declared = std::ranges::find(verb.Refusals, reason, &VerbRefusalReason::Name);
-        if (reason == kAnyReason)
+        if (reason == kLogicAnyReason)
             out.AnyReason = exit;
         else if (declared != verb.Refusals.end())
             out.Reasons.emplace_back(declared->Code, exit);
@@ -114,15 +130,15 @@ LogicStepResult RunVerbStep(const CompiledLogicStep& step, LogicStepRun& run)
              .Answer = answer,
              .Verb = compiled.Call.Binding.Verb };
 }
-
-constexpr std::array<std::string_view, 4> kMembers = { "arguments", "on_failure", "on_refused", "as" };
 } // namespace
 
 const LogicStepKind kVerbStep{
-    .Member = "verb",
-    .Label = "Do",
-    .Summary = "Runs a verb. It may go another way for each reason the verb refuses.",
+    .What = { .Name = "verb",
+              .Form = LogicMemberForm::Verb,
+              .Label = "Do",
+              .Summary = "Runs a verb. It may go another way for each reason the verb refuses." },
     .Part = LogicStepPart::Act,
+    .Phrase = "{verb}[, and call it {as}]",
     .Members = kMembers,
     .InCommands = true,
     .Read = ReadVerbStep,

@@ -13,13 +13,18 @@ struct FirstOfForm
 {
 };
 
+constexpr std::array<LogicStepMember, 2> kBranchMembers = { {
+    { .Name = "do", .Form = LogicMemberForm::Exit, .Label = "Starts", .Needed = true },
+    { .Name = "then", .Form = LogicMemberForm::Exit, .Label = "Then",
+      .Summary = "Where the flow goes on when this branch ends first." },
+} };
+
 bool ReadFirstOfBranch(const JsonValue& authored, const std::string& where, std::size_t number, LogicStepDesc& out,
                        LogicStepReading& reading)
 {
-    static constexpr std::array<std::string_view, 2> kMembers = { "do", "then" };
     if (!authored.IsObject() || authored.Find("do") == nullptr)
         return reading.Refuse(where, "a branch is {do, then}");
-    return reading.OnlyMembers(authored, kMembers, where)
+    return reading.OnlyMembers(authored, LogicMemberNames(kBranchMembers), where)
         && reading.Branch(std::format("branch {}", number), authored.Find("do"), where, out)
         && reading.Exit(std::format("after branch {}", number), authored.Find("then"), where, out);
 }
@@ -49,10 +54,12 @@ bool CompileFirstOfStep(const LogicStepDesc&, const std::string&, LogicStepCompi
 } // namespace
 
 const LogicStepKind kFirstOfStep{
-    .Member = "first_of",
-    .Label = "First of",
-    .Summary = "Starts several branches, and goes on once one has ended. The others are cancelled.",
+    .What = { .Name = "first_of",
+              .Form = LogicMemberForm::List,
+              .Label = "First of",
+              .Summary = "Starts several branches, and goes on once one has ended. The others are cancelled.", .Each = kBranchMembers },
     .Part = LogicStepPart::Join,
+    .Phrase = "Do these until one ends",
     .Members = {},
     .InCommands = false,
     .Read = ReadFirstOfStep,

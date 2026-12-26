@@ -11,6 +11,8 @@
 #include <ecs/World.h>
 #include <logic/AttributeCrossed.h>
 #include <perception/PerceptionVocabulary.h>
+#include <world/ComponentRegistrar.h>
+#include <world/RuntimeComponentSchema.h>
 
 #include <gtest/gtest.h>
 
@@ -18,6 +20,12 @@
 #include <string>
 #include <utility>
 #include <vector>
+
+struct SpikeAnchor
+{
+    float Reach = 0.0f;
+};
+SENCHA_DECLARE_COMPONENT_TYPE(SpikeAnchor, "test.spike_anchor");
 
 namespace
 {
@@ -28,6 +36,8 @@ constexpr const char* kModuleVerb = "spike.grapple.fire";
 class SpikeGame final : public Game
 {
 public:
+    void OnRegisterComponents(ComponentRegistrar& registrar) override { registrar.Add<SpikeAnchor>(); }
+
     void OnRegisterVocabulary(World& world) override
     {
         ++Calls;
@@ -98,6 +108,35 @@ TEST(VocabularyCatalog, EveryNameTheEngineDeclaresIsThereBeforeAnyModuleIs)
     EXPECT_EQ(sees->ArgumentCount, 2u);
 }
 
+TEST(VocabularyCatalog, EveryNameTheEngineDeclaresSaysItselfInAPhrase)
+{
+    const VocabularyCatalog catalog;
+    const AuthoringNames declared = catalog.Declared();
+    const auto expectPhrases = [](const auto& registry) {
+        for (const auto id : registry.Live())
+            EXPECT_FALSE(registry.Get(id)->Phrase.empty()) << registry.Get(id)->Name << " needs a SENCHA_PHRASE";
+    };
+    expectPhrases(*declared.Verbs);
+    expectPhrases(*declared.Queries);
+    expectPhrases(*declared.Events);
+}
+
+TEST(VocabularyCatalog, WhatAnswersForAnEventAfterwardsIsADeclaredQuery)
+{
+    const VocabularyCatalog catalog;
+    const AuthoringNames declared = catalog.Declared();
+    std::size_t answered = 0;
+    for (const AuthoredEventId id : declared.Events->Live())
+    {
+        const AuthoredEventDefinition& event = *declared.Events->Get(id);
+        if (event.AnsweredBy.empty())
+            continue;
+        ++answered;
+        EXPECT_NE(declared.Query(event.AnsweredBy), nullptr) << event.Name << " names '" << event.AnsweredBy << "'";
+    }
+    EXPECT_GT(answered, 0u);
+}
+
 TEST(VocabularyCatalog, ALoadedModulesNamesAppearBesideTheEnginesWithoutItsRuntime)
 {
     VocabularyCatalog catalog;
@@ -111,6 +150,18 @@ TEST(VocabularyCatalog, ALoadedModulesNamesAppearBesideTheEnginesWithoutItsRunti
     EXPECT_EQ(verbs.back().Name, kModuleVerb);
     EXPECT_EQ(verbs.back().Provider, "spike");
     EXPECT_EQ(verbs.back().ArgumentCount, 1u);
+}
+
+TEST(VocabularyCatalog, EveryComponentTheEngineAndTheModuleNameIsKnown)
+{
+    VocabularyCatalog catalog;
+    for (const ComponentTypeId component : EngineComponentIds())
+        EXPECT_TRUE(catalog.Names().IsRegistered(component)) << component.Value;
+    EXPECT_FALSE(catalog.Names().IsRegistered<SpikeAnchor>());
+
+    SpikeGame game;
+    catalog.InstallModuleVocabulary(game);
+    EXPECT_TRUE(catalog.Names().IsRegistered<SpikeAnchor>());
 }
 
 TEST(VocabularyCatalog, ARecordIsReportedResolvedOrNotAndNeverLost)

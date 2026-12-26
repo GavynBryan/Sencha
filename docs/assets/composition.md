@@ -65,12 +65,15 @@ sources it is resolving in one `CompositionChain`
 `PatchFrom(baseline, live, schema)` (`core/composition/CompositionPatch.h`) is
 the operator's inverse: composed over `baseline` as a local patch, its patch
 gives back `live`, member order aside.
-Nothing when the two are equal. Kyusu's harvest uses it, and so does the
+Nothing when the two are equal. Kyusu's harvest uses it, as do the edits a
+data subtype's authoring makes to a derived document (`DataProperties`) and the
 entity patch over a whole entity's record (`docs/gameplay/saves.md`, "The
 entity patch").
 
 - Members that differ are stated, members `live` lacks are `null`, and a
   record recurses.
+- Given the patch it takes the place of, a value that patch pins equal to the
+  baseline's stays pinned.
 - A keyed list is written in the map form when that composes back exactly:
   every element of both lists states a key the list accepts, no key repeats,
   and the elements `live` kept from `baseline` come first, in `baseline`'s

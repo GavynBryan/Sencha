@@ -25,10 +25,7 @@ bool ReadSetStep(const JsonValue& authored, const std::string& where, LogicStepD
     SetStepDesc desc;
     if (!reading.Name(authored, "set", "a variable", where, desc.Variable))
         return false;
-    const JsonValue* to = authored.Find("to");
-    if (to == nullptr)
-        return reading.Refuse(where, "'to' is the value it is set to");
-    return ReadAuthoredValue(*to, where, desc.To, reading) && SetLogicBody(out, std::move(desc));
+    return ReadAuthoredValue(*authored.Find("to"), where, desc.To, reading) && SetLogicBody(out, std::move(desc));
 }
 
 bool CompileSetStep(const LogicStepDesc& desc, const std::string& where, LogicStepCompilation& compilation,
@@ -56,14 +53,18 @@ LogicStepResult RunSetStep(const CompiledLogicStep& step, LogicStepRun& run)
     return {};
 }
 
-constexpr std::array<std::string_view, 1> kMembers = { "to" };
+constexpr std::array<LogicStepMember, 1> kMembers = { {
+    { .Name = "to", .Form = LogicMemberForm::Value, .Label = "To", .Summary = "The value it is set to.", .Needed = true },
+} };
 } // namespace
 
 const LogicStepKind kSetStep{
-    .Member = "set",
-    .Label = "Set a variable",
-    .Summary = "Gives one of the graph's variables a new value.",
+    .What = { .Name = "set",
+              .Form = LogicMemberForm::Variable,
+              .Label = "Set a variable",
+              .Summary = "Gives one of the graph's variables a new value." },
     .Part = LogicStepPart::Act,
+    .Phrase = "Set {set} to {to}",
     .Members = kMembers,
     .InCommands = false,
     .Read = ReadSetStep,

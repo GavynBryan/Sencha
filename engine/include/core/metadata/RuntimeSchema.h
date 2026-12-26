@@ -2,6 +2,7 @@
 
 #include <core/assets/AssetRef.h>
 #include <core/identity/StrongId.h>
+#include <core/metadata/EntityReferenceField.h>
 #include <core/metadata/EnumSchema.h>
 #include <core/metadata/Field.h>
 #include <core/metadata/NamedIdField.h>
@@ -77,6 +78,9 @@ struct RuntimeField
     // does -- the bytes are not one of the numeric kinds, and a consumer that
     // only understands those must keep ignoring it.
     bool         InlineText = false;
+    // True for a member that names another entity (NamesEntity): the bytes are
+    // that type's, and Scalar stays Unsupported as an asset handle's does.
+    bool         EntityReference = false;
     // Non-empty for an enum member with an EnumSchema: the named choices for
     // this leaf, so an editor draws a selector instead of a number field.
     // Scalar stays the underlying integer kind and the bytes at Offset are
@@ -321,6 +325,7 @@ namespace RuntimeSchemaDetail
                     f.Enum = EnumOptionsOf<MemberType>();
                 if constexpr (IsInlineText<MemberType>::value)
                     f.InlineText = true;
+                f.EntityReference = NamesEntity<MemberType>;
                 annotate(f);
                 Out.push_back(std::move(f));
             }
