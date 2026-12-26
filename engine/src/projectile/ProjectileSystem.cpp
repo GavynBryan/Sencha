@@ -749,9 +749,8 @@ void ProjectileSystem::Cue(EntityId instigator, EntityId projectile, GameplayTag
                            const Vec3d& normal, EntityId target, std::uint64_t tick)
 {
     constexpr std::uint16_t kProjectileCues = 0x5052;
-    AppendSourcedCue(*Entities, instigator, kProjectileCues, projectile,
-                     AbilityCueEntry{ .Cue = cue, .Tick = tick, .Point = point, .Normal = normal, .Target = target,
-                                      .GravityFrame = GravityFrameOf(*Entities, projectile) });
+    AppendSourcedCue(*Entities, instigator, kProjectileCues, projectile, GravityFrameOf(*Entities, projectile),
+                     AbilityCueEntry{ .Cue = cue, .Tick = tick, .Point = point, .Normal = normal, .Target = target });
 }
 
 void ProjectileSystem::Recall(EntityId projectile, std::uint64_t tick)

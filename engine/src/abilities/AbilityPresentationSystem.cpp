@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -54,30 +55,62 @@ public:
 
     void Actor(EntityId actor)
     {
-        AbilityPresentationState* state = Entities.TryGet<AbilityPresentationState>(actor);
         const World& reader = Entities;
-        const ActiveAbilities* active = reader.TryGet<ActiveAbilities>(actor);
+        const AbilityPresentationState* before = reader.TryGet<AbilityPresentationState>(actor);
+        const ActiveAbilities* running = reader.TryGet<ActiveAbilities>(actor);
         const AbilityActivations* activations = reader.TryGetResource<AbilityActivations>();
-        if (state == nullptr || active == nullptr || activations == nullptr)
+        if (before == nullptr || running == nullptr || activations == nullptr)
             return;
-        const bool first = state->Follow == AbilityPresentationFollow::Unseen;
-        Logs(actor, *state, first);
-        const ShownRecords records(*active, *activations);
-        FollowRecords(records, *state, first);
+        if (!HasCueToShow(actor, *before) && !HasRecordToFollow(*before, *running, *activations))
+            return;
+        // Copied, as the due cues are: a verb may move the actor in memory, as attaching a mesh to it does.
+        AbilityPresentationState state = *before;
+        const ActiveAbilities active = *running;
+        const bool first = state.Follow == AbilityPresentationFollow::Unseen;
+        Logs(actor, state, first);
+        const ShownRecords records(active, *activations);
+        FollowRecords(records, state, first);
         for (std::size_t slot = 0; slot < kAbilitySlotCapacity; ++slot)
             if (const AbilityRecord& record = records.At(slot); record.State != AbilityRecordState::Free)
-                Record(actor, record, state->Records[slot]);
-        state->Follow = AbilityPresentationFollow::Following;
+                Record(actor, record, state.Records[slot]);
+        state.Follow = AbilityPresentationFollow::Following;
+        if (AbilityPresentationState* kept = Entities.TryGet<AbilityPresentationState>(actor))
+            *kept = state;
     }
 
 private:
+    [[nodiscard]] bool HasCueToShow(EntityId actor, const AbilityPresentationState& state) const
+    {
+        const World& reader = Entities;
+        const AbilityCueLog* log = reader.TryGet<AbilityCueLog>(actor);
+        const AbilityPredictedCues* guessed = reader.TryGet<AbilityPredictedCues>(actor);
+        return state.Follow == AbilityPresentationFollow::Unseen
+            || (log != nullptr && AbilityCueAfter(NewestAbilityCue(*log), state.CueSeen))
+            || (guessed != nullptr && AbilityCueAfter(NewestAbilityCue(guessed->Log), state.GuessedCueSeen));
+    }
+
+    // One in any slot, or shown last time: what a live one holds is let go unless it is named in each pass.
+    [[nodiscard]] static bool HasRecordToFollow(const AbilityPresentationState& state, const ActiveAbilities& running,
+                                                const AbilityActivations& activations)
+    {
+        for (std::size_t slot = 0; slot < kAbilitySlotCapacity; ++slot)
+            if (state.Records[slot].Activation != 0
+                || activations.Record(running, slot).State != AbilityRecordState::Free)
+                return true;
+        return false;
+    }
+
     void Logs(EntityId actor, AbilityPresentationState& state, bool first)
     {
         const World& reader = Entities;
+        Due.clear();
         if (const AbilityPredictedCues* guessed = reader.TryGet<AbilityPredictedCues>(actor))
-            Discrete(actor, guessed->Log, state, state.GuessedCueSeen, first, true);
+            CollectDue(guessed->Log, state, state.GuessedCueSeen, first, true);
         if (const AbilityCueLog* log = reader.TryGet<AbilityCueLog>(actor))
-            Discrete(actor, *log, state, state.CueSeen, first, false);
+            CollectDue(*log, state, state.CueSeen, first, false);
+        for (const AbilityCueEntry& cue : Due)
+            Cues.Once(cue.Cue, { .Actor = actor, .Target = cue.Target, .Point = cue.Point, .Normal = cue.Normal,
+                                 .Seed = cue.Seq, .Count = 1, .GravityFrame = &cue.GravityFrame });
     }
 
     // What has been shown of each record, moved to the slot the record is in now: it is followed by its
@@ -109,9 +142,9 @@ private:
                 state.Departed[state.NextDeparted++ % kAbilitySlotCapacity] = known[was];
     }
 
-    // A log's entries since `seen`; a guessed log's are remembered.
-    void Discrete(EntityId actor, const AbilityCueLog& log, AbilityPresentationState& state, std::uint16_t& seen,
-                  bool first, bool guessing)
+    // Adds to Due a log's entries since `seen` that are to be shown, oldest first; a guessed log's are remembered.
+    void CollectDue(const AbilityCueLog& log, AbilityPresentationState& state, std::uint16_t& seen, bool first,
+                    bool guessing)
     {
         std::array<const AbilityCueEntry*, kAbilityCueLogCapacity> pending{};
         std::size_t count = 0;
@@ -135,14 +168,11 @@ private:
                 state.Guessed[state.NextGuessed++ % kAbilityGuessedCueMemory] = occurrence;
             else if (std::ranges::find(state.Guessed, occurrence) != std::end(state.Guessed))
                 continue;
-            // Copied: a verb may move the log it is in.
-            const std::optional<GravityFrame> gravityFrame = entry.GravityFrame;
-            Cues.Once(entry.Cue, { .Actor = actor, .Target = entry.Target, .Point = entry.Point, .Normal = entry.Normal,
-                              .Seed = entry.Seq, .Count = 1, .GravityFrame = gravityFrame ? &*gravityFrame : nullptr });
+            Due.push_back(entry);
         }
         // First sight takes the log as it stands, so serials far along compare from there.
         if (first)
-            seen = static_cast<std::uint16_t>(log.NextSeq - 1);
+            seen = NewestAbilityCue(log);
     }
 
     void Record(EntityId actor, const AbilityRecord& record, AbilityPresentationState::Shown& shown)
@@ -156,14 +186,15 @@ private:
         const CueOccurrence occurrence{ .Actor = actor, .Target = record.LastTarget, .Point = record.LastPoint,
                                         .Normal = record.LastNormal, .Seed = record.Pulse, .Count = 1 };
         if (pulses > 0)
-            Pulsed(*definition, phase, occurrence, pulses);
+            Pulsed(*definition, phase, record, occurrence, pulses);
         if (record.State == AbilityRecordState::Live)
             PhasePresents(phase, record, occurrence, shown);
     }
 
-    void Pulsed(const AbilityDefinition& definition, const AbilityPhase& phase, CueOccurrence occurrence,
-                std::uint32_t pulses)
+    void Pulsed(const AbilityDefinition& definition, const AbilityPhase& phase, const AbilityRecord& record,
+                CueOccurrence occurrence, std::uint32_t pulses)
     {
+        occurrence.GravityFrame = &record.LastGravityFrame;
         occurrence.Count = std::min(pulses, kAbilityPulsesPerOccurrence);
         for (const std::uint16_t op : phase.PulseOps)
             if (definition.Ops[op].Kind == AbilityOpKind::Cue)
@@ -175,10 +206,12 @@ private:
     {
         const bool entered = shown.PresentedPhase != record.Phase;
         shown.PresentedPhase = record.Phase;
+        CueOccurrence once = occurrence;
+        once.GravityFrame = &record.PhaseGravityFrame;
         for (std::size_t present = 0; present < phase.Present.size(); ++present)
         {
             if (entered)
-                Cues.Once(phase.Present[present], occurrence);
+                Cues.Once(phase.Present[present], once);
             if (const CuePresentationLibrary::Presentation* shows = Library.Find(phase.Present[present]))
                 Sustain(*shows, record, (std::uint64_t{ record.Phase } << 32) | (std::uint64_t{ present } << 16),
                         occurrence);
@@ -204,6 +237,8 @@ private:
     CuePresenter Cues;
     PresentedHolds& Holds;
     std::uint64_t Tick;
+    // The cues of the actor at hand that are about to be shown.
+    std::vector<AbilityCueEntry> Due;
 };
 } // namespace
 
