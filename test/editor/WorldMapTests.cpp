@@ -116,11 +116,11 @@ TEST_F(WorldMapTest, AOneWayLinkHasAnArrowOnTheSideItLeadsTo)
     map.Links = { { .From = { 0.0f, 0.0f }, .To = { 100.0f, 0.0f } },
                   { .From = { 0.0f, 50.0f }, .To = { 100.0f, 50.0f }, .AToB = false } };
     const MapDrawing drawing = DrawWorldMap(map, Rect2d(0.0f, 0.0f, 600.0f, 400.0f), 1.0f, "World", std::nullopt);
-    ASSERT_EQ(drawing.Lines.size(), 4u);
-    const MapLine& headed = drawing.Lines[2];
+    ASSERT_EQ(drawing.Lines.size(), 3u);
+    const MapLine& headed = drawing.Lines[1];
     EXPECT_GT(headed.Head, 0.0f);
     EXPECT_EQ(headed.Points.front(), Vec2d(100.0f, 50.0f));
     EXPECT_LT(headed.Points.back().X, 50.0f);
-    EXPECT_EQ(drawing.Lines[3].Points, (std::vector<Vec2d>{ headed.Points.back(), Vec2d(0.0f, 50.0f) }))
+    EXPECT_EQ(drawing.Lines[2].Points, (std::vector<Vec2d>{ headed.Points.back(), Vec2d(0.0f, 50.0f) }))
         << "the rest of the way, and none of it drawn twice";
 }
