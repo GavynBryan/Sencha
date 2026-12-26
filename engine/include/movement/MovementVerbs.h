@@ -120,11 +120,16 @@ public:
             EntityId target,
         SENCHA_ARG("direction") SENCHA_LABEL("Direction") SENCHA_DESCRIPTION("Which way, in world space.")
             SENCHA_WIDGET("direction") Vec3d direction,
-        SENCHA_ARG("speed") SENCHA_LABEL("Speed") SENCHA_DESCRIPTION("Metres per second along the direction.")
-            SENCHA_MIN(0) float speed = 1.0f,
+        SENCHA_ARG("speed") SENCHA_LABEL("Speed")
+            SENCHA_DESCRIPTION("Metres per second along the direction; less than zero shoves the opposite way, as a "
+                               "gun's kick pushes back along its aim.")
+                float speed = 1.0f,
         SENCHA_ARG("rise") SENCHA_LABEL("Rise")
             SENCHA_DESCRIPTION("Metres per second added straight up, along the character's up axis.") SENCHA_MIN(0)
-                float rise = 0.0f);
+                float rise = 0.0f,
+        SENCHA_ARG("along_ground") SENCHA_LABEL("Along ground")
+            SENCHA_DESCRIPTION("On ground it can stand on, drops the part of the shove into or off the ground.")
+                bool alongGround = false);
 
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 

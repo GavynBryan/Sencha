@@ -59,6 +59,7 @@ struct LoopedSound
 {
     LeaseOwner Owner;
     HeardSound Is;
+    std::uint64_t Tick = 0;
 };
 
 // One machine: its world, its vocabulary, and what it was asked to present.
@@ -108,7 +109,7 @@ struct Machine
         if (invocation.GravityFrame != nullptr)
             heard.GravityFrame = *invocation.GravityFrame;
         if (invocation.Step == LeaseStep::Acquire)
-            Looped.push_back({ invocation.Owner, heard });
+            Looped.push_back({ invocation.Owner, heard, invocation.Tick });
         else
             Heard.push_back(heard);
         return VerbAdmission::Accepted;

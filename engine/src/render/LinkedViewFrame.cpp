@@ -1,19 +1,12 @@
 #include <render/LinkedViewFrame.h>
 
 #include <render/OpeningCut.h>
+#include <render/PackedColor.h>
 
-#include <algorithm>
-#include <cmath>
 #include <optional>
 
 namespace
 {
-[[nodiscard]] std::uint32_t UnitByte(float value)
-{
-    const float clamped = std::isfinite(value) ? std::clamp(value, 0.0f, 1.0f) : 0.0f;
-    return static_cast<std::uint32_t>(std::lround(clamped * 255.0f));
-}
-
 void Store(float (&out)[3], const Vec3d& value)
 {
     out[0] = value.X;

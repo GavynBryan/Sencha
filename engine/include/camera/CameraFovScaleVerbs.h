@@ -3,7 +3,7 @@
 #include <authored/AuthoredAnnotations.h>
 #include <authored/AuthoredApiDefinition.h>
 #include <authored/VerbInvocation.h>
-#include <camera/CameraEffectTiming.h>
+#include <presentation/EffectTiming.h>
 #include <camera/CameraFovScale.h>
 #include <ecs/EntityId.h>
 
@@ -68,7 +68,7 @@ public:
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
-    VerbAdmission Start(const VerbInvocation& invocation, bool held, float scale, const CameraEnvelope& envelope,
+    VerbAdmission Start(const VerbInvocation& invocation, bool held, float scale, const EffectEnvelope& envelope,
                         std::optional<EntityId> subject);
 
     World* Entities;

@@ -897,7 +897,7 @@ The facade has the fixed joint and the driven pose lock. Add, each with a test:
 
 - The tie runs to whatever hangs on the far end, when something does, not to the last link. It is
   the weight that stretches a chain.
-- A rope is not drawn with the engine's line rendering. `ContactLineSpan` in `line/` stretches one
+- A rope is not drawn with the engine's line rendering. `Span` (`span/Span.h`) stretches one
   mesh along one straight line, so it cannot bend. A rope is a chain of capsules whose round ends
   overlap. A smooth one is in `docs/deferred.md`.
 - The tool needed two fixes outside it. What is placed now lands on bodies as well as brushes, and

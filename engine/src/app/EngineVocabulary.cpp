@@ -7,6 +7,7 @@
 #include <attach/AttachmentVerbs.h>
 #include <attributes/AttributeQueries.h>
 #include <audio/AudioVerbs.h>
+#include <beam/BeamVerbs.h>
 #include <camera/CameraFovScaleVerbs.h>
 #include <camera/CameraShakeVerbs.h>
 #include <carry/CarryEndedEvent.h>
@@ -46,8 +47,11 @@
 #include <projectile/ProjectileVerbs.h>
 #include <render/decal_marks/DecalMarkVerbs.h>
 #include <seat/SeatVerbs.h>
+#include <strike/StrikeVerbs.h>
 #include <time/ActorTimeVerbs.h>
 #include <logic/AttributeCrossed.h>
+#include <render/MeshSweepVerbs.h>
+#include <render/MeshTintVerbs.h>
 #include <world/EntityDestruction.h>
 #include <world/GravityQueries.h>
 #include <world/GravityVerbs.h>
@@ -77,13 +81,17 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredApi<AudioOperations>(&scope, nullptr);
     DeclareAuthoredApi<AttachmentOperations>(&scope, nullptr);
     DeclareAuthoredApi<AttachedLightOperations>(&scope, nullptr);
+    DeclareAuthoredApi<MeshTintOperations>(&scope, nullptr);
+    DeclareAuthoredApi<MeshSweepOperations>(&scope, nullptr);
     DeclareAuthoredApi<CameraShakeOperations>(&scope, nullptr);
     DeclareAuthoredApi<CameraFovScaleOperations>(&scope, nullptr);
     DeclareAuthoredApi<ParticleOperations>(&scope, nullptr);
+    DeclareAuthoredApi<BeamOperations>(&scope, nullptr);
     DeclareAuthoredApi<NavigationOperations>(&scope, nullptr);
     DeclareResponseVocabulary(scope, eventScope);
     DeclareAuthoredApi<ProjectileOperations>(&scope, nullptr);
     DeclareAuthoredEvent<ProjectileHit>(eventScope);
+    DeclareAuthoredApi<StrikeOperations>(&scope, nullptr);
     DeclareAuthoredApi<ContactLineSystem>(&scope, &queryScope);
     DeclareAuthoredApi<FluidSolidSystem>(&scope, nullptr);
     DeclareAuthoredApi<InteractUseOperations>(&scope, nullptr);

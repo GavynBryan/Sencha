@@ -2130,7 +2130,7 @@ Track G was audited against a single question: can a competent mid-level game or
 engine programmer implement ordinary multiplayer features without descending into
 replication protocol internals? The transport and protocol firewall passed
 outright -- no gameplay code anywhere touches a socket, a sequence number, an ack
-window, or a fragment, and `CheckNetIsolation.cmake` holds public net headers to
+window, or a fragment, and `CheckConfinement.cmake` holds public net headers to
 the same bar. Everything the audit found was *above* transport, and the work below
 is what closed it. The fifteen tasks it scored, re-walked against the shipped tree
 rather than against the plan:

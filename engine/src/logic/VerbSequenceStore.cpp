@@ -20,6 +20,15 @@ VerbSequenceKey KeyOf(std::string_view event, const std::string& text)
     HashFnv1aBytes(hash, text.data(), text.size());
     return VerbSequenceKey{ hash != 0 ? hash : 1 };
 }
+
+std::vector<std::string> DataPathsIn(std::span<const AssetRef> named)
+{
+    std::vector<std::string> paths;
+    for (const AssetRef& asset : named)
+        if (asset.Type == AssetType::Data)
+            paths.push_back(asset.Path);
+    return paths;
+}
 } // namespace
 
 VerbSequenceStore::VerbSequenceStore(std::span<const SequencePort> ports)
@@ -46,12 +55,14 @@ VerbSequenceKey VerbSequenceStore::Intern(const JsonValue& authored, std::string
     entry.Text = std::move(text);
     entry.Event = std::string(event);
     entry.Source = authored;
-    std::vector<AssetRef> dependencies;
-    (void)ReadVerbSequence(authored, entry.Desc, dependencies, entry.ReadErrors);
-    for (AssetRef& dependency : dependencies)
-        if (dependency.Type == AssetType::Data)
-            entry.DataDependencies.push_back(std::move(dependency.Path));
+    (void)ReadVerbSequence(authored, entry.Desc, entry.NamedAssets, entry.ReadErrors);
     return key;
+}
+
+std::span<const AssetRef> VerbSequenceStore::NamedAssets(VerbSequenceKey sequence) const
+{
+    const auto found = Entries.find(sequence);
+    return found != Entries.end() ? std::span<const AssetRef>(found->second.NamedAssets) : std::span<const AssetRef>();
 }
 
 const JsonValue* VerbSequenceStore::Source(VerbSequenceKey sequence) const
@@ -118,7 +129,7 @@ const CompiledVerbSequence* VerbSequenceStore::Resolve(VerbSequenceKey sequence,
             entry.Diagnostics.push_back(std::format("event '{}' has a field named '{}', which reads as the port of that name",
                                                     entry.Event, fixed.Name));
     CompileVerbSequence(entry.Desc, environment, entry.Compiled, entry.Diagnostics);
-    entry.Data.Take(dataAssets, entry.DataDependencies);
+    entry.Data.Take(dataAssets, DataPathsIn(entry.NamedAssets));
     entry.CompiledAgainst = Current;
     entry.Built = true;
     ++Compiles;

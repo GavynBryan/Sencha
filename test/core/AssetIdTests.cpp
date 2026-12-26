@@ -239,8 +239,8 @@ TEST(AssetCatalogSnapshot, AnswersAsTheRegistryDidWhenItWasTaken)
 {
     LoggingProvider logging;
     AssetRegistry registry(logging);
-    const ContentMountId game = registry.AddMount("game");
-    const ContentMountId mod = registry.AddMount("mod");
+    const ContentMountId game = registry.AddMount("game").value();
+    const ContentMountId mod = registry.AddMount("mod").value();
     AssetRecord held = MakeRecord("asset://a.smesh");
     held.Mount = game;
     ASSERT_TRUE(registry.Register(held));

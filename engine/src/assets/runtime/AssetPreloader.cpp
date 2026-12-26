@@ -443,3 +443,12 @@ bool AssetPreloader::Reaches(std::string_view from,
 
     return false;
 }
+
+std::vector<AssetLease> LoadSceneDependencies(AssetSystem& assets, std::span<const SmapDependency> dependencies)
+{
+    std::vector<AssetLease> loaded;
+    for (const SmapDependency& dependency : dependencies)
+        if (AssetLease lease = assets.LoadNamed({ .Path = dependency.Path, .Id = dependency.Id }); lease.IsValid())
+            loaded.push_back(std::move(lease));
+    return loaded;
+}

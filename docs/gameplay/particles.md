@@ -195,7 +195,8 @@ Ranges are `[least, most]`, and each particle picks its own value between them.
 | `contact_effect` | none | a `particle.effect` played where a particle strikes, facing away from the surface |
 | `contact_mark` | none | a `decal.mark` left on the surface where a particle strikes, such as a scorch or a drop of blood ([decals.md](../renderer/decals.md#marks)) |
 | `contact_chance` | 1 | the share of particles whose contacts play the contact effect and leave the contact mark: the same particles do both |
-| `facing` | `camera` | `billboard` only: which way each quad turns: `camera` (faces the camera, turned by its rotation), `velocity` (long along the way it moves, stretched by its speed), `upright` (stands along the up of whatever emits it, turning only about that), `flat` (lies across that up, like a puddle on its floor, turned by its rotation) |
+| `facing` | `camera` | `billboard` only: which way each quad turns: `camera` (faces the camera, turned by its rotation), `velocity` (long along the way it moves, stretched by its speed), `upright` (stands along the `facing_axis`, turning only about that), `flat` (lies across it, like a puddle on its floor, turned by its rotation) |
+| `facing_axis` | `up` | `upright` and `flat` only: `up` is the up of whatever emits it, `normal` the way the effect itself was put to face, as a contact effect or a `vfx.emit` with a `normal` faces out of the surface: a ring that lies on the wall it struck |
 | `stretch` | 0.05 | `velocity` only: seconds of travel the quad is drawn longer by |
 | `max_stretch` | 1 | `velocity` only: the most, in metres, the stretch adds to its length |
 

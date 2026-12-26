@@ -1,16 +1,19 @@
 // What a verb's kind and classification add to dispatch: a lease is acquired for an
 // owner and released by it, an instant verb is never held, a cosmetic producer
 // cannot reach a gameplay operation, only a lease that completes is asked how it
-// stands, and a hold whose owner has ended is released.
+// stands, a hold whose owner has ended is released, and one that updates is updated
+// where a presenter would take it again.
 
 #include <authored/PresentedHolds.h>
 #include <authored/VerbBindingCompiler.h>
 #include <authored/VerbDispatcher.h>
+#include <core/metadata/DataSchema.h>
 #include <ecs/World.h>
 #include <world/GravityFrame.h>
 
 #include <gtest/gtest.h>
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -23,6 +26,7 @@ struct Declared
     AuthoredScope Scope = AuthoredScope::Gameplay;
     AuthoredPrediction Prediction = AuthoredPrediction::AuthorityOnly;
     bool Completes = false;
+    bool Updates = false;
 };
 
 bool Declare(VerbRegistry& registry, const Declared& declared)
@@ -33,6 +37,7 @@ bool Declare(VerbRegistry& registry, const Declared& declared)
     definition.Scope = declared.Scope;
     definition.Prediction = declared.Prediction;
     definition.Completes = declared.Completes;
+    definition.Updates = declared.Updates;
     VerbRegistrationScope scope(registry, "test");
     (void)scope.Declare(std::move(definition));
     return scope.Commit();
@@ -299,6 +304,121 @@ TEST_F(VerbLeaseTest, AHolderLetsGoOfWhatIsUnderItsKeysNewestFirst)
 TEST_F(VerbLeaseTest, OnlyALeaseCompletes)
 {
     EXPECT_FALSE(Declare(Verbs, { .Name = "test.once", .Completes = true }));
+}
+
+TEST_F(VerbLeaseTest, OnlyALeaseThatUpdatesIsGivenNewArgumentsForAHold)
+{
+    ASSERT_TRUE(Declare(Verbs, { .Name = "test.hold", .Kind = VerbKind::Lease }));
+    ASSERT_TRUE(Declare(Verbs, { .Name = "test.beam", .Kind = VerbKind::Lease, .Updates = true }));
+    VerbDispatcher dispatcher(Verbs);
+    RecordingOperation held;
+    RecordingOperation beam;
+    const VerbBindingToken heldToken = dispatcher.Bind(Verbs.Find("test.hold"), held);
+    const VerbBindingToken beamToken = dispatcher.Bind(Verbs.Find("test.beam"), beam);
+
+    EXPECT_EQ(dispatcher.UpdateLease(Compile("test.hold"), {}, Holder).Status, VerbAdmission::KindMismatch);
+    EXPECT_TRUE(held.Calls.empty()) << "a lease that declares no update is never sent one";
+
+    EXPECT_TRUE(dispatcher.AcquireLease(Compile("test.beam"), {}, Holder).Accepted());
+    EXPECT_TRUE(dispatcher.UpdateLease(Compile("test.beam"), {}, Holder).Accepted());
+    EXPECT_EQ(dispatcher.UpdateLease(Compile("test.beam"), {}, LeaseOwner{}).Status, VerbAdmission::InvalidArguments);
+    ASSERT_EQ(beam.Calls.size(), 2u);
+    EXPECT_EQ(beam.Calls[1].Step, LeaseStep::Update);
+    EXPECT_EQ(beam.Calls[1].Owner, Holder);
+    EXPECT_TRUE(beam.Calls[1].HadArguments);
+}
+
+TEST_F(VerbLeaseTest, AHoldGivenNewArgumentsIsHeldOnWhatTheyNameNow)
+{
+    VerbDefinition definition;
+    definition.Name = "test.beam";
+    definition.Kind = VerbKind::Lease;
+    definition.Completes = true;
+    definition.Updates = true;
+    definition.Arguments.Children.push_back(MakeDataField(DataFieldKind::Entity, "on", "On"));
+    definition.HeldOn = 0;
+    VerbRegistrationScope scope(Verbs, "test");
+    (void)scope.Declare(std::move(definition));
+    ASSERT_TRUE(scope.Commit());
+    VerbDispatcher dispatcher(Verbs);
+    RecordingOperation beam;
+    const VerbBindingToken token = dispatcher.Bind(Verbs.Find("test.beam"), beam);
+    VerbBindingDesc desc;
+    desc.Key = "test.beam.binding";
+    desc.KeyId = MakeVerbBindingKey(desc.Key);
+    desc.VerbName = "test.beam";
+    VerbBindingArgument on;
+    on.Key = "on";
+    on.Source = VerbArgumentSource::Input;
+    on.Text = "which";
+    desc.Arguments = { on };
+    desc.Inputs = { "which" };
+    CompiledVerbBinding binding;
+    std::vector<std::string> errors;
+    ASSERT_TRUE(CompileVerbBinding(desc, VerbBindingEnvironment{ .Verbs = &Verbs }, binding, errors));
+
+    World world;
+    const EntityId first = world.CreateEntity();
+    const EntityId second = world.CreateEntity();
+    const LeaseOwner owner{ .Entity = world.CreateEntity(), .Key = 1 };
+    AuthoredValue input = AuthoredValue::Entity(first);
+    ASSERT_TRUE(dispatcher.AcquireLease(binding, { &input, 1 }, owner).Accepted());
+    input = AuthoredValue::Entity(second);
+    ASSERT_TRUE(dispatcher.UpdateLease(binding, { &input, 1 }, owner).Accepted());
+    world.DestroyEntity(first);
+    EXPECT_EQ(dispatcher.StandingOf(world, binding.Verb, owner), LeaseStanding::Held)
+        << "it was moved off the entity that ended";
+    world.DestroyEntity(second);
+    EXPECT_EQ(dispatcher.StandingOf(world, binding.Verb, owner), LeaseStanding::Failed);
+    EXPECT_EQ(dispatcher.LeasesHeld(), 1u) << "an update is the same hold";
+}
+
+TEST_F(VerbLeaseTest, OnlyALeaseUpdates)
+{
+    EXPECT_FALSE(Declare(Verbs, { .Name = "test.once", .Updates = true }));
+}
+
+TEST_F(VerbLeaseTest, AShownHoldTakenAgainIsUpdatedWhenItsLeaseUpdatesAndAcquiredAgainWhenItDoesNot)
+{
+    ASSERT_TRUE(Declare(Verbs, { .Name = "test.hold", .Kind = VerbKind::Lease }));
+    ASSERT_TRUE(Declare(Verbs, { .Name = "test.beam", .Kind = VerbKind::Lease, .Updates = true }));
+    VerbDispatcher dispatcher(Verbs);
+    RecordingOperation held;
+    RecordingOperation beam;
+    const VerbBindingToken heldToken = dispatcher.Bind(Verbs.Find("test.hold"), held);
+    const VerbBindingToken beamToken = dispatcher.Bind(Verbs.Find("test.beam"), beam);
+    World world;
+    PresentedHolds holds("test");
+    const PresentedHoldName heldName{ .Of = Holder.Entity, .What = 1 };
+    const PresentedHoldName beamName{ .Of = Holder.Entity, .What = 2 };
+    const auto pass = [&](std::uint64_t tick, const std::function<void()>& name) {
+        holds.BeginPass(tick);
+        name();
+        holds.EndPass(dispatcher, {});
+    };
+    const auto takeBoth = [&] {
+        holds.Take(dispatcher, heldName, Compile("test.hold"), {}, {});
+        holds.Take(dispatcher, beamName, Compile("test.beam"), {}, {});
+    };
+
+    pass(1, takeBoth);
+    pass(2, takeBoth);
+    ASSERT_EQ(held.Calls.size(), 2u);
+    EXPECT_EQ(held.Calls[1].Step, LeaseStep::Acquire) << "taken again in place of the one before";
+    ASSERT_EQ(beam.Calls.size(), 2u);
+    EXPECT_EQ(beam.Calls[1].Step, LeaseStep::Update);
+
+    pass(3, [&] {
+        EXPECT_TRUE(holds.Keep(dispatcher, world, heldName));
+        EXPECT_TRUE(holds.Keep(dispatcher, world, beamName));
+        holds.Follow(dispatcher, beamName, Compile("test.beam"), {}, {});
+    });
+    EXPECT_EQ(beam.Calls.size(), 2u) << "followed with what it holds with, it is left alone";
+
+    pass(4, [] {});
+    EXPECT_EQ(held.Calls.back().Step, LeaseStep::Release);
+    EXPECT_EQ(beam.Calls.back().Step, LeaseStep::Release);
+    EXPECT_EQ(holds.Count(), 0u);
 }
 
 // The machines that are told of a lease are told no frame of it, so the authority may not go by one either.

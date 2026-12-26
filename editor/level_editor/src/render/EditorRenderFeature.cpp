@@ -751,7 +751,7 @@ std::vector<EditorRenderFeature::SceneDraw> EditorRenderFeature::SceneDrawsFor(c
                                       .Meshes = *MeshCache,
                                       .Materials = *MaterialStore,
                                       .SkinnedMeshes = SkinnedMeshCacheRef,
-                                      .Tint = tint },
+                                      .BaseColorScale = tint },
                           .Washed = washed });
     };
     constexpr Vec4 kUntinted{ 1.0f, 1.0f, 1.0f, 1.0f };

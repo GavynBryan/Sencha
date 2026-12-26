@@ -13,6 +13,7 @@
 #include <render/MaterialSetCache.h>
 #include <render/PresentedWith.h>
 #include <render/StaticMeshComponent.h>
+#include <span/Span.h>
 #include <world/GravityFrame.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
@@ -73,6 +74,9 @@ namespace attach_test
             Entities.RegisterComponent<PresentedWith>();
             Entities.RegisterComponent<AttachmentSet>();
             Entities.RegisterComponent<Attachment>();
+            // A beam is a span mounted on an attachment.
+            Entities.RegisterComponent<Span>();
+            Entities.RegisterComponent<SpanEnds>();
             Entities.RegisterComponent<GravityFrame>();
             if (install)
                 InstallAttachments(Entities, nullptr);

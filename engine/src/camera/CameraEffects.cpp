@@ -11,7 +11,7 @@
 
 void PresentCameraEffects(World& world, EntityId camera, const FixedSimulationLoop& clock, double presentationAlpha)
 {
-    const CameraEffectClock now = CameraEffectClock::At(clock, presentationAlpha);
+    const PresentationClock now = PresentationClock::At(clock, presentationAlpha);
     if (CameraShakeState* shake = world.TryGetResource<CameraShakeState>())
         shake->Update(world, camera, PlacedPoseOf(world, camera, presentationAlpha).Position, now);
     if (CameraFovScaleState* fov = world.TryGetResource<CameraFovScaleState>())

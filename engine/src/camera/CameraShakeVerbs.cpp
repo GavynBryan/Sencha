@@ -2,11 +2,9 @@
 
 #include <assets/data/DataAssetCache.h>
 #include <authored/VerbDispatcher.h>
-#include <camera/CameraEffectArguments.h>
 #include <camera/CameraShake.h>
 #include <core/assets/AssetRef.h>
-#include <ecs/World.h>
-#include <time/SimClock.h>
+#include <presentation/EffectResources.h>
 
 #include <utility>
 
@@ -26,8 +24,7 @@ VerbAdmission CameraShakeOperations::Hold(const VerbInvocation& invocation, Auth
 
 VerbAdmission CameraShakeOperations::EndHold(const VerbInvocation& invocation)
 {
-    if (CameraShakeState* state = Entities->TryGetResource<CameraShakeState>())
-        state->Release(invocation.Owner, CameraEffectTickOf(invocation, *Clock), Clock->GetFixedDt());
+    EndHeldEffects<CameraShakeState>(*Entities, invocation, *Clock);
     return VerbAdmission::Accepted;
 }
 
@@ -44,14 +41,14 @@ VerbAdmission CameraShakeOperations::Start(const VerbInvocation& invocation, boo
     if (shape == nullptr)
         return VerbAdmission::Refused;
 
-    const EntityId viewer = subject.value_or(EntityId{});
-    const std::uint64_t tick = CameraEffectTickOf(invocation, *Clock);
-    CameraShakeInstance shake{ .Timing = held ? CameraEffectTiming::Held(shape->Envelope, tick, viewer, invocation.Owner)
-                                              : CameraEffectTiming::Once(shape->Envelope, tick, viewer),
+    const std::uint64_t tick = EffectTickOf(invocation, *Clock);
+    CameraShakeInstance shake{ .Timing = held ? EffectTiming::Held(shape->Envelope, tick, invocation.Owner)
+                                              : EffectTiming::Once(shape->Envelope, tick),
+                               .Subject = subject.value_or(EntityId{}),
                                .Profile = *shape,
                                .Scale = scale,
                                .Seed = static_cast<std::uint64_t>(seed),
                                .Point = point };
-    state->Start(std::move(shake), { .Tick = tick + 1, .Alpha = 0.0, .TickSeconds = Clock->GetFixedDt() });
+    state->Start(std::move(shake), PresentationClock::JustAfter(tick, Clock->GetFixedDt()));
     return VerbAdmission::Accepted;
 }

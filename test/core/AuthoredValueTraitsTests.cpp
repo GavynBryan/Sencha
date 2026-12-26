@@ -176,6 +176,8 @@ TEST(AuthoredValueTraits, ARangeMustFitTheTypeItConstrains)
     static_assert(!AuthoredRangeFits<std::int8_t>(0, 200));
     static_assert(!AuthoredRangeFits<std::int32_t>(10, 1));
     static_assert(AuthoredRangeFits<std::optional<float>>(0.0, 1.0));
+    static_assert(AuthoredRangeFits<Vec3d>(0.0, 1.0));
+    static_assert(!AuthoredRangeFits<std::optional<Vec3d>>(1.0, 0.0));
     static_assert(!AuthoredRangeFits<std::string>(0, 1));
     SUCCEED();
 }

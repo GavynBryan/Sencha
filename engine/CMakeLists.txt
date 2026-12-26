@@ -76,6 +76,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/carry/BodyCarry.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/seat/Seat.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/line/ContactLine.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/span/Span.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/navigation/NavLinkState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/navigation/NavigationGeometry.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/net/NetParticipantIdentity.h"
@@ -789,7 +790,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/audio/MusicTrack.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/audio/SoundDefinition.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/authored/AuthoredParameters.h"
-    "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraEffectTiming.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/beam/BeamVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraFovScaleVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraShakeProfile.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/camera/CameraShakeVerbs.h"
@@ -831,8 +832,11 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/JointVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/SensorQueries.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/VehicleVerbs.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/presentation/EffectTiming.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/projectile/ProjectileHit.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/projectile/ProjectileVerbs.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/render/MeshSweepVerbs.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/render/MeshTintVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/PresentationSettings.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/decal_marks/DecalMarkDefinition.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/decal_marks/DecalMarkVerbs.h"
@@ -840,6 +844,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/runtime/spawn/SceneSpawnVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/save/SavedGameVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/spatial/candidates/CandidatePoint.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/strike/StrikeVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/time/ActorTimeVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/EntityDestruction.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/GravityQueries.h"
@@ -952,7 +957,7 @@ sencha_engine_arithmetic(sencha_engine)
 # builds navmesh tiles in the cook and, for localized rebuilds, at runtime;
 # Detour stores tiles and answers projection, nav-raycast, and corner queries.
 # zlib-licensed. Firewalled like Jolt: linked PRIVATE, confined to
-# engine/src/navigation/ (cmake/CheckNavigationIsolation.cmake), and kept out of
+# engine/src/navigation/ (cmake/CheckConfinement.cmake), and kept out of
 # the SDK export. Only the Recast and Detour sources are compiled; the demo,
 # crowd, and tile-cache modules are not used.
 #
@@ -982,6 +987,30 @@ target_include_directories(sencha_navigation_thirdparty SYSTEM PUBLIC
     "${recastnavigation_SOURCE_DIR}/Detour/Include")
 target_compile_definitions(sencha_navigation_thirdparty PUBLIC DT_POLYREF64=1 DT_VIRTUAL_QUERYFILTER=1)
 target_link_libraries(sencha_engine PRIVATE sencha_navigation_thirdparty)
+
+# zstd: how a package's blobs are stored. BSD-licensed. Confined to
+# engine/src/core/compression/ and built the way Recast is, single threaded so one input
+# has one output. Its headers mark every function for export unless told otherwise.
+enable_language(C)
+FetchContent_Declare(
+    zstd
+    GIT_REPOSITORY https://github.com/facebook/zstd.git
+    GIT_TAG        f8745da6ff1ad1e7bab384bd1f9d742439278e99 # v1.5.7
+    SOURCE_SUBDIR  sencha-does-not-build-this
+)
+FetchContent_MakeAvailable(zstd)
+file(GLOB SENCHA_ZSTD_SOURCES CONFIGURE_DEPENDS
+    "${zstd_SOURCE_DIR}/lib/common/*.c"
+    "${zstd_SOURCE_DIR}/lib/compress/*.c"
+    "${zstd_SOURCE_DIR}/lib/decompress/*.c")
+add_library(sencha_zstd_thirdparty OBJECT ${SENCHA_ZSTD_SOURCES})
+set_target_properties(sencha_zstd_thirdparty PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    C_VISIBILITY_PRESET hidden)
+target_compile_definitions(sencha_zstd_thirdparty PRIVATE
+    ZSTDLIB_VISIBLE= ZSTDERRORLIB_VISIBLE= ZSTD_DISABLE_ASM ZSTD_LEGACY_SUPPORT=0)
+target_include_directories(sencha_zstd_thirdparty SYSTEM PUBLIC "${zstd_SOURCE_DIR}/lib")
+target_link_libraries(sencha_engine PRIVATE sencha_zstd_thirdparty)
 
 # RmlUi, the authored UI's document engine: outside the Vulkan block because it
 # needs no device, and STATIC and PRIVATE because nothing outside engine/src/ui/
@@ -1021,7 +1050,7 @@ if(SENCHA_ENABLE_UI)
         set(RMLUI_DIR "${rmlui_SOURCE_DIR}")
     endif()
 
-    # The source firewall (cmake/CheckUiIsolation.cmake) stops first-party code
+    # The source firewall (cmake/CheckConfinement.cmake) stops first-party code
     # naming RmlUi; this stops the linker re-exporting it. A static library's
     # symbols inherit default visibility and would otherwise land in the engine
     # .so's dynamic symbol table, where a game module could bind to them and make

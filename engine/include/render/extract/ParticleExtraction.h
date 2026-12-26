@@ -167,7 +167,7 @@ private:
         const ParticleEmitterFrame* Local = nullptr;
         const Vec3d* Head = nullptr;
         // The way up, octahedral, that upright quads stand along and flat ones lie across; zero for the rest.
-        std::uint32_t PackedUp = 0;
+        std::uint32_t PackedAxis = 0;
         // Records it writes: a particle each, and a ribbon's head.
         std::uint32_t Count = 0;
         Vec3d Centre = Vec3d::Zero();

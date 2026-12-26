@@ -112,6 +112,8 @@ void ResponseMemory::Clear()
 
 ResponseMemory& ResponseMemoryOf(World& world)
 {
+    // Made first and so destroyed last: what waits holds a set's assets through them.
+    (void)ResponseDefinitionsOf(world);
     return world.EnsureResource<ResponseMemory>();
 }
 

@@ -1,3 +1,5 @@
+#include "EmptyRoot.h"
+
 #include <gtest/gtest.h>
 
 #include <app/Engine.h>
@@ -9,32 +11,11 @@
 
 #include <SDL3/SDL.h>
 
-#include <filesystem>
 #include <string>
 
 // The membership step in the engine's own frame, on a level with no world manifest, where it never runs.
 namespace
 {
-    class EmptyRoot
-    {
-    public:
-        EmptyRoot()
-            : Path(std::filesystem::temp_directory_path() / "sencha-zone-membership-frame-root")
-        {
-            std::filesystem::remove_all(Path);
-            std::filesystem::create_directories(Path);
-        }
-        ~EmptyRoot()
-        {
-            std::error_code ec;
-            std::filesystem::remove_all(Path, ec);
-        }
-        [[nodiscard]] std::string String() const { return Path.string(); }
-
-    private:
-        std::filesystem::path Path;
-    };
-
     // Seeds the table each tick as a projectile launch does.
     struct LaunchingSystem
     {

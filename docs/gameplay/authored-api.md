@@ -80,6 +80,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_COSMETIC` | verb, lease | `Scope = Cosmetic`, `Prediction = Presentation`. |
 | `SENCHA_PREDICTION(p)` | verb, lease | `AuthorityOnly` (the default) or `Simulation`. A cosmetic verb names none. |
 | `SENCHA_COMPLETES` | lease | `Completes = true`: the hold can finish while held. |
+| `SENCHA_UPDATES` | lease taking `const VerbInvocation&` | `Updates = true`: new arguments reach a hold as `LeaseStep::Update` rather than a release and an acquire. The method tells the two apart by `invocation.Step`. |
 | `SENCHA_REFUSES("a,b")` | verb | Of the reasons its return type's enum names, only these: `Refusals` lists them and no others. |
 | `SENCHA_RESULT(key[, C])` | verb | The result a `VerbResult<T, E>` answers, by its key; `C` is the component an entity result is expected to carry. |
 | `SENCHA_QUERY(id)` | const method | A question content may ask. |
@@ -102,7 +103,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_TARGET(key[, C])` | parameter | An entity argument, optionally expected to carry `C`. On a verb or lease, a target that is not alive is refused before the method runs. A lease is held on its first one: a cosmetic lease with an entity argument must have one. |
 | `SENCHA_OMIT_UNREPLICATED` | `std::optional<EntityId>` parameter of a cosmetic verb | See "Left out for other machines". |
 | `SENCHA_HELD_POINT` | `Vec3d` parameter, optional or not | See "A place somebody holds". |
-| `SENCHA_RANGE(min, max)` | parameter, data member | The numeric range the value accepts. |
+| `SENCHA_RANGE(min, max)` | parameter, data member | The numeric range the value accepts, or each component of a vector. |
 | `SENCHA_MIN(x)`, `SENCHA_MAX(x)` | parameter, data member | One end of that range, or both; not beside `SENCHA_RANGE`. |
 | `SENCHA_UNITS(text)` | parameter, data member, query | `DataFieldSchema::Units`; on a query, of its answer. A decision profile reports a condition too short for its clock by `"s"` (`decision-agent.md`). |
 | `SENCHA_WIDGET(name)` | parameter, data member | The editor widget its row uses (`DataFieldSchema::Editor.Widget`), such as `direction`. |

@@ -82,9 +82,9 @@ lives and unloads with the zone it was fired in, places it at the origin facing 
 scattered direction, and marks it for replication. Scatter is uniform over the
 cone and chosen by the launch's seed alone; the verb seeds from the instigator,
 the tick and which of that instigator's launches this tick it is
-(`ProjectileSystem::NextSeed`), so two launches in one tick scatter apart, a
-replay of the same launches scatters the same way, and no other instigator's
-launches change it. The cone itself is `ScatterInCone`
+(`NextShotSeed`, `strike/ShotSeeds.h`), so two launches in one tick scatter
+apart, a replay of the same launches scatters the same way, and no other
+instigator's launches change it. The cone itself is `ScatterInCone`
 (`math/geometry/3d/ConeScatter.h`), so a hitscan weapon's spread means exactly
 what a projectile's does.
 
@@ -229,9 +229,10 @@ an effect, death is the owning system's, and anything a struck entity does about
 being struck is its responses' (`docs/gameplay/responses.md`).
 
 `projectile.hit` carries `instigator`, `projectile`, `kind`, `point`, `normal`,
-`region` and `surface` (what was struck is made of, `docs/physics/rigid-bodies.md`), with the instigator as its instigator. A hitscan weapon that means
-the same thing announces the same `ProjectileHit` with no projectile, so a door
-that opens to any shot answers one event.
+`region` and `surface` (what was struck is made of, `docs/physics/rigid-bodies.md`), with the instigator as its instigator. `strike.trace`
+announces the same `ProjectileHit` with no projectile, so a door that opens to
+any shot answers one event. Strikes, splash and `strike.trace` share their
+delivery and their area (`docs/gameplay/strikes.md`).
 
 ## Hit regions
 
@@ -241,8 +242,8 @@ entity's parent, so a character's head is a child entity placed at the head. It
 collides with nothing and no query sees it.
 
 `HitRegionResolver::RegionStruck` (`physics/HitRegionResolver.h`) says which part a
-strike landed on, for projectiles and for a game's own guns. A character with an
-anatomy is struck on a part that names its region itself
+strike landed on, for projectiles, `strike.trace` and a game's own guns. A
+character with an anatomy is struck on a part that names its region itself
 (`docs/gameplay/anatomy.md`), and that is the answer. Otherwise it looks for a
 `HitRegion`: along the path from where the projectile was this tick, past the
 contact by 2 m, the part of the struck entity the ray enters first wins, ties

@@ -911,6 +911,28 @@ described in `docs/navigation/runtime.md`, "Agents".
   by instigator and launch tick when that arrives, and retire the guess. The
   guess strikes nothing.
 
+## Region scaling for a second game
+
+- **What:** what a region counts for is the game's own hit scale query, which Loss Function answers
+  from its `DamageModel` data. The engine names no region and has no table of its own.
+- **Where:** `StrikeDelivery::Scale`; `hit_scale_query` on a projectile and on `strike.trace`.
+- **Impact:** none while one game uses it: each game writes the query once.
+- **Trigger:** a second game that wants the same region-to-scale table. Then the table moves into
+  the engine as data, and the query reads it.
+
+## A span through a world link
+
+- **What:** a `Span` runs straight between its two ends, so one that passes through a world link
+  is drawn only on the near side, not as one mesh on each.
+- **Where:** `span/Span.h`: `PlaceSpans` stops every span at the first aperture it passes from
+  the front (`SpanReachBeforeLinks`), whatever made it: a beam to a point, a target or along an
+  aim, or a contact line. A beam's end effect is held there too. `strike.trace` puts its `cue`
+  where its ray leaves the shooter's side, so a tracer drawn from it stops at the aperture as well.
+- **Impact:** a beam aimed through a portal is drawn to the aperture and no further; nothing of
+  it shows on the far side.
+- **Trigger:** the ice ray (ticket 8), whose beam must show on the far side. Then a span takes a
+  list of points, as a link passage gives them, and draws one mesh per leg.
+
 ## A cosmetic verb an ability invokes, on machines that do not run it
 
 - **What:** an ability's `invoke` of `audio.play` or another cosmetic verb is
@@ -1036,8 +1058,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** a transient post effect's weight is driven from C++ every frame, on whatever clock
   its writer picks, and `PostEffectContribution` carries its own `Held`/`Session` lifetime and
-  `RemainingWallSeconds`. Camera shakes already have an authored envelope and cosmetic verbs
-  (`CameraEffectTiming`, `CameraShakeVerbs`); post effects have neither. A standing look, such
+  `RemainingWallSeconds`. Camera shakes and mesh tints already have an authored envelope and cosmetic
+  verbs (`presentation/EffectTiming.h`, `CameraShakeVerbs`, `MeshTintVerbs`); post effects have neither. A standing look, such
   as a level's bloom, is authored already, as [presentation settings](renderer/presentation-settings.md);
   this is about effects that come and go.
 - **Where:** `engine/include/render/post/PostEffectContributions.h`,
@@ -1045,7 +1067,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Impact:** a fade or a hit flash is C++ in the game, not data a designer tunes.
 - **Trigger:** a second game effect that wants an envelope rather than a weight its own
   code drives. Give the contribution an envelope (attack, hold, release on wall or
-  simulation time) and add a cosmetic verb, sharing the camera effects' timing where the
+  simulation time) and add a cosmetic verb, sharing `EffectTiming` where the
   clocks agree.
 
 ## A scale on a lasting effect's duration
@@ -2313,21 +2335,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   instance by an authored prewarm time, in steps of `particles.max_step`, before
   its first draw, within a per-frame prewarm budget.
 
-## Particle quads drawn along the surface struck
-
-- **What:** `upright` and `flat` quads stand along and lie across the up of whatever emits them. A contact effect played
-  facing a surface's normal still lies across that up, so a splash ring from somebody on the floor cannot lie on a wall
-  or a slope.
-- **Where:** `QuadOf` and `PackedUpFor` in `engine/src/render/extract/ParticleExtraction.cpp`.
-  The instance record already carries each quad's axis and the shader already
-  builds axial and across quads about any axis, so only an authored choice of the axis is missing.
-  `ParticleEmitterView` names the gravity frame and not the instance's axis, which it would have to carry too.
-- **Consumer:** contact effects on walls and ceilings (`contact_effect`, played
-  facing away from the surface), impacts against slopes.
-- **Trigger:** the first such effect authored. Add an authored axis choice (that up, or the instance's normal,
-  `ParticleEmitterFrame::Axis`, taken when the particle is drawn) and pack that in `PackedUpFor`; a flat quad on a normal keeps
-  its turn in the high half of `EmissiveShape`, so the record does not grow.
-
 ## The aperture test for emitters far from every link
 
 - **What:** while any link is active, `FindApertures` tests every world-space
@@ -3224,8 +3231,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** a rope is a chain of capsules, so it bends in steps at each link. Nothing draws one mesh
   that follows the links as a curve.
-- **Where:** `docs/editor/level-design.md`, "Chains and ropes". `engine/include/line` was looked at:
-  `ContactLineSpan` stretches one mesh along one straight line, so it does not fit.
+- **Where:** `docs/editor/level-design.md`, "Chains and ropes". `Span` (`span/Span.h`) was looked at:
+  it stretches one mesh along one straight line, so it does not fit.
 - **Impact:** a short, thick or tightly bent rope shows its links.
 - **Trigger:** a level that shows a rope up close, or a game that needs thin cable. The links then
   serve as the bones of one skinned mesh, or as the points of a drawn curve.
@@ -3594,6 +3601,28 @@ described in `docs/navigation/runtime.md`, "Agents".
   place, and `UsePlaygroundSmoke.cpp` and `SaveStationSmoke.cpp` ask whether the old one is gone.
 - **Trigger:** clients follow the bodies the host simulates (Stage 4c of `docs/plans/physics-overhaul.md`).
 - **Consumer:** ticket 8 of `docs/plans/kairo.md`, which this is the rest of.
+
+## A particle effect asked for in another colour
+
+- **What:** `vfx.emit` and `vfx.attach` take a scale and no colour, so the same effect in two
+  colours is two files. A colour argument would multiply what each emitter's `color_over_life`
+  and its lights give, and would go with the effects a contact starts, as the scale does.
+- **Where:** `engine/include/particles/ParticleVerbs.h`, and `Scale` in `ParticleSpawnRequest`,
+  `ParticleEffectInstance` and `ParticleStateStep` for the way it would take.
+- **Trigger:** the first two effects that differ in nothing but their colours, or one that takes its
+  colour from what set it off. Met by the first consumer below: due as the next change to effects.
+- **Consumer:** Loss Function's `door_shards_red`, which extends `door_shards` for its colours alone.
+
+## Chunked zstd for streamed blobs
+
+- **What:** a package stores each asset as one zstd frame, so reading any of it decompresses all of it. A sound or a
+  texture streamed in parts needs frames that can be read apart, with an index of where each begins.
+- **Where:** `PackageCodec` (`engine/include/assets/package/PackageFormat.h`) keeps the value 2 for it. The reader refuses
+  that value today; `WritePackage` (`cook/src/assets/package/PackageWriter.cpp`) is what would choose it.
+- **Why not now:** the size of a chunk and who asks for a part depend on what streams, and everything the engine
+  loads today is read whole through `IAssetContent::Read`.
+- **Trigger:** streamed audio, or streaming of texture mips.
+- **Consumer:** that streaming.
 
 ## A hunting squad spreads unevenly between hallways
 

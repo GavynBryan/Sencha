@@ -3,9 +3,9 @@
 #include <line/ContactLine.h>
 #include <world/ComponentRegistrar.h>
 
-// A line prefab's authored definition, the mesh it stretches, and the
-// authority's working state while it is out.
-using ContactLineComponents = ComponentSet<ContactLine, ContactLineSpan, ContactLineState>;
+// A line prefab's authored definition and the authority's working state while
+// it is out. Its mesh is a Span (span/Span.h).
+using ContactLineComponents = ComponentSet<ContactLine, ContactLineState>;
 
 inline void RegisterContactLineComponents(ComponentRegistrar& registrar)
 {

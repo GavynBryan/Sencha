@@ -10,6 +10,8 @@
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
 
+#include <format>
+#include <optional>
 #include <utility>
 
 namespace
@@ -58,9 +60,13 @@ ContentMountResult MountContentRoot(const ContentRootPaths& root, AssetRegistry&
                                     const AssetKindRegistry& kinds, LoggingProvider& logging)
 {
     Logger& log = logging.GetLogger<ContentManifestEntry>();
-    const ContentMountId mount = registry.AddMount(root.Authored);
+    const std::optional<ContentMountId> mount = registry.AddMount(root.Authored);
     ContentMountResult result;
-    std::vector<ContentManifestEntry> entries = ReadManifest(root, result.Error);
+    std::vector<ContentManifestEntry> entries;
+    if (mount)
+        entries = ReadManifest(root, result.Error);
+    else
+        result.Error = std::format("{} content roots are mounted, and no more can be", kMaxContentMounts);
     if (!result.Error.empty())
     {
         log.Error("cannot mount '{}': {}", root.Authored.generic_string(), result.Error);
@@ -74,7 +80,7 @@ ContentMountResult MountContentRoot(const ContentRootPaths& root, AssetRegistry&
             continue;
         const bool readable = kind->Reads.Reads(entry.Format);
         const std::string path = entry.Path;
-        if (!registry.RegisterOrUpdate(RecordOf(std::move(entry), root, mount)))
+        if (!registry.RegisterOrUpdate(RecordOf(std::move(entry), root, *mount)))
             continue;
         ++result.Assets;
         if (!readable)

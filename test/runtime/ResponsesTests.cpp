@@ -9,6 +9,7 @@
 #include <app/GameContexts.h>
 #include <app/JointBreakSystem.h>
 #include <assets/data/DataAssetCache.h>
+#include <core/assets/AssetStoreTable.h>
 #include <authored/AuthoredApiDefinition.h>
 #include <authored/AuthoredCondition.h>
 #include <authored/AuthoredEventDispatcher.h>
@@ -373,6 +374,40 @@ constexpr std::string_view kSecondSelf = R"({"commands": [
     {"verb": "test.second", "arguments": {"target": {"port": "self"}}}]})";
 constexpr std::string_view kRecordInstigator = R"({"commands": [
     {"verb": "test.record", "arguments": {"target": {"port": "instigator"}}}]})";
+
+constexpr std::string_view kEffect = "asset://effects/burst.sdata";
+
+// One loaded asset that the World's components may hold, and the loader's own hold on it.
+class LoadedEffect
+{
+public:
+    explicit LoadedEffect(World& world) : Entities(world)
+    {
+        AssetStoreTable stores;
+        stores.Add(AssetType::Data, AssetArity::Single, Cache);
+        Entities.SetResource(std::move(stores));
+        Loading = AssetLease::Adopt(AssetType::Data, Cache,
+                                    Cache.Register(kEffect, "test.effect", std::make_shared<const int>(1)).ToToken());
+    }
+    ~LoadedEffect() { Entities.SetResource(AssetStoreTable{}); }
+    LoadedEffect(const LoadedEffect&) = delete;
+    LoadedEffect& operator=(const LoadedEffect&) = delete;
+
+    void FinishLoading() { Loading.Reset(); }
+    [[nodiscard]] bool IsLoaded() const { return Cache.IsResident(kEffect); }
+
+private:
+    World& Entities;
+    DataAssetCache Cache;
+    AssetLease Loading;
+};
+
+// A command that names the effect, as data or as an asset whose kind the text does not say.
+std::string NamesTheEffect(std::string_view reference = "data")
+{
+    return std::format(R"({{"commands": [{{"verb": "test.record", "arguments": {{
+        "target": {{"port": "self"}}, "label": {{"{}": "{}"}}}}}}]}})", reference, kEffect);
+}
 
 class ResponsesFixture : public ::testing::Test
 {
@@ -1454,6 +1489,65 @@ TEST_F(ResponsesFixture, ADataAssetThatArrivesLaterResolvesTheCommandNamingIt)
     const CompiledVerbSequence* after = store.Resolve(key, WorldState, nullptr, &cache);
     ASSERT_NE(after, nullptr);
     EXPECT_NE(after->Table.Steps.front().Body, nullptr) << "the asset arrived and the sequence did not compile again";
+}
+
+TEST_F(ResponsesFixture, WhatBindingsNameStaysLoadedWhileAnEntityCarriesThem)
+{
+    for (const std::string_view reference : { "data", "asset" })
+    {
+        SCOPED_TRACE(reference);
+        LoadedEffect effect(WorldState);
+        const std::string bindings = Bindings({ Binding("b", "test.used", NamesTheEffect(reference)) });
+        const EntityId first = Place(bindings);
+        const EntityId second = Place(bindings);
+        effect.FinishLoading();
+        EXPECT_TRUE(effect.IsLoaded()) << "the loader let go, and what the entity's response names went with it";
+
+        WorldState.DestroyEntity(first);
+        EXPECT_TRUE(effect.IsLoaded()) << "another entity still carries the same bindings";
+        ASSERT_TRUE(SetResponseBindings(WorldState, second, Json(Bindings({
+            Binding("other", "test.used", NamesTheEffect(reference)) }))));
+        EXPECT_TRUE(effect.IsLoaded()) << "the bindings that took their place name it too";
+        ASSERT_TRUE(SetResponseBindings(WorldState, second, EmptyResponseBindings()));
+        EXPECT_FALSE(effect.IsLoaded());
+    }
+}
+
+TEST_F(ResponsesFixture, AWaitingResponseKeepsWhatItNamesLoadedPastItsEntity)
+{
+    LoadedEffect effect(WorldState);
+    const EntityId barrel = Place(Bindings({ Binding("b", "test.used", NamesTheEffect()) }));
+    effect.FinishLoading();
+
+    ASSERT_EQ(Announce(barrel, TestUsed{ barrel }), 1u);
+    WorldState.DestroyEntity(barrel);
+    EXPECT_TRUE(effect.IsLoaded()) << "the response has yet to run";
+    Tick();
+    EXPECT_FALSE(effect.IsLoaded());
+}
+
+// The waiting response reads the definitions as it goes, which only a sanitizer sees fail.
+TEST(ResponseMemoryLifetime, AWorldMayEndWithAResponseStillWaiting)
+{
+    World world;
+    ResponseMemory& memory = ResponseMemoryOf(world);
+    WaitingResponse waiting;
+    waiting.Assets = Owned<ResponseSetKey>(&ResponseDefinitionsOf(world).Assets, ResponseSetKey{ 1 });
+    memory.Waiting.push_back(std::move(waiting));
+}
+
+TEST_F(ResponsesFixture, WhatLoadsAfterTheFirstEntityIsHeldByTheNext)
+{
+    const std::string bindings = Bindings({ Binding("b", "test.used", NamesTheEffect()) });
+    const EntityId early = Place(bindings);
+    LoadedEffect effect(WorldState);
+    const EntityId late = Place(bindings);
+    effect.FinishLoading();
+    EXPECT_TRUE(effect.IsLoaded());
+    WorldState.DestroyEntity(late);
+    EXPECT_TRUE(effect.IsLoaded()) << "one hold for the bindings, whoever took it";
+    WorldState.DestroyEntity(early);
+    EXPECT_FALSE(effect.IsLoaded());
 }
 
 TEST_F(ResponsesFixture, AValueMayBeAQuerysAnswerOrOneMemberOfIt)

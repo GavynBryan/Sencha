@@ -111,9 +111,9 @@ struct Rig
         profile.Noise.Translation = Vec3d(0.02f, 0.02f, 0.0f);
         profile.Frequency = 15.0f;
         profile.Envelope = { .Attack = 0.05f, .Hold = 1.0f, .Release = 0.2f };
-        const CameraEffectClock now{ .Tick = Clock.GetTickIndex(), .Alpha = 0.0, .TickSeconds = Clock.GetFixedDt() };
+        const PresentationClock now{ .Tick = Clock.GetTickIndex(), .Alpha = 0.0, .TickSeconds = Clock.GetFixedDt() };
         Entities.GetResource<CameraShakeState>().Start(
-            { .Timing = CameraEffectTiming::Once(profile.Envelope, Clock.GetTickIndex(), {}),
+            { .Timing = EffectTiming::Once(profile.Envelope, Clock.GetTickIndex()),
               .Profile = profile,
               .Scale = 1.0f,
               .Seed = 7,
@@ -121,8 +121,8 @@ struct Rig
             now);
         CameraFovPulse pulse;
         pulse.Scale = 1.25f;
-        pulse.Timing = CameraEffectTiming::Once({ .Attack = 0.05f, .Hold = 1.0f, .Release = 0.2f },
-                                                Clock.GetTickIndex(), {});
+        pulse.Timing = EffectTiming::Once({ .Attack = 0.05f, .Hold = 1.0f, .Release = 0.2f },
+                                                Clock.GetTickIndex());
         Entities.GetResource<CameraFovScaleState>().Start(pulse, now);
     }
 

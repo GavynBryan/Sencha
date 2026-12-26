@@ -50,6 +50,10 @@ constexpr NamedValue<ParticleFacing> kFacings[] = {
     { "upright", ParticleFacing::Upright },
     { "flat", ParticleFacing::Flat },
 };
+constexpr NamedValue<ParticleFacingAxis> kFacingAxes[] = {
+    { "up", ParticleFacingAxis::Up },
+    { "normal", ParticleFacingAxis::Normal },
+};
 constexpr NamedValue<ParticleRenderMode> kRenderModes[] = {
     { "billboard", ParticleRenderMode::Billboard },
     { "ribbon", ParticleRenderMode::Ribbon },
@@ -310,6 +314,11 @@ bool Turns(const EmitterChoices& choices)
         || (IsQuad(choices) && (choices.Facing == ParticleFacing::Camera || choices.Facing == ParticleFacing::Flat));
 }
 
+bool GoesByAnAxis(const EmitterChoices& choices)
+{
+    return IsQuad(choices) && (choices.Facing == ParticleFacing::Upright || choices.Facing == ParticleFacing::Flat);
+}
+
 bool StretchesAlongVelocity(const EmitterChoices& choices)
 {
     return IsQuad(choices) && choices.Facing == ParticleFacing::Velocity;
@@ -495,6 +504,9 @@ const EmitterFieldRule kEmitterFieldRules[] = {
     { "facing", [](const EmitterChoices& c) { return ReadIf(IsQuad(c), kRefused); },
       [](const InertReader& r) { return r.Choice("facing", kFacings, ParticleFacing::Camera); },
       "only a billboard's quad has a facing" },
+    { "facing_axis", [](const EmitterChoices& c) { return ReadIf(GoesByAnAxis(c), kRefused); },
+      [](const InertReader& r) { return r.Choice("facing_axis", kFacingAxes, ParticleFacingAxis::Up); },
+      "only an upright or a flat quad goes by an axis" },
     { "stretch", [](const EmitterChoices& c) { return ReadIf(StretchesAlongVelocity(c), kRefused); },
       [](const InertReader& r) { return r.Number("stretch", ParticleEmitterDefinition{}.Stretch); }, kStretches },
     { "max_stretch", [](const EmitterChoices& c) { return ReadIf(StretchesAlongVelocity(c), kRefused); },
@@ -700,6 +712,7 @@ bool Rendering(const FieldReader& reader, ParticleEmitterDefinition& out)
 bool Facing(const FieldReader& reader, ParticleEmitterDefinition& out)
 {
     return reader.Choice("facing", out.Facing, kFacings, "camera, velocity, upright or flat")
+        && reader.Choice("facing_axis", out.FacingAxis, kFacingAxes, "up or normal")
         && reader.Number("stretch", out.Stretch, 0.0f, kMaxStretchSeconds)
         && reader.Number("max_stretch", out.MaxStretch, 0.0f, kMaxStretchMetres);
 }
@@ -876,11 +889,17 @@ DataFieldSchema EmitterSchema()
         "facing", "Facing", "Which way each particle's quad turns.",
         { { "camera", "Camera", "Faces the camera, turned by its rotation" },
           { "velocity", "Velocity", "Long along the way it moves, stretched by its speed" },
-          { "upright", "Upright", "Stands along the up of whatever emits it, turning only to face the camera" },
+          { "upright", "Upright", "Stands along its facing axis, turning only to face the camera" },
           { "flat", "Flat",
-            "Lies across the up of whatever emits it, like a puddle on its floor, turned by its rotation" } },
+            "Lies across its facing axis, like a puddle on its floor, turned by its rotation" } },
         false);
     facing.Default = std::string("camera");
+    DataFieldSchema facingAxis = DataField::Enum(
+        "facing_axis", "Facing axis", "What an upright quad stands along and a flat one lies across.",
+        { { "up", "Up", "The up of whatever emits it" },
+          { "normal", "Normal", "The way the effect faces: out of the surface it is played on" } },
+        false);
+    facingAxis.Default = std::string("up");
 
     DataFieldSchema scalarValue = Field("value", DataFieldKind::Float, "Value", "Multiplies the particle's own.");
     scalarValue.Numeric.Minimum = 0.0;
@@ -998,6 +1017,7 @@ DataFieldSchema EmitterSchema()
         std::move(mesh),
         std::move(orient),
         std::move(facing),
+        std::move(facingAxis),
         Number("stretch", "Stretch", "Draws it longer by the distance it moves in this many seconds.", 0.05, 0.0,
                kMaxStretchSeconds, "s"),
         Number("max_stretch", "Longest stretch", "The most its stretch adds to its length.", 1.0, 0.0,

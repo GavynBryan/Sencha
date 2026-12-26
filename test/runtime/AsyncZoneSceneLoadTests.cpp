@@ -72,13 +72,13 @@ namespace
                 schema.Seal();
                 return schema;
             }())
-            , World(Schema)
-            , SceneContext(Logging)
-            , Loader(Tasks, World, Schema, Serializers, SceneContext, Runtime)
             , Registry(Logging)
             , Scenes(Logging)
             , SceneLoader(Logging, &Scenes, &Serializers)
             , Assets(Logging, Registry)
+            , World(Schema)
+            , SceneContext(Logging)
+            , Loader(Tasks, World, Schema, Serializers, SceneContext, Runtime)
         {
             EXPECT_EQ(Serializers.Register(
                           std::make_unique<ComponentSerializer<ZoneSceneMarker>>()),
@@ -107,10 +107,6 @@ namespace
         AsyncTaskQueue Tasks;
         ComponentSerializerRegistry Serializers;
         WorldComponentSchema Schema;
-        RuntimeWorld World;
-        SceneSerializationContext SceneContext;
-        RuntimeFrameLoop Runtime;
-        AsyncZoneLoader Loader;
         AssetRegistry Registry;
         SceneCache Scenes;
         SceneAssetLoader SceneLoader;
@@ -118,6 +114,11 @@ namespace
         MaterialAssetLoader MaterialLoader{ Logging, &Materials, nullptr };
         AssetSystem Assets;
         AssetPreloader Preloader{ Logging, Registry, Assets, Tasks };
+        // After the stores, as in the engine: a resident zone holds assets.
+        RuntimeWorld World;
+        SceneSerializationContext SceneContext;
+        RuntimeFrameLoop Runtime;
+        AsyncZoneLoader Loader;
     };
 
     // A two-entity scene with every sidecar.
@@ -242,9 +243,30 @@ TEST(AsyncZoneSceneLoad, AZoneWaitsForWhatItsSceneDependsOn)
     EXPECT_TRUE(h.World.IsZoneResident(zone));
     EXPECT_TRUE(finalized);
     EXPECT_FALSE(h.Loader.IsLoading(zone));
-    EXPECT_FALSE(h.Materials.Find(hall.Material.Path).IsValid()) << "held only until the zone attached";
+    EXPECT_TRUE(h.Materials.Find(hall.Material.Path).IsValid())
+        << "no entity shows it, and something the scene holds may still name it";
     EXPECT_FALSE(h.Scenes.Find(hall.Scene.Path).IsValid()) << "held only until the zone attached";
     EXPECT_EQ(h.Runtime.GetCurrentFrame().DiscontinuityReason, TemporalDiscontinuityReason::ZoneLoad);
+}
+
+TEST(AsyncZoneSceneLoad, WhatAZonesSceneNamesGoesWithTheZone)
+{
+    SceneZoneHarness h;
+    const HallInMemory hall(h);
+    const ZoneId zone{ 5 };
+    ASSERT_TRUE(h.Loader
+                    .BeginLoadScene(zone, hall.Scene.Path, h.Assets, h.Scenes, h.Preloader,
+                                    AsyncZoneLoader::SceneStageFn{}, AsyncZoneLoader::SceneFinalizeFn{},
+                                    ZoneParticipation{ .Logic = true })
+                    .IsValid());
+    ASSERT_NO_FATAL_FAILURE(h.DriveUntil([&] { return !h.Loader.IsLoading(zone); }));
+    ASSERT_TRUE(h.Materials.Find(hall.Material.Path).IsValid());
+
+    ASSERT_TRUE(h.World.RequestDetach(zone));
+    h.World.FlushLifecycleRequests();
+    (void)h.World.BeginResidencyProcessing();
+    h.World.FinalizeResidencyProcessing();
+    EXPECT_FALSE(h.Materials.Find(hall.Material.Path).IsValid());
 }
 
 TEST(AsyncZoneSceneLoad, AZoneWhoseDependenciesAreResidentAttachesAtOnce)
