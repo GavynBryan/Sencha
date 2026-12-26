@@ -74,6 +74,7 @@ namespace attach_test
             Entities.RegisterComponent<PresentedWith>();
             Entities.RegisterComponent<AttachmentSet>();
             Entities.RegisterComponent<Attachment>();
+            Entities.RegisterComponent<SocketStandIn>();
             // A beam is a span mounted on an attachment.
             Entities.RegisterComponent<Span>();
             Entities.RegisterComponent<SpanEnds>();

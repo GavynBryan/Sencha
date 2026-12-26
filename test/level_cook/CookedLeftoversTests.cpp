@@ -4,6 +4,7 @@
 #include "cook/CookedLeftovers.h"
 
 #include <assets/cook/CookedCache.h>
+#include <core/assets/ContentManifest.h>
 #include <core/io/FileBytes.h>
 #include <core/json/JsonStringify.h>
 #include <core/logging/Logger.h>
@@ -94,13 +95,36 @@ TEST_F(CookedLeftoversTest, OpeningAProjectClearsWhatAGoneLevelPublished)
 
     EXPECT_TRUE(fs::exists(Root / ".cooked/levels/hall.smap"));
     EXPECT_FALSE(fs::exists(Root / ".cooked/levels/gone.smap"));
-    EXPECT_TRUE(fs::exists(backup));
+    EXPECT_FALSE(fs::exists(backup));
     const AssetRegistry game = MountedByAGame(Root, Logging);
     EXPECT_TRUE(game.Contains("asset://levels/hall.smap"));
     EXPECT_FALSE(game.Contains("asset://levels/gone.smap"));
     CookedCacheIndex index;
     ASSERT_TRUE(CookedCacheIndex::LoadFromFile(IndexFile(), index));
     EXPECT_EQ(index.Size(), 1u);
+}
+
+TEST_F(CookedLeftoversTest, WhatNoEntryNamesIsClearedAndTheCooksOwnFilesStay)
+{
+    Record("levels/hall.sscene", "levels/hall.smap");
+    const fs::path oldCell = Write(".cooked/levels/hall/cell_0_0_0.smesh");
+    const fs::path oldClip = Write(".cooked/meshes/rifle/fire.sanim");
+    const fs::path keep = Write(".cooked/.gitkeep");
+    const fs::path bake = KeepBake("levels/hall.sscene", 1, 0);
+
+    (void)Open();
+
+    EXPECT_TRUE(fs::exists(Root / ".cooked/levels/hall.smap"));
+    EXPECT_FALSE(fs::exists(oldCell));
+    EXPECT_FALSE(fs::exists(oldClip));
+    EXPECT_FALSE(fs::exists(Root / ".cooked/levels/hall"));
+    EXPECT_FALSE(fs::exists(Root / ".cooked/meshes"));
+    EXPECT_TRUE(fs::exists(Root / ".cooked/levels"));
+    EXPECT_TRUE(fs::exists(keep));
+    EXPECT_TRUE(fs::exists(bake));
+    EXPECT_TRUE(fs::exists(IndexFile()));
+    EXPECT_TRUE(fs::exists(Root / ".cooked" / kContentManifestFileName));
+    EXPECT_TRUE(fs::exists(Root / ".cooked/.lock"));
 }
 
 TEST_F(CookedLeftoversTest, AnIndexThatCannotBeReadClearsNothingPublished)
@@ -118,8 +142,10 @@ TEST_F(CookedLeftoversTest, AnIndexThatCannotBeReadClearsNothingPublished)
 TEST_F(CookedLeftoversTest, ACookedFolderWithNoSourceBesideItIsLeftAsItIs)
 {
     Record("levels/shipped.sscene", "levels/shipped.smap");
+    const fs::path unnamed = Write(".cooked/levels/shipped/cell_0_0_0.smesh");
     (void)Open();
     EXPECT_TRUE(fs::exists(Root / ".cooked/levels/shipped.smap"));
+    EXPECT_TRUE(fs::exists(unnamed));
 }
 
 TEST_F(CookedLeftoversTest, ALevelInAnotherContentRootKeepsWhatItPublished)

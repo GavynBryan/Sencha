@@ -1,10 +1,9 @@
 #pragma once
 
-#include "DecisionStateGraph.h"
-#include "LeasedBinding.h"
-
+#include <assets/data/LeasedBinding.h>
 #include <authored/BindingDependencyStamp.h>
 #include <logic/decision/DecisionProfile.h>
+#include <logic/decision/DecisionStateGraph.h>
 #include <logic/decision/DecisionTactic.h>
 #include <logic/selection/SelectionTable.h>
 

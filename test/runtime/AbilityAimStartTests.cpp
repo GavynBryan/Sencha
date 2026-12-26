@@ -235,6 +235,8 @@ constexpr TakesAHeldPoint kTakeAHeldPoint[] = {
         "activator": { "port": "actor" }, "range": { "const": 2.0 }, "origin": PLACE } })" },
     { "physics.trace", "origin", R"({ "key": "o", "op": "query", "query": "physics.trace", "into": "l_hit", "arguments": {
         "origin": PLACE, "direction": { "port": "aim.direction" }, "range": { "const": 2.0 } } })" },
+    { "physics.ray_end", "origin", R"({ "key": "o", "op": "query", "query": "physics.ray_end", "into": "l_end",
+        "arguments": { "origin": PLACE, "direction": { "port": "aim.direction" }, "range": { "const": 2.0 } } })" },
     { "physics.overlap", "position", R"({ "key": "o", "op": "query", "query": "physics.overlap", "into": "l_near",
         "arguments": { "position": PLACE, "radius": { "const": 2.0 } } })" },
 };
@@ -245,7 +247,7 @@ std::vector<AbilityDiagnostic> DiagnosticsOf(const World& world, std::string_vie
 {
     std::string text(R"({ "input_default": { "action": "Input.PrimaryFire" },
         "locals": [ { "key": "l_hit", "type": "hit" }, { "key": "l_near", "type": "entities" },
-                    { "key": "l_muzzle", "type": "vec3" }, { "key": "l_copy", "type": "vec3" } ],
+                    { "key": "l_muzzle", "type": "vec3" }, { "key": "l_copy", "type": "vec3" }, { "key": "l_end", "type": "vec3" } ],
         "phases": [ { "key": "p_fire", "enter": [
             { "key": "o_flash", "op": "cue", "cue": "cue.flash", "at": { "port": "aim.start" } },
             { "key": "o_copy", "op": "set", "local": "l_copy", "from": { "local": "l_muzzle" } },
