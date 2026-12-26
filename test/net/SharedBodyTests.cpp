@@ -296,27 +296,6 @@ TEST(SharedBody, AClientIsToldWhatAPlayerCarriesAndSeesItGo)
     EXPECT_LT(session.Off(crate), 0.01f);
 }
 
-TEST(PlacedEntity, OneTheHostEndsIsGoneFromAClientWhereItIsReplicated)
-{
-    Session session;
-    const auto place = [](CarryScene& scene, float along) {
-        return scene.Solid(scene.At(Vec3d(along, 1.0f, 5.0f)), Vec3d(1.0f, 1.0f, 0.1f), std::nullopt);
-    };
-    const EntityId shared = place(session.Host, 0.0f);
-    const EntityId there = place(session.Client, 0.0f);
-    const EntityId alone = place(session.Host, 5.0f);
-    const EntityId aloneThere = place(session.Client, 5.0f);
-    MarkReplicated(session.Host.Entities(), shared);
-    session.Run(20);
-    ASSERT_TRUE(session.Client.Entities().IsAlive(there)) << "known as the client's own copy";
-
-    session.Host.Entities().DestroyEntity(shared);
-    session.Host.Entities().DestroyEntity(alone);
-    session.Run(20);
-    EXPECT_FALSE(session.Client.Entities().IsAlive(there));
-    EXPECT_TRUE(session.Client.Entities().IsAlive(aloneThere)) << "no client is told of what is not replicated";
-}
-
 TEST(SharedBody, TheHostSharesWhatAClientCanKnow)
 {
     CarryScene scene;

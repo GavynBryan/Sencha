@@ -13,6 +13,8 @@ struct MeshTint
     Vec3d Glow = Vec3d::Zero();
 
     [[nodiscard]] static MeshTint Of(const Vec3d& color, float amount, float glow);
+
+    friend bool operator==(const MeshTint&, const MeshTint&) = default;
 };
 
 [[nodiscard]] MeshTint ScaledTint(const MeshTint& tint, float scale);

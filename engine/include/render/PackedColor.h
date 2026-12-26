@@ -8,7 +8,8 @@
 
 [[nodiscard]] inline std::uint32_t UnitByte(float value)
 {
-    return static_cast<std::uint32_t>(std::clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f);
+    const float unit = value > 0.0f ? std::min(value, 1.0f) : 0.0f; // not a number is 0
+    return static_cast<std::uint32_t>(unit * 255.0f + 0.5f);
 }
 
 // Red lowest and alpha highest, a colour channel as its square root so that dark steps stay

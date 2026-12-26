@@ -65,7 +65,8 @@ void MeshTints::LayOver(EntityId entity, const MeshTint& tint)
 
 void MeshTints::Update(const World& world, const PresentationClock& now)
 {
-    Shown.clear();
+    for (auto& [entity, tint] : Shown)
+        tint = {};
     const auto gone = [&](const auto& tint) { return !world.IsAlive(tint.Entity); };
     std::erase_if(HeldTints, gone);
     std::erase_if(Flashes, gone);
@@ -75,6 +76,7 @@ void MeshTints::Update(const World& world, const PresentationClock& now)
         LayOver(held.Entity, held.ShownAt(held.Timing.Elapsed(now)));
     for (const FlashTint& flash : Flashes)
         LayOver(flash.Entity, ScaledTint(flash.Tint, flash.Timing.Level(flash.Timing.Elapsed(now))));
+    std::erase_if(Shown, [](const auto& shown) { return shown.second == MeshTint{}; });
 }
 
 PackedMeshTint MeshTints::On(EntityId entity) const

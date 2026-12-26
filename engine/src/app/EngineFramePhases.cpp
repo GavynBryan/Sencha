@@ -1025,6 +1025,9 @@ void Engine::RegisterSimulationFramePhases()
         (void)RunPresentationPhase(engine.Schedule(), config, *ctx.Runtime, entities, zones.Visible,
                                    presentedExtent);
         entities.GetResource<CameraRightingState>().ReportRefusals(rightingLog);
+        // Here and not at extraction, so that a host with no window drops the ones that end.
+        PresentAttachedLights(entities, ctx.Runtime->GetSimulationClock(), rf.Presentation.Alpha);
+        PresentMeshTints(entities, ctx.Runtime->GetSimulationClock(), rf.Presentation.Alpha);
 
 #ifdef SENCHA_ENABLE_UI
         engine.PublishWindowView();
@@ -1280,10 +1283,6 @@ void Engine::RegisterPresentationFramePhases(Game& game)
         // body is drawn at in this same pass.
         PlaceAttachments(entities, ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
         PlaceContactLines(entities, ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
-        PresentAttachedLights(entities, ctx.Runtime->GetSimulationClock(),
-                              ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
-        PresentMeshTints(entities, ctx.Runtime->GetSimulationClock(),
-                         ctx.Runtime->GetCurrentFrame().Presentation.Alpha);
 
         const PlatformServices* platform = engine.TryPlatform();
         const SdlWindow* window = platform != nullptr ? platform->Windows.GetPrimaryWindow() : nullptr;

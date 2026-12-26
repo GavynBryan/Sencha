@@ -5,6 +5,8 @@
 #include <cstddef>
 #include <vector>
 
+class World;
+
 // Narrowest and widest a presented field of view may become, as a multiple of
 // the camera's own: several pulses multiply, and the product stays inside.
 inline constexpr float kCameraFovScaleMin = 0.25f;
@@ -21,7 +23,7 @@ struct CameraFovPulse
 {
     EffectTiming Timing;
     // Only the view this entity owns presents it; none means every view.
-    EntityId Subject;
+    EntityId Subject{};
     // The multiple of the camera's field of view at full strength.
     float Scale = 1.0f;
 };

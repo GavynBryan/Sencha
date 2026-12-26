@@ -433,11 +433,6 @@ Where the target is left out, the mark lands on whatever stands still at the poi
 takes it only if it is within half the mark's `depth` of the point, 5 cm for a mark 0.1 m deep. So a hole in a crate that
 only the shooter has can show on a wall the crate leans against. Replicate what players shoot at.
 
-A prefab or a level replicates an entity by giving it `Replicated` (`NetReplicated`), and has to for anything still that
-content ends: without it, a door that `entity.destroy` ends is gone on the host and stands on every client. Each client
-knows a placed entity as its own copy by the identity the level gave it, so none is made twice. A dynamic body needs no
-mark, since the host shares every one (`docs/physics/rigid-bodies.md`, "Bodies on a client").
-
 ### What persists
 
 Bindings are scene data. Runtime state -- disabled and consumed bits -- rides

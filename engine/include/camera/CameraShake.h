@@ -10,6 +10,8 @@
 #include <optional>
 #include <vector>
 
+class World;
+
 // One profile's offset `elapsed` seconds in, at envelope `level`. A pure
 // function of its arguments: the noise is a function of time and seed.
 [[nodiscard]] CameraViewOffset EvaluateCameraShake(const CameraShakeProfile& profile, std::uint64_t seed,
@@ -29,7 +31,7 @@ struct CameraShakeInstance
 {
     EffectTiming Timing;
     // Only the view this entity owns presents it; none means every view.
-    EntityId Subject;
+    EntityId Subject{};
     CameraShakeProfile Profile;
     float Scale = 1.0f;
     std::uint64_t Seed = 0;

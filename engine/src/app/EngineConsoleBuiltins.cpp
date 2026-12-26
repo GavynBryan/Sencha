@@ -11,6 +11,7 @@
 #include <controller/LookOrientation.h>
 #include <ecs/World.h>
 #include <platform/SdlWindow.h>
+#include <render/MeshTints.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleService.h>
 #include <core/logging/LoggingProvider.h>
@@ -21,7 +22,6 @@
 
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
 #include <profiling/RenderCapture.h>
-#include <render/MeshTints.h>
 
 #include <charconv>
 #include <fstream>

@@ -35,7 +35,8 @@ glow out of `mesh.tint`. A held tint keeps its glow.
 
 ## How it draws
 
-`PresentMeshTints` settles each entity's tints into one, once a frame, before anything is extracted.
+`PresentMeshTints` settles each entity's tints into one, once a frame, before anything is extracted, and
+on a host with no window too, so that what has ended is dropped there.
 Extraction puts it on the entity's draw items as two words (`PackedMeshTint`), and the mesh pass gives them to the
 shader. `SampleBaseColor` and `ResolveEmission` (`mesh_material.glsli`) apply it after the textures, so a dark or a
 textured mesh flashes as brightly as a plain one, and light falls on the tinted colour as it did on the old. A mesh's own
