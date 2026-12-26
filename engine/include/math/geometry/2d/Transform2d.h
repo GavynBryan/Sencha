@@ -120,7 +120,7 @@ struct Transform2d
 		return Transform2d{
 			TransformPoint(other.Position),
 			Rotation + other.Rotation,
-			ComponentScale(Scale, other.Scale)
+			Scale.ScaledBy(other.Scale)
 		};
 	}
 
@@ -148,11 +148,6 @@ private:
 			c * direction.X - s * direction.Y,
 			s * direction.X + c * direction.Y
 		);
-	}
-
-	static constexpr Vec<2, T> ComponentScale(const Vec<2, T>& a, const Vec<2, T>& b)
-	{
-		return Vec<2, T>(a.X * b.X, a.Y * b.Y);
 	}
 };
 

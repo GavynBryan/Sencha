@@ -17,8 +17,10 @@ shows its effect without any game code. The runtime behind it is described in
 | `normal` | vector3, optional | which way a cone faces; the up of whatever emits it when unset or zero |
 | `seed` | int, default 0 | the same seed spawns the same particles; 0 picks new ones each time |
 | `scale` | float, default 1 | how large it plays, 0.01 to 1: where its particles start, how fast they leave and how large they are. Gravity, counts and lifetimes stay, and a contact effect takes the scale too |
+| `color` | vector3, optional | linear red, green and blue, each 0 to 1, that every emitter's `color_over_life` is multiplied by; as authored when unset. A contact effect takes the colour too; a mark it leaves does not |
 
-It only shrinks: author an effect at its largest. It is cosmetic (`AuthoredScope::Cosmetic`): a presentation runs it on each
+It only shrinks: author an effect at its largest. It only darkens, too: an effect played in several colours is
+authored white to gray, and `emissive` brightens it. It is cosmetic (`AuthoredScope::Cosmetic`): a presentation runs it on each
 machine that presents, and nothing in the simulation can read what it does. It
 only queues a spawn; the effect starts in that frame's presentation update and
 ends by itself once its emitters have finished and its last particle has
@@ -37,7 +39,7 @@ A shot's impact falls the way the shot did where it struck, and a splash as wate
 ([particles/runtime.md](../particles/runtime.md), "Which way they fall").
 
 There is no other way to start particles from gameplay: no native spawn call
-and no effect parameters but `scale`, only these two verbs and the placed component.
+and no effect parameters but `scale` and `color`, only these two verbs and the placed component.
 
 ## Holding an effect on an entity: `vfx.attach`
 
@@ -56,6 +58,7 @@ the aura of a charging ability, the smoke from a burning hand.
 | `on_release` | `expire` (default), `destroy`, `continue` | how it ends when let go |
 | `on_target_lost` | `expire` (default), `destroy`, `continue` | how it ends when the target is destroyed |
 | `seed` | int, default 0 | as for `vfx.emit` |
+| `color` | vector3, optional | as for `vfx.emit` |
 
 Its particles fall the way the target does, or the way of what the target hangs from.
 
@@ -67,7 +70,7 @@ lets go of whatever that holder held before. Acquiring again for the same
 holder with the same arguments (a seed of 0 matching whichever was picked) keeps
 the effect playing rather than starting it over, so a late joiner's first sight
 of a held lease changes nothing. An acquire that changes any argument (the
-offset, a policy, the seed) is a new one: the old effect ends by its release
+offset, a policy, the seed, the colour) is a new one: the old effect ends by its release
 policy and the new one starts with what it names, as a camera shake or an audio
 loop starts afresh for each acquire. While the target is not drawn (its zone is not
 visible) the effect holds its emission, and it resumes without drawing a trail
@@ -99,6 +102,7 @@ running game do.
 | `space` | `world` | as for `vfx.attach` |
 | `when_destroyed` | `expire` | what its particles do when the entity is destroyed |
 | `seed` | 0 | the same seed spawns the same particles; 0 picks new ones each time it starts |
+| `color` | white | as for `vfx.emit`. Set while it plays, it colours the particles already out as well |
 
 The component is authored data and nothing more: the playing instance lives in
 the particle runtime, found by the entity. It is never saved as run-time state

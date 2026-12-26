@@ -78,6 +78,16 @@ void SwapChains(ParticleEmitterState& a, ParticleEmitterState& b)
     std::swap(a.StripBroken, b.StripBroken);
 }
 
+
+// Whether a queued request or a playing instance is what `asked` would start, whatever its effect.
+template <typename Started>
+bool StartsAlike(const Started& started, const ParticleSpawnRequest& asked)
+{
+    // A seed of zero picks one at the start, so it matches whichever was picked.
+    return (asked.Seed == 0 || started.Seed == asked.Seed) && started.Color == asked.Color
+        && started.Space == asked.Space && started.OnRelease == asked.OnRelease && started.OnLost == asked.OnLost
+        && started.Anchor == asked.Anchor;
+}
 } // namespace
 
 ParticleRuntime::ParticleRuntime(const ParticleLimits& limits)
@@ -189,6 +199,7 @@ ParticleEffectHandle ParticleRuntime::Start(DataAssetCache& effects, const Parti
     instance.EffectSlot = slot;
     instance.Seed = request.Seed != 0 ? request.Seed : SplitMix64(UnseededState);
     instance.Scale = request.Scale;
+    instance.Color = request.Color;
     instance.Kind = request.Kind;
     instance.Space = request.Space;
     instance.OnRelease = request.OnRelease;
@@ -286,6 +297,12 @@ void ParticleRuntime::SetSuspended(ParticleEffectHandle effect, bool suspended)
     instance->Emission = suspended ? ParticleEmission::Suspended : ParticleEmission::Playing;
 }
 
+void ParticleRuntime::SetColor(ParticleEffectHandle effect, const Vec3d& color)
+{
+    if (ParticleEffectInstance* instance = Instances.Find(effect))
+        instance->Color = color;
+}
+
 void ParticleRuntime::End(ParticleEffectHandle effect, ParticleEndPolicy policy)
 {
     if (ParticleEffectInstance* instance = Instances.Find(effect))
@@ -345,23 +362,14 @@ std::size_t ParticleRuntime::Release(const LeaseOwner& holder, const World& worl
 
 bool ParticleRuntime::Holds(const LeaseOwner& holder, const ParticleSpawnRequest& request) const
 {
-    // A request's seed of zero picks one at the start, so it matches whichever was picked.
-    const auto same = [&](DataAssetHandle effect, std::uint64_t seed, ParticleSimulationSpace space,
-                          ParticleEndPolicy onRelease, ParticleEndPolicy onLost, const ParticleAnchor& anchor) {
-        return effect == request.Effect && (request.Seed == 0 || seed == request.Seed) && space == request.Space
-            && onRelease == request.OnRelease && onLost == request.OnLost && anchor.Entity == request.Anchor.Entity
-            && anchor.Socket == request.Anchor.Socket && anchor.Offset == request.Anchor.Offset;
-    };
     for (const ParticleSpawnRequest& queued : Requests)
-        if (queued.Holder == holder
-            && same(queued.Effect, queued.Seed, queued.Space, queued.OnRelease, queued.OnLost, queued.Anchor))
+        if (queued.Holder == holder && queued.Effect == request.Effect && StartsAlike(queued, request))
             return true;
     bool held = false;
     Instances.ForEach([&](ParticleEffectHandle, const ParticleEffectInstance& instance) {
         held = held
             || (instance.Kind == ParticleInstanceKind::Held && instance.Holder == holder
-                && same(Effects[instance.EffectSlot].Asset, instance.Seed, instance.Space, instance.OnRelease,
-                        instance.OnLost, instance.Anchor));
+                && Effects[instance.EffectSlot].Asset == request.Effect && StartsAlike(instance, request));
     });
     return held;
 }

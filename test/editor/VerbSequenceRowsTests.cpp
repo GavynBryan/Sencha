@@ -124,6 +124,14 @@ TEST_F(VerbSequenceRowsTest, ALaunchIsAddedAimedAtTheActivatorAndGivenADirection
     EXPECT_EQ(Find(rows, "k0.arguments.speed.value")->Value, "14");
 }
 
+TEST_F(VerbSequenceRowsTest, AColorStartsWhiteRatherThanBlack)
+{
+    JsonValue sequence = Must(ActOnVerbSequence(EmptyVerbSequence(), Vocabulary, "commands", "add", "vfx.emit"));
+    sequence = Must(SetVerbSequenceValue(sequence, Vocabulary, "k0.arguments.color.source", "Constant"));
+    EXPECT_EQ(JsonStringify(*sequence.Find("commands")->AsArray()[0].Find("arguments")->Find("color")),
+              R"({"const":[1,1,1]})");
+}
+
 TEST_F(VerbSequenceRowsTest, AValueTheArgumentCannotTakeIsRefused)
 {
     JsonValue sequence = Must(ActOnVerbSequence(EmptyVerbSequence(), Vocabulary, "commands", "add", "movement.launch"));

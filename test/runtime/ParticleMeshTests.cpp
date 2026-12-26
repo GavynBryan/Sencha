@@ -5,6 +5,7 @@
 #include "ParticleTestContent.h"
 
 #include <math/OctahedralVector.h>
+#include <render/PackedColor.h>
 #include <render/extract/ParticleExtraction.h>
 #include <render/static_mesh/GpuStaticMesh.h>
 
@@ -131,6 +132,38 @@ TEST(ParticleMesh, AMeshIsScaledToItsSizeAndNeverReachesPastItsReach)
                 farthest = std::max(farthest, (Placed(instance, corner) - PositionOf(instance)).Magnitude());
         EXPECT_LE(farthest, reach + 1.0e-4f) << mesh;
         EXPECT_GT(farthest, 0.1f - 1.0e-4f) << "and is as large as its size says";
+    }
+}
+
+TEST(ParticleMesh, AnEffectsColorMultipliesWhatItsEmittersAuthored)
+{
+    constexpr Vec3d kAuthored(1.0f, 0.25f, 0.5f);
+    constexpr Vec3d kGiven(0.25f, 1.0f, 0.0f);
+    constexpr std::string_view kColored = R"(, "color_over_life": [ { "at": 0, "color": [1, 0.25, 0.5] } ])";
+    const auto quads = [&](std::string_view extra) {
+        return std::format(R"({{ "emitters": [ {{ "bursts": [ {{ "count": 4 }} ], "lifetime": [10, 10]{}{} }} ] }})",
+                           extra, kColored);
+    };
+    const std::string ribbon = std::format(
+        R"({{ "emitters": [ {{ "render": "ribbon", "rate": 20, "lifetime": [10, 10]{} }} ] }})", kColored);
+    const Meshes meshes;
+    for (const std::string& effect : { MeshEffect(kCube, kColored), quads(""), quads(R"(, "sort": true)"), ribbon })
+    {
+        ParticleTestContent content;
+        const ParticleEffectHandle handle = content.Hold(content.Add("asset://fx/chips.sdata", effect), Vec3d::Zero());
+        content.Follow(handle, Vec3d(0.5f, 0.0f, 0.0f), 0.2);
+        for (const Vec3d& given : { Vec3d::One(), kGiven })
+        {
+            content.Runtime.SetColor(handle, given);
+            ParticleRenderFrame frame;
+            ParticleExtractor{}.Extract(content.Runtime, kView, nullptr, kEverything, frame, meshes.Source());
+            ASSERT_GT(frame.MeshInstances.size() + frame.Instances.size(), 0u) << effect;
+            const std::uint32_t expected = PackColor(kAuthored.ScaledBy(given), 0.0f);
+            for (const ParticleMeshInstance& instance : frame.MeshInstances)
+                EXPECT_EQ(instance.Color & 0xFFFFFFu, expected) << effect;
+            for (const ParticleRenderInstance& instance : frame.Instances)
+                EXPECT_EQ(instance.Color & 0xFFFFFFu, expected) << effect;
+        }
     }
 }
 

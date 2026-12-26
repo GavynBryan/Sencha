@@ -453,6 +453,23 @@ TEST(ParticleCollision, AContactPlaysItsEffectThroughTheSpawnQueueFacingTheSurfa
     EXPECT_EQ(again.Runtime.Find(again.Runtime.Started().front())->Seed, seed) << "its seed derives from the particle's";
 }
 
+TEST(ParticleCollision, AContactEffectTakesTheColorOfTheEffectThatStruck)
+{
+    constexpr Vec3d kColor(1.0f, 0.2f, 0.0f);
+    Surfaces world;
+    world.Floor();
+    ParticleTestContent content;
+    (void)content.Add("asset://splash.sdata", Aimed(2, 1.0f, ""));
+    const DataAssetHandle spray = content.Add(
+        "asset://spray.sdata",
+        Aimed(1, 5.0f, R"("collides": true, "on_contact": "destroy", "contact_effect": "asset://splash.sdata")"));
+    content.Runtime.SetColor(Start(content, spray, Vec3d(0.0f, 1.0f, 0.0f), Vec3d(0.0f, -1.0f, 0.0f)), kColor);
+    content.Runtime.Update(content.Effects, 0.5, world.Around());
+    content.Runtime.Update(content.Effects, 0.0, world.Around());
+    ASSERT_EQ(content.Runtime.Started().size(), 1u);
+    EXPECT_EQ(content.Runtime.Find(content.Runtime.Started().front())->Color, kColor);
+}
+
 TEST(ParticleCollision, ContactEffectsStopAtTheFramesLimit)
 {
     Surfaces world;
