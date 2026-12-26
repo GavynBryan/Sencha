@@ -145,7 +145,7 @@ TEST(DecisionAgentLacks, AnAbilityThatNothingDefinesIsSaidOnceWhetherGrantedOrNo
     EXPECT_EQ(world.KindsOf(world.Seeing()), std::vector<Kind>{ Kind::UndefinedAbility });
 }
 
-TEST(DecisionAgentLacks, AClaimOrAQuestionAboutAlliesNeedsAGroup)
+TEST(DecisionAgentLacks, AClaimNeedsAGroup)
 {
     SensingAgentWorld world;
     const EntityId agent = world.Seeing();
@@ -155,10 +155,16 @@ TEST(DecisionAgentLacks, AClaimOrAQuestionAboutAlliesNeedsAGroup)
     EXPECT_EQ(world.KindsOf(agent), std::vector<Kind>{ Kind::Group }) << "a group that is no tag is none";
     world.Entities.TryGet<ObservationSharing>(agent)->Group = kSquad;
     EXPECT_TRUE(world.LacksOf(agent).empty());
+}
 
-    SensingAgentWorld asking;
-    asking.ActAlso(R"(, "needs": [ { "query": "decision.allies.count", "require": { "min": 1 } } ])");
-    EXPECT_EQ(asking.KindsOf(asking.Seeing()), std::vector<Kind>{ Kind::Group });
+TEST(DecisionAgentLacks, AQuestionAboutAlliesNeedsAGroup)
+{
+    SensingAgentWorld world;
+    const EntityId agent = world.Seeing();
+    world.Step();
+    world.EditTactic(kActTactic, R"({ "ability": "asset://abilities/test/act.sdata",
+        "needs": [ { "query": "decision.allies.count", "require": { "min": 1 } } ] })");
+    EXPECT_EQ(world.KindsOf(agent), std::vector<Kind>{ Kind::Group });
 }
 
 TEST(DecisionAgentLacks, WhatTheFirstOfAProfilesAgentsLacksIsLoggedOnceWhenItFirstDecides)

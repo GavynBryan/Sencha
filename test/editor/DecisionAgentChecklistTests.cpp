@@ -36,6 +36,7 @@
 #include <fstream>
 #include <memory>
 #include <random>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -181,18 +182,26 @@ protected:
         EXPECT_NE(row, nullptr) << key;
         return row != nullptr ? row->Descriptor.Verbs : std::vector<PropertyVerb>{};
     }
-    // An enemy with the hunter's profile and `given`, the only thing in its file.
-    template <typename... Given>
-    void SavePrefab(Given... given)
+    // An enemy with the hunter's profile and nothing else, the only thing in its file.
+    void SavePrefab()
     {
         EditorDocument prefab(Logging);
         prefab.SetContentRoots({ Root });
         prefab.SetAssetEnvironment(Assets);
         const EntityId entity = prefab.GetScene().CreateEntity(Vec3d::Zero());
-        ::World& world = prefab.GetScene().GetRegistry().Components;
-        world.AddComponent(entity, *Entities().TryGet<ProfiledProbe>(Hunter));
-        (world.AddComponent(entity, given), ...);
+        prefab.GetScene().GetRegistry().Components.AddComponent(entity, *Entities().TryGet<ProfiledProbe>(Hunter));
         ASSERT_TRUE(prefab.SaveAs((Root / "hunter.sscene").generic_string()));
+    }
+    void GiveThePrefabEyes()
+    {
+        EditorDocument prefab(Logging);
+        prefab.SetContentRoots({ Root });
+        prefab.SetAssetEnvironment(Assets);
+        ASSERT_TRUE(prefab.Load((Root / "hunter.sscene").generic_string()));
+        const std::span<const EntityId> all = prefab.GetScene().GetAllEntities();
+        ASSERT_EQ(all.size(), 1u);
+        prefab.GetScene().GetRegistry().Components.AddComponent(all.front(), SightSensor{});
+        ASSERT_TRUE(prefab.Save());
     }
     std::vector<std::string> Reported()
     {
@@ -335,7 +344,7 @@ TEST_F(DecisionAgentChecklistTest, APrefabMendedInItsOwnFileIsNoLongerReportedWh
     SavePrefab();
     ASSERT_TRUE(Workspace.ActiveDocument().PlaceSceneInstance(kPrefab, Transform3f::Identity()).IsValid());
     ASSERT_EQ(Reported().size(), 2u);
-    SavePrefab(SightSensor{});
+    GiveThePrefabEyes();
     ASSERT_TRUE(Workspace.ActiveDocument().ReloadDependentSources(std::array{ kPrefab }));
     EXPECT_EQ(Reported().size(), 1u) << "its grants alone";
 }
