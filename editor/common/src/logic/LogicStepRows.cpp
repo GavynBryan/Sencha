@@ -1,6 +1,6 @@
 #include "logic/LogicStepRows.h"
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "logic/LogicExitRows.h"
 #include "logic/LogicMemberRows.h"
 #include "properties/SettingProperties.h"

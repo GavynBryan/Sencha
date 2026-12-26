@@ -1,6 +1,6 @@
 #include "authoring/AbilityReadables.h"
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "vocabulary/VocabularyCatalog.h"
 
 #include <abilities/AbilityValueNames.h>

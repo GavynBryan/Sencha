@@ -17,7 +17,7 @@
 #include <utility>
 #include <unordered_map>
 #include <unordered_set>
-#include "DocumentSerialization.h"
+#include "document/DocumentSerialization.h"
 
 namespace
 {

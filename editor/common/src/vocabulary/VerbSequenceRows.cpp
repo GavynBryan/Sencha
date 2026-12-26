@@ -1,6 +1,6 @@
 #include "vocabulary/VerbSequenceRows.h"
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "logic/LogicCommandRows.h"
 #include "properties/SettingProperties.h"
 #include "vocabulary/AuthoredConditionRows.h"

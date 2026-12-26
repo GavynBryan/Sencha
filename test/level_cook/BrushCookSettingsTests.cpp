@@ -4,7 +4,7 @@
 
 #include "brush/BrushOps.h"
 #include "document/BrushComponents.h"
-#include "document/BrushCookInput.h"
+#include "cook/BrushCookInput.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"

@@ -495,7 +495,7 @@ sources into what the engine loads: the importers, the level bakes, world topolo
 and link validation, hot reload, and the third-party code only they use (bc7enc,
 cgltf, MikkTSpace, nanosvg). It links the engine. The engine includes none of its
 headers and contains none of its code, which two ctests hold: `engine_layering_directions`
-(rule N) and `engine_holds_no_cook`.
+(rule O) and `engine_holds_no_cook`.
 
 - It is a static library, linked by programs only: Kyusu, `kyusu_batch`, `app`, the
   tests, a game's own tools and tests. No game module links it, so a process holds one
@@ -507,6 +507,9 @@ headers and contains none of its code, which two ctests hold: `engine_layering_d
 - Where a cook needs a backend the engine keeps behind a firewall, the engine offers a
   neutral function and the cook calls it: `physics/CollisionShapeBuild.h` for Jolt,
   `navigation/NavTileBuild.h` for Recast.
+- A level is authored and cooked by a library over this one, `sencha_level` (`level/`),
+  which only the editor and the tools link (`editor/ARCHITECTURE.md`, "The authored
+  level is a library").
 - An installed SDK carries it with its headers. `sencha::testing` brings it to a game's
   unit tests; a game's own tool that cooks links `sencha::cook`.
 
@@ -516,13 +519,13 @@ headers and contains none of its code, which two ctests hold: `engine_layering_d
 |-------|------|
 | `IAssetImporter` | Abstract: source bytes in, cooked artifacts out. Pure — no engine state. |
 | `ISourceFileReader` | How an importer reads sources its root file references (a document's stylesheets). Supplied by the driver, mirroring `ICookOutputWriter`. An importer that reads through it **must** list what it read in `ImportResult::AdditionalSources`, because that is what the freshness hash covers — reading a sibling behind the driver's back silently breaks the build cache. |
-| `ContentImporterSet` | Every source importer the engine ships, owned and registered together. For call sites that mean "everything"; a site that deliberately handles one kind keeps naming that one. |
+| `ContentImporterSet` | Every source importer the engine ships, owned and registered together. A level's cook, Kyusu and a game all use it, so a source cooks alike wherever it is cooked. |
 | `AssetImporterRegistry` | Maps file extensions to importers. |
 | `CookedCacheIndex` | Tracks source-hash -> cooked artifacts at `.cooked/index.json` for incremental re-cook. A game never reads it. |
 | `ContentManifestCook` | Lists a content root for a game to mount ("The content manifest"). |
 
 Importers exist for PNG textures, glTF meshes, Blender files (headless export
-to glTF), audio (WAV/OGG), fonts (TTF/OTF → `.sfont`), and authored UI
+to glTF, by a Blender asked for its version once in a process), audio (WAV/OGG), fonts (TTF/OTF → `.sfont`), and authored UI
 (`.rml` plus the stylesheets it imports → one `.sui`).
 
 UI is the first multi-file source, and the reason `ISourceFileReader` and

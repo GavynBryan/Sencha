@@ -2,7 +2,7 @@
 
 #include "data/DataDocument.h"
 #include "data/DataDocumentSet.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 
 #include <optional>
 

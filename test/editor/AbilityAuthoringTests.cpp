@@ -7,7 +7,7 @@
 #include "authoring/AbilityElements.h"
 #include "authoring/AbilityRecipes.h"
 #include "data/DataPath.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "vocabulary/VocabularyCatalog.h"
 
 #include <core/assets/LooseFile.h>

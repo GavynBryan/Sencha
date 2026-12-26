@@ -1,6 +1,6 @@
 #include "logic/LogicVariableRows.h"
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "properties/SettingProperties.h"
 #include "vocabulary/AuthoredValueRows.h"
 

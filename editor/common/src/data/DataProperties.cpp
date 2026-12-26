@@ -6,7 +6,7 @@
 #include "data/DataPatch.h"
 #include "data/DataPath.h"
 #include "data/DataSubtypeAuthoring.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "identity/RandomKey.h"
 #include "properties/PropertyMoveVerbs.h"
 #include "properties/SettingProperties.h"

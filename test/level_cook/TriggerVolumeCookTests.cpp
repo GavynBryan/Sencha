@@ -5,13 +5,13 @@
 
 #include "brush/BrushOps.h"
 #include "document/BrushComponents.h"
-#include "document/DocumentCook.h"
-#include "document/DocumentCookRequest.h"
-#include "document/DocumentCookSnapshot.h"
+#include "cook/DocumentCook.h"
+#include "cook/DocumentCookRequest.h"
+#include "cook/DocumentCookSnapshot.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EntityNameComponent.h"
-#include "document/LinkCook.h"
+#include "cook/LinkCook.h"
 
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
@@ -24,7 +24,7 @@
 #include <physics/components/Collider.h>
 #include <physics/components/FluidVolume.h>
 #include <physics/components/SensorFilter.h>
-#include <project/CookProfile.h>
+#include <cook/CookProfile.h>
 #include <world/identity/PersistentIdComponent.h>
 
 #include <gtest/gtest.h>
@@ -92,7 +92,7 @@ protected:
     std::optional<DocumentCookInput> Cook(std::string* error = nullptr)
     {
         Doc.GetScene().RefreshDerivedTransforms();
-        return CollectLevelCookInput(Doc, Root, 16.0, Logging, nullptr, {},
+        return CollectLevelCookInput(Doc, Root, Logging, nullptr,
                                      DocumentCookOptions{ .Profile = &Profile }, error);
     }
 

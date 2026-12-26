@@ -162,8 +162,8 @@ public:
     // Apply the clipboard's material + projection to every selected face.
     void PasteFaceProjectionToSelection();
 
+    WorldViewSettings WorldView; // World saves it as it closes
     WorldDocument World;
-    WorldViewSettings WorldView;
     ViewportLayout Layout = ViewportLayout::MakeDefault();
     SelectionContext LevelSelection;
     SelectionService Selection;

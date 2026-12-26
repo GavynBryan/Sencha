@@ -20,28 +20,8 @@
 
 namespace
 {
-constexpr std::string_view kWorldScenePlace = "World scene";
 // Hex digits of an identity shown to tell same-named candidates apart.
 constexpr std::size_t kShortIdentity = 6;
-
-struct LoadedDocument
-{
-    const EditorDocument* Document = nullptr;
-    ZoneId Zone;
-    bool WorldScene = false;
-};
-
-// Manifest order, then the world scene: the order a reference is looked for in.
-std::vector<LoadedDocument> LoadedDocuments(WorldDocument& world)
-{
-    std::vector<LoadedDocument> loaded;
-    world.VisitOpenZones([&](ZoneId zone, EditorDocument& document, const ZoneViewState&) {
-        loaded.push_back({ .Document = &document, .Zone = zone, .WorldScene = false });
-    });
-    if (world.IsWorld())
-        loaded.push_back({ .Document = &world.WorldSceneDocument(), .Zone = {}, .WorldScene = true });
-    return loaded;
-}
 
 std::vector<LoadedDocument> DocumentsIn(WorldDocument& world, const EntityReferenceFilter& filter)
 {
@@ -53,15 +33,6 @@ std::vector<LoadedDocument> DocumentsIn(WorldDocument& world, const EntityRefere
         return { *within };
     // A document the world does not hold has no place to name.
     return { LoadedDocument{ .Document = filter.Within, .Zone = {}, .WorldScene = false } };
-}
-
-std::string PlaceOf(const WorldDocument& world, const LoadedDocument& document)
-{
-    if (document.WorldScene)
-        return std::string(kWorldScenePlace);
-    if (!world.IsWorld() || !document.Zone.IsValid())
-        return {};
-    return ZoneDisplayName(world.Manifest(), document.Zone);
 }
 
 bool Admits(const EntityReferenceFilter& filter, const EntityReferenceSubject& subject)
@@ -90,11 +61,6 @@ void TellApartSameNamed(std::vector<EntityReferenceChoice>& sorted)
         first = last;
     }
 }
-
-std::string Placed(std::string name, const std::string& place)
-{
-    return place.empty() ? name : std::format("{} \xC2\xB7 {}", name, place);
-}
 } // namespace
 
 std::vector<EntityReferenceChoice> EntityReferenceCandidates(WorldDocument& world, const EntityReferenceFilter& filter)
@@ -105,7 +71,7 @@ std::vector<EntityReferenceChoice> EntityReferenceCandidates(WorldDocument& worl
         const World& components = std::as_const(document.Document->GetScene().GetRegistry()).Components;
         if (!components.IsRegistered<PersistentIdComponent>())
             continue;
-        const std::string place = PlaceOf(world, document);
+        const std::string place = DocumentPlace(world, document);
         Query<Read<PersistentIdComponent>> identified(components);
         identified.ForEachChunk([&](auto& view) {
             const auto ids = view.template Read<PersistentIdComponent>();
@@ -150,52 +116,6 @@ PersistableRef ReferenceKeptIn(const EditorDocument& holder, const EntityReferen
                                PersistentEntityId target)
 {
     return { .Entity = &named.Document == &holder ? named.Entity : EntityId{}, .Target = target };
-}
-
-EntityReferenceReading ReadEntityReference(WorldDocument& world, std::string_view value, ZoneId expected)
-{
-    EntityReferenceReading reading;
-    if (value.empty())
-    {
-        reading.Text = "None";
-        return reading;
-    }
-    const std::optional<PersistentEntityId> target = PersistentEntityIdFromString(value);
-    if (!target.has_value())
-    {
-        reading.State = EntityReferenceState::Malformed;
-        reading.Text = std::format("Not an identity: {}", value);
-        return reading;
-    }
-    reading.Target = *target;
-    for (const LoadedDocument& document : LoadedDocuments(world))
-    {
-        const EntityId entity = document.Document->GetScene().EntityWithPersistentId(*target);
-        if (!entity.IsValid())
-            continue;
-        reading.State = EntityReferenceState::Loaded;
-        reading.Document = document.Document;
-        reading.Entity = entity;
-        reading.InWorldScene = document.WorldScene;
-        reading.Zone = document.Zone;
-        reading.Text = Placed(EntityLabel(*document.Document, entity), PlaceOf(world, document));
-        return reading;
-    }
-    const std::string id = PersistentEntityIdToString(*target);
-    if (world.IsWorld() && expected.IsValid() && !world.IsZoneOpen(expected))
-    {
-        reading.State = EntityReferenceState::NotLoaded;
-        reading.Zone = expected;
-        reading.Text = std::format("In {}, not loaded", ZoneDisplayName(world.Manifest(), expected));
-        return reading;
-    }
-    const bool someZoneClosed = std::ranges::any_of(world.Manifest().Zones, [&](const ZoneHeader& zone) {
-        return !world.IsZoneOpen(zone.Id);
-    });
-    reading.State = someZoneClosed ? EntityReferenceState::Unlocated : EntityReferenceState::Missing;
-    reading.Text = someZoneClosed ? std::format("Not in a loaded zone \xC2\xB7 {}", id)
-                                  : std::format("Missing \xC2\xB7 {}", id);
-    return reading;
 }
 
 void ShowEntityReference(PropertyNode& node, const EntityReferenceReading& reading)

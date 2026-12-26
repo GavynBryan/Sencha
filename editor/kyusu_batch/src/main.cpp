@@ -9,7 +9,7 @@
 #include "operations/ViewOperations.h"
 #include "operations/WorldZones.h"
 #include "operations/WorldQueries.h"
-#include "ProjectCook.h"
+#include "project/ProjectCook.h"
 #include "ProjectSceneUpgrade.h"
 #include "project/Project.h"
 #include "workspace/EditorWorkspace.h"
@@ -40,13 +40,14 @@ namespace
         "usage: kyusu_batch [--project <file.senchaproj>] (--level <file.sscene> | "
         "--world <file.sworld> [--zone <id or name>]) [--script <file>]\n"
         "       kyusu_batch --reference\n"
-        "       kyusu_batch --project <file.senchaproj> --cook [<scene or world>...]\n"
+        "       kyusu_batch --project <file.senchaproj> --cook [--profile <id>] [<scene or world>...]\n"
         "       kyusu_batch --project <directory> (--upgrade-scenes | --check-scenes)\n"
         "Runs one editor operation per line of the script (stdin without --script) and "
         "writes one line of JSON per answer to stdout. --reference prints every operation "
         "as markdown instead. --cook cooks what is out of date: the scenes a running game "
         "can ask for, then those named, such as levels/arena.sscene, or every world and "
-        "every scene no world holds when none is. --upgrade-scenes rewrites every scene source beneath the "
+        "every scene no world holds when none is. --profile names the cook profile to use "
+        "instead of the project's default. --upgrade-scenes rewrites every scene source beneath the "
         "directory at the current format; --check-scenes lists those that are not and "
         "fails if there is one.\n";
 
@@ -57,6 +58,7 @@ namespace
         std::string World;
         std::string Zone;
         std::string Script;
+        std::string Profile;
         bool        Reference = false;
         bool        Cook = false;
         bool        UpgradeScenes = false;
@@ -72,6 +74,7 @@ namespace
     constexpr ValueFlag kValueFlags[] = {
         { "--project", &Options::Project }, { "--level", &Options::Level },   { "--world", &Options::World },
         { "--zone", &Options::Zone },       { "--script", &Options::Script },
+        { "--profile", &Options::Profile },
     };
 
     struct ModeFlag
@@ -108,7 +111,7 @@ namespace
     bool AreConsistent(const Options& options)
     {
         const auto modes = std::ranges::count_if(kModeFlags, [&](const ModeFlag& mode) { return options.*mode.On; });
-        if (modes > 1 || (!options.CookTargets.empty() && !options.Cook))
+        if (modes > 1 || (!options.Cook && !(options.CookTargets.empty() && options.Profile.empty())))
             return false;
         if (modes == 1)
             return (options.Reference || !options.Project.empty()) && options.Level.empty() && options.World.empty()
@@ -147,7 +150,8 @@ namespace
         ProjectDescriptor project;
         if (!LoadProjectIfNamed(options, project))
             return kCouldNotStart;
-        switch (CookProject(project, options.CookTargets, logging, std::cout))
+        const std::string& profile = options.Profile.empty() ? project.DefaultCookProfile : options.Profile;
+        switch (CookProject(project, options.CookTargets, profile, logging, std::cout))
         {
         case ProjectCookResult::Cooked: return 0;
         case ProjectCookResult::SceneFailed: return kAnswersHadErrors;

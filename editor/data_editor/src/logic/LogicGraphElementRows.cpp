@@ -1,6 +1,6 @@
 #include "logic/LogicGraphElementRows.h"
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "logic/LogicMemberRows.h"
 #include "logic/LogicStepRows.h"
 #include "logic/LogicVariableRows.h"

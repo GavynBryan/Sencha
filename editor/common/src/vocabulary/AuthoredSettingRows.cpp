@@ -1,6 +1,6 @@
 #include "vocabulary/AuthoredSettingRows.h"
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "properties/SettingProperties.h"
 
 #include <core/text/ValueText.h>

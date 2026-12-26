@@ -6,7 +6,7 @@
 #include "WorldZones.h"
 
 #include "document/EditorDocument.h"
-#include "document/LinkCook.h"
+#include "cook/LinkCook.h"
 #include "document/EditorScene.h"
 #include "document/WorldDocument.h"
 
