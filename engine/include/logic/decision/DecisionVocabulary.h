@@ -30,6 +30,14 @@ public:
     SENCHA_DESCRIPTION("Where the agent's current option goes; unavailable when nowhere.")
     std::optional<Vec3d> Destination(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent) const;
 
+    SENCHA_QUERY("decision.arrived")
+    SENCHA_LABEL("Arrived")
+    SENCHA_CATEGORY("Decision")
+    SENCHA_DESCRIPTION("Whether the agent stands where its current option goes, height aside.")
+    std::optional<bool> Arrived(SENCHA_ARG("agent") SENCHA_LABEL("Agent") EntityId agent,
+                                SENCHA_ARG("within") SENCHA_LABEL("Within") SENCHA_UNITS("m") SENCHA_MIN(0)
+                                    float within = 2.0f) const;
+
     SENCHA_QUERY("decision.target")
     SENCHA_LABEL("Decision target")
     SENCHA_PHRASE("{agent}'s target")

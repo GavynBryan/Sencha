@@ -61,15 +61,10 @@ struct DecisionHooks
 {
     // The profile the agent decides by, unchanged where it is until the pass ends; null leaves the agent alone.
     std::function<const DecisionProfile*(const World&, EntityId)> ProfileOf{};
-    // A profile's tactics bound, or bound again: what the game prepares per profile.
-    std::function<void(const DecisionProfile&)> Bound{};
     // Every tick before its clocks run: the game's own clocks, and whether it decides.
     std::function<DecisionTurn(World&, EntityId, float elapsed)> Turn{};
     // It has a target again after having none.
     std::function<void(World&, EntityId)> TargetFound{};
-    // Once the target is known, before anything is measured.
-    std::function<void(World&, EntityId, DecisionAgent&, const ObservationMemoryEntry* target, const Vec3d& position)>
-        Prepare{};
     // The ability of the option it was running has ended.
     std::function<void(World&, EntityId, const DecisionOption& option)> OptionEnded{};
     // It chose an option, or chose a new place for the one it holds. An option refused its first start never
@@ -90,6 +85,8 @@ struct DecisionRunStats
     std::uint32_t Waiting = 0;
     // Walks of the World for a group's members.
     std::uint64_t GroupCounts = 0;
+    // Allies past the kMostDecisionAllies nearest that a deciding agent did not count.
+    std::uint64_t AlliesLeftOut = 0;
     double Seconds = 0.0;
     double WorstSeconds = 0.0;
 };
@@ -131,16 +128,11 @@ public:
     // Releases every asset lease; decisions resume once the next tick binds again.
     void Close();
 
-    // Whether a decision has bound the profile yet.
-    [[nodiscard]] bool HasBound(const DecisionProfile& profile) const;
     // An option by its index, binding the profile first if no decision has;
     // nameless when it does not bind or has no such option.
     [[nodiscard]] DecisionOption OptionAt(const World& world, const DecisionProfile& profile, std::uint32_t option);
     // The group an agent decides with: its ObservationSharing group.
     [[nodiscard]] static GameplayTagId GroupOf(const World& world, EntityId agent);
-    // The group's members in identity order as this pass found them, walking the
-    // World only the first time a pass asks; valid until the next pass begins.
-    [[nodiscard]] std::span<const EntityId> GroupMembers(const World& world, GameplayTagId group);
 
     [[nodiscard]] std::string Describe(EntityId agent) const;
     [[nodiscard]] DecisionRunStats Stats() const;
