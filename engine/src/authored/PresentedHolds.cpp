@@ -4,6 +4,7 @@
 #include <authored/VerbDispatcher.h>
 
 #include <algorithm>
+#include <cassert>
 #include <functional>
 
 void PresentedHolds::BeginPass(std::uint64_t tick)
@@ -48,6 +49,7 @@ PresentedHolds::Hold& PresentedHolds::Name(const PresentedHoldName& name)
 void PresentedHolds::Take(VerbDispatcher& verbs, const PresentedHoldName& name, const CompiledVerbBinding& binding,
                           std::span<const AuthoredValue> inputs, const VerbInvocationSource& source)
 {
+    assert(source.GravityFrame == nullptr && "a hold is taken as the pass ends, when a frame its source names may be gone");
     Hold& hold = Name(name);
     // Another verb's lease is another hold, which taking this one would not replace.
     if (hold.Binding.Verb != binding.Verb)

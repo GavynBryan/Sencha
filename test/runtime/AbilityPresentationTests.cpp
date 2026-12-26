@@ -456,6 +456,82 @@ TEST_F(AbilityPresentation, APresentEntryIsHeldWhileItsPhaseLasts)
     EXPECT_EQ(Glows.Held, 0) << "let go when the phase ended";
 }
 
+TEST_F(AbilityPresentation, WhatALivePhaseHoldsIsKeptThoughNothingNewIsToBeShown)
+{
+    Grant(kGlowing);
+    Step({ { kFire, InputEdgeKind::Press } });
+    for (std::uint64_t tick = 0; tick < 2 * kRefusedHoldRetryTicks; ++tick)
+    {
+        Step();
+        ASSERT_EQ(Glows.Held, 1) << "after " << tick << " ticks";
+    }
+    EXPECT_EQ(Glows.Acquired, 1);
+}
+
+// As taking a mesh off an actor may: what is held goes with what it is on, and the row the actor leaves is another's.
+TEST_F(AbilityPresentation, WhatIsShownOfAnActorStaysItsOwnThoughLettingGoMovesItInMemory)
+{
+    struct MovesItsWearer
+    {
+        World& Entities;
+        EntityId Wearer;
+        int Held = 0;
+
+        VerbAdmission Invoke(const VerbInvocation& invocation)
+        {
+            if (invocation.Step == LeaseStep::Release)
+            {
+                --Held;
+                Entities.AddComponent<AttachmentSet>(Wearer);
+                return VerbAdmission::Accepted;
+            }
+            EntityId target;
+            (void)invocation.Arguments->TryGetEntity(0, target);
+            if (!Entities.IsAlive(target))
+                return VerbAdmission::UnresolvedReference;
+            ++Held;
+            return VerbAdmission::Accepted;
+        }
+    } halo{ Entities, Actor };
+    {
+        VerbRegistrationScope verbs(*FindVerbRegistry(Entities), "halo");
+        VerbDefinition definition;
+        definition.Name = "test.halo";
+        definition.Kind = VerbKind::Lease;
+        definition.Scope = AuthoredScope::Cosmetic;
+        definition.Prediction = AuthoredPrediction::Presentation;
+        definition.Arguments.Children.push_back(MakeDataField(DataFieldKind::Entity, "target", "Target"));
+        definition.HeldOn = 0;
+        (void)verbs.Declare(std::move(definition));
+        ASSERT_TRUE(verbs.Commit());
+    }
+    const VerbBindingToken worn = Verbs->Bind(Verbs->Registry().Find("test.halo"), halo);
+    ASSERT_TRUE(Present(R"({ "cues": [ { "key": "k_halo", "cue": "cue.glow", "sustain": [
+        { "lease": "test.halo", "arguments": { "target": { "port": "target" } } } ] } ] })", "asset://cues/halo.sdata")
+                    .empty());
+    const EntityId struck = Entities.CreateEntity();
+    Grant(kGlowing);
+    Step({ { kFire, InputEdgeKind::Press } }, false);
+    AbilityActivations& activations = Entities.GetResource<AbilityActivations>();
+    activations.Record(*std::as_const(Entities).TryGet<ActiveAbilities>(Actor), 0).LastTarget = struck;
+    Steps(static_cast<int>(kAbilityCueWindowTicks) + 2);
+    ASSERT_EQ(halo.Held, 1);
+
+    // Not seen yet, and its one cue is too old to show then. Taken for one already followed, it would show it.
+    const EntityId behind = Entities.CreateEntity();
+    Entities.AddComponent<LocalTransform>(behind, LocalTransform{});
+    Entities.AddComponent<LookOrientation>(behind, LookOrientation{});
+    Entities.AddComponent<InputActionSourceRef>(behind, InputActionSourceRef{});
+    Entities.AddComponent<AbilityGrants>(behind, AbilityGrants{});
+    const GameplayTagId shot = Entities.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
+    AppendSourcedCue(Entities, behind, 1, behind, {}, AbilityCueEntry{ .Cue = shot, .Tick = 0, .Target = {} });
+    Entities.DestroyEntity(struck);
+    Step();
+    EXPECT_EQ(halo.Held, 0);
+    EXPECT_TRUE(Entities.HasComponent<AttachmentSet>(Actor));
+    EXPECT_TRUE(Showings.Calls.empty());
+}
+
 TEST_F(AbilityPresentation, AShortActivationIsPresentedThroughItsLinger)
 {
     Grant(R"({

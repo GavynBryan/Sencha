@@ -4591,4 +4591,4 @@ phase that presents something. The codecs of
 `VerbInvocation::GravityFrame` is set for each cosmetic verb it calls and each cosmetic lease it acquires, so an operation
 reads it and never asks the producer. `GravityFrameOfRoot` (`world/GravityFrame.h`) finds the frame of what an entity hangs
 from, `GravityFrameForEffect` leaves out a turn that is only about up, and `net/NetGravityFrame.h` puts a frame into a
-message. `kNetProtocolVersion` is 25 and the replication table hash moves. No save, scene or cooked format changes.
+message. `PresentedHolds::Take` asserts that its source names no frame. `kNetProtocolVersion` is 25 and the replication table hash moves. No save, scene or cooked format changes.

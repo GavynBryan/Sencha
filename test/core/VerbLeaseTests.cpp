@@ -3,9 +3,11 @@
 // cannot reach a gameplay operation, only a lease that completes is asked how it
 // stands, and a hold whose owner has ended is released.
 
+#include <authored/PresentedHolds.h>
 #include <authored/VerbBindingCompiler.h>
 #include <authored/VerbDispatcher.h>
 #include <ecs/World.h>
+#include <world/GravityFrame.h>
 
 #include <gtest/gtest.h>
 
@@ -296,3 +298,19 @@ TEST_F(VerbLeaseTest, OnlyALeaseCompletes)
 {
     EXPECT_FALSE(Declare(Verbs, { .Name = "test.once", .Completes = true }));
 }
+
+#ifndef NDEBUG
+// It is kept until the pass ends, and what the frame was borrowed from need not be.
+TEST_F(VerbLeaseTest, AHoldWhoseSourceNamesAGravityFrameIsRefusedLoudly)
+{
+    ASSERT_TRUE(Declare(Verbs, { .Name = "test.glow", .Kind = VerbKind::Lease, .Scope = AuthoredScope::Cosmetic,
+                                 .Prediction = AuthoredPrediction::Presentation }));
+    VerbDispatcher dispatcher(Verbs);
+    PresentedHolds holds("test");
+    const CompiledVerbBinding glow = Compile("test.glow");
+    const GravityFrame passing;
+    holds.BeginPass(1);
+    EXPECT_DEATH(holds.Take(dispatcher, { .Of = EntityId{ 1, 1 } }, glow, {}, { .GravityFrame = &passing }),
+                 "as the pass ends");
+}
+#endif
