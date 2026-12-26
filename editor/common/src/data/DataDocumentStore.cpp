@@ -2,6 +2,7 @@
 
 #include "data/DataAssetFiles.h"
 #include "documents/DocumentSourceSet.h"
+#include "properties/AssetCandidates.h"
 
 #include <assets/cook/AssetFiles.h>
 #include <assets/data/DataDefinitionStaging.h>
@@ -272,6 +273,16 @@ std::vector<std::string> DataDocumentStore::DataAssetPaths(std::string_view subt
         paths.push_back(path);
     }
     std::ranges::sort(paths);
+    return paths;
+}
+
+std::vector<std::string> DataDocumentStore::AssetPaths(AssetType type, std::string_view dataSubtype) const
+{
+    if (type == AssetType::Data)
+        return DataAssetPaths(dataSubtype);
+    std::vector<std::string> paths;
+    for (AssetCandidate& candidate : FindAssetCandidates(Assets.Registry, type, dataSubtype))
+        paths.push_back(std::move(candidate.Path));
     return paths;
 }
 

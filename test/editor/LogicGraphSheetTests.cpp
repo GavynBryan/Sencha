@@ -51,7 +51,7 @@ constexpr std::string_view kDoorData = R"({
     { "key": "shut",
       "exits": [{ "key": "left", "on_event": "sensor.exit", "at": { "slot": "button" }, "as": "press",
                   "when": [{ "not": { "gone": { "result": "press", "member": "activator" } } }], "to": "waiting" },
-                { "key": "bored", "when": [{ "gone": { "result": "press", "member": "activator" } }], "to": "waiting" }],
+                { "key": "bored", "when": [{ "gone": { "variable": "caller" } }], "to": "waiting" }],
       "steps": [
         { "key": "pressed", "on_event": "sensor.enter", "at": { "slot": "button" }, "as": "press",
           "when": [{ "not": { "gone": { "result": "press", "member": "activator" } } }], "next": "remember" },
@@ -278,12 +278,14 @@ TEST_F(LogicGraphSheetTest, ANameGivenAgainIsGivenEverywhere)
     EXPECT_TRUE(Problems().empty()) << Problems().front();
 
     EXPECT_EQ(Give("$.data.states[1].key", "idle"), PropertyEditResult::Refused) << "taken";
-    EXPECT_EQ(Give("$.data.slots[2].key", ""), PropertyEditResult::Refused);
+    for (const std::string_view noKey : { "", "two words", "a}b" })
+        EXPECT_EQ(Give("$.data.slots[2].key", noKey), PropertyEditResult::Refused) << noKey;
 }
 
 TEST_F(LogicGraphSheetTest, AnAnswerGivenAnotherNameIsReadByItWhereItCanBeRead)
 {
     Show("door", DocumentOf(kDoorData));
+    ASSERT_TRUE(Problems().empty()) << Problems().front();
     const auto readBy = [this](std::string_view list, std::size_t index) {
         const std::string said = Said(*State(1).Find(list)->AsArray()[index].Find("when"));
         return said.substr(said.find(R"("result":)"), std::string_view(R"("result":"press")").size());
@@ -291,12 +293,12 @@ TEST_F(LogicGraphSheetTest, AnAnswerGivenAnotherNameIsReadByItWhereItCanBeRead)
     ASSERT_EQ(Give(KeyOfStep("pressed") + ".as", "shove"), PropertyEditResult::Applied);
     EXPECT_EQ(Step("remember").Find("to")->Find("result")->AsString(), "shove");
     EXPECT_EQ(readBy("steps", 0), R"("result":"shove")") << "a step reads what it heard itself";
-    EXPECT_EQ(readBy("exits", 1), R"("result":"shove")");
     EXPECT_EQ(readBy("exits", 0), R"("result":"press")") << "this one heard something of its own by that name";
 
     ASSERT_EQ(Give("$.data.states[1].exits[0].as", "leave"), PropertyEditResult::Applied);
     EXPECT_EQ(readBy("exits", 0), R"("result":"leave")");
-    EXPECT_EQ(readBy("exits", 1), R"("result":"shove")");
+    EXPECT_EQ(readBy("steps", 0), R"("result":"shove")");
+    EXPECT_TRUE(Problems().empty()) << Problems().front();
 
     EXPECT_EQ(Give(KeyOfStep("pressed") + ".as", "other"), PropertyEditResult::Refused) << "taken";
     EXPECT_EQ(Step("remember").Find("to")->Find("result")->AsString(), "shove");
@@ -439,6 +441,57 @@ TEST_F(LogicGraphSheetTest, WhatOneThatInheritsChangedCanBeRevertedToWhatItInher
     EXPECT_EQ(express.WholeData()->Find("start")->AsString(), "resting");
 }
 
+TEST_F(LogicGraphSheetTest, WhatOneThatInheritsClearedCanBeRevertedToWhatItInherits)
+{
+    DataDocument& express = Show("express", std::string(kExpressDocument));
+    constexpr std::string_view tell = "$.data.states{moving}.steps{tell}";
+    ASSERT_EQ(Give(std::string(tell) + ".next", "None"), PropertyEditResult::Applied);
+    ASSERT_NE(Said(*express.Data()).find("null"), std::string::npos) << "it says only that there is none";
+    ASSERT_TRUE(Offers(Row(tell), "revert"));
+    ASSERT_EQ(Properties->Act(tell, "revert", {}), PropertyEditResult::Applied);
+    EXPECT_EQ(Said(*express.Data()), "{}");
+}
+
+TEST_F(LogicGraphSheetTest, AnExitThatWaitsForNoEventSaysNothingOfOne)
+{
+    constexpr std::string_view called = "$.data.states[0].exits[0]";
+    const std::string at = std::string(called) + ".at";
+    const auto shows = [&](std::string_view key) {
+        return std::ranges::any_of(All(), [&](const PropertyNode& row) { return row.Key.starts_with(key); });
+    };
+    ASSERT_TRUE(shows(at));
+    ASSERT_EQ(Give(std::string(called) + ".on_event", "Nothing"), PropertyEditResult::Applied);
+    const JsonValue& exit = State(0).Find("exits")->AsArray()[0];
+    EXPECT_EQ(exit.Find("at"), nullptr) << Said(exit);
+    EXPECT_FALSE(shows(at));
+    EXPECT_FALSE(shows(std::string(called) + ".anywhere"));
+    EXPECT_FALSE(shows(std::string(called) + ".as"));
+    EXPECT_TRUE(shows(std::string(called) + ".when"));
+}
+
+TEST_F(LogicGraphSheetTest, ATypedNumberIsKeptWhenItIsSetByNothingAgain)
+{
+    const std::string weight = KeyOfStep("pick") + ".options.0.weight";
+    ASSERT_EQ(Give(weight, "5"), PropertyEditResult::Applied);
+    ASSERT_EQ(Row(weight + ".param").Value, "Nothing");
+    (void)Give(weight + ".param", "Nothing");
+    EXPECT_EQ(Row(weight).Value, "5");
+    ASSERT_EQ(Give(weight + ".param", "settle"), PropertyEditResult::Applied);
+    ASSERT_EQ(Give(weight + ".param", "Nothing"), PropertyEditResult::Applied);
+    EXPECT_NE(Row(weight).Value, "5");
+}
+
+TEST_F(LogicGraphSheetTest, AProblemIsAtTheSlotOrStepItNamesAndNotOneNamedAlike)
+{
+    Show("alike", DocumentOf(R"({
+        "slots": [{ "key": "car" }, { "key": "gate", "component": "test.never_registered" }],
+        "states": [{ "key": "shut", "steps": [{ "key": "pause", "wait": 1.0 }, { "key": "pause-2", "wait": 1.0 }] }] })"));
+    std::set<std::string> at;
+    for (const DataValidationError& problem : Lift->ValidationErrors())
+        at.insert(problem.Path);
+    EXPECT_EQ(at, (std::set<std::string>{ "$.data.slots[1]", "$.data.states[0].steps[0]", "$.data.states[0].steps[1]" }));
+}
+
 TEST_F(LogicGraphSheetTest, ANameGivenAgainIsOneStepToUndo)
 {
     const std::string before = Said(*Lift->Data());
@@ -459,10 +512,10 @@ TEST_F(LogicGraphSheetTest, ANewGraphIsMadeEditedSavedAndReadAgainAsItWas)
     ASSERT_EQ(Give("$.data.states[0].key", "ringing"), PropertyEditResult::Applied);
     const std::string edited = Said(*Lift->Data());
     ASSERT_FALSE(Lift->IsSemanticallyValid());
-    EXPECT_NE(Lift->ValidationErrors().front().Message.find("wait"), std::string::npos)
+    EXPECT_NE(Lift->ValidationErrors().front().Message.find("nothing leads to this step"), std::string::npos)
         << Lift->ValidationErrors().front().Message;
     ASSERT_EQ(Sources.Save(Set->RefOf(*Lift)).Status, DocumentSaveStatus::SavedWithProblems)
-        << "its wait says no time yet";
+        << "nothing leads to its one step yet";
 
     ASSERT_TRUE(Set->Close(*Set->IndexOf(path), DirtyDisposition::Discard, error)) << error;
     Lift = &Open(path);

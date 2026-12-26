@@ -25,3 +25,5 @@ inline constexpr std::string_view Point = "point"; // at the entity, in a view
 // reads and offers its target for selection.
 [[nodiscard]] PropertyNode EntityReferenceProperty(std::string key, std::string label, std::string value,
                                                    std::string none, std::string tooltip = {});
+// One reference of several entities that differ on it: no one value, and still something to clear.
+[[nodiscard]] PropertyNode MixedEntityReferenceProperty(std::string key, std::string label, std::string tooltip = {});

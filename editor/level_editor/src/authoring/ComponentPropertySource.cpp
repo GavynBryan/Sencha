@@ -110,6 +110,16 @@ void Agree(PropertyNode& node, const std::vector<std::string>& values)
     node.Value = node.Mixed ? std::string{} : values.front();
 }
 
+// `read` with what its holders agree on.
+PropertyNode ReferenceRow(PropertyNode read)
+{
+    PropertyDescriptor& told = read.Descriptor;
+    if (read.Mixed)
+        return MixedEntityReferenceProperty(std::move(read.Key), std::move(told.Label), std::move(told.Tooltip));
+    return EntityReferenceProperty(std::move(read.Key), std::move(told.Label), std::move(read.Value), "None",
+                                   std::move(told.Tooltip));
+}
+
 // Whether every holder reads as the first does, for the whole field or one of
 // its numbers. Equal bytes read alike; bytes that differ may still read alike
 // (0 and -0), so only those are read, stopping at the first that differs.
@@ -422,10 +432,7 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
                 for (const std::byte* held : bytes)
                     values.push_back(ReferenceText(field, held));
                 Agree(node, values);
-                PropertyNode reference =
-                    EntityReferenceProperty(std::move(node.Key), std::move(node.Descriptor.Label),
-                                            std::move(node.Value), "None", std::move(node.Descriptor.Tooltip));
-                reference.Mixed = node.Mixed;
+                PropertyNode reference = ReferenceRow(std::move(node));
                 offerReset(reference);
                 group.Children.push_back(std::move(reference));
                 continue;
@@ -967,8 +974,13 @@ std::optional<std::string> ComponentPropertySource::ReferenceValue(std::string_v
     if (const std::optional<Field> field = Resolve(key); field.has_value() && field->Leaf->EntityReference)
     {
         const World& world = std::as_const(WorldDoc.FocusDocument().GetScene().GetRegistry()).Components;
-        const auto* component = static_cast<const std::byte*>(world.GetComponentRaw(Entity(), field->Component));
-        return component != nullptr ? std::optional(ReferenceText(*field->Leaf, component)) : std::nullopt;
+        std::vector<std::string> values;
+        for (const EntityId entity : Entities())
+            if (const void* component = world.GetComponentRaw(entity, field->Component); component != nullptr)
+                values.push_back(ReferenceText(*field->Leaf, static_cast<const std::byte*>(component)));
+        PropertyNode read;
+        Agree(read, values);
+        return values.empty() ? std::nullopt : std::optional(std::move(read.Value));
     }
     const AdapterProperty property = AdapterPropertyOf(key);
     if (property.Adapter == nullptr || !property.Holder.IsValid())

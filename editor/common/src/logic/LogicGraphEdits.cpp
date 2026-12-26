@@ -8,6 +8,7 @@
 #include "logic/LogicStepRows.h"
 
 #include <core/json/JsonParser.h>
+#include <core/metadata/DataSchema.h>
 
 #include <algorithm>
 #include <array>
@@ -143,11 +144,13 @@ bool RenameLogicGraphElement(JsonValue& data, const LogicGraphElement& element, 
     const GraphList* list = ListNamed(element.List);
     JsonValue* where = WhereNamed(data, element.List, element.State);
     JsonValue* renamed = FindLogicGraphElement(data, element);
-    if (list == nullptr || where == nullptr || renamed == nullptr || key.empty())
+    if (list == nullptr || where == nullptr || renamed == nullptr)
         return false;
     const std::string before = ReadMemberString(*renamed, kKey);
     if (before == key)
         return true;
+    if (!IsValidStableKey(key))
+        return false;
     const std::vector<std::string> taken = KeysBeside(*where, element.List);
     if (std::ranges::find(taken, key) != taken.end())
         return false;
@@ -173,19 +176,17 @@ void FollowLogicAnswer(JsonValue& data, const LogicGraphElement& element, std::s
     const std::string now = answering != nullptr ? ReadMemberString(*answering, kAnswer) : std::string();
     if (before.empty() || now.empty())
         return;
-    // Only the exit itself reads what it heard.
+    // Only the exit itself reads what it heard, and it reads no step's answer.
     if (element.List == kLogicStateExits)
     {
         ReplaceLogicReferences(*answering, LogicReferenceKind::Answer, before, now);
         return;
     }
     JsonValue& state = *FindState(data, element.State);
-    for (const std::string_view list : { kLogicFlowSteps, kLogicStateHolds, kLogicStateExits })
+    for (const std::string_view list : { kLogicFlowSteps, kLogicStateHolds })
         if (JsonValue* elements = FindMember(state, list); elements != nullptr && elements->IsArray())
             for (JsonValue& each : elements->AsArray())
-                // An exit that heard something by that name reads its own.
-                if (list != kLogicStateExits || ReadMemberString(each, kAnswer) != before)
-                    ReplaceLogicReferences(each, LogicReferenceKind::Answer, before, now);
+                ReplaceLogicReferences(each, LogicReferenceKind::Answer, before, now);
 }
 
 bool AddLogicGraphElement(JsonValue& data, std::string_view list, std::size_t state, std::string_view choice,

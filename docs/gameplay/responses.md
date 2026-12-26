@@ -80,9 +80,10 @@ Each binding is a card: what it **Answers**, where that is **Happening at**
 **Cooldown** and what the cooldown applies to (the binding, or each
 instigator), then **Only when** -- conditions, all of which must hold -- and
 **Then** -- commands in order. *Add Condition* offers "Entity has…", "Tag is…"
-where the event carries a tag, "Value is…", the groups "All of…", "Any of…" and
-"Not…", and every query that answers true or false or a number. A value or a
-number query is held against each comparison it is given. Each argument is a
+where a tag can be read, from the event or anything else, "Entity is gone",
+"Value is…", the groups "All of…", "Any of…" and "Not…", and every query that
+answers true or false or a number. A value is held against each comparison it is
+given, and a number query between **At least** and **At most**. Each argument is a
 constant, a port, a slot, a query's answer, what an earlier command answered, or
 an entity picked by name from any loaded zone or by clicking it in a view, and
 stored as its persistent identity (clearing one the command may go without unsets

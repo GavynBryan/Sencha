@@ -173,6 +173,8 @@ bool WorkspaceInteractionRuntime::PickEntity(EntityPick pick)
     Tools->PutBack();
     EntityPicking.WaitFor(std::move(pick));
     Tools->Borrow(EntityPicking);
+    // What asked was about what is selected now.
+    PickEnds = Context->Selection.Subscribe([this](const SelectionSnapshot&) { Tools->PutBack(); });
     return true;
 }
 
