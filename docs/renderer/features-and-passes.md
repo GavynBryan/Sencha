@@ -50,8 +50,8 @@ Returning `false` is for "this feature cannot record legal commands".
 ```cpp
 enum class RenderPhase : uint8_t
 {
-    Offscreen = 0, MainColor = 1, Blended = 2, Post = 3, Output = 4,
-    ApplicationUi = 5, Screen = 6, DevelopmentOverlay = 7, Count
+    Offscreen = 0, MainColor = 1, Mirrored = 2, Blended = 3, Post = 4, Output = 5,
+    ApplicationUi = 6, Screen = 7, DevelopmentOverlay = 8, Count
 };
 ```
 
@@ -59,7 +59,8 @@ enum class RenderPhase : uint8_t
 |---|---|---|
 | `Offscreen` | none is opened. The feature owns its own passes, targets, and image barriers | `ShadowRenderFeature`, `SkinnedPoseRenderFeature`, `UiTextureRenderFeature`, `FluidRippleRenderFeature`, `LinkedViewRenderFeature`, `EditorRenderFeature` |
 | `MainColor` | the scene target plus depth scope is already open | `SkyRenderFeature`, `ParticleMeshRenderFeature`, `MeshRenderFeature`, `LinkedViewCompositeFeature` |
-| `Blended` | the scene target is open, over every opaque surface. The depth is tested and not written; when a feature here answers `ReadsOfScene`, the scope is one of its own, `FrameContext::SceneDepthBindless` names the depth and, if its colour was asked for, `SceneColorBindless` a copy of the opaque scene | `BlendedMeshRenderFeature`, `ParticleRenderFeature` |
+| `Mirrored` | an image of its own is open, half as wide and high as the scene, clear and with no depth. Recorded only when a `Blended` feature's `ReadsOfScene` asks for it, with the scene's depth and copy to read | `MirroredMeshRenderFeature` |
+| `Blended` | the scene target is open, over every opaque surface. The depth is tested and not written; when a feature here answers `ReadsOfScene`, the scope is one of its own, `FrameContext::SceneDepthBindless` names the depth and, if its colour was asked for, `SceneColorBindless` a copy of the opaque scene. `MirroredBindless` names what `Mirrored` drew | `BlendedMeshRenderFeature`, `ParticleRenderFeature` |
 | `Post` | none is opened. The feature owns its own passes, reading the scene through `FrameContext` | `PostRenderFeature` |
 | `Output` | the swapchain scope is already open, and this is its first draw | `OutputRenderFeature` |
 | `ApplicationUi` | the same swapchain scope | `UiRenderFeature` |
@@ -141,6 +142,11 @@ Draws the same queue's blended items through the mesh feature's pass
 (`MeshForwardPass::DrawBlended`), farthest first. It reads of the opaque scene what the shaders of the
 view's items are registered to (`SceneReads`)
 ([material-shaders.md](material-shaders.md)), and never in a debug view.
+
+### `MirroredMeshRenderFeature` (Mirrored)
+
+Draws those of the same items whose shader has a mirrored stage, by that stage, for their surfaces to read
+(`MeshForwardPass::DrawMirrored`; [reflections.md](reflections.md#looking-in-the-frame-first)).
 
 These features wrap their `OnDraw` body in a `CpuScopeTimer` and, when the mode
 is Gpu or above, in a debug label plus a GPU timestamp scope.
