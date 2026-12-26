@@ -1,8 +1,22 @@
 #include "data/DeclaredParameters.h"
 
 #include "data/DataDocumentStore.h"
+#include "data/DataPath.h"
 
-const std::vector<AuthoredParameter>* DeclaredParameters::Of(std::string_view virtualPath) const
+#include <core/assets/AssetRefCodec.h>
+#include <core/metadata/DataSchema.h>
+
+#include <format>
+#include <optional>
+
+std::string DeclaredParameters::AssetNamedBy(const JsonValue& record, const DataFieldSchema& list) const
+{
+    const JsonValue* named = FindDataValue(record, std::format("{}.{}", kDataPathRoot, list.Reference.ParametersOf));
+    const std::optional<AssetRef> ref = named != nullptr ? AssetRefFromJson(*named) : std::nullopt;
+    return ref ? Store.Current(*ref).Path : std::string{};
+}
+
+const DeclaredParameters::Reading* DeclaredParameters::Of(std::string_view virtualPath) const
 {
     if (ReadAt != Store.Revision())
     {
@@ -14,15 +28,16 @@ const std::vector<AuthoredParameter>* DeclaredParameters::Of(std::string_view vi
     auto held = ByAsset.find(virtualPath);
     if (held == ByAsset.end())
         held = ByAsset.emplace(std::string(virtualPath), Read(virtualPath)).first;
-    return held->second ? &*held->second : nullptr;
+    return &held->second;
 }
 
-std::optional<std::vector<AuthoredParameter>> DeclaredParameters::Read(std::string_view virtualPath) const
+DeclaredParameters::Reading DeclaredParameters::Read(std::string_view virtualPath) const
 {
+    Reading reading;
     const std::optional<JsonValue> data = Store.ComposedData(virtualPath);
-    std::vector<AuthoredParameter> declared;
-    std::string error;
-    if (!data || !ReadDeclaredParameters(*data, declared, error))
-        return std::nullopt;
-    return declared;
+    if (!data)
+        reading.Error = "the file cannot be read";
+    else
+        (void)ReadDeclaredParameters(*data, reading.Parameters, reading.Error);
+    return reading;
 }

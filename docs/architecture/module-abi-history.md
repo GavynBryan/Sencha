@@ -4606,8 +4606,8 @@ scene that holds one is cooked again. No save or wire format changes.
 
 ## v264
 
-**A setting says what it is.** `AuthoredParameter` gains `Label`, `Summary`, `Units`, `Min` and `Max`; a default or a given
-value past a limit is refused wherever parameters are checked. `DataReferenceConstraints::ParametersOf`
+**A setting says what it is.** `AuthoredParameter` gains `Label`, `Summary`, `Units`, `Min`, `Max` and `Whole`; a default or a
+given value past a limit, or a fraction of what is whole, is refused wherever parameters are checked. `DataReferenceConstraints::ParametersOf`
 (`SENCHA_PARAMETERS_OF`) says which asset declares what a list of `AuthoredParameterValue` gives, so an editor can show
 that asset's settings in its place, and `AuthoredParameterValuesField` takes it. `ReadDeclaredParameters` reads what a
 definition declares. `SENCHA_TITLED_BY` names the member a list's records are titled by. `UiRow` gains

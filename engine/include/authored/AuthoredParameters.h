@@ -66,7 +66,11 @@ struct SENCHA_RECORD AuthoredParameter
     SENCHA_FIELD("max") SENCHA_LABEL("Maximum") SENCHA_TOOLTIP("The most it may be given; open when off.")
     std::optional<double> Max{};
 
-    // Refuses a default of the wrong kind for the type or outside the limits, and limits on text.
+    SENCHA_FIELD("whole") SENCHA_LABEL("Whole number") SENCHA_TOOLTIP("It counts something, so no fraction of one is given.")
+    SENCHA_OPTIONAL
+    bool Whole = false;
+
+    // Refuses a default of the wrong kind for the type or that it could not be given, and limits on text.
     static std::string Finish(AuthoredParameter& parameter);
     bool operator==(const AuthoredParameter&) const = default;
 };

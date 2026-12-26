@@ -60,8 +60,8 @@ struct PropertyDescriptor
     // A group whose children are worth knowing about but not worth reading
     // every time: presented closed until opened.
     bool Folded = false;
-    // Holds another value than the one it would have untouched here: what it
-    // inherits, or what its definition gives it. A verb leads back.
+    // Given here, rather than left as it is inherited or as its definition has
+    // it, even where the two agree. A verb leads back.
     bool Changed = false;
     // Names a purpose-built editor that presents this property instead of the
     // generic one; empty for the generic one.

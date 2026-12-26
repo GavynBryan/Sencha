@@ -356,7 +356,7 @@ evaluations and tactics do, through `authored/AuthoredParameters.h`:
   is `number` (when left out), `string` or `tag`, and a string or tag has
   `default_text` in place of `default` (`AuthoredParameter`). `label` and `summary` say
   what an editor calls it and what it does; a number may have `units`, and `min` and `max`,
-  which hold for its default and for every value given.
+  which hold for its default and for every value given; one that counts something is `whole`.
 - It **uses** one by writing `{ "param": key }` where the value goes.
 - A user **gives** values: `[ { "key", "value" } ]`, or `"text"` for a string or tag
   (`AuthoredParameterValue`). What it does not give keeps its default.

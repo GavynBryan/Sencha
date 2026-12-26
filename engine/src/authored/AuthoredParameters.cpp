@@ -3,14 +3,17 @@
 #include <authored/AuthoredDataRead.h>
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <utility>
 
 namespace
 {
-    // Empty, or why `value` lies outside the parameter's limits.
-    std::string LimitProblem(const AuthoredParameter& parameter, double value)
+    // Empty, or why the parameter may not be the number `value`.
+    std::string NumberProblem(const AuthoredParameter& parameter, double value)
     {
+        if (parameter.Whole && value != std::floor(value))
+            return std::format("is {}, not a whole number", value);
         if (parameter.Min && value < *parameter.Min)
             return std::format("is {}, below its least of {}", value, *parameter.Min);
         if (parameter.Max && value > *parameter.Max)
@@ -85,11 +88,11 @@ std::string AuthoredParameter::Finish(AuthoredParameter& parameter)
         return "a number's default is 'default'";
     if (parameter.Type != AuthoredParameterType::Number && parameter.Default != 0.0)
         return "a string's or tag's default is 'default_text'";
-    if (parameter.Type != AuthoredParameterType::Number && (parameter.Min || parameter.Max || !parameter.Units.empty()))
-        return "only a number has 'min', 'max' and 'units'";
+    if (parameter.Type != AuthoredParameterType::Number && (parameter.Min || parameter.Max || parameter.Whole || !parameter.Units.empty()))
+        return "only a number has 'min', 'max', 'whole' and 'units'";
     if (parameter.Min && parameter.Max && *parameter.Min > *parameter.Max)
         return "'min' exceeds 'max'";
-    if (const std::string problem = LimitProblem(parameter, parameter.Default);
+    if (const std::string problem = NumberProblem(parameter, parameter.Default);
         parameter.Type == AuthoredParameterType::Number && !problem.empty())
         return "its default " + problem;
     return {};
@@ -131,7 +134,7 @@ std::string AuthoredParameterProblem(std::span<const AuthoredParameter> declared
     const bool number = found->Type == AuthoredParameterType::Number;
     if (number != given.Value.has_value())
         return number ? "is a number, not text" : "is text, not a number";
-    return number ? LimitProblem(*found, *given.Value) : std::string{};
+    return number ? NumberProblem(*found, *given.Value) : std::string{};
 }
 
 bool FillAuthoredParameters(const JsonValue& document, std::span<const AuthoredParameter> declared,

@@ -105,12 +105,15 @@ TEST(AuthoredParameters, WhatCannotBeFilledIsAllReported)
 TEST(AuthoredParameters, AValueAtALimitIsTakenAndOnePastItIsNot)
 {
     const std::vector<AuthoredParameter> declared{ { .Key = "turn", .Default = 90.0, .Min = 0.0, .Max = 180.0 },
-                                                   { .Key = "least", .Min = 0.0 } };
+                                                   { .Key = "least", .Min = 0.0 },
+                                                   { .Key = "count", .Default = 2.0, .Whole = true } };
     EXPECT_EQ(AuthoredParameterProblem(declared, { .Key = "turn", .Value = 0.0 }), "");
     EXPECT_EQ(AuthoredParameterProblem(declared, { .Key = "turn", .Value = 180.0 }), "");
     EXPECT_EQ(AuthoredParameterProblem(declared, { .Key = "turn", .Value = 181.0 }), "is 181, above its most of 180");
     EXPECT_EQ(AuthoredParameterProblem(declared, { .Key = "turn", .Value = -1.0 }), "is -1, below its least of 0");
     EXPECT_EQ(AuthoredParameterProblem(declared, { .Key = "least", .Value = 1e9 }), "");
+    EXPECT_EQ(AuthoredParameterProblem(declared, { .Key = "count", .Value = 3.0 }), "");
+    EXPECT_EQ(AuthoredParameterProblem(declared, { .Key = "count", .Value = 3.5 }), "is 3.5, not a whole number");
 }
 
 TEST(AuthoredParameters, AValueGivenAsBothOrNeitherCannotSetAParameter)

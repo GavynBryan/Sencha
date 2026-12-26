@@ -200,13 +200,6 @@ public:
         for (const DataFieldSchema& member : record.Children)
         {
             const std::string memberPath = path + "." + member.Key;
-            if (const std::optional<ParameterList> list = ParametersIn(value, member, memberPath))
-            {
-                PropertyNode settings = ParameterRows(*list, Composing);
-                if (!settings.Children.empty())
-                    out.push_back(std::move(settings));
-                continue;
-            }
             const JsonValue* held = value.IsObject() ? value.Find(member.Key) : nullptr;
             if (held == nullptr && Composing != nullptr && Composing->IsRemoved(memberPath))
             {
@@ -214,6 +207,15 @@ public:
                     RemovedRows(out, *inherited, member, memberPath, Label(member));
                 continue;
             }
+            if (const std::optional<ParameterList> list = ParametersIn(value, member, memberPath))
+            {
+                PropertyNode settings = ParameterRows(*list, Composing);
+                if (!settings.Children.empty())
+                    out.push_back(std::move(settings));
+                continue;
+            }
+            if (const std::string problem = UnreadSettings(value, member); !problem.empty())
+                out.push_back(NoteProperty(memberPath + ".settings" + kDataProblemSuffix, "Problem", problem));
             if (held == nullptr && !member.Required)
                 continue;
             const JsonValue shown = held != nullptr ? *held : CreateDefaultDataValue(member);
@@ -281,15 +283,27 @@ private:
     {
         if (Parameters == nullptr || member.Reference.ParametersOf.empty())
             return std::nullopt;
-        ParameterList list{ .Asset = DeclaringAsset(record, member), .Field = member, .Path = path };
+        ParameterList list{ .Asset = Parameters->AssetNamedBy(record, member), .Field = member, .Path = path };
         list.Given = record.IsObject() ? record.Find(member.Key) : nullptr;
         if (list.Asset.empty())
             return list;
-        const std::vector<AuthoredParameter>* declared = Parameters->Of(list.Asset);
-        if (declared == nullptr)
+        const DeclaredParameters::Reading* declared = Parameters->Of(list.Asset);
+        if (declared == nullptr || !declared->Error.empty())
             return std::nullopt;
-        list.Declared = *declared;
+        list.Declared = declared->Parameters;
         return list;
+    }
+
+    // Why `member` is laid out as a list although the asset `record` names is there.
+    [[nodiscard]] std::string UnreadSettings(const JsonValue& record, const DataFieldSchema& member) const
+    {
+        if (Parameters == nullptr || member.Reference.ParametersOf.empty())
+            return {};
+        const std::string asset = Parameters->AssetNamedBy(record, member);
+        const DeclaredParameters::Reading* declared = Parameters->Of(asset);
+        return declared != nullptr && !declared->Error.empty()
+            ? std::format("the settings {} declares cannot be read: {}", asset, declared->Error)
+            : std::string{};
     }
 
     static void Leaf(PropertyNode& node, const JsonValue& value, const DataFieldSchema& field)
@@ -627,15 +641,15 @@ PropertyEditResult DataProperties::GiveParameterAt(std::string_view key, std::st
         const std::optional<ParameterRowPlace> place = ParameterRowAt(key, root);
         const std::optional<std::string_view> recordPath = place ? DataPathParent(place->List) : std::nullopt;
         const JsonValue* record = recordPath ? FindDataValue(ShownData(document), root, *recordPath) : nullptr;
-        const std::vector<AuthoredParameter>* declared =
-            record != nullptr ? Parameters.Of(DeclaringAsset(*record, *place->Field)) : nullptr;
+        const DeclaredParameters::Reading* declared =
+            record != nullptr ? Parameters.Of(Parameters.AssetNamedBy(*record, *place->Field)) : nullptr;
         if (declared == nullptr)
             return PropertyEditResult::Gone;
-        const auto parameter = std::ranges::find(*declared, place->Parameter, &AuthoredParameter::Key);
+        const auto parameter = std::ranges::find(declared->Parameters, place->Parameter, &AuthoredParameter::Key);
         const DataPatchLocation list = LocateInPatch(data, ComposedOf(document), root, place->List, true);
-        if (parameter == declared->end() || list.Value == nullptr)
+        if (parameter == declared->Parameters.end() || list.Value == nullptr)
             return PropertyEditResult::Gone;
-        const bool inherited = FindDataValue(document.InheritedData(), root, key) != nullptr;
+        const JsonValue* inherited = FindDataValue(document.InheritedData(), root, key);
         return GiveParameter(*list.Value, *list.Field, *parameter, value, inherited) ? PropertyEditResult::Applied
                                                                                     : PropertyEditResult::Refused;
     }, DataEdit::Preview);

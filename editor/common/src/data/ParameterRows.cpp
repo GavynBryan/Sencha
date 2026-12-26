@@ -6,11 +6,11 @@
 #include "json/JsonObjectEdit.h"
 #include "properties/SettingProperties.h"
 
-#include <core/assets/AssetRefCodec.h>
 #include <core/metadata/DataSchema.h>
 #include <core/text/ValueText.h>
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <optional>
 #include <utility>
@@ -58,18 +58,45 @@ void Describe(PropertyNode& row, const AuthoredParameter& parameter)
         row.Descriptor.Min = *parameter.Min;
         row.Descriptor.Max = *parameter.Max;
     }
+    row.Descriptor.Step = parameter.Whole ? 1.0 : 0.0;
 }
 
-class Rows
+// What `text` reads as, as near as the parameter may be to it: a drag stops at a limit.
+std::optional<double> NearestAllowed(const AuthoredParameter& parameter, std::string_view text)
+{
+    std::optional<double> number = ParseNumber(text);
+    if (!number)
+        return std::nullopt;
+    if (parameter.Whole)
+        number = std::round(*number);
+    if (parameter.Min)
+        number = std::max(*number, *parameter.Min);
+    if (parameter.Max)
+        number = std::min(*number, *parameter.Max);
+    return number;
+}
+
+// The element a list, or a variant's patch by key, holds under `key`; null in neither.
+JsonValue* FindOrAddElement(JsonValue& list, const DataFieldSchema& field, const std::string& key)
+{
+    JsonValue* element = list.IsObject() ? list.Find(key) : FindKeyedElement(list, field, key);
+    if (element != nullptr)
+        return element;
+    if (list.IsObject())
+        return &list.AsObject().emplace_back(key, JsonValue()).second;
+    return list.IsArray() ? &list.AsArray().emplace_back() : nullptr;
+}
+
+class SettingRowBuilder
 {
 public:
-    Rows(const ParameterList& list, const DataInheritance* inheritance)
+    SettingRowBuilder(const ParameterList& list, const DataInheritance* inheritance)
         : List(list)
         , Inheritance(inheritance)
     {
     }
 
-    [[nodiscard]] std::vector<PropertyNode> All() const
+    [[nodiscard]] std::vector<PropertyNode> Build() const
     {
         std::vector<PropertyNode> rows;
         for (const AuthoredParameter& parameter : List.Declared)
@@ -93,16 +120,18 @@ private:
         const std::string* passedOn = given != nullptr ? DataParameterName(*given) : nullptr;
         if (passedOn != nullptr)
             ShowSetByParameter(row, *passedOn);
-        const std::string standing = Stand(row, parameter, element != nullptr);
+        const std::string source = MarkWhereItComesFrom(row, parameter, element != nullptr, passedOn != nullptr);
         row.Descriptor.Tooltip =
-            parameter.Summary.empty() ? standing : std::format("{} — {}", standing, parameter.Summary);
+            parameter.Summary.empty() ? source : std::format("{} — {}", source, parameter.Summary);
         rows.push_back(std::move(row));
         if (element != nullptr && passedOn == nullptr)
             AppendProblem(rows, *element, parameter.Key);
     }
 
     // Marks a row changed here and offers the way back; returns where its value comes from.
-    std::string Stand(PropertyNode& row, const AuthoredParameter& parameter, bool given) const
+    // One `passedOn` takes its value from a parameter of the document's own, so it is wired and not changed.
+    std::string MarkWhereItComesFrom(PropertyNode& row, const AuthoredParameter& parameter, bool given,
+                                     bool passedOn) const
     {
         const JsonValue* inherited = Inheritance != nullptr ? Inheritance->InheritedAt(row.Key) : nullptr;
         const JsonValue* inheritedValue = GivenValue(inherited, ValueMember(parameter));
@@ -114,10 +143,11 @@ private:
         if (!given && !takenAway)
             return std::format("as {} has it", List.Asset);
         const std::string back = inheritedValue != nullptr ? TextOf(*inheritedValue) : DefaultText(parameter);
-        row.Descriptor.Changed = true;
+        const std::string_view shown = back.empty() ? std::string_view("none") : std::string_view(back);
+        row.Descriptor.Changed = !passedOn;
         row.Descriptor.Verbs.push_back(
-            { .Id = "revert", .Label = back.empty() ? std::string("Back to none") : std::format("Back to {}", back) });
-        return "changed here";
+            { .Id = "revert", .Label = std::format("{} {}", passedOn ? "Always use" : "Back to", shown) });
+        return passedOn ? "passed on" : "changed here";
     }
 
     [[nodiscard]] const CompositionOrigin* OriginOf(const std::string& key, const AuthoredParameter& parameter) const
@@ -158,16 +188,9 @@ private:
 };
 } // namespace
 
-std::string DeclaringAsset(const JsonValue& record, const DataFieldSchema& list)
-{
-    const JsonValue* named = FindDataValue(record, std::format("{}.{}", kDataPathRoot, list.Reference.ParametersOf));
-    const std::optional<AssetRef> ref = named != nullptr ? AssetRefFromJson(*named) : std::nullopt;
-    return ref ? ref->Path : std::string{};
-}
-
 PropertyNode ParameterRows(const ParameterList& list, const DataInheritance* inheritance)
 {
-    PropertyNode group = GroupProperty(list.Path, DataFieldDisplayName(list.Field), Rows(list, inheritance).All());
+    PropertyNode group = GroupProperty(list.Path, DataFieldDisplayName(list.Field), SettingRowBuilder(list, inheritance).Build());
     group.Descriptor.Tooltip = list.Field.Summary;
     return group;
 }
@@ -180,33 +203,32 @@ void ShowSetByParameter(PropertyNode& row, std::string_view parameter)
 }
 
 bool GiveParameter(JsonValue& list, const DataFieldSchema& field, const AuthoredParameter& parameter,
-                   std::string_view text, bool inherited)
+                   std::string_view text, const JsonValue* inherited)
 {
     AuthoredParameterValue given{ .Key = parameter.Key };
     if (parameter.Type == AuthoredParameterType::Number)
-        given.Value = ParseNumber(text);
+        given.Value = NearestAllowed(parameter, text);
     else
         given.Text = std::string(text);
     if (!AuthoredParameterProblem({ &parameter, 1 }, given).empty())
         return false;
     JsonValue value = given.Value ? JsonValue(*given.Value) : JsonValue(*given.Text);
 
-    JsonValue* element = list.IsObject() ? list.Find(parameter.Key) : FindKeyedElement(list, field, parameter.Key);
-    if (element == nullptr && list.IsObject())
-    {
-        list.AsObject().emplace_back(parameter.Key, JsonValue());
-        element = &list.AsObject().back().second;
-    }
-    else if (element == nullptr && list.IsArray())
-        element = &list.AsArray().emplace_back();
+    JsonValue* element = FindOrAddElement(list, field, parameter.Key);
     if (element == nullptr)
         return false;
     if (!element->IsObject())
     {
         *element = JsonValue(JsonValue::Object{});
-        if (!inherited || list.IsArray())
+        if (inherited == nullptr || list.IsArray())
             SetMember(*element, ArrayMergeKey(field)->Key, JsonValue(parameter.Key));
     }
+    // One given as the other kind before its declaration changed would hold both.
+    const std::string_view other = given.Value ? "text" : "value";
+    if (list.IsObject() && GivenValue(inherited, other) != nullptr)
+        SetMember(*element, other, JsonValue());
+    else
+        EraseMember(*element, other);
     SetMember(*element, ValueMember(parameter), std::move(value));
     return true;
 }

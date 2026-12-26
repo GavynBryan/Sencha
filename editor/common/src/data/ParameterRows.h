@@ -26,9 +26,6 @@ struct ParameterList
     std::string Path;
 };
 
-// The asset whose parameters `list` gives, by the reference `record` holds; empty when it names none.
-[[nodiscard]] std::string DeclaringAsset(const JsonValue& record, const DataFieldSchema& list);
-
 // Every declared parameter as a row keyed `<list path>{<key>}`, then what the list gives and
 // the asset does not declare. `inheritance` is null for a document that composes from no other.
 [[nodiscard]] PropertyNode ParameterRows(const ParameterList& list, const DataInheritance* inheritance);
@@ -36,7 +33,7 @@ struct ParameterList
 // A value written as { "param": "<key>" }, shown by the parameter's name and not edited in place.
 void ShowSetByParameter(PropertyNode& row, std::string_view parameter);
 
-// Gives `parameter` what `text` reads as, in the document's own `list`. An `inherited` element
-// takes the value alone. False when the parameter does not accept it.
+// Gives `parameter` what `text` reads as, brought within its limits, in the document's own
+// `list`. `inherited` is the element the document inherits, or null. False when it does not read.
 [[nodiscard]] bool GiveParameter(JsonValue& list, const DataFieldSchema& field, const AuthoredParameter& parameter,
-                                 std::string_view text, bool inherited);
+                                 std::string_view text, const JsonValue* inherited);
