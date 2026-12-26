@@ -2,6 +2,8 @@
 
 #include "../support/LinkedZonesFixture.h"
 
+#include <controller/AimOrigin.h>
+
 namespace
 {
 struct TerminalAndSwitch
@@ -396,6 +398,12 @@ TEST(InteractUse, AGameMayCastAlongItsOwnDirectionInsteadOfTheAim)
 namespace
 {
     constexpr LinkId kDoorAhead{ 0xe1 };
+    constexpr float kMetresToTheDoor = 1.0f;
+    constexpr float kFarDoorX = 40.0f;
+    constexpr float kTerminalX = 39.0f;
+    // What UseHarness::Usable makes.
+    constexpr float kHalfATerminal = 0.2f;
+    constexpr float kFarDoorToTheTerminal = kFarDoorX - (kTerminalX + kHalfATerminal);
 
     // A door a metre ahead of the pawn, facing it, that leads out of one 40 m off facing -X, with a terminal in
     // front of that.
@@ -407,15 +415,15 @@ namespace
         constexpr PersistentEntityId near{ 0xa1 };
         constexpr PersistentEntityId far{ 0xa2 };
         ImportPlayedZone(harness.Runtime, harness.Schema, room,
-                         ZoneWith({ { near, At(harness.Ahead(0.0f, 1.0f), 180.0f) } }));
+                         ZoneWith({ { near, At(harness.Ahead(0.0f, kMetresToTheDoor), 180.0f) } }));
         ImportPlayedZone(harness.Runtime, harness.Schema, hall,
-                         ZoneWith({ { far, At(Vec3d(40.0f, kEyeHeight, 0.0f), 90.0f) } }));
+                         ZoneWith({ { far, At(Vec3d(kFarDoorX, kEyeHeight, 0.0f), 90.0f) } }));
         AuthorLinks(harness.Runtime, harness.Schema, { Link(kDoorAhead, room, near, hall, far, directions) });
         World& world = harness.Entities();
         if (!world.HasResource<ResolvedLinks>())
             world.AddResource<ResolvedLinks>();
         world.GetResource<ResolvedLinks>().Update(harness.Runtime);
-        const EntityId terminal = harness.Usable(Vec3d(39.0f, kEyeHeight, 0.0f), UseBinding(1));
+        const EntityId terminal = harness.Usable(Vec3d(kTerminalX, kEyeHeight, 0.0f), UseBinding(1));
         harness.Step();
         return terminal;
     }
@@ -443,4 +451,23 @@ TEST(InteractUse, TheAimDoesNotReachThroughAnEndThatLetsNobodyIn)
     UseHarness harness;
     (void)TerminalThroughADoorAhead(harness, DockDirectionBToA);
     EXPECT_FALSE(harness.Candidate().Target.IsValid());
+}
+
+// A step from walking in, their eye is through the door and the rest of them is not.
+TEST(InteractUse, AnEyePastTheDoorUsesWhatIsBehindIt)
+{
+    UseHarness harness;
+    const EntityId terminal = TerminalThroughADoorAhead(harness, DockDirectionBoth);
+    constexpr float kEyePastTheDoor = 0.3f;
+    harness.Entities().AddComponent<AimOrigin>(harness.Pawn,
+                                               AimOrigin{ Vec3d::Forward() * (kMetresToTheDoor + kEyePastTheDoor) });
+
+    const UseCandidate candidate = harness.Candidate();
+    EXPECT_EQ(candidate.Target, terminal);
+    EXPECT_NEAR(candidate.Distance, kFarDoorToTheTerminal - kEyePastTheDoor, 1e-3f);
+    EXPECT_NEAR(candidate.Point.X, kTerminalX + kHalfATerminal, 1e-3f);
+    ASSERT_TRUE(candidate.Through.has_value()) << "what was found is not in the room they stand in";
+    EXPECT_EQ(candidate.Through->Id, kDoorAhead);
+    harness.Use();
+    EXPECT_EQ(harness.Values(), (std::vector<double>{ 1 }));
 }

@@ -186,7 +186,6 @@
 21	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::BindOperation
 16	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Condition
 25	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Op
-20	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::ShapeOf
 19	engine/src/abilities/AbilityGrantEntries.cpp	AbilityGrantEntries::Refresh
 16	engine/src/abilities/AbilityGrantsSerializer.cpp	AbilityGrantsSerializer::LoadIntoWorld
 16	engine/src/abilities/AbilityPass.cpp	AbilityPass::CanActivate
@@ -272,7 +271,7 @@
 25	engine/src/attach/Attachment.cpp	PlaceAttachments
 16	engine/src/authored/AuthoredSchema.cpp	AuthoredContractsMatch
 19	engine/src/authored/AuthoredSchema.cpp	DefaultMatchesKind
-31	engine/src/authored/AuthoredSchema.cpp	ValidateAuthoredField
+29	engine/src/authored/AuthoredSchema.cpp	ValidateAuthoredField
 36	engine/src/authored/AuthoredValue.cpp	AuthoredValueSatisfiesField
 31	engine/src/authored/AuthoredValueText.cpp	AuthoredValueText
 28	engine/src/authored/VerbBindingCompiler.cpp	CompileReference
@@ -381,7 +380,7 @@
 19	engine/src/prediction/PawnStateReplay.cpp	ReplayPawnState
 16	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::FixedLogic
 40	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Fly
-26	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Launch
+25	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Launch
 18	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Resolve
 27	engine/src/render/FrameComposition.cpp	FrameComposition::Resolve
 22	engine/src/render/MeshOverrides.cpp	ComposeMeshOverrides

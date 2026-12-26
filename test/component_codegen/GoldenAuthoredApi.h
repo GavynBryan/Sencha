@@ -8,6 +8,7 @@
 #include <core/metadata/EnumSchema.h>
 #include <ecs/EntityId.h>
 #include <ecs/LeaseOwner.h>
+#include <math/Vec.h>
 
 #include <array>
 #include <cstdint>
@@ -161,6 +162,10 @@ public:
 
     SENCHA_QUERY("test.torch.lit")
     std::vector<EntityId> LitTorches() const;
+
+    SENCHA_VERB("test.torch.throw")
+    VerbAdmission Throw(SENCHA_ARG("from") SENCHA_HELD_POINT Vec3d from,
+                        SENCHA_ARG("at") SENCHA_HELD_POINT std::optional<Vec3d> at = std::nullopt);
 
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 

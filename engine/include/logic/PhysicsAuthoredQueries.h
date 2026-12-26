@@ -67,9 +67,11 @@ public:
     SENCHA_LABEL("Trace")
     SENCHA_PHRASE("what is struck from {origin} along {direction}")
     SENCHA_CATEGORY("Physics")
-    SENCHA_DESCRIPTION("The first body a ray strikes, through a world link for one hop.")
+    SENCHA_DESCRIPTION("The first body a ray strikes, through a world link for one hop. The ignored entity is taken "
+                       "for whoever holds the origin: within 2.5 m of it, an origin past a link's opening that it is not "
+                       "through starts on the far side.")
     std::optional<PhysicsTraceAnswer> Trace(
-        SENCHA_ARG("origin") SENCHA_LABEL("Origin") Vec3d origin,
+        SENCHA_ARG("origin") SENCHA_LABEL("Origin") SENCHA_HELD_POINT Vec3d origin,
         SENCHA_ARG("direction") SENCHA_LABEL("Direction") Vec3d direction,
         SENCHA_ARG("range") SENCHA_LABEL("Range") SENCHA_DESCRIPTION("How far the ray reaches, in meters.") SENCHA_MIN(0)
             float range,
@@ -84,9 +86,11 @@ public:
     SENCHA_LABEL("Overlap")
     SENCHA_PHRASE("what is within {radius} of {position}")
     SENCHA_CATEGORY("Physics")
-    SENCHA_DESCRIPTION("Every entity whose body overlaps a sphere.")
+    SENCHA_DESCRIPTION("Every entity whose body overlaps a sphere. The ignored entity is taken for whoever holds the "
+                       "position: within 2.5 m of it, a position past a link's opening that it is not through is on "
+                       "the far side. Leave ignore out for a point a trace struck past a link, which is there already.")
     std::vector<EntityId> Overlap(
-        SENCHA_ARG("position") SENCHA_LABEL("Position") Vec3d position,
+        SENCHA_ARG("position") SENCHA_LABEL("Position") SENCHA_HELD_POINT Vec3d position,
         SENCHA_ARG("radius") SENCHA_LABEL("Radius") SENCHA_DESCRIPTION("In meters.") SENCHA_MIN(0.001) float radius,
         SENCHA_ARG("ignore") SENCHA_LABEL("Ignore") SENCHA_DESCRIPTION("An entity whose bodies the query passes through.")
             std::optional<EntityId> ignore = std::nullopt,
@@ -126,5 +130,5 @@ private:
 };
 
 #if !defined(SENCHA_CODEGEN)
-#  include <physics/PhysicsAuthoredQueries.sencha.h>
+#  include <logic/PhysicsAuthoredQueries.sencha.h>
 #endif

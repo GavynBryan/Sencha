@@ -62,6 +62,15 @@ namespace
         }
         return false;
     }
+
+    void ValidateMarksFitKind(const DataFieldSchema& field, const std::string& path,
+                              std::vector<std::string>& errors)
+    {
+        if (!field.Reference.ComponentIdentity.empty() && field.Kind != DataFieldKind::Entity)
+            errors.push_back(std::format("{}: only an entity can be expected to carry a component", path));
+        if (field.HeldPoint && !IsVector3Field(field))
+            errors.push_back(std::format("{}: only a vector of three can be a place somebody holds", path));
+    }
 }
 
 bool IsValidAuthoredName(std::string_view name)
@@ -100,11 +109,7 @@ void ValidateAuthoredField(const DataFieldSchema& field,
         errors.push_back(std::format("{}: minimum is above maximum", path));
     }
 
-    if (!field.Reference.ComponentIdentity.empty() && field.Kind != DataFieldKind::Entity)
-    {
-        errors.push_back(
-            std::format("{}: only an entity can be expected to carry a component", path));
-    }
+    ValidateMarksFitKind(field, path, errors);
 
     switch (field.Kind)
     {

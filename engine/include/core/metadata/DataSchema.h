@@ -138,6 +138,9 @@ struct DataFieldSchema
     std::vector<DataFieldSchema> Children;
     std::vector<DataEnumChoice> EnumChoices;
     uint32_t VectorLength = 3;
+    // Vector of three: a place somebody holds, in the space they stand in. What takes it finds by itself which side
+    // of a link's opening the place is on (docs/zone/links.md, "Which side a shot starts on").
+    bool HeldPoint = false;
 
     std::string MergeKey;
     DataMergePolicy MergePolicy = DataMergePolicy::Override;

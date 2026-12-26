@@ -3,10 +3,12 @@
 #include "json/JsonObjectEdit.h"
 #include "vocabulary/VocabularyCatalog.h"
 
+#include <abilities/AbilityDefinitionResolve.h>
 #include <abilities/AbilityValueNames.h>
 #include <core/metadata/DataSchemaFields.h>
 
 #include <format>
+#include <optional>
 #include <utility>
 
 namespace
@@ -27,9 +29,14 @@ DataFieldSchema PortField(AbilityPort port)
     case AbilityPort::Target:
     case AbilityPort::Source: return MakeDataField(DataFieldKind::Entity, {}, {});
     case AbilityPort::AimOrigin:
+    case AbilityPort::AimStart:
     case AbilityPort::AimDirection: return DirectionField();
-    default: return MakeDataField(DataFieldKind::Float, {}, {});
+    case AbilityPort::PhaseProgress:
+    case AbilityPort::PhaseTicks:
+    case AbilityPort::Pulse:
+    case AbilityPort::TimeScale: break;
     }
+    return MakeDataField(DataFieldKind::Float, {}, {});
 }
 
 DataFieldSchema LocalField(AbilityLocalType type)
@@ -54,6 +61,12 @@ std::vector<ReadableValue> PortsToRead()
                           JsonValue(JsonValue::Object{ { "port", JsonValue(std::string(port.Name)) } }),
                           PortField(port.Value) });
     return ports;
+}
+
+bool FieldRefusesPort(const JsonValue& written, const DataFieldSchema& field)
+{
+    const std::optional<AbilityPort> port = FindAbilityNamed(kAbilityPortNames, ReadMemberString(written, "port"));
+    return port && WouldPassOpeningsTwice(*port, field);
 }
 
 void AppendLocal(const JsonValue& local, std::vector<ReadableValue>& into)
@@ -83,7 +96,8 @@ AuthoringNames AbilityAuthoringNames(const JsonValue& data, const VocabularyCata
             AppendLocal(local, locals);
     AuthoringNames names = catalog.Declared();
     names.Frames = false;
-    names.Sources = { { .Kind = FindReadableSourceKind("port"), .Values = PortsToRead(), .AnyNumber = true },
+    names.Sources = { { .Kind = FindReadableSourceKind("port"), .Values = PortsToRead(), .AnyNumber = true,
+                        .FieldRefuses = &FieldRefusesPort },
                       { .Kind = FindReadableSourceKind("local"), .Values = std::move(locals), .AnyNumber = true },
                       ReadableParameters(data) };
     return names;

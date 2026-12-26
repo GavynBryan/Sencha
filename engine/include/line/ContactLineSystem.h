@@ -19,9 +19,11 @@
 class AuthoredEventDispatcher;
 class EngineSchedule;
 class INetPrefabSpawner;
+class LocalCollisionSets;
 class PhysicsWorld;
 class ProjectileSystem;
 class World;
+struct ApertureFrame;
 struct FixedLogicContext;
 struct FixedSimTime;
 
@@ -48,6 +50,8 @@ public:
         ProjectileSystem* Projectiles = nullptr;
         // Where strikes are delivered; none in a host without responses.
         AuthoredEventDispatcher* Events = nullptr;
+        // The static geometry at link apertures: a link whose sets are not built is solid.
+        const LocalCollisionSets* LocalCollision = nullptr;
     };
 
     ContactLineSystem(World& world, const Services& services);
@@ -129,8 +133,13 @@ private:
     void LetGo(const LeaseOwner& owner, std::uint64_t tick);
     VerbAdmission Throw(const VerbInvocation& invocation, EntityId instigator, const AssetRef& line,
                         const AssetRef& projectile, std::optional<Vec3d> at, bool keep, const Vec3d& offset);
-    VerbAdmission LaunchTip(ContactLineState& state, const ContactLine& authored, AssetId shot,
-                            const std::optional<Vec3d>& at, std::uint64_t tick);
+    // Leaves `state` without a projectile when none is thrown. That is no refusal where the throw goes on through an
+    // opening its root is past: `line` is cut there, with its cue.
+    VerbAdmission ThrowTip(EntityId line, ContactLineState& state, const ContactLine& authored, AssetId shot,
+                           const std::optional<Vec3d>& at, std::uint64_t tick);
+    // The opening nearest the instigator of those the line's root is past and they are not; null when there is none.
+    [[nodiscard]] const ApertureFrame* OpeningBeforeRoot(const ContactLineState& state, const Vec3d& root) const;
+    [[nodiscard]] Vec3d BeginningOnceOut(const ContactLineState& state, const Vec3d& root) const;
     void Step(EntityId line, const FixedSimTime& now);
     void FollowTip(EntityId line, ContactLineState& state, const ContactLine& authored, std::uint64_t tick);
     void WriteBack(EntityId line, const ContactLineState& state, const Vec3d& root);

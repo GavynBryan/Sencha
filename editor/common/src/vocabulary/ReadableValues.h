@@ -38,6 +38,8 @@ struct ReadableSource
     std::vector<ReadableValue> Values;
     // Any number it gives does for a number, whole or not.
     bool AnyNumber = false;
+    // Whether `field` may not be given what is written so, though it takes that kind of value. Null refuses none.
+    bool (*FieldRefuses)(const JsonValue& written, const DataFieldSchema& field) = nullptr;
 };
 
 // The kind whose values are written with `member`, or null.
