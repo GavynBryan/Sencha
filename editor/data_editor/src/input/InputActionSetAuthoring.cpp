@@ -1,6 +1,6 @@
 #include "input/InputActionSetAuthoring.h"
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 
 #include "data/DataDocument.h"
 #include "data/DataPath.h"

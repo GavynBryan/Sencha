@@ -3,7 +3,7 @@
 #include "BrushBakeCache.h"
 #include "BrushDrawSet.h"
 #include "document/BrushComponents.h"
-#include "document/BrushCookInput.h"
+#include "cook/BrushCookInput.h"
 #include "document/EditorDocument.h"
 #include "document/SceneBrushWalk.h"
 

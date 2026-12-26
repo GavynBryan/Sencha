@@ -1,7 +1,7 @@
 #include "BrushBakeCache.h"
 
 #include "brush/BrushWorkCounters.h"
-#include "document/BrushCookInput.h"
+#include "cook/BrushCookInput.h"
 
 #include <assets/cook/BrushGeometryCook.h> // CollectMaterialOrder, BakeBrushFacesToStaticMesh
 #include <assets/static_mesh/MeshGeometry.h>

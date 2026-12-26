@@ -15,7 +15,7 @@ fluid.
 
 A brush draws it. **Make Fluid Volume** in Kyusu gives a brush `volume`, `volume_sensor`
 and `fluid_volume`; the cook gives the volume's entity a `StaticMesh` of the brush's level
-top, in the material painted there (`document/FluidSurfaceCook.h`), cut into squares whose corners waves
+top, in the material painted there (`cook/FluidSurfaceCook.h`), cut into squares whose corners waves
 move. `surface_cell` is how many metres across they are, 0.5 unless changed and from 0.1 to 4. The squares lie on lines
 fixed in the world, so volumes set side by side meet corner to corner, and a surface with the area of
 more than 65536 is cut into wider ones, with a warning. It casts no shadow,

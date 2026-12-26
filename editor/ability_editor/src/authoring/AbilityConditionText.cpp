@@ -1,6 +1,6 @@
 #include "authoring/AbilityConditionText.h"
 
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 
 #include <authored/AuthoredComparison.h>
 

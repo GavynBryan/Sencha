@@ -6,9 +6,8 @@
 #include <cstdint>
 
 // Tuning for the level cook's lighting bake: lightmap chart generation, atlas
-// packing, the luxel bake, and the irradiance-probe volume bake. The editor
-// surfaces these as editor.cook.lightmap_* / editor.cook.probe_* cvars plus
-// the render.ambient.* pair; each group folds into the cook hash only when
+// packing, the luxel bake, and the irradiance-probe volume bake. A level's cook
+// takes them from its cook profile; each group folds into the cook hash only when
 // the document has the inputs it affects (Direct lights for the lightmap,
 // authored volumes for probes), so retuning restales exactly what it changes.
 struct LightingCookParams
@@ -26,8 +25,8 @@ struct LightingCookParams
 
     // Irradiance-probe bake (renderer plan 7 / 3B). Probe.Shading mirrors
     // Shading at the call site so the bounce matches the lightmap term;
-    // Probe.SkyColor/GroundColor carry the render.ambient.* values the bake
-    // replaces at runtime.
+    // Probe.SkyColor/GroundColor are the ambient light the bake replaces at
+    // runtime.
     ProbeBakeParams Probe;
     std::uint32_t ProbeRayCount = 128;
 
@@ -39,9 +38,9 @@ struct LightingCookParams
     struct AoParams
     {
         bool Enabled = true;
-        // Contact-darkening reach in world units (editor.cook.ao_radius).
+        // Contact-darkening reach in world units.
         float MaxDistance = 1.0f;
-        // Hemisphere ray-table size (editor.cook.ao_rays); ~half contribute
+        // Hemisphere ray-table size; ~half contribute
         // per sample after the horizon cut.
         std::uint32_t RayCount = 64;
     };

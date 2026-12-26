@@ -1,7 +1,7 @@
 #pragma once
 
 #include "commands/CommandStack.h"
-#include "documents/FileBaseline.h"
+#include "project/FileBaseline.h"
 
 #include <assets/cook/MeshImportSettings.h>
 

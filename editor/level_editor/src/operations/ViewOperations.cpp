@@ -6,6 +6,7 @@
 
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/SelectionBounds.h"
 #include "document/WorldDocument.h"
 #include "commands/CommandStack.h"
 #include "selection/SelectionService.h"
@@ -190,7 +191,7 @@ namespace
     bool Frame(ViewTarget target, std::span<const SelectableRef> refs)
     {
         EditorViewport* view = target.Layout.Active();
-        const std::optional<Aabb3d> bounds = target.World.FocusDocument().GetScene().SelectionWorldBounds(refs);
+        const std::optional<Aabb3d> bounds = SelectionWorldBounds(target.World.FocusDocument().GetScene(), refs);
         if (view == nullptr || !bounds)
             return false;
         FrameBounds(view->Camera, *bounds);

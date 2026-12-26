@@ -2,7 +2,7 @@
 
 #include "data/DataArrayEdit.h"
 #include "data/DataPath.h"
-#include "data/JsonObjectEdit.h"
+#include "json/JsonObjectEdit.h"
 #include "identity/RandomKey.h"
 
 #include <algorithm>

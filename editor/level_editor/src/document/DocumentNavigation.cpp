@@ -1,8 +1,8 @@
 #include "DocumentNavigation.h"
 
-#include "BrushCookInput.h"
-#include "EditorDocument.h"
-#include "NavigationCookInput.h"
+#include "cook/BrushCookInput.h"
+#include "document/EditorDocument.h"
+#include "cook/NavigationCookInput.h"
 
 #include <assets/cook/NavigationCook.h>
 #include <assets/cook/StaticCollisionGeometry.h>

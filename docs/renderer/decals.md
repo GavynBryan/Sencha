@@ -58,11 +58,11 @@ surface its material's shader moves, not a hidden section and not a skinned mesh
 something physics moves is made its child (`DecalParentOn`).
 
 These rules are in one place, for the cook and for Kyusu: `VisibleDecalsOf` and `FaultOf`
-(`document/DecalPlacement.h`), `MayLieOn` and `MeshesOfDecals` (`document/DecalReceiver.h`). Marks share those that hold for
+(`document/DecalPlacement.h`), `MayLieOn` and `MeshesOfDecals` (`cook/DecalReceiver.h`). Marks share those that hold for
 them too: `IsMovedByPhysics` (`physics/MovedByPhysics.h`), and `TakesDecals` and `SectionsThatTakeDecals`
 (`render/TakesDecals.h`) for a material and for a mesh.
 
-**What the cook makes** (`document/DecalCook.h`). For each cell of brushes or placed mesh, and each order, one mesh of the
+**What the cook makes** (`cook/DecalCook.h`). For each cell of brushes or placed mesh, and each order, one mesh of the
 pieces `ClipToDecalBox` cuts out of it, drawn by a `StaticMesh` entity that casts no shadow and blocks no baked light. The
 component itself is not in the cooked level, so the game knows nothing of it. The pieces are cut after the lightmap is laid
 out and carry its coordinates, whether its light is baked by that cook or kept from an earlier one. On a placed mesh the entity is

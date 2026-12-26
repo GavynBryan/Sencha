@@ -7,7 +7,7 @@
 #include "meshedit/ElementGeometry.h"
 #include "meshedit/ManipulationSink.h"
 #include "meshedit/MeshEditService.h"
-#include "meshedit/MeshElements.h"
+#include "brush/MeshElements.h"
 #include "overlay/EditorOverlayState.h"
 #include "tools/ToolContext.h"
 #include "viewport/EditorViewport.h"
