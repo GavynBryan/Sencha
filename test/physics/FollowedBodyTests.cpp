@@ -161,7 +161,7 @@ TEST(FollowedBody, WhoCarriesOneWalksThroughItAndMeetsItAgainOnceTheyAreApart)
     const EntityId crate = scene.Box(held, 10.0f, kHalf);
     scene.Tick(2);
     // As it arrives: what is carried, and not how.
-    scene.Entities().AddComponent(player, BodyCarry{ .Body = { .Entity = crate } });
+    scene.Entities().AddComponent(player, BodyCarry{ .Body = { .Entity = crate, .Target = {} } });
     scene.Tick();
     EXPECT_TRUE(scene.Verbs.Carrying(player)) << "a client can ask";
     EXPECT_EQ(scene.Carry.HeldCount(), 0u) << "but holds nothing";
