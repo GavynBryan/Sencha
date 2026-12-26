@@ -96,3 +96,18 @@ together, for 256 of one enemy, each the best of three runs. The limit is 2.5 ms
 | Fact Soldier | 2.71, over | 1.84 |
 | Praying Man | 2.57, over | 1.91 |
 | Threader | 2.00 | 1.38 |
+
+## Group measures (step 5.2)
+
+Measured 2026-12-25 with `check_enemy_cost.sh`, on the same machine with one other build running, 256 of each
+enemy. The version before was not timed beside it. "Gathering allies" is the part this step moved into the
+engine, timed on its own; the squad code it replaced took 14, 21 and 15% of deciding before step 2.
+
+| Enemy | Seeing, remembering and deciding, best of three (limit 2.5 ms) | Deciding, one run | Gathering allies | Times a tick |
+|---|---|---|---|---|
+| Fact Soldier | 1.62 | 1.29 | 0.13, 10% | 8.6 |
+| Praying Man | 1.99 | 1.62 | 0.35, 21% | 22.5 |
+| Threader | 1.77 | 1.48 | 0.38, 25% | 25.0 |
+
+One gathering looks at every agent in the pass, about 15 microseconds for 256, so this grows with the square of a
+crowd that decides together.
