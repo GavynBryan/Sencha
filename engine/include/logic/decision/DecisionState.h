@@ -129,7 +129,8 @@ struct SENCHA_RECORD DecisionState
     SENCHA_TOOLTIP("Seconds before an exit that does not interrupt is taken.") SENCHA_UNITS("s") SENCHA_MIN(0) SENCHA_OPTIONAL
     float StayAtLeast = 0.0f;
 
-    SENCHA_FIELD("tactics") SENCHA_LABEL("Tactics") SENCHA_TOOLTIP("What it chooses among.") SENCHA_WIDGET("cards")
+    SENCHA_FIELD("tactics") SENCHA_LABEL("Tactics")
+    SENCHA_TOOLTIP("What it chooses among; with none it stands idle until an exit leads out.") SENCHA_WIDGET("cards")
     std::vector<DecisionTacticUse> Tactics{};
 
     SENCHA_FIELD("exits") SENCHA_LABEL("Exits") SENCHA_TOOLTIP("What takes the agent out, and to where. The first that can be taken is.")

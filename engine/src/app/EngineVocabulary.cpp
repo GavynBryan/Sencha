@@ -27,6 +27,7 @@
 #include <logic/ResponseVerbs.h>
 #include <movement/MovementRegistration.h>
 #include <movement/MovementVerbs.h>
+#include <logic/decision/DecisionAllyVocabulary.h>
 #include <logic/decision/DecisionVocabulary.h>
 #include <navigation/NavigationEvents.h>
 #include <navigation/NavigationVerbs.h>
@@ -111,6 +112,7 @@ bool InstallEngineVocabulary(World& world)
     DeclareEquipmentVocabulary(scope, queryScope);
     DeclareAuthoredApi<VehicleOperations>(&scope, &queryScope);
     DeclareAuthoredApi<DecisionQueries>(nullptr, &queryScope);
+    DeclareAuthoredApi<DecisionAllyQueries>(nullptr, &queryScope);
     DeclareAuthoredApi<PawnOperations>(&scope, nullptr);
     DeclareAuthoredApi<GravityOperations>(&scope, nullptr);
     DeclareAuthoredApi<GravityQueries>(nullptr, &queryScope);

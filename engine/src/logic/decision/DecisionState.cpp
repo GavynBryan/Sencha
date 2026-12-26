@@ -32,8 +32,6 @@ bool DecisionState::Lists(std::string_view tactic) const
 
 std::string DecisionState::Finish(DecisionState& state)
 {
-    if (state.Tactics.empty())
-        return std::format("state '{}' has no tactics", state.Name);
     if (state.Exits.size() > kMaxDecisionExits)
         return std::format("state '{}' has {} exits, and {} is the most", state.Name, state.Exits.size(), kMaxDecisionExits);
     if (state.Choose != DecisionChoice::Best && state.SwitchMargin != 0.0f)
