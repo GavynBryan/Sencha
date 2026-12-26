@@ -223,7 +223,9 @@ TEST(DecisionAllies, TheShareArrivedCountsItselfAndOnlyThoseRunningTheTactic)
     EXPECT_EQ(world.Queries.CountRunning(self, kGathering), 2);
     EXPECT_EQ(world.Queries.CountRunning(self, kGathering, AllyKind::Other), 0);
     world.AgentOf(there).SinceTactics.End();
-    EXPECT_FLOAT_EQ(*world.Queries.ShareArrived(self, kGathering), 0.25f);
+    EXPECT_FLOAT_EQ(*world.Queries.ShareArrived(self, kGathering), 0.5f) << "its move ended because it is there";
+    world.AgentOf(there).SinceTactics.Advance(0.1f);
+    EXPECT_FLOAT_EQ(*world.Queries.ShareArrived(self, kGathering), 0.25f) << "it has turned to something else";
 }
 
 TEST(DecisionAllies, AreGatheredOnceADecisionAndAfreshOutsideAPass)
