@@ -6,6 +6,8 @@
 #include <core/console/ConsoleRegistry.h>
 #include <particles/ParticleRuntime.h>
 #include <render/LinkedViewCamera.h>
+#include <render/MeshSweeps.h>
+#include <render/MeshTints.h>
 #include <zone/ResolvedLinks.h>
 #include <render/RenderLightCVars.h>
 #include <profiling/CpuScopeTimings.h>
@@ -390,7 +392,8 @@ void DefaultRenderPipeline::ExtractParticles(const World& world, CpuScopeTimings
 RenderExtractCaches DefaultRenderPipeline::ExtractCachesFor(const World& world) const
 {
     return { *Meshes,       *Materials, *MaterialSets, Textures,
-             SkinnedMeshes, Skeletons,  world.TryGetResource<DecalMarks>() };
+             SkinnedMeshes, Skeletons,  world.TryGetResource<DecalMarks>(), world.TryGetResource<MeshTints>(),
+             world.TryGetResource<MeshSweeps>() };
 }
 
 void DefaultRenderPipeline::UpdateDecalMarks(World& world, double seconds, CpuScopeTimings* scopes)

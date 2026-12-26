@@ -22,6 +22,7 @@ struct GameModuleRunSettings
 {
     std::string Module{};
     std::string ContentRoot{};
+    // Empty loads none, for a machine that joins another's.
     std::string Map{};
     std::uint64_t Frames = 0;
     // Empty keeps the rate the module configured.
@@ -35,7 +36,7 @@ struct GameModuleRunSettings
 };
 
 // Runs a built game module the way the host does: loaded through the real module
-// path, configured by its own OnConfigure, on one map for a fixed number of frames. Register probes on Host()
+// path, configured by its own OnConfigure, on at most one map for a fixed number of frames. Register probes on Host()
 // before Run. The engine outlives Run so its world can still be read, and the
 // module outlives the engine, which holds the module's registrations until
 // Shutdown.

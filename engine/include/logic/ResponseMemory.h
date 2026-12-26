@@ -3,6 +3,7 @@
 #include <authored/AuthoredOccurrence.h>
 #include <authored/SavedOccurrence.h>
 #include <core/containers/ListPool.h>
+#include <core/handle/Owned.h>
 #include <core/json/JsonValue.h>
 #include <ecs/EntityId.h>
 #include <ecs/StoragePartitionId.h>
@@ -37,6 +38,8 @@ struct WaitingResponse
     // Of the entity it happened at, which may have ended since.
     PersistentEntityId Source;
     HeldList<EntitySlotLists> Slots;
+    // The recipient may end first, and its hold on them with it.
+    Owned<ResponseSetKey> Assets;
     std::uint8_t Binding = 0;
     bool Once = false;
     ResponseCooldownScope Scope = ResponseCooldownScope::Binding;

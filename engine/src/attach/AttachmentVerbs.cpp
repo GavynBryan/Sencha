@@ -3,10 +3,8 @@
 #include <attach/AttachedLight.h>
 #include <attach/Attachment.h>
 #include <attach/LeasedMesh.h>
-#include <camera/CameraEffectArguments.h>
 #include <core/assets/AssetRef.h>
-#include <ecs/World.h>
-#include <time/SimClock.h>
+#include <presentation/EffectResources.h>
 
 #include <algorithm>
 
@@ -92,17 +90,11 @@ AttachedLightOperations::AttachedLightOperations(World& world, const FixedSimula
 {
 }
 
-void AttachedLightOperations::Release(const VerbInvocation& invocation)
-{
-    if (AttachedLightState* state = Entities->TryGetResource<AttachedLightState>())
-        state->Release(invocation.Owner, CameraEffectTickOf(invocation, *Clock), Clock->GetFixedDt());
-}
-
 VerbAdmission AttachedLightOperations::EndLight(const VerbInvocation& invocation)
 {
     if (Entities->TryGetResource<AttachedLightState>() == nullptr)
         return VerbAdmission::Unavailable;
-    Release(invocation);
+    EndHeldEffects<AttachedLightState>(*Entities, invocation, *Clock);
     return VerbAdmission::Accepted;
 }
 
@@ -119,9 +111,9 @@ VerbAdmission AttachedLightOperations::Light(const VerbInvocation& invocation, E
     spec.Envelope.Release = release;
     spec.PulseSeconds = pulseSeconds;
     spec.PeakScale = peakScale;
-    if (!IsValidCameraEnvelope(spec.Envelope))
+    if (!IsValidEffectEnvelope(spec.Envelope))
     {
-        Release(invocation);
+        EndHeldEffects<AttachedLightState>(*Entities, invocation, *Clock);
         return VerbAdmission::InvalidArguments;
     }
     PointLightComponent& light = spec.Attachment.Light;
@@ -135,9 +127,10 @@ VerbAdmission AttachedLightOperations::Light(const VerbInvocation& invocation, E
                                                         Vec3d::One()),
                                   .Owner = { WriterId, invocation.Owner } };
 
-    const AttachResult result = state->Hold(*Entities, spec, CameraEffectTickOf(invocation, *Clock), invocation.Owner);
+    const AttachResult result = state->Hold(*Entities, spec, EffectTickOf(invocation, *Clock), Clock->GetFixedDt(),
+                                            invocation.Owner);
     if (result == AttachResult::Attached || result == AttachResult::Updated)
         return VerbAdmission::Accepted;
-    Release(invocation);
+    EndHeldEffects<AttachedLightState>(*Entities, invocation, *Clock);
     return result == AttachResult::NotPresenting ? VerbAdmission::Unavailable : VerbAdmission::Refused;
 }

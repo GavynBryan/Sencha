@@ -3,6 +3,7 @@
 #include <attach/Attachment.h>
 #include <ecs/World.h>
 #include <particles/ParticleRuntime.h>
+#include <presentation/EffectResources.h>
 #include <presentation/HeldEffects.h>
 #include <render/StaticMeshComponent.h>
 #include <world/transform/PresentationPose.h>
@@ -24,7 +25,7 @@ BeamState::BeamState(World& world)
 {
 }
 
-BeamResult BeamState::Show(World& world, const BeamSpec& spec, const CameraEffectTiming& timing)
+BeamResult BeamState::Show(World& world, const BeamSpec& spec, const EffectTiming& timing)
 {
     if (!AttachmentsInstalled(world))
         return BeamResult::NotPresenting;
@@ -32,7 +33,7 @@ BeamResult BeamState::Show(World& world, const BeamSpec& spec, const CameraEffec
         return BeamResult::NoStart;
     const auto held = std::ranges::find_if(Beams, [&](const Shown& shown) {
         return timing.Holder.IsSet() && shown.Timing.Holder == timing.Holder
-            && shown.Timing.ReleaseAt == CameraEffectTiming::kHeld;
+            && shown.Timing.ReleaseAt == EffectTiming::kHeld;
     });
     if (held != Beams.end())
         return Change(world, *held, spec);
@@ -44,7 +45,7 @@ BeamResult BeamState::Show(World& world, const BeamSpec& spec, const CameraEffec
     return Start(world, spec, timing);
 }
 
-BeamResult BeamState::Start(World& world, const BeamSpec& spec, const CameraEffectTiming& timing)
+BeamResult BeamState::Start(World& world, const BeamSpec& spec, const EffectTiming& timing)
 {
     const EntityId anchor = world.CreateEntity(world.GetEntityPartition(spec.From));
     world.AddComponent<LocalTransform>(anchor, LocalTransform{});
@@ -157,7 +158,7 @@ void BeamState::End(World& world, const Shown& shown) const
         DestroyAttachment(world, shown.Anchor);
 }
 
-bool BeamState::Place(World& world, Shown& shown, const CameraEffectClock& now, double presentationAlpha) const
+bool BeamState::Place(World& world, Shown& shown, const PresentationClock& now) const
 {
     LocalTransform* local = world.IsAlive(shown.Mesh) ? world.TryGet<LocalTransform>(shown.Mesh) : nullptr;
     const double elapsed = shown.Timing.Elapsed(now);
@@ -166,7 +167,7 @@ bool BeamState::Place(World& world, Shown& shown, const CameraEffectClock& now, 
     const float across = shown.Width * shown.Timing.Level(elapsed);
     local->Value.Scale.X = across;
     local->Value.Scale.Y = across;
-    PlaceEnd(world, shown, presentationAlpha);
+    PlaceEnd(world, shown, now.Alpha);
     return true;
 }
 
@@ -184,10 +185,10 @@ void BeamState::PlaceEnd(World& world, const Shown& shown, double presentationAl
                                     .InverseTransformPoint(SpanReachBeforeLinks(world, *from, *to));
 }
 
-void BeamState::Update(World& world, const CameraEffectClock& now, double presentationAlpha)
+void BeamState::Update(World& world, const PresentationClock& now)
 {
     std::erase_if(Beams, [&](Shown& shown) {
-        if (Place(world, shown, now, presentationAlpha))
+        if (Place(world, shown, now))
             return false;
         End(world, shown);
         return true;
@@ -196,6 +197,5 @@ void BeamState::Update(World& world, const CameraEffectClock& now, double presen
 
 void PlaceBeams(World& world, const FixedSimulationLoop& clock, double presentationAlpha)
 {
-    if (BeamState* beams = world.TryGetResource<BeamState>())
-        beams->Update(world, CameraEffectClock::At(clock, presentationAlpha), presentationAlpha);
+    PresentEffects<BeamState>(world, PresentationClock::At(clock, presentationAlpha));
 }

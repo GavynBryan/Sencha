@@ -90,11 +90,11 @@ void ResponseListeners::CollectAt(AuthoredEventId event, PersistentEntityId plac
 void ComponentTraits<Responses>::OnAdd(Responses& responses, World& world, EntityId entity)
 {
     if (ResponseDefinitions* definitions = world.TryGetResource<ResponseDefinitions>())
-        definitions->StartListening(entity, responses.Set);
+        definitions->StartAnswering(entity, responses.Set);
 }
 
 void ComponentTraits<Responses>::OnRemove(const Responses& responses, World& world, EntityId entity)
 {
     if (ResponseDefinitions* definitions = world.TryGetResource<ResponseDefinitions>())
-        definitions->StopListening(entity, responses.Set);
+        definitions->StopAnswering(entity, responses.Set);
 }

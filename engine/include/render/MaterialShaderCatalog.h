@@ -11,6 +11,8 @@
 #include <vector>
 
 inline constexpr std::size_t kMaterialShaderParamCount = 2;
+// The one a sweep takes for a shader that ReadsSweep.
+inline constexpr std::size_t kMeshSweepParam = 1;
 
 struct MaterialShaderId
 {
@@ -33,6 +35,8 @@ struct MaterialShaderDesc
     // A second fragment stage for a blended surface, which draws what it mirrors beforehand, at half the size:
     // the first reads it by scene_reflection.glsli. It needs the scene's depth and colour in Reads.
     std::span<const std::uint32_t> MirroredFragmentSpirv{};
+    // MeshSweep() has the sweep of the mesh, in place of the material's second row: docs/renderer/mesh-sweeps.md.
+    bool ReadsSweep = false;
 };
 
 struct MaterialShaderType
@@ -45,6 +49,7 @@ struct MaterialShaderType
     std::vector<std::uint32_t> VertexClipDistanceSpirv;
     // Empty where it has none.
     std::vector<std::uint32_t> MirroredFragmentSpirv;
+    bool ReadsSweep = false;
 };
 
 // Docs: docs/renderer/material-shaders.md.

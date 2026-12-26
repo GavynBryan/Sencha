@@ -372,7 +372,7 @@ Probes load cooked levels, so cook before running them (`docs/editor/level-desig
 "Cooking from the command line").
 
 A probe runs the module with `GameModuleRun` (`app/GameModuleRun.h`): the real module
-path, its own `OnConfigure`, one map, a number of frames. Register a system that watches
+path, its own `OnConfigure`, one map or none, a number of frames. Register a system that watches
 the world on `Host()` before `Run`. It opens no window unless
 `GameModuleRunSettings::Window` asks for the configured one; screens are still laid out,
 to the size the module configured, so a probe can read them.

@@ -128,6 +128,12 @@ AssetLease AssetSystem::LoadLease(std::string_view path, AssetType type)
     return FailLoad(recordPath, type, CommitFailureReason(recordPath, committed), std::move(sources));
 }
 
+AssetLease AssetSystem::LoadNamed(const AssetRef& named)
+{
+    const AssetRecord* record = Registry.Find(named);
+    return record != nullptr && HasStore(record->Type) ? LoadLease(record->Path, record->Type) : AssetLease{};
+}
+
 std::string AssetSystem::CommitFailureReason(std::string_view path, const AssetCommitOutcome& outcome)
 {
     if (!outcome.Error.empty())

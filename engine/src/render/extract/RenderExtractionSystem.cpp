@@ -1,6 +1,8 @@
 #include <render/extract/RenderExtractionSystem.h>
 
 #include <render/MeshOverrides.h>
+#include <render/MeshSweeps.h>
+#include <render/MeshTints.h>
 #include <render/PresentedWith.h>
 #include <render/extract/ExtractedPose.h>
 #include <render/extract/StraddlingMeshes.h>
@@ -137,9 +139,11 @@ void RenderExtractionSystem::ExtractStill(const World& world, const StorageParti
         return;
     ResolveLightmaps(world, partitions, caches.Textures);
     queue.SetLinksActive(false);
-    RenderExtractCaches withoutMarks = caches;
-    withoutMarks.Marks = nullptr;
-    EmitStillMeshes(world, partitions, ViewTarget{ .Caches = withoutMarks, .Camera = camera, .Queue = queue });
+    RenderExtractCaches authored = caches;
+    authored.Marks = nullptr;
+    authored.Tints = nullptr;
+    authored.Sweeps = nullptr;
+    EmitStillMeshes(world, partitions, ViewTarget{ .Caches = authored, .Camera = camera, .Queue = queue });
 }
 
 void RenderExtractionSystem::ResolveLightmaps(
@@ -215,11 +219,21 @@ std::optional<MeshDrawInstance> RenderExtractionSystem::EmitMesh(const MeshRow<R
     instance.SectionMask = drawn.SectionMask;
     instance.CameraDepth = -cameraSpaceCenter.Z;
     instance.ClipPlane = clipPlane;
+    if (caches.Tints != nullptr)
+        instance.Tint = caches.Tints->On(row.Entity);
+    if (caches.Sweeps != nullptr)
+        instance.Sweep = SweepInWorld(caches.Sweeps->On(row.Entity), worldMatrix);
     configure(instance);
     EmitMeshSections(instance, *mesh, *sectionMaterials, caches.Materials, target.Queue);
     if (target.Outlines != nullptr)
         if (RenderQueue* mask = target.Outlines->QueueFor(row.Entity))
-            EmitMeshSections(instance, *mesh, *sectionMaterials, caches.Materials, *mask);
+        {
+            // The mask has no material, so what differs only by what its shader is told draws together there.
+            MeshDrawInstance outlined = instance;
+            outlined.Tint = {};
+            outlined.Sweep = {};
+            EmitMeshSections(outlined, *mesh, *sectionMaterials, caches.Materials, *mask);
+        }
     return instance;
 }
 

@@ -1,3 +1,5 @@
+#include "EmptyRoot.h"
+
 #include <gtest/gtest.h>
 
 #include <app/BlockingScreen.h>
@@ -8,7 +10,6 @@
 
 #include <SDL3/SDL.h>
 
-#include <filesystem>
 #include <string>
 
 // A screen that holds the game, in a running engine with no window: the world
@@ -17,26 +18,6 @@
 
 namespace
 {
-class EmptyRoot
-{
-public:
-    EmptyRoot()
-        : Path(std::filesystem::temp_directory_path() / "sencha-blocking-screen-root")
-    {
-        std::filesystem::remove_all(Path);
-        std::filesystem::create_directories(Path);
-    }
-    ~EmptyRoot()
-    {
-        std::error_code ec;
-        std::filesystem::remove_all(Path, ec);
-    }
-    [[nodiscard]] std::string String() const { return Path.string(); }
-
-private:
-    std::filesystem::path Path;
-};
-
 struct Record
 {
     int TicksBeforeHold = 0;

@@ -119,7 +119,8 @@ the steady `intensity`, `range`, and its presentation over time: `attack` and
 steady brightness at the start and settling back with a time constant of
 `pulse_seconds`. Acquired again, it is the same light with the new values, moved if
 its target or socket is another. It fades over `release` once let go, so the light outlives
-the phase by that much. Set `packs_first` for a light the player must not lose
+the phase by that much. Acquired again by the same holder on the same target before that fade is over, it goes on from the
+brightness it shows, over `attack`, and a pulse it has starts again. Set `packs_first` for a light the player must not lose
 when the frame is short of forward lights
 ([lighting.md](../renderer/lighting.md#extraction-and-selection)).
 

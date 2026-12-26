@@ -4,9 +4,9 @@
 #include <attach/LeasedMesh.h>
 #include <authored/VerbDispatcher.h>
 #include <beam/Beams.h>
-#include <camera/CameraEffectArguments.h>
 #include <ecs/World.h>
 #include <math/IsFinite.h>
+#include <presentation/EffectResources.h>
 #include <time/SimClock.h>
 
 namespace
@@ -51,7 +51,7 @@ BeamOperations::BeamOperations(World& world, const FixedSimulationLoop& clock, c
 }
 
 VerbAdmission BeamOperations::Drawn(const AssetRef& mesh, const AssetRef& material, BeamSpec spec,
-                                    const CameraEffectTiming& timing)
+                                    const EffectTiming& timing)
 {
     BeamState* beams = Entities->TryGetResource<BeamState>();
     if (beams == nullptr)
@@ -75,9 +75,9 @@ VerbAdmission BeamOperations::Beam(const VerbInvocation& invocation, EntityId fr
                          .Offset = offset.value_or(Vec3d::Zero()),
                          .To = { .Anchor = SpanAnchor::Point, .Offset = point },
                          .Width = width };
-    const CameraEnvelope shown{ .Hold = seconds - fade, .Release = fade };
+    const EffectEnvelope shown{ .Hold = seconds - fade, .Release = fade };
     return Drawn(mesh, material, spec,
-                 CameraEffectTiming::Once(shown, CameraEffectTickOf(invocation, *Clock), EntityId{}));
+                 EffectTiming::Once(shown, EffectTickOf(invocation, *Clock)));
 }
 
 VerbAdmission BeamOperations::Hold(const VerbInvocation& invocation, EntityId from, const AssetRef& mesh,
@@ -98,16 +98,15 @@ VerbAdmission BeamOperations::Hold(const VerbInvocation& invocation, EntityId fr
                          .To = *end,
                          .Width = width,
                          .EndEffect = effect };
-    const CameraEnvelope held{ .Attack = attack, .Release = release };
+    const EffectEnvelope held{ .Attack = attack, .Release = release };
     return Drawn(mesh, material, spec,
-                 CameraEffectTiming::Held(held, CameraEffectTickOf(invocation, *Clock), EntityId{}, invocation.Owner));
+                 EffectTiming::Held(held, EffectTickOf(invocation, *Clock), invocation.Owner));
 }
 
 VerbAdmission BeamOperations::EndHold(const VerbInvocation& invocation)
 {
-    BeamState* beams = Entities->TryGetResource<BeamState>();
-    if (beams == nullptr)
+    if (Entities->TryGetResource<BeamState>() == nullptr)
         return VerbAdmission::Unavailable;
-    beams->Release(invocation.Owner, CameraEffectTickOf(invocation, *Clock), Clock->GetFixedDt());
+    EndHeldEffects<BeamState>(*Entities, invocation, *Clock);
     return VerbAdmission::Accepted;
 }

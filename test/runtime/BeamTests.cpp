@@ -96,7 +96,7 @@ struct Beams : ::testing::Test, AttachFixture
 
     // A beam held by Holder from `from` to five metres in front, with an end effect, shown
     // through the state: a verb finds its effect in data assets this World has none of.
-    BeamResult HoldWithEndEffect(EntityId from, const CameraEnvelope& envelope = {})
+    BeamResult HoldWithEndEffect(EntityId from, const EffectEnvelope& envelope = {})
     {
         LeasedMesh drawn;
         EXPECT_EQ(LeaseMesh(Entities, AssetRef{ AssetType::StaticMesh, "asset://meshes/prop.smesh" },
@@ -108,7 +108,7 @@ struct Beams : ::testing::Test, AttachFixture
                              .Materials = drawn.MaterialsHandle(),
                              .EndEffect = DataAssetHandle{ .Index = 1, .Generation = 1 } };
         return Entities.GetResource<BeamState>().Show(
-            Entities, spec, CameraEffectTiming::Held(envelope, Clock.GetTickIndex(), EntityId{}, Holder));
+            Entities, spec, EffectTiming::Held(envelope, Clock.GetTickIndex(), Holder));
     }
 
     [[nodiscard]] std::size_t Attached(StoragePartitionId partition) const
@@ -198,7 +198,7 @@ TEST_F(Beams, ABeamGoesWhenLetGoWhenItsHolderGoesAndWhenItsTimeIsUp)
 TEST_F(Beams, ABeamFadingOutLeavesTheEndEffectOfTheOneThatTookItsPlace)
 {
     const ParticleRuntime& particles = Entities.AddResource<ParticleRuntime>();
-    const CameraEnvelope fading{ .Release = 0.5f };
+    const EffectEnvelope fading{ .Release = 0.5f };
     ASSERT_EQ(HoldWithEndEffect(Body, fading), BeamResult::Shown);
     Frame();
     // Let go, then held again by the same holder, as a phase that ends and one that begins.

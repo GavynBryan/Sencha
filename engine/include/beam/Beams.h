@@ -1,7 +1,7 @@
 #pragma once
 
 #include <assets/data/DataAssetHandle.h>
-#include <camera/CameraEffectTiming.h>
+#include <presentation/EffectTiming.h>
 #include <ecs/EntityId.h>
 #include <ecs/LeaseOwner.h>
 #include <math/Vec.h>
@@ -58,10 +58,10 @@ public:
     explicit BeamState(World& world);
 
     // A beam for `timing`, or for a holder that has one, that beam changed in place.
-    BeamResult Show(World& world, const BeamSpec& spec, const CameraEffectTiming& timing);
+    BeamResult Show(World& world, const BeamSpec& spec, const EffectTiming& timing);
     void Release(const LeaseOwner& holder, std::uint64_t tick, double tickSeconds);
     // Ends what has run out and places what is left for this frame.
-    void Update(World& world, const CameraEffectClock& now, double presentationAlpha);
+    void Update(World& world, const PresentationClock& now);
 
     [[nodiscard]] std::size_t Count() const { return Beams.size(); }
     [[nodiscard]] std::uint64_t Overflowed() const { return OverflowCount; }
@@ -78,16 +78,16 @@ private:
         EntityId End{};
         float Width = 0.0f;
         DataAssetHandle EndEffect{};
-        CameraEffectTiming Timing{};
+        EffectTiming Timing{};
     };
 
-    BeamResult Start(World& world, const BeamSpec& spec, const CameraEffectTiming& timing);
+    BeamResult Start(World& world, const BeamSpec& spec, const EffectTiming& timing);
     BeamResult Change(World& world, Shown& shown, const BeamSpec& spec);
     BeamResult Anchor(World& world, EntityId anchor, const BeamSpec& spec, const LeaseOwner& holder) const;
     void HoldEndEffect(World& world, Shown& shown, DataAssetHandle effect) const;
     [[nodiscard]] EntityId MountEnd(World& world, const Shown& shown) const;
     void End(World& world, const Shown& shown) const;
-    bool Place(World& world, Shown& shown, const CameraEffectClock& now, double presentationAlpha) const;
+    bool Place(World& world, Shown& shown, const PresentationClock& now) const;
     static void PlaceEnd(World& world, const Shown& shown, double presentationAlpha);
 
     PresentationWriterId Writer;

@@ -18,7 +18,7 @@ class FixedSimulationLoop;
 class VerbDispatcher;
 class World;
 struct BeamSpec;
-struct CameraEffectTiming;
+struct EffectTiming;
 
 // Where a held beam ends.
 enum class BeamEndFollows : std::uint8_t
@@ -115,7 +115,7 @@ public:
 private:
     // Shows `spec` drawn with `mesh` and `material`, which are leased for the call.
     VerbAdmission Drawn(const AssetRef& mesh, const AssetRef& material, BeamSpec spec,
-                        const CameraEffectTiming& timing);
+                        const EffectTiming& timing);
 
     World* Entities;
     const FixedSimulationLoop* Clock;

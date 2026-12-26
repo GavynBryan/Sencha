@@ -47,6 +47,8 @@ class JointOperations;
 class LocalCollisionSets;
 class Logger;
 class MaterialCache;
+class MeshSweepOperations;
+class MeshTintOperations;
 class MovementOperations;
 class NavigationOperations;
 class ParticleOperations;
@@ -165,6 +167,8 @@ private:
     std::unique_ptr<AudioOperations> Audio;
     std::unique_ptr<AttachmentOperations> Attachments;
     std::unique_ptr<AttachedLightOperations> AttachedLights;
+    std::unique_ptr<MeshTintOperations> Tints;
+    std::unique_ptr<MeshSweepOperations> Sweeps;
     std::unique_ptr<CameraFovScaleOperations> FovScale;
     std::unique_ptr<CameraShakeOperations> Shake;
     std::unique_ptr<ParticleOperations> Particles;
