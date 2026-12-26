@@ -31,6 +31,9 @@ inline constexpr LogicStepMember kHeardAs{ .Name = "as", .Form = LogicMemberForm
 inline constexpr std::array<std::string_view, 4> kHeardOfEvent = { kHeardAt.Name, kHeardAnywhere.Name, kHeardWith.Name,
                                                                    kHeardAs.Name };
 
+// Over the members above, of what is written with its event as "on_event".
+inline constexpr std::string_view kHeardPhrase = "When {on_event}[, if {when}]";
+
 struct HeardEventDesc
 {
     std::string Event;
@@ -55,6 +58,7 @@ struct CompiledHeardEvent
     std::uint16_t InstigatorMember = kNoAuthoredMember;
 };
 
+[[nodiscard]] bool IsHeardAnywhere(const JsonValue& authored);
 // `member` names the event.
 bool ReadHeardEvent(const JsonValue& authored, std::string_view member, std::string_view where, HeardEventDesc& out,
                     const AuthoredDescReading& reading);

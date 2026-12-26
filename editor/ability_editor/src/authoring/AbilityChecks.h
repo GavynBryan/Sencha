@@ -2,6 +2,7 @@
 
 #include "documents/DocumentRef.h"
 #include "problems/ProblemList.h"
+#include "vocabulary/AuthoringNames.h"
 
 #include <abilities/AbilityDeclaration.h>
 #include <core/json/JsonValue.h>
@@ -26,4 +27,5 @@ class World;
 // Each diagnostic as a problem in `document`, named by the element it is about
 // and located by its path, which a reveal turns back into the element.
 [[nodiscard]] std::vector<Problem> AbilityProblems(const std::vector<AbilityDiagnostic>& diagnostics,
-                                                   const JsonValue& data, const DocumentRef& document);
+                                                   const JsonValue& data, const AuthoringNames& names,
+                                                   const DocumentRef& document);

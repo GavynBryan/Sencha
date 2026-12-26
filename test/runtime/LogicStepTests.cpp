@@ -1,5 +1,7 @@
 #include "LogicGraphWorld.h"
 
+#include <authored/AuthoredPhrase.h>
+#include <logic/graph/LogicGraphDesc.h>
 #include <logic/steps/LogicSignal.h>
 #include <logic/steps/LogicStepKind.h>
 #include <logic/steps/LogicStepResults.h>
@@ -113,6 +115,27 @@ TEST(LogicStepKind, IsToldByOneMemberThatNoOtherKindHas)
     for (const LogicStepKind* kind : LogicStepKinds())
         for (const std::string_view member : LogicMemberNames(kind->Members))
             EXPECT_FALSE(named.contains(member)) << kind->What.Name << " has " << member;
+}
+
+TEST(LogicStepKind, EachSaysItselfInAPhraseOverItsOwnMembers)
+{
+    const auto check = [](std::string_view phrase, std::vector<AuthoredPhraseName> names,
+                          std::span<const LogicStepMember> members, std::string_view what) {
+        for (const LogicStepMember& member : members)
+            names.push_back({ .Name = std::string(member.Name), .MayBeAbsent = !member.Needed });
+        std::vector<std::string> errors;
+        ValidateAuthoredPhrase(phrase, names, what, errors);
+        EXPECT_FALSE(phrase.empty()) << what;
+        EXPECT_TRUE(errors.empty()) << errors.front();
+    };
+    for (const LogicStepKind* kind : LogicStepKinds())
+        check(kind->Phrase, { { .Name = std::string(kind->What.Name) } }, kind->Members, kind->What.Name);
+    for (const std::string_view exit : { R"({ "on_event": "test.rang" })", R"({ "when": [] })" })
+    {
+        const JsonValue written = *JsonParse(exit);
+        check(LogicStateExitPhrase(written), { { .Name = written.AsObject().front().first } }, LogicStateExitMembers(),
+              exit);
+    }
 }
 
 TEST(LogicStepKind, OneThatRunsInAResponseNeverNeedsItsFlowKept)

@@ -34,6 +34,7 @@
 #include "viewport/ViewportArrangement.h"
 #include "project/Project.h"
 #include "workspaces/IWorkspace.h"
+#include "workspaces/SelectionRevision.h"
 
 #include <memory>
 #include <optional>
@@ -227,6 +228,7 @@ private:
     std::unique_ptr<ViewArrangementSettings> ViewArrangement;
     std::unique_ptr<ViewDividerDrag> DividerDrag;
     std::unique_ptr<ElementVerbs> Verbs;
+    SelectionRevision Subjects;
     std::unique_ptr<FaceUvSource> Uv;
     std::unique_ptr<ComponentPropertySource> Components;
     // Keeps the workspace ending an edit the source has open.

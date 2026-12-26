@@ -1,5 +1,7 @@
 #include <authored/VerbRegistry.h>
 
+#include <authored/AuthoredPhrase.h>
+
 #include <algorithm>
 #include <cassert>
 #include <format>
@@ -30,6 +32,7 @@ void VerbCatalogTraits::Validate(const VerbDefinition& definition, std::vector<s
         errors.push_back(std::format("'{}': the argument root is a record", definition.Name));
     else
         ValidateAuthoredField(definition.Arguments, definition.Name, errors);
+    ValidateAuthoredPhrase(definition.Phrase, AuthoredPhraseNamesOf(definition.Arguments), definition.Name, errors);
     const bool cosmetic = definition.Scope == AuthoredScope::Cosmetic;
     if (cosmetic && definition.Prediction == AuthoredPrediction::Simulation)
         errors.push_back(std::format("'{}': a cosmetic verb changes no simulation state to predict", definition.Name));

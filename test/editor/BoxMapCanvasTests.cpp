@@ -42,7 +42,7 @@ protected:
     void Show(BoxMap map)
     {
         Map = std::move(map);
-        Canvas.Show(Map, Ground, 1.0f);
+        Canvas.Show(Map, { .All = Ground, .Clear = Ground }, 1.0f);
     }
 
     // The window point of a map point, read off where a plate is drawn.
@@ -112,7 +112,7 @@ TEST_F(BoxMapCanvasTest, AMapTooWideToReadWholeIsFramedFromItsBeginning)
     for (int i = 0; i < 8; ++i)
         wide.Boxes.push_back({ .Key = std::to_string(i), .Title = "Later", .At = Vec2d(700.0f + 300.0f * static_cast<float>(i), 0.0f) });
     BoxMapCanvas canvas;
-    canvas.Show(wide, Ground, 1.0f);
+    canvas.Show(wide, { .All = Ground, .Clear = Ground }, 1.0f);
     const MapDrawing drawing = canvas.Draw();
     EXPECT_GE(drawing.Font, 8.99f);
     const auto first = std::ranges::find(drawing.Plates, MapMarkKind::Plate, &MapMark::Kind);
@@ -303,6 +303,25 @@ TEST_F(BoxMapCanvasTest, CancelledByItsOwnerItShowsTheMapAsItWasGiven)
     EXPECT_EQ(places(), before);
 }
 
+TEST_F(BoxMapCanvasTest, WhatIsAskedForIsBroughtIntoViewAndNothingMovesWhenItIsSeen)
+{
+    BoxMap map = TwoBoxes();
+    map.Boxes.push_back({ .Key = "far", .Title = "Far", .At = Vec2d(5000.0f, 0.0f) });
+    map.Arrows.push_back({ .Key = "far away", .From = 1, .To = 2, .Label = "later" });
+    Show(std::move(map));
+    const Vec2d before = InWindow(kA);
+    Canvas.BringIntoView("b");
+    Canvas.BringIntoView("missing");
+    EXPECT_EQ(InWindow(kA), before);
+    Canvas.BringIntoView("far");
+    const std::vector<MapMark> plates = Canvas.Draw().Plates;
+    const auto far = std::ranges::find(plates, "Far", &MapMark::Text);
+    ASSERT_NE(far, plates.end());
+    EXPECT_TRUE(Ground.Contains(far->At.Min()) && Ground.Contains(far->At.Max()));
+    Canvas.BringIntoView("far away");
+    EXPECT_EQ(std::ranges::count(Canvas.Draw().Over, "later", &MapMark::Text), 1);
+}
+
 TEST_F(BoxMapCanvasTest, ABoxIsLitOnlyWhileThePointerIsOverIt)
 {
     const auto lit = [&] { return std::ranges::count(Canvas.Draw().Plates, true, &MapMark::Hot); };
@@ -319,11 +338,38 @@ TEST_F(BoxMapCanvasTest, ABoxIsLitOnlyWhileThePointerIsOverIt)
 TEST_F(BoxMapCanvasTest, AMapShownBeforeThereIsRoomIsFramedOnceThereIs)
 {
     BoxMapCanvas canvas;
-    canvas.Show(TwoBoxes(), Rect2d{}, 1.0f);
-    canvas.Show(TwoBoxes(), Ground, 1.0f);
+    canvas.Show(TwoBoxes(), {}, 1.0f);
+    canvas.Show(TwoBoxes(), { .All = Ground, .Clear = Ground }, 1.0f);
     const std::vector<MapMark> plates = canvas.Draw().Plates;
     ASSERT_FALSE(plates.empty());
     EXPECT_EQ(plates.front().At, Canvas.Draw().Plates.front().At);
+}
+
+TEST_F(BoxMapCanvasTest, WhatIsFramedOrBroughtIntoViewIsClearOfWhatLiesOverTheMap)
+{
+    const Vec2d half(Ground.Width() * 0.5f, Ground.Height());
+    const Rect2d left(Ground.Position, half);
+    const Rect2d right(Ground.Position + Vec2d(half.X, 0.0f), half);
+    BoxMapCanvas canvas;
+    // Narrow enough for either half at a size it can be read.
+    BoxMap map = TwoBoxes();
+    map.Boxes[1].At = { 200.0f, 200.0f };
+    const auto shown = [&](const Rect2d& clear) {
+        canvas.Show(map, { .All = Ground, .Clear = clear }, 1.0f);
+        return Rect2d::FromMinMax(PlateAt(canvas, "A").Min(), PlateAt(canvas, "B").Max());
+    };
+    EXPECT_TRUE(left.Contains(shown(left).Min()) && left.Contains(shown(left).Max()));
+    EXPECT_TRUE(right.Contains(shown(right).Min()) && right.Contains(shown(right).Max())) << "it follows a card";
+
+    const Vec2d middle = Ground.Center();
+    (void)canvas.OnInput(PointerDownEvent{ .Position = middle, .Button = MouseButton::Middle, .Modifiers = {} });
+    (void)canvas.OnInput(PointerMoveEvent{ .Position = middle + Vec2d(90.0f, 0.0f), .Delta = { 90.0f, 0.0f }, .Modifiers = {} });
+    (void)canvas.OnInput(PointerUpEvent{ .Position = middle + Vec2d(90.0f, 0.0f), .Button = MouseButton::Middle, .Modifiers = {} });
+    const Rect2d moved = shown(right);
+    EXPECT_FALSE(right.Contains(moved.Max()));
+    EXPECT_EQ(shown(left), moved) << "but not once the view was moved by hand";
+    canvas.BringIntoView("b");
+    EXPECT_TRUE(left.Contains(PlateAt(canvas, "B").Max()));
 }
 
 TEST_F(BoxMapCanvasTest, KeysReachOthersOnlyWhileNothingIsHeld)
@@ -378,7 +424,7 @@ TEST_F(BoxMapCanvasTest, AFinerDisplayShowsTheSameAndLeavesOutTheSameText)
     const auto drawnSmall = [](float pixelScale) {
         const Rect2d ground(Vec2d(100.0f, 50.0f) * pixelScale, Vec2d(1000.0f, 700.0f) * pixelScale);
         BoxMapCanvas canvas;
-        canvas.Show(TwoBoxes(), ground, pixelScale);
+        canvas.Show(TwoBoxes(), { .All = ground, .Clear = ground }, pixelScale);
         for (int i = 0; i < 40; ++i)
             (void)canvas.OnInput(WheelEvent{ .Position = ground.Center(), .Delta = -1.0f, .Modifiers = {} });
         return canvas.Draw();
@@ -397,7 +443,7 @@ TEST_F(BoxMapCanvasTest, AWindowTakenToAFinerDisplayShowsTheSamePartOfTheMap)
     (void)Canvas.OnInput(WheelEvent{ .Position = Ground.Center(), .Delta = -1.0f, .Modifiers = {} });
     const Rect2d before = PlateAt(Canvas, "B");
     const Rect2d finer(Ground.Min() * 2.0f, Ground.Size * 2.0f);
-    Canvas.Show(Map, finer, 2.0f);
+    Canvas.Show(Map, { .All = finer, .Clear = finer }, 2.0f);
     const Rect2d after = PlateAt(Canvas, "B");
     EXPECT_NEAR(after.Width(), before.Width() * 2.0f, 0.01f);
     EXPECT_NEAR((after.Min() - before.Min() * 2.0f).Magnitude(), 0.0f, 0.01f);

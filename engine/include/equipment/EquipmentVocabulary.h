@@ -34,6 +34,7 @@ public:
 
     SENCHA_VERB("equipment.equip")
     SENCHA_LABEL("Equip")
+    SENCHA_PHRASE("Have {wearer} put on[ {entry}][ {definition}][ in {slot}]")
     SENCHA_CATEGORY("Equipment")
     SENCHA_DESCRIPTION("Wears an entry in the slots its item occupies: the entry named, else the wearer's first of "
                        "the item named.")
@@ -51,6 +52,7 @@ public:
 
     SENCHA_VERB("equipment.unequip")
     SENCHA_LABEL("Unequip")
+    SENCHA_PHRASE("Have {wearer} take off what is in {slot}")
     SENCHA_CATEGORY("Equipment")
     SENCHA_DESCRIPTION("Takes off what a slot holds.")
     VerbRefusal<EquipmentRefusal> Unequip(
@@ -64,6 +66,7 @@ public:
 
     SENCHA_VERB("equipment.cycle")
     SENCHA_LABEL("Cycle equipment")
+    SENCHA_PHRASE("Switch what {wearer} has in {group}")
     SENCHA_CATEGORY("Equipment")
     SENCHA_DESCRIPTION("Wears the next entry the group's first slot accepts, in container order.")
     VerbRefusal<EquipmentRefusal> Cycle(
@@ -75,6 +78,7 @@ public:
 
     SENCHA_QUERY("equipment.in_slot")
     SENCHA_LABEL("Worn in slot")
+    SENCHA_PHRASE("what {wearer} has in {slot}")
     SENCHA_CATEGORY("Equipment")
     SENCHA_DESCRIPTION("The entry a slot holds.")
     std::optional<EntityId> InSlot(
@@ -84,6 +88,7 @@ public:
 
     SENCHA_QUERY("equipment.sources")
     SENCHA_LABEL("Worn with tag")
+    SENCHA_PHRASE("what {wearer} wears tagged {tag}")
     SENCHA_CATEGORY("Equipment")
     SENCHA_DESCRIPTION("Every entry worn whose item carries a tag.")
     std::optional<std::vector<EntityId>> Sources(

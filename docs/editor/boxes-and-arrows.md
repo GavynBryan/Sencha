@@ -59,6 +59,11 @@ the way, or into single labels if none are.
 Room is made for labels where their arrows first leave a column or a row, so only boxes put by hand
 can leave a stack none; it then lies over them in one piece, and a press there is the box's.
 
+The canvas is given its whole ground and the part of it nothing else lies over
+(`MapGround`). It draws and listens on all of it, and frames the map, or brings a box
+into view, in the clear part. A framed map is framed again when the clear part changes,
+until someone pans or zooms.
+
 ## What the hands do
 
 | | |

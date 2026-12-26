@@ -4,6 +4,7 @@
 
 #include "AbilityPhaseStrip.h"
 #include "authoring/AbilityStrip.h"
+#include "vocabulary/AuthoringNames.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/json/JsonParser.h>
@@ -41,7 +42,7 @@ public:
         Strip = std::make_unique<AbilityPhaseStrip>(*Ui);
         Strip->MoveTo(Surface);
         Strip->SetVisible(true);
-        Rows = AbilityStripOf(*JsonParse(kAbility), {}, {});
+        Rows = AbilityStripOf(*JsonParse(kAbility), {}, {}, {});
         Frame();
         Frame();
     }

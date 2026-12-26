@@ -18,12 +18,6 @@ double Seconds(std::uint64_t tick)
     return static_cast<double>(tick) / AbilityPreviewSession::kTickRate;
 }
 
-std::string LabelOf(const JsonValue* data, const std::string& key)
-{
-    const std::optional<AbilityElement> element = data != nullptr ? FindAbilityElement(*data, key) : std::nullopt;
-    return element ? AbilityElementLabel(*data, *element) : key;
-}
-
 std::string_view ControlName(AbilityPreviewControl control)
 {
     switch (control)
@@ -38,7 +32,7 @@ std::string_view ControlName(AbilityPreviewControl control)
 } // namespace
 
 WorkspaceTimelineFacet AbilityPreviewTimeline(const AbilityPreviewSession& preview, const JsonValue* data,
-                                              std::string_view plotted)
+                                              const AuthoringNames& names, std::string_view plotted)
 {
     WorkspaceTimelineFacet facet;
     if (!preview.IsOpen())
@@ -54,8 +48,9 @@ WorkspaceTimelineFacet AbilityPreviewTimeline(const AbilityPreviewSession& previ
 
     const AbilityDefinition* definition = preview.Definition();
     const auto phaseName = [&](std::uint8_t phase) {
-        return definition != nullptr && phase < definition->Phases.size() ? LabelOf(data, definition->Phases[phase].Key)
-                                                                           : std::format("phase {}", phase);
+        return definition != nullptr && phase < definition->Phases.size()
+                 ? AbilityElementLabel(data, definition->Phases[phase].Key, names)
+                 : std::format("phase {}", phase);
     };
     TimelineLane phases{ .Label = "Phases" };
     // Each activation's open stay: the phase and the tick it began.
@@ -97,7 +92,7 @@ WorkspaceTimelineFacet AbilityPreviewTimeline(const AbilityPreviewSession& previ
             if (traced.Event != AbilityTraceEvent::Operated || traced.Answer.Accepted())
                 continue;
             const std::string op = definition != nullptr && traced.Element < definition->Ops.size()
-                                     ? LabelOf(data, definition->Ops[traced.Element].Key)
+                                     ? AbilityElementLabel(data, definition->Ops[traced.Element].Key, names)
                                      : std::string("op");
             facet.Marks.push_back({ .Key = std::format("op:{}:{}", tick.Tick, i), .Time = Seconds(tick.Tick),
                                     .Label = std::format("{}: {}", op, preview.DescribeAnswer(traced)),

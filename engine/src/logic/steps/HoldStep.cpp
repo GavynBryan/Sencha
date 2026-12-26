@@ -59,6 +59,7 @@ const LogicStepKind kHoldStep{
               .Label = "Hold",
               .Summary = "Keeps something so until the state ends, or a step it names does." },
     .Part = LogicStepPart::Hold,
+    .Phrase = "{hold}[ until {until} ends]",
     .Members = kMembers,
     .InCommands = false,
     .Read = ReadHoldStep,
