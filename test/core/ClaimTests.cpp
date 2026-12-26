@@ -10,11 +10,11 @@
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <logic/ClaimVocabulary.h>
 #include <logic/Claims.h>
-#include <world/transform/TransformComponents.h>
 
 #include <gtest/gtest.h>
 
-#include <span>
+#include <algorithm>
+#include <array>
 #include <vector>
 
 namespace
@@ -99,27 +99,6 @@ TEST(Claims, AShareOfTheGroupScalesWithItsMembers)
     EXPECT_EQ(CountGroupMembers(world.Entities, world.Squad, *world.Tags), 9u);
 }
 
-TEST(Claims, GroupMembersWithinARadiusComeInIdentityOrder)
-{
-    ClaimWorld world;
-    world.Entities.RegisterComponent<WorldTransform>();
-    const auto at = [&](EntityId entity, float x) {
-        Transform3f pose = Transform3f::Identity();
-        pose.Position = Vec3d(x, 0.0f, 0.0f);
-        world.Entities.AddComponent<WorldTransform>(entity, WorldTransform{ pose });
-        return entity;
-    };
-    const EntityId first = at(world.Member(), 3.0f);
-    const EntityId far = at(world.Member(), 30.0f);
-    const EntityId second = at(world.Member(), -2.0f);
-    const EntityId outsider = at(world.Entities.CreateEntity(), 1.0f);
-    std::vector<EntityId> members;
-    CollectGroupMembersWithin(world.Entities, world.Squad, *world.Tags, Vec3d::Zero(), 5.0f, members);
-    EXPECT_EQ(members, (std::vector<EntityId>{ first, second }));
-    (void)far;
-    (void)outsider;
-}
-
 TEST(Claims, ContentHoldsAPlaceThroughTheLeaseAndLetsGo)
 {
     ClaimWorld world;
@@ -166,34 +145,17 @@ TEST(Claims, ContentHoldsAPlaceThroughTheLeaseAndLetsGo)
 TEST(Claims, ARosterWalksTheWorldOnceForAGroupUntilCleared)
 {
     ClaimWorld world;
-    world.Entities.RegisterComponent<WorldTransform>();
-    const auto at = [&](EntityId entity, float x) {
-        Transform3f pose = Transform3f::Identity();
-        pose.Position = Vec3d(x, 0.0f, 0.0f);
-        world.Entities.AddComponent<WorldTransform>(entity, WorldTransform{ pose });
-        return entity;
-    };
-    const EntityId near = at(world.Member(), 3.0f);
-    (void)at(world.Member(), 30.0f);
-    (void)at(world.Entities.CreateEntity(), 1.0f);
+    const EntityId first = world.Member();
+    (void)world.Entities.CreateEntity();
 
     GroupRoster roster;
-    const std::span<const EntityId> members = roster.Members(world.Entities, world.Squad, *world.Tags);
-    EXPECT_EQ(members.size(), CountGroupMembers(world.Entities, world.Squad, *world.Tags));
-    (void)roster.Members(world.Entities, world.Squad, *world.Tags);
+    const auto members = [&] { return roster.Members(world.Entities, world.Squad, *world.Tags); };
+    EXPECT_TRUE(std::ranges::equal(members(), std::array{ first }));
+    const EntityId joined = world.Member();
+    EXPECT_TRUE(std::ranges::equal(members(), std::array{ first })) << "the same walk";
     EXPECT_EQ(roster.Walks(), 1u);
 
-    std::vector<EntityId> fromList;
-    std::vector<EntityId> fromWorld;
-    CollectGroupMembersWithin(world.Entities, members, Vec3d::Zero(), 5.0f, fromList);
-    CollectGroupMembersWithin(world.Entities, world.Squad, *world.Tags, Vec3d::Zero(), 5.0f, fromWorld);
-    EXPECT_EQ(fromList, (std::vector<EntityId>{ near }));
-    EXPECT_EQ(fromList, fromWorld);
-
-    const EntityId joined = at(world.Member(), 1.0f);
     roster.Clear();
-    CollectGroupMembersWithin(world.Entities, roster.Members(world.Entities, world.Squad, *world.Tags), Vec3d::Zero(),
-                              5.0f, fromList);
-    EXPECT_EQ(fromList, (std::vector<EntityId>{ near, joined }));
+    EXPECT_TRUE(std::ranges::equal(members(), std::array{ first, joined }));
     EXPECT_EQ(roster.Walks(), 2u);
 }

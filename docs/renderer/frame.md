@@ -113,7 +113,8 @@ DrawFrameScheduled                                           [FramePhase 12, aft
       vkCmdBeginRendering (color clear, depth clear, depth storeOp STORE)
       for each MainColor feature scoped to this presentation: OnDraw
       [when a Blended feature reads the scene: vkCmdEndRendering, depth barrier -> read-only, the
-       colour copied if one reads that, then a scope that loads the colour and reads the depth]
+       colour copied if one reads that, and with it, if one reads what it mirrors, a scope over a half-size
+       image for each Mirrored feature: OnDraw; then a scope that loads the colour and reads the depth]
       for each Blended feature scoped to this presentation: OnDraw
       vkCmdEndRendering
       session end: scene -> SHADER_READ_ONLY_OPTIMAL

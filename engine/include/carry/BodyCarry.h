@@ -9,8 +9,9 @@
 // BodyCarry
 //
 // On a carrier, the body it carries in front of it and how it holds it. Added
-// the first time something is taken, and empty while nothing is carried. Not
-// Held, which is an inventory's record with a slot. See docs/gameplay/carrying.md.
+// the first time something is taken, and empty while nothing is carried. A
+// client is told what is carried and not how. Not Held, which is an inventory's
+// record with a slot. See docs/gameplay/carrying.md.
 //=============================================================================
 struct SENCHA_COMPONENT("sencha.body_carry")
        SENCHA_SCHEMA("BodyCarry")
@@ -50,4 +51,5 @@ BodyCarry
 
 #if !defined(SENCHA_CODEGEN)
 #  include <carry/BodyCarry.sencha.h>
+#  include <carry/BodyCarryWire.h>
 #endif

@@ -4580,6 +4580,50 @@ sustained presentation is held through `PresentedHolds`, so `kAbilityMaxPhasePre
 
 ## v261
 
+**A client follows the bodies the host simulates.** In a session a dynamic body is the host's: `SharedBodies`
+(`app/SharedBodies.h`) marks it to be sent, and on a client it is kinematic and goes where it is told (`IsFollowedHere`,
+`MotionHere`, `physics/BodyFollowing.h`). Before, each machine simulated its own copy and nothing compared them.
+`BodyDesc` gains `IsFollowed`, `PhysicsWorld` the same question of a body, and `CollectDynamicBodies` is
+`CollectLooseBodies`. A client makes no joint to a followed body and no vehicle of one. `BodyCarry` is sent, as which body
+and not how (`BodyCarryWire`), and `CarriedPairs` is new. Net protocol 25. No save, scene or
+cooked format changes.
+
+## v262
+
+**What an agent's group is doing is asked of the engine.** `DecisionAllies` is a World resource each decision pass writes,
+read through `AlliesOf`, `SecondsSinceGroupSaw` and `AllyNearestTarget`, and by content through the `decision.allies.*`
+queries and `decision.arrived`. `DecisionProfile` gains `ally_radius`: a game's own profile that inlines it and has a field
+of that name drops its own. `HasArrived` says whether an agent stands where it was going.
+
+A decision state may have an empty list of tactics. `DecisionRunStats` gains `AlliesLeftOut`. `DecisionHooks::Prepare` and
+`Bound`, `DecisionAgents::GroupMembers` and `HasBound`, and both `CollectGroupMembersWithin` are gone; a fact a decision
+needs is a query. No save, wire or cooked format changes.
+
+## v263
+
+**The edge of a solid patch can be uneven.** `FluidSolid` gains the optional `unevenness`, which is 0 unless authored. A
+scene that holds one is cooked again. No save or wire format changes.
+
+## v264
+
+**A fluid mirrors what is on screen first,** and its room's picture where the mirrored ray meets nothing there.
+`RenderPhase::Mirrored` comes between `MainColor` and `Blended`, so the values after it move, and `GpuScope` gains
+`PhaseMirrored`. A material shader may bring a second fragment stage that draws what its surfaces mirror
+(`MaterialShaderDesc::MirroredFragmentSpirv`), which the SDK's new `scene_reflection.glsli` reads. `SceneReads` gains `Mirrored`,
+which registration sets, and `FrameContext` gains `MirroredBindless`.
+
+`RenderViewFrame` gains `MirrorsSceneOnScreen`, off by default: a host that fills its own view sets it to get the search, and
+registers `MirroredMeshRenderFeature`, without which its water mirrors the ambient light alone. A view without perspective is
+never searched. `ScratchTag` gains `MirroredViewUniforms` and `MirroredInstanceData`, so
+`ImmediateVertices` and the values after it move. `MeshDrawVariant::RoomReflections` is now `Reflections`, a `ReflectionSource`,
+and `kRoomReflectionVariantCount` is gone.
+
+In the shader includes `REFLECTS_ROOMS`, a bool, is now `REFLECTION_SOURCE`, one of three: a game's shader that tested
+`REFLECTS_ROOMS` now tests `REFLECTION_SOURCE == REFLECTS_ROOMS`. `render.reflections.on_screen` turns the search off. A render capture is
+of schema 22. No save, wire, scene or cooked format changes.
+
+## v265
+
 **An anatomy can be read before it is sound.** `ReadAnatomy` (`anatomy/AnatomyData.h`) turns an anatomy asset's `data` into an
 `AnatomyData` whatever is wrong with it, for an editor to draw. `FaultsOf` says what is wrong with one, as an `AnatomyFault` for each
 part and for the whole: a kind, the part, a sentence and the field. Loading refuses the first of them, which is what it refused

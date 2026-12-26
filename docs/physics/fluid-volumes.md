@@ -48,6 +48,8 @@ glass, shows through it and is not bent.
 
 In a [reflection volume](../renderer/reflections.md) it reflects the room from above, the lamp over a pool under that lamp.
 Outside one it reflects one colour, that of the ambient light. The volume's box has to reach down past the surface.
+In a volume or not, it mirrors what is on screen first, what moves included
+([how](../renderer/reflections.md#looking-in-the-frame-first)), except in a linked view and in Kyusu's viewports.
 
 Lights are worked out in two places. The diffuse light of one without a shadow is worked out at the squares'
 corners and blended across them, which is what lets a pool have many lamps cheaply. The swell shades it and the
@@ -121,7 +123,7 @@ to say. Its root carries:
 
 | Component | Says |
 |---|---|
-| `FluidSolid` | `thickness`; `rise`, how far its top stands over the level; `lasts`, the seconds until it is fluid again, 0 for good. |
+| `FluidSolid` | `thickness`; `rise`, how far its top stands over the level; `lasts`, the seconds until it is fluid again, 0 for good; `unevenness`, how far its edge may fall short of the radius. |
 | `Collider` | `friction`, `restitution`, `surface` and `profile`. Its shape is replaced. |
 | `StaticMesh`, if it is to be seen | the material, and whether it casts shadows. Its mesh is replaced, so name any. |
 
@@ -133,6 +135,8 @@ corners the edge lies where the value blended between them is 128. Tiles side by
 - Every corner loses value in 32 equal steps over `lasts`, so a patch shrinks from its edge by up to half a metre and
   then goes. Every tile takes a step on the same tick, so one goes up to a 32nd of `lasts` early.
 - Solidifying what is solid starts its time again.
+- With `unevenness` the edge falls short of the radius by another amount at each corner, up to that many metres or half the
+  radius. The amount belongs to the corner, so solidifying again does not move the edge.
 - What a character or a body that moves is in stays fluid, until a later call finds it clear.
 - A corner that is solid belongs to one prefab. Another cannot take it until it is fluid.
 - A patch ends within half a metre outside the fluid, so that no gap is left along a wall. It comes through a wall thinner

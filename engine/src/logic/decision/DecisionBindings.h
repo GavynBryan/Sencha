@@ -71,8 +71,7 @@ class DecisionBindings
 {
 public:
     // Reads each of these for as long as it lives. A place evaluation must fit `places`.
-    DecisionBindings(const DecisionAgents::Services& services, const DecisionHooks& hooks,
-                     const CandidateScratch& places);
+    DecisionBindings(const DecisionAgents::Services& services, const CandidateScratch& places);
 
     // Finding a profile's binding compares every field, so during a pass each is found once and remembered by the
     // profile's address. Outside one, where assets reload, nothing is remembered.
@@ -127,7 +126,6 @@ private:
     void Report(std::string message) const;
 
     const DecisionAgents::Services& Use;
-    const DecisionHooks& Hooks;
     const CandidateScratch& PlaceScratch;
     std::vector<std::unique_ptr<BoundDecisionProfile>> Profiles;
     std::vector<MatchedProfile> Matches;

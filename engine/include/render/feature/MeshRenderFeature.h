@@ -48,6 +48,8 @@ public:
 
     // The view's blended meshes, for BlendedMeshRenderFeature.
     MeshForwardPass::DrawStats DrawBlended(const RenderFrame& frame, const RenderViewFrame& view);
+    // And what they mirror, for MirroredMeshRenderFeature.
+    MeshForwardPass::DrawStats DrawMirrored(const RenderFrame& frame, const RenderViewFrame& view);
     [[nodiscard]] SceneReads BlendedReadsOfScene(const RenderViewFrame& view) const;
 
     // For the outline feature, which draws through the same pass and pipeline

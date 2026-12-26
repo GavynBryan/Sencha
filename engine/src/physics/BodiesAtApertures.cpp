@@ -83,7 +83,7 @@ void BodiesAtApertures::Gather(const World& world)
 {
     Found.clear();
     for (const KeyedAperture& aperture : Watched)
-        Physics.CollectDynamicBodies(LocalCollisionReach(aperture.Frame), Found);
+        Physics.CollectLooseBodies(LocalCollisionReach(aperture.Frame), Found);
     Near.clear();
     for (const PhysicsBodyId body : Found)
         Near.push_back({ .Entity = UnpackEntity(Physics.GetUserData(body)), .Body = body });
@@ -101,8 +101,11 @@ void BodiesAtApertures::Gather(const World& world)
         return std::ranges::find(Near, stand.Body, &Candidate::Body) == Near.end();
     });
     for (Candidate& candidate : Near)
+    {
+        candidate.Followed = Physics.IsFollowed(candidate.Body);
         candidate.Free = world.TryGetIfRegistered<Parent>(candidate.Entity) == nullptr
             && world.TryGet<LocalTransform>(candidate.Entity) != nullptr && !Physics.IsHeld(candidate.Body);
+    }
 }
 
 Vec3d BodiesAtApertures::TravelOf(const World& world, PhysicsBodyId body, float dt) const
@@ -168,6 +171,8 @@ void BodiesAtApertures::AskForReach(const World& world, float dt)
     bool asked = false;
     for (const Candidate& candidate : Near)
     {
+        if (candidate.Followed)
+            continue;
         const LocalCollisionMotion motion = MotionOf(world, candidate.Body, dt);
         const LocalCollisionChoice choice = Choose(world, candidate, motion, dt);
         if (!choice.BeyondReach)
@@ -182,22 +187,30 @@ void BodiesAtApertures::AskForReach(const World& world, float dt)
 void BodiesAtApertures::BeforeStep(World& world, float dt)
 {
     Swept.clear();
+    InOpenings.clear();
     if (!WatchesAny())
         return;
     Gather(world);
     AskForReach(world, dt);
     for (const Candidate& candidate : Near)
-        Settle(world, candidate, dt);
-    TellWhoReachesThrough();
+    {
+        // The machine that simulates it carries it across and stops it at a plane. Here it only shows at the far end.
+        if (candidate.Followed)
+            NoteInOpening(candidate.Body,
+                          candidate.Free ? ApertureFor(world, candidate, MotionOf(world, candidate.Body, dt), dt)
+                                         : std::nullopt);
+        else
+            Settle(world, candidate, dt);
+    }
+    for (const BodySweep& sweep : Swept)
+        NoteInOpening(sweep.Body, sweep.At);
+    Physics.SetBodiesInOpenings(InOpenings);
 }
 
-void BodiesAtApertures::TellWhoReachesThrough()
+void BodiesAtApertures::NoteInOpening(PhysicsBodyId body, const std::optional<LocalCollisionKey>& aperture)
 {
-    InOpenings.clear();
-    for (const BodySweep& sweep : Swept)
-        if (const KeyedAperture* at = sweep.At ? FindWatched(*sweep.At) : nullptr; at != nullptr && at->Exit)
-            InOpenings.push_back({ .Body = sweep.Body, .At = at->Key, .Entry = at->Frame, .Exit = *at->Exit });
-    Physics.SetBodiesInOpenings(InOpenings);
+    if (const KeyedAperture* at = aperture ? FindWatched(*aperture) : nullptr; at != nullptr && at->Exit)
+        InOpenings.push_back({ .Body = body, .At = at->Key, .Entry = at->Frame, .Exit = *at->Exit });
 }
 
 bool BodiesAtApertures::StillStands(const Stand& stand, const LocalCollisionMotion& motion,

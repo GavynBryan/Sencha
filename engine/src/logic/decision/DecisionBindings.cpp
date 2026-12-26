@@ -42,10 +42,8 @@ std::string DecisionProfileText(const DecisionProfile& profile)
     return std::format("Decision profile '{}'", profile.Name);
 }
 
-DecisionBindings::DecisionBindings(const DecisionAgents::Services& services, const DecisionHooks& hooks,
-                                   const CandidateScratch& places)
+DecisionBindings::DecisionBindings(const DecisionAgents::Services& services, const CandidateScratch& places)
     : Use(services)
-    , Hooks(hooks)
     , PlaceScratch(places)
 {
 }
@@ -120,8 +118,6 @@ void DecisionBindings::Resolve(const World& world, BoundDecisionProfile& bound, 
         AddPlace(option.Action);
     ReportStateProblems(bound, table);
     ReportTagsPastTheMost(bound);
-    if (Hooks.Bound)
-        Hooks.Bound(profile);
 }
 
 void DecisionBindings::ResolveTactics(const World& world, BoundDecisionProfile& bound, const SelectionTable& table) const
