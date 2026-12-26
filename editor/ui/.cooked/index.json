@@ -4,27 +4,27 @@
     {
       "source": "ability_strip.rml",
       "id": "f1d8b9285aeeafee",
-      "input_fingerprint": "39632560846bff7d",
+      "input_fingerprint": "60bfab7c07f61dd4",
       "cook_identity": "4765341e77032c66",
       "size": "4121",
-      "mtime": "-4639412789840009353",
+      "mtime": "-4639499794982556500",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "ability_strip.rcss",
           "size": "2269",
-          "mtime": "-4639412789840009353"
+          "mtime": "-4639499794982556500"
         },
         {
           "source": "controls.rcss",
-          "size": "6136",
-          "mtime": "-4639412789838542262"
+          "size": "6084",
+          "mtime": "-4639499177309485692"
         },
         {
           "source": "theme.rcss",
-          "size": "5958",
-          "mtime": "-4639412789830555253"
+          "size": "7428",
+          "mtime": "-4639400521236901722"
         }
       ],
       "artifacts": [
@@ -33,7 +33,7 @@
           "id": "f1d8b9285aeeafee",
           "file": ".cooked/ability_strip.rml.sui",
           "type": "UiPackage",
-          "hash": "5ce6fdb06a47a77b"
+          "hash": "d037c95ae9fe06b2"
         }
       ]
     },
@@ -43,7 +43,7 @@
       "input_fingerprint": "dabb667618e36357",
       "cook_identity": "47010746ab1ff183",
       "size": "498",
-      "mtime": "-4639412789838788394",
+      "mtime": "-4639499794982556500",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -62,7 +62,7 @@
       "input_fingerprint": "df990ba0719dbea5",
       "cook_identity": "47010746ab1ff183",
       "size": "1495",
-      "mtime": "-4639412789838758563",
+      "mtime": "-4639499794981338456",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -78,22 +78,22 @@
     {
       "source": "color_picker.rml",
       "id": "8f5f9cf24e415311",
-      "input_fingerprint": "aacc8a3b1770b466",
+      "input_fingerprint": "1d8750f2236f8a15",
       "cook_identity": "4765341e77032c66",
       "size": "2430",
-      "mtime": "-4639412789838665904",
+      "mtime": "-4639499794981338456",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "color_picker.rcss",
           "size": "2068",
-          "mtime": "-4639412789838703065"
+          "mtime": "-4639499794981338456"
         },
         {
           "source": "theme.rcss",
-          "size": "5958",
-          "mtime": "-4639412789830555253"
+          "size": "7428",
+          "mtime": "-4639400521236901722"
         }
       ],
       "artifacts": [
@@ -102,29 +102,29 @@
           "id": "8f5f9cf24e415311",
           "file": ".cooked/color_picker.rml.sui",
           "type": "UiPackage",
-          "hash": "a4537f437d93038e"
+          "hash": "fde0020143ddcb5f"
         }
       ]
     },
     {
       "source": "content_picture.rml",
       "id": "bbb16277b290fc1d",
-      "input_fingerprint": "9dd3cada7ea4a051",
+      "input_fingerprint": "e61ba0216a83a1e0",
       "cook_identity": "4765341e77032c66",
       "size": "1696",
-      "mtime": "-4639412789838585106",
+      "mtime": "-4639499794981159152",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "content_picture.rcss",
           "size": "536",
-          "mtime": "-4639412789838665904"
+          "mtime": "-4639499794981338456"
         },
         {
           "source": "theme.rcss",
-          "size": "5958",
-          "mtime": "-4639412789830555253"
+          "size": "7428",
+          "mtime": "-4639400521236901722"
         }
       ],
       "artifacts": [
@@ -133,34 +133,34 @@
           "id": "bbb16277b290fc1d",
           "file": ".cooked/content_picture.rml.sui",
           "type": "UiPackage",
-          "hash": "ba54bfc519c5a9d8"
+          "hash": "7970fdf950c57638"
         }
       ]
     },
     {
       "source": "cook_profiles.rml",
       "id": "ec702af829009be7",
-      "input_fingerprint": "40a13b1674dd5dff",
+      "input_fingerprint": "e26deccda7ff7da6",
       "cook_identity": "4765341e77032c66",
       "size": "2906",
-      "mtime": "-4639412789838418655",
+      "mtime": "-4639499794981159152",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "controls.rcss",
-          "size": "6136",
-          "mtime": "-4639412789838542262"
+          "size": "6084",
+          "mtime": "-4639499177309485692"
         },
         {
           "source": "cook_profiles.rcss",
           "size": "1915",
-          "mtime": "-4639412789838462295"
+          "mtime": "-4639499794981159152"
         },
         {
           "source": "theme.rcss",
-          "size": "5958",
-          "mtime": "-4639412789830555253"
+          "size": "7428",
+          "mtime": "-4639400521236901722"
         }
       ],
       "artifacts": [
@@ -169,29 +169,29 @@
           "id": "ec702af829009be7",
           "file": ".cooked/cook_profiles.rml.sui",
           "type": "UiPackage",
-          "hash": "181cc6764f30037a"
+          "hash": "77e12b6f556238cb"
         }
       ]
     },
     {
       "source": "curve_lanes.rml",
       "id": "610e967034b520b5",
-      "input_fingerprint": "d23a89fdb0ab5af2",
+      "input_fingerprint": "9382c96bcfc0acfb",
       "cook_identity": "4765341e77032c66",
-      "size": "1688",
-      "mtime": "-4639412789838327148",
+      "size": "1592",
+      "mtime": "-4639499177309111242",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "curve_lanes.rcss",
-          "size": "724",
-          "mtime": "-4639412789838382304"
+          "size": "779",
+          "mtime": "-4639499177309029691"
         },
         {
           "source": "theme.rcss",
-          "size": "5958",
-          "mtime": "-4639412789830555253"
+          "size": "7428",
+          "mtime": "-4639400521236901722"
         }
       ],
       "artifacts": [
@@ -200,34 +200,34 @@
           "id": "610e967034b520b5",
           "file": ".cooked/curve_lanes.rml.sui",
           "type": "UiPackage",
-          "hash": "680b6897b9a3a491"
+          "hash": "030fb9a67b242571"
         }
       ]
     },
     {
       "source": "deck.rml",
       "id": "7cfce3f69913a5ea",
-      "input_fingerprint": "eb57e4d0bfdc70f6",
+      "input_fingerprint": "a86ce6a8f204815b",
       "cook_identity": "4765341e77032c66",
-      "size": "3436",
-      "mtime": "-4639412789838251006",
+      "size": "3396",
+      "mtime": "-4639499177309840428",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "deck.rcss",
-          "size": "2620",
-          "mtime": "-4639412789838288586"
+          "size": "2730",
+          "mtime": "-4639499177309745746"
         },
         {
           "source": "controls.rcss",
-          "size": "6136",
-          "mtime": "-4639412789838542262"
+          "size": "6084",
+          "mtime": "-4639499177309485692"
         },
         {
           "source": "theme.rcss",
-          "size": "5958",
-          "mtime": "-4639412789830555253"
+          "size": "7428",
+          "mtime": "-4639400521236901722"
         }
       ],
       "artifacts": [
@@ -236,7 +236,7 @@
           "id": "7cfce3f69913a5ea",
           "file": ".cooked/deck.rml.sui",
           "type": "UiPackage",
-          "hash": "dbc3ade1205b9b0b"
+          "hash": "05f626f573a1da54"
         }
       ]
     },
@@ -246,7 +246,7 @@
       "input_fingerprint": "5f92830505c1f46b",
       "cook_identity": "9ef2365382486487",
       "size": "78604",
-      "mtime": "-4639412789838210581",
+      "mtime": "-4639499794980533832",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -265,7 +265,7 @@
       "input_fingerprint": "76da859b2e3396b4",
       "cook_identity": "9ef2365382486487",
       "size": "417300",
-      "mtime": "-4639412789835859040",
+      "mtime": "-4639499794978196335",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -284,7 +284,7 @@
       "input_fingerprint": "c694bb143377f2be",
       "cook_identity": "9ef2365382486487",
       "size": "411640",
-      "mtime": "-4639412789835757454",
+      "mtime": "-4639499794977971446",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -303,7 +303,7 @@
       "input_fingerprint": "f4b7077dab274e6b",
       "cook_identity": "9ef2365382486487",
       "size": "270224",
-      "mtime": "-4639412789835757454",
+      "mtime": "-4639499794977140516",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -322,7 +322,7 @@
       "input_fingerprint": "dfd5f17967c05612",
       "cook_identity": "9ef2365382486487",
       "size": "426112",
-      "mtime": "-4639412789833428436",
+      "mtime": "-4639499794976556498",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -341,7 +341,7 @@
       "input_fingerprint": "f272ce5fbac6c742",
       "cook_identity": "47010746ab1ff183",
       "size": "277",
-      "mtime": "-4639412789833244695",
+      "mtime": "-4639499794975525904",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -360,7 +360,7 @@
       "input_fingerprint": "246060c4f821da3d",
       "cook_identity": "47010746ab1ff183",
       "size": "418",
-      "mtime": "-4639412789833190870",
+      "mtime": "-4639499794975497738",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -379,7 +379,7 @@
       "input_fingerprint": "baaafd7f5d6fc753",
       "cook_identity": "47010746ab1ff183",
       "size": "438",
-      "mtime": "-4639412789833190870",
+      "mtime": "-4639499794975497738",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -398,7 +398,7 @@
       "input_fingerprint": "7a20446fd542a9dc",
       "cook_identity": "47010746ab1ff183",
       "size": "295",
-      "mtime": "-4639412789833190870",
+      "mtime": "-4639499794975422334",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -417,7 +417,7 @@
       "input_fingerprint": "474d172bf3e8f656",
       "cook_identity": "47010746ab1ff183",
       "size": "287",
-      "mtime": "-4639412789833098216",
+      "mtime": "-4639499794975395654",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -436,7 +436,7 @@
       "input_fingerprint": "6ed9d7b41455b366",
       "cook_identity": "47010746ab1ff183",
       "size": "309",
-      "mtime": "-4639412789833056126",
+      "mtime": "-4639499794975357425",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -455,7 +455,7 @@
       "input_fingerprint": "f1a6e1a90cd10a45",
       "cook_identity": "47010746ab1ff183",
       "size": "380",
-      "mtime": "-4639412789833056126",
+      "mtime": "-4639499794975357425",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -474,7 +474,7 @@
       "input_fingerprint": "311a5a3d723ae7a5",
       "cook_identity": "47010746ab1ff183",
       "size": "218",
-      "mtime": "-4639412789832987841",
+      "mtime": "-4639499794975290863",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -493,7 +493,7 @@
       "input_fingerprint": "7c2fffc12ab2fe93",
       "cook_identity": "47010746ab1ff183",
       "size": "211",
-      "mtime": "-4639412789832934224",
+      "mtime": "-4639499794975261373",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -512,7 +512,7 @@
       "input_fingerprint": "2c5f3f41d3e0cb92",
       "cook_identity": "47010746ab1ff183",
       "size": "402",
-      "mtime": "-4639412789832893541",
+      "mtime": "-4639499794975231392",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -531,7 +531,7 @@
       "input_fingerprint": "3bc23ba0453fc833",
       "cook_identity": "47010746ab1ff183",
       "size": "387",
-      "mtime": "-4639412789832893541",
+      "mtime": "-4639499794975200345",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -550,7 +550,7 @@
       "input_fingerprint": "fa6d9b3f5af3f6f0",
       "cook_identity": "47010746ab1ff183",
       "size": "402",
-      "mtime": "-4639412789832828197",
+      "mtime": "-4639499794975200345",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -569,7 +569,7 @@
       "input_fingerprint": "ecfb891d367acafe",
       "cook_identity": "47010746ab1ff183",
       "size": "428",
-      "mtime": "-4639412789832794095",
+      "mtime": "-4639499794975134285",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -588,7 +588,7 @@
       "input_fingerprint": "b7ab55924103ddb1",
       "cook_identity": "47010746ab1ff183",
       "size": "284",
-      "mtime": "-4639412789832794095",
+      "mtime": "-4639499794975134285",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -607,7 +607,7 @@
       "input_fingerprint": "d5a76fb0de0fedfa",
       "cook_identity": "47010746ab1ff183",
       "size": "408",
-      "mtime": "-4639412789832794095",
+      "mtime": "-4639499794975077762",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -626,7 +626,7 @@
       "input_fingerprint": "46ed5f921ef5081b",
       "cook_identity": "47010746ab1ff183",
       "size": "435",
-      "mtime": "-4639412789832794095",
+      "mtime": "-4639499794975077762",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -645,7 +645,7 @@
       "input_fingerprint": "5874dfe406897112",
       "cook_identity": "47010746ab1ff183",
       "size": "407",
-      "mtime": "-4639412789832794095",
+      "mtime": "-4639499794975018569",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -664,7 +664,7 @@
       "input_fingerprint": "ae1022a3b11ac44e",
       "cook_identity": "47010746ab1ff183",
       "size": "517",
-      "mtime": "-4639412789832794095",
+      "mtime": "-4639499794975018569",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -683,7 +683,7 @@
       "input_fingerprint": "c3076db8c388f4a6",
       "cook_identity": "47010746ab1ff183",
       "size": "412",
-      "mtime": "-4639412789832794095",
+      "mtime": "-4639499794974957176",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -702,7 +702,7 @@
       "input_fingerprint": "8da72aa5db40dcbf",
       "cook_identity": "47010746ab1ff183",
       "size": "348",
-      "mtime": "-4639412789832794095",
+      "mtime": "-4639499794974957176",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -721,7 +721,7 @@
       "input_fingerprint": "16c3e1038815d929",
       "cook_identity": "47010746ab1ff183",
       "size": "358",
-      "mtime": "-4639412789832552376",
+      "mtime": "-4639499794974898246",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -740,7 +740,7 @@
       "input_fingerprint": "1626bee5ba54d2bc",
       "cook_identity": "47010746ab1ff183",
       "size": "288",
-      "mtime": "-4639412789832552376",
+      "mtime": "-4639499794974898246",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -759,7 +759,7 @@
       "input_fingerprint": "a249ea23028f60d5",
       "cook_identity": "47010746ab1ff183",
       "size": "282",
-      "mtime": "-4639412789832552376",
+      "mtime": "-4639499794974837761",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -778,7 +778,7 @@
       "input_fingerprint": "11bb70ad46c6917e",
       "cook_identity": "47010746ab1ff183",
       "size": "302",
-      "mtime": "-4639412789832552376",
+      "mtime": "-4639499794974837761",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -797,7 +797,7 @@
       "input_fingerprint": "b202546a2bbc2ada",
       "cook_identity": "47010746ab1ff183",
       "size": "239",
-      "mtime": "-4639412789832552376",
+      "mtime": "-4639499794974837761",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -816,7 +816,7 @@
       "input_fingerprint": "dc33164d96314cfb",
       "cook_identity": "47010746ab1ff183",
       "size": "563",
-      "mtime": "-4639412789832552376",
+      "mtime": "-4639499794974837761",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -835,7 +835,7 @@
       "input_fingerprint": "ada1ccbfe9c0b35d",
       "cook_identity": "47010746ab1ff183",
       "size": "496",
-      "mtime": "-4639412789832552376",
+      "mtime": "-4639499794974837761",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -854,7 +854,7 @@
       "input_fingerprint": "2d3b3e51d1eca422",
       "cook_identity": "47010746ab1ff183",
       "size": "305",
-      "mtime": "-4639412789832552376",
+      "mtime": "-4639499794974837761",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -873,7 +873,7 @@
       "input_fingerprint": "01fa33ede1bb8e60",
       "cook_identity": "47010746ab1ff183",
       "size": "419",
-      "mtime": "-4639412789832552376",
+      "mtime": "-4639499794974634430",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -892,7 +892,7 @@
       "input_fingerprint": "9dfdf737f27bba62",
       "cook_identity": "47010746ab1ff183",
       "size": "426",
-      "mtime": "-4639412789832261321",
+      "mtime": "-4639499794974601875",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -911,7 +911,7 @@
       "input_fingerprint": "228aeecd85e567e8",
       "cook_identity": "47010746ab1ff183",
       "size": "770",
-      "mtime": "-4639412789832228013",
+      "mtime": "-4639499794974601875",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -930,7 +930,7 @@
       "input_fingerprint": "371c2b4ca51aa1b1",
       "cook_identity": "47010746ab1ff183",
       "size": "382",
-      "mtime": "-4639412789832191717",
+      "mtime": "-4639499794974601875",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -949,7 +949,7 @@
       "input_fingerprint": "4a266dedf555f3cf",
       "cook_identity": "47010746ab1ff183",
       "size": "494",
-      "mtime": "-4639412789832160189",
+      "mtime": "-4639499794974601875",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -968,7 +968,7 @@
       "input_fingerprint": "3bc1a7bed27ac61e",
       "cook_identity": "47010746ab1ff183",
       "size": "268",
-      "mtime": "-4639412789832160189",
+      "mtime": "-4639499794974601875",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -987,7 +987,7 @@
       "input_fingerprint": "b2a0fe84bbd950c4",
       "cook_identity": "47010746ab1ff183",
       "size": "419",
-      "mtime": "-4639412789832160189",
+      "mtime": "-4639499794974601875",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1006,7 +1006,7 @@
       "input_fingerprint": "32ae6c0b7709564e",
       "cook_identity": "47010746ab1ff183",
       "size": "308",
-      "mtime": "-4639412789832063113",
+      "mtime": "-4639499794974601875",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1025,7 +1025,7 @@
       "input_fingerprint": "baaafd7f5d6fc753",
       "cook_identity": "47010746ab1ff183",
       "size": "438",
-      "mtime": "-4639412789832063113",
+      "mtime": "-4639499794974601875",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1044,7 +1044,7 @@
       "input_fingerprint": "3d62959c6081cf89",
       "cook_identity": "47010746ab1ff183",
       "size": "414",
-      "mtime": "-4639412789832006223",
+      "mtime": "-4639499794974328054",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1063,7 +1063,7 @@
       "input_fingerprint": "84b1acf2b709b934",
       "cook_identity": "47010746ab1ff183",
       "size": "408",
-      "mtime": "-4639412789831970223",
+      "mtime": "-4639499794974328054",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1082,7 +1082,7 @@
       "input_fingerprint": "89b6ad8863b46777",
       "cook_identity": "47010746ab1ff183",
       "size": "599",
-      "mtime": "-4639412789831934223",
+      "mtime": "-4639499794974328054",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1101,7 +1101,7 @@
       "input_fingerprint": "9c2abd150cd5e6f2",
       "cook_identity": "47010746ab1ff183",
       "size": "595",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639499794974328054",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1120,7 +1120,7 @@
       "input_fingerprint": "710eb033c259fe80",
       "cook_identity": "47010746ab1ff183",
       "size": "474",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639499794974328054",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1139,7 +1139,7 @@
       "input_fingerprint": "697d60b83803e260",
       "cook_identity": "47010746ab1ff183",
       "size": "526",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639499794974328054",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1158,7 +1158,7 @@
       "input_fingerprint": "642e6118088ceaa5",
       "cook_identity": "47010746ab1ff183",
       "size": "229",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639499794974141865",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1177,7 +1177,7 @@
       "input_fingerprint": "499a8ce8c521747d",
       "cook_identity": "47010746ab1ff183",
       "size": "222",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639499794974110930",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1196,7 +1196,7 @@
       "input_fingerprint": "6db6e72c4d4b4cfe",
       "cook_identity": "47010746ab1ff183",
       "size": "271",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639499794974110930",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1215,7 +1215,7 @@
       "input_fingerprint": "2595700a29238389",
       "cook_identity": "47010746ab1ff183",
       "size": "355",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639431374053254232",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1234,7 +1234,7 @@
       "input_fingerprint": "b8be75d4eed515ed",
       "cook_identity": "47010746ab1ff183",
       "size": "301",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639499794974052423",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1253,7 +1253,7 @@
       "input_fingerprint": "ee38f3ee019ee620",
       "cook_identity": "47010746ab1ff183",
       "size": "345",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639499794974026855",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1272,7 +1272,7 @@
       "input_fingerprint": "b8be75d4eed515ed",
       "cook_identity": "47010746ab1ff183",
       "size": "301",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639499794973994220",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1291,7 +1291,7 @@
       "input_fingerprint": "f79ecc3dfdcbe206",
       "cook_identity": "47010746ab1ff183",
       "size": "359",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639499794973968137",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1310,7 +1310,7 @@
       "input_fingerprint": "adb2131a5a1d5943",
       "cook_identity": "47010746ab1ff183",
       "size": "278",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639499794973926084",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1329,7 +1329,7 @@
       "input_fingerprint": "fff7e90d0398169e",
       "cook_identity": "47010746ab1ff183",
       "size": "553",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639499794973900370",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1348,7 +1348,7 @@
       "input_fingerprint": "430f2eafea936095",
       "cook_identity": "47010746ab1ff183",
       "size": "229",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639499794973875046",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1367,7 +1367,7 @@
       "input_fingerprint": "28fbda83ba08f0ea",
       "cook_identity": "47010746ab1ff183",
       "size": "370",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639499794973847536",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1386,7 +1386,7 @@
       "input_fingerprint": "bf91bc0c1962dc73",
       "cook_identity": "47010746ab1ff183",
       "size": "498",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639499794973818178",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1405,7 +1405,7 @@
       "input_fingerprint": "474d172bf3e8f656",
       "cook_identity": "47010746ab1ff183",
       "size": "287",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639499794973818178",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1424,7 +1424,7 @@
       "input_fingerprint": "82a12766cd16afb3",
       "cook_identity": "47010746ab1ff183",
       "size": "216",
-      "mtime": "-4639412789831896105",
+      "mtime": "-4639499794973818178",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1443,7 +1443,7 @@
       "input_fingerprint": "a6be636f7c3dad8b",
       "cook_identity": "47010746ab1ff183",
       "size": "210",
-      "mtime": "-4639412789831374689",
+      "mtime": "-4639499794973739734",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1462,7 +1462,7 @@
       "input_fingerprint": "a085594d2625721c",
       "cook_identity": "47010746ab1ff183",
       "size": "318",
-      "mtime": "-4639412789831374689",
+      "mtime": "-4639499794973692077",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1481,7 +1481,7 @@
       "input_fingerprint": "34a7aeaae35a4a0f",
       "cook_identity": "47010746ab1ff183",
       "size": "331",
-      "mtime": "-4639412789831318077",
+      "mtime": "-4639499794973655129",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1500,7 +1500,7 @@
       "input_fingerprint": "823cd98077a24a97",
       "cook_identity": "47010746ab1ff183",
       "size": "497",
-      "mtime": "-4639412789831318077",
+      "mtime": "-4639499794973625512",
       "meta_size": "0",
       "meta_mtime": "0",
       "artifacts": [
@@ -1514,24 +1514,55 @@
       ]
     },
     {
+      "source": "map.rml",
+      "id": "61fa13fbc4b88948",
+      "input_fingerprint": "43bd045811d457a4",
+      "cook_identity": "4765341e77032c66",
+      "size": "2024",
+      "mtime": "-4639413387401574837",
+      "meta_size": "0",
+      "meta_mtime": "0",
+      "additional_sources": [
+        {
+          "source": "map.rcss",
+          "size": "1478",
+          "mtime": "-4639409094033149727"
+        },
+        {
+          "source": "theme.rcss",
+          "size": "7428",
+          "mtime": "-4639400521236901722"
+        }
+      ],
+      "artifacts": [
+        {
+          "path": "asset://map.rml",
+          "id": "61fa13fbc4b88948",
+          "file": ".cooked/map.rml.sui",
+          "type": "UiPackage",
+          "hash": "59912c056fe632a6"
+        }
+      ]
+    },
+    {
       "source": "palette.rml",
       "id": "be8fd0d695f88354",
-      "input_fingerprint": "148d109558e2d1b5",
+      "input_fingerprint": "ec45695e5405d7e6",
       "cook_identity": "4765341e77032c66",
       "size": "1030",
-      "mtime": "-4639412789831188519",
+      "mtime": "-4639499794973524463",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "palette.rcss",
           "size": "1428",
-          "mtime": "-4639412789831224575"
+          "mtime": "-4639499794973559746"
         },
         {
           "source": "theme.rcss",
-          "size": "5958",
-          "mtime": "-4639412789830555253"
+          "size": "7428",
+          "mtime": "-4639400521236901722"
         }
       ],
       "artifacts": [
@@ -1540,29 +1571,29 @@
           "id": "be8fd0d695f88354",
           "file": ".cooked/palette.rml.sui",
           "type": "UiPackage",
-          "hash": "a65ed9f375e37a64"
+          "hash": "ac84f3dad54abc91"
         }
       ]
     },
     {
       "source": "plane_pad.rml",
       "id": "f062c4b04652d569",
-      "input_fingerprint": "8aa40fa1ed0a0fd1",
+      "input_fingerprint": "459c76e8f92f0960",
       "cook_identity": "4765341e77032c66",
       "size": "1251",
-      "mtime": "-4639412789831039471",
+      "mtime": "-4639499794973356329",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "plane_pad.rcss",
           "size": "678",
-          "mtime": "-4639412789831081165"
+          "mtime": "-4639499794973412987"
         },
         {
           "source": "theme.rcss",
-          "size": "5958",
-          "mtime": "-4639412789830555253"
+          "size": "7428",
+          "mtime": "-4639400521236901722"
         }
       ],
       "artifacts": [
@@ -1571,34 +1602,34 @@
           "id": "f062c4b04652d569",
           "file": ".cooked/plane_pad.rml.sui",
           "type": "UiPackage",
-          "hash": "e637b6f738afdd9f"
+          "hash": "7d77ed8ae30eb05a"
         }
       ]
     },
     {
       "source": "project_rack.rml",
       "id": "aec5f87b2c1bb20e",
-      "input_fingerprint": "9b2b0f5b5fa3d1df",
+      "input_fingerprint": "811803dbae823ab3",
       "cook_identity": "4765341e77032c66",
       "size": "1978",
-      "mtime": "-4639412789830931242",
+      "mtime": "-4639499794973257418",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "controls.rcss",
-          "size": "6136",
-          "mtime": "-4639412789838542262"
+          "size": "6084",
+          "mtime": "-4639499177309485692"
         },
         {
           "source": "project_rack.rcss",
           "size": "1995",
-          "mtime": "-4639412789830976559"
+          "mtime": "-4639499794973292957"
         },
         {
           "source": "theme.rcss",
-          "size": "5958",
-          "mtime": "-4639412789830555253"
+          "size": "7428",
+          "mtime": "-4639400521236901722"
         }
       ],
       "artifacts": [
@@ -1607,29 +1638,29 @@
           "id": "aec5f87b2c1bb20e",
           "file": ".cooked/project_rack.rml.sui",
           "type": "UiPackage",
-          "hash": "834020b1ad5afdd6"
+          "hash": "efba4d760f8634c5"
         }
       ]
     },
     {
       "source": "prompt.rml",
       "id": "e8ba7f697ddc1e05",
-      "input_fingerprint": "5c03e87890de902e",
+      "input_fingerprint": "93c841819cf1979d",
       "cook_identity": "4765341e77032c66",
       "size": "1041",
-      "mtime": "-4639412789830847165",
+      "mtime": "-4639499794973257418",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "prompt.rcss",
           "size": "1677",
-          "mtime": "-4639412789830890921"
+          "mtime": "-4639499794973257418"
         },
         {
           "source": "theme.rcss",
-          "size": "5958",
-          "mtime": "-4639412789830555253"
+          "size": "7428",
+          "mtime": "-4639400521236901722"
         }
       ],
       "artifacts": [
@@ -1638,39 +1669,39 @@
           "id": "e8ba7f697ddc1e05",
           "file": ".cooked/prompt.rml.sui",
           "type": "UiPackage",
-          "hash": "87bcda309e9a431d"
+          "hash": "48f371ab473dc3f2"
         }
       ]
     },
     {
       "source": "shelf.rml",
       "id": "b44bd4a4cd0e3bb6",
-      "input_fingerprint": "959589a5e91acc6f",
+      "input_fingerprint": "daace6d261fbe3da",
       "cook_identity": "4765341e77032c66",
       "size": "9073",
-      "mtime": "-4639412789830701759",
+      "mtime": "-4639499794973035760",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "shelf.rcss",
           "size": "5072",
-          "mtime": "-4639412789830797613"
+          "mtime": "-4639499794973257418"
         },
         {
           "source": "controls.rcss",
-          "size": "6136",
-          "mtime": "-4639412789838542262"
+          "size": "6084",
+          "mtime": "-4639499177309485692"
         },
         {
           "source": "icons.rcss",
           "size": "4254",
-          "mtime": "-4639412789833341334"
+          "mtime": "-4639431374053254232"
         },
         {
           "source": "theme.rcss",
-          "size": "5958",
-          "mtime": "-4639412789830555253"
+          "size": "7428",
+          "mtime": "-4639400521236901722"
         }
       ],
       "artifacts": [
@@ -1679,44 +1710,44 @@
           "id": "b44bd4a4cd0e3bb6",
           "file": ".cooked/shelf.rml.sui",
           "type": "UiPackage",
-          "hash": "d667aa462286bce5"
+          "hash": "ac3a8d398f8b0113"
         }
       ]
     },
     {
       "source": "shell.rml",
       "id": "bfd6149bde2c5a99",
-      "input_fingerprint": "29f63e6c3ed0e097",
+      "input_fingerprint": "9701571a8247ffb1",
       "cook_identity": "4765341e77032c66",
       "size": "17781",
-      "mtime": "-4639412789830607726",
+      "mtime": "-4639499794973035760",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "parts/sheet_rows.rmlpart",
-          "size": "6892",
-          "mtime": "-4639412789831147356"
+          "size": "6896",
+          "mtime": "-4639499177309662238"
         },
         {
           "source": "controls.rcss",
-          "size": "6136",
-          "mtime": "-4639412789838542262"
+          "size": "6084",
+          "mtime": "-4639499177309485692"
         },
         {
           "source": "shell.rcss",
           "size": "13209",
-          "mtime": "-4639412789830701759"
+          "mtime": "-4639499794973035760"
         },
         {
           "source": "icons.rcss",
           "size": "4254",
-          "mtime": "-4639412789833341334"
+          "mtime": "-4639431374053254232"
         },
         {
           "source": "theme.rcss",
-          "size": "5958",
-          "mtime": "-4639412789830555253"
+          "size": "7428",
+          "mtime": "-4639400521236901722"
         }
       ],
       "artifacts": [
@@ -1725,34 +1756,34 @@
           "id": "bfd6149bde2c5a99",
           "file": ".cooked/shell.rml.sui",
           "type": "UiPackage",
-          "hash": "98f48555bf2ce6aa"
+          "hash": "52f31291eedb3b44"
         }
       ]
     },
     {
       "source": "views.rml",
       "id": "702ed593ba142b83",
-      "input_fingerprint": "3b3b98ee0b671e9e",
+      "input_fingerprint": "4ce3cfa7377a18c1",
       "cook_identity": "4765341e77032c66",
       "size": "3524",
-      "mtime": "-4639412789830474590",
+      "mtime": "-4639499794973035760",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "views.rcss",
           "size": "1298",
-          "mtime": "-4639412789830515346"
+          "mtime": "-4639499794973035760"
         },
         {
           "source": "icons.rcss",
           "size": "4254",
-          "mtime": "-4639412789833341334"
+          "mtime": "-4639431374053254232"
         },
         {
           "source": "theme.rcss",
-          "size": "5958",
-          "mtime": "-4639412789830555253"
+          "size": "7428",
+          "mtime": "-4639400521236901722"
         }
       ],
       "artifacts": [
@@ -1761,34 +1792,34 @@
           "id": "702ed593ba142b83",
           "file": ".cooked/views.rml.sui",
           "type": "UiPackage",
-          "hash": "3d64ab0e5e54eda8"
+          "hash": "853b115672ed548b"
         }
       ]
     },
     {
       "source": "wheel.rml",
       "id": "74e69d8373e93333",
-      "input_fingerprint": "9e55da8591f44d35",
+      "input_fingerprint": "c71e344c840b4f7a",
       "cook_identity": "4765341e77032c66",
       "size": "2738",
-      "mtime": "-4639412789830357974",
+      "mtime": "-4639499794973035760",
       "meta_size": "0",
       "meta_mtime": "0",
       "additional_sources": [
         {
           "source": "wheel.rcss",
           "size": "2196",
-          "mtime": "-4639412789830401227"
+          "mtime": "-4639499794973035760"
         },
         {
           "source": "icons.rcss",
           "size": "4254",
-          "mtime": "-4639412789833341334"
+          "mtime": "-4639431374053254232"
         },
         {
           "source": "theme.rcss",
-          "size": "5958",
-          "mtime": "-4639412789830555253"
+          "size": "7428",
+          "mtime": "-4639400521236901722"
         }
       ],
       "artifacts": [
@@ -1797,38 +1828,7 @@
           "id": "74e69d8373e93333",
           "file": ".cooked/wheel.rml.sui",
           "type": "UiPackage",
-          "hash": "e8ce2d776d7836fb"
-        }
-      ]
-    },
-    {
-      "source": "world_map.rml",
-      "id": "66afe5572a7515d9",
-      "input_fingerprint": "d662c7c532b74b83",
-      "cook_identity": "4765341e77032c66",
-      "size": "2344",
-      "mtime": "-4639412789830284797",
-      "meta_size": "0",
-      "meta_mtime": "0",
-      "additional_sources": [
-        {
-          "source": "world_map.rcss",
-          "size": "1524",
-          "mtime": "-4639412789830325840"
-        },
-        {
-          "source": "theme.rcss",
-          "size": "5958",
-          "mtime": "-4639412789830555253"
-        }
-      ],
-      "artifacts": [
-        {
-          "path": "asset://world_map.rml",
-          "id": "66afe5572a7515d9",
-          "file": ".cooked/world_map.rml.sui",
-          "type": "UiPackage",
-          "hash": "975bcffb7e8b16e3"
+          "hash": "ddabe8915cce9df9"
         }
       ]
     }

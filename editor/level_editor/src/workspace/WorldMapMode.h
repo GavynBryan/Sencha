@@ -4,6 +4,7 @@
 #include "document/WorldMap.h"
 #include "input/InputEvent.h"
 #include "input/InputRouter.h"
+#include "map/MapDrawing.h"
 
 #include <math/geometry/2d/Rect2d.h>
 
@@ -39,11 +40,9 @@ public:
     void Offer(ActionCatalog& catalog, ActionContext& context);
 
     [[nodiscard]] LevelContent Content() const { return Showing; }
-    // Per frame: the map laid out over `content`; null while it is down or unseen.
-    [[nodiscard]] const WorldMap* LayOut(const Rect2d& content, bool visible);
+    // Per frame: the map laid out and drawn over `content`; nothing while it is down or unseen.
+    [[nodiscard]] std::optional<MapDrawing> Draw(const Rect2d& content, bool visible);
     [[nodiscard]] std::string Title() const;
-    // The plate under the pointer.
-    [[nodiscard]] std::optional<ZoneId> Hot() const { return Pointed; }
     InputConsumed OnInput(const InputEvent& event);
 
 private:
@@ -55,5 +54,6 @@ private:
     DocumentRef Level;
     LevelContent Showing = LevelContent::Views;
     WorldMap Map;
+    // The zone under the pointer.
     std::optional<ZoneId> Pointed;
 };

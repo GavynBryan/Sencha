@@ -2,7 +2,7 @@
 
 #include "actions/ActionCatalog.h"
 #include "actions/ActionContext.h"
-#include "presenters/PlotPeaks.h"
+#include "presenters/PlotLine.h"
 #include "presenters/RowControls.h"
 #include "properties/ColorValue.h"
 #include "properties/PropertyEditSession.h"
@@ -22,7 +22,6 @@ namespace
 // Inside a group there is room for this many actions; the rest are on the
 // context wheel and in the palette.
 constexpr std::size_t kActionsInside = 3;
-constexpr std::size_t kPlotBars = 40;
 
 std::string_view ControlFor(const PropertyDescriptor& descriptor)
 {
@@ -177,10 +176,8 @@ void PropertySheet::Append(const PropertyNode& node, int depth, std::size_t sect
         std::vector<TimelineSample> samples;
         for (const std::string& part : VectorParts(node.Value))
             samples.push_back({ .Time = static_cast<double>(samples.size()), .Value = ParseNumber(part).value_or(0.0) });
-        row.Parts.clear();
-        if (!samples.empty())
-            for (const double peak : PlotPeaks(samples, 0.0, samples.back().Time, kPlotBars))
-                row.Parts.push_back(PercentLength(peak));
+        const double end = std::max(1.0, static_cast<double>(samples.size()) - 1.0);
+        row.Parts = { LinePoints(PlotLine(samples, 0.0, end)) };
         row.Value.clear();
         row.Editable = false;
     }

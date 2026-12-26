@@ -95,8 +95,8 @@ This is the one new shell instrument. It is presented from a new
   - Flow sections, with the playhead and the cancel lane.
   - Per-layer winners and decisions.
   - Fact plots, root x/z/yaw curves, A/B residual, lab agreement.
-  - A plot lane is a row of samples presented as bars, which is a generic
-    presenter rather than an animation one.
+  - A plot lane is samples drawn as a line (`presenters/PlotLine`), scaled so
+    that zero, the lowest and the highest all show.
 
 ## Lenses, and what each puts on the card and in the drawer
 

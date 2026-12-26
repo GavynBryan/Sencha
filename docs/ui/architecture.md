@@ -366,28 +366,36 @@ features that need them are **out of contract**: `box-shadow`,
 `filter`/`backdrop-filter` and `mask-image`. A soft shadow or glow is a
 gradient band behind the element.
 
-**Vector shapes: `<sector>`.** A box cannot be a ring, a pie slice or a petal,
-and faking one with clip masks fails in two ways. Mask edges are not
+**Vector shapes: `<sector>` and `<line>`.** A box cannot be a ring, a pie slice,
+a petal or a line at an angle, and faking one with clip masks fails in two ways. Mask edges are not
 antialiased. Cutting holes by painting one shape over another lets every
-aliased edge show the colour underneath. So the runtime registers one element
-that draws the shape itself, as a mesh with a one-pixel fringe of falling
+aliased edge show the colour underneath. So the runtime registers elements
+that draw the shape itself, as a mesh with a one-pixel fringe of falling
 coverage on every edge. That is how an immediate-mode vector painter
 antialiases without multisampling, and it goes through the ordinary geometry
-path with nothing new in the renderer (`engine/src/ui/rml/RmlSectorElement`,
-`engine/src/ui/SectorMesh`).
+path with nothing new in the renderer (`engine/src/ui/rml/RmlShapeElement`,
+`engine/src/ui/CoverageMesh`). A new shape adds its element and its mesh to
+those.
 
 ```html
 <sector start="40" sweep="60" inner="0.35"></sector>
+<line points="0,1 0.5,0.2 1,0" unit="box"></line>
+<line points="40,60 180,60 180,120" head="5"></line>
 ```
 
-- **Shape:** an annular sector filling the element's box. The outer radius is
+- **A line:** through `points`, each `x,y` from the element's corner, in pixels
+  or, with `unit="box"`, in shares of the box. `stroke-width` of `stroke-color`
+  paints it. `head` ends it in an arrow head that many widths long. Corners
+  come to a point up to a right angle and are cut off past it, so a plot's
+  spikes do not overshoot. A curve is given as enough points.
+- **A sector:** an annular sector filling the element's box. The outer radius is
   half the box's smaller side.
   - `start`: degrees clockwise from straight up.
   - `sweep`: degrees, up to a full turn, which makes a ring.
   - `inner`: the inner radius as a fraction of the outer; 0 makes a disc or a
     pie.
-- **Paint:** RCSS properties the runtime adds. `fill-color` paints the shape.
-  `stroke-width` of `stroke-color` is drawn inside its edge, with the fill
+- **A sector's paint:** RCSS properties the runtime adds. `fill-color` paints
+  the shape. `stroke-width` of `stroke-color` is drawn inside its edge, with the fill
   inset by the same amount and its flanks kept parallel. The element's own
   background and border are a box's, as on any element, and are not used for
   the shape.

@@ -61,7 +61,7 @@
 #include <render/GamePresentationLayer.h>
 #include "workspace/PropertyHandles.h"
 #include "workspace/WorldMapMode.h"
-#include "ui/WorldMapSurface.h"
+#include "presenters/MapSurface.h"
 #include "viewport/ViewArrangementSettings.h"
 #include "workspace/WorldExplorer.h"
 #include "document/EntityNameComponent.h"
@@ -555,7 +555,7 @@ void LevelWorkspace::BuildUi()
         if (UiService* ui = EnginePtr->TryUi(); ui != nullptr && ui->IsReady())
             WheelScreen = std::make_unique<RadialMenuScreen>(*ui);
         if (UiService* ui = EnginePtr->TryUi(); ui != nullptr && ui->IsReady())
-            MapSurface = std::make_unique<WorldMapSurface>(*ui);
+            MapScreen = std::make_unique<MapSurface>(*ui);
     }
     else
     {
@@ -693,8 +693,8 @@ void LevelWorkspace::MoveTo(const WorkspaceWindow& window)
     }
     if (ViewSurface != nullptr)
         ViewSurface->MoveTo(window.Content);
-    if (MapSurface != nullptr)
-        MapSurface->MoveTo(window.Content);
+    if (MapScreen != nullptr)
+        MapScreen->MoveTo(window.Content);
     if (WheelScreen != nullptr)
         WheelScreen->MoveTo(window.Overlay);
     if (ProfilesModal != nullptr)
@@ -790,9 +790,9 @@ void LevelWorkspace::ProcessFrame(double seconds)
                              EditorUi::UiScale);
     if (Visible)
         Handles->Publish();
-    const WorldMap* map = MapMode->LayOut(ContentRect, Visible);
-    if (MapSurface != nullptr)
-        MapSurface->Present(map, ContentRect, MapMode->Title(), MapMode->Hot());
+    const std::optional<MapDrawing> map = MapMode->Draw(ContentRect, Visible);
+    if (MapScreen != nullptr)
+        MapScreen->Present(map);
     // Only one wheel is ever open: each yields its key to the other.
     if (WheelScreen != nullptr)
     {
