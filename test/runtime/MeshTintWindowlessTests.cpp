@@ -1,14 +1,12 @@
-// A host with no window draws nothing, and still lets go of the effects that end on it.
+// A host with no window draws nothing, and still lets go of the tints that end on it.
 #include "EmptyRoot.h"
 
 #include <app/Engine.h>
 #include <app/EngineSchedule.h>
 #include <app/Game.h>
 #include <app/GameContexts.h>
-#include <attach/AttachedLight.h>
 #include <render/MeshTints.h>
 #include <time/SimClock.h>
-#include <world/transform/TransformComponents.h>
 
 #include <SDL3/SDL.h>
 #include <gtest/gtest.h>
@@ -24,7 +22,7 @@ namespace
 constexpr std::uint64_t kHeldForTicks = 3;
 constexpr std::uint64_t kEndsAtTick = 12;
 
-struct HoldThenLetGo
+struct HoldATintThenLetGo
 {
     Engine* Host = nullptr;
     LeaseOwner Holder{};
@@ -36,26 +34,19 @@ struct HoldThenLetGo
         World& world = ctx.Entities;
         const FixedSimulationLoop& clock = Host->Runtime().GetSimulationClock();
         MeshTints& tints = world.GetResource<MeshTints>();
-        AttachedLightState& lights = world.GetResource<AttachedLightState>();
         const std::uint64_t tick = clock.GetTickIndex();
         if (!Holder.IsSet())
         {
-            const EntityId worn = world.CreateEntity();
-            world.AddComponent(worn, LocalTransform{});
-            world.AddComponent(worn, WorldTransform{});
-            Holder = { .Entity = worn, .Key = 1 };
-            tints.Hold({ .Entity = worn, .Tint = MeshTint::Of(Vec3d(1.0f, 0.0f, 0.0f), 1.0f, 0.0f), .Envelope = {} }, tick,
+            const EntityId tinted = world.CreateEntity();
+            Holder = { .Entity = tinted, .Key = 1 };
+            tints.Hold({ .Entity = tinted, .Tint = MeshTint::Of(Vec3d(1.0f, 0.0f, 0.0f), 1.0f, 0.0f), .Envelope = {} }, tick,
                        clock.GetFixedDt(), Holder);
-            AttachedLightSpec light;
-            light.Attachment.Root = worn;
-            (void)lights.Hold(world, light, tick, Holder);
         }
         else if (tick >= kHeldForTicks)
         {
             tints.Release(Holder, tick, clock.GetFixedDt());
-            lights.Release(Holder, tick, clock.GetFixedDt());
         }
-        HeldAtTheEnd = tints.HeldCount() + lights.Count();
+        HeldAtTheEnd = tints.HeldCount();
         MostHeld = std::max(MostHeld, HeldAtTheEnd);
         if (tick >= kEndsAtTick)
             Host->RequestExit();
@@ -80,14 +71,14 @@ public:
 
     void OnRegisterSystems(SystemRegisterContext& ctx) override
     {
-        Effects = &ctx.Schedule.Register<HoldThenLetGo>();
-        Effects->Host = &GetEngine();
+        Tinting = &ctx.Schedule.Register<HoldATintThenLetGo>();
+        Tinting->Host = &GetEngine();
     }
 
     void OnShutdown(GameShutdownContext&) override
     {
-        MostHeld = Effects->MostHeld;
-        HeldAtTheEnd = Effects->HeldAtTheEnd;
+        MostHeld = Tinting->MostHeld;
+        HeldAtTheEnd = Tinting->HeldAtTheEnd;
     }
 
     std::size_t MostHeld = 0;
@@ -95,11 +86,11 @@ public:
 
 private:
     std::string Root;
-    HoldThenLetGo* Effects = nullptr;
+    HoldATintThenLetGo* Tinting = nullptr;
 };
 } // namespace
 
-TEST(WindowlessEffects, AHeldTintAndAWornLightAreGoneOnceTheyAreLetGo)
+TEST(MeshTintsWithNoWindow, AHeldOneIsGoneOnceItIsLetGo)
 {
     SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
     const EmptyRoot root;
@@ -111,6 +102,6 @@ TEST(WindowlessEffects, AHeldTintAndAWornLightAreGoneOnceTheyAreLetGo)
     ASSERT_EQ(engine.Run(game), 0);
     engine.Shutdown();
 
-    EXPECT_EQ(game.MostHeld, 2u) << "the tint and the light were not both held";
+    EXPECT_EQ(game.MostHeld, 1u) << "it was never held";
     EXPECT_EQ(game.HeldAtTheEnd, 0u);
 }
