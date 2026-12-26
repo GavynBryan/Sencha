@@ -109,7 +109,7 @@ void GainedMemberSpawns::Settle()
     for (const auto& [asked, spawn] : settling)
     {
         const SceneSpawnStatus status = Spawns.Status(spawn);
-        if (status == SceneSpawnStatus::Pending)
+        if (status == SceneSpawnStatus::Pending || WhoeverAskedSleeps(asked))
             continue;
         std::erase_if(InFlight, [&](const Spawning& entry) { return entry.Spawn == spawn; });
         if (requests != nullptr)
@@ -146,6 +146,16 @@ void GainedMemberSpawns::Keep(const GainedSpawnRequest& asked, EntityId root)
     if (ZoneStateStore* store = world.TryGetResource<ZoneStateStore>(); store != nullptr && KeepsLevelState(world))
         store->RecordGainedImage(asked.Scope, asked.Id,
                                  ZoneCaptureImager(world, *serialization->Serializers).Gained(root));
+}
+
+bool GainedMemberSpawns::WhoeverAskedSleeps(const GainedSpawnRequest& asked) const
+{
+    const World& world = WorldState.Entities();
+    const EntityId at = ResolvePersistableRef(world, asked.AskedAtEntity);
+    if (!asked.New || !world.IsAlive(at))
+        return false;
+    const RuntimeZoneRecord* zone = WorldState.FindPartition(world.GetEntityPartition(at));
+    return zone != nullptr && !zone->Participation.Logic;
 }
 
 void GainedMemberSpawns::AnnounceEnd(const GainedSpawnRequest& asked, EntityId root)

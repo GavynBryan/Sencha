@@ -413,12 +413,16 @@ void RigidBodyBinding::WakeWhatNewSolidsMet()
     if (Owned.empty())
         return;
     std::vector<PhysicsBodyId> met;
+    std::vector<std::uint32_t> madeNow;
     for (const BodyRecord& made : State->New)
+    {
+        madeNow.push_back(made.Body.Value);
         if (!made.Made.Volume.IsTrigger && made.Made.MotionHere() != BodyMotion::Dynamic)
             Simulation->CollectLooseBodies(Simulation->GetWorldBounds(made.Body), met);
+    }
+    std::ranges::sort(madeNow);
     for (const PhysicsBodyId body : met)
-        if (!Simulation->IsBodyActive(body)
-            && std::ranges::find(State->New, body, &BodyRecord::Body) == State->New.end())
+        if (!Simulation->IsBodyActive(body) && !std::ranges::binary_search(madeNow, body.Value))
             Simulation->WakeBody(body);
 }
 

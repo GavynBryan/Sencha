@@ -231,6 +231,45 @@ TEST(SceneSpawn, AZoneUnloadedWhileItsSceneIsStillComingBringsItAndTellsWhoeverA
     EXPECT_TRUE(loaded.Zone.Entities().HasComponent<NetReplicated>(guard));
 }
 
+TEST(SceneSpawn, OneThatArrivesWhileItsZoneSleepsIsToldOfOnceTheZoneWakes)
+{
+    SpawningZone level;
+    level.Import();
+    ASSERT_TRUE(level.Verbs.Spawn(kGuardScene, level.Altar()).Answer().Accepted());
+    level.Zone.Participate({ .Visible = false, .Physics = false, .Logic = false, .Audio = false });
+    level.Zone.Drain();
+    level.Zone.Drain();
+    EXPECT_TRUE(level.Heard.Ends.empty());
+
+    level.Zone.Participate({ .Visible = false, .Physics = false, .Logic = true, .Audio = false });
+    level.Zone.Drain();
+    level.Zone.Drain();
+    ASSERT_EQ(level.Heard.Ends.size(), 1u);
+    EXPECT_EQ(level.Heard.Ends[0].At, level.Altar());
+    EXPECT_TRUE(level.Zone.Entities().IsAlive(level.Heard.Ends[0].Root));
+    EXPECT_EQ(level.Zone.Members().size(), 0u) << "nothing has captured it yet";
+    level.Zone.Detach();
+    EXPECT_EQ(level.Zone.Members().size(), 1u);
+}
+
+TEST(SceneSpawn, OneThatArrivedInAZoneThatSleptAndUnloadedIsMadeOnceWhenItReturns)
+{
+    SpawningZone level;
+    level.Import();
+    ASSERT_TRUE(level.Verbs.Spawn(kGuardScene, level.Altar()).Answer().Accepted());
+    level.Zone.Participate({ .Visible = false, .Physics = false, .Logic = false, .Audio = false });
+    level.Zone.Drain();
+    level.Zone.Detach();
+    level.Zone.Drain();
+    EXPECT_TRUE(level.Heard.Ends.empty());
+
+    level.Import();
+    level.Zone.Drain();
+    ASSERT_EQ(level.Heard.Ends.size(), 1u);
+    EXPECT_TRUE(level.Zone.Entities().IsAlive(level.Heard.Ends[0].Root));
+    EXPECT_EQ(level.Roots().size(), 1u);
+}
+
 TEST(SceneSpawn, OneStillComingAsTheLevelChangesNeverArrivesAndNobodyIsTold)
 {
     SpawningZone level;

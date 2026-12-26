@@ -103,6 +103,12 @@ public:
         FinishResidency();
     }
 
+    void Participate(ZoneParticipation participation)
+    {
+        ASSERT_TRUE(Runtime.RequestParticipation(kRoom, participation));
+        FinishResidency();
+    }
+
     void Detach()
     {
         ASSERT_TRUE(Runtime.RequestDetach(kRoom));
