@@ -27,4 +27,7 @@
 // The point a `fraction` of the way along.
 [[nodiscard]] Vec2d PointAlongRoute(std::span<const Vec2d> route, float fraction);
 
+// To the nearest point of it.
+[[nodiscard]] float DistanceToRoute(std::span<const Vec2d> route, Vec2d point);
+
 [[nodiscard]] bool OverlapsAny(std::span<const Rect2d> others, const Rect2d& at);

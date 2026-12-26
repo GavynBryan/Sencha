@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <iterator>
 #include <optional>
-#include <utility>
 
 namespace
 {
@@ -47,29 +46,49 @@ public:
         const std::size_t first = stack.Arrows.front();
         std::vector<std::size_t> downwards = stack.Arrows;
         std::ranges::stable_sort(downwards, {}, [&](std::size_t arrow) { return PointOn(arrow, first, kUsualAlong).Y; });
-        // Arrows that run apart have no middle to share, so each run of near ones has a stack of its own.
-        std::vector<std::size_t> near;
-        for (const std::size_t arrow : downwards)
-        {
-            if (!near.empty() && AreApart(near.back(), arrow, first, kUsualAlong))
-                PlaceNear(StackLabels(std::exchange(near, {}), Laid));
-            near.push_back(arrow);
-        }
-        PlaceNear(StackLabels(near, Laid));
+        PlaceTogether(StackLabels(downwards, Laid));
     }
 
 private:
-    // In the order they are stacked in.
-    void PlaceNear(const LabelStack& stack)
+    struct PlaceFound
     {
-        const std::optional<Rect2d> clear = FindClearPlace(stack);
-        if (!clear && stack.Arrows.size() > 1)
+        std::optional<Rect2d> Clear;
+        // Somewhere clear of boxes the arrows were too far from each other to share a stack.
+        bool RanApart = false;
+    };
+
+    // In the order they are stacked in.
+    void PlaceTogether(const LabelStack& stack)
+    {
+        const PlaceFound found = FindPlace(stack);
+        if (!found.Clear && found.RanApart)
         {
-            for (const std::size_t arrow : stack.Arrows)
-                PlaceNear(StackLabels(std::span(&arrow, 1), Laid));
+            for (const LabelStack& part : Split(stack))
+                PlaceTogether(part);
             return;
         }
-        const Rect2d at = clear.value_or(PlaceAt(stack, kUsualAlong));
+        Put(stack, found.Clear.value_or(PlaceAt(stack, kUsualAlong)));
+    }
+
+    // Between arrows that are apart at their usual place, or into single labels if none are.
+    std::vector<LabelStack> Split(const LabelStack& stack) const
+    {
+        const std::span<const std::size_t> arrows = stack.Arrows;
+        const bool areApartThere = SpreadsApart(stack, kUsualAlong);
+        std::vector<LabelStack> parts;
+        std::size_t begin = 0;
+        for (std::size_t i = 1; i <= arrows.size(); ++i)
+        {
+            if (i < arrows.size() && areApartThere && !AreApart(arrows[i - 1], arrows[i], arrows.front(), kUsualAlong))
+                continue;
+            parts.push_back(StackLabels(arrows.subspan(begin, i - begin), Laid));
+            begin = i;
+        }
+        return parts;
+    }
+
+    void Put(const LabelStack& stack, const Rect2d& at)
+    {
         Taken.push_back(at);
         float top = at.Min().Y;
         for (const std::size_t arrow : stack.Arrows)
@@ -80,26 +99,29 @@ private:
         }
     }
 
-    // Of boxes, and if there is one such of the stacks before it.
-    std::optional<Rect2d> FindClearPlace(const LabelStack& stack) const
+    // The nearest to the usual one that is clear of boxes and earlier stacks, or else of boxes alone.
+    PlaceFound FindPlace(const LabelStack& stack) const
     {
         const Rect2d reach = ReachOf(stack);
         const std::vector<Rect2d> boxes = Within(reach, Laid.Boxes);
         const std::vector<Rect2d> taken = Within(reach, Taken);
         const float length = std::max(RouteLength(Laid.Arrows[stack.Arrows.front()]), kStep);
         const float step = std::max(kStep / length, 1.0f / kMostSteps);
-        std::optional<Rect2d> clearOfBoxes;
+        PlaceFound found;
         for (float away = 0.0f; away <= 1.0f - kUsualAlong; away += step)
             for (const float along : { kUsualAlong + away, std::max(kUsualAlong - away, 0.0f) })
             {
                 const Rect2d at = PlaceAt(stack, along);
-                if (OverlapsAny(boxes, at) || SpreadsApart(stack, along))
+                if (OverlapsAny(boxes, at))
                     continue;
-                if (!OverlapsAny(taken, at))
-                    return at;
-                clearOfBoxes = clearOfBoxes.value_or(at);
+                if (SpreadsApart(stack, along))
+                    found.RanApart = true;
+                else if (!OverlapsAny(taken, at))
+                    return { .Clear = at };
+                else if (!found.Clear)
+                    found.Clear = at;
             }
-        return clearOfBoxes;
+        return found;
     }
 
     bool SpreadsApart(const LabelStack& stack, float along) const
@@ -111,7 +133,7 @@ private:
 
     bool AreApart(std::size_t one, std::size_t other, std::size_t first, float along) const
     {
-        return (PointOn(one, first, along) - PointOn(other, first, along)).Magnitude() > kMostApart;
+        return DistanceToRoute(Laid.Arrows[one], PointOn(other, first, along)) > kMostApart;
     }
 
     // Around everywhere it can be put.

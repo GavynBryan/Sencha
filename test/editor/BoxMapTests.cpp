@@ -1,8 +1,6 @@
 #include "map/ArrowRoute.h"
 #include "map/BoxMapHit.h"
 
-#include <math/geometry/Segment.h>
-
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -29,14 +27,6 @@ BoxMap Branching()
                          { .Key = "ac", .From = 0, .To = 2 },
                          { .Key = "bd", .From = 1, .To = 3 },
                          { .Key = "da", .From = 3, .To = 0 } } };
-}
-
-float DistanceToRoute(const std::vector<Vec2d>& route, Vec2d point)
-{
-    float nearest = std::numeric_limits<float>::max();
-    for (std::size_t i = 1; i < route.size(); ++i)
-        nearest = std::min(nearest, std::sqrt(SqrDistanceToSegment(point, route[i - 1], route[i])));
-    return nearest;
 }
 
 bool OnEdgeOf(const Rect2d& box, Vec2d point)
@@ -90,6 +80,19 @@ TEST(BoxMapLayout, TheLabelsOfArrowsBetweenTheSameBoxesNeverLieOnEachOther)
                 EXPECT_FALSE(labels[one].Overlaps(labels[next])) << one << " and " << next << " to " << to;
             for (const Rect2d& label : labels)
                 EXPECT_TRUE(to == 1u || label.Center().Y < 0.0f) << "a loop's are over its box";
+        }
+}
+
+TEST(BoxMapLayout, LabelsWithNoClearPlaceStayStackedOnBoxesPutCloseTogether)
+{
+    for (const Vec2d other : { Vec2d(0.0f, 50.0f), Vec2d(210.0f, 0.0f), Vec2d(100.0f, 20.0f) })
+        for (const char* label : { "timed out", "once nobody is left and every gate is open" })
+        {
+            const BoxMap map{ .Boxes = { Named("a", Vec2d(0.0f, 0.0f)), Named("b", other) },
+                              .Arrows = { { .Key = "there", .From = 0, .To = 1, .Label = label },
+                                          { .Key = "back", .From = 1, .To = 0, .Label = label } } };
+            const std::vector<Rect2d> labels = LayOutBoxMap(map).Labels;
+            EXPECT_FALSE(labels[0].Overlaps(labels[1])) << label << " at " << other.X << ", " << other.Y;
         }
 }
 
@@ -149,29 +152,37 @@ BoxMap GraphOf(std::uint32_t graph, bool withOutlets)
     return map;
 }
 
-void ExpectLabelsClearAndOnTheirArrows(const BoxMap& map, float mostAway)
+bool JoinTheSameBoxes(const MapArrow& one, const MapArrow& other)
+{
+    return std::minmax(one.From, one.To) == std::minmax(other.From, other.To);
+}
+
+void ExpectLabelsClearAndNearTheirArrows(const BoxMap& map, float mostAway)
 {
     const LaidOutBoxMap laid = LayOutBoxMap(map);
     for (std::size_t i = 0; i < laid.Labels.size(); ++i)
     {
         ASSERT_FALSE(OverlapsAny(laid.Boxes, laid.Labels[i])) << "label " << i;
         ASSERT_LE(DistanceToRoute(laid.Arrows[i], laid.Labels[i].Center()), mostAway) << "label " << i;
+        for (std::size_t other = 0; other < i; ++other)
+            ASSERT_FALSE(JoinTheSameBoxes(map.Arrows[i], map.Arrows[other]) && laid.Labels[i].Overlaps(laid.Labels[other]))
+                << "labels " << other << " and " << i;
     }
 }
 } // namespace
 
-TEST(BoxMapLayout, InAnyGraphOfFourBoxesLabelsAreClearOfBoxesAndOnTheirArrows)
+TEST(BoxMapLayout, InAnyGraphOfFourBoxesLabelsLieNearTheirArrowsClearOfBoxesAndOfTheirPair)
 {
     // Half a line of the label, and half the way to the other arrow of the two.
     for (std::uint32_t graph = 0; graph < kGraphs && !HasFatalFailure(); ++graph)
-        ExpectLabelsClearAndOnTheirArrows(GraphOf(graph, false), 24.0f);
+        ExpectLabelsClearAndNearTheirArrows(GraphOf(graph, false), 16.0f);
 }
 
-TEST(BoxMapLayout, InAnyGraphOfFourBoxesWithOutletsLabelsAreClearOfBoxesAndOnTheirArrows)
+TEST(BoxMapLayout, InAnyGraphOfFourBoxesWithOutletsLabelsLieNearTheirArrowsClearOfBoxesAndOfTheirPair)
 {
-    // Up to four lines, on arrows each less than 30 from the next.
+    // Up to four labels in a stack, whose arrows cross.
     for (std::uint32_t graph = 0; graph < kGraphs && !HasFatalFailure(); ++graph)
-        ExpectLabelsClearAndOnTheirArrows(GraphOf(graph, true), 70.0f);
+        ExpectLabelsClearAndNearTheirArrows(GraphOf(graph, true), 32.0f);
 }
 
 TEST(BoxMapLayout, NoArrowOfAnyArrangementCrossesABoxBetweenWhereItCanGoAround)

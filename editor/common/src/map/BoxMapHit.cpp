@@ -1,6 +1,6 @@
 #include "map/BoxMapHit.h"
 
-#include <math/geometry/Segment.h>
+#include "map/ArrowRoute.h"
 
 #include <algorithm>
 
@@ -9,14 +9,6 @@ namespace
 bool IsWithinReach(Vec2d a, Vec2d b, float reach)
 {
     return (a - b).SqrMagnitude() <= reach * reach;
-}
-
-bool PassesNear(const std::vector<Vec2d>& route, Vec2d point, float reach)
-{
-    for (std::size_t i = 1; i < route.size(); ++i)
-        if (SqrDistanceToSegment(point, route[i - 1], route[i]) <= reach * reach)
-            return true;
-    return false;
 }
 
 std::optional<MapHit> HitOutlet(const BoxMap& map, const LaidOutBoxMap& laid, Vec2d point, float reach)
@@ -72,7 +64,7 @@ MapHit HitBoxMap(const BoxMap& map, const LaidOutBoxMap& laid, Vec2d point, cons
     const auto isOnLabel = [&](std::size_t i) { return !map.Arrows[i].Label.empty() && laid.Labels[i].Contains(point); };
     if (const auto arrow = reach.Labels ? LastArrow(map, isOnLabel) : std::nullopt)
         return { MapPart::Arrow, *arrow };
-    if (const auto arrow = LastArrow(map, [&](std::size_t i) { return PassesNear(laid.Arrows[i], point, near); }))
+    if (const auto arrow = LastArrow(map, [&](std::size_t i) { return DistanceToRoute(laid.Arrows[i], point) <= near; }))
         return { MapPart::Arrow, *arrow };
     return {};
 }

@@ -51,10 +51,12 @@ One from an outlet keeps its curve.
 A label is written on up to four lines of 200 units. Its words are wrapped
 (`text/WrapWords`) by widths no letter exceeds, since text is measured only when it is drawn;
 a longer word is broken, and a label with no room for all of it ends in an ellipsis. The
-labels of arrows that join the same two boxes and run side by side are stacked. A stack lies on
-its arrows where it is clear of every box and of the stacks before it, as near as that is to two fifths of the way.
-Room is made for it where its arrows first leave a column or a row, so only boxes put by hand
-can leave it none; it then lies over them, and a press there is the box's.
+labels of arrows that join the same two boxes are stacked. A stack lies on its arrows where they run
+together and it is clear of every box and of the stacks before it, as near as that is to two fifths
+of the way, or clear of the boxes alone. Where its arrows never run together in a clear place, as when
+one goes over a box and the other under it, each part of them that does has a stack of its own.
+Room is made for labels where their arrows first leave a column or a row, so only boxes put by hand
+can leave a stack none; it then lies over them in one piece, and a press there is the box's.
 
 The canvas is given its whole ground and the part of it nothing else lies over
 (`MapGround`). It draws and listens on all of it, and frames the map, or brings a box
