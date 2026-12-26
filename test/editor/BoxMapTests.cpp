@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <utility>
+#include <vector>
 
 // Where boxes go, where arrows run between them, and what is under a point.
 
@@ -58,6 +60,41 @@ TEST(BoxMapLayout, AnArrowsLabelLiesClearOfTheBoxesItJoins)
     const float labelled = laid.Boxes[1].Min().X;
     map.Arrows.front().Label = map.Arrows.back().Label = {};
     EXPECT_LT(LayOutBoxMap(map).Boxes[1].Min().X, labelled) << "with no labels they stand closer";
+}
+
+TEST(BoxMapLayout, TheLabelsOfArrowsBetweenTheSameBoxesNeverLieOnEachOther)
+{
+    const std::string several(50, 'w');
+    for (const std::size_t to : { 1u, 0u })
+        for (const Vec2d other : { Vec2d(500.0f, 0.0f), Vec2d(0.0f, 300.0f) })
+        {
+            const BoxMap map{ .Boxes = { Named("a", Vec2d(0.0f, 0.0f)), Named("b", other) },
+                              .Arrows = { { .Key = "there", .From = 0, .To = to, .Label = several },
+                                          { .Key = "back", .From = to, .To = 0, .Label = "short" },
+                                          { .Key = "again", .From = 0, .To = to, .Label = several } } };
+            const std::vector<Rect2d> labels = LayOutBoxMap(map).Labels;
+            EXPECT_GT(labels[0].Height(), labels[1].Height()) << "a long one is written on several lines";
+            for (const auto [one, next] : { std::pair(0u, 1u), std::pair(0u, 2u), std::pair(1u, 2u) })
+                EXPECT_FALSE(labels[one].Overlaps(labels[next])) << one << " and " << next << " to " << to;
+            for (const Rect2d& label : labels)
+                EXPECT_TRUE(to == 1u || label.Center().Y < 0.0f) << "a loop's are over its box";
+        }
+}
+
+TEST(BoxMapLayout, ALabelTooLongForItsRoomIsCutBetweenWords)
+{
+    EXPECT_EQ(MapLabelText("when it is over"), "when it is over");
+    std::string words;
+    for (int i = 0; i < 40; ++i)
+        words += "word ";
+    const std::string shown = MapLabelText(words);
+    EXPECT_LT(shown.size(), words.size());
+    EXPECT_TRUE(shown.ends_with("word\u2026")) << shown;
+    std::string unbroken = "a";
+    for (int i = 0; i < 100; ++i)
+        unbroken += "\u00e9";
+    const std::string cut = MapLabelText(unbroken);
+    EXPECT_TRUE(cut.ends_with("\u00e9\u2026")) << "no letter is cut in two: " << cut;
 }
 
 TEST(BoxMapLayout, PuttingOneBoxMovesNoOther)

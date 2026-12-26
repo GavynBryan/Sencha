@@ -89,3 +89,13 @@ TEST_F(MapSurfaceTest, EveryPartOfADrawingIsPaintedWhereItSaysAndNothingElseIs)
     Show(std::nullopt);
     EXPECT_FALSE(PaintsIn(Rect2d(0.0f, 0.0f, 1280.0f, 720.0f)));
 }
+
+TEST_F(MapSurfaceTest, ALabelIsWrittenOverTheLinesItIsGiven)
+{
+    MapDrawing drawing{ .Ground = Rect2d(200.0f, 100.0f, 900.0f, 500.0f), .Font = 14.0f };
+    drawing.Over = { { .Kind = MapMarkKind::Label, .At = Rect2d(300.0f, 400.0f, 160.0f, 60.0f),
+                       .Text = "once nobody is left in the arena and every gate is open again", .Lines = 3.0f } };
+    Show(drawing);
+    for (const float line : { 400.0f, 420.0f, 440.0f })
+        EXPECT_TRUE(PaintsIn(Rect2d(300.0f, line + 4.0f, 160.0f, 12.0f))) << line;
+}
