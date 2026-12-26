@@ -98,7 +98,7 @@ AnatomyJoint PlainJoint(AnatomyJointKind kind, const Vec3d& along)
     if (kind == AnatomyJointKind::Hinge)
         return { .Kind = kind, .Axis = OrthonormalBasisOf(along).first, .MinTurn = -kNewTurn, .MaxTurn = kNewTurn };
     if (kind == AnatomyJointKind::Cone)
-        return { .Kind = kind, .Axis = along, .MinTurn = -kNewTwist, .MaxTurn = kNewTwist, .Swing = kNewSwing };
+        return RoundCone(along, -kNewTwist, kNewTwist, kNewSwing);
     return {};
 }
 
@@ -107,6 +107,7 @@ AnatomyJoint WidestOf(AnatomyJoint joint, const AnatomyJoint& other)
     joint.MinTurn = std::min(joint.MinTurn, other.MinTurn);
     joint.MaxTurn = std::max(joint.MaxTurn, other.MaxTurn);
     joint.Swing = std::max(joint.Swing, other.Swing);
+    joint.SwingAcross = std::max(joint.SwingAcross, other.SwingAcross);
     return joint;
 }
 } // namespace

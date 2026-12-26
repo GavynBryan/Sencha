@@ -1,6 +1,6 @@
 # Bodies: hits that follow the pose, ragdolls, and feet that find the floor
 
-Date: 2026-12-23. Status: approved 2026-12-23, with B11 and B12 added that day. B1 to B5 are built; nothing after them is.
+Date: 2026-12-23. Status: approved 2026-12-23, with B11 and B12 added that day. B1 to B6 are built; nothing after them is.
 Scope: how a character's body is described, what reads that description, and how it is edited.
 Code read at `b22028b87` (ABI 221); Loss Function at `38d2897`. Numbers marked *est.* are not measured.
 A second reviewer read it against the code, then its author did; what changed is at the end.
@@ -235,7 +235,8 @@ A ninth lens beside Rules and Layers. The stage is the tool, and the card shows 
 
 Parts and joints are built (`docs/editor/animation-workspace.md`, "The Body lens"). Limbs come with B10 and *Go limp* with
 B8. Two things differ from the text below. A part's shape and its joint are dragged at the same time, with no switch
-between them. A cone is as wide every way until B6 lets a joint hold one that is not, so its rim is one handle.
+between them. A cone has a knob on its rim for each of its two widths, and an oval one a third that turns it. What the clips use
+of a cone is an outline on the dome over its rim rather than a band.
 
 - **Parts.** Ghosts show the guess, with one slider from *few* to *many*. Click a ghost to keep it, or
   keep all. Drag a capsule's ends or its side. Click a bare limb to add a part there. With **Mirror**
@@ -283,13 +284,16 @@ say they went without it.
 | B3. A body shots strike | Nothing yet; B4 uses it | "Authored physics queries on a channel". Profiles that cannot change while a body lives. Guessing what is level from components |
 | B4. The anatomy, and the Praying Man's hits | Headshots land through a lunge. `physics.debug` draws the parts moving | His three placed regions. The region lookup written in two places. "Hit regions that follow animation" |
 | B5. The Body view | Parts and joints, edited on the model | B4's hand-written file gives way to one made in the view |
-| B6. Joints that grip | Hanging props stop swinging; ball joints can be wider one way | The circular-only cone, which the backend never needed |
+| B6. Joints that grip (built) | Hanging props stop swinging; a swing and twist joint, and a character's cone, can be wider one way | The circular-only cone, which the backend never needed. The cone drawn twice |
 | B7. Portals and water follow bodies, in groups | Nothing: a change of structure, proven on props and vehicles | One body per entity, assumed by portals, relocation and water |
-| B8. Going limp | Dead enemies fall. Go limp in the Body view | "A character's collision profile at a link's exit" |
+| B8. Going limp | Dead enemies fall. Go limp in the Body view. A part's joint gets its `grip` | "A character's collision profile at a link's exit" |
 | B9. Bodies through portals | A body falls through a floor portal whole | The refusal B8 leaves at portals |
 | B10. Limbs | Feet on stairs, a head that watches you | None old. It lands on the split B2 made and adds no second solver, ray or range |
 | B11. Planted feet stay put | No skating. Footsteps sound when a foot lands | Footfalls guessed from distance for characters that have feet |
 | B12. Steps aim ahead | Steps land on the stair, not across its edge, and lead into turns | None old. It uses B11's steps and B10's solver |
+
+`grip` in the anatomy, as in the example above, is not in B6. It does nothing until a character can go limp, and a control that
+does nothing is worse than none, so it comes with B8. What it needs of the physics is built.
 
 B3 and B7 show nothing by themselves. They are apart because each changes something every shot or
 every prop uses, and is easier to get right alone.
@@ -303,6 +307,8 @@ every prop uses, and is easier to get right alone.
 - **B4:** a lunge test that fails on today's code. An enemy still loading can be shot.
 - **B5:** the fit on the Praying Man and on a plainly built skeleton. A cold reader given only the
   screen says what each mark means.
+- **B6:** a pendulum on each kind of joint that grips comes to rest and sleeps, and without grip still swings. A real joint
+  leans as far each way as `SwingLimit` says.
 - **B7:** every existing portal, water and vehicle test unchanged.
 - **B8:** clasped hands, standing feet, a blade through a wall, a zone unloading beneath a body, the
   limit and one past it, and water. Thirty dropped bodies all come to rest and sleep within ten

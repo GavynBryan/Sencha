@@ -71,9 +71,11 @@ std::vector<std::string> WideningTexts(const AnatomyJoint& from, const AnatomyJo
         float AnatomyJoint::* Of;
     };
     const bool cone = from.Kind == AnatomyJointKind::Cone;
-    const Limit limits[] = { { "leans", &AnatomyJoint::Swing },
-                             { cone ? "twists" : "bends", &AnatomyJoint::MaxTurn },
-                             { cone ? "twists back" : "bends back", &AnatomyJoint::MinTurn } };
+    std::vector<Limit> limits{ { "leans", &AnatomyJoint::Swing } };
+    if (!(IsRound(from) && IsRound(to)))
+        limits.push_back({ "leans crosswise", &AnatomyJoint::SwingAcross });
+    limits.push_back({ cone ? "twists" : "bends", &AnatomyJoint::MaxTurn });
+    limits.push_back({ cone ? "twists back" : "bends back", &AnatomyJoint::MinTurn });
     std::vector<std::string> texts;
     std::vector<std::string> named;
     for (const auto& [name, of] : limits)

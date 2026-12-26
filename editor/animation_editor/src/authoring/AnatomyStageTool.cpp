@@ -168,7 +168,8 @@ void AnatomyStageTool::ShowJoint(const PosedCharacter& posed, std::size_t part, 
     if (!joint)
         return;
     const std::vector<NamedStrokes> named =
-        DrawJoint(*joint, Body.Reading().Body.Parts[part].Joint, Body.Character().Moments, view, marks);
+        DrawJoint(*joint, Body.Reading().Body.Parts[part].Joint, Body.Reading().Used[part], Body.Character().Moments, view,
+                  marks);
     if (!Pointer || Handles.IsChanging() || Hanging.IsHeld())
         return;
     if (const NamedStrokes* under = StrokesUnder(named, view, marks, *Pointer))

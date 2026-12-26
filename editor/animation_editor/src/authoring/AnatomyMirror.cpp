@@ -78,6 +78,7 @@ AnatomyJoint MirroredJoint(const AnatomyJoint& joint, const Transform3f& from, c
     // A hinge's pin is what turns, and the middle of a cone is where something points: a mirror turns the one end for
     // end and not the other, which turns the other way about it instead.
     const bool points = joint.Kind == AnatomyJointKind::Cone;
+    mirrored.Toward = to.Rotation.Conjugate().RotateVector(Across(from.Rotation.RotateVector(joint.Toward)));
     mirrored.Axis = to.Rotation.Conjugate().RotateVector(points ? Across(axis) : -Across(axis));
     if (points)
     {

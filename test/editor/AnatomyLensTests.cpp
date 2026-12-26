@@ -173,6 +173,10 @@ TEST_F(AnatomyLensTest, ACardsChangesReachBothSidesAndAreOneUndoEach)
     EXPECT_FLOAT_EQ(Part("calf_r").Shapes[0].Shape.Radius, 0.09f);
     undoes(On->Joint, "turn.lean", "35");
     EXPECT_NEAR(ToDegrees(Part("calf_r").Joint.Swing), 35.0f, 0.1f);
+    undoes(On->Joint, "turn.lean_across", "20");
+    EXPECT_NEAR(ToDegrees(Part("calf_r").Joint.SwingAcross), 20.0f, 0.1f);
+    undoes(On->Joint, "turn.oval", "-30");
+    EXPECT_NEAR(ToDegrees(OvalTurnOf(Part("calf_l").Joint)), -30.0f, 0.1f);
     undoes(On->Joint, "holder", "pelvis");
     EXPECT_EQ(HeldBy("calf_r"), "pelvis");
     EXPECT_EQ(Set(On->Joint, "holder", "left foot"), PropertyEditResult::Refused);

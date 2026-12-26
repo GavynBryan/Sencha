@@ -175,9 +175,12 @@ On screen it is always the *body*. *Anatomy* is the file and its type.
 | The bare limb | No part here | Click it to add one. Skin of a bone that has a part is that part's, unless only the one across is missing: then the click adds that, and says so |
 | Cyan knobs | The shape's: a capsule's ends and side, a sphere's edge, a box's faces | Drag |
 | Blue knobs, ringed | The joint's, on the fan and the cone they change | Drag |
-| A fan | How far a hinge goes, or how far a cone twists | Drag either edge |
-| A cone | How far the part leans | Drag its rim |
-| A band outside either | How far the character's own clips bend it, and in another colour how much of that is past the limit | Point at it to read it |
+| A fan | How far a hinge goes | Drag either edge |
+| A dome with lines to the joint | How far the part leans: the end of a line along it may be anywhere on the dome. Wider one way than the other where it is an oval | Drag a knob on its rim: there is one for each width |
+| A small dial beyond the dome | How far the part twists | Drag either edge |
+| A knob outside that dial, where the cone is an oval | Which way the oval lies | Drag it round |
+| A band outside a fan or a dial | How far the character's own clips turn it, and in another colour how much of that is past the limit | Point at it to read it |
+| An outline on the dome | How far the character's own clips lean it, and in another colour where that is past the rim | Point at it to read it |
 | A line between parts | What the part hangs from, dashed where the skeleton says otherwise | Drag its end onto another part |
 
 Everything drawn says what it is where the pointer rests: what a knob does, what a band shows, and what a click on a ghost or
@@ -221,6 +224,11 @@ part it inherits writes `null` for it.
 **One drag is one undo**, both sides together. Escape, losing focus, another lens, another workspace, another rig, undo and
 closing the document each put it back. A drag moves the part dragged and the one across from it.
 
+**A cone starts round or oval as the clips need it.** Where they lean a joint clearly further one way than the
+other, the guess is an oval along the way they lean furthest. Where they lean it about as far each way it stays round. Moving one
+width of a round cone makes it an oval: *Leans this far* is one width and *Leans this far crosswise* the other, on the knobs and
+on the card alike. A round cone has no way round to turn, so the knob that turns it is there only for an oval.
+
 **Problems** are one list on the body's card, each beside the name of its part: a bone the skeleton has not got, clips that
 bend a joint past its limit and which of them goes furthest, and whatever the game would refuse the body for. A limb and the
 one across with the same trouble are one row, *Left and right thigh*, which speaks of the worse. *Show* picks that part, and for
@@ -258,7 +266,8 @@ from shins. That ghost says so when pointed at, and so does the part's card, and
 
 A part is called what its bone is called. Where the bones say nothing (*Bone.030*), it is called by its place: up the middle
 from pelvis to head, legs for the pairs that reach the ground, arms for those that do not (`AnatomyNamesByPlace.h`). How a
-joint bends is read from the clips of the skeleton (`AnatomyBends.h`): one that turns about one axis is a hinge.
+joint bends is read from the clips of the skeleton (`AnatomyBends.h`): one that turns about one axis is a hinge. The rest are
+cones, fitted by `FitCone` (`AnatomyCones.h`) around every lean the clips make.
 
 Later tickets of `docs/plans/anatomy.md` add limbs and going limp to this lens. Each is a tool on the stage and properties on
 the card, as these are.

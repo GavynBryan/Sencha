@@ -32,12 +32,10 @@ struct PlacedJoint
     Vec3d Centre;
     Quatf Rest;
     Vec3d Axis;
-    // Across the axis, where the part lies at no turn.
+    // Across the axis: the way a cone is as wide as its swing, or where a hinge's part lies at no turn.
     Vec3d Zero;
     Vec3d Lies;        // where it lies now
     float Turn = 0.0f; // now, about the axis
-    float Lean = 0.0f; // now, of the axis
-    UsedBend Used;
 };
 // None for a part that is held by nothing, or by one the skeleton has no bone for.
 [[nodiscard]] std::optional<PlacedJoint> PlaceJoint(const PosedCharacter& posed, const AnatomyReading& reading,

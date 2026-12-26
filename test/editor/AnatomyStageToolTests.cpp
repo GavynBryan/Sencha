@@ -15,18 +15,30 @@ struct AnatomyStageToolTest : ::testing::Test, AnatomyStudio
 {
     AnatomyStageToolTest() : AnatomyStudio("sencha_anatomy_stage") { KeepAll(); }
 
+    void MakeOval(std::string_view part)
+    {
+        Pick(part);
+        ASSERT_TRUE(Body->Editing.Begin());
+        Body->CommitPart(*Body->PickedPart(), [](AnatomyPart& changed) {
+            changed.Joint.Swing = ToRadians(50.0f);
+            changed.Joint.SwingAcross = ToRadians(25.0f);
+        });
+        Show();
+    }
+
     struct DraggedKnob
     {
         std::string Part;
         std::string Key;
         float More; // metres or degrees
     };
-    // Every kind of knob there is: a capsule's three, a hinge's two and a cone's three.
+    // Every kind of knob there is: a capsule's three, a hinge's two and a cone's five.
     static std::vector<DraggedKnob> EveryKnob()
     {
         return { { "shin_l", "shape0:upper_end", 0.05f },   { "shin_l", "shape0:lower_end", 0.05f },
                  { "shin_l", "shape0:radius", 0.03f }, { "shin_l", "joint:max", 25.0f },
                  { "shin_l", "joint:min", -25.0f },    { "upper_arm_l", "joint:lean", 20.0f },
+                 { "upper_arm_l", "joint:lean_across", 20.0f }, { "upper_arm_l", "joint:oval", 40.0f },
                  { "upper_arm_l", "joint:max", 25.0f }, { "upper_arm_l", "joint:min", -25.0f } };
     }
 };
@@ -34,6 +46,7 @@ struct AnatomyStageToolTest : ::testing::Test, AnatomyStudio
 
 TEST_F(AnatomyStageToolTest, EveryKnobsDragIsOneUndo)
 {
+    MakeOval("upper_arm_l");
     for (const DraggedKnob& knob : EveryKnob())
     {
         SCOPED_TRACE(knob.Part + " " + knob.Key);
@@ -50,7 +63,66 @@ TEST_F(AnatomyStageToolTest, EveryKnobsDragIsOneUndo)
         EXPECT_NE(Written(), before);
         Undo();
         EXPECT_EQ(Written(), before);
+
+        Press(from);
+        MoveTo(to);
+        EXPECT_NE(Written(), before);
+        Router.Route(KeyDownEvent{ .Key = SDLK_ESCAPE, .Modifiers = {} });
+        EXPECT_EQ(Written(), before);
+        LetGo(to);
     }
+}
+
+TEST_F(AnatomyStageToolTest, EachOfAConesKnobsSetsItsOwnNumberAndOnlyAnOvalCanBeTurned)
+{
+    Pick("upper_arm_l");
+    Show();
+    ASSERT_TRUE(IsRound(Part("upper_arm_l").Joint));
+    for (const ValueHandle& handle : HandlesOfPart(*Body->Posed(), Body->Reading(), *Body->PickedPart(), 0, {}))
+        EXPECT_NE(handle.Key, "joint:oval") << "a round one is the same however it is turned";
+    MakeOval("upper_arm_l");
+    const AnatomyJoint before = Part("upper_arm_l").Joint;
+    const auto dragged = [&](const char* key, float more) {
+        Pick("upper_arm_l");
+        Show();
+        Drag(*Knob(key), *Knob(key, more));
+        const AnatomyJoint after = Part("upper_arm_l").Joint;
+        Undo();
+        return after;
+    };
+    const AnatomyJoint wider = dragged("joint:lean", 20.0f);
+    EXPECT_NEAR(ToDegrees(wider.Swing), ToDegrees(before.Swing) + 20.0f, 1.0f);
+    EXPECT_EQ(wider.SwingAcross, before.SwingAcross);
+    const AnatomyJoint crosswise = dragged("joint:lean_across", 20.0f);
+    EXPECT_NEAR(ToDegrees(crosswise.SwingAcross), ToDegrees(before.SwingAcross) + 20.0f, 1.0f);
+    EXPECT_EQ(crosswise.Swing, before.Swing);
+    const AnatomyJoint turned = dragged("joint:oval", 40.0f);
+    EXPECT_NEAR(ToDegrees(OvalTurnOf(turned)), ToDegrees(OvalTurnOf(before)) + 40.0f, 1.0f);
+    EXPECT_EQ(turned.Swing, before.Swing);
+    EXPECT_EQ(turned.SwingAcross, before.SwingAcross);
+}
+
+TEST_F(AnatomyStageToolTest, WhatTheClipsLeanIsInsideTheRimWhereTheConeAllowsItAndRedOutsideIt)
+{
+    Pick("shin_l");
+    ASSERT_TRUE(Body->Editing.Begin());
+    Body->CommitPart(*Body->PickedPart(), [](AnatomyPart& shin) {
+        shin.Joint = RoundCone(Vec3d::Up(), 0.0f, 0.0f, ToRadians(70.0f));
+    });
+    const auto pastRim = [&] {
+        const AnimationStageMarks marks = Show();
+        return std::ranges::count(marks.Strokes, EditorTheme::AnatomyPastLimit, &EditorLineSegment::Color);
+    };
+    const auto used = [&] {
+        const AnimationStageMarks marks = Show();
+        return std::ranges::count(marks.Strokes, EditorTheme::AnatomyUsed, &EditorLineSegment::Color);
+    };
+    EXPECT_EQ(pastRim(), 0) << "they kneel to sixty";
+    EXPECT_GT(used(), 0);
+    ASSERT_TRUE(Body->Editing.Begin());
+    Body->CommitPart(*Body->PickedPart(), [](AnatomyPart& shin) { shin.Joint.Swing = shin.Joint.SwingAcross = ToRadians(30.0f); });
+    EXPECT_GT(pastRim(), 0);
+    EXPECT_GT(used(), 0) << "and what is inside still is";
 }
 
 TEST_F(AnatomyStageToolTest, WhateverInterruptsADragPutsItBackAndLeavesNoUndo)
@@ -228,8 +300,11 @@ TEST_F(AnatomyStageToolTest, EveryKnobAndEveryBandSaysWhatItIsWhenPointedAt)
         { { "shin_l", "joint:max", 0.0f }, "Bends this far" },
         { { "shin_l", "joint:min", 0.0f }, "Bends back this far" },
         { { "upper_arm_l", "joint:lean", 0.0f }, "Leans this far" },
+        { { "upper_arm_l", "joint:lean_across", 0.0f }, "Leans this far crosswise" },
+        { { "upper_arm_l", "joint:oval", 0.0f }, "Oval turned" },
         { { "upper_arm_l", "joint:max", 0.0f }, "Twists this far" },
     };
+    MakeOval("upper_arm_l");
     for (const auto& [knob, says] : knobs)
     {
         SCOPED_TRACE(knob.Part + " " + knob.Key);

@@ -5,6 +5,7 @@
 #include "authoring/AnimationStageMarks.h"
 
 #include "EditorTheme.h"
+#include "handles/HandleShapes.h"
 #include "render/LineShapes.h"
 #include "render/ShapeFills.h"
 #include "ui/EditorUiStyle.h"
@@ -14,9 +15,7 @@
 #include <math/geometry/Segment.h>
 
 #include <algorithm>
-#include <cmath>
 #include <format>
-#include <numbers>
 #include <string_view>
 
 namespace
@@ -27,8 +26,9 @@ constexpr float kReachDp = 6.0f;
 // A joint's marks are a fixed size on screen, in design pixels: what it allows, then the band the clips use.
 constexpr float kAllowedDp = 70.0f;
 constexpr float kUsedDp = 80.0f;
-constexpr float kTwistDp = 40.0f;
-constexpr float kFullTurn = 2.0f * std::numbers::pi_v<float>;
+constexpr float kTwistBandDp = kTwistDialDp + 6.0f;
+// Pieces of each side of the outline round the clips' leans.
+constexpr int kPiecesOfSide = 8;
 
 std::string Degrees(float turn)
 {
@@ -38,11 +38,12 @@ std::string Degrees(float turn)
 class JointDrawing
 {
 public:
-    JointDrawing(const PlacedJoint& joint, const AnatomyJoint& allowed, const PosedMoments& moments,
-                 const PixelProjection& view, AnimationStageMarks& marks)
+    JointDrawing(const PlacedJoint& joint, const AnatomyJoint& allowed, const UsedBend& used,
+                 const PosedMoments& moments, const PixelProjection& view, AnimationStageMarks& marks)
         : Joint(joint)
         , Allowed(allowed)
-        , Past(PastLimitsOf(allowed, joint.Used))
+        , Used(used)
+        , Past(PastLimitsOf(allowed, used))
         , Moments(moments)
         , View(view)
         , Marks(marks)
@@ -51,16 +52,18 @@ public:
 
     std::vector<NamedStrokes> Take() &&
     {
-        if (Allowed.Kind == AnatomyJointKind::Hinge)
-            DrawTurns("bend", Length(kAllowedDp), Length(kUsedDp));
-        else
+        const bool cone = Allowed.Kind == AnatomyJointKind::Cone;
+        if (cone)
         {
             DrawLean();
-            DrawTurns("twist", Length(kTwistDp), Length(kTwistDp + kBandWidth));
+            DrawTurns("twist", Joint.Centre + Joint.Axis * Length(kTwistDialAlongDp), Length(kTwistDialDp),
+                      Length(kTwistBandDp));
         }
+        else
+            DrawTurns("bend", Joint.Centre, Length(kAllowedDp), Length(kUsedDp));
         const std::size_t first = Marks.Strokes.size();
-        Marks.Strokes.push_back({ Joint.Centre, Joint.Centre + Joint.Lies * Length(kUsedDp), EditorTheme::AnatomyNow,
-                                  kLineWidth });
+        Marks.Strokes.push_back({ Joint.Centre, Joint.Centre + Joint.Lies * Length(cone ? kAngleEdgeDp : kUsedDp),
+                                  EditorTheme::AnatomyNow, kLineWidth });
         Name(first, "Where it is now", false);
         return std::move(Named);
     }
@@ -80,33 +83,48 @@ private:
             Name(first, PastLimitText(past, Moments), true);
     }
 
-    [[nodiscard]] WireCircle RimAt(float lean, float length) const
-    {
-        return { .Centre = Joint.Centre + Joint.Axis * (length * std::cos(lean)), .Zero = Joint.Zero,
-                 .Quarter = Joint.Axis.Cross(Joint.Zero), .Radius = length * std::sin(lean) };
-    }
-
     void DrawLean()
     {
-        const WireCircle rim = RimAt(Allowed.Swing, Length(kAllowedDp));
-        AppendConeFill(Marks.Fills, Joint.Centre, rim, EditorTheme::AnatomyAllowed);
+        const WireCone cone{ .Apex = Joint.Centre, .Axis = Joint.Axis, .Toward = Joint.Zero,
+                             .Limit = SwingLimitOf(Allowed), .Length = Length(kAngleEdgeDp) };
+        AppendConeMouthFill(Marks.Fills, cone, EditorTheme::AnatomyAllowed);
         std::size_t first = Marks.Strokes.size();
-        AppendArc(Marks.Strokes, rim, 0.0f, kFullTurn, EditorTheme::Readout, kLineWidth);
-        Name(first, std::format("It may lean {}", Degrees(Allowed.Swing)), false);
-        if (Joint.Used.Lean <= 0.0f)
-            return;
+        AppendConeEdges(Marks.Strokes, cone, EditorTheme::Readout, kLineWidth);
+        Name(first, IsRound(Allowed) ? std::format("It may lean {}", Degrees(Allowed.Swing))
+                                     : std::format("It may lean {}, and {} crosswise", Degrees(Allowed.Swing),
+                                                   Degrees(Allowed.SwingAcross)), false);
         first = Marks.Strokes.size();
-        AppendArc(Marks.Strokes, RimAt(Joint.Used.Lean, Length(kUsedDp)), 0.0f, kFullTurn,
-                  Past.Lean ? EditorTheme::AnatomyPastLimit : EditorTheme::AnatomyUsed, kBandWidth);
+        DrawUsedLeans(cone);
         if (Past.Lean)
             NamePastLimit(first, Past.Lean);
         else
-            Name(first, std::format("Its clips lean it {}", Degrees(Joint.Used.Lean)), false);
+            Name(first, std::format("Its clips lean it {}", Degrees(FurthestLeanOf(Used.Leans))), false);
     }
 
-    void DrawTurns(std::string_view does, float inside, float outside)
+    // On the dome the cone's rim is the edge of, so it is inside the rim exactly where the cone allows it.
+    void DrawUsedLeans(const WireCone& cone)
     {
-        const WireCircle circle{ .Centre = Joint.Centre, .Zero = Joint.Zero,
+        const std::size_t corners = Used.Leans.size();
+        for (std::size_t corner = 0; corner < corners; ++corner)
+        {
+            const Vec2d from = HalfSinesOf(Used.Leans[corner].Lean);
+            const Vec2d along = HalfSinesOf(Used.Leans[(corner + 1) % corners].Lean) - from;
+            const auto lean = [&](float piece) {
+                return LeanAtHalfSines(from + along * (piece / static_cast<float>(kPiecesOfSide)));
+            };
+            for (int piece = 0; piece < kPiecesOfSide; ++piece)
+            {
+                const auto at = static_cast<float>(piece);
+                const bool past = Past.Lean && PastSwing(cone.Limit, lean(at + 0.5f)) > 0.0f;
+                Marks.Strokes.push_back({ cone.At(lean(at)), cone.At(lean(at + 1.0f)),
+                                          past ? EditorTheme::AnatomyPastLimit : EditorTheme::AnatomyUsed, kBandWidth });
+            }
+        }
+    }
+
+    void DrawTurns(std::string_view does, const Vec3d& centre, float inside, float outside)
+    {
+        const WireCircle circle{ .Centre = centre, .Zero = Joint.Zero,
                                  .Quarter = Joint.Axis.Cross(Joint.Zero), .Radius = inside };
         AppendSectorFill(Marks.Fills, circle, Allowed.MinTurn, Allowed.MaxTurn, EditorTheme::AnatomyAllowed);
         WireCircle band = circle;
@@ -117,8 +135,8 @@ private:
                 AppendArc(Marks.Strokes, band, from, to, colour, kBandWidth);
             return first;
         };
-        const float least = Joint.Used.Least;
-        const float most = Joint.Used.Most;
+        const float least = Used.Least;
+        const float most = Used.Most;
         const float within = Past.Back ? Allowed.MinTurn : least;
         const float until = Past.On ? Allowed.MaxTurn : most;
         NamePastLimit(stroke(least, within, EditorTheme::AnatomyPastLimit), Past.Back);
@@ -129,6 +147,7 @@ private:
 
     const PlacedJoint& Joint;
     const AnatomyJoint& Allowed;
+    const UsedBend& Used;
     PastLimits Past;
     const PosedMoments& Moments;
     const PixelProjection& View;
@@ -137,12 +156,12 @@ private:
 };
 } // namespace
 
-std::vector<NamedStrokes> DrawJoint(const PlacedJoint& joint, const AnatomyJoint& allowed, const PosedMoments& moments,
-                                    const PixelProjection& view, AnimationStageMarks& marks)
+std::vector<NamedStrokes> DrawJoint(const PlacedJoint& joint, const AnatomyJoint& allowed, const UsedBend& used,
+                                    const PosedMoments& moments, const PixelProjection& view, AnimationStageMarks& marks)
 {
     if (allowed.Kind == AnatomyJointKind::Stiff)
         return {};
-    return JointDrawing(joint, allowed, moments, view, marks).Take();
+    return JointDrawing(joint, allowed, used, moments, view, marks).Take();
 }
 
 const NamedStrokes* StrokesUnder(const std::vector<NamedStrokes>& named, const PixelProjection& view,
