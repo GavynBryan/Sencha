@@ -4669,8 +4669,6 @@ that asset's settings in its place, and `AuthoredParameterValuesField` takes it.
 definition declares. `SENCHA_TITLED_BY` names the member a list's records are titled by. `UiRow` gains
 `Changed`. Files written before load as they did; no save, wire or cooked format changes.
 
-## v267
-
 **A yes or no is worth a weight and never a curve.** `ConsiderationRule` gains `Expect`, the answer that earns its weight, and
 `CompileConsiderationRule` loses its curve message: `ConsiderationScoreProblem` says why a rule cannot score what a
 `MeasuredKind` measures. `CandidateValueKind` is gone for `MeasuredKind`, `CandidateCriterion` loses `Value`, and
