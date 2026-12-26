@@ -56,7 +56,7 @@ std::vector<PropertyNode> VerdictOf(const DecisionTrial& trial, std::span<const 
     const std::uint32_t from = steps.front().From;
     const std::uint32_t state = steps.back().State;
     if (trial.Graph().States.size() > 1)
-        verdict.push_back(NoteProperty("trial.state", "In state",
+        verdict.push_back(NoteProperty("trial.state", "It is then in",
                                        from == state ? trial.StateName(state)
                                                      : std::format("{}, from {}", trial.StateName(state), trial.StateName(from))));
     return verdict;

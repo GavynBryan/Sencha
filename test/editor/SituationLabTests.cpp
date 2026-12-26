@@ -26,6 +26,7 @@ struct SituationLabTest : DataSheetFixture
     ProjectVocabulary Vocabulary{ Assets, {} };
     DataSubtypeAuthoringRegistry Authoring;
     IDataSubtypeAuthoring* Lab = nullptr;
+    int Agents = 0;
 
     void SetUp() override
     {
@@ -83,13 +84,14 @@ struct SituationLabTest : DataSheetFixture
         ASSERT_TRUE(Labelled("It does").has_value()) << Reads("Situation") << testing::PrintToString(Log.Errors());
     }
 
-    // An agent with the tactics and whatever else is at the top of its file.
-    void LookAtOneOf(std::string_view tactics, std::string_view more = "")
+    // An agent with `members`, its tactics or states, at the top of its file.
+    void LookAtOneWith(std::string_view members)
     {
-        Write("one.sdata", std::format(R"({{ "type": "test.agent", "version": 1, "data": {{ "name": "one", "tactics": [ {} ]{} }} }})",
-                                       tactics, more));
+        const std::string name = std::format("agent_{}", Agents++);
+        Write(name + ".sdata", std::format(R"({{ "type": "test.agent", "version": 1, "data": {{ "name": "one", "hostile": "movement.grounded", {} }} }})",
+                                           members));
         Scan();
-        Look("one");
+        Look(name);
     }
 
     void TearDown() override
@@ -135,7 +137,7 @@ struct SituationLabTest : DataSheetFixture
 
     void Give(std::string_view label, std::string_view value)
     {
-        const std::optional<PropertyNode> row = Labelled(label);
+        const std::optional<PropertyNode> row = LabelledIn(Controls().Nodes(), label);
         ASSERT_TRUE(row.has_value()) << label;
         ASSERT_TRUE(Controls().BeginEdit(row->Key)) << label;
         ASSERT_EQ(Controls().CommitEdit(row->Key, value), PropertyEditResult::Applied) << label;
@@ -148,11 +150,12 @@ TEST_F(SituationLabTest, WhatItDoesFollowsWhatItFinds)
 {
     Give(kFar, "50");
     EXPECT_EQ(Reads("It does"), "wait");
-    EXPECT_EQ(Reads("In state"), "calm");
+    EXPECT_EQ(Reads("It is then in"), "calm");
     EXPECT_TRUE(Labelled("To angry: not now").has_value());
 
     Give(kFar, "5");
     EXPECT_TRUE(Labelled("To angry: taken").has_value());
+    EXPECT_EQ(Reads("It is then in"), "angry, from calm");
     EXPECT_EQ(Reads("It does"), "flank") << "it does not see its target, so it cannot throw";
     EXPECT_TRUE(Labelled("throw: cannot run").has_value());
     EXPECT_TRUE(Labelled("flank: scores 0.25").has_value());
@@ -260,27 +263,27 @@ TEST_F(SituationLabTest, AnEditOfATacticShowsInWhatUsesIt)
 
 TEST_F(SituationLabTest, AClaimOnATagNobodyDeclaresIsSaidToNeverRun)
 {
-    LookAtOneOf(R"({ "name": "haunt", "tactic": "asset://data/ghost.sdata" }, { "name": "wait", "tactic": "asset://data/wait.sdata" })");
+    LookAtOneWith(R"("tactics": [ { "name": "haunt", "tactic": "asset://data/ghost.sdata" }, { "name": "wait", "tactic": "asset://data/wait.sdata" } ])");
     EXPECT_EQ(Reads("It does"), "wait");
     EXPECT_EQ(Reads("haunt"), "never runs, its claim is not a tag of the project's");
 }
 
 TEST_F(SituationLabTest, TimeInTheOnlyStateIsAskedForWhenSomethingReadsIt)
 {
-    LookAtOneOf(R"({ "name": "wait", "tactic": "asset://data/wait.sdata" })");
+    LookAtOneWith(R"("tactics": [ { "name": "wait", "tactic": "asset://data/wait.sdata" } ])");
     EXPECT_FALSE(Labelled("In its state for (s)").has_value());
 
-    LookAtOneOf(R"({ "name": "wait", "tactic": "asset://data/wait.sdata", "prefers": [ { "query": "decision.state_seconds",
-        "score": { "weight": 1, "curve": { "shape": "linear", "low": 0, "high": 10 } } } ] })");
+    LookAtOneWith(R"("tactics": [ { "name": "wait", "tactic": "asset://data/wait.sdata", "prefers": [ { "query": "decision.state_seconds",
+        "score": { "weight": 1, "curve": { "shape": "linear", "low": 0, "high": 10 } } } ] } ])");
     Give("In its state for (s)", "4");
     EXPECT_TRUE(Labelled("wait: scores 0.40").has_value());
 }
 
 TEST_F(SituationLabTest, ATacticIsHeldForAsLongAsTheProfileSays)
 {
-    LookAtOneOf(R"({ "name": "wait", "tactic": "asset://data/wait.sdata", "hold_for": 6, "prefers": [ { "query": "decision.option_seconds",
+    LookAtOneWith(R"("tactics": [ { "name": "wait", "tactic": "asset://data/wait.sdata", "hold_for": 6, "prefers": [ { "query": "decision.option_seconds",
         "score": { "weight": 0.5, "curve": { "shape": "linear", "low": 100, "high": 200 } } } ] },
-        { "name": "leap", "tactic": "asset://data/leap.sdata" })");
+        { "name": "leap", "tactic": "asset://data/leap.sdata" } ])");
     Give("Running", "wait");
     Give("Since (s)", "2");
     EXPECT_EQ(Reads("It does"), "Goes on with wait");
@@ -291,8 +294,8 @@ TEST_F(SituationLabTest, ATacticIsHeldForAsLongAsTheProfileSays)
 
 TEST_F(SituationLabTest, AStateThatPicksNearTheBestDrawsAgainWhenAsked)
 {
-    LookAtOneOf(R"({ "name": "wait", "tactic": "asset://data/wait.sdata" }, { "name": "leap", "tactic": "asset://data/leap.sdata" })",
-                R"(, "choose": "near_best", "band_width": 0.1)");
+    LookAtOneWith(R"("states": [ { "name": "idle", "choose": "near_best", "band_width": 0.1, "tactics": [
+        { "name": "wait", "tactic": "asset://data/wait.sdata" }, { "name": "leap", "tactic": "asset://data/leap.sdata" } ] } ])");
     std::set<std::string> chosen;
     for (int draws = 0; draws < 32; ++draws)
     {
@@ -305,13 +308,11 @@ TEST_F(SituationLabTest, AStateThatPicksNearTheBestDrawsAgainWhenAsked)
 
 TEST_F(SituationLabTest, AWayOutTakenBecauseATacticFoundNowhereIsShown)
 {
-    Write("lost.sdata", R"({ "type": "test.agent", "version": 1, "data": { "name": "lost", "states": [
+    LookAtOneWith(R"("states": [
         { "name": "sneak", "tactics": [ { "name": "flank", "tactic": "asset://data/flank.sdata" } ],
           "exits": [ { "to": "rest", "on": "nothing_possible" } ] },
         { "name": "rest", "tactics": [ { "name": "wait", "tactic": "asset://data/wait.sdata" } ],
-          "exits": [ { "to": "sneak", "on": "done", "tactic": "wait" } ] } ] } })");
-    Scan();
-    Look("lost");
+          "exits": [ { "to": "sneak", "on": "done", "tactic": "wait" } ] } ])");
     EXPECT_EQ(Reads("It does"), "flank");
     Give("flank finds a place to go", "false");
     EXPECT_EQ(Reads("It does"), "wait");
