@@ -98,6 +98,7 @@ without dependency files (Visual Studio) only the header itself is tracked.
 | `SENCHA_ARG(key)` | parameter | An argument, by its persisted key. |
 | `SENCHA_TARGET(key[, C])` | parameter | An entity argument, optionally expected to carry `C`. On a verb or lease, a target that is not alive is refused before the method runs. A lease is held on its first one: a cosmetic lease with an entity argument must have one. |
 | `SENCHA_OMIT_UNREPLICATED` | `std::optional<EntityId>` parameter of a cosmetic verb | See "Left out for other machines". |
+| `SENCHA_HELD_POINT` | `Vec3d` parameter, optional or not | See "A place somebody holds". |
 | `SENCHA_RANGE(min, max)` | parameter, data member | The numeric range the value accepts, or each component of a vector. |
 | `SENCHA_MIN(x)`, `SENCHA_MAX(x)` | parameter, data member | One end of that range, or both; not beside `SENCHA_RANGE`. |
 | `SENCHA_UNITS(text)` | parameter, data member, query | `DataFieldSchema::Units`; on a query, of its answer. A decision profile reports a condition too short for its clock by `"s"` (`decision-agent.md`). |
@@ -135,6 +136,12 @@ constrains nothing.
 `SENCHA_OMIT_UNREPLICATED` says that what the verb does is still right without that argument, so the rest is sent. Leave
 it off where no entity means something else, as "every view" does for a camera effect; the verb is then not sent
 ([responses.md](responses.md#what-another-machine-can-be-told-of)).
+
+**A place somebody holds.** `SENCHA_HELD_POINT` says that the operation finds by itself which side of a link's opening the
+place is on, as anything that ends in `HeldPointFromOwner`, `RayStartFromOwner` or `RaycastFromOwner` does
+(`docs/zone/links.md`, "Which side a shot starts on"). It is `DataFieldSchema::HeldPoint` and the reference writes it `held
+vector3`. A producer that has already asked must not fill it: an ability's `aim.start` is refused there and the Ability
+Workbench does not offer it (`WouldPassOpeningsTwice`).
 
 Identity is always written out. The generator infers only what the compiler
 already knows:

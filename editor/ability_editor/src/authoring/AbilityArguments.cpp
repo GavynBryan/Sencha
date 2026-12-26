@@ -8,6 +8,7 @@
 #include "vocabulary/AuthoredConstantText.h"
 #include "vocabulary/VocabularyCatalog.h"
 
+#include <abilities/AbilityDefinitionResolve.h>
 #include <abilities/AbilityValueNames.h>
 #include <effects/EffectDefinitionData.h>
 
@@ -88,6 +89,30 @@ JsonValue DefaultPort(const DataFieldSchema& field)
                                 : IsNumberKind(kind)            ? "phase.progress"
                                                                 : "actor";
     return JsonValue(JsonValue::Object{ { "port", JsonValue(std::string(port)) } });
+}
+
+// Every port `field` can be given, and the one it has, whether it can or not.
+PropertyNode PortProperty(std::string key, const DataFieldSchema& field, std::string_view chosen)
+{
+    std::vector<std::string_view> ports;
+    std::size_t current = 0;
+    for (const AbilityNamed<AbilityPort>& port : kAbilityPortNames)
+    {
+        if (port.Name == chosen)
+            current = ports.size();
+        else if (WouldPassOpeningsTwice(port.Value, field))
+            continue;
+        ports.push_back(port.Name);
+    }
+    return ChoiceProperty(std::move(key), "Port", ports, current);
+}
+
+std::optional<JsonValue> PortValue(const DataFieldSchema& field, std::string_view name)
+{
+    const std::optional<AbilityPort> port = FindAbilityNamed(kAbilityPortNames, name);
+    if (!port || WouldPassOpeningsTwice(*port, field))
+        return std::nullopt;
+    return JsonValue(JsonValue::Object{ { "port", JsonValue(std::string(name)) } });
 }
 
 struct ArgumentKey
@@ -200,15 +225,7 @@ std::vector<PropertyNode> AbilityArgumentProperties::Nodes() const
         const std::string valueKey = key + std::string(kValueSuffix);
         if (source == AbilityArgumentSource::Port)
         {
-            std::vector<std::string_view> ports;
-            std::size_t current = 0;
-            for (const AbilityNamed<AbilityPort>& port : kAbilityPortNames)
-            {
-                if (port.Name == ReadMemberString(*argument, "port"))
-                    current = ports.size();
-                ports.push_back(port.Name);
-            }
-            row.Children.push_back(ChoiceProperty(valueKey, "Port", ports, current));
+            row.Children.push_back(PortProperty(valueKey, field, ReadMemberString(*argument, "port")));
         }
         else if (source == AbilityArgumentSource::Parameter)
         {
@@ -303,8 +320,7 @@ PropertyEditResult AbilityArgumentProperties::CommitEdit(std::string_view key, s
         case AbilityArgumentSource::Unset: return PropertyEditResult::Gone;
         case AbilityArgumentSource::Constant: written = AuthoredConstantFromText(*field, value); break;
         case AbilityArgumentSource::Port:
-            if (FindAbilityNamed(kAbilityPortNames, value))
-                written = JsonValue(JsonValue::Object{ { "port", JsonValue(std::string(value)) } });
+            written = PortValue(*field, value);
             break;
         case AbilityArgumentSource::Local:
             for (const auto& [name, local] : LocalChoices(*data))

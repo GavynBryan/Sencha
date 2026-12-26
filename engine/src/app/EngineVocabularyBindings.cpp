@@ -14,6 +14,7 @@
 #include <gameplay_tags/GameplayTagVerbs.h>
 #include <inventory/InventoryVocabulary.h>
 #include <logic/InteractUse.h>
+#include <logic/PhysicsAuthoredQueries.h>
 #include <logic/ResponseVerbs.h>
 #include <logic/decision/DecisionAllyVocabulary.h>
 #include <logic/decision/DecisionVocabulary.h>
@@ -26,7 +27,6 @@
 #include <logic/CounterVocabulary.h>
 #include <perception/PerceptionVocabulary.h>
 #include <physics/JointVerbs.h>
-#include <physics/PhysicsAuthoredQueries.h>
 #include <physics/SensorQueries.h>
 #include <physics/VehicleVerbs.h>
 #include <projectile/ProjectileSystem.h>

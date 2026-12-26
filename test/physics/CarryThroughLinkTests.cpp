@@ -5,6 +5,7 @@
 
 #include <math/geometry/3d/ApertureFrame.h>
 #include <movement/components/LinkCrossing.h>
+#include <physics/LinkPath.h>
 #include <world/relocation/Relocation.h>
 
 #include <gtest/gtest.h>
@@ -422,4 +423,45 @@ TEST(CarryThroughLink, WhatIsPastAnEndThatLetsNobodyInIsOutOfReach)
     scene.Look(carrier, 0.0f, -0.73f); // at the crate
     scene.Tick(2);
     EXPECT_TRUE(Refused(scene.Take(carrier, crate), CarryRefusal::OutOfReach));
+}
+
+// A step from walking in, their eye is through the doorway and the rest of them is not.
+TEST(CarryThroughLink, WithTheirEyePastTheDoorwayTheyTakeUpWhatIsThereAndKeepIt)
+{
+    CarryThroughLink scene(90.0f);
+    constexpr float kMiddleToTheDoorway = 0.35f;
+    constexpr float kEyePastTheDoorway = 0.25f;
+    constexpr float kDownAtTheCrate = -0.4f;
+    scene.Carrier = scene.Walker(Vec3d(0.0f, 0.0f, kEntry.Z + kMiddleToTheDoorway), 0.0f);
+    scene.Entities().TryGet<AimOrigin>(scene.Carrier)->Offset =
+        Vec3d::Up() * CarryScene::kEye + Vec3d::Forward() * (kMiddleToTheDoorway + kEyePastTheDoorway);
+    scene.Body = scene.Crate(Vec3d(0.0f, kHalf + 0.01f, kEntry.Z - 1.8f), true);
+    scene.Look(scene.Carrier, 0.0f, kDownAtTheCrate);
+    scene.Tick(2);
+    ASSERT_TRUE(scene.Verbs.Take(scene.Carrier, scene.Body).Answer().Accepted());
+    scene.Tick(4 * kDelayTicks);
+    EXPECT_TRUE(scene.IsHeld(scene.Carrier)) << "it is not let go for a line that misses the opening";
+    EXPECT_EQ(scene.Relocated(scene.Carrier), 0u) << "they have not gone in";
+}
+
+TEST(CarryThroughLink, AnEyeMeetsABodyByTheOpeningItIsPastAndByNoOther)
+{
+    constexpr float kBodyRadius = 0.2f;
+    const LocalCollisionKey held{ kDoor, DockSide::A };
+    const ApertureFrame opening = MakeApertureFrame(Transform3f::Identity(), Vec2d(1.0f, 1.0f));
+    const Vec3d inFront = opening.Normal * 0.5f;
+    const Vec3d behind = opening.Normal * -0.5f;
+    const Vec3d body = opening.Normal * -1.5f;
+    const Vec3d roundTheEdge = body + opening.Right * 9.0f;
+    LinkPath none;
+    LinkPath pastIt;
+    ASSERT_TRUE(pastIt.Append(held));
+    LinkPath pastAnother;
+    ASSERT_TRUE(pastAnother.Append(LocalCollisionKey{ kWindow, DockSide::A }));
+
+    EXPECT_TRUE(EyeMeetsBodyBy(held, opening, inFront, none, body, kBodyRadius));
+    EXPECT_FALSE(EyeMeetsBodyBy(held, opening, inFront, none, roundTheEdge, kBodyRadius));
+    EXPECT_TRUE(EyeMeetsBodyBy(held, opening, behind, pastIt, body, kBodyRadius));
+    EXPECT_FALSE(EyeMeetsBodyBy(held, opening, inFront, pastAnother, body, kBodyRadius))
+        << "the eye is in a third zone";
 }

@@ -527,7 +527,8 @@ answers (a zero range, or a target whose bindings are all blocked); a negative
 range or a zero-length direction is `InvalidArguments`. The verb and the
 occurrence share a name; verbs and events are separate catalogs, and a binding
 names one as `verb` and the other as `on`. `FindUseCandidate` is read-only, so
-a prompt and a press ask the same question.
+a prompt and a press ask the same question. The ray starts on the side of a link the
+eye really is, though the rest of them has not gone through (`docs/zone/links.md`, "Which side a shot starts on").
 
 A game binds a press to it with an ability, the same way as any other press:
 an `ability.definition` whose `input_default` names the game's action and whose
