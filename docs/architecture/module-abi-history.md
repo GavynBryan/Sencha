@@ -4601,6 +4601,11 @@ needs is a query. No save, wire or cooked format changes.
 
 ## v263
 
+**The edge of a solid patch can be uneven.** `FluidSolid` gains the optional `unevenness`, which is 0 unless authored. A
+scene that holds one is cooked again. No save or wire format changes.
+
+## v264
+
 **A kind of step declares what it is written with.** `LogicStepKind` holds a `LogicStepMember` for what says which kind it is and
 for each other member, in place of bare names, and `LogicStateExitMembers()` does the same for a state's exits. The reader
 and Kyusu read one declaration. `LogicStepResults` answers which earlier answers a step can read. `VerbSequenceNames` and
