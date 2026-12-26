@@ -4707,3 +4707,12 @@ before, in plainer words. `UnitsPerMetreOf`
 (`anatomy/AnatomyBinding.h`) and `JointInMetres` (`anatomy/PosedAnatomyShapes.h`) are the size the exporter left on a bone taken
 out, which was inside the binding. `math/geometry/3d/LongestAxis.h` and `SwingTwist.h` are new. Nothing is renamed or removed, and
 no save, wire, scene or cooked format changes.
+
+## v271
+
+**Packages.** `assets/package/PackageFormat.h` and `PackageReader.h` read a content root packed into `.spak` files, over
+`core/io/ByteRange.h`, bytes read by position from any thread. `core/compression/Zstd.h` compresses and decompresses, and
+`core/io/StagedFile.h` writes a file in parts beside the one it replaces. Nothing mounts a package yet.
+
+`AssetRegistry::AddMount` answers nothing once `kMaxContentMounts` (256) roots are mounted, so what it returns is optional.
+No save, wire or cooked format changes.

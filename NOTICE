@@ -7,3 +7,7 @@ for the Sencha Engine project.
 The Kyusu level editor (not the engine runtime) includes Manifold
 (https://github.com/elalish/manifold), Copyright The Manifold Authors,
 licensed under the Apache License, Version 2.0.
+
+The engine includes Zstandard (https://github.com/facebook/zstd),
+Copyright (c) Meta Platforms, Inc. and affiliates,
+used under its BSD 3-Clause License.

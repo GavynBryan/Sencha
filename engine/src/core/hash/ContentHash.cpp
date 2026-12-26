@@ -1,9 +1,9 @@
 #include <core/hash/ContentHash.h>
 
+#include <core/io/FileBytes.h>
+
 #include <bit>
 #include <cstring>
-#include <fstream>
-#include <string>
 #include <vector>
 
 namespace
@@ -113,23 +113,9 @@ uint64_t HashBytes64(std::string_view text, uint64_t seed)
 
 bool HashFileContents(std::string_view filePath, uint64_t& outHash)
 {
-    std::ifstream file{ std::string(filePath), std::ios::binary };
-    if (!file.is_open())
-        return false;
-
     std::vector<std::byte> bytes;
-    file.seekg(0, std::ios::end);
-    const std::streamoff size = file.tellg();
-    if (size < 0)
+    if (!ReadFileBytes(filePath, bytes))
         return false;
-    file.seekg(0, std::ios::beg);
-
-    bytes.resize(static_cast<std::size_t>(size));
-    if (size > 0)
-        file.read(reinterpret_cast<char*>(bytes.data()), size);
-    if (!file.good() && size > 0)
-        return false;
-
     outHash = HashBytes64(bytes);
     return true;
 }

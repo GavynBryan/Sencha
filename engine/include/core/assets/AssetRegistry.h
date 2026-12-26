@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -25,7 +26,8 @@ public:
     // Adds a mount over the ones there are, or returns the one `root` already
     // has. What a later mount holds replaces what an earlier one holds under the
     // same path and goes by the same id; docs/assets/architecture.md, "Mounts".
-    ContentMountId AddMount(const std::filesystem::path& root);
+    // Nothing when it would be one more than kMaxContentMounts.
+    [[nodiscard]] std::optional<ContentMountId> AddMount(const std::filesystem::path& root);
     // The innermost mount whose root holds `file`, or kNoMount.
     [[nodiscard]] ContentMountId MountHolding(const std::filesystem::path& file) const;
     // Every mount's root, by id; kNoMount's is empty.
