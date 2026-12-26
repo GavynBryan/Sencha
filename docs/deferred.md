@@ -359,6 +359,20 @@ do the work and delete the entry.
   a single setting rather than a list -- which would then say it presents
   several together, or a designer asking to apply one stack to many brushes.
 
+## A graph's settings shown as an enemy's are
+
+- **What:** a tactic's or a place's setting shows its default until it is
+  changed, is lit once it is, and has a verb that leads back. A logic graph's,
+  on a step that starts one or on a placed graph, is empty at its default and
+  emptied to go back. Both are called, checked and limited alike.
+- **Where:** `editor/common/src/vocabulary/AuthoredSettingRows.cpp` (graphs) and
+  `editor/common/src/data/ParameterRows.cpp` (data documents); what they share
+  is `editor/common/src/vocabulary/AuthoredParameterInput.h`.
+- **Trigger:** anything new a setting's row does, which both would need: the
+  first is picking a value from a list, ticket 6.7 of
+  `docs/plans/enemy-behaviour.md`. One function then lays a setting out, and a
+  graph's steps and `LogicGraphEditorAdapter` take its verb (`ActInspector`).
+
 ## Previewing a material on the selected faces
 
 - **What:** picking a material on the Shelf (M) does not show it on the

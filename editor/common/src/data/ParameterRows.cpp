@@ -5,12 +5,11 @@
 #include "data/DataProperties.h"
 #include "json/JsonObjectEdit.h"
 #include "properties/SettingProperties.h"
+#include "vocabulary/AuthoredParameterInput.h"
 
 #include <core/metadata/DataSchema.h>
-#include <core/text/ValueText.h>
 
 #include <algorithm>
-#include <cmath>
 #include <format>
 #include <optional>
 #include <utility>
@@ -20,12 +19,6 @@ namespace
 std::string_view ValueMember(const AuthoredParameter& parameter)
 {
     return parameter.Type == AuthoredParameterType::Number ? "value" : "text";
-}
-
-std::string DefaultText(const AuthoredParameter& parameter)
-{
-    return parameter.Type == AuthoredParameterType::Number ? std::format("{}", parameter.Default)
-                                                           : parameter.DefaultText;
 }
 
 std::string TextOf(const JsonValue& value)
@@ -52,8 +45,7 @@ AuthoredParameterValue ReadGiven(const JsonValue& element, std::string key)
 
 void Describe(PropertyNode& row, const AuthoredParameter& parameter)
 {
-    const std::string& name = parameter.Label.empty() ? parameter.Key : parameter.Label;
-    row.Descriptor.Label = parameter.Units.empty() ? name : std::format("{} ({})", name, parameter.Units);
+    row.Descriptor.Label = AuthoredParameterLabel(parameter);
     row.Descriptor.Kind = parameter.Type == AuthoredParameterType::Number ? PropertyKind::Number : PropertyKind::Text;
     if (parameter.Min && parameter.Max)
     {
@@ -61,21 +53,6 @@ void Describe(PropertyNode& row, const AuthoredParameter& parameter)
         row.Descriptor.Max = *parameter.Max;
     }
     row.Descriptor.Step = parameter.Whole ? 1.0 : 0.0;
-}
-
-// What `text` reads as, as near as the parameter may be to it: a drag stops at a limit.
-std::optional<double> NearestAllowed(const AuthoredParameter& parameter, std::string_view text)
-{
-    std::optional<double> number = ParseNumber(text);
-    if (!number)
-        return std::nullopt;
-    if (parameter.Whole)
-        number = std::round(*number);
-    if (parameter.Min)
-        number = std::max(*number, *parameter.Min);
-    if (parameter.Max)
-        number = std::min(*number, *parameter.Max);
-    return number;
 }
 
 // The element a list, or a variant's patch by key, holds under `key`; null in neither.
@@ -118,7 +95,7 @@ private:
         PropertyNode row;
         row.Key = RowKey(parameter.Key);
         Describe(row, parameter);
-        row.Value = given != nullptr ? TextOf(*given) : DefaultText(parameter);
+        row.Value = given != nullptr ? TextOf(*given) : AuthoredParameterDefaultText(parameter);
         const std::string* passedOn = given != nullptr ? DataParameterName(*given) : nullptr;
         if (passedOn != nullptr)
             ShowSetByParameter(row, *passedOn);
@@ -144,7 +121,7 @@ private:
             return DataOriginText(*origin);
         if (!given && !takenAway)
             return std::format("as {} has it", List.Asset);
-        const std::string back = inheritedValue != nullptr ? TextOf(*inheritedValue) : DefaultText(parameter);
+        const std::string back = inheritedValue != nullptr ? TextOf(*inheritedValue) : AuthoredParameterDefaultText(parameter);
         const std::string_view shown = back.empty() ? std::string_view("none") : std::string_view(back);
         row.Descriptor.Changed = !passedOn;
         row.Descriptor.Verbs.push_back(
@@ -207,14 +184,10 @@ void ShowSetByParameter(PropertyNode& row, std::string_view parameter)
 bool GiveParameter(JsonValue& list, const DataFieldSchema& field, const AuthoredParameter& parameter,
                    std::string_view text, const JsonValue* inherited)
 {
-    AuthoredParameterValue given{ .Key = parameter.Key };
-    if (parameter.Type == AuthoredParameterType::Number)
-        given.Value = NearestAllowed(parameter, text);
-    else
-        given.Text = std::string(text);
-    if (!AuthoredParameterProblem({ &parameter, 1 }, given).empty())
+    const std::optional<AuthoredParameterValue> given = AuthoredParameterValueFrom(parameter, text);
+    if (!given)
         return false;
-    JsonValue value = given.Value ? JsonValue(*given.Value) : JsonValue(*given.Text);
+    JsonValue value = given->Value ? JsonValue(*given->Value) : JsonValue(*given->Text);
 
     JsonValue* element = FindOrAddElement(list, field, parameter.Key);
     if (element == nullptr)
@@ -226,7 +199,7 @@ bool GiveParameter(JsonValue& list, const DataFieldSchema& field, const Authored
             SetMember(*element, ArrayMergeKey(field)->Key, JsonValue(parameter.Key));
     }
     // One given as the other kind before its declaration changed would hold both.
-    const std::string_view other = given.Value ? "text" : "value";
+    const std::string_view other = given->Value ? "text" : "value";
     if (list.IsObject() && GivenValue(inherited, other) != nullptr)
         SetMember(*element, other, JsonValue());
     else
