@@ -4598,3 +4598,8 @@ of that name drops its own. `HasArrived` says whether an agent stands where it w
 A decision state may have an empty list of tactics. `DecisionRunStats` gains `AlliesLeftOut`. `DecisionHooks::Prepare` and
 `Bound`, `DecisionAgents::GroupMembers` and `HasBound`, and both `CollectGroupMembersWithin` are gone; a fact a decision
 needs is a query. No save, wire or cooked format changes.
+
+## v263
+
+**The edge of a solid patch can be uneven.** `FluidSolid` gains the optional `unevenness`, which is 0 unless authored. A
+scene that holds one is cooked again. No save or wire format changes.
