@@ -16,7 +16,7 @@ UseCandidate FindUseCandidate(AuthoredEventDispatcher& events, const World& worl
     const std::array<EntityId, 1> ignored{ activator };
     const PhysicsQueryFilter filter{ .IncludeTriggers = false, .IgnoreEntities = ignored };
     const LinkedRaycastHit traced =
-        RaycastFromOwner(world, activator, physics, sets, ray.Origin, ray.Direction, range, filter);
+        RaycastFromOwner(world, activator, physics, sets, ray.Origin, ray.Direction, range, filter).Ray;
     const RaycastHit& hit = traced.Hit;
     if (!hit.Hit || !hit.Entity.IsValid())
         return candidate;

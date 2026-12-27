@@ -66,6 +66,7 @@ enum class AbilityHitField : std::uint8_t
     Entity,
     Point,
     Normal,
+    Up,
 };
 
 enum class AbilityValueSource : std::uint8_t

@@ -109,10 +109,46 @@ EntityId AbilityInputs::Source() const
     return grant != nullptr ? ResolvePersistableRef(*Actor.Entities, grant->Source) : EntityId{};
 }
 
-Vec3d AbilityInputs::AimStart() const
+const AbilityHeldPoint& AbilityInputs::AimStart() const
 {
-    const Vec3d origin = AimOf(*Actor.Entities, Actor.Entity).Origin;
-    return FindHeldPoint ? FindHeldPoint(*Actor.Entities, Actor.Entity, origin) : origin;
+    if (!FoundAimStart)
+    {
+        const World& world = *Actor.Entities;
+        const Vec3d origin = AimOf(world, Actor.Entity).Origin;
+        FoundAimStart = FindHeldPoint ? FindHeldPoint(world, Actor.Entity, origin)
+                                      : AbilityHeldPoint{ origin, GravityFrameOfRoot(world, Actor.Entity) };
+    }
+    return *FoundAimStart;
+}
+
+std::optional<GravityFrame> AbilityInputs::GravityFrameOfPlace(const CompiledAuthoredValue& place) const
+{
+    if (place.Source != AuthoredValueSource::Input || place.Input >= Definition.Inputs.size())
+        return std::nullopt;
+    const AbilityInput& input = Definition.Inputs[place.Input];
+    if (input.Kind == AbilityInputKind::Local)
+        return Local(input).GravityFrame;
+    if (input.Kind == AbilityInputKind::Port && input.Port == AbilityPort::AimStart)
+        return AimStart().GravityFrame;
+    return std::nullopt;
+}
+
+AuthoredValue AbilityInputs::HitFieldValue(const AbilityLocalValue& hit, AbilityHitField field) const
+{
+    switch (field)
+    {
+    case AbilityHitField::Entity: return AuthoredValue::Entity(hit.Entity);
+    case AbilityHitField::Normal: return AuthoredValueTraits<Vec3d>::Encode(hit.Normal);
+    case AbilityHitField::Up:
+    {
+        const World& world = *Actor.Entities;
+        const GravityFrame falls = hit.GravityFrame ? *hit.GravityFrame : GravityFrameOfRoot(world, Actor.Entity);
+        return AuthoredValueTraits<Vec3d>::Encode(UpOf(falls));
+    }
+    case AbilityHitField::Point:
+    case AbilityHitField::None: break;
+    }
+    return AuthoredValueTraits<Vec3d>::Encode(hit.Point);
 }
 
 AuthoredValue AbilityInputs::PortValue(const AbilityInput& input) const
@@ -129,7 +165,7 @@ AuthoredValue AbilityInputs::PortValue(const AbilityInput& input) const
     case AbilityPort::Target: return AuthoredValue::Entity(Target);
     case AbilityPort::Source: return AuthoredValue::Entity(Source());
     case AbilityPort::AimOrigin: return AuthoredValueTraits<Vec3d>::Encode(AimOf(world, Actor.Entity).Origin);
-    case AbilityPort::AimStart: return AuthoredValueTraits<Vec3d>::Encode(AimStart());
+    case AbilityPort::AimStart: return AuthoredValueTraits<Vec3d>::Encode(AimStart().Point);
     case AbilityPort::AimDirection: return AuthoredValueTraits<Vec3d>::Encode(AimOf(world, Actor.Entity).Direction);
     case AbilityPort::TimeScale: return NumberAs(ActorScaleNow(world, Actor.Entity), input.As);
     case AbilityPort::PhaseTicks: return ofActivation(PhaseTicks());
@@ -151,10 +187,7 @@ AuthoredValue AbilityInputs::LocalValue(const AbilityInput& input) const
     case AbilityLocalType::Float: return NumberAs(local.Number, input.As);
     case AbilityLocalType::Vec3: return AuthoredValueTraits<Vec3d>::Encode(local.Point);
     case AbilityLocalType::Entity: return AuthoredValue::Entity(local.Entity);
-    case AbilityLocalType::Hit:
-        return input.Field == AbilityHitField::Entity ? AuthoredValue::Entity(local.Entity)
-            : input.Field == AbilityHitField::Normal  ? AuthoredValueTraits<Vec3d>::Encode(local.Normal)
-                                                      : AuthoredValueTraits<Vec3d>::Encode(local.Point);
+    case AbilityLocalType::Hit: return HitFieldValue(local, input.Field);
     case AbilityLocalType::Entities: break;
     }
     return AuthoredValue{};

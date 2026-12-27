@@ -24,6 +24,9 @@ inline constexpr std::size_t kAbilityEntityListCapacity = 8;
 
 inline constexpr std::size_t kAbilityParameterCapacity = 8;
 inline constexpr std::size_t kAbilityPhaseCapacity = 16;
+// Cue ops in one phase's pulse, each with a place of its own in every record and on the wire. A shot has a muzzle, a
+// breech, a path and an impact, and all that is shown at one place is one cue, however much presents it.
+inline constexpr std::size_t kAbilityPulseCueCapacity = 4;
 inline constexpr std::size_t kAbilityCostGroupCapacity = 8;
 inline constexpr std::size_t kAbilityOwnedTagCapacity = 4;
 inline constexpr std::size_t kAbilityConditionDepth = 3;
