@@ -1,6 +1,7 @@
 #pragma once
 
-#include <algorithm>
+#include "preview/TickPacer.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -27,7 +28,7 @@ public:
     };
 
     static constexpr std::size_t kHistoryCapacity = 3600;
-    static constexpr int kMaxTicksPerAdvance = 8;
+    static constexpr std::uint64_t kMaxTicksPerAdvance = 8;
 
     explicit FixedTickPreview(Steps steps)
         : Hooks(std::move(steps))
@@ -39,7 +40,7 @@ public:
         Records.clear();
         Current = 0;
         BranchedAt.reset();
-        Pending = 0.0;
+        Pace.ForgetPart();
         Built = true;
         if (Hooks.Rebuild())
             RunTick(0);
@@ -48,8 +49,7 @@ public:
     void Close()
     {
         Built = false;
-        Playing = false;
-        Pending = 0.0;
+        Pace.Pause();
         Current = 0;
         BranchedAt.reset();
         Records.clear();
@@ -88,30 +88,15 @@ public:
     // the cap are dropped rather than caught up after a stall.
     void Advance(double wallSeconds, std::uint32_t tickRate)
     {
-        if (!Playing || !Built || !Hooks.CanRun())
+        if (!Built || !Hooks.CanRun())
             return;
-        Pending += wallSeconds * Rate * static_cast<double>(tickRate);
-        Pending = std::min(Pending, static_cast<double>(kMaxTicksPerAdvance));
-        while (Pending >= 1.0)
-        {
-            Pending -= 1.0;
+        for (std::uint64_t due = Pace.Due(wallSeconds, tickRate, kMaxTicksPerAdvance); due > 0; --due)
             Step();
-        }
     }
 
-    void Play() { Playing = true; }
-    void Pause()
-    {
-        Playing = false;
-        Pending = 0.0;
-    }
-    [[nodiscard]] bool SetSpeed(double speed)
-    {
-        if (!(speed > 0.0) || speed > 8.0)
-            return false;
-        Rate = speed;
-        return true;
-    }
+    void Play() { Pace.Play(); }
+    void Pause() { Pace.Pause(); }
+    [[nodiscard]] bool SetSpeed(double speed) { return Pace.SetSpeed(speed); }
 
     // Edits made while paused on one tick share one branch: true for the first,
     // whose caller cuts its script after Now() before scheduling at NextTick().
@@ -126,8 +111,8 @@ public:
     void ForgetBranch() { BranchedAt.reset(); }
 
     [[nodiscard]] bool IsBuilt() const { return Built; }
-    [[nodiscard]] bool IsPlaying() const { return Playing; }
-    [[nodiscard]] double Speed() const { return Rate; }
+    [[nodiscard]] bool IsPlaying() const { return Pace.IsPlaying(); }
+    [[nodiscard]] double Speed() const { return Pace.Speed(); }
     [[nodiscard]] Tick Now() const { return Current; }
     [[nodiscard]] Tick NextTick() const { return Current + 1; }
     [[nodiscard]] const std::deque<Record>& History() const { return Records; }
@@ -145,8 +130,6 @@ private:
     std::deque<Record> Records;
     std::optional<Tick> BranchedAt;
     Tick Current = 0;
-    double Pending = 0.0;
-    double Rate = 1.0;
-    bool Playing = false;
+    TickPacer Pace;
     bool Built = false;
 };

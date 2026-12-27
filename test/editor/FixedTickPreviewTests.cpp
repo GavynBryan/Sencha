@@ -66,6 +66,8 @@ TEST(FixedTickPreview, PlayingSchedulesTicksAtTheSpeedAndDropsAStall)
     preview.Clock.Advance(10.0, 60);
     EXPECT_EQ(preview.Clock.Now(), 2u + FixedTickPreview<std::uint64_t>::kMaxTicksPerAdvance);
     EXPECT_FALSE(preview.Clock.SetSpeed(0.0));
+    EXPECT_TRUE(preview.Clock.SetSpeed(TickPacer::kSlowest));
+    EXPECT_FALSE(preview.Clock.SetSpeed(TickPacer::kSlowest / 2.0)) << "slower is not going";
 }
 
 TEST(FixedTickPreview, EditsOnOnePausedTickShareOneBranch)

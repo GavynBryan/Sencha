@@ -833,11 +833,12 @@ inspector resolves against what is still loaded.
 The console:
 
 - `anim.trace` lists animated entities as `index:generation`, and
-  `anim.trace <entity>` starts recording one.
-- `anim.trace.export <entity> <file>` writes an `animation.trace` document:
-  every record with names resolved, how many the ring had overwritten, and
-  `"captured": "decisions"` — a trace has no pose history. The animation
-  editor reads one back in Problems and changes > Imported trace.
+  `anim.trace <entity>` starts following one.
+- A [recording of play](play-recordings.md) then holds its decisions, with
+  names resolved and with how many the ring had overwritten: `recording.start`
+  records from then on, `recording.save <file>` writes what the logs still
+  hold. It has no pose history. The animation editor reads one in Problems and
+  changes > Recorded decisions.
 - `anim.risk` reports each bound rig's content risk, what its entities in this
   World carry, what they left unplayed, and how many held requests a producer
   left held after it ended.

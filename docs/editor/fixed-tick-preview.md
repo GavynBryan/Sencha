@@ -16,6 +16,7 @@ tick records stay with the workspace's session.
   runs as many as wall time and the speed schedule, at most eight a call, dropping
   rather than catching up after a stall. Speed changes how quickly ticks are
   scheduled, never their length, so a slowed preview produces the same ticks.
+  How many are due is `TickPacer`'s to say, for Kairo's playback of a recording too.
 - **History.** Each tick's `Record` -- whatever the session chooses to keep -- goes
   into a bounded history (3600 ticks, a minute at 60 Hz) that panels and decks read.
 - **Rewind is replay.** Running to an earlier tick rebuilds and runs forward from

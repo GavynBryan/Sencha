@@ -108,8 +108,8 @@ do the work and delete the entry.
   component with a fixed 64-record ring (`kAnimDecisionLogCapacity`). A
   runtime depth needs the records out of relocatable component storage, into a
   registry-owned ring addressed from the component.
-- **Trigger:** a trace exported with `anim.trace.export` that reports
-  overwritten records the investigation needed, or a consumer that wants a log
+- **Trigger:** a recording of play that reports overwritten
+  decisions the investigation needed, or a consumer that wants a log
   on many entities at once and cannot afford 64 records each.
 
 ## Default decision log on character entities in dev builds

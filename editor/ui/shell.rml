@@ -222,11 +222,11 @@
                     <span data-if="item.value == 'closed'">&#xf0da;</span><span data-if="item.value == 'open'">&#xf0d7;</span>
                 </span>
                 <span class="item_label">{{item.label}}</span>
-                <span class="item_note theme-dim" data-if="item.detail != ''">{{item.detail}}</span>
                 <div class="marks" data-if="explorer_shape == 'outline'">
                     <span data-for="mark : item.parts" data-attr-class="'mark icon icon-' + mark"
                           data-event-click="shell_explorer_mark(item.key, it_index)"></span>
                 </div>
+                <span class="item_note theme-dim" data-if="item.detail != ''">{{item.detail}}</span>
             </div>
             <div id="explorer_empty" class="theme-dim" data-if="explorer_empty != ''">{{explorer_empty}}</div>
         </div>
