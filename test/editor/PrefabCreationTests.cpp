@@ -31,6 +31,7 @@ TEST_F(PrefabCreationTest, WhatComesAlongTakesThePrefabsNameInItsOwnFolder)
     ASSERT_EQ(Card.CommitEdit("path", "prefabs/bosses/archer"), PropertyEditResult::Applied);
     ASSERT_EQ(Card.Act("prefab", "create", {}), PropertyEditResult::Applied);
     ASSERT_TRUE(Made.has_value());
+    EXPECT_FALSE(Card.IsAsking());
     EXPECT_EQ(Made->How, PrefabDerivation::Variant);
     EXPECT_EQ(Made->Scene.From, kGuard);
     EXPECT_EQ(Made->Scene.To, "asset://prefabs/bosses/archer.sscene");
@@ -52,6 +53,7 @@ TEST_F(PrefabCreationTest, WhyItWasNotMadeIsSaid)
     Refusal = "asset://prefabs/guard_new.sscene already exists.";
     ASSERT_EQ(Card.Act("prefab", "create", {}), PropertyEditResult::Refused);
     EXPECT_EQ(Card.Nodes().back().Key, "problem");
+    EXPECT_TRUE(Card.IsAsking()) << "the name can be changed and tried again";
 
     Made.reset();
     ASSERT_EQ(Card.CommitEdit("path", " / "), PropertyEditResult::Applied);

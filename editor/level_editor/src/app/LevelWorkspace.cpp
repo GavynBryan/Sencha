@@ -47,6 +47,8 @@
 #include "actions/ContextMenuModel.h"
 #include "selection/commands/SelectCommand.h"
 #include "resources/ResourceActions.h"
+#include "authoring/PrefabMaking.h"
+#include "document/EditorSceneComponentRules.h"
 #include "authoring/ComponentPropertySource.h"
 #include "authoring/PlaceIcons.h"
 #include "workspace/ElementVerbs.h"
@@ -124,11 +126,13 @@ LevelWorkspace::LevelWorkspace(Engine& engine,
                                Game* module,
                                MaterialLibrary& materials,
                                DocumentSourceSet& documents, const DataDocumentStore& dataDocuments,
+                               ProjectFileSteps* projectFiles,
                                ActionCatalog& actions, PromptQueue& prompts, ProblemList& problems,
                                NoticeQueue& notices, AssetPictures& pictures,
                                EditorOperations& operations)
     : Documents(documents)
     , DataDocuments(dataDocuments)
+    , ProjectFiles(projectFiles)
     , Operations(operations)
     , Prompts(prompts.MakeAsker())
     , Problems(problems)
@@ -158,6 +162,7 @@ LevelWorkspace::LevelWorkspace(Engine& engine,
     BuildPlayLoop();
     BuildFileActions();
     OfferDocumentActions();
+    OfferPrefabCreation();
     BuildSelectionSources();
     BuildViewControls();
     BuildWheels();
@@ -351,6 +356,42 @@ void LevelWorkspace::OfferDocumentActions()
     file({ .Id = "file.open", .Label = "Open...", .DefaultChords = { { SDLK_O, { .Ctrl = true } } } },
          { .Invoke = [this] { AfterSettlingChanges([this] { Files->RequestOpen(); }); } });
     file({ .Id = "file.save_as", .Label = "Save As..." }, { .Invoke = [this] { Files->RequestSaveAs(); } });
+}
+
+void LevelWorkspace::OfferPrefabCreation()
+{
+    if (ProjectFiles == nullptr)
+        return;
+    NewPrefab = std::make_unique<PrefabCreation>([this](const PrefabOrder& order, std::string& error) {
+        error = MakePrefabAndOpen(order);
+        return error.empty();
+    });
+    OfferAction(Catalog, ActionHandlers, { .Id = "file.new_from_this", .Label = "New Prefab from This", .Category = "File" },
+                { .Invoke = [this] { AfterSettlingChanges([this] { AskForPrefabFromThis(); }); },
+                  .Enabled = [this] { return !Workspace->World.FocusDocument().SourceAssetPath().empty(); } });
+}
+
+void LevelWorkspace::AskForPrefabFromThis()
+{
+    const EditorDocument& open = Workspace->World.FocusDocument();
+    const std::string prefab = open.SourceAssetPath();
+    SceneSourceCache sources({ Project->ContentRoots.begin(), Project->ContentRoots.end() });
+    std::string error;
+    std::optional<std::vector<NamedDefinition>> definitions = DefinitionsOfPrefab(
+        prefab, sources, EditorSceneComponentRules(open.GetRegistry().Components), DataDocuments, error);
+    if (!definitions.has_value())
+        return Notices.Post(error, NoticeTone::Warning, NoticeClockNow());
+    NewPrefab->Begin(prefab, Assets->Registry.Current({ AssetType::Scene, prefab }).Id, std::move(*definitions));
+}
+
+std::string LevelWorkspace::MakePrefabAndOpen(const PrefabOrder& order)
+{
+    SceneSourceCache sources({ Project->ContentRoots.begin(), Project->ContentRoots.end() });
+    const EditorSceneComponentRules rules(Workspace->World.FocusDocument().GetRegistry().Components);
+    if (std::string refused = MakePrefab(order, sources, rules, DataDocuments, *ProjectFiles); !refused.empty())
+        return refused;
+    (void)Files->OpenSceneSource(order.Scene.To);
+    return {};
 }
 
 void LevelWorkspace::BuildSelectionSources()
@@ -847,6 +888,8 @@ WorkspaceSelectionFacet LevelWorkspace::Selection()
     if (Verbs == nullptr || Entities == nullptr || Uv == nullptr || Components == nullptr || Partition == nullptr || SceneSettings == nullptr
         || Lighting == nullptr)
         return {};
+    if (NewPrefab != nullptr && NewPrefab->IsAsking())
+        return { .Title = "New Prefab", .Sections = { { .Heading = {}, .Source = NewPrefab.get() } } };
     WorkspaceSelectionFacet selection = SelectionOf(*Workspace, { .Verbs = *Verbs,
                                                                   .Entities = *Entities,
                                                                   .Uv = *Uv,
@@ -901,6 +944,8 @@ bool LevelWorkspace::OpenAsset(const ProjectFile& file)
 {
     if (Files == nullptr)
         return false;
+    if (NewPrefab != nullptr)
+        NewPrefab->Cancel();
     if (file.Extension == ".sworld")
     {
         Files->OpenFile(file.FilePath.string());

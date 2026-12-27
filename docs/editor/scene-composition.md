@@ -197,6 +197,21 @@ Choosing what a scene extends and includes from its card, and showing where an
 inherited value came from with revert and restore, are not built yet
 (`docs/deferred.md`, "Kyusu authoring for prefab extends").
 
+## New from a prefab
+
+**New Prefab from This** makes a prefab from the one that is open, once its changes are saved or discarded.
+
+- **Variant.** It `extends` the original and its `patch` says only what differs, so later changes to the original
+  reach it. **Copy.** It says everything itself and never names the original.
+- **Give it its own** lists the data definitions the prefab names, once composed. One that is ticked comes along: a
+  variant's `extends` the original's and changes nothing yet, a copy's is a copy, and the new prefab names it by path
+  and id. One that is not ticked is shared, and so is whatever a definition itself names. A definition that holds a
+  decision profile starts ticked.
+- Every file is made in one step (`ProjectFileSteps::Make`), so one undo takes them all away, and none is made when one
+  cannot be.
+- What the files say is worked out without touching a file (`DerivedSceneText`, `authoring/PrefabDerivation.h`), by the
+  resolver above and `PatchFrom`.
+
 ## Cook and recook
 
 - The cook records the scenes a document composed from as the index entry's

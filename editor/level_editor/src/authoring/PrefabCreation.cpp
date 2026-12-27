@@ -62,6 +62,7 @@ std::vector<PropertyNode> PrefabCreation::Nodes() const
 {
     PropertyNode prefab = GroupProperty("prefab", std::format("From {}", PathLeaf(Original)));
     prefab.Descriptor.Verbs.push_back({ .Id = "create", .Label = "Create" });
+    prefab.Descriptor.Verbs.push_back({ .Id = "cancel", .Label = "Cancel" });
     prefab.Children.push_back(TextProperty("path", "Name", Path, "Where it goes in the project: a slash puts it in another folder"));
     prefab.Children.push_back(ChoiceProperty(
         "how", "Make a", kDerivations, static_cast<std::size_t>(How),
@@ -108,6 +109,11 @@ PropertyEditResult PrefabCreation::CommitEdit(std::string_view key, std::string_
 
 PropertyEditResult PrefabCreation::Act(std::string_view key, std::string_view verb, std::string_view)
 {
+    if (key == "prefab" && verb == "cancel")
+    {
+        Cancel();
+        return PropertyEditResult::Applied;
+    }
     if (key != "prefab" || verb != "create")
         return PropertyEditResult::Gone;
     Problem.clear();
@@ -116,5 +122,8 @@ PropertyEditResult PrefabCreation::Act(std::string_view key, std::string_view ve
         Problem = "Give it a name.";
     else if (std::string error; !Create(order, error))
         Problem = error.empty() ? std::string("The prefab could not be made.") : std::move(error);
-    return Problem.empty() ? PropertyEditResult::Applied : PropertyEditResult::Refused;
+    if (!Problem.empty())
+        return PropertyEditResult::Refused;
+    Cancel();
+    return PropertyEditResult::Applied;
 }

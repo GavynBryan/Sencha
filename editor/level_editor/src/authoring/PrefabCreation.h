@@ -24,7 +24,7 @@ struct PrefabOrder
 };
 
 // A new prefab made from another, as properties: where it goes, whether it follows the original, and which of the
-// original's definitions it gets its own of. Its one verb hands the order to the creation it is given.
+// original's definitions it gets its own of. Create hands the order to the creation it is given.
 class PrefabCreation final : public CommitOnlyPropertySource
 {
 public:
@@ -37,6 +37,9 @@ public:
     }
 
     void Begin(std::string original, AssetId originalId, std::vector<NamedDefinition> definitions);
+    void Cancel() { Original.clear(); }
+    // From Begin until the prefab is made or given up.
+    [[nodiscard]] bool IsAsking() const { return !Original.empty(); }
 
     [[nodiscard]] PrefabOrder Order() const;
 
