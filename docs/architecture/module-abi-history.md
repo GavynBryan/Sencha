@@ -4836,3 +4836,6 @@ leave its `ability` out, which ends every one (`AbilityOperations::Cancel` takes
 given seconds of the agent's own time, and `TargetAim` turns in it. `physics.ray_end` (`PhysicsQueryOperations::RayEnd`)
 is gone: `physics.trace` answers the same point, struck or not, and what it struck. No save, wire, scene or cooked format
 changes.
+
+**A verb in an ability's pulse may run on some of its pulses.** An `invoke` in `while` takes `every_pulses`
+(`AbilityOpDecl`, `AbilityOp`: `EveryPulses`).

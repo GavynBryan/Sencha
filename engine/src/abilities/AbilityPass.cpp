@@ -474,6 +474,8 @@ bool AbilityPass::RunOp(const AbilityActor& actor, std::size_t slot, const Abili
                         std::uint16_t index)
 {
     const AbilityOp& op = definition.Ops[index];
+    if (actor.Record(slot).Pulse % op.EveryPulses != 0)
+        return true;
     const AbilityActivationKey key = actor.Record(slot).Key;
     if (op.Targets == kAbilityNoLocal)
     {

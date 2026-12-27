@@ -357,6 +357,8 @@ An ability is content: an `ability.definition` data asset
   `complete` only in the phase that declares it.
 - **Ops.** `invoke` a verb, `query` into a local, `set` a local, `commit` cost
   groups, emit a `cue`, or (in `hold`) a `lease`. Each may carry a `when` guard.
+  An `invoke` in `while` may say `every_pulses`: it runs on the first pulse and on each so many after it, for what
+  costs too much to do as often as the rest.
   Arguments come from a constant (the verb-binding forms: `const`, `tag`, `data`,
   `asset`, `entity`), a `port` (`actor`, `instigator`, `aim.origin`,
   `aim.start`, `aim.direction`, `phase.progress`, `phase.ticks`, `pulse`, `time.scale`,

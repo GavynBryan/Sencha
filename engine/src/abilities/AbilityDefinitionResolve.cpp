@@ -786,6 +786,7 @@ namespace
             op.Key = declared.Key;
             op.Kind = declared.Kind;
             op.ForActivation = declared.ForActivation;
+            op.EveryPulses = declared.EveryPulses;
             if (declared.When)
                 op.When = Condition(*declared.When);
             if (!declared.Targets.empty())

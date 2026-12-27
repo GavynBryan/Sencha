@@ -1783,6 +1783,35 @@ TEST_F(AbilityRuntime, ACancelThatNamesNoAbilityEndsThemAll)
     EXPECT_EQ(LiveRecord(actor, other), nullptr);
 }
 
+TEST_F(AbilityRuntime, AVerbMayRunOnSomeOfAPhasesPulses)
+{
+    const AbilityId beam = Define("asset://abilities/beam.sdata", R"({
+        "input_default": { "action": "Input.PrimaryFire", "policy": "press_release" },
+        "phases": [ { "key": "p_fire",
+            "while": { "every": 1, "first": "on_entry", "ops": [
+                { "key": "o_seldom", "op": "invoke", "verb": "test.mark", "every_pulses": 4,
+                  "arguments": { "value": { "port": "pulse" } } } ] },
+            "then": [ { "key": "t_stop", "on": "release", "to": "end" } ] } ] })");
+    Grant(Actor(), beam);
+    Step({ Press(kFire) });
+    Steps(9);
+    ASSERT_EQ(Marks.Values.size(), 3u) << "of ten pulses";
+    EXPECT_EQ(Marks.Values[1], 4);
+    EXPECT_EQ(Marks.Values[2], 8);
+}
+
+TEST_F(AbilityRuntime, OnlyAPulseHasPulsesToSkip)
+{
+    const std::optional<JsonValue> data = JsonParse(R"({ "phases": [ { "key": "p_once",
+        "enter": [ { "key": "o_mark", "op": "invoke", "verb": "test.mark", "every_pulses": 2 } ],
+        "then": [ { "key": "t", "to": "end" } ] } ] })");
+    AbilityDeclaration declaration;
+    std::vector<AssetRef> dependencies;
+    std::vector<AbilityDiagnostic> diagnostics;
+    EXPECT_FALSE(CompileAbilityDeclaration(*data, declaration, dependencies, diagnostics));
+    EXPECT_NE(Describe(diagnostics).find("every_pulses"), std::string::npos) << Describe(diagnostics);
+}
+
 TEST_F(AbilityRuntime, AnActorWhoseTimeIsStoppedStartsNothing)
 {
     const AbilityId charge = Define("asset://abilities/charge.sdata", kCharge);
