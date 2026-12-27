@@ -21,7 +21,8 @@
 class LinkPath
 {
 public:
-    static constexpr std::size_t MaxHops = 4;
+    // The longest anything asks for: a ray that starts past four openings and goes through one more.
+    static constexpr std::size_t MaxHops = 5;
 
     // False, with nothing added, when it is full.
     [[nodiscard]] bool Append(const std::optional<LocalCollisionKey>& entered)

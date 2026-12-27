@@ -45,14 +45,25 @@ requires before it runs them.
 instigator's aim (`AimOf`) and is scattered within `spread` degrees by a seed
 drawn the way a projectile's is (`NextShotSeed`, `strike/ShotSeeds.h`): from
 who fired, on which tick, and which of their shots that tick it is. It passes
-through a world link for one hop, as `physics.trace` does. What it meets is
+through a world link for one hop, as `physics.trace` does, and one aimed from
+past an opening the instigator is not through starts on that side
+(`docs/zone/links.md`, "Which side a shot starts on"). What it meets is
 struck with `effect`, scaled by `hit_scale_query` if one is named, and told
 `projectile.hit` with `kind`. The cue `impact_cue` is appended where it meets
-something, facing out of the surface, and `cue` where the ray leaves the
-instigator's side, facing the way it went: where it ends, at range if it met
-nothing, or the aperture of the link it passed through. A tracer is drawn from
-the muzzle to that point, so it never runs on through the wall behind the
-aperture; what was struck on the far side is at `impact_cue`.
+something, facing out of the surface, and `cue` at the end of what is seen of
+the ray from the instigator's side, facing the way it went: where it ends, at
+range if it met nothing, or the aperture of the link it passed through. One
+aimed from past an opening has left their side already, so `cue` is
+
+- where it is aimed from, when it goes through no other opening;
+- as far along the aim as the other opening is, when it goes through one, or
+  comes back out by the last of several it was aimed past;
+- where it ends, when it comes back out to the instigator's side.
+
+A tracer is drawn from the muzzle to that point, so it never runs on through the
+wall behind the aperture; what was struck on the far side is at `impact_cue`.
+What `cue` shows falls the instigator's way, and what `impact_cue` shows the way
+something they let go of there would, past every opening between.
 
 `strike.area` applies `effect` at `scale` to everything an area of `radius`
 reaches around `point`, from the centre, so a hit reaction pushes outward. It

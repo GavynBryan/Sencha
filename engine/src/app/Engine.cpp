@@ -3,6 +3,7 @@
 #ifdef SENCHA_ENABLE_UI
 #include <render/feature/UiRenderFeature.h>
 #include <render/feature/UiTextureRenderFeature.h>
+#include <app/AbilityHeldPoints.h>
 #include <app/EngineVocabulary.h>
 #include <perception/PerceptionSystem.h>
 #include <app/PauseMenu.h>
@@ -123,7 +124,6 @@
 #include <movement/DilatedCharacterStepSystem.h>
 #include <physics/CharacterControllerSystem.h>
 #include <physics/SensorOverlapSystem.h>
-#include <zone/OwnedRay.h>
 #include <zone/ResolvedLinksSystem.h>
 #include <zone_rules/EngineZoneRules.h>
 
@@ -198,9 +198,7 @@ namespace
     void LetAbilitiesHoldThroughOpenings(EngineSchedule& systems, const LocalCollisionSets* sets)
     {
         if (AbilitySystem* abilities = systems.Get<AbilitySystem>())
-            abilities->SetFindHeldPoint([sets](const World& world, EntityId actor, const Vec3d& point) {
-                return HeldPointFromOwner(world, actor, point, sets).Point;
-            });
+            abilities->SetFindHeldPoint(FindHeldPointsPastOpenings(sets));
     }
 
     // Where the game registered navigation agents.
@@ -1212,7 +1210,7 @@ SessionParticipantRetirement Engine::RetireLocalParticipant()
 
 void Engine::ResetNetSessionState()
 {
-    ReplicationState.Reset();
+    ReplicationState.Reset(RuntimeWorldState != nullptr ? &RuntimeWorldState->Entities() : nullptr);
     CVarPublisherState.Reset();
     CosmeticRelayState.Reset();
     ForgetToldContent(*this, LoggingState.GetLogger<Engine>());
