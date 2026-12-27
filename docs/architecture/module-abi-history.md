@@ -4839,3 +4839,14 @@ to a hold, a branch and a wait. `CompiledLogicStep` keeps the names of its exits
 reader has not seen. `FileSeries` names and prunes the files of a series, for logs and recordings.
 `ConsoleService::AdvancePhase` answers what came of what was deferred, and `JsonParse` refuses what nests deeper than 256. No save, wire or
 cooked format changes.
+
+## v278
+
+**An effect can be asked for in a colour.** `vfx.emit` and `vfx.attach` gain `color`, last and optional, and
+`ParticleEmitterComponent` gains `Color`, white when a scene leaves it out. `ParticleSpawnRequest`,
+`ParticleEffectInstance` and `ParticleEmitterView` carry it, and `ParticleRuntime::SetColor` changes it while an effect
+plays ([particles.md](../gameplay/particles.md)). `VecOps::ScaledBy` multiplies two vectors component by component. Wire
+and save formats are unchanged; scenes gain one optional field.
+
+A static or kinematic solid made at run time wakes the sleeping bodies it meets
+([rigid-bodies.md](../physics/rigid-bodies.md)).

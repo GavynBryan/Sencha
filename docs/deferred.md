@@ -3602,17 +3602,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** clients follow the bodies the host simulates (Stage 4c of `docs/plans/physics-overhaul.md`).
 - **Consumer:** ticket 8 of `docs/plans/kairo.md`, which this is the rest of.
 
-## A particle effect asked for in another colour
-
-- **What:** `vfx.emit` and `vfx.attach` take a scale and no colour, so the same effect in two
-  colours is two files. A colour argument would multiply what each emitter's `color_over_life`
-  and its lights give, and would go with the effects a contact starts, as the scale does.
-- **Where:** `engine/include/particles/ParticleVerbs.h`, and `Scale` in `ParticleSpawnRequest`,
-  `ParticleEffectInstance` and `ParticleStateStep` for the way it would take.
-- **Trigger:** the first two effects that differ in nothing but their colours, or one that takes its
-  colour from what set it off. Met by the first consumer below: due as the next change to effects.
-- **Consumer:** Loss Function's `door_shards_red`, which extends `door_shards` for its colours alone.
-
 ## Chunked zstd for streamed blobs
 
 - **What:** a package stores each asset as one zstd frame, so reading any of it decompresses all of it. A sound or a

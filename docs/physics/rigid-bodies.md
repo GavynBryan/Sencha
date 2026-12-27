@@ -199,7 +199,9 @@ where it was.
   row alone, so a room of settled props writes nothing per step. A body
   created from a component that says `asleep` is created asleep
   (`BodyDesc::StartAsleep`) and at rest, so loading a room of sleeping props
-  wakes none. A touch wakes it, and the next pull clears `asleep`. A solid body
+  wakes none. A touch wakes it, and the next pull clears `asleep`. A static or
+  kinematic solid that is made among bodies that were there before it wakes those
+  its bounds meet, so one that appears inside a settled crate pushes it out. A solid body
   that is removed, or set elsewhere by `SetBodyTransform` or `TeleportBody`, wakes
   what is against it, both where it was and where it comes to. When a
   zone leaves physics, every leaving body's state is captured before any is
