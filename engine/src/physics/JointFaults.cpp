@@ -110,6 +110,7 @@ std::string_view DescribeJointFault(JointFault fault)
     static constexpr std::string_view kText[] = {
         "Nothing is wrong with it.",
         "It needs two different ends, and one of them has to be a dynamic body.",
+        "One end is debris, which each machine simulates for itself, and the other is a body they share.",
         "Where it holds its ends is not a usable place or direction.",
         "The lower limit is above the upper one.",
         "The limits leave out zero, which is how the joint stands as placed.",

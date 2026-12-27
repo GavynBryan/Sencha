@@ -4853,6 +4853,21 @@ A static or kinematic solid made at run time wakes the sleeping bodies it meets
 
 ## v279
 
+**Debris is each machine's own.** `RigidBody` gains `simulated_by` (`BodySimulator`), `server` by default. A dynamic body
+that says `each_machine` is simulated by every machine for itself and is never sent (`IsDebris`, `physics/BodyFollowing.h`).
+It is on the engine's sixth channel and profile, Debris, and meets World and Debris alone, so it moves and stops nothing that
+machines have to agree about.
+
+A kinematic body that names no profile is on World as well as Prop (`kPlatformCollision`), so debris lies on a lift. A game's own
+profile that meets World and not Prop now meets one too. A sensor that is no fluid does not meet Debris
+(`DefaultSensorFilter`), nor does `kAnyQuery`. A game whose content declares a channel or a profile named "Debris" of its own has
+to rename it.
+
+`CarryRefusal` gains `IsDebris` and `JointFault` `Debris`, both before values that were there. Scenes and saves without the
+field read as before. No wire or cooked format changes.
+
+## v280
+
 **A content root is a folder or a package.** `MountContentRoot` takes one path, and `ReadContentRoot`
 (`assets/runtime/ContentRoot.h`) lists what is there; `ContentRootPaths` and `ResolveContentRoot` are gone.
 `RuntimeContent::Roots` is `LooseRoots`, the mounted folders. `AssetRegistry::RegisterListed` notes an asset that a
