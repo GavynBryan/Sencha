@@ -247,11 +247,13 @@ TEST(PackageMount, MountingAPackageThatWasBuiltAgainReadsTheNewOneWhileOthersFin
     const TemporaryFolder root;
     const TemporaryFolder shipped;
     const std::filesystem::path file = shipped.Folder / "game.spak";
+    root.Write(".cooked/textures/same.stex", "the same picture");
     WriteWall(root, "old");
     WriteWallPackage(root, file);
     HeadlessGame game;
     EXPECT_EQ(MountContentRoot(file, game.Assets).Error, "");
     const AssetRecord held = *game.Assets.Registry.FindByPath(kTexture);
+    const AssetRecord heldSame = *game.Assets.Registry.FindByPath("asset://textures/same.stex");
 
     int oldReads = 0;
     {
@@ -263,7 +265,7 @@ TEST(PackageMount, MountingAPackageThatWasBuiltAgainReadsTheNewOneWhileOthersFin
                 oldReads += ReadAssetBytes(held, bytes, error) && bytes.size() == std::string_view("picture old").size();
             }
         });
-        // The material is unchanged and stands elsewhere in the new file.
+        // What has not changed stands elsewhere in the new file.
         root.Write(".cooked/textures/first.stex", std::string(5000, 'n'));
         WriteWall(root, "new");
         WriteWallPackage(root, file);
@@ -276,4 +278,7 @@ TEST(PackageMount, MountingAPackageThatWasBuiltAgainReadsTheNewOneWhileOthersFin
     EXPECT_EQ(old.size(), std::string_view("picture old").size());
     EXPECT_EQ(game.BytesOf(kTexture, error), "picture new") << error;
     EXPECT_NE(game.BytesOf(kMaterial, error).find("surface.new"), std::string::npos) << error;
+    EXPECT_EQ(game.BytesOf("asset://textures/same.stex", error), "the same picture") << error;
+    EXPECT_NE(game.Assets.Registry.FindByPath("asset://textures/same.stex")->Content, heldSame.Content)
+        << "it is still read out of the package that was replaced";
 }
