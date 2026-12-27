@@ -6,10 +6,12 @@
 #include <authored/VerbDispatcher.h>
 #include <ecs/LeaseOwner.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 class RehearsalStandIns;
@@ -20,6 +22,9 @@ class RehearsedValues;
 class RehearsedVerbs
 {
 public:
+    // How many entities the verbs of one run make to answer with. From then on they answer with nobody.
+    static constexpr std::size_t kMostMade = 1024;
+
     struct Hold
     {
         RehearsedCall Call;
@@ -51,6 +56,9 @@ public:
 
     [[nodiscard]] std::span<const Hold> Held() const { return Holds; }
     [[nodiscard]] const RehearsedCallList<Asked>& AskedSoFar() const { return Calls; }
+    // Every time one was asked since this was last called, in order. A hold told again what it has already is not among them.
+    [[nodiscard]] std::vector<RehearsedCall> TakeAsked() { return std::exchange(LatelyAsked, {}); }
+    [[nodiscard]] bool WantedToMakeMore() const { return IsOverMade; }
 
 private:
     [[nodiscard]] Hold* HeldBy(const VerbInvocation& invocation);
@@ -63,5 +71,8 @@ private:
     const RehearsedValues& Values;
     std::vector<Hold> Holds;
     RehearsedCallList<Asked> Calls;
+    std::vector<RehearsedCall> LatelyAsked;
+    std::size_t MadeSoFar = 0;
+    bool IsOverMade = false;
     std::vector<VerbBindingToken> Bound;
 };

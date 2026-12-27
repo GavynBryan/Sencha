@@ -10,14 +10,19 @@
 #include "rehearsal/KeptRehearsal.h"
 #include "rehearsal/LogicRehearsalDesk.h"
 #include "rehearsal/RehearsalCheck.h"
+#include "rehearsal/RehearsalStage.h"
 #include "replay/LogicReplayDesk.h"
 #include "workspaces/ExplorerTable.h"
 #include "workspaces/facets/SelectionFacet.h"
+
+#include <recording/PlayRecordingReader.h>
+#include <recording/PlayRecordingWriter.h>
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -156,12 +161,17 @@ protected:
 
     void WinIsLost()
     {
+        // Each state stays one that can be come to.
+        EditTrialSteps([](JsonValue::Array& steps) {
+            *steps[7].Find("go_to") = JsonValue("lost");
+            *steps[8].Find("go_to") = JsonValue("won");
+        });
+    }
+    void EditTrialSteps(const std::function<void(JsonValue::Array&)>& edit)
+    {
         DataDocument* graph = Bench->Graph();
         JsonValue root = graph->CopyRoot();
-        // Each state stays one that can be come to.
-        JsonValue::Array& steps = root.Find("data")->Find("states")->AsArray()[1].Find("steps")->AsArray();
-        *steps[7].Find("go_to") = JsonValue("lost");
-        *steps[8].Find("go_to") = JsonValue("won");
+        edit(root.Find("data")->Find("states")->AsArray()[1].Find("steps")->AsArray());
         graph->BeginEdit();
         graph->PreviewRoot(std::move(root));
         Project.Store.CommitEdit(*graph);
@@ -338,6 +348,52 @@ TEST_F(LogicRehearsalDeskTest, AnEditThatWasNotSavedIsCheckedWithNothingRehearse
     EXPECT_NE(verdict.find("was expected"), std::string::npos) << verdict;
 }
 
+TEST_F(LogicRehearsalDeskTest, AnEditThatWasNotSavedIsThereForEveryCheckAndAfterThem)
+{
+    PlayToTheEnd();
+    std::string error;
+    ASSERT_TRUE(Desk->KeepAs("one", error)) << error;
+    ASSERT_TRUE(Desk->KeepAs("two", error)) << error;
+    const RehearsalScript script = Desk->Rehearsed()->Script();
+    Replays->Close();
+    Frame();
+    WinIsLost();
+    for (int time = 1; time <= 2; ++time)
+    {
+        CheckThemAll();
+        EXPECT_NE(Desk->VerdictOn(Kept / "one.rehearsal"), "") << "time " << time;
+        EXPECT_NE(Desk->VerdictOn(Kept / "two.rehearsal"), "") << "time " << time;
+    }
+    Desk->Rehearse(script);
+    EXPECT_NE(LastState().find("lost"), std::string::npos) << LastState();
+}
+
+TEST_F(LogicRehearsalDeskTest, AVerbThatIsGivenSomethingElseIsNoticed)
+{
+    PlayToTheEnd();
+    std::string error;
+    ASSERT_TRUE(Desk->KeepAs("taking", error)) << error;
+    EditTrialSteps([](JsonValue::Array& steps) {
+        *steps[3].Find("arguments")->Find("into")->Find("slot") = JsonValue("plate");
+    });
+    Frame();
+    ASSERT_NE(LastState().find("won"), std::string::npos) << "it goes the same way: " << LastState();
+    CheckThemAll();
+    const std::string verdict = Desk->VerdictOn(Kept / "taking.rehearsal").value_or("never checked");
+    EXPECT_NE(verdict.find("asked for inventory.take"), std::string::npos) << verdict;
+}
+
+TEST_F(LogicRehearsalDeskTest, CheckingThemOpensTheListThatTellsHowTheyWent)
+{
+    Do("logic.rehearsal.check");
+    EXPECT_EQ(Explorers.TakeAsked(), "logic_rehearsals");
+}
+
+TEST_F(LogicRehearsalDeskTest, TheCardSaysWhichGraphIsRehearsed)
+{
+    EXPECT_EQ(RowOf("Rehearses").Node.Value, "trial.sdata");
+}
+
 TEST_F(LogicRehearsalDeskTest, OneThatIsKeptIsExpectedToGoTheSameWay)
 {
     PlayToTheEnd();
@@ -381,6 +437,28 @@ TEST(KeptRehearsal, TellsTheFirstThingThatIsDifferent)
     did.back().Label = "waves/far";
     const std::string elsewhere = FirstDifference(kept, did, kTick);
     EXPECT_NE(elsewhere.find("in waves/far, a"), std::string::npos) << "another use of the same graph: " << elsewhere;
+    did = kept;
+    did.back() = { .Tick = 60, .Did = "asked", .Verb = RehearsedCall{ .Name = "v", .Given = "target gate" } };
+    EXPECT_EQ(FirstDifference(kept, did, kTick),
+              "the graph asked for v (target gate) at 1.000 s, where states/b entered_state at 1.000 s was expected");
+}
+
+TEST(KeptRehearsal, NothingIsHeldAgainstARecordingThatIsNotWhole)
+{
+    const auto read = [](PlayRecordingWriter& writer) {
+        PlayRecordingReader reader;
+        reader.Read(writer.Take());
+        return WhyNotWhole(reader);
+    };
+    PlayRecordingWriter writer(1.0 / 60.0);
+    writer.Reach(1);
+    EXPECT_EQ(read(writer), "");
+    PlayRecordingWriter losing(1.0 / 60.0);
+    losing.AddLost("logic.graph", 3);
+    EXPECT_NE(read(losing).find("3 things"), std::string::npos);
+    PlayRecordingWriter full(1.0 / 60.0);
+    full.CutShort("it is full");
+    EXPECT_NE(read(full).find("it is full"), std::string::npos);
 }
 
 TEST(KeptRehearsal, ReadsBackAllThatIsExpected)
@@ -394,6 +472,8 @@ TEST(KeptRehearsal, ReadsBackAllThatIsExpected)
                                                     { .Tick = 3, .Kind = RehearsalActKind::Accepts, .Of = "v" } },
                                           .End = 9 },
                               .Expects = { { .Tick = 1, .Did = "refuses", .Failed = true },
+                                           { .Tick = 2, .Did = "asked", .Verb = RehearsedCall{ .Name = "v", .Given = "target gate" } },
+                                           { .Tick = 2, .Did = "asked", .Verb = RehearsedCall{ .Name = "v", .Given = "" } },
                                            { .Tick = 2, .Asset = "asset://a.sdata", .Label = "far", .At = "states/a",
                                              .Did = "ran_step", .Each = JsonValue(JsonValue::Array{ JsonValue(1) }) } } };
     std::string error;

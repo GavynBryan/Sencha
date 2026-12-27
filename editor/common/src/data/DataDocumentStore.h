@@ -98,6 +98,8 @@ public:
     [[nodiscard]] bool Reload(DataDocument& document, std::string& error);
     // True when a push that was waiting reached a resident asset.
     [[nodiscard]] bool PushWaiting() { return Resident.PushWaiting(); }
+    // The documents stay, and nothing they changed is kept loaded for them.
+    void LetGoOfAssets() { Resident.LetGo(); }
     [[nodiscard]] const DataResidentState* ResidentStateOf(const DataDocument& document) const
     {
         return Resident.StateOf(document);

@@ -23,8 +23,8 @@ EntityId RehearsalStandIns::Make(std::string_view label)
     Entities.AddComponent<PersistentIdComponent>(entity, PersistentIdComponent{ identity });
     Entities.AddComponent<GameplayTagContainer>(entity);
     Entities.AddComponent<WorldTransform>(entity);
-    std::string free =
-        FirstFreeKey(label, [this](const std::string& taken) { return FindEntitySlot(Made, taken) != nullptr; });
+    std::string free = FirstFreeKey(label, [this](const std::string& key) { return Taken.contains(key); });
+    Taken.insert(free);
     Made.push_back({ .Key = std::move(free), .Entities = { { .Entity = entity, .Target = identity } } });
     return entity;
 }

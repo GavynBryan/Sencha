@@ -138,11 +138,25 @@ void RehearsalStage::Run(std::uint64_t tick, std::span<const RehearsalAct> acts)
     DestroyRequestedEntities(world);
     for (const PlayRecordingSource& source : PlayRecordingSourcesOf(world).All())
         source.Write(world, Recorder);
+    RecordWhatWasAsked(tick);
     Recorder.Reach(tick);
     Recorded.Read(Recorder.Take());
     const LogicGraphRun* run = Self.IsValid() ? Graphs->RunOf(Self) : nullptr;
     if (WhyNot.empty() && world.IsAlive(Self) && (run == nullptr || run->Graph == nullptr))
         WhyNot = FirstErrorOf(Logged);
+}
+
+void RehearsalStage::RecordWhatWasAsked(std::uint64_t tick)
+{
+    for (const RehearsedCall& call : StoodInVerbs->TakeAsked())
+    {
+        const std::uint32_t lane = Recorder.Lane(std::string(kRehearsedVerbLane), [] {
+            return PlayLane{ .Kind = std::string(kRehearsedVerbLane), .Entity = "the graph", .Asset = {} };
+        });
+        Recorder.Add({ .Tick = tick, .Lane = lane, .Did = "asked", .Says = std::format("asked for {}", call.Text()),
+                       .More = { { std::string(kRehearsedVerbOf), JsonValue(call.Name) },
+                                 { std::string(kRehearsedVerbGiven), JsonValue(call.Given.value_or("")) } } });
+    }
 }
 
 void RehearsalStage::Do(const RehearsalAct& act, std::uint64_t tick)
@@ -178,7 +192,7 @@ std::string RehearsalStage::SentenceOf(const RehearsalAct& act) const
     const AuthoredWording wording{ .Names = names };
     if (act.Kind == RehearsalActKind::Does)
         return LogicStepSentence(act.With, wording);
-    const std::string call = act.Given.value_or("").empty() ? act.Of : std::format("{} ({})", act.Of, *act.Given);
+    const std::string call = act.Call().Text();
     const std::string_view did = FindEnumValue(act.Kind)->Name;
     if (act.Kind == RehearsalActKind::Refuses)
         return std::format("{} {}: {}", call, did, act.With.IsString() ? act.With.AsString() : "for no reason");

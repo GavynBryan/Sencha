@@ -112,7 +112,7 @@ ExplorerPage LogicHappenedList::Explore(const LogicReplay& replay, const Explore
     };
     const auto ranBy = [&](const PlayRecord& record) {
         const PlayLane& lane = replay.Recording().Lanes()[record.Lane];
-        return std::format("{} on {}", LaneTitle(lane), lane.Entity);
+        return lane.Asset.empty() ? lane.Entity : std::format("{} on {}", LaneTitle(lane), lane.Entity);
     };
     for (; Looked < records.size(); ++Looked)
         if (Filter.empty() || TextFilterMatch(titleOf(records[Looked]), Filter)

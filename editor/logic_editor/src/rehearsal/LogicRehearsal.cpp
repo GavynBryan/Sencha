@@ -18,7 +18,7 @@ LogicRehearsal::LogicRehearsal(RuntimeAssets& assets, std::function<void(World&)
 void LogicRehearsal::Begin(RehearsalScript script)
 {
     CurrentScript = std::move(script);
-    GraphHeld = Assets.Assets.LoadLease(CurrentScript.Graph, AssetType::Data);
+    GraphHeld = {};
     Clock.Restart();
     RunTo(CurrentScript.End);
 }
@@ -135,6 +135,8 @@ bool LogicRehearsal::Rebuild()
 {
     if (PreviousStage == nullptr)
         PreviousStage = std::move(CurrentStage);
+    if (!GraphHeld.IsValid())
+        GraphHeld = Assets.Assets.LoadLease(CurrentScript.Graph, AssetType::Data);
     CurrentStage = std::make_unique<RehearsalStage>(Assets, Vocabulary, CurrentScript);
     return CurrentStage->Problem().empty();
 }

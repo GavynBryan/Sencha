@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <compare>
 #include <cstddef>
+#include <format>
 #include <map>
 #include <optional>
 #include <span>
@@ -23,6 +24,12 @@ struct RehearsedCall
     [[nodiscard]] bool Covers(const RehearsedCall& call) const
     {
         return Name == call.Name && (!Given || Given == call.Given);
+    }
+
+    // "damage.apply (target gate, amount 1)".
+    [[nodiscard]] std::string Text() const
+    {
+        return Given.value_or("").empty() ? Name : std::format("{} ({})", Name, *Given);
     }
 
     friend auto operator<=>(const RehearsedCall&, const RehearsedCall&) = default;

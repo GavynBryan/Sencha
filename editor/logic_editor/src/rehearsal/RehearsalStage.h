@@ -30,6 +30,10 @@ struct RuntimeAssets;
 
 // The kind of lane in which a rehearsal records what was done to the graph.
 inline constexpr std::string_view kRehearsalLane = "logic.rehearsal";
+// The kind of lane in which it records each verb that was stood in for, and with what; members of PlayRecord::More.
+inline constexpr std::string_view kRehearsedVerbLane = "logic.rehearsal.verb";
+inline constexpr std::string_view kRehearsedVerbOf = "of";
+inline constexpr std::string_view kRehearsedVerbGiven = "given";
 
 // One run of a script from tick zero: the game's own graph system in a World with no level, whose verbs and queries
 // are stood in for. docs/editor/kairo-workspace.md, "Rehearsing".
@@ -71,6 +75,7 @@ private:
                                                           const AuthoringNames& names) const;
     [[nodiscard]] std::string SentenceOf(const RehearsalAct& act) const;
     void Do(const RehearsalAct& act, std::uint64_t tick);
+    void RecordWhatWasAsked(std::uint64_t tick);
     // Each answers why it could not be done, or nothing.
     [[nodiscard]] std::string CarryOut(const JsonValue& command, std::uint64_t tick);
     [[nodiscard]] std::string DecideAnswer(const RehearsalAct& act);

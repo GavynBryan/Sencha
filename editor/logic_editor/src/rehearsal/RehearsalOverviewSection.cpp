@@ -4,6 +4,7 @@
 #include "properties/PropertyTree.h"
 #include "properties/SettingProperties.h"
 #include "replay/LogicReplayDesk.h"
+#include "text/PathLeaf.h"
 #include "vocabulary/AuthoredSettingRows.h"
 
 #include <algorithm>
@@ -36,7 +37,12 @@ std::vector<PropertyNode> RehearsalOverviewSection::Nodes() const
         return nodes;
     nodes.push_back(NoteProperty("shows", "", "This shows in what order things happen, and what stops what. It does not "
                                               "show whether a fight feels right: nothing moves here, and nobody plays."));
+    // The graph on show may be another, such as one that this one runs.
+    nodes.push_back(NoteProperty("of", "Rehearses", std::string(PathLeaf(Rehearsal->Script().Graph))));
     AppendWhereItStands(nodes);
+    if (Rehearsal->Stage().Verbs().WantedToMakeMore())
+        nodes.push_back(NoteProperty("made", "Made too many", std::format("Verbs answered with {} new entities, and now answer "
+                                                                          "with nobody.", RehearsedVerbs::kMostMade)));
     nodes.push_back(DoneRow());
     const LogicGraphDesc* graph = Rehearsal->Stage().Graph();
     if (graph == nullptr)

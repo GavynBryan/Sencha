@@ -111,7 +111,8 @@ are not. The card also says when something is missing from the recording, and wh
 system. It shows in what order things happen and what stops what. It does not show whether
 a fight feels right: nothing moves, and nobody plays.
 
-The card has it above the graph's own settings, or below a part that is picked on the map.
+The card has it above the graph's own settings, or below a part that is picked on the map. It says which
+graph is rehearsed, since the one on show may be another.
 
 Nothing the graph asks for is done. Each slot is filled by an entity that stands in for a
 real one, under the slot's name, and a person takes the place of everything else:
@@ -142,8 +143,9 @@ happened without running anything; **Go On from Here** then drops what came afte
 to the graph runs it all again, to where it was.
 
 **Keep as a Test...** writes the rehearsal to `.rehearsals` in the project folder: what was
-done, and everything the graphs did. It asks before it takes the place of another. **Rehearsals** (K) lists those, and **Check Every
-Rehearsal** runs each again and says at which moment one first went another way. So does
+done, everything the graphs did, and each verb they asked for with what it was given. It asks before it takes the place of another. **Rehearsals** (K) lists those, and **Check Every
+Rehearsal** opens that list, runs each again, with edits that are not saved, and says at which moment one first went
+another way. So does
 the command line, whose exit code is 1 when one failed:
 
 ```sh
@@ -151,13 +153,16 @@ kyusu_batch --project <project.senchaproj> --check-rehearsals
 ```
 
 A kept rehearsal is JSON of type `logic.rehearsal`, version 1. It names graphs by their
-identity, so a graph that is moved is found again, and keeps the tick rate it was made at. It is
+identity, so a graph that is moved is found again, and keeps the tick rate it was made at. What a verb was
+given is kept as a person reads it, an asset by its path: moving one that a verb is given is a difference. It is
 never cooked. What a person did that came to nothing, such as a verb told to refuse for a reason it
 no longer has, counts as something that happened, so a test whose own steps stop working fails.
+A run whose recording is not whole is neither kept nor passed: nothing can be held against what is missing.
 
 | Limit | | Past it |
 |---|---|---|
 | The length of a rehearsal | 36,000 ticks, 10 minutes at 60 a second | it goes no further, and the card says so |
+| Entities that verbs make to answer with | 1,024 in a run | they answer with nobody, and the card says so |
 | Questions, and verbs, that are listed | 128 of each | the card says there were more. What is decided for one whatever it is given goes for those too |
 
 ## How it is built

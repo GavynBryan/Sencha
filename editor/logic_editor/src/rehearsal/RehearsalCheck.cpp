@@ -13,9 +13,12 @@
 std::string CheckRehearsal(const KeptRehearsal& kept, RuntimeAssets& assets, const std::function<void(World&)>& vocabulary)
 {
     const LogicRehearsal rehearsal(assets, vocabulary, kept.Script);
-    const std::string& problem = rehearsal.Stage().Problem();
-    return problem.empty() ? FirstDifference(kept.Expects, RehearsedDeedsIn(rehearsal.Stage().Recording()),
-                                             rehearsal.Stage().Recording().TickSeconds()) : problem;
+    const PlayRecordingReader& did = rehearsal.Stage().Recording();
+    if (const std::string& problem = rehearsal.Stage().Problem(); !problem.empty())
+        return problem;
+    if (std::string problem = WhyNotWhole(did); !problem.empty())
+        return problem;
+    return FirstDifference(kept.Expects, RehearsedDeedsIn(did), did.TickSeconds());
 }
 
 std::filesystem::path RehearsalFolder(const std::filesystem::path& directory)

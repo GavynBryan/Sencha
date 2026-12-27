@@ -63,7 +63,11 @@ void LogicRehearsalDesk::Offer(ActionCatalog& catalog, ActionContext& context, E
                   .Enabled = [this] { return Rehearsal != nullptr && Rehearsal->Stage().Problem().empty(); } });
     OfferAction(catalog, context,
                 { .Id = std::string(kCheck), .Label = "Check Every Rehearsal", .Category = "Rehearsal" },
-                { .Invoke = [this] { CheckAll(); } });
+                { .Invoke = [this, &explorers] {
+                     CheckAll();
+                     // How each went is told there.
+                     explorers.Ask(kExplorer);
+                 } });
     OfferExplorer(catalog, context, explorers);
 }
 
@@ -180,6 +184,9 @@ bool LogicRehearsalDesk::KeepAs(std::string_view name, std::string& error)
         error = std::format("The graph does not run: {}", problem);
         return false;
     }
+    error = WhyNotWhole(Rehearsal->Stage().Recording());
+    if (!error.empty())
+        return false;
     const KeptRehearsal kept{ .Script = Rehearsal->Script(), .Expects = RehearsedDeedsIn(Rehearsal->Stage().Recording()) };
     const std::filesystem::path file = FileOf(name);
     if (!WriteFileTextMakingFolders(file, KeptRehearsalText(kept, Around.Assets.Registry)))

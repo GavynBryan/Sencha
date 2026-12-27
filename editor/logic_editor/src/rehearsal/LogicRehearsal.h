@@ -77,7 +77,7 @@ private:
 
     RuntimeAssets& Assets;
     std::function<void(World&)> Vocabulary;
-    // It stays loaded, whoever else has it open.
+    // It stays loaded, whoever else has it open. Tried again in each run until it loads.
     AssetLease GraphHeld;
     RehearsalScript CurrentScript;
     std::unique_ptr<RehearsalStage> CurrentStage;

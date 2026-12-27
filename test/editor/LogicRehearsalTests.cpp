@@ -230,6 +230,17 @@ TEST_F(LogicRehearsalTest, KeepsItsPlaceWhileTheGraphIsBroken)
     EXPECT_EQ(State(), "trial");
 }
 
+TEST_F(LogicRehearsalTest, AGraphThatDidNotLoadRunsOnceItsFileIsMended)
+{
+    Project.Write("graphs/mended.sdata", LogicGraphDocument(R"({ "states": 7 })"));
+    Project.Discover();
+    LogicRehearsal mended(Project.Assets, nullptr, RehearsalScript{ .Graph = "asset://graphs/mended.sdata" });
+    ASSERT_NE(mended.Stage().Problem(), "");
+    Project.Write("graphs/mended.sdata", LogicGraphDocument(R"({ "states": [{ "key": "on" }] })"));
+    mended.RunAgain();
+    EXPECT_EQ(mended.Stage().Problem(), "");
+}
+
 TEST_F(LogicRehearsalTest, StartingOverWhileTheGraphIsBrokenStartsAtItsBeginning)
 {
     ToTheQuestion();
@@ -356,17 +367,63 @@ TEST(RehearsedCallList, TellsThatThereWereMoreThanItKeeps)
     EXPECT_EQ(calls.All().size(), RehearsedCallList<Entry>::kMost);
 }
 
+namespace
+{
+// Every verb there is, stood in for.
+struct StoodInVerbs
+{
+    RehearsedGraph Project;
+    PreviewWorld World{ Project.Assets, nullptr, 60.0 };
+    RehearsalStandIns StandIns{ World.Entities() };
+    LogicStepEnvironment Environment =
+        LogicStepEnvironmentOf(World.Entities(), &Project.Assets.Registry, &Project.Assets.DataAssets);
+    RehearsedValues Values{ World.Entities(), Environment, StandIns };
+    RehearsedVerbs Verbs{ StandIns, Values, World.Verbs() };
+
+    [[nodiscard]] VerbId Named(std::string_view verb) { return World.Verbs().Registry().Find(verb); }
+};
+} // namespace
+
+TEST(RehearsedVerbs, OnesThatMakeTooManyAnswerWithNobody)
+{
+    StoodInVerbs stoodIn;
+    const AuthoredArguments nothing;
+    AuthoredValue taken;
+    VerbInvocation take;
+    take.Verb = stoodIn.Named("inventory.take");
+    take.Arguments = &nothing;
+    take.Result = &taken;
+    for (std::size_t made = 0; made < RehearsedVerbs::kMostMade; ++made)
+        ASSERT_TRUE(stoodIn.Verbs.Invoke(take).Accepted());
+    EXPECT_FALSE(stoodIn.Verbs.WantedToMakeMore());
+    EXPECT_NE(stoodIn.StandIns.TextOf(taken), "nobody");
+    EXPECT_TRUE(stoodIn.Verbs.Invoke(take).Accepted());
+    EXPECT_TRUE(stoodIn.Verbs.WantedToMakeMore());
+    EXPECT_EQ(stoodIn.StandIns.TextOf(taken), "nobody");
+    EXPECT_EQ(stoodIn.StandIns.All().size(), RehearsedVerbs::kMostMade);
+}
+
+TEST(RehearsedVerbs, AHoldToldWhatItHasIsNotAskedForAgain)
+{
+    StoodInVerbs stoodIn;
+    const AuthoredArguments nothing;
+    VerbInvocation hold;
+    hold.Verb = stoodIn.Named("movement.burst");
+    hold.Arguments = &nothing;
+    hold.Owner.Key = 1;
+    hold.Step = LeaseStep::Acquire;
+    (void)stoodIn.Verbs.Invoke(hold);
+    EXPECT_EQ(stoodIn.Verbs.TakeAsked().size(), 1u);
+    hold.Step = LeaseStep::Update;
+    (void)stoodIn.Verbs.Invoke(hold);
+    EXPECT_TRUE(stoodIn.Verbs.TakeAsked().empty());
+}
+
 TEST(RehearsedVerbs, OneOfSeveralHoldsThatAreTheSameEndsAlone)
 {
-    RehearsedGraph project;
-    PreviewWorld world(project.Assets, nullptr, 60.0);
-    RehearsalStandIns standIns(world.Entities());
-    const LogicStepEnvironment environment =
-        LogicStepEnvironmentOf(world.Entities(), &project.Assets.Registry, &project.Assets.DataAssets);
-    const RehearsedValues values(world.Entities(), environment, standIns);
-    RehearsedVerbs verbs(standIns, values, world.Verbs());
-    const VerbRegistry& registry = world.Verbs().Registry();
-    const VerbId burst = registry.Find("movement.burst");
+    StoodInVerbs stoodIn;
+    RehearsedVerbs& verbs = stoodIn.Verbs;
+    const VerbId burst = stoodIn.Named("movement.burst");
     const AuthoredArguments nothing;
     for (std::uint64_t key : { 1, 2, 3 })
     {

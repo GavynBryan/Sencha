@@ -133,7 +133,8 @@ bool DataDocumentStore::CloseDocument(std::size_t index, DirtyDisposition dispos
         }
     }
     document.CancelEdit();
-    if (document.IsDirty())
+    const bool isDropped = document.IsDirty();
+    if (isDropped)
         Resident.RestoreFromFile(document);
     else
         Resident.Forget(document);
@@ -141,8 +142,11 @@ bool DataDocumentStore::CloseDocument(std::size_t index, DirtyDisposition dispos
     // Every view drops its tab before the document goes.
     for (const auto& [token, observer] : CloseObservers)
         observer(document);
+    const std::filesystem::path file = document.FilePath();
     Open_.erase(Open_.begin() + static_cast<std::ptrdiff_t>(index));
     ++Changes;
+    if (isDropped)
+        RecomposeDependentsOf(file);
     return true;
 }
 

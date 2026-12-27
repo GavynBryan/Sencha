@@ -44,6 +44,9 @@ VerbAnswer RehearsedVerbs::DoAsAsked(const VerbInvocation& invocation)
     const VerbDefinition& verb = *Verbs.Get(invocation.Verb);
     RehearsedCall call{ .Name = verb.Name,
                         .Given = StandIns.ArgumentsText(verb.Arguments.Children, invocation.Arguments->Values()) };
+    Hold* held = HeldBy(invocation);
+    if (invocation.Step != LeaseStep::Update || held == nullptr || held->Call != call)
+        LatelyAsked.push_back(call);
     const std::optional<std::uint16_t>* decided = Refusals.For(call);
     const std::optional<std::uint16_t> refusal = decided != nullptr ? *decided : std::nullopt;
     const VerbAnswer answer = refusal ? VerbAnswer(VerbAdmission::Refused, *refusal) : VerbAnswer{};
@@ -56,7 +59,7 @@ VerbAnswer RehearsedVerbs::DoAsAsked(const VerbInvocation& invocation)
     if (invocation.Step == LeaseStep::Acquire || invocation.Step == LeaseStep::Update)
     {
         Hold taken{ .Call = std::move(call), .Verb = invocation.Verb, .Owner = invocation.Owner };
-        if (Hold* held = HeldBy(invocation))
+        if (held != nullptr)
             *held = std::move(taken);
         else
             Holds.push_back(std::move(taken));
@@ -71,6 +74,10 @@ AuthoredValue RehearsedVerbs::MakeResult(const RehearsedCall& call, const VerbDe
     // Whoever a verb answers with was not there before: something it made.
     if (const DataFieldSchema& result = UnwrapDataField(*verb.Result); result.Kind == DataFieldKind::Entity)
     {
+        IsOverMade = MadeSoFar == kMostMade;
+        if (IsOverMade)
+            return AuthoredValue::Entity(EntityId{});
+        ++MadeSoFar;
         const EntityId made = StandIns.Make(verb.Name);
         (void)StandIns.Give(made, result.Reference.ComponentIdentity);
         return AuthoredValue::Entity(made);

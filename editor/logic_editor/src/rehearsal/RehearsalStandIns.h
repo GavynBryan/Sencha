@@ -6,6 +6,8 @@
 #include <logic/EntitySlots.h>
 
 #include <cstdint>
+#include <functional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -43,4 +45,5 @@ private:
 
     World& Entities;
     std::vector<EntitySlot> Made;
+    std::set<std::string, std::less<>> Taken;
 };

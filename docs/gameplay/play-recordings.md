@@ -40,7 +40,8 @@ World (`PlayRecordingSourcesOf(world).Set`), and a recorder knows none by name.
 | `animation.rig` | The decisions of each rig that is traced (`anim.trace`) | `anim/AnimDecisionRecording.h` |
 
 A rehearsal in Kairo is recorded in memory by the same writer, with a lane of kind
-`logic.rehearsal` for what the person did.
+`logic.rehearsal` for what the person did, and one of kind `logic.rehearsal.verb` for each verb the graphs asked for,
+which has it as `of` and what it was given as `given`.
 
 To add one: keep the history in a `BoundedRing`, and register a function that visits what
 is new with `BoundedRing::ForEachSince(writer.SeenOf(name), …)`, opens a lane for each
