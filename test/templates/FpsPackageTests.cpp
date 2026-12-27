@@ -4,6 +4,8 @@
 
 #include <app/LoadedLevel.h>
 #include <core/logging/LoggingProvider.h>
+#include <participant/LocalControl.h>
+#include <world/relocation/Relocation.h>
 #include <zone/WorldPartitionManifest.h>
 
 #include <gtest/gtest.h>
@@ -22,10 +24,11 @@ TEST(FpsPackages, RequiresTheFpsModule)
 #else
 namespace
 {
-    // Far more frames than a zone takes to load, on a machine that is doing something else.
-    constexpr int kFrameLimit = 2'000'000;
+    constexpr double kFramesPerSecond = 240.0;
+    // A minute: far longer than the zones take to load, on a machine that is doing something else.
+    constexpr int kFrameLimit = 60 * static_cast<int>(kFramesPerSecond);
 
-    // Goes to each of the world's zones in turn, once the one before it is there.
+    // Puts the player in each of the world's zones in turn, once the one before it is there.
     struct TourProbe
     {
         Engine* Host = nullptr;
@@ -53,24 +56,25 @@ namespace
 
         void Tour(LoadedLevel& level)
         {
+            World& world = Host->World().Entities();
+            const EntityId player = LocalControlSubjectOf(world);
+            if (!player.IsValid())
+                return;
             const std::vector<ZoneHeader>& zones = level.Manifest()->Zones;
-            if (Zones == 0)
-            {
-                Zones = zones.size();
-                EXPECT_TRUE(level.FocusZone(zones[0].Id).Succeeded());
-            }
-            else if (level.PlayZone() == zones[Visited].Id && level.Residency() == LevelResidency::Resident
-                     && ++Visited < Zones)
-            {
-                EXPECT_TRUE(level.FocusZone(zones[Visited].Id).Succeeded());
-            }
+            Zones = zones.size();
+            if (Visited < Zones && level.PlayZone() == zones[Visited].Id
+                && level.Residency() == LevelResidency::Resident)
+                ++Visited;
+            // Every frame, so that it does not fall before the zone's floor is there.
+            if (Visited < Zones)
+                EXPECT_EQ(PlaceEntity(world, player, zones[Visited].Bounds.Center()), PlacementOutcome::Placed);
         }
     };
 
     TourProbe TourOver(std::vector<std::string> contentRoots, int taskThreads)
     {
         TourProbe seen;
-        RunFpsLevel<TourProbe>(LevelReference{ .Kind = LevelKind::World, .Name = "traversal3" }, 240.0, [](TourProbe&) {},
+        RunFpsLevel<TourProbe>(LevelReference{ .Kind = LevelKind::World, .Name = "traversal3" }, kFramesPerSecond, [](TourProbe&) {},
                                [&](const TourProbe& probe) { seen = probe; }, -1, [&](EngineRuntimeConfig& config) {
                                    config.ContentRoots = std::move(contentRoots);
                                    config.AsyncTaskThreadCount = taskThreads;
