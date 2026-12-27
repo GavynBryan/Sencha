@@ -928,6 +928,11 @@ FetchContent_Declare(
     SOURCE_SUBDIR  Build
 )
 FetchContent_MakeAvailable(JoltPhysics)
+# Optimised in a debug build too, which is played: collision shapes are made again while the game runs. MSVC's debug
+# flags do not allow it.
+if(NOT MSVC)
+    target_compile_options(Jolt PRIVATE $<$<CONFIG:Debug>:-O2>)
+endif()
 # CharacterMover.cpp copies the least rise at which Jolt counts a contact into the ground's normal, which Jolt
 # writes as a bare literal in CharacterVirtual::UpdateSupportingContact.
 set(sencha_jolt_character_file "${joltphysics_SOURCE_DIR}/Jolt/Physics/Character/CharacterVirtual.cpp")
