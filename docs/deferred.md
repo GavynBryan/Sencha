@@ -3082,17 +3082,33 @@ described in `docs/navigation/runtime.md`, "Agents".
   past it is in its Physics set. Keep the zones past the links near a predicted pawn in
   Physics on its machine.
 
-## A place for each cue of a pulse
+## What a discrete cue at a hit struck
 
-- **What:** an ability's record keeps one place for its latest pulse (`LastPoint`, `LastNormal`, `LastTarget`), so all
-  the cues of a pulse are shown at the last one's. An automatic weapon whose pulse gives a flash at `aim.start` and an
-  impact at its hit shows both at the impact, on every machine.
-- **Where:** `AbilityPass::GiveCue` (`engine/src/abilities/AbilityPass.cpp`) and `AbilityRecord`
-  (`engine/include/abilities/ActiveAbilities.h`); shown by `AbilityPresentationSystem`; sent by `ActiveAbilitiesWire.cpp`.
-- **Consumer:** any automatic weapon with a flash and an impact.
-- **Trigger:** due now, as the next change to what a record sends. The record already sends one gravity frame for its
-  latest pulse (`LastGravityFrame`). Keep a place and a frame for each cue op of the pulse, and send them only where they
-  differ from the actor's own.
+- **What:** a discrete cue at a hit says where it struck and the normal there, and not what it struck, so nothing its
+  presentation plays can be put on that entity. A cue of a pulse does say it, and so does one given over a target list, which
+  names the target.
+- **Why:** the owner's guess of a cue and the authority's entry for it are one occurrence when their targets agree
+  (`AbilityCueOccurrence`). With what was struck as the target, a shot the owner guessed would hit one thing and the authority
+  had hit another would be shown twice, once at each.
+- **Where:** `AbilityPass::GiveCue` (`engine/src/abilities/AbilityPass.cpp`), `AbilityCueEntry`
+  (`engine/include/abilities/AbilityCueLog.h`) and its wire.
+- **What it takes:** a field of its own in the entry for what was struck, which `AbilityCueOccurrence` leaves out, sent as a wire
+  entity (64 bits an entry, only where it is set) and handed to the presentation as its `target` where the entry has none. That
+  changes the protocol.
+- **Trigger:** the first cue of a single shot whose presentation is given its `target`, such as a mark that stays on what it struck.
+
+## A cue at each target of a list, in an ability's file
+
+- **What:** the declaration of a cue op takes `targets` and the pass runs it once for each, but an ability's file may not say
+  so: the loader refuses the field on a cue. Two things have to be decided with it. `at` takes a point or a hit, so a cue
+  cannot be placed where the target is. And a pulse keeps one place for each cue, so of several targets only the last
+  would be shown.
+- **Where:** `Reader::Op` and `CheckOp` (`engine/src/abilities/AbilityDefinitionData.cpp`); `AbilityPass::RunOp`,
+  `PlaceOf` and `GivePulseCue`.
+- **Consumer:** an ability that fills an `entities` local from `physics.overlap`, applies an effect to each and shows a
+  spark on each.
+- **Trigger:** the next change to a cue op's fields or to `AbilityPulseCues`, and in any case before an ability that shows a
+  cue on each of several is written.
 
 ## A projectile's crossing time when it stops in the tick
 
@@ -3115,12 +3131,8 @@ described in `docs/navigation/runtime.md`, "Agents".
   The straddling table is built in render extraction, after the particle phase.
 - **Where:** `StraddlingMeshTable` (`engine/include/render/extract/StraddlingMeshes.h`);
   particle anchoring in `engine/src/particles/`.
-- **The same gap at a muzzle:** a cue at `aim.start` stands past the opening, but what it
-  shows falls as its actor does. Past a link that carries gravity, smoke at a muzzle
-  rises along the actor's up and not the far side's.
 - **Trigger:** the first emitter authored on a mover's part that can reach through
-  a link, such as a torch carried by a character, or a cue at `aim.start` that falls
-  or rises past a link that carries gravity. For the emitter, move the root and group
+  a link, such as a torch carried by a character. Then move the root and group
   steps of the table where the particle phase can read them, and keep mesh
   classification in extraction.
 

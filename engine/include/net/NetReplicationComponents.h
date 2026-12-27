@@ -29,8 +29,8 @@ class World;
 // by carrying a replicated component: nearly everything in a level has a
 // transform, and almost none of it is worth a byte per tick.
 //
-// The authority reads this. On a client it means nothing, because a client
-// sends no state.
+// The authority marks what it sends. A client's copy carries the mark for as long
+// as it has a name on the wire there, so that what both simulate asks alike.
 //-----------------------------------------------------------------------------
 struct SENCHA_COMPONENT("sencha.net_replicated") NetReplicated
 {
@@ -40,10 +40,11 @@ static_assert(std::is_empty_v<NetReplicated>,
               "NetReplicated is a tag: presence is its whole meaning");
 
 // Whether the authority tells other machines of `entity`, so that one it has not named yet will be. What this turns
-// away and has no name already can never be named to them.
+// away and has no name already can never be named to them. On a client, whether the authority tells it of `entity`.
 [[nodiscard]] bool IsReplicated(const World& world, EntityId entity);
 // Nothing in a World that replicates nothing, or for an entity that has ended.
 void MarkReplicated(World& world, EntityId entity);
+void UnmarkReplicated(World& world, EntityId entity);
 
 //-----------------------------------------------------------------------------
 // NetOwner

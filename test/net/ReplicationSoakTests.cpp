@@ -312,6 +312,30 @@ TEST(ReplicationSoak, APeerJoiningASaturatedSessionIsStillSeeded)
         << "a peer that joined a busy session was never given the whole world";
 }
 
+// A client that hosts from the World it played in would otherwise send its copies to everyone who joins.
+TEST(ReplicationSoak, NothingAPeerWasToldOfIsReplicatedOnceItsSessionHasEnded)
+{
+    Soak soak(NetImpairment{});
+    ASSERT_TRUE(soak.StartHost());
+    soak.BuildScene(1);
+    Peer& peer = soak.AddPeer();
+    for (int tick = 0; tick < 600 && soak.Seen(peer) < soak.Scene.size(); ++tick)
+        soak.Step();
+    ASSERT_EQ(soak.Seen(peer), soak.Scene.size());
+    std::vector<EntityId> told;
+    for (const auto& [id, entity] : peer.Replication.ClientEntities().All())
+        told.push_back(entity);
+    ASSERT_TRUE(std::ranges::all_of(told, [&](EntityId entity) { return IsReplicated(peer.Entities, entity); }));
+
+    peer.Replication.Reset(&peer.Entities);
+
+    for (const EntityId entity : told)
+    {
+        EXPECT_TRUE(peer.Entities.IsAlive(entity));
+        EXPECT_FALSE(IsReplicated(peer.Entities, entity));
+    }
+}
+
 // The bill, at the envelope. Every snapshot fits one datagram by construction --
 // the writer defers rather than overflowing -- so what is worth asserting is
 // that no peer is being starved to achieve it.

@@ -17,38 +17,32 @@ namespace
     // Whoever asks passes itself over, so whom a query ignores is taken for the owner of the place it asks from.
     EntityId OwnerOfPlace(const std::optional<EntityId>& ignore) { return ignore.value_or(EntityId{}); }
 
-    // How far a ray got, and the link it passed on its way.
-    struct TracedRay
+    // Which way is up along `stretch` for `owner`. Zero for nobody.
+    Vec3d UpFor(const World& world, EntityId owner, const OwnedRayStretch& stretch)
     {
-        const RayStart& Start;
-        const std::optional<LinkPassage>& Through;
-        float Length = 0.0f;
-
-        [[nodiscard]] float NearLength() const { return Through ? Through->Distance : Length; }
-        [[nodiscard]] Vec3d End() const
-        {
-            return Through ? Through->Exit + Through->ExitDirection * (Length - Through->Distance)
-                           : Start.Origin + Start.Direction * Length;
-        }
-    };
-
-    PhysicsTraceAnswer AnswerAt(const FluidSurfaceHit& met, const Vec3d& origin, const Vec3d& direction, EntityId link)
-    {
-        return { .Hit = true, .Entity = met.Volume, .Point = origin + direction * met.Distance,
-                 .Normal = met.Surface.Normal, .Link = link };
+        return world.IsAlive(owner) ? UpOf(stretch.GravityFrame) : Vec3d::Zero();
     }
 
-    std::optional<PhysicsTraceAnswer> FluidMetBy(const World& world, const PhysicsQueries& physics, const TracedRay& ray)
+    std::optional<PhysicsTraceAnswer> FluidMetAlong(const World& world, const PhysicsQueries& physics, EntityId owner,
+                                                    const OwnedRayStretch& stretch)
     {
-        const RayStart& start = ray.Start;
-        if (const auto met = FluidSurfaceAlong(world, physics, start.Origin, start.Direction, ray.NearLength()))
-            return AnswerAt(*met, start.Origin, start.Direction, {});
-        if (!ray.Through)
+        const std::optional<FluidSurfaceHit> met =
+            FluidSurfaceAlong(world, physics, stretch.From, stretch.Direction, stretch.Length);
+        if (!met)
             return std::nullopt;
-        const LinkPassage& through = *ray.Through;
-        const auto met = FluidSurfaceAlong(world, physics, through.Exit, through.ExitDirection,
-                                           ray.Length - through.Distance);
-        return met ? std::optional(AnswerAt(*met, through.Exit, through.ExitDirection, through.Link)) : std::nullopt;
+        return PhysicsTraceAnswer{ .Hit = true,
+                                   .Entity = met->Volume,
+                                   .Point = stretch.From + stretch.Direction * met->Distance,
+                                   .Normal = met->Surface.Normal,
+                                   .Link = stretch.PastLink,
+                                   .Up = UpFor(world, owner, stretch) };
+    }
+
+    std::optional<PhysicsTraceAnswer> FirstFluidMetBy(const World& world, const PhysicsQueries& physics, EntityId owner,
+                                                      const OwnedRaycastHit& ray)
+    {
+        const std::optional<PhysicsTraceAnswer> first = FluidMetAlong(world, physics, owner, ray.First);
+        return first || !ray.Beyond ? first : FluidMetAlong(world, physics, owner, *ray.Beyond);
     }
 }
 
@@ -64,25 +58,25 @@ std::optional<PhysicsTraceAnswer> PhysicsQueryOperations::Trace(Vec3d origin, Ve
 {
     if (direction.SqrMagnitude() == 0.0)
         return std::nullopt;
-    const Vec3d unitDirection = direction.Normalized();
     const PhysicsQueryFilter filter{ .IncludeTriggers = triggers == TraceTriggers::All,
                                      .IgnoreEntities = Ignored(ignore),
                                      .Collision = FilterOf(profile) };
-    const LinkedRaycastHit traced = RaycastFromOwner(Entities, OwnerOfPlace(ignore), Physics, Sets, origin,
-                                                     unitDirection, range, filter);
-    const RaycastHit& hit = traced.Hit;
-    const RayStart start = RayStartFromOwner(Entities, OwnerOfPlace(ignore), origin, unitDirection, Sets);
-    const TracedRay ray{ .Start = start, .Through = traced.Through, .Length = hit.Hit ? hit.Distance : range };
+    const EntityId owner = OwnerOfPlace(ignore);
+    const OwnedRaycastHit traced =
+        RaycastFromOwner(Entities, owner, Physics, Sets, origin, direction.Normalized(), range, filter);
     if (triggers == TraceTriggers::Fluids)
-        if (const std::optional<PhysicsTraceAnswer> fluid = FluidMetBy(Entities, Physics, ray))
+        if (const std::optional<PhysicsTraceAnswer> fluid = FirstFluidMetBy(Entities, Physics, owner, traced))
             return fluid;
+    const RaycastHit& hit = traced.Ray.Hit;
+    const OwnedRayStretch& last = traced.Last();
     return PhysicsTraceAnswer{ .Hit = hit.Hit,
                                .Entity = hit.Entity,
-                               .Point = hit.Hit ? hit.Point : ray.End(),
+                               .Point = hit.Hit ? hit.Point : last.End(),
                                .Normal = hit.Normal,
-                               .Link = hit.Hit && traced.Through ? traced.Through->Link : EntityId{},
+                               .Link = hit.Hit ? last.PastLink : EntityId{},
                                .SurfaceKind = hit.SurfaceKind,
-                               .Region = hit.Region };
+                               .Region = hit.Region,
+                               .Up = UpFor(Entities, owner, last) };
 }
 
 std::optional<Vec3d> PhysicsQueryOperations::RayEnd(Vec3d origin, Vec3d direction, float range,
