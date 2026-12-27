@@ -128,6 +128,8 @@ inline constexpr float kFallAlikeRadians = 1.0e-5f;
 
 // The frame of one whose gravity went through `worldTurn` with it, as SetGravityFrame stores it.
 [[nodiscard]] GravityFrame CarriedGravityFrame(const GravityFrame& frame, const Quatf& worldTurn);
+// The one that turns the World's up onto the unit `up` by the shortest way.
+[[nodiscard]] GravityFrame GravityFrameWithUp(const Vec3d& up);
 
 // The rotation in the world of a body that stands along its own up and faces `yaw`, and the yaw a body faces.
 [[nodiscard]] Quatf StandingRotation(const GravityFrame& frame, float yaw);
