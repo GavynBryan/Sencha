@@ -564,7 +564,8 @@ Nothing else changes until a designer sets `Blocks`.
 ## 8. Stage 4: bodies and characters in multiplayer
 
 Status: the owner agreed to all four recommendations under "What the owner decides" on 2026-12-23. 4a (#386) and 4b (#410)
-merged on 2026-12-24. Of 4c, following is built, and the field that gives debris to each machine is next.
+merged on 2026-12-24, and following (4c-1, #435) on 2026-12-25. The field that gives debris to each machine (4c-2) is built.
+Next is 4d, the gate.
 
 Goal: every player sees the same crates in the same places, a player's own push answers at once, and what characters and
 bodies do to each other follows from their mass.

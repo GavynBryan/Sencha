@@ -7,12 +7,13 @@
 #include <format>
 
 CollisionProfiles::CollisionProfiles()
-    : Channels{ "World", "Prop", "Character", "Shot", "Sight", {}, {}, {} }
+    : Channels{ "World", "Prop", "Character", "Shot", "Sight", "Debris", {}, {} }
     , Entries{ { "World", kWorldCollision },
                { "Prop", kPropCollision },
                { "Character", kCharacterCollision },
                { "Shot", kShotQuery },
-               { "Sight", kSightQuery } }
+               { "Sight", kSightQuery },
+               { "Debris", kDebrisCollision } }
 {
 }
 
