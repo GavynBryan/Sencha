@@ -10,9 +10,13 @@ if(NOT SENCHA_CODE_CHECKS_DIR)
 endif()
 
 # What every one of them needs: the module's headers and generated companions,
-# the module built first, and SENCHA_GAME_CONTENT_ROOT, the project's assets.
+# the module and, inside Sencha's own build, the engine's content built first, and
+# SENCHA_GAME_CONTENT_ROOT, the project's assets.
 function(_sencha_game_test_target target module)
     add_dependencies(${target} ${module})
+    if(TARGET sencha_shipped_content)
+        add_dependencies(${target} sencha_shipped_content)
+    endif()
     target_include_directories(${target} PRIVATE "$<TARGET_PROPERTY:${module},INCLUDE_DIRECTORIES>")
     target_compile_definitions(${target} PRIVATE "$<TARGET_PROPERTY:${module},COMPILE_DEFINITIONS>")
     target_compile_options(${target} PRIVATE "$<TARGET_PROPERTY:${module},COMPILE_OPTIONS>")
