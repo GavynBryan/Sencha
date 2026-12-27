@@ -187,7 +187,9 @@ machine can do without.
   finely as 60 steps would, and only a ray that meets something pays for the five. The water gains it too.
 - **Removes:** the mirrored stage's own pipeline builder and draw, now shared by both second stages, and the reading of a
   material's roughness and metal in the mesh shader, now `SurfaceOfMaterial`.
-- **Cost:** COST_HERE
+- **Measured** on the Intel GPU at 1080p: 0.58 and 0.49 ms in the views of `polished_floor_on_screen` and
+  `polished_metal_on_screen`, against opaque passes of 1.96 and 2.00 ms; 1.19 ms of 3.86 with nothing but polished
+  surfaces in view, the copy of the scene included. Recording it takes the processor about 0.01 ms.
 
 ### R8. In Kyusu's viewports
 
