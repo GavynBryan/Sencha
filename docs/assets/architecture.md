@@ -81,6 +81,7 @@ the assets the game's other groups hold. The catalog keeps those apart from what
 goes through the mounted assets sees it. So a server that mounts `shared` alone knows that a
 scene's texture is a texture it was not given. An asset of a kind the process cannot hold is
 passed over, as it is on a server with every file. One of a kind it can hold fails to load, and the reason names the group.
+A later mount that replaces such an asset takes its place and its id, as if it were mounted.
 
 **The engine's own content** is `share/sencha/engine.spak`, beside the folder the engine's
 library is in (`ShippedFolder`). A build tree, an installed SDK and a packaged game are all
