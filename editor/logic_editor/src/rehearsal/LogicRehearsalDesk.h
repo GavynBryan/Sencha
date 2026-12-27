@@ -2,9 +2,11 @@
 
 #include "prompts/PromptQueue.h"
 #include "rehearsal/LogicRehearsal.h"
+#include "rehearsal/RehearsalCastSection.h"
 #include "rehearsal/RehearsalDecisionsSection.h"
 #include "rehearsal/RehearsalHappeningsSection.h"
 #include "rehearsal/RehearsalOverviewSection.h"
+#include "rehearsal/RehearsalProgressSection.h"
 #include "workspaces/facets/ExplorerFacet.h"
 
 #include <cstdint>
@@ -91,6 +93,8 @@ private:
     RehearsalOverviewSection Overview;
     RehearsalHappeningsSection Happenings;
     RehearsalDecisionsSection Decisions;
+    RehearsalProgressSection Progress;
+    RehearsalCastSection Cast;
     std::deque<std::filesystem::path> ToCheck;
     std::map<std::filesystem::path, std::string> Verdicts;
     // The Revision of the documents that the graph was last run at.

@@ -129,8 +129,9 @@ real one, under the slot's name, and a person takes the place of everything else
   is accepted until it is told to refuse, for one of its own reasons. **Decide Before It
   Asks** settles one for whatever it is given, which then shows on each question it goes for;
   a decision for one exact question comes before that.
-- **Rehearsal** says what the graph waits for and lists all that was done to it, each of
-  which can be undone. How many entities a slot has, and the graph's settings, are here.
+- **Where It Stands** says what the graph waits for and lists all that was done to it, each of
+  which can be undone.
+- **Who Takes Part** has how many entities a slot is given, what each has, and the graph's settings.
 
 Who stands in is somewhere, takes tags, and has the component its slot asks for. Under
 *also has* it is given others, for the conditions that ask who has them. What the graph itself

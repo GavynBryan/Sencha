@@ -3,6 +3,7 @@
 #include "properties/PropertySource.h"
 #include "rehearsal/LogicRehearsal.h"
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -24,6 +25,9 @@ public:
     [[nodiscard]] std::vector<std::string> Candidates(std::string_view key) const override;
 
 protected:
+    // "1.50 s". Only while there is a rehearsal.
+    [[nodiscard]] std::string SecondsText(std::uint64_t tick) const;
+
     const std::shared_ptr<LogicRehearsal>& Rehearsal;
 
 private:

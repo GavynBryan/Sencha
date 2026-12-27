@@ -321,5 +321,9 @@ std::optional<JsonValue> RehearsalStage::AnnouncementOf(const LogicGraphListenin
 
 std::vector<std::string> RehearsalStage::Waits()
 {
-    return Graphs->DescribeWaiting(Self);
+    std::vector<std::string> lines = Graphs->DescribeWaiting(Self);
+    // The first says which entity runs which graph.
+    if (!lines.empty())
+        lines.erase(lines.begin());
+    return lines;
 }

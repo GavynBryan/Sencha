@@ -39,6 +39,8 @@ LogicRehearsalDesk::LogicRehearsalDesk(Host host)
     , Overview(Rehearsal, Around.Workbench.Documents.Store(), Around.Replays)
     , Happenings(Rehearsal, Around.Workbench.Documents.Store())
     , Decisions(Rehearsal, Around.Workbench.Documents.Store())
+    , Progress(Rehearsal, Around.Workbench.Documents.Store(), Around.Replays)
+    , Cast(Rehearsal, Around.Workbench.Documents.Store())
 {
 }
 
@@ -252,8 +254,11 @@ void LogicRehearsalDesk::AppendSections(std::vector<PropertySection>& sections)
     if (Rehearsal == nullptr)
         return;
     sections.push_back({ .Heading = "Rehearsal", .Source = &Overview });
-    if (Around.Replays.LookingBackAt())
-        return;
-    sections.push_back({ .Heading = "Make Something Happen", .Source = &Happenings });
-    sections.push_back({ .Heading = "Decide What It Is Told", .Source = &Decisions });
+    if (!Around.Replays.LookingBackAt())
+    {
+        sections.push_back({ .Heading = "Make Something Happen", .Source = &Happenings });
+        sections.push_back({ .Heading = "Decide What It Is Told", .Source = &Decisions });
+    }
+    sections.push_back({ .Heading = "Where It Stands", .Source = &Progress });
+    sections.push_back({ .Heading = "Who Takes Part", .Source = &Cast });
 }
