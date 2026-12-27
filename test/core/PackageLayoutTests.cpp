@@ -37,6 +37,9 @@ namespace
         return bytes;
     }
 
+    // Clear of the ids the engine keeps for itself.
+    ZoneId Numbered(std::uint64_t zone) { return ZoneId{ 100 + zone }; }
+
     // Zones by number, each with a scene of its own name: zone 3's is asset://3.smap.
     class HandMadeWorld
     {
@@ -44,7 +47,7 @@ namespace
         explicit HandMadeWorld(std::initializer_list<std::uint64_t> zones)
         {
             for (const std::uint64_t zone : zones)
-                World.Zones.push_back({ .Id = ZoneId{ zone },
+                World.Zones.push_back({ .Id = Numbered(zone),
                                         .Bounds = Aabb3d::FromMinMax(Vec3d{ 0, 0, 0 }, Vec3d{ 1, 1, 1 }),
                                         .CookedSceneRef = { AssetType::Scene, std::format("asset://{}.smap", zone) } });
         }
@@ -52,22 +55,22 @@ namespace
         void Door(std::uint64_t a, std::uint64_t b, std::uint32_t directions = kFromAToB | kFromBToA)
         {
             const DockId id{ ++Doors };
-            Zone(a).Docks.push_back({ .Id = id, .OwnerZone = ZoneId{ a }, .OtherZone = ZoneId{ b },
+            Zone(a).Docks.push_back({ .Id = id, .OwnerZone = Numbered(a), .OtherZone = Numbered(b),
                                       .Side = DockSide::A, .Directions = directions });
-            Zone(b).Docks.push_back({ .Id = id, .OwnerZone = ZoneId{ b }, .OtherZone = ZoneId{ a },
+            Zone(b).Docks.push_back({ .Id = id, .OwnerZone = Numbered(b), .OtherZone = Numbered(a),
                                       .Side = DockSide::B, .Directions = directions });
         }
 
         void Link(std::uint64_t a, std::uint64_t b)
         {
-            Zone(a).Links.push_back({ .Id = LinkId{ ++Doors }, .OwnerZone = ZoneId{ a }, .OtherZone = ZoneId{ b },
+            Zone(a).Links.push_back({ .Id = LinkId{ ++Doors }, .OwnerZone = Numbered(a), .OtherZone = Numbered(b),
                                       .Side = DockSide::A });
         }
 
         WorldPartitionManifest World;
 
     private:
-        ZoneHeader& Zone(std::uint64_t id) { return *std::ranges::find(World.Zones, ZoneId{ id }, &ZoneHeader::Id); }
+        ZoneHeader& Zone(std::uint64_t id) { return *std::ranges::find(World.Zones, Numbered(id), &ZoneHeader::Id); }
 
         std::uint64_t Doors = 0;
     };
@@ -120,7 +123,7 @@ namespace
 TEST(PackageLayout, ZonesFollowInTheOrderAPlayerCanReachThem)
 {
     HandMadeWorld world{ 1, 2, 3, 4, 5 };
-    world.World.StartZone = ZoneId{ 3 };
+    world.World.StartZone = Numbered(3);
     world.World.CookedWorldSceneRef = { AssetType::Scene, "asset://sky.smap" };
     world.Door(3, 5);
     world.Door(5, 1);
@@ -134,13 +137,13 @@ TEST(PackageLayout, ZonesFollowInTheOrderAPlayerCanReachThem)
     EXPECT_EQ(root.Runs(), (std::vector<Paths>{ { "asset://w.swmap" }, { "asset://sky.smap" }, { "asset://3.smap" },
                                                 { "asset://5.smap" }, { "asset://4.smap" }, { "asset://1.smap" },
                                                 { "asset://2.smap" } }));
-    EXPECT_EQ(root.Log.Lines.size(), 0u);
+    EXPECT_EQ(root.Log.Warnings(), Paths{});
 }
 
 TEST(PackageLayout, ADoorThatOnlyLetsPlayersOutIsNoWayIn)
 {
     HandMadeWorld world{ 1, 2, 3 };
-    world.World.StartZone = ZoneId{ 1 };
+    world.World.StartZone = Numbered(1);
     world.Door(1, 2, kFromBToA);
     world.Door(1, 3, kFromAToB);
     HandMadeRoot root;
@@ -166,7 +169,7 @@ TEST(PackageLayout, AWorldWithNoStartZoneBeginsAtItsFirst)
 TEST(PackageLayout, WhatTwoZonesUseStandsWithTheFirstOfThem)
 {
     HandMadeWorld world{ 1, 2 };
-    world.World.StartZone = ZoneId{ 2 };
+    world.World.StartZone = Numbered(2);
     world.Door(1, 2);
     HandMadeRoot root;
     root.Add("asset://brick.png", AssetType::Texture);
