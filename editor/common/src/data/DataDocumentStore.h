@@ -1,5 +1,7 @@
 #pragma once
 
+#include "properties/PropertyNode.h"
+
 #include "data/DataDocument.h"
 #include "data/DataResidentSync.h"
 #include "data/MeasuredNames.h"
@@ -80,6 +82,8 @@ public:
                                                           DataAbstractPaths abstract = DataAbstractPaths::Exclude) const;
     // What can be picked where an asset of `type` goes, its data as its documents stand.
     [[nodiscard]] std::vector<std::string> AssetPaths(AssetType type, std::string_view dataSubtype) const;
+    // What the asset property at `key` among `rows` may be set to; nothing for another kind of property.
+    [[nodiscard]] std::vector<std::string> AssetPathsFor(const std::vector<PropertyNode>& rows, std::string_view key) const;
     [[nodiscard]] bool IsAbstract(std::string_view virtualPath) const;
     [[nodiscard]] DataRootProvider RootProvider() const;
     [[nodiscard]] std::optional<JsonValue> ComposedData(std::string_view virtualPath) const;

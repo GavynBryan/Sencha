@@ -105,6 +105,61 @@ A recording is of the graph as it was then. Editing the graph while one is open 
 allowed: the parts that are still there keep their marks, and the card counts those that
 are not. The card also says when something is missing from the recording, and why.
 
+## Rehearsing
+
+**Rehearse This Graph** (T) runs the open graph with no level, on the game's own graph
+system. It shows in what order things happen and what stops what. It does not show whether
+a fight feels right: nothing moves, and nobody plays.
+
+The card has it above the graph's own settings, or below a part that is picked on the map.
+
+Nothing the graph asks for is done. Each slot is filled by an entity that stands in for a
+real one, under the slot's name, and a person takes the place of everything else:
+
+- **Make Something Happen** lists the events the graph listens for now, each filled in as the
+  graph wants it. **Do This** makes it happen in the next tick and runs one more, in which
+  a graph takes up what it heard. **Do Together with the Last** is in the same tick as what
+  was done before it. *Anything else* takes any other
+  command: giving a tag, ending an entity. What the graph holds is there too, to
+  **Finish** or **Fail** where the verb can do either.
+- **Decide What It Is Told** lists what the graph asked. An answer is written first, and counts
+  once **Answer This** is pressed. A question nobody has answered is *not known yet*, and is
+  never guessed: a wait goes on, an *if* takes its other way. A verb
+  is accepted until it is told to refuse, for one of its own reasons. **Decide Before It
+  Asks** settles one for whatever it is given, which then shows on each question it goes for;
+  a decision for one exact question comes before that.
+- **Rehearsal** says what the graph waits for and lists all that was done to it, each of
+  which can be undone. How many entities a slot has, and the graph's settings, are here.
+
+Who stands in is somewhere, takes tags, and has the component its slot asks for. Under
+*also has* it is given others, for the conditions that ask who has them. What the graph itself
+does to an entity is stood in for like the rest: a tag it gives is not there afterwards, and
+one it ends is still alive, until a person makes that so under *Anything else*.
+
+The clock is the one for recordings, at the game's own tick rate. Space runs the rehearsal on, and full stop runs it to the
+next thing that happens, looking up to a minute ahead. Moving the clock back looks at what
+happened without running anything; **Go On from Here** then drops what came after. An edit
+to the graph runs it all again, to where it was.
+
+**Keep as a Test...** writes the rehearsal to `.rehearsals` in the project folder: what was
+done, and everything the graphs did. It asks before it takes the place of another. **Rehearsals** (K) lists those, and **Check Every
+Rehearsal** runs each again and says at which moment one first went another way. So does
+the command line, whose exit code is 1 when one failed:
+
+```sh
+kyusu_batch --project <project.senchaproj> --check-rehearsals
+```
+
+A kept rehearsal is JSON of type `logic.rehearsal`, version 1. It names graphs by their
+identity, so a graph that is moved is found again, and keeps the tick rate it was made at. It is
+never cooked. What a person did that came to nothing, such as a verb told to refuse for a reason it
+no longer has, counts as something that happened, so a test whose own steps stop working fails.
+
+| Limit | | Past it |
+|---|---|---|
+| The length of a rehearsal | 36,000 ticks, 10 minutes at 60 a second | it goes no further, and the card says so |
+| Questions, and verbs, that are listed | 128 of each | the card says there were more. What is decided for one whatever it is given goes for those too |
+
 ## How it is built
 
 | Part | What it does |
@@ -123,6 +178,12 @@ are not. The card also says when something is missing from the recording, and wh
 | `replay/LogicReplayTimeline` | The clock's lanes and marks. What is closer than a 400th of its length is drawn as one |
 | `replay/LogicReplayExplorers`, `LogicReplayProperties` | The two lists, and the card's section |
 | `replay/LogicReplayDesk` | Those behind the workspace's actions. It needs no window |
+| `rehearsal/RehearsalStage` | One run of a rehearsal: a World of stand-ins (`PreviewWorld`), the game's graph system, and a recorder |
+| `rehearsal/RehearsedVerbs`, `RehearsedQueries` | What is behind every verb and query there |
+| `rehearsal/RehearsalScript`, `LogicRehearsal` | What was done to the graph, and the clock that runs it. It is a `PlayRecordingFeed`, so the replay shows it as it shows a game's |
+| `rehearsal/RehearsalOverviewSection`, `RehearsalHappeningsSection`, `RehearsalDecisionsSection` | The card's three sections |
+| `rehearsal/KeptRehearsal`, `RehearsalCheck` | A rehearsal as a file, and whether it still goes that way |
+| `rehearsal/LogicRehearsalDesk` | Those behind the workspace's actions. It needs no window |
 | `KairoWorkspace` | Those on a window |
 
 The ways on from a step are read from what its kind declares

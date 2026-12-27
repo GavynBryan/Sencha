@@ -3,6 +3,7 @@
 #include "data/DataAssetFiles.h"
 #include "documents/DocumentSourceSet.h"
 #include "project/ProjectFileSteps.h"
+#include "properties/PropertyTree.h"
 #include "properties/AssetCandidates.h"
 
 #include <assets/cook/AssetFiles.h>
@@ -291,6 +292,15 @@ std::vector<std::string> DataDocumentStore::AssetPaths(AssetType type, std::stri
     for (AssetCandidate& candidate : FindAssetCandidates(Assets.Registry, type, dataSubtype))
         paths.push_back(std::move(candidate.Path));
     return paths;
+}
+
+std::vector<std::string> DataDocumentStore::AssetPathsFor(const std::vector<PropertyNode>& rows,
+                                                          std::string_view key) const
+{
+    const PropertyNode* row = FindProperty(rows, key);
+    return row != nullptr && row->Descriptor.Kind == PropertyKind::Asset
+        ? AssetPaths(row->Descriptor.Asset, row->Descriptor.DataSubtype)
+        : std::vector<std::string>{};
 }
 
 void DataDocumentStore::CommitEdit(DataDocument& document)

@@ -1,6 +1,7 @@
 #include "LogicGraphTick.h"
 
 #include "GraphStep.h"
+#include "HeardNow.h"
 
 #include <ecs/World.h>
 #include <logic/steps/KeptLogicSteps.h>
@@ -730,30 +731,7 @@ void LogicGraphTick::GoOnFromWaits()
 
 bool LogicGraphTick::WouldAct(const LogicHeardEvent& heard)
 {
-    for (std::uint16_t part = 0; part < Run.Parts.size(); ++part)
-    {
-        const LogicPartRun& run = Run.Parts[part];
-        if (run.Is != PartStatus::Running)
-            continue;
-        const CompiledLogicState& state = Run.StateOf(run);
-        const auto hears = [&](const CompiledHeardEvent& event) {
-            return event.Event.IsValid() && Hearing.Hears(event, heard, PlaceOf(run));
-        };
-        if (std::ranges::any_of(state.Exits, [&](const CompiledLogicExit& exit) { return hears(exit.Heard); }))
-            return true;
-        for (std::uint16_t step = state.FirstStep; step < state.FirstHold; ++step)
-        {
-            if (Run.StepOf(step).Kind->Part != LogicStepPart::Start)
-                continue;
-            const CompiledLogicStart& start = LogicBodyOf<CompiledLogicStart>(Run.StepOf(step));
-            if ((start.Restarts || FlowBegunAt(part, step) == kNoLogicFlow) && hears(start.Heard))
-                return true;
-        }
-    }
-    return std::ranges::any_of(Run.Flows, [&](const LogicFlow& flow) {
-        if (flow.Is != FlowStatus::Waiting)
-            return false;
-        const CompiledHeardEvent& event = LogicBodyOf<CompiledLogicWait>(Run.StepOf(flow.At)).Heard;
-        return event.Event.IsValid() && Hearing.Hears(event, heard, PlaceOf(flow));
+    return AnyEventHeardNow(Run, [&](const CompiledHeardEvent& event, LogicPlace place) {
+        return Hearing.Hears(event, heard, place);
     });
 }

@@ -1,26 +1,33 @@
 #pragma once
 
 #include "preview/TickPacer.h"
-#include "recording/PlayRecordingFile.h"
+#include "recording/PlayRecordingFeed.h"
 #include "replay/LogicPlayback.h"
+
+#include <recording/PlayRecordingReader.h>
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 
-// A recording of play opened in Kairo, GUI-free (docs/editor/kairo-workspace.md): the moment it is at, and which of
+// A recording of play watched in Kairo, GUI-free (docs/editor/kairo-workspace.md): the moment it is at, and which of
 // its lanes the graph on show is played from.
 class LogicReplay
 {
 public:
     // At its end, going on with the game while that still writes it. One that does not open leaves this as it was.
     [[nodiscard]] bool Open(const std::filesystem::path& file, std::string& error);
+    // The same of one that is no file.
+    void Watch(std::shared_ptr<PlayRecordingFeed> feed);
     void Close();
-    [[nodiscard]] bool IsOpen() const { return File.IsOpen(); }
-    [[nodiscard]] const PlayRecordingFile& Source() const { return File; }
-    [[nodiscard]] const PlayRecordingReader& Recording() const { return File.Recording(); }
+    [[nodiscard]] bool IsWatching(const PlayRecordingFeed& feed) const { return Feed.get() == &feed; }
+    [[nodiscard]] bool IsOpen() const { return Feed != nullptr; }
+    // Empty for one that is no file.
+    [[nodiscard]] const std::filesystem::path& File() const { return Path; }
+    [[nodiscard]] const PlayRecordingReader& Recording() const { return Feed != nullptr ? Feed->Recording() : None; }
 
     // Another number for each recording, for whoever keeps what it made of one.
     [[nodiscard]] std::uint64_t Opening() const { return Openings; }
@@ -45,7 +52,8 @@ public:
     [[nodiscard]] double SecondsOf(std::uint64_t tick) const;
     [[nodiscard]] std::uint64_t TickAt(double seconds) const;
     void GoTo(std::uint64_t tick);
-    // To the next moment at which this graph did anything, or the one before.
+    // To the next moment at which this graph did anything, or the one before. At the end, one that goes on when it is
+    // asked to is asked.
     void StepForward();
     void StepBack();
 
@@ -53,6 +61,7 @@ public:
     [[nodiscard]] bool IsLive() const { return Live; }
     void GoLive();
     [[nodiscard]] bool IsPlaying() const { return Pace.IsPlaying(); }
+    // At the end, on from there where it can be asked to go on, and from the start again otherwise.
     void Play();
     void Pause() { Pace.Pause(); }
     // Where it is and whether it goes on, for whoever may want to be back there.
@@ -69,11 +78,14 @@ public:
 
 private:
     void Show(std::uint64_t tick);
+    [[nodiscard]] double TicksPerSecond() const;
     void TakeLane(std::optional<std::uint32_t> lane);
     // At the end of what is recorded, to the lane of what the one shown was of when that has come back anew.
     void FollowIntoNewLanes();
 
-    PlayRecordingFile File;
+    std::shared_ptr<PlayRecordingFeed> Feed;
+    std::filesystem::path Path;
+    PlayRecordingReader None;
     std::optional<std::uint32_t> Played;
     LogicPlayback OfLane;
     // Lanes looked at for one to follow into.

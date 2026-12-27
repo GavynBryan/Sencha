@@ -39,6 +39,9 @@ World (`PlayRecordingSourcesOf(world).Set`), and a recorder knows none by name.
 | `ability` | `AbilityTrace` | `abilities/AbilityTraceWords.h` |
 | `animation.rig` | The decisions of each rig that is traced (`anim.trace`) | `anim/AnimDecisionRecording.h` |
 
+A rehearsal in Kairo is recorded in memory by the same writer, with a lane of kind
+`logic.rehearsal` for what the person did.
+
 To add one: keep the history in a `BoundedRing`, and register a function that visits what
 is new with `BoundedRing::ForEachSince(writer.SeenOf(name), …)`, opens a lane for each
 thing that ran with `writer.Lane(key, describe)`, adds a `PlayRecord` for each thing it

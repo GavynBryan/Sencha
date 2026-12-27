@@ -3,7 +3,18 @@
 #include "json/JsonObjectEdit.h"
 #include "properties/SettingProperties.h"
 
+#include <algorithm>
 #include <format>
+#include <vector>
+
+namespace
+{
+double AllowedNumberNearestZero(const DataFieldSchema& field)
+{
+    const double atLeast = std::max(0.0, field.Numeric.Minimum.value_or(0.0));
+    return std::min(atLeast, field.Numeric.Maximum.value_or(atLeast));
+}
+} // namespace
 
 const JsonValue& UnwrappedAuthoredConstant(const JsonValue& argument)
 {
@@ -35,18 +46,19 @@ std::string AuthoredConstantText(const JsonValue& argument)
 
 JsonValue DefaultAuthoredConstant(const DataFieldSchema& field)
 {
-    const DataFieldKind kind = UnwrapDataField(field).Kind;
+    const DataFieldSchema& shown = UnwrapDataField(field);
+    const DataFieldKind kind = shown.Kind;
     if (IsNumberKind(kind))
-        return *AuthoredConstantFromText(field, "0");
+        return *AuthoredConstantFromText(field, NumberText(AllowedNumberNearestZero(shown)));
     if (kind == DataFieldKind::Bool)
         return *AuthoredConstantFromText(field, "false");
     if (kind == DataFieldKind::Vector)
     {
-        const std::string& widget = UnwrapDataField(field).Editor.Widget;
-        if (widget == "direction")
-            return *AuthoredConstantFromText(field, "0, 0, 1");
-        return *AuthoredConstantFromText(field, widget == "color" ? "1, 1, 1" : "0, 0, 0");
+        std::vector<double> parts(shown.VectorLength, shown.Editor.Widget == "color" ? 1.0 : 0.0);
+        if (shown.Editor.Widget == "direction" && !parts.empty())
+            parts.back() = 1.0;
+        return JsonValue(JsonValue::Object{ { "const", JsonValue(JsonValue::Array(parts.begin(), parts.end())) } });
     }
-    const std::vector<DataEnumChoice>& choices = UnwrapDataField(field).EnumChoices;
+    const std::vector<DataEnumChoice>& choices = shown.EnumChoices;
     return *AuthoredConstantFromText(field, choices.empty() ? std::string_view() : choices.front().Value);
 }

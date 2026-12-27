@@ -37,7 +37,8 @@ std::vector<PropertyNode> LogicReplayProperties::Nodes() const
     if (!Replay.IsOpen())
         return nodes;
     const PlayRecordingReader& recording = Replay.Recording();
-    nodes.push_back(NoteProperty("file", "File", Replay.Source().File().filename().string()));
+    if (!Replay.File().empty())
+        nodes.push_back(NoteProperty("file", "File", Replay.File().filename().string()));
     if (!Replay.Lane())
     {
         nodes.push_back(NoteProperty("lane", "Ran", "This graph is not in the recording."));
