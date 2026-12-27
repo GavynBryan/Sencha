@@ -423,6 +423,16 @@ TEST(ShotPastOpening, OfTwoOpeningsSideBySideItGoesThroughTheOneTheGunIsIn)
 
 namespace
 {
+// Where the ray ran, stretch by stretch, comes to where it struck.
+void ExpectStretchesLeadToTheHit(const OwnedRaycastHit& ray)
+{
+    ASSERT_TRUE(ray.Ray.Hit.Hit);
+    const OwnedRayStretch& last = ray.Last();
+    ExpectAt(last.End(), ray.Ray.Hit.Point, "the end of its last stretch");
+    EXPECT_NEAR(ray.First.Length + (ray.Beyond ? ray.Beyond->Length : 0.0f), ray.Ray.Hit.Distance, kNear);
+    EXPECT_EQ(last.PastLink, ray.Ray.Through ? ray.Ray.Through->Link : EntityId{});
+}
+
 struct RaysAtOpenings : OpeningsInWalls
 {
     using OpeningsInWalls::OpeningsInWalls;
@@ -430,9 +440,10 @@ struct RaysAtOpenings : OpeningsInWalls
     LinkedRaycastHit Ray(const Vec3d& held, const Vec3d& aim)
     {
         const std::array<EntityId, 1> ignored{ Shooter };
-        return RaycastFromOwner(Entities(), Shooter, PhysicsQueries(Physics), &Sets, Muzzle(held), Toward(aim), 30.0f,
-                                { .IgnoreEntities = ignored })
-            .Ray;
+        const OwnedRaycastHit ray = RaycastFromOwner(Entities(), Shooter, PhysicsQueries(Physics), &Sets, Muzzle(held),
+                                                     Toward(aim), 30.0f, { .IgnoreEntities = ignored });
+        ExpectStretchesLeadToTheHit(ray);
+        return ray.Ray;
     }
 };
 
@@ -560,6 +571,25 @@ TEST(ShotPastOpening, ARayByAnEndThatLetsNobodyInSaysWhichOpeningWasTheLastBefor
     }
 }
 
+TEST(ShotPastOpening, ARayThatStrikesWhatStandsInTheOpeningRanNoWayBeyondIt)
+{
+    OpeningsInWalls scene;
+    constexpr float kHalf = 0.1f;
+    const EntityId inTheOpening = scene.Box(scene.HallDoor.Position, Vec3d(kHalf, kHalf, kHalf), scene.HallDoor.Rotation);
+    scene.BuildSets();
+    scene.Stand(scene.RoomDoor, 0.5f);
+    const std::array<EntityId, 1> ignored{ scene.Shooter };
+    const OwnedRaycastHit ray =
+        RaycastFromOwner(scene.Entities(), scene.Shooter, PhysicsQueries(scene.Physics), &scene.Sets,
+                         scene.Muzzle(kIn * 0.2f), scene.Toward(kIn), 30.0f, { .IgnoreEntities = ignored });
+    ASSERT_TRUE(ray.Ray.Hit.Hit);
+    EXPECT_EQ(ray.Ray.Hit.Entity, inTheOpening);
+    EXPECT_NEAR(ray.First.Length, 0.3f - kHalf, kNear);
+    ASSERT_TRUE(ray.Beyond);
+    EXPECT_NEAR(ray.Beyond->Length, 0.0f, kNear);
+    EXPECT_EQ(ray.Beyond->PastLink, scene.Door().Link);
+}
+
 // The two ends of one link face each other half a metre apart, so that going in at one comes out of the other and leads
 // in again.
 TEST(ShotPastOpening, ARayThatStartsPastAsManyOpeningsAsArePassedSaysWhichWasTheLastBeforeItsHit)
@@ -579,9 +609,11 @@ TEST(ShotPastOpening, ARayThatStartsPastAsManyOpeningsAsArePassedSaysWhichWasThe
     const auto rayFrom = [&](float beyond, const Vec3d& direction) {
         const std::array<EntityId, 1> ignored{ scene.Shooter };
         const float reach = kFromTheDoor + kApart * static_cast<float>(kMostOpeningsToAHeldPoint - 1) + beyond;
-        return RaycastFromOwner(scene.Entities(), scene.Shooter, PhysicsQueries(scene.Physics), nullptr,
-                                alongTheRow(-kFromTheDoor + reach), direction, 30.0f, { .IgnoreEntities = ignored })
-            .Ray;
+        const OwnedRaycastHit ray =
+            RaycastFromOwner(scene.Entities(), scene.Shooter, PhysicsQueries(scene.Physics), nullptr,
+                             alongTheRow(-kFromTheDoor + reach), direction, 30.0f, { .IgnoreEntities = ignored });
+        ExpectStretchesLeadToTheHit(ray);
+        return ray.Ray;
     };
     const Vec3d in(0.0f, 0.0f, 1.0f);
     {
@@ -715,6 +747,15 @@ TEST(ShotPastOpening, ATracePastTwoOpeningsHasTheUpThatBothMake)
             ExpectUpAtTheHit(scene.Trace(kIn * 0.6f, kIn), scene.AnnexTarget, inTheAnnex);
             ExpectUpAtTheHit(scene.Trace(kGunAhead, kOut), scene.HallWall, inTheHall);
             ExpectUpAtTheHit(scene.Trace(kIn * 0.6f, kOut), scene.RoomTarget, here);
+
+            constexpr float kShortOfTheTarget = 1.0f;
+            const std::optional<PhysicsTraceAnswer> missed =
+                PhysicsQueryOperations(scene.Physics, scene.Entities(), &scene.Sets)
+                    .Trace(scene.Muzzle(kGunAhead), scene.Toward(kIn), kShortOfTheTarget, scene.Shooter);
+            ASSERT_TRUE(missed && !missed->Hit);
+            const float pastTheWindow = GunsReachFrom(0.3f) - scene.kDoorToWindow + kShortOfTheTarget;
+            ExpectAt(missed->Point, kAnnexDoor.TransformPoint(kOut * pastTheWindow), "where it ended");
+            EXPECT_TRUE(SameBytes(missed->Up, UpOf(inTheAnnex)));
         }
 }
 

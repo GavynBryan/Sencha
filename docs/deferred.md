@@ -3091,7 +3091,8 @@ described in `docs/navigation/runtime.md`, "Agents".
   `PlaceOf` and `GivePulseCue`.
 - **Consumer:** an ability that fills an `entities` local from `physics.overlap`, applies an effect to each and shows a
   spark on each.
-- **Trigger:** the change that puts each cue of a pulse at its own place (`AbilityPulseCues`) is on main.
+- **Trigger:** the next change to a cue op's fields or to `AbilityPulseCues`, and in any case before an ability that shows a
+  cue on each of several is written.
 
 ## A projectile's crossing time when it stops in the tick
 

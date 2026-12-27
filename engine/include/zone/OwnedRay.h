@@ -66,8 +66,9 @@ struct OwnedRaycastHit
     // `Distance`, `Exit` and `ExitDirection` are where the ray began to run in the space of the hit: at its start, when
     // it started past that opening and met no other.
     LinkedRaycastHit Ray;
+    // From where it started to the opening it went through, or to its end if it went through none.
     OwnedRayStretch First;
-    // From the opening the ray went through on its way, if it did.
+    // From that opening to its end. No length for a hit on something that stands in the opening.
     std::optional<OwnedRayStretch> Beyond;
 
     [[nodiscard]] const OwnedRayStretch& Last() const { return Beyond ? *Beyond : First; }

@@ -37,7 +37,7 @@ struct EnumSchema<TraceTriggers>
 
 // What physics.trace answers. `Entity` may be invalid on a hit, for a body no entity owns.
 // `Point` on a miss is where the ray ended.
-// `Link` is the world link the ray passed through on its way, point and normal past it.
+// `Link` is the last world link between the ignored entity and a hit, point and normal past it. None on a miss.
 struct SENCHA_RECORD PhysicsTraceAnswer
 {
     SENCHA_FIELD("hit")
@@ -96,8 +96,8 @@ public:
     SENCHA_CATEGORY("Physics")
     SENCHA_DESCRIPTION("The first body a ray strikes, through a world link for one hop. The ignored entity is taken "
                        "for whoever holds the origin: within 2.5 m of it, an origin past a link's opening that it is not "
-                       "through starts on the far side. Up is which way is up at the point for that entity: what it "
-                       "lets go of there falls the other way. With no ignored entity it is zero.")
+                       "through starts on the far side. Up is which way is up at the point for that entity, against the "
+                       "way things it lets go of there fall. With no living ignored entity it is zero.")
     std::optional<PhysicsTraceAnswer> Trace(
         SENCHA_ARG("origin") SENCHA_LABEL("Origin") SENCHA_HELD_POINT Vec3d origin,
         SENCHA_ARG("direction") SENCHA_LABEL("Direction") Vec3d direction,
