@@ -78,11 +78,13 @@ public:
     {
         return HoldsFile(file) && !file.filename().string().ends_with(".sscene");
     }
+    void FileMoved(const MovedFile& moved) override { Moved.push_back(moved); }
     void NamesRewritten(const std::filesystem::path& file) override { Rewritten.push_back(file.filename().string()); }
 
     DocumentSourceSet& Journal;
     std::set<std::string> Held;
     std::vector<std::string> Rewritten;
+    std::vector<MovedFile> Moved;
 };
 
 struct Fixture
@@ -200,22 +202,61 @@ TEST(ProjectFileSteps, FilesMadeTogetherAreOneStepAndNoneIsMadeWhenOneCannotBe)
 {
     Project project;
     project.Write("m/taken.smat", "{}");
+    project.Write("blocked", "a file where a folder would go");
     Fixture files(project);
-    const NewAssetFile guard{ "asset://p/guard.sscene", "{ format_version: 3, entities: [] }" };
-    const NewAssetFile profile{ "asset://d/guard.sdata", "{ \"id\": \"00000000000000a1\", \"data\": {} }" };
+    const NewAssetFile guard{ "asset://p/guard.sscene", AssetId{ 0xa7 }, "{ format_version: 3, entities: [] }" };
+    const NewAssetFile profile{ "asset://d/guard.sdata", AssetId{ 0xb8 },
+                                "{ \"id\": \"00000000000000a1\", \"data\": {} }" };
+    const auto with = [&](const std::string& path) { return std::vector{ guard, NewAssetFile{ path, AssetId{ 0xc9 }, "{}" } }; };
 
-    EXPECT_NE(files.Steps.Make("New", std::vector{ guard, NewAssetFile{ "asset://m/taken.smat", "{}" } }), "");
-    EXPECT_NE(files.Steps.Make("New", std::vector{ guard, guard }), "") << "two files cannot go to one place";
+    EXPECT_NE(files.Steps.Make("New", with("asset://m/taken.smat")), "");
+    EXPECT_NE(files.Steps.Make("New", with(guard.AssetPath)), "") << "two files cannot go to one place";
+    EXPECT_NE(files.Steps.Make("New", with("asset://blocked/new.smat")), "") << "one that cannot be written";
+    EXPECT_NE(files.Steps.Make("New", with("asset://../outside.smat")), "") << "nor outside the project";
     EXPECT_FALSE(project.Exists("p/guard.sscene"));
+    EXPECT_FALSE(project.Exists("../outside.smat"));
+    EXPECT_FALSE(files.Journal.CanUndo());
+    files.Changes.clear();
 
     ASSERT_EQ(files.Steps.Make("New", std::vector{ guard, profile }), "");
-    EXPECT_EQ(ReadStatedId(project.Root / "p/guard.sscene"), AssetIdOfPath(guard.AssetPath));
-    EXPECT_EQ(ReadStatedAssetId(project.Root / "d/guard.sdata"), AssetIdOfPath(profile.AssetPath));
+    EXPECT_EQ(ReadStatedId(project.Root / "p/guard.sscene"), guard.Id);
+    EXPECT_EQ(ReadStatedAssetId(project.Root / "d/guard.sdata"), profile.Id);
     EXPECT_EQ(files.Changes, (std::vector<std::string>{ "+asset://p/guard.sscene", "+asset://d/guard.sdata" }));
 
     files.Journal.Undo();
     EXPECT_FALSE(project.Exists("p/guard.sscene"));
     EXPECT_FALSE(project.Exists("d/guard.sdata"));
+}
+
+TEST(ProjectFileSteps, FilesMadeComeBackWithWhatWasWrittenInThemSince)
+{
+    Project project;
+    Fixture files(project);
+    ASSERT_EQ(files.Steps.Make("New", std::vector{ NewAssetFile{ "asset://a.smat", AssetId{ 0xa7 }, "{}" },
+                                                   NewAssetFile{ "asset://b.smat", AssetId{ 0xb8 }, "{}" } }),
+              "");
+    project.Write("a.smat", "{ \"edited\": true }");
+    files.Open.Moved.clear();
+
+    files.Journal.Undo();
+    ASSERT_EQ(files.Open.Moved.size(), 2u) << "a document open on either follows it";
+    EXPECT_EQ(files.Open.Moved[0].FromAsset, "asset://b.smat");
+
+    files.Journal.Redo();
+    EXPECT_EQ(project.Read("a.smat"), "{ \"edited\": true }");
+    EXPECT_TRUE(project.Exists("b.smat"));
+}
+
+TEST(ProjectFileSteps, ANewFileNeverTakesTheIdOfOneThatMovedAway)
+{
+    Project project;
+    const AssetId born = AssetIdOfPath("asset://m/stone.smat");
+    project.Write("m/old_stone.smat", "{ \"id\": \"" + AssetIdToString(born) + "\" }");
+    Fixture files(project);
+    EXPECT_NE(files.Steps.FreeIdAt("asset://m/stone.smat"), born);
+
+    ASSERT_EQ(files.Steps.Duplicate("asset://m/old_stone.smat", "asset://m/stone.smat"), "");
+    EXPECT_NE(ReadStatedAssetId(project.Root / "m/stone.smat"), born);
 }
 
 TEST(ProjectFileSteps, ATrashedFileLeavesTheProjectUntilUndone)

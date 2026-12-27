@@ -13,8 +13,9 @@ namespace
 {
 constexpr AssetId kGuardId{ 0xa1 };
 constexpr AssetId kBrainId{ 0xb2 };
-const DerivedAsset kScene{ "asset://prefabs/guard.sscene", kGuardId, "asset://prefabs/archer.sscene" };
-const DerivedAsset kBrain{ "asset://data/guard.sdata", kBrainId, "asset://data/archer.sdata" };
+constexpr AssetId kMovedAwayId{ 0xe5 };
+const DerivedAsset kScene{ "asset://prefabs/guard.sscene", kGuardId, "asset://prefabs/archer.sscene", AssetId{ 0xa9 } };
+const DerivedAsset kBrain{ "asset://data/guard.sdata", kBrainId, "asset://data/archer.sdata", AssetId{ 0xb9 } };
 
 class Scenes final : public ISceneSourceLookup
 {
@@ -63,7 +64,7 @@ struct PrefabDerivationTest : ::testing::Test
     {
         std::string error;
         const std::vector along{ kBrain };
-        std::optional<std::string> text = DerivedSceneText(derivation, kScene, along, Sources, Rules, error);
+        std::optional<std::string> text = DerivedSceneText(derivation, kScene, along, Content, error);
         EXPECT_TRUE(text.has_value()) << error;
         Text = text.value_or("");
         Sources.Add(kScene.To, Text);
@@ -85,6 +86,14 @@ struct PrefabDerivationTest : ::testing::Test
 
     Scenes Sources;
     NoRules Rules;
+    // The project as it is: the guard's brain goes by its id wherever a reference says it is.
+    PrefabContent Content{ Sources, Rules, [](AssetRef ref) {
+        if (ref.Id == kBrainId)
+            ref.Path = kBrain.From;
+        else if (ref.Id == kMovedAwayId)
+            ref.Path = "asset://data/moved_away.sdata";
+        return ref;
+    } };
     std::string Text;
 };
 } // namespace
@@ -114,20 +123,79 @@ TEST_F(PrefabDerivationTest, ACopyKeepsWhatItWasMadeWith)
 
 TEST_F(PrefabDerivationTest, AReferenceByIdTakesTheNewIdToo)
 {
-    // The id wins over the path when a reference is read, so an old id would go on naming the original.
-    Sources.Add(kScene.From, Guard("{ id: '00000000000000b2', path: 'asset://data/moved_since.sdata' }", 50));
+    // An id nothing has any more leaves the path to say which asset is meant.
+    for (const std::string_view brain : { "{ id: '00000000000000b2', path: 'asset://data/moved_since.sdata' }",
+                                          "{ id: '00000000000000b2' }",
+                                          "{ id: '00000000000000ff', path: 'asset://data/guard.sdata' }" })
+        for (const PrefabDerivation derivation : { PrefabDerivation::Variant, PrefabDerivation::Copy })
+        {
+            Sources.Add(kScene.From, Guard(brain, 50));
+            const Json5Value made = Made(derivation);
+            EXPECT_EQ(BrainOf(made, "id"), AssetIdToString(kBrain.ToId)) << brain;
+            EXPECT_EQ(BrainOf(made, "path"), kBrain.To) << brain;
+        }
+}
+
+TEST_F(PrefabDerivationTest, AReferenceToAnAssetThatMovedAwayIsLeftAlone)
+{
+    // Its path is where that asset used to be, and names the brain only by chance; nothing here uses the brain.
+    Sources.Add(kScene.From, Guard("{ id: '00000000000000e5', path: 'asset://data/guard.sdata' }", 50));
     for (const PrefabDerivation derivation : { PrefabDerivation::Variant, PrefabDerivation::Copy })
     {
-        const Json5Value made = Made(derivation);
-        EXPECT_EQ(BrainOf(made, "id"), AssetIdToString(AssetIdOfPath(kBrain.To)));
-        EXPECT_EQ(BrainOf(made, "path"), kBrain.To);
+        std::string error;
+        const std::vector along{ kBrain };
+        EXPECT_FALSE(DerivedSceneText(derivation, kScene, along, Content, error).has_value());
+        EXPECT_NE(error.find("archer.sdata"), std::string::npos) << error;
     }
+}
+
+TEST_F(PrefabDerivationTest, ACopyNamesItsOwnWhereTheOriginalOnlyInheritsIt)
+{
+    Sources.Add("asset://prefabs/base.sscene", Guard("'asset://data/guard.sdata'", 50));
+    Sources.Add("asset://prefabs/thinking.sscene",
+                "{ format_version: 3, entities: [ { id: '00000000000000f1', components: {"
+                " Brain: { profile: 'asset://data/guard.sdata' } } } ] }");
+    Sources.Add("asset://prefabs/bare.sscene", Guard("'asset://data/other.sdata'", 50));
+
+    const std::string base = "{ format_version: 3, abstract: true, extends: 'asset://prefabs/base.sscene', patch: {"
+                             " '00000000000000c1': { Health: { base: 70 }, Brain: { mood: 'calm' } } } }";
+    const std::string fragment = "{ format_version: 3, extends: 'asset://prefabs/bare.sscene',"
+                                 " includes: [ 'asset://prefabs/thinking.sscene' ],"
+                                 " patch: { '00000000000000c1': { Health: { base: 70 }, Brain: { mood: 'calm' } } } }";
+    for (const std::string& original : { base, fragment })
+    {
+        Sources.Add(kScene.From, original);
+        const Json5Value made = Made(PrefabDerivation::Copy);
+        EXPECT_EQ(BrainOf(made, "path"), kBrain.To) << Text;
+        EXPECT_EQ(made.Find("Brain")->Find("mood")->Text, "calm") << "what the original says is kept";
+        EXPECT_EQ(HealthOf(made), 70.0);
+        EXPECT_FALSE(Sources.Find(kScene.To)->Abstract) << "a copy is there to be used";
+    }
+}
+
+TEST_F(PrefabDerivationTest, ACopyNamesItsOwnInsideAPlacedPrefab)
+{
+    Sources.Add("asset://prefabs/rider.sscene", Guard("'asset://data/guard.sdata'", 50));
+    Sources.Add(kScene.From, "{ format_version: 3, entities: [], instances: [ { id: '00000000000000d1',"
+                             " source: 'asset://prefabs/rider.sscene',"
+                             " entity_ids: { '00000000000000c1': '00000000000000d2' },"
+                             " patch: { '00000000000000c1': { Health: { base: 70 } } } } ] }");
+    std::string error;
+    const std::vector along{ kBrain };
+    const std::optional<std::string> text = DerivedSceneText(PrefabDerivation::Copy, kScene, along, Content, error);
+    ASSERT_TRUE(text.has_value()) << error;
+    Sources.Add(kScene.To, *text);
+    const auto made = ResolveSceneComposition(*Sources.Find(kScene.To), Sources, &error, &Rules);
+    ASSERT_TRUE(made.has_value()) << error;
+    ASSERT_EQ(made->Entities.size(), 2u) << *text;
+    EXPECT_EQ(BrainOf(made->Entities[1].Components, "path"), kBrain.To) << *text;
+    EXPECT_EQ(HealthOf(made->Entities[1].Components), 70.0);
 }
 
 TEST_F(PrefabDerivationTest, AnOriginalThatIsNotThereIsSaid)
 {
     std::string error;
     const DerivedAsset gone{ "asset://prefabs/gone.sscene", AssetId{ 0xd4 }, "asset://prefabs/new.sscene" };
-    EXPECT_FALSE(DerivedSceneText(PrefabDerivation::Variant, gone, {}, Sources, Rules, error).has_value());
+    EXPECT_FALSE(DerivedSceneText(PrefabDerivation::Variant, gone, {}, Content, error).has_value());
     EXPECT_NE(error.find("gone.sscene"), std::string::npos) << error;
 }

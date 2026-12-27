@@ -3,10 +3,10 @@
 #include "data/DataDocumentStore.h"
 #include "decision/DecisionProfileData.h"
 #include "project/ProjectFileSteps.h"
-#include "project/ReferenceIndex.h"
-#include "scene_source/Json5Writer.h"
+#include "scene_source/Json5Convert.h"
 #include "text/PathLeaf.h"
 
+#include <core/assets/AssetRefCodec.h>
 #include <core/json/JsonFormat.h>
 
 #include <algorithm>
@@ -18,15 +18,24 @@ namespace
 std::optional<std::string> DerivedDefinitionText(PrefabDerivation how, const DerivedAsset& definition,
                                                  const DataDocumentStore& documents, std::string& error)
 {
-    const std::optional<JsonValue> root = documents.CurrentRoot(definition.From);
+    if (const DataDocument* open = documents.Find(definition.From);
+        how == PrefabDerivation::Copy && open != nullptr && (open->IsDirty() || open->IsEditing()))
+    {
+        error = std::format("{} has unsaved changes; save them first.", PathLeaf(definition.From));
+        return std::nullopt;
+    }
+    std::optional<JsonValue> root = documents.CurrentRoot(definition.From);
     const DataAssetTypeRegistration* type = documents.Types().Find(documents.SubtypeOf(definition.From));
-    if (!root.has_value() || type == nullptr)
+    if (!root.has_value() || !root->IsObject() || type == nullptr)
     {
         error = std::format("{} could not be read.", PathLeaf(definition.From));
         return std::nullopt;
     }
-    return how == PrefabDerivation::Copy ? JsonFormat(*root)
-                                         : VariantDefinitionText(type->Name, type->CurrentVersion, definition);
+    if (how == PrefabDerivation::Variant)
+        return VariantDefinitionText(type->Name, type->CurrentVersion, definition);
+    // A new prefab uses its copy, which an abstract one could not be.
+    std::erase_if(root->AsObject(), [](const auto& member) { return member.first == "abstract"; });
+    return JsonFormat(*root);
 }
 } // namespace
 
@@ -47,7 +56,7 @@ std::optional<std::vector<NamedDefinition>> DefinitionsOfPrefab(std::string_view
 
     std::vector<NamedDefinition> definitions;
     for (const ResolvedSceneEntity& entity : composed->Entities)
-        for (const AssetRef& written : ReferencesIn(Json5Write(entity.Components)))
+        for (const AssetRef& written : CollectAssetRefs(Json5ToJson(entity.Components)))
         {
             const AssetRef named = documents.Current(written);
             const std::string subtype = documents.SubtypeOf(named.Path);
@@ -63,17 +72,22 @@ std::string MakePrefab(const PrefabOrder& order, ISceneSourceLookup& sources, co
                        const DataDocumentStore& documents, ProjectFileSteps& files)
 {
     std::string error;
+    DerivedAsset prefab = order.Scene;
+    prefab.ToId = files.FreeIdAt(prefab.To);
+    std::vector<DerivedAsset> along = order.Along;
     std::vector<NewAssetFile> made;
-    for (const DerivedAsset& definition : order.Along)
+    for (DerivedAsset& definition : along)
     {
+        definition.ToId = files.FreeIdAt(definition.To);
         std::optional<std::string> text = DerivedDefinitionText(order.How, definition, documents, error);
         if (!text.has_value())
             return error;
-        made.push_back({ definition.To, std::move(*text) });
+        made.push_back({ definition.To, definition.ToId, std::move(*text) });
     }
-    std::optional<std::string> scene = DerivedSceneText(order.How, order.Scene, order.Along, sources, rules, error);
+    const PrefabContent content{ sources, rules, [&](AssetRef ref) { return documents.Current(std::move(ref)); } };
+    std::optional<std::string> scene = DerivedSceneText(order.How, prefab, along, content, error);
     if (!scene.has_value())
         return error;
-    made.push_back({ order.Scene.To, std::move(*scene) });
-    return files.Make(std::format("New {}", PathLeaf(order.Scene.To)), made);
+    made.push_back({ prefab.To, prefab.ToId, std::move(*scene) });
+    return files.Make(std::format("New {}", PathLeaf(prefab.To)), made);
 }

@@ -40,6 +40,8 @@ std::string_view NameWithFolder(std::string_view assetPath)
 // The files an order makes, as places in the project.
 std::string FilesOf(const PrefabOrder& order)
 {
+    if (order.Scene.To.empty())
+        return "None until it has a name";
     std::string files(ContentRelativePath(order.Scene.To));
     for (const DerivedAsset& definition : order.Along)
         files += std::format(", {}", ContentRelativePath(definition.To));
@@ -63,6 +65,8 @@ PrefabOrder PrefabCreation::Order() const
 {
     const std::string scene = RenamedPath(Original, WithoutExtension(Path, kSceneExtension));
     PrefabOrder order{ .How = How, .Scene = { Original, OriginalId, scene }, .Along = {} };
+    if (scene.empty())
+        return order;
     const std::string_view name = WithoutExtension(PathLeaf(scene), kSceneExtension);
     for (const NamedDefinition& definition : Definitions)
     {
@@ -84,7 +88,7 @@ std::vector<PropertyNode> PrefabCreation::Nodes() const
     prefab.Children.push_back(TextProperty("path", "Name", Path, "Where it goes in the project: a slash puts it in another folder"));
     prefab.Children.push_back(ChoiceProperty(
         "how", "Make a", kDerivations, static_cast<std::size_t>(How),
-        "A variant follows later changes to the original, except where you change it. A copy stands alone."));
+        "A variant follows later changes to the original, except where you change it. A copy does not."));
     std::vector<PropertyNode> nodes{ std::move(prefab) };
     if (!Definitions.empty())
     {

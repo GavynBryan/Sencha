@@ -40,6 +40,14 @@ TEST_F(PrefabCreationTest, WhatComesAlongTakesThePrefabsNameInItsOwnFolder)
     EXPECT_EQ(Made->Along[0].To, "asset://data/combat/archer.sdata");
 }
 
+TEST_F(PrefabCreationTest, ItAsksAboutThePrefabItWasBegunFor)
+{
+    EXPECT_TRUE(Card.IsAskingAbout(kGuard));
+    EXPECT_FALSE(Card.IsAskingAbout("asset://prefabs/other.sscene"));
+    Card.Cancel();
+    EXPECT_FALSE(Card.IsAskingAbout("")) << "an unsaved level is no prefab it could ask about";
+}
+
 TEST_F(PrefabCreationTest, TwoOfOneFolderDoNotTakeOneName)
 {
     ASSERT_EQ(Card.CommitEdit("path", "prefabs/archer"), PropertyEditResult::Applied);
@@ -61,6 +69,7 @@ TEST_F(PrefabCreationTest, WhyItWasNotMadeIsSaid)
 
     Made.reset();
     ASSERT_EQ(Card.CommitEdit("path", " / "), PropertyEditResult::Applied);
+    EXPECT_TRUE(Card.Order().Along.empty());
     EXPECT_EQ(Card.Act("create", "create", {}), PropertyEditResult::Refused);
     EXPECT_FALSE(Made.has_value()) << "a prefab with no name is not asked for";
 }

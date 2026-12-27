@@ -15,6 +15,9 @@ class AssetKindRegistry;
 #include <unordered_set>
 #include <vector>
 
+// The id a file at `assetPath` is born with, or the first one after it that is not `taken`.
+[[nodiscard]] AssetId FreeIdFor(std::string_view assetPath, const std::unordered_set<AssetId>& taken);
+
 // One thing adopting a project's files does (docs/assets/pipeline.md, Decision A).
 struct AdoptionStep
 {

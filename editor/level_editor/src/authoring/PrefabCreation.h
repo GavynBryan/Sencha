@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // A data definition a prefab names, and whether a new prefab made from it has its own unless told otherwise.
@@ -40,6 +41,7 @@ public:
     void Cancel() { Original.clear(); }
     // From Begin until the prefab is made or given up.
     [[nodiscard]] bool IsAsking() const { return !Original.empty(); }
+    [[nodiscard]] bool IsAskingAbout(std::string_view prefab) const { return IsAsking() && Original == prefab; }
 
     [[nodiscard]] PrefabOrder Order() const;
 

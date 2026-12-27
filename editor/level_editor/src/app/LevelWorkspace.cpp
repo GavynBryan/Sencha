@@ -368,8 +368,10 @@ void LevelWorkspace::OfferPrefabCreation()
         return error.empty();
     });
     OfferAction(Catalog, ActionHandlers, { .Id = "file.new_from_this", .Label = "New Prefab from This", .Category = "File" },
-                { .Invoke = [this] { AfterSettlingChanges([this] { AskForPrefabFromThis(); }); },
-                  .Enabled = [this] { return !Workspace->World.FocusDocument().SourceAssetPath().empty(); } });
+                { .Invoke = [this] { AfterSaving([this] { AskForPrefabFromThis(); }); },
+                  .Enabled = [this] {
+                      return !Workspace->World.IsWorld() && !Workspace->World.FocusDocument().SourceAssetPath().empty();
+                  } });
 }
 
 void LevelWorkspace::AskForPrefabFromThis()
@@ -391,6 +393,8 @@ void LevelWorkspace::AskForPrefabFromThis()
 
 std::string LevelWorkspace::MakePrefabAndOpen(const PrefabOrder& order)
 {
+    if (LevelHasChanges())
+        return std::format("{} has unsaved changes; save them first.", LevelDocument->DocumentLabel(LevelDocumentSource::kKey));
     const std::span<const std::filesystem::path> roots = ProjectFiles->ContentRoots();
     SceneSourceCache sources({ roots.begin(), roots.end() });
     const EditorSceneComponentRules rules(Workspace->World.FocusDocument().GetRegistry().Components);
@@ -673,24 +677,42 @@ bool LevelWorkspace::HasStagedEdit() const
 
 void LevelWorkspace::AfterSettlingChanges(std::function<void()> proceed)
 {
-    std::vector<DocumentRef> changed;
-    LevelDocument->AppendChangedDocuments(changed);
-    AskAboutChanges(Prompts, !changed.empty(), LevelDocument->DocumentLabel(LevelDocumentSource::kKey),
+    AskAboutChanges(Prompts, LevelHasChanges(), LevelDocument->DocumentLabel(LevelDocumentSource::kKey),
                     [this, proceed = std::move(proceed)](DirtyDisposition disposition) {
-                        if (disposition == DirtyDisposition::Save)
-                        {
-                            // A save that did not write stops here; its follow-up says why.
-                            const DocumentSaveResult saved = Documents.Save(LevelDocument->Ref());
-                            if (saved.Status != DocumentSaveStatus::Saved
-                                && saved.Status != DocumentSaveStatus::SavedWithProblems)
-                                return;
-                        }
-                        else if (disposition == DirtyDisposition::Discard)
-                        {
+                        if (disposition == DirtyDisposition::Save && !SaveLevel())
+                            return;
+                        if (disposition == DirtyDisposition::Discard)
                             LevelDocument->DiscardDocument(LevelDocumentSource::kKey);
-                        }
                         proceed();
                     });
+}
+
+void LevelWorkspace::AfterSaving(std::function<void()> proceed)
+{
+    if (!LevelHasChanges())
+        return proceed();
+    Prompts.Ask({ .Title = "Unsaved changes",
+                  .Message = std::format("{} has unsaved changes, and a new prefab is made from what is saved.",
+                                         LevelDocument->DocumentLabel(LevelDocumentSource::kKey)),
+                  .Choices = { { "save", "Save" }, { "cancel", "Cancel" } },
+                  .Answer = [this, proceed = std::move(proceed)](std::string_view answer, std::string_view) {
+                      if (answer == "save" && SaveLevel())
+                          proceed();
+                  } });
+}
+
+bool LevelWorkspace::LevelHasChanges() const
+{
+    std::vector<DocumentRef> changed;
+    LevelDocument->AppendChangedDocuments(changed);
+    return !changed.empty();
+}
+
+bool LevelWorkspace::SaveLevel()
+{
+    // A save that did not write says why itself, in its follow-up.
+    const DocumentSaveStatus status = Documents.Save(LevelDocument->Ref()).Status;
+    return status == DocumentSaveStatus::Saved || status == DocumentSaveStatus::SavedWithProblems;
 }
 
 void LevelWorkspace::Tick(FrameUpdateContext& ctx)
@@ -819,6 +841,9 @@ void LevelWorkspace::ProcessFrame(double seconds)
                      NoticeClockNow());
     if (Files)
         Files->ProcessPending();
+    if (NewPrefab != nullptr && NewPrefab->IsAsking()
+        && !NewPrefab->IsAskingAbout(Workspace->World.FocusDocument().SourceAssetPath()))
+        NewPrefab->Cancel();
 
     if (CookRuntime != nullptr)
         CookRuntime->Update(RenderFeature != nullptr ? RenderFeature->FocusQueueBuilder() : nullptr);
@@ -894,7 +919,7 @@ WorkspaceSelectionFacet LevelWorkspace::Selection()
     if (Verbs == nullptr || Entities == nullptr || Uv == nullptr || Components == nullptr || Partition == nullptr || SceneSettings == nullptr
         || Lighting == nullptr)
         return {};
-    if (NewPrefab != nullptr && NewPrefab->IsAsking())
+    if (NewPrefab != nullptr && NewPrefab->IsAskingAbout(Workspace->World.FocusDocument().SourceAssetPath()))
         return { .Title = "New Prefab", .Sections = { { .Heading = {}, .Source = NewPrefab.get() } } };
     WorkspaceSelectionFacet selection = SelectionOf(*Workspace, { .Verbs = *Verbs,
                                                                   .Entities = *Entities,

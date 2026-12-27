@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <format>
 #include <fstream>
+#include <unordered_set>
 #include <utility>
 
 namespace
@@ -39,10 +40,22 @@ bool IsPathMember(std::string_view text, std::size_t quote)
 }
 
 // A new asset's text states the id it is born with, never one it came with.
-std::optional<std::string> StatingBirthId(std::string_view text, std::string_view assetPath, bool json5)
+std::optional<std::string> StatingBirthId(std::string_view text, AssetId id, bool json5)
 {
-    return StatingAssetId(WithoutStatedId(text, json5).value_or(std::string(text)), AssetIdOfPath(assetPath));
+    return StatingAssetId(WithoutStatedId(text, json5).value_or(std::string(text)), id);
 }
+
+// The file `assetPath` names in the content root `root`; nullopt when it names none, or climbs with "..".
+std::optional<std::filesystem::path> FileUnder(const std::filesystem::path& root, std::string_view assetPath)
+{
+    const std::filesystem::path place(ContentRelativePath(assetPath));
+    if (!assetPath.starts_with(kAssetPathPrefix) || !place.has_filename() || place.is_absolute()
+        || place != place.lexically_normal() || *place.begin() == "..")
+        return std::nullopt;
+    return (root / place).lexically_normal();
+}
+
+constexpr const char* kOutsideProject = "Name it somewhere in the project.";
 
 std::string Reference(AssetId id, std::string_view path)
 {
@@ -209,23 +222,18 @@ std::filesystem::path ProjectFileSteps::RootOf(const std::filesystem::path& file
     return Roots.empty() ? std::filesystem::path{} : Roots.front();
 }
 
-std::filesystem::path ProjectFileSteps::FileAt(const ProjectFile& source, std::string_view assetPath) const
-{
-    // A file moves within the root that holds it.
-    return (RootOf(source.FilePath) / std::string(ContentRelativePath(assetPath)))
-        .lexically_normal();
-}
-
 std::string ProjectFileSteps::Move(std::string_view assetPath, std::string_view toAssetPath)
 {
     std::optional<ProjectFile> source;
     if (std::string refused = Refusal(assetPath, OpenFiles::Follow, source); !refused.empty())
         return refused;
-    if (!toAssetPath.starts_with(kAssetPathPrefix) || toAssetPath == assetPath)
+    // A file moves within the root that holds it.
+    const std::optional<std::filesystem::path> place = FileUnder(RootOf(source->FilePath), toAssetPath);
+    if (!place.has_value() || toAssetPath == assetPath)
         return "Name it somewhere else in the project.";
     if (std::filesystem::path(std::string(toAssetPath)).extension().string() != source->FilePath.extension().string())
         return "A file keeps its kind: name it with the same extension.";
-    const std::filesystem::path target = FileAt(*source, toAssetPath);
+    const std::filesystem::path& target = *place;
     std::error_code ec;
     if (std::filesystem::exists(target, ec))
         return std::format("{} already exists.", toAssetPath);
@@ -269,7 +277,7 @@ std::string ProjectFileSteps::Move(std::string_view assetPath, std::string_view 
     const std::filesystem::path root = RootOf(source->FilePath);
     step.Changes = { { ProjectFileChange::Kind::Gone, std::string(assetPath), source->FilePath, root },
                      { ProjectFileChange::Kind::Appeared, std::string(toAssetPath), target, root } };
-    step.Moved = MovedFile{ std::string(assetPath), std::string(toAssetPath), source->FilePath, target };
+    step.Moved = { { std::string(assetPath), std::string(toAssetPath), source->FilePath, target } };
     Take(step, DocumentStep::Redo);
     Record(std::move(step));
     return {};
@@ -280,9 +288,10 @@ std::string ProjectFileSteps::Duplicate(std::string_view assetPath, std::string_
     std::optional<ProjectFile> source = FindProjectFile(Roots, assetPath);
     if (!source.has_value())
         return std::format("{} is not one of the project's files.", assetPath);
-    if (!toAssetPath.starts_with(kAssetPathPrefix))
-        return "Name it somewhere in the project.";
-    const std::filesystem::path target = FileAt(*source, toAssetPath);
+    const std::optional<std::filesystem::path> place = FileUnder(RootOf(source->FilePath), toAssetPath);
+    if (!place.has_value())
+        return kOutsideProject;
+    const std::filesystem::path& target = *place;
     std::error_code ec;
     if (std::filesystem::exists(target, ec))
         return std::format("{} already exists.", toAssetPath);
@@ -293,19 +302,21 @@ std::string ProjectFileSteps::Duplicate(std::string_view assetPath, std::string_
     if (std::string refused = ArriveAsNew(step, source->FilePath, target, toAssetPath, !Hooks.IsAsset || Hooks.IsAsset(*source));
         !refused.empty())
         return refused;
-    Take(step, DocumentStep::Redo);
+    if (std::string refused = TakeOrPutBack(step); !refused.empty())
+        return refused;
     Record(std::move(step));
     return {};
 }
 
 std::string ProjectFileSteps::Import(const std::filesystem::path& external, std::string_view toAssetPath)
 {
-    if (Roots.empty() || !toAssetPath.starts_with(kAssetPathPrefix))
-        return "Name it somewhere in the project.";
+    const std::optional<std::filesystem::path> place =
+        Roots.empty() ? std::nullopt : FileUnder(Roots.front(), toAssetPath);
+    if (!place.has_value())
+        return kOutsideProject;
     ProjectFile arriving;
     arriving.AssetPath = std::string(toAssetPath);
-    arriving.FilePath = (Roots.front() / std::string(ContentRelativePath(toAssetPath)))
-                            .lexically_normal();
+    arriving.FilePath = *place;
     arriving.Extension = ExtensionOf(arriving.FilePath);
     std::error_code ec;
     if (std::filesystem::exists(arriving.FilePath, ec))
@@ -318,7 +329,8 @@ std::string ProjectFileSteps::Import(const std::filesystem::path& external, std:
                                           !Hooks.IsAsset || Hooks.IsAsset(arriving));
         !refused.empty())
         return refused;
-    Take(step, DocumentStep::Redo);
+    if (std::string refused = TakeOrPutBack(step); !refused.empty())
+        return refused;
     Record(std::move(step));
     return {};
 }
@@ -331,31 +343,53 @@ std::string ProjectFileSteps::Make(std::string label, std::span<const NewAssetFi
     step.Label = std::move(label);
     for (const NewAssetFile& file : made)
     {
-        if (!file.AssetPath.starts_with(kAssetPathPrefix))
-            return "Name it somewhere in the project.";
-        const std::filesystem::path target =
-            (Roots.front() / std::string(ContentRelativePath(file.AssetPath))).lexically_normal();
-        const auto same = [&](const ProjectFileChange& change) { return change.File == target; };
+        const std::optional<std::filesystem::path> target = FileUnder(Roots.front(), file.AssetPath);
+        if (!target.has_value())
+            return kOutsideProject;
+        const auto same = [&](const ProjectFileChange& change) { return change.File == *target; };
         std::error_code ec;
-        if (std::filesystem::exists(target, ec) || std::ranges::any_of(step.Changes, same))
+        if (std::filesystem::exists(*target, ec) || std::ranges::any_of(step.Changes, same))
             return std::format("{} already exists.", file.AssetPath);
-        if (std::string refused = ArriveAsNewDocument(step, file.Text, target, file.AssetPath); !refused.empty())
-            return refused;
-        step.Changes.push_back({ ProjectFileChange::Kind::Appeared, file.AssetPath, target, Roots.front() });
+        std::optional<std::string> stated = StatingBirthId(file.Text, file.Id, ExtensionOf(*target) == kSceneSource);
+        if (!stated.has_value())
+            return std::format("{} would not be a document that can be read.", PathLeaf(file.AssetPath));
+        step.After.push_back({ *target, std::nullopt, std::move(stated) });
+        step.Changes.push_back({ ProjectFileChange::Kind::Appeared, file.AssetPath, *target, Roots.front() });
     }
-    Take(step, DocumentStep::Redo);
-    Record(std::move(step));
+    if (std::string refused = TakeOrPutBack(step); !refused.empty())
+        return refused;
+    Record(MadeStep(std::move(step.Label), std::move(step.Changes)));
     return {};
 }
 
-std::string ProjectFileSteps::ArriveAsNewDocument(Step& step, std::string_view text,
-                                                  const std::filesystem::path& target, std::string_view toAssetPath)
+std::string ProjectFileSteps::TakeOrPutBack(const Step& step)
 {
-    std::optional<std::string> stated = StatingBirthId(text, toAssetPath, ExtensionOf(target) == kSceneSource);
-    if (!stated.has_value())
-        return std::format("{} would not be a document that can be read.", PathLeaf(toAssetPath));
-    step.After.push_back({ target, std::nullopt, std::move(stated) });
-    return {};
+    if (Take(step, DocumentStep::Redo))
+        return {};
+    Take(step, DocumentStep::Undo);
+    return "The project's folder could not be written to.";
+}
+
+ProjectFileSteps::Step ProjectFileSteps::MadeStep(std::string label, std::vector<ProjectFileChange> made) const
+{
+    Step step;
+    step.Label = std::move(label);
+    for (const ProjectFileChange& file : made)
+    {
+        const std::filesystem::path trashed = TrashFolder() / ContentRelativePath(file.AssetPath);
+        step.Renames.push_back({ file.Root / trashed, file.File });
+        step.Moved.push_back({ AssetPathOf(trashed.generic_string()), file.AssetPath, file.Root / trashed, file.File });
+    }
+    step.Changes = std::move(made);
+    return step;
+}
+
+AssetId ProjectFileSteps::FreeIdAt(std::string_view assetPath) const
+{
+    std::unordered_set<AssetId> taken;
+    for (const ProjectFile& file : ScanProjectFiles(Roots))
+        taken.insert(AssetIdOf(file));
+    return FreeIdFor(assetPath, taken);
 }
 
 std::string ProjectFileSteps::ArriveAsNew(Step& step, const std::filesystem::path& from,
@@ -370,11 +404,18 @@ std::string ProjectFileSteps::ArriveAsNew(Step& step, const std::filesystem::pat
         step.After.push_back({ target, std::nullopt, bytes });
         return {};
     }
+    const AssetId id = FreeIdAt(toAssetPath);
     if (StatesIdInside(ExtensionOf(target)))
-        return ArriveAsNewDocument(step, *bytes, target, toAssetPath);
+    {
+        std::optional<std::string> stated = StatingBirthId(*bytes, id, ExtensionOf(target) == kSceneSource);
+        if (!stated.has_value())
+            return std::format("{} is not a document that can be copied.", PathLeaf(from.generic_string()));
+        step.After.push_back({ target, std::nullopt, std::move(stated) });
+        return {};
+    }
     step.After.push_back({ target, std::nullopt, bytes });
     const std::string sidecar = ReadProjectFileText(SidecarOf(from)).value_or(std::string{});
-    step.After.push_back({ SidecarOf(target), std::nullopt, StatingBirthId(sidecar, toAssetPath, false) });
+    step.After.push_back({ SidecarOf(target), std::nullopt, StatingBirthId(sidecar, id, false) });
     return {};
 }
 
@@ -388,15 +429,9 @@ std::string ProjectFileSteps::RecordMade(std::string_view assetPath)
     const std::optional<ProjectFile> made = FindProjectFile(Roots, assetPath);
     if (!made.has_value())
         return std::format("{} is not one of the project's files.", assetPath);
-    const std::filesystem::path root = RootOf(made->FilePath);
-    const std::filesystem::path trashed = TrashFolder() / std::filesystem::relative(made->FilePath, root);
-
-    Step step;
-    step.Label = std::format("Make {}", PathLeaf(assetPath));
-    step.Renames.push_back({ root / trashed, made->FilePath });
-    step.Changes = { { ProjectFileChange::Kind::Appeared, std::string(assetPath), made->FilePath, root } };
-    step.Moved = MovedFile{ AssetPathOf(trashed.generic_string()), std::string(assetPath), root / trashed,
-                            made->FilePath };
+    Step step = MadeStep(std::format("Make {}", PathLeaf(assetPath)),
+                         { { ProjectFileChange::Kind::Appeared, std::string(assetPath), made->FilePath,
+                             RootOf(made->FilePath) } });
     Tell(step, DocumentStep::Redo);
     Record(std::move(step));
     return {};
@@ -423,8 +458,9 @@ std::string ProjectFileSteps::Trash(std::string_view assetPath)
     return {};
 }
 
-void ProjectFileSteps::Take(const Step& step, DocumentStep direction)
+bool ProjectFileSteps::Take(const Step& step, DocumentStep direction)
 {
+    bool written = true;
     const bool redo = direction == DocumentStep::Redo;
     // A document open in a rewritten file says the same as before it: it
     // takes the new bytes as read.
@@ -432,13 +468,13 @@ void ProjectFileSteps::Take(const Step& step, DocumentStep direction)
         if (redo)
             for (const Rewrite& rewrite : rewrites)
             {
-                (void)WriteFileText(rewrite.File, rewrite.After);
+                written = WriteFileText(rewrite.File, rewrite.After) && written;
                 Journal.NamesRewritten(rewrite.File);
             }
         else
             for (auto it = rewrites.rbegin(); it != rewrites.rend(); ++it)
             {
-                (void)WriteFileText(it->File, it->Before);
+                written = WriteFileText(it->File, it->Before) && written;
                 Journal.NamesRewritten(it->File);
             }
     };
@@ -457,10 +493,8 @@ void ProjectFileSteps::Take(const Step& step, DocumentStep direction)
     };
 
     const auto follow = [&] {
-        if (step.Moved.has_value())
-            Journal.FileMoved(redo ? *step.Moved
-                                   : MovedFile{ step.Moved->ToAsset, step.Moved->FromAsset, step.Moved->To,
-                                                step.Moved->From });
+        for (const MovedFile& moved : step.Moved)
+            Journal.FileMoved(redo ? moved : MovedFile{ moved.ToAsset, moved.FromAsset, moved.To, moved.From });
     };
     if (redo)
     {
@@ -477,6 +511,7 @@ void ProjectFileSteps::Take(const Step& step, DocumentStep direction)
         write(step.Before);
     }
     Tell(step, direction);
+    return written;
 }
 
 void ProjectFileSteps::Tell(const Step& step, DocumentStep direction)

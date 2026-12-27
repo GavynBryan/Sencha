@@ -159,6 +159,25 @@ TEST_F(PrefabMakingTest, NothingIsMadeWhenOneFileIsThereAlready)
     EXPECT_EQ(NameOf(kArcherMind), "someone's");
 }
 
+TEST_F(PrefabMakingTest, ACopyWaitsForItsDefinitionToBeSaved)
+{
+    DataDocument* mind = Data.Open(kMind, Error);
+    ASSERT_NE(mind, nullptr) << Error;
+    Data.Hold(*mind);
+    JsonValue root = mind->CopyRoot();
+    root.AsObject().emplace_back("abstract", JsonValue(true));
+    mind->BeginEdit();
+    mind->PreviewRoot(std::move(root));
+    Data.CommitEdit(*mind);
+    ASSERT_TRUE(mind->IsDirty());
+    EXPECT_NE(Make(PrefabDerivation::Copy).find("unsaved"), std::string::npos);
+    EXPECT_FALSE(std::filesystem::exists(Root / "prefabs/archer.sscene"));
+
+    ASSERT_EQ(Data.SaveDocument(kMind).Status, DocumentSaveStatus::Saved);
+    ASSERT_EQ(Make(PrefabDerivation::Copy), "");
+    EXPECT_FALSE(Data.IsAbstract(kArcherMind)) << "a copy is there to be used";
+}
+
 TEST_F(PrefabMakingTest, APrefabIsCalledByItsPlaceInTheProject)
 {
     EditorDocument guard(Logging);
