@@ -3,6 +3,7 @@
 #include "authoring/PrefabMaking.h"
 #include "data/DataDocumentStore.h"
 #include "document/DocumentSerialization.h"
+#include "document/EditorDocument.h"
 #include "document/EditorSceneComponentRules.h"
 #include "documents/DocumentSourceSet.h"
 #include "project/ProjectFileSteps.h"
@@ -156,4 +157,15 @@ TEST_F(PrefabMakingTest, NothingIsMadeWhenOneFileIsThereAlready)
     EXPECT_NE(Make(PrefabDerivation::Variant), "");
     EXPECT_FALSE(std::filesystem::exists(Root / "prefabs/archer.sscene"));
     EXPECT_EQ(NameOf(kArcherMind), "someone's");
+}
+
+TEST_F(PrefabMakingTest, APrefabIsCalledByItsPlaceInTheProject)
+{
+    EditorDocument guard(Logging);
+    guard.SetContentRoots({ Root });
+    ASSERT_TRUE(guard.SaveAs((Root / "prefabs/captain.sscene").generic_string()));
+    EXPECT_EQ(guard.PlaceInProject(), "prefabs/captain.sscene");
+
+    guard.SetContentRoots({ Root / "data" });
+    EXPECT_EQ(guard.PlaceInProject(), (Root / "prefabs/captain.sscene").generic_string());
 }

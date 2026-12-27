@@ -366,7 +366,7 @@ std::string DocumentFileActions::DocumentLabel() const
     else
     {
         const EditorDocument& document = World.FocusDocument();
-        label += document.GetDisplayName();
+        label += document.PlaceInProject();
         if (document.IsDirty())
             label += " *";
     }

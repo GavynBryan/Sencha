@@ -1,4 +1,5 @@
 #include "authoring/PrefabCreation.h"
+#include "properties/PropertyTree.h"
 
 #include <gtest/gtest.h>
 
@@ -29,7 +30,7 @@ struct PrefabCreationTest : ::testing::Test
 TEST_F(PrefabCreationTest, WhatComesAlongTakesThePrefabsNameInItsOwnFolder)
 {
     ASSERT_EQ(Card.CommitEdit("path", "prefabs/bosses/archer"), PropertyEditResult::Applied);
-    ASSERT_EQ(Card.Act("prefab", "create", {}), PropertyEditResult::Applied);
+    ASSERT_EQ(Card.Act("create", "create", {}), PropertyEditResult::Applied);
     ASSERT_TRUE(Made.has_value());
     EXPECT_FALSE(Card.IsAsking());
     EXPECT_EQ(Made->How, PrefabDerivation::Variant);
@@ -51,12 +52,27 @@ TEST_F(PrefabCreationTest, TwoOfOneFolderDoNotTakeOneName)
 TEST_F(PrefabCreationTest, WhyItWasNotMadeIsSaid)
 {
     Refusal = "asset://prefabs/guard_new.sscene already exists.";
-    ASSERT_EQ(Card.Act("prefab", "create", {}), PropertyEditResult::Refused);
-    EXPECT_EQ(Card.Nodes().back().Key, "problem");
+    ASSERT_EQ(Card.Act("create", "create", {}), PropertyEditResult::Refused);
+    const std::vector<PropertyNode> nodes = Card.Nodes();
+    const PropertyNode* why = FindProperty(nodes, "problem");
+    ASSERT_NE(why, nullptr);
+    EXPECT_EQ(why->Value, Refusal);
     EXPECT_TRUE(Card.IsAsking()) << "the name can be changed and tried again";
 
     Made.reset();
     ASSERT_EQ(Card.CommitEdit("path", " / "), PropertyEditResult::Applied);
-    EXPECT_EQ(Card.Act("prefab", "create", {}), PropertyEditResult::Refused);
+    EXPECT_EQ(Card.Act("create", "create", {}), PropertyEditResult::Refused);
     EXPECT_FALSE(Made.has_value()) << "a prefab with no name is not asked for";
+}
+
+TEST_F(PrefabCreationTest, WhatComesAlongIsFirstAndFilesOfOneNameAreToldApart)
+{
+    const std::string reactions = "asset://data/reactions/guard.sdata";
+    Card.Begin(kGuard, AssetId{ 0xa1 }, { { reactions, AssetId{ 0xd4 } }, { kBrain, AssetId{ 0xb2 }, true } });
+    const std::vector<PropertyNode> nodes = Card.Nodes();
+    const PropertyNode* own = FindProperty(nodes, "own");
+    ASSERT_NE(own, nullptr);
+    ASSERT_EQ(own->Children.size(), 2u);
+    EXPECT_EQ(own->Children[0].Descriptor.Label, "combat/guard");
+    EXPECT_EQ(own->Children[1].Descriptor.Label, "reactions/guard");
 }

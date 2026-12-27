@@ -27,6 +27,25 @@ std::string_view WithoutExtension(std::string_view path, std::string_view extens
 {
     return path.ends_with(extension) ? path.substr(0, path.size() - extension.size()) : path;
 }
+
+// "combat/guard" of "asset://data/combat/guard.sdata": files in different folders often share a name.
+std::string_view NameWithFolder(std::string_view assetPath)
+{
+    const std::string_view path = ContentRelativePath(assetPath);
+    const std::size_t name = path.size() - PathLeaf(path).size();
+    const std::size_t above = name > 1 ? path.rfind('/', name - 2) : std::string_view::npos;
+    return WithoutExtension(above == std::string_view::npos ? path : path.substr(above + 1), kDataExtension);
+}
+
+// The files an order makes, as places in the project.
+std::string FilesOf(const PrefabOrder& order)
+{
+    std::string files(ContentRelativePath(order.Scene.To));
+    for (const DerivedAsset& definition : order.Along)
+        files += std::format(", {}", ContentRelativePath(definition.To));
+    return files;
+}
+
 } // namespace
 
 void PrefabCreation::Begin(std::string original, AssetId originalId, std::vector<NamedDefinition> definitions)
@@ -34,6 +53,7 @@ void PrefabCreation::Begin(std::string original, AssetId originalId, std::vector
     Original = std::move(original);
     OriginalId = originalId;
     Definitions = std::move(definitions);
+    std::ranges::stable_partition(Definitions, &NamedDefinition::ComesAlong);
     How = PrefabDerivation::Variant;
     Path = std::string(WithoutExtension(ContentRelativePath(Original), kSceneExtension)) + "_new";
     Problem.clear();
@@ -61,8 +81,6 @@ PrefabOrder PrefabCreation::Order() const
 std::vector<PropertyNode> PrefabCreation::Nodes() const
 {
     PropertyNode prefab = GroupProperty("prefab", std::format("From {}", PathLeaf(Original)));
-    prefab.Descriptor.Verbs.push_back({ .Id = "create", .Label = "Create" });
-    prefab.Descriptor.Verbs.push_back({ .Id = "cancel", .Label = "Cancel" });
     prefab.Children.push_back(TextProperty("path", "Name", Path, "Where it goes in the project: a slash puts it in another folder"));
     prefab.Children.push_back(ChoiceProperty(
         "how", "Make a", kDerivations, static_cast<std::size_t>(How),
@@ -73,12 +91,18 @@ std::vector<PropertyNode> PrefabCreation::Nodes() const
         PropertyNode own = GroupProperty("own", "Give it its own");
         for (const NamedDefinition& definition : Definitions)
             own.Children.push_back(ToggleProperty(std::string(kDefinitionKey) + definition.AssetPath,
-                                                  std::string(PathLeaf(definition.AssetPath)), definition.ComesAlong,
+                                                  std::string(NameWithFolder(definition.AssetPath)), definition.ComesAlong,
                                                   "Off, both prefabs use the same file and a change to it changes both"));
         nodes.push_back(std::move(own));
     }
+    PropertyNode finish = GroupProperty("finish", "Make it");
     if (!Problem.empty())
-        nodes.push_back(NoteProperty("problem", "Not created", Problem));
+        finish.Children.push_back(NoteProperty("problem", "Not made", Problem));
+    finish.Children.push_back(NoteProperty("create", "Files", FilesOf(Order())));
+    finish.Children.back().Descriptor.Verbs.push_back({ .Id = "create", .Label = "Create" });
+    finish.Children.push_back(NoteProperty("cancel", "Or not", "Nothing is made"));
+    finish.Children.back().Descriptor.Verbs.push_back({ .Id = "cancel", .Label = "Cancel" });
+    nodes.push_back(std::move(finish));
     return nodes;
 }
 
@@ -109,12 +133,12 @@ PropertyEditResult PrefabCreation::CommitEdit(std::string_view key, std::string_
 
 PropertyEditResult PrefabCreation::Act(std::string_view key, std::string_view verb, std::string_view)
 {
-    if (key == "prefab" && verb == "cancel")
+    if (key == "cancel" && verb == "cancel")
     {
         Cancel();
         return PropertyEditResult::Applied;
     }
-    if (key != "prefab" || verb != "create")
+    if (key != "create" || verb != "create")
         return PropertyEditResult::Gone;
     Problem.clear();
     const PrefabOrder order = Order();

@@ -224,6 +224,8 @@ public:
     // its file is known by under the content roots, or empty for an unsaved
     // document or one outside them.
     [[nodiscard]] std::string SourceAssetPath() const;
+    // What to call it: its place in the project, or its whole path when it is in none.
+    [[nodiscard]] std::string PlaceInProject() const;
     [[nodiscard]] bool IsAbstract() const { return Retained_.Abstract; }
     [[nodiscard]] const std::vector<std::string>& ComposedFrom() const { return Projection.ComposedFrom(); }
 
