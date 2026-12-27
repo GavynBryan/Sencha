@@ -227,7 +227,7 @@ bool ReplicationSnapRunsToWire(std::span<const ReplicatedField> fields, std::spa
                                               std::uint64_t* fieldMask = nullptr);
 
 // Which runs a record shows a peer: those it may see, and when the record introduces the component to its owner,
-// its owner-local runs as well. Until the component is made on the owner's machine it has no answer of its own, so
+// its owner-local runs as well. Until the owner is bound to the entity it has no answer of its own, so
 // it starts from the authority's; once it holds one, it keeps that over what an introduction carries
 // (docs/plans/networking.md, section 6.3). A list's owner-local element runs are not shown.
 [[nodiscard]] std::uint64_t ReplicationShownFields(const ReplicatedComponent& component, bool forOwner, bool introduces);

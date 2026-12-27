@@ -198,7 +198,8 @@ namespace
     }
 
     // What an introduction stages at its default, and the owner's own runs the receiver keeps over what it carries:
-    // the owner takes the authority's only where the record makes the component (docs/plans/networking.md, 6.3).
+    // the owner keeps its own only where it was bound to the entity before this record (docs/plans/networking.md,
+    // 6.3). A prefab's spawn and a level file's copy have no answer of their own yet.
     struct IntroducedRuns
     {
         std::uint64_t Staged = 0;
@@ -206,12 +207,12 @@ namespace
     };
 
     IntroducedRuns IntroducedRunsOf(const ReplicatedComponent& component, bool introduced, bool seesOwnerFields,
-                                    bool held)
+                                    bool answered)
     {
         if (!introduced)
             return {};
         const std::uint64_t shown = ReplicationShownFields(component, seesOwnerFields, true);
-        const std::uint64_t keptOwn = held ? shown & ~ReplicationVisibleFields(component, seesOwnerFields) : 0;
+        const std::uint64_t keptOwn = answered ? shown & ~ReplicationVisibleFields(component, seesOwnerFields) : 0;
         return { .Staged = shown & ~keptOwn, .KeptOwn = keptOwn };
     }
 
@@ -1312,8 +1313,8 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
                                               component->Size);
             // A repeat inside one record is a delta on the first.
             const bool startsAtDefaults = introduced && earlier == nullptr;
-            const IntroducedRuns runs =
-                IntroducedRunsOf(*component, introduced, header.SeesOwnerFields, slot.PresentInWorld);
+            const IntroducedRuns runs = IntroducedRunsOf(*component, introduced, header.SeesOwnerFields,
+                                                         slot.PresentInWorld && !update.BindIdentity);
 
             if (component->ToWire != nullptr && slot.Sink == SnapshotSink::World)
             {

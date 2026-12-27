@@ -4262,8 +4262,9 @@ namespace
 
         void Replicate(std::uint32_t viewer = 0) { pair.Replicate(viewer, &prefabs); }
 
-        // An entity's owner, or the holder of what it is anchored to, is never told its aim.
-        void ExpectTheClientIsAtTheDefaults(bool toldTheAim = true) const
+        // An introduction tells even an entity's owner, or the holder of what it is anchored to, its aim, when it
+        // first binds the client to the entity (docs/plans/networking.md, section 6.3).
+        void ExpectTheClientIsAtTheDefaults() const
         {
             const EntityId mirror = pair.Mirror(Entity);
             ASSERT_TRUE(mirror.IsValid());
@@ -4273,7 +4274,7 @@ namespace
             EXPECT_NEAR(pose.Scale.X, 1.0f, 1.0e-3f);
             EXPECT_EQ(FrameOf(pair.Client, mirror), Quatf::Identity());
             EXPECT_EQ(pair.Client.TryGet<Pointer>(mirror)->Count, 0u);
-            EXPECT_EQ(pair.Client.TryGet<LookOrientation>(mirror)->Yaw, toldTheAim ? 0.0f : 1.0f);
+            EXPECT_EQ(pair.Client.TryGet<LookOrientation>(mirror)->Yaw, 0.0f);
             EXPECT_FALSE(ClientHasTag("Shared.Lit"));
             // What no record carries stays as this machine's copy has it.
             EXPECT_EQ(pair.Client.TryGet<Pointer>(mirror)->Local, 3u);
@@ -4349,7 +4350,7 @@ TEST_P(ReplicationIntroduction, SoDoesComingBackIntoRelevance)
     rig.pair.Authority.AddComponent<NetOwner>(holder, NetOwner{ .Peer = 5 });
     rig.pair.Authority.AddComponent<NetRelevanceAnchor>(rig.Entity, NetRelevanceAnchor{ .Anchor = holder });
     rig.Replicate(5);
-    rig.ExpectTheClientIsAtTheDefaults(false);
+    rig.ExpectTheClientIsAtTheDefaults();
 
     rig.pair.Authority.TryGet<NetOwner>(holder)->Peer = 6;
     rig.Replicate(5);
@@ -4357,7 +4358,7 @@ TEST_P(ReplicationIntroduction, SoDoesComingBackIntoRelevance)
     rig.ClientLoadsTheLevel();
     rig.pair.Authority.TryGet<NetOwner>(holder)->Peer = 5;
     rig.Replicate(5);
-    rig.ExpectTheClientIsAtTheDefaults(false);
+    rig.ExpectTheClientIsAtTheDefaults();
 }
 
 // The client is still bound to it, and holds what it was last told.

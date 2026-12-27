@@ -651,7 +651,7 @@ no migration; this list is what each version changed.
 | 24 | What lasts is told: a cosmetic lease the authority holds, and where a logic graph stands (`docs/architecture/lasting-facts.md`). |
 | 25 | A level's dynamic bodies are sent, and which body a carrier holds (`BodyCarry`). |
 | 26 | A cue, a pulse, a phase that presents something and a relayed cosmetic verb say which way what they show falls, where that is turned (section 7.5). |
-| 27 | An introduction to an entity's owner carries its owner-local runs, which the owner takes where the record makes the component (section 6.3). |
+| 27 | An introduction to an entity's owner carries its owner-local runs, which the owner takes where the record first binds it to the entity (section 6.3). |
 
 ---
 
@@ -874,12 +874,12 @@ record from before the authority forgot the entity did.
   exists, so its hidden runs arrive at their defaults.
 - *The owner's own runs.* An owner-local run, the owner's aim, is not sent to the
   owner, whose own answer is newer than anything that could come back. Until the
-  component is made on the owner's machine it has no answer, so an introduction
-  to the owner carries those runs as well (`ReplicationShownFields`), and the
-  record that makes the component there starts it from the authority's: a pawn
-  the authority turned to face its start before the owner ever saw it is seen
-  facing that way. An owner that already holds the component keeps its own over
-  them, as it does when the component is introduced again while its
+  owner is bound to the entity it has no answer, so an introduction to the owner
+  carries those runs as well (`ReplicationShownFields`), and the record that
+  makes the component there, or binds the level file's copy, starts it from the
+  authority's: a pawn the authority turned to face its start before the owner
+  ever saw it is seen facing that way. An owner already bound to the entity keeps
+  its own over them, as it does when the component is introduced again while its
   acknowledgement is on the way.
 - *What is at its default.* A run whose bytes, at wire precision, never left it
   since the authority first saw the component. Its stamp is zero, and it is never
