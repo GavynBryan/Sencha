@@ -4851,7 +4851,22 @@ and save formats are unchanged; scenes gain one optional field.
 A static or kinematic solid made at run time wakes the sleeping bodies it meets
 ([rigid-bodies.md](../physics/rigid-bodies.md)).
 
-## v280
+## v279
+
+**Debris is each machine's own.** `RigidBody` gains `simulated_by` (`BodySimulator`), `server` by default. A dynamic body
+that says `each_machine` is simulated by every machine for itself and is never sent (`IsDebris`, `physics/BodyFollowing.h`).
+It is on the engine's sixth channel and profile, Debris, and meets World and Debris alone, so it moves and stops nothing that
+machines have to agree about.
+
+A kinematic body that names no profile is on World as well as Prop (`kPlatformCollision`), so debris lies on a lift. A game's own
+profile that meets World and not Prop now meets one too. A sensor that is no fluid does not meet Debris
+(`DefaultSensorFilter`), nor does `kAnyQuery`. A game whose content declares a channel or a profile named "Debris" of its own has
+to rename it.
+
+`CarryRefusal` gains `IsDebris` and `JointFault` `Debris`, both before values that were there. Scenes and saves without the
+field read as before. No wire or cooked format changes.
+
+## v281
 
 **A turn the authority makes reaches the owner.** `FaceYaw` (`controller/Aim.h`) is a relocation in place and answers
 its `RelocationOutcome`, so the turn advances the serial and is recorded in `RelocationTurns`

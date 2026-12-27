@@ -55,6 +55,22 @@ struct EnumSchema<BodyMotionQuality>
     };
 };
 
+// Which machine of a session moves a dynamic body. Alone, a machine moves them all.
+enum class BodySimulator : uint8_t
+{
+    Server = 0,
+    EachMachine = 1,
+};
+
+template <>
+struct EnumSchema<BodySimulator>
+{
+    static constexpr std::array Values = {
+        EnumValue{ BodySimulator::Server, "server", {}, "Every player sees it in the same place, and it can block, be pushed and be carried." },
+        EnumValue{ BodySimulator::EachMachine, "each_machine", "Each machine", "Debris: it meets the level and other debris alone, and lies in a different place for each player." },
+    };
+};
+
 // What a body's surface gives a contact unless it is authored otherwise.
 inline constexpr float kDefaultBodyFriction = 0.2f;
 inline constexpr float kDefaultBodyRestitution = 0.0f;
@@ -129,7 +145,7 @@ struct CollisionFilter
 }
 
 inline constexpr uint32_t kCollisionChannelCount = 32;
-// The bits below it are the engine's, three of them reserved.
+// The bits below it are the engine's, two of them reserved.
 inline constexpr uint32_t kFirstGameCollisionChannel = 8;
 
 namespace CollisionChannels
@@ -139,6 +155,7 @@ inline constexpr uint32_t Prop = 1u << 1;
 inline constexpr uint32_t Character = 1u << 2;
 inline constexpr uint32_t Shot = 1u << 3;
 inline constexpr uint32_t Sight = 1u << 4;
+inline constexpr uint32_t Debris = 1u << 5;
 inline constexpr uint32_t Game = ~0u << kFirstGameCollisionChannel;
 inline constexpr uint32_t All = ~0u;
 }
@@ -148,7 +165,7 @@ inline constexpr uint32_t All = ~0u;
 inline constexpr CollisionFilter kWorldCollision{
     .Is = CollisionChannels::World,
     .Meets = CollisionChannels::Prop | CollisionChannels::Character | CollisionChannels::Shot
-        | CollisionChannels::Sight | CollisionChannels::Game,
+        | CollisionChannels::Sight | CollisionChannels::Debris | CollisionChannels::Game,
 };
 inline constexpr CollisionFilter kPropCollision{
     .Is = CollisionChannels::Prop,
@@ -158,16 +175,49 @@ inline constexpr CollisionFilter kCharacterCollision{
     .Is = CollisionChannels::Character,
     .Meets = kPropCollision.Meets,
 };
+// What a platform is: on World as well, so that debris rests on it.
+inline constexpr CollisionFilter kPlatformCollision{
+    .Is = CollisionChannels::World | CollisionChannels::Prop,
+    .Meets = kPropCollision.Meets,
+};
+// Machines do not agree where debris is, so it touches nothing they have to agree about.
+inline constexpr CollisionFilter kDebrisCollision{
+    .Is = CollisionChannels::Debris,
+    .Meets = CollisionChannels::World | CollisionChannels::Debris,
+};
 
-// A query answers to the body's side alone: what meets the channel it is on.
-inline constexpr CollisionFilter kAnyQuery{ .Is = CollisionChannels::All, .Meets = CollisionChannels::All };
+[[nodiscard]] constexpr CollisionFilter IgnoringDebris(CollisionFilter filter)
+{
+    filter.Meets &= ~CollisionChannels::Debris;
+    return filter;
+}
+
+// A query answers to the body's side alone: what meets the channel it is on. What plays by the answer must not
+// hear of debris.
+inline constexpr CollisionFilter kAnyQuery =
+    IgnoringDebris({ .Is = CollisionChannels::All, .Meets = CollisionChannels::All });
 inline constexpr CollisionFilter kShotQuery{ .Is = CollisionChannels::Shot, .Meets = CollisionChannels::All };
 inline constexpr CollisionFilter kSightQuery{ .Is = CollisionChannels::Sight, .Meets = CollisionChannels::All };
 
 // What a body that names no profile has.
 [[nodiscard]] constexpr CollisionFilter DefaultCollisionFilter(BodyMotion motion)
 {
-    return motion == BodyMotion::Static ? kWorldCollision : kPropCollision;
+    switch (motion)
+    {
+    case BodyMotion::Static:
+        return kWorldCollision;
+    case BodyMotion::Kinematic:
+        return kPlatformCollision;
+    case BodyMotion::Dynamic:
+        break;
+    }
+    return kPropCollision;
+}
+
+// The same for a sensor: machines do not agree about debris, and what a sensor tells of they must.
+[[nodiscard]] constexpr CollisionFilter DefaultSensorFilter(BodyMotion motion)
+{
+    return IgnoringDebris(DefaultCollisionFilter(motion));
 }
 
 // Opaque handle to a body inside a PhysicsWorld. Mirrors the backend's body id

@@ -63,6 +63,10 @@ RigidBody
     SENCHA_TOOLTIP("Metres from the collider's centre to where a dynamic body balances. Below zero in Y steadies a car or a tall crate.")
     Vec3d CenterOfMassOffset = Vec3d::Zero();
 
+    SENCHA_FIELD("simulated_by")
+    SENCHA_TOOLTIP("Who moves a dynamic body when several play. Give rubble and shells to each machine: they cost nothing to send.")
+    BodySimulator SimulatedBy = BodySimulator::Server;
+
     friend bool operator==(const RigidBody&, const RigidBody&) = default;
 };
 
