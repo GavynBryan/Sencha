@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <utility>
 #include <vector>
 
@@ -25,6 +26,7 @@ public:
             ++Dropped;
         else
             ++Live;
+        ++Pushes;
         Entries[Next] = std::move(value);
         Next = (Next + 1) % Entries.size();
     }
@@ -70,6 +72,17 @@ public:
             visit(Entries[SlotOf(offset)]);
     }
 
+    // Those pushed since `seen` was last moved on, which this does. Answers how many were overwritten unseen.
+    template<typename F>
+    std::uint64_t ForEachSince(std::uint64_t& seen, F&& visit) const
+    {
+        const std::uint64_t fresh = Pushes - std::exchange(seen, Pushes);
+        const std::size_t kept = static_cast<std::size_t>(std::min<std::uint64_t>(fresh, Live));
+        for (std::size_t offset = Live - kept; offset < Live; ++offset)
+            visit(Entries[SlotOf(offset)]);
+        return fresh - kept;
+    }
+
     [[nodiscard]] std::vector<T> Snapshot() const
     {
         std::vector<T> ordered;
@@ -102,4 +115,6 @@ private:
     std::size_t Next = 0;
     std::size_t Live = 0;
     std::size_t Dropped = 0;
+    // Ever, whatever was cleared since.
+    std::uint64_t Pushes = 0;
 };

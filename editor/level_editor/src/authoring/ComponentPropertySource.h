@@ -60,6 +60,8 @@ public:
     // The key a field of a component is edited by, or empty if no registered
     // component has it.
     [[nodiscard]] std::string KeyOf(ComponentTypeId type, std::string_view field) const;
+    // The same for a property a component's adapter authors.
+    [[nodiscard]] std::string AdapterKeyOf(ComponentTypeId type, std::string_view property) const;
 
     // Whether the field is one the component's sheet shows on this entity.
     [[nodiscard]] bool ShowsField(EntityId entity, ComponentTypeId type, std::string_view field) const;

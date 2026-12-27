@@ -72,6 +72,11 @@ void DecisionAllies::Forget()
     Gathered.clear();
 }
 
+std::uint32_t DecisionAllies::MembersOf(GameplayTagId group) const
+{
+    return group.IsValid() ? static_cast<std::uint32_t>(std::ranges::count(Members, group, &Member::Group)) : 0;
+}
+
 std::span<const DecisionAlly> DecisionAllies::Of(const World& world, EntityId agent) const
 {
     if (!Deciding || Asker != agent)

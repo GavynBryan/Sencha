@@ -72,36 +72,6 @@ std::uint32_t CountGroupMembers(const World& world, GameplayTagId group, const G
     return members;
 }
 
-void CollectGroupMembers(const World& world, GameplayTagId group, const GameplayTagRegistry& tags,
-                         std::vector<EntityId>& out)
-{
-    out.clear();
-    if (!group.IsValid() || !world.IsRegistered<GameplayTagContainer>())
-        return;
-    world.ForEachComponent<GameplayTagContainer>([&](EntityId member, const GameplayTagContainer& held) {
-        if (held.HasDescendantOf(tags, group))
-            out.push_back(member);
-    });
-    std::ranges::sort(out);
-}
-
-std::span<const EntityId> GroupRoster::Members(const World& world, GameplayTagId group, const GameplayTagRegistry& tags)
-{
-    for (std::size_t index = 0; index < Used; ++index)
-        if (Entries[index].Group == group)
-            return Entries[index].Members;
-    if (Used == Entries.size())
-        Entries.emplace_back();
-    Entry& entry = Entries[Used++];
-    entry.Group = group;
-    CollectGroupMembers(world, group, tags, entry.Members);
-    if (Partitions != nullptr)
-        std::erase_if(entry.Members,
-                      [&](EntityId member) { return !Partitions->Contains(world.GetEntityPartition(member)); });
-    ++WalkCount;
-    return entry.Members;
-}
-
 std::uint32_t ClaimCapacity(std::uint32_t count, float share, std::uint32_t members)
 {
     const float shared = std::isfinite(share) && share > 0.0f ? std::floor(share * static_cast<float>(members)) : 0.0f;

@@ -163,7 +163,7 @@ namespace
             std::vector<EntityId> entities{ Querier, Threat };
             entities.insert(entities.end(), Others.begin(), Others.end());
             SelectionRun run(&*Dispatcher, table,
-                             SelectionContext{ .Entities = entities,
+                             SelectionRunInput{ .Entities = entities,
                                                .Current = current,
                                                .CurrentSeconds = currentSeconds,
                                                .Seed = seed },
@@ -398,7 +398,7 @@ TEST(SelectionTable, AnOptionTheCallerRulesOutNeitherWinsNorHolds)
     harness.Distance(2.0);
     SelectionTrace trace;
     SelectionRun run(&*harness.Dispatcher, *table,
-                     SelectionContext{ .Entities = entities, .Current = 0u, .CurrentSeconds = 0.0f, .Unavailable = 1u },
+                     SelectionRunInput{ .Entities = entities, .Current = 0u, .CurrentSeconds = 0.0f, .Unavailable = 1u },
                      harness.Scratch, &trace);
     const SelectionResult result = run.Choose(harness.All(*table));
     EXPECT_EQ(result.Option, 1u);
@@ -416,7 +416,7 @@ TEST(SelectionTable, TooSmallAContextIsMissingNotAChoice)
     EXPECT_EQ(harness.Choose(*table, 7u).Status, SelectionStatus::ContextMissing);
     const EntityId onlyTheQuerier[] = { harness.Querier };
     SelectionRun run(&*harness.Dispatcher, *table,
-                     SelectionContext{ .Entities = onlyTheQuerier, .Current = std::nullopt }, harness.Scratch);
+                     SelectionRunInput{ .Entities = onlyTheQuerier, .Current = std::nullopt }, harness.Scratch);
     EXPECT_EQ(run.Choose(harness.All(*table)).Status, SelectionStatus::ContextMissing);
 }
 
@@ -474,7 +474,7 @@ TEST(SelectionTable, AGroupIsChosenFromAloneAndHoldsNothingOutsideIt)
     harness.Distance(2.0);
     const EntityId entities[] = { harness.Querier, harness.Threat };
     SelectionTrace trace;
-    SelectionRun run(&*harness.Dispatcher, *table, SelectionContext{ .Entities = entities, .Current = 1u },
+    SelectionRun run(&*harness.Dispatcher, *table, SelectionRunInput{ .Entities = entities, .Current = 1u },
                      harness.Scratch, &trace);
     EXPECT_EQ(run.Choose({ .First = 0, .Count = 1, .SwitchMargin = 10.0f }).Option, 0u) << "it held an option of another group";
     EXPECT_FALSE(trace.Options[1].Weighed);
@@ -490,7 +490,7 @@ TEST(SelectionTable, TheFirstThatQualifiesIsChosenWhateverItScores)
     ASSERT_TRUE(table);
     harness.Distance(2.0);
     const EntityId entities[] = { harness.Querier, harness.Threat };
-    SelectionRun run(&*harness.Dispatcher, *table, SelectionContext{ .Entities = entities, .Current = 1u },
+    SelectionRun run(&*harness.Dispatcher, *table, SelectionRunInput{ .Entities = entities, .Current = 1u },
                      harness.Scratch);
     EXPECT_EQ(run.Choose({ .First = 0, .Count = 3, .Mode = SelectionMode::First, .SwitchMargin = 10.0f }).Option, 0u);
     EXPECT_EQ(run.Choose({ .First = 0, .Count = 3, .Mode = SelectionMode::Best }).Option, 1u);
@@ -503,7 +503,7 @@ TEST(SelectionTable, ToldToAskAgainARunHearsWhatHasChanged)
     ASSERT_TRUE(table);
     harness.Distance(1.0);
     const EntityId entities[] = { harness.Querier, harness.Threat };
-    SelectionRun run(&*harness.Dispatcher, *table, SelectionContext{ .Entities = entities, .Current = std::nullopt }, harness.Scratch);
+    SelectionRun run(&*harness.Dispatcher, *table, SelectionRunInput{ .Entities = entities, .Current = std::nullopt }, harness.Scratch);
     EXPECT_FALSE(run.Qualifies(2));
     harness.Distance(3.0);
     EXPECT_FALSE(run.Qualifies(2)) << "one run saw two answers to one question";
