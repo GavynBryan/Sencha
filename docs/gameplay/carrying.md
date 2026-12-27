@@ -38,6 +38,7 @@ nobody carrying, it finds no component and does nothing.
 `carry.take` refuses, in this order:
 
 - `not_dynamic`: the body has no `RigidBody`, or not a dynamic one.
+- `is_debris`: each machine simulates its own (`docs/physics/rigid-bodies.md`, "Debris").
 - `already_carrying`: the carrier has something.
 - `already_carried`: someone else has the body.
 - `in_chain`: the carrier is itself carried, or the body carries something. Carries make no chain

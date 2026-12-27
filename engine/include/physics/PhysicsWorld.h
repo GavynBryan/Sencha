@@ -102,7 +102,7 @@ struct BodyDesc
     // set reaches behind that plane only through the opening, so it passes through what moves
     // there unless that names the set too.
     std::optional<Plane> Opening{};
-    // Empty takes DefaultCollisionFilter(Motion).
+    // Empty takes DefaultCollisionFilter(Motion), or DefaultSensorFilter of a trigger.
     std::optional<CollisionFilter> Collision{};
 };
 

@@ -112,7 +112,7 @@ TEST_F(RigidBodyAuthoring, TheMotionIsWrittenByNameAndABodyIsSaved)
     ASSERT_NE(record.Find("motion"), nullptr);
     EXPECT_EQ(record.Find("motion")->AsString(), "kinematic");
     for (const char* field : { "mass", "gravity_scale", "linear_damping", "angular_damping", "linear_velocity",
-                               "angular_velocity", "asleep", "motion_quality", "max_speed", "buoyancy" })
+                               "angular_velocity", "asleep", "motion_quality", "max_speed", "buoyancy", "simulated_by" })
         EXPECT_NE(record.Find(field), nullptr) << field;
 }
 
