@@ -162,7 +162,11 @@ std::string LeftUnused(const SceneSourceDocument& made, std::span<const DerivedA
     std::vector<std::string> named;
     for (const ResolvedSceneEntity& entity : composed->Entities)
         for (const AssetRef& reference : CollectAssetRefs(Json5ToJson(entity.Components)))
-            named.push_back(content.Current(reference).Path);
+        {
+            // A new asset is not in the project yet, where its path may still lead to a file renamed from it.
+            const auto own = std::ranges::find(along, reference.Id, &DerivedAsset::ToId);
+            named.push_back(reference.Id.IsValid() && own != along.end() ? own->To : content.Current(reference).Path);
+        }
     for (const DerivedAsset& asset : along)
     {
         if (std::ranges::find(named, asset.To) == named.end())

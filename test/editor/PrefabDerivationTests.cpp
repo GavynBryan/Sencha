@@ -92,6 +92,8 @@ struct PrefabDerivationTest : ::testing::Test
             ref.Path = kBrain.From;
         else if (ref.Id == kMovedAwayId)
             ref.Path = "asset://data/moved_away.sdata";
+        else if (ref.Path == kBrain.To) // a file made here before, and renamed since
+            ref.Path = "asset://data/renamed_archer.sdata";
         return ref;
     } };
     std::string Text;

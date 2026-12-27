@@ -391,6 +391,19 @@ void LevelWorkspace::AskForPrefabFromThis()
     NewPrefab->Begin(prefab, AssetIdOf(*file), std::move(*definitions));
 }
 
+void LevelWorkspace::CloseOutdatedPrefabCard()
+{
+    if (NewPrefab == nullptr || !NewPrefab->IsAsking())
+        return;
+    const bool changed = Workspace->World.IsDirty();
+    if (!changed && NewPrefab->IsAskingAbout(Workspace->World.FocusDocument().SourceAssetPath()))
+        return;
+    NewPrefab->Cancel();
+    if (changed)
+        Notices.Post("The new prefab was not made: the one it was from has changed since", NoticeTone::Warning,
+                     NoticeClockNow());
+}
+
 std::string LevelWorkspace::MakePrefabAndOpen(const PrefabOrder& order)
 {
     if (LevelHasChanges())
@@ -841,9 +854,7 @@ void LevelWorkspace::ProcessFrame(double seconds)
                      NoticeClockNow());
     if (Files)
         Files->ProcessPending();
-    if (NewPrefab != nullptr && NewPrefab->IsAsking()
-        && !NewPrefab->IsAskingAbout(Workspace->World.FocusDocument().SourceAssetPath()))
-        NewPrefab->Cancel();
+    CloseOutdatedPrefabCard();
 
     if (CookRuntime != nullptr)
         CookRuntime->Update(RenderFeature != nullptr ? RenderFeature->FocusQueueBuilder() : nullptr);

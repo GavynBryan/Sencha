@@ -213,6 +213,7 @@ TEST(ProjectFileSteps, FilesMadeTogetherAreOneStepAndNoneIsMadeWhenOneCannotBe)
     EXPECT_NE(files.Steps.Make("New", with(guard.AssetPath)), "") << "two files cannot go to one place";
     EXPECT_NE(files.Steps.Make("New", with("asset://blocked/new.smat")), "") << "one that cannot be written";
     EXPECT_NE(files.Steps.Make("New", with("asset://../outside.smat")), "") << "nor outside the project";
+    EXPECT_NE(files.Steps.Make("New", with("asset://p//new.smat")), "") << "nor by a path no scan would give it";
     EXPECT_FALSE(project.Exists("p/guard.sscene"));
     EXPECT_FALSE(project.Exists("../outside.smat"));
     EXPECT_FALSE(files.Journal.CanUndo());

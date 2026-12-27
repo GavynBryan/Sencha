@@ -200,7 +200,7 @@ inherited value came from with revert and restore, are not built yet
 ## New from a prefab
 
 **New Prefab from This** makes a prefab from the one that is open, as its file says it: changes are saved before the card
-opens, and Create waits for any made since. A world is not a prefab, so the action is off there.
+opens, and editing the prefab closes it, saying so. A world is not a prefab, so the action is off there.
 
 - **Variant.** It `extends` the original and its `patch` says only what differs, so later changes to the original
   reach it. **Copy.** It says what the original says and never names it. What the original is itself built from -- a

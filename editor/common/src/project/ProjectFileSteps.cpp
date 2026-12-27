@@ -45,12 +45,13 @@ std::optional<std::string> StatingBirthId(std::string_view text, AssetId id, boo
     return StatingAssetId(WithoutStatedId(text, json5).value_or(std::string(text)), id);
 }
 
-// The file `assetPath` names in the content root `root`; nullopt when it names none, or climbs with "..".
+// The file `assetPath` names in the content root `root`; nullopt when it names none, climbs with
+// "..", or is not the one way to write it.
 std::optional<std::filesystem::path> FileUnder(const std::filesystem::path& root, std::string_view assetPath)
 {
     const std::filesystem::path place(ContentRelativePath(assetPath));
     if (!assetPath.starts_with(kAssetPathPrefix) || !place.has_filename() || place.is_absolute()
-        || place != place.lexically_normal() || *place.begin() == "..")
+        || place.generic_string() != place.lexically_normal().generic_string() || *place.begin() == "..")
         return std::nullopt;
     return (root / place).lexically_normal();
 }
@@ -493,8 +494,12 @@ bool ProjectFileSteps::Take(const Step& step, DocumentStep direction)
     };
 
     const auto follow = [&] {
-        for (const MovedFile& moved : step.Moved)
-            Journal.FileMoved(redo ? moved : MovedFile{ moved.ToAsset, moved.FromAsset, moved.To, moved.From });
+        if (redo)
+            for (const MovedFile& moved : step.Moved)
+                Journal.FileMoved(moved);
+        else
+            for (auto it = step.Moved.rbegin(); it != step.Moved.rend(); ++it)
+                Journal.FileMoved({ it->ToAsset, it->FromAsset, it->To, it->From });
     };
     if (redo)
     {
