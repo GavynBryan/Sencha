@@ -4886,7 +4886,7 @@ a cue at `aim.start` shows falls the way of the side it is on. `HeldPoint` and `
 `kMostOpeningsToAHeldPoint`. `GravityFrameWithUp` (`world/GravityFrame.h`) is new.
 
 `PhysicsTraceAnswer` gains `Up`, and `physics.trace` answers it as `up`: which way is up at its point, struck or not. A trace that starts past an opening and comes back out by it
-ends on its owner's side, where on a miss, or looking for a fluid, it ran on behind the wall. A query of a game's own that
+ends on its owner's side. On a miss, or in a search for a fluid, it used to run on behind the wall. A query of a game's own that
 fills a hit local may answer it too. `AbilityLocalValue` keeps it as `GravityFrame`, for a cue at the hit or at a local set
 from its point, `AbilityHitLayout` gains `Up`, and `AbilityHitField` too, authored `field: up`.
 `strike.trace` starts on the side of an opening the aim's origin is on, and its `impact_cue` falls the way things do where it struck.

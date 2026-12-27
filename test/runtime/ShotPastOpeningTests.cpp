@@ -571,7 +571,7 @@ TEST(ShotPastOpening, ARayByAnEndThatLetsNobodyInSaysWhichOpeningWasTheLastBefor
     }
 }
 
-TEST(ShotPastOpening, ARayThatStrikesWhatStandsInTheOpeningRanNoWayBeyondIt)
+TEST(ShotPastOpening, ARayMeetsWhatStandsInTheOpeningOnTheFarSideOfIt)
 {
     OpeningsInWalls scene;
     constexpr float kHalf = 0.1f;
@@ -582,11 +582,11 @@ TEST(ShotPastOpening, ARayThatStrikesWhatStandsInTheOpeningRanNoWayBeyondIt)
     const OwnedRaycastHit ray =
         RaycastFromOwner(scene.Entities(), scene.Shooter, PhysicsQueries(scene.Physics), &scene.Sets,
                          scene.Muzzle(kIn * 0.2f), scene.Toward(kIn), 30.0f, { .IgnoreEntities = ignored });
-    ASSERT_TRUE(ray.Ray.Hit.Hit);
+    ASSERT_NO_FATAL_FAILURE(ExpectStretchesLeadToTheHit(ray));
     EXPECT_EQ(ray.Ray.Hit.Entity, inTheOpening);
-    EXPECT_NEAR(ray.First.Length, 0.3f - kHalf, kNear);
+    EXPECT_NEAR(ray.First.Length, 0.3f, kNear) << "to the plane, though the box stands on both sides of it";
     ASSERT_TRUE(ray.Beyond);
-    EXPECT_NEAR(ray.Beyond->Length, 0.0f, kNear);
+    EXPECT_LT(ray.Beyond->Length, kHalf);
     EXPECT_EQ(ray.Beyond->PastLink, scene.Door().Link);
 }
 

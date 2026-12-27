@@ -56,8 +56,9 @@ range if it met nothing, or the aperture of the link it passed through. One
 aimed from past an opening has left their side already, so `cue` is
 
 - where it is aimed from, when it goes through no other opening;
-- as far along the aim as the other opening is, when it goes through one;
-- where it ends, when it comes back out by the opening it was aimed past.
+- as far along the aim as the other opening is, when it goes through one, or
+  comes back out by the last of several it was aimed past;
+- where it ends, when it comes back out to the instigator's side.
 
 A tracer is drawn from the muzzle to that point, so it never runs on through the
 wall behind the aperture; what was struck on the far side is at `impact_cue`.
