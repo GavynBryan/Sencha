@@ -264,7 +264,6 @@ TEST(DecisionAllies, APassCountsThoseItDecidesForAndTellsKindsApartByTheirProfil
     const EntityId frozen = world.Entities.CreateEntity(StoragePartitionId{ 6 });
     world.Entities.AddComponent(frozen, DecisionAgent{});
     world.Entities.TryGet<DecisionAgent>(frozen)->Engaged = true;
-    world.Entities.AddComponent(frozen, ObservationMemory{});
     world.Entities.AddComponent(frozen, WorldTransform{ Transform3f::Identity() });
     world.Entities.AddComponent(frozen, ObservationSharing{ .Group = kSquad });
 

@@ -17,7 +17,8 @@ public:
     [[nodiscard]] const ConsoleRegistry& Registry() const { return RegistryInstance; }
 
     [[nodiscard]] ConsolePhase Phase() const { return CurrentPhase; }
-    void AdvancePhase(ConsolePhase phase);
+    // Runs what was deferred until now, and answers what came of it.
+    ConsoleResult AdvancePhase(ConsolePhase phase);
 
     ConsoleResult Execute(const ConsoleCommandLine& line, bool deferrable = false);
     ConsoleResult ExecuteTokens(std::vector<std::string> args,
@@ -50,7 +51,7 @@ private:
                                     const ConsoleValueSource& source,
                                     int execDepth);
     void RegisterBuiltIns();
-    void FlushDeferred();
+    ConsoleResult FlushDeferred();
 
     ConsoleRegistry RegistryInstance;
     ConsolePhase CurrentPhase = ConsolePhase::EngineReady;

@@ -41,7 +41,12 @@ JsonValue DefaultAuthoredConstant(const DataFieldSchema& field)
     if (kind == DataFieldKind::Bool)
         return *AuthoredConstantFromText(field, "false");
     if (kind == DataFieldKind::Vector)
-        return *AuthoredConstantFromText(field, UnwrapDataField(field).Editor.Widget == "direction" ? "0, 0, 1" : "0, 0, 0");
+    {
+        const std::string& widget = UnwrapDataField(field).Editor.Widget;
+        if (widget == "direction")
+            return *AuthoredConstantFromText(field, "0, 0, 1");
+        return *AuthoredConstantFromText(field, widget == "color" ? "1, 1, 1" : "0, 0, 0");
+    }
     const std::vector<DataEnumChoice>& choices = UnwrapDataField(field).EnumChoices;
     return *AuthoredConstantFromText(field, choices.empty() ? std::string_view() : choices.front().Value);
 }

@@ -10,7 +10,7 @@
 class Logger;
 class World;
 
-// On a host, sends every dynamic body to the clients, who follow it (docs/physics/rigid-bodies.md, "Bodies on a
+// On a host, sends every dynamic body but debris to the clients, who follow it (docs/physics/rigid-bodies.md, "Bodies on a
 // client"). They have to know what it is: the level authored it, or it is the root of a prefab.
 class SharedBodies
 {

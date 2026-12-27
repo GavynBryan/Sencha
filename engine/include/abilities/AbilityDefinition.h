@@ -165,6 +165,8 @@ struct AbilityDefinition
     std::uint8_t EntitiesLocal = kAbilityNoLocal;
     std::vector<AuthoredParameter> Parameters;
     std::vector<AbilityOp> Ops;
+    // Stable names of the components its operations act on in whoever runs it, each once.
+    std::vector<std::string> ActorComponents;
     std::vector<AbilityPhase> Phases;
     std::vector<AbilityCostGroup> Costs;
     std::optional<AbilityCooldown> Cooldown;

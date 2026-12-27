@@ -4816,6 +4816,58 @@ wire, scene or cooked format changes.
 
 ## v276
 
+**What an agent lacks can be asked before it decides.** `FindDecisionAgentLacks` (`logic/decision/DecisionAgentLacks.h`)
+holds an entity against its decision profile and names each thing missing. `AbilityDefinition` gains `ActorComponents`,
+the components its operations act on in whoever runs it.
+
+**A claim's share is of the agents in the group.** `DecisionAgents` counts them by `ObservationSharing`
+(`DecisionAllies::MembersOf`) and no longer by gameplay tag, so `GroupRoster` and `DecisionRunStats::GroupCounts` are
+gone. An enemy that carried a tag only to be counted needs it no more; `claims.hold` still counts by tag.
+
+`DecisionAgent` brings `ObservationMemory`, and `TargetAim` has it through the agent it brings. `SelectionContext` is now
+`SelectionRunInput`. No save, wire or cooked format changes.
+
+## v277
+
+**What ran in play is recorded in one format.** `PlayRecordingSourcesOf(world)` lists what keeps a history, and `PlayRecorder` writes
+them all to a `.playrec` file (`docs/gameplay/play-recordings.md`): graphs, abilities and traced rigs. `WriteAnimTrace` and the
+`anim.trace.export` command are gone for `WriteAnimDecisions` and `recording.start`. `AbilityTraceWords.h` puts an ability's
+records into words, which its preview did for itself.
+
+A compiled graph's part names its asset. `LogicGraphRecord` says when it was so already, and `LogicGraphDid` gains what happens
+to a hold, a branch and a wait. `CompiledLogicStep` keeps the names of its exits. `BoundedRing::ForEachSince` visits what a
+reader has not seen. `FileSeries` names and prunes the files of a series, for logs and recordings.
+`ConsoleService::AdvancePhase` answers what came of what was deferred, and `JsonParse` refuses what nests deeper than 256. No save, wire or
+cooked format changes.
+
+## v278
+
+**An effect can be asked for in a colour.** `vfx.emit` and `vfx.attach` gain `color`, last and optional, and
+`ParticleEmitterComponent` gains `Color`, white when a scene leaves it out. `ParticleSpawnRequest`,
+`ParticleEffectInstance` and `ParticleEmitterView` carry it, and `ParticleRuntime::SetColor` changes it while an effect
+plays ([particles.md](../gameplay/particles.md)). `VecOps::ScaledBy` multiplies two vectors component by component. Wire
+and save formats are unchanged; scenes gain one optional field.
+
+A static or kinematic solid made at run time wakes the sleeping bodies it meets
+([rigid-bodies.md](../physics/rigid-bodies.md)).
+
+## v279
+
+**Debris is each machine's own.** `RigidBody` gains `simulated_by` (`BodySimulator`), `server` by default. A dynamic body
+that says `each_machine` is simulated by every machine for itself and is never sent (`IsDebris`, `physics/BodyFollowing.h`).
+It is on the engine's sixth channel and profile, Debris, and meets World and Debris alone, so it moves and stops nothing that
+machines have to agree about.
+
+A kinematic body that names no profile is on World as well as Prop (`kPlatformCollision`), so debris lies on a lift. A game's own
+profile that meets World and not Prop now meets one too. A sensor that is no fluid does not meet Debris
+(`DefaultSensorFilter`), nor does `kAnyQuery`. A game whose content declares a channel or a profile named "Debris" of its own has
+to rename it.
+
+`CarryRefusal` gains `IsDebris` and `JointFault` `Debris`, both before values that were there. Scenes and saves without the
+field read as before. No wire or cooked format changes.
+
+## v280
+
 **Each cue of a pulse has a place of its own.** `AbilityRecord` loses `LastPoint`, `LastNormal`, `LastTarget` and
 `LastGravityFrame`, and gains `PulseCues` (`AbilityPulseCues`): for each of up to `kAbilityPulseCueCapacity` cues of a
 phase's pulse its `AbilityCuePlace` and in how many pulses it was given, with which of them was given last. A pulse with more cues

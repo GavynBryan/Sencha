@@ -44,7 +44,7 @@ namespace
             memory.Entries[0].Velocity = velocity;
             memory.Entries[0].Confidence = 1.0f;
             memory.Count = 1;
-            Entities.AddComponent<ObservationMemory>(Agent, memory);
+            *Entities.TryGet<ObservationMemory>(Agent) = memory;
         }
 
         void Sight(bool seen)

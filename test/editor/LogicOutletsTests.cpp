@@ -8,6 +8,9 @@
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 
+#include <logic/graph/LogicGraphDesc.h>
+#include <logic/steps/LogicStepKind.h>
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -72,6 +75,31 @@ TEST(LogicOutlets, EveryOneIsLedAndCutWhereItIsRead)
             ++tried;
         }
     EXPECT_GT(tried, 20u);
+}
+
+TEST(LogicOutlets, AreCalledWhatTheGraphCallsThem)
+{
+    const JsonValue lift = Read(kLiftData);
+    LogicGraphDesc graph;
+    std::vector<std::string> errors;
+    ASSERT_TRUE(ReadLogicGraph(lift, {}, graph, errors)) << testing::PrintToString(errors);
+    std::size_t compared = 0;
+    for (std::size_t state = 0; state < graph.States.size(); ++state)
+    {
+        const JsonValue* written = lift.Find("states")->AsArray()[state].Find("steps");
+        for (std::size_t step = 0; written != nullptr && step < written->Size(); ++step)
+        {
+            const std::vector<std::string> outlets = KeysOf(written->AsArray()[step]);
+            for (const LogicExitDesc& exit : graph.States[state].Steps[step].Exits)
+            {
+                const bool ends = graph.States[state].Steps[step].Kind->Part == LogicStepPart::Finish;
+                EXPECT_TRUE(ends || std::ranges::find(outlets, exit.Name) != outlets.end())
+                    << exit.Name << " of " << JsonStringify(written->AsArray()[step]);
+                compared += ends ? 0 : 1;
+            }
+        }
+    }
+    EXPECT_GT(compared, 20u);
 }
 
 TEST(LogicOutlets, ABranchLedNowhereGoes)

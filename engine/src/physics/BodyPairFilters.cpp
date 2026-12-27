@@ -19,9 +19,8 @@ uint32_t IdOf(const BodyPairFilter::Exclusion& held)
 // Nothing asks for the pairs of a body that moving bodies pass through.
 bool HasChannelsToSay(const JPH::Body& body)
 {
-    const BodyMotion kind = body.IsStatic() ? BodyMotion::Static : BodyMotion::Dynamic;
-    return !IsPassedByMovingBodies(body.GetObjectLayer())
-        && CollisionOf(body.GetCollisionGroup()) != DefaultCollisionFilter(kind);
+    const JPH::ObjectLayer layer = body.GetObjectLayer();
+    return !IsPassedByMovingBodies(layer) && !IsLayerDefault(layer, CollisionOf(body.GetCollisionGroup()));
 }
 } // namespace
 

@@ -5,6 +5,7 @@
 #include "document/EntityNameComponent.h"
 #include "document/EditorDocument.h"
 #include "scene_source/SceneSourcePaths.h"
+#include "workspace/DecisionAgentChecklist.h"
 #include "workspace/EditorWorkspace.h"
 #include "workspace/ElementVerbs.h"
 #include "workspace/EntityVerbs.h"
@@ -38,12 +39,23 @@ std::string KnownAs(const EditorDocument& document, EntityId entity)
         line += std::format("{}id {:016x}", line.empty() ? "" : " \xC2\xB7 ", id->Id.Value);
     return line;
 }
+
+void DescribeOneObject(WorkspaceSelectionFacet& facet, const EditorDocument& document, EntityId entity,
+                       const SelectionSources& sources)
+{
+    facet.Title = EntityLabel(document, entity);
+    facet.Subtitle = KnownAs(document, entity);
+    if (document.GetScene().GetRegistry().Components.HasComponent<EntityNameComponent>(entity))
+        facet.TitleProperty = { .Source = &sources.Components,
+                                .Key = sources.Components.KeyOf(ResolveComponentTypeId<EntityNameComponent>(), "value") };
+    if (sources.Decisions != nullptr && !sources.Decisions->Nodes().empty())
+        facet.Sections.push_back({ .Heading = "What it needs", .Source = sources.Decisions });
+    if (!sources.Lighting.Nodes().empty())
+        facet.Sections.push_back({ .Heading = "Lighting", .Source = &sources.Lighting });
+}
 } // namespace
 
-WorkspaceSelectionFacet SelectionOf(EditorWorkspace& workspace, ElementVerbs& verbs,
-                                    const EntityVerbs& entityVerbs, FaceUvSource& uv, ComponentPropertySource& components,
-                                    PartitionOutline& partition, SceneSettingsSource& scene,
-                                    LightingDiagnostics& lighting)
+WorkspaceSelectionFacet SelectionOf(EditorWorkspace& workspace, const SelectionSources& sources)
 {
     const std::span<const SelectableRef> selected = workspace.Selection.GetSelection();
     if (selected.empty())
@@ -51,21 +63,21 @@ WorkspaceSelectionFacet SelectionOf(EditorWorkspace& workspace, ElementVerbs& ve
         if (!workspace.World.IsWorld())
         {
             WorkspaceSelectionFacet level{ .Title = "Scene" };
-            level.Sections.push_back({ .Heading = {}, .Source = &scene });
+            level.Sections.push_back({ .Heading = {}, .Source = &sources.Scene });
             return level;
         }
-        WorkspaceSelectionFacet zone{ .Title = partition.Title() };
+        WorkspaceSelectionFacet zone{ .Title = sources.Partition.Title() };
         if (!zone.Title.empty())
-            zone.Sections.push_back({ .Heading = {}, .Source = &partition });
+            zone.Sections.push_back({ .Heading = {}, .Source = &sources.Partition });
         return zone;
     }
 
     WorkspaceSelectionFacet facet;
     facet.Revision = workspace.Selection.Revision();
-    facet.Actions = verbs.Relevant();
+    facet.Actions = sources.Verbs.Relevant();
     facet.Staged = workspace.HasStagedElementEdit();
-    if (!verbs.Nodes().empty())
-        facet.Sections.push_back({ .Heading = "Settings", .Source = &verbs });
+    if (!sources.Verbs.Nodes().empty())
+        facet.Sections.push_back({ .Heading = "Settings", .Source = &sources.Verbs });
 
     const auto countOf = [&](auto is) {
         return static_cast<std::size_t>(std::ranges::count_if(selected, is));
@@ -99,22 +111,12 @@ WorkspaceSelectionFacet SelectionOf(EditorWorkspace& workspace, ElementVerbs& ve
         if (objects == 0)
             return {};
         const auto one = std::ranges::find_if(selected, [](const SelectableRef& ref) { return ref.IsEntity(); });
-        facet.Title = objects == 1
-            ? EntityLabel(workspace.World.FocusDocument(), one->Entity)
-            : Counted(objects, "object", "objects");
+        facet.Title = Counted(objects, "object", "objects");
         if (objects == 1)
-        {
-            const EditorDocument& document = workspace.World.FocusDocument();
-            facet.Subtitle = KnownAs(document, one->Entity);
-            if (document.GetScene().GetRegistry().Components.HasComponent<EntityNameComponent>(one->Entity))
-                facet.TitleProperty = { .Source = &components,
-                                        .Key = components.KeyOf(ResolveComponentTypeId<EntityNameComponent>(), "value") };
-            if (!lighting.Nodes().empty())
-                facet.Sections.push_back({ .Heading = "Lighting", .Source = &lighting });
-        }
-        facet.Details.push_back({ .Heading = {}, .Source = &components });
+            DescribeOneObject(facet, workspace.World.FocusDocument(), one->Entity, sources);
+        facet.Details.push_back({ .Heading = {}, .Source = &sources.Components });
         if (!facet.Staged)
-            for (std::string& verb : entityVerbs.Relevant())
+            for (std::string& verb : sources.Entities.Relevant())
                 facet.Actions.push_back(std::move(verb));
         return facet;
     }
@@ -122,10 +124,10 @@ WorkspaceSelectionFacet SelectionOf(EditorWorkspace& workspace, ElementVerbs& ve
     if (kind == MeshElementKind::Face)
     {
         if (!facet.Staged)
-            for (std::string& verb : uv.Relevant())
+            for (std::string& verb : sources.Uv.Relevant())
                 facet.Actions.push_back(std::move(verb));
-        if (!uv.Nodes().empty())
-            facet.Sections.push_back({ .Heading = "Texture", .Source = &uv });
+        if (!sources.Uv.Nodes().empty())
+            facet.Sections.push_back({ .Heading = "Texture", .Source = &sources.Uv });
     }
     return facet;
 }

@@ -12,6 +12,7 @@
 #include <abilities/AbilityKit.h>
 #include <abilities/AbilityRequestQueue.h>
 #include <abilities/AbilityRequestRefusals.h>
+#include <abilities/AbilityTraceWords.h>
 #include <abilities/AbilityVerbs.h>
 #include <authored/AuthoredApi.h>
 #include <app/EngineVocabulary.h>
@@ -34,9 +35,12 @@
 #include <physics/PhysicsQueries.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
+#include <recording/PlayRecordingReader.h>
+#include <recording/PlayRecordingWriter.h>
 #include <time/ActorTimeLeases.h>
 #include <time/ActorTimeSystem.h>
 #include <time/SimClock.h>
+#include <world/identity/PersistableRef.h>
 #include <world/transform/TransformComponents.h>
 
 #include <AllocationCounter.h>
@@ -540,6 +544,38 @@ TEST_F(AbilityRuntime, ThreePressesOfAnInstantAbilityActivateThreeTimes)
     EXPECT_EQ(LiveCount(actor), 0u);
 }
 
+TEST_F(AbilityRuntime, ARecordingHoldsWhatAnAbilityDidAndWhatOfItDidIt)
+{
+    const AbilityId charge = Define("asset://abilities/charge.sdata", kCharge);
+    const EntityId actor = Actor();
+    Grant(actor, charge);
+    Step({ Press(kFire), Release(kFire), Press(kFire) });
+
+    PlayRecordingWriter writer(1.0 / 60.0);
+    WriteAbilityTrace(Entities, writer);
+    PlayRecordingReader recording;
+    recording.Read(writer.Take());
+    ASSERT_EQ(recording.Lanes().size(), 1u);
+    EXPECT_EQ(recording.Lanes()[0].Kind, kAbilityLane);
+    EXPECT_EQ(recording.Lanes()[0].Asset, "asset://abilities/charge.sdata");
+    EXPECT_EQ(recording.Lanes()[0].Entity, EntityNameForLog(Entities, actor));
+    const auto first = [&](std::string_view did) {
+        const auto found = std::ranges::find(recording.Records(), did, &PlayRecord::Did);
+        return found != recording.Records().end() ? *found : PlayRecord{};
+    };
+    EXPECT_EQ(first("started").Says, "Started");
+    EXPECT_EQ(first("refused").Says, std::format("Refused: {}", AbilityRefusalName(AbilityRefusal::Instances)));
+    const AbilityDefinition& definition = *Entities.GetResource<AbilityRegistry>().Get(charge);
+    const std::string& recover = definition.Phases[2].Key;
+    EXPECT_TRUE(std::ranges::any_of(recording.Records(), [&](const PlayRecord& record) {
+        return record.Did == "transition" && record.At == recover
+            && record.Says == std::format("Transition: \xE2\x86\x92 {}", recover);
+    }));
+
+    WriteAbilityTrace(Entities, writer);
+    EXPECT_TRUE(writer.Take().empty()) << "each is written once";
+}
+
 TEST_F(AbilityRuntime, PressesBeyondALiveInstanceAreRefusedAndConsumed)
 {
     const AbilityId charge = Define("asset://abilities/charge.sdata", kCharge);
@@ -728,6 +764,7 @@ TEST_F(AbilityRuntime, ContinuationFailureEndsWithItsKey)
     EXPECT_EQ(ended[0].EndReason, AbilityEndReason::ContinuationFailed);
     const AbilityDefinition& definition = *Entities.GetResource<AbilityRegistry>().Get(charge);
     EXPECT_EQ(definition.Conditions[ended[0].Element].Key, "cont_mode");
+    EXPECT_EQ(AbilityTraceElement(ended[0], &definition), "cont_mode");
     EXPECT_EQ(Posed.Count(LeaseStep::Release), 1u);
     EXPECT_FALSE(HasTag(actor, "Weapon.Firing"));
 }
@@ -789,7 +826,13 @@ TEST_F(AbilityRuntime, CommitAggregatesCostsOnOneAttributeAndAFailedCommitApplie
     EXPECT_FLOAT_EQ(Base(actor, Ammo), 3.0f) << "four of three: nothing is paid";
     EXPECT_FALSE(HasTag(actor, "Cooldown.Charge")) << "nor the cooldown";
     EXPECT_TRUE(Marks.Values.empty()) << "and nothing after the commit runs";
-    EXPECT_EQ(Traced(AbilityTraceEvent::Ended).front().EndReason, AbilityEndReason::CommitFailed);
+    const AbilityTraceRecord ended = Traced(AbilityTraceEvent::Ended).front();
+    EXPECT_EQ(ended.EndReason, AbilityEndReason::CommitFailed);
+    const AbilityDefinition& definition = *Entities.GetResource<AbilityRegistry>().Get(burst);
+    EXPECT_EQ(AbilityTraceElement(ended, &definition), "o_pay") << "the op, not the condition of the same number";
+    const AbilityTraceRecord spent{ .Event = AbilityTraceEvent::Ended, .EndReason = AbilityEndReason::StepBudget,
+                                    .Phase = 0, .Element = 0 };
+    EXPECT_EQ(AbilityTraceElement(spent, &definition), "t_end");
 }
 
 TEST_F(AbilityRuntime, AnInvokeThatEndsOnRefusalStopsBeforeTheCommitPays)
@@ -2293,6 +2336,27 @@ TEST_F(AbilityRuntime, ASourceHandedToAnOperationNeedsAGuard)
                                            MakeAbilityResolveEnvironment(Entities), definition, diagnostics));
     EXPECT_TRUE(std::ranges::any_of(diagnostics, [](const AbilityDiagnostic& d) { return d.Code == "unguarded_recipient"; }))
         << Describe(diagnostics);
+}
+
+TEST_F(AbilityRuntime, ADefinitionNamesOnceEachComponentItsOperationsActOnInTheActor)
+{
+    const auto spend = [](std::string_view key, std::string_view when) {
+        return std::format(R"({{ "key": "{}", "op": "invoke", "verb": "effect.apply" {},
+                                 "arguments": {{ "target": {{ "port": "actor" }},
+                                                "effect": {{ "data": "asset://effects/ammo_1.sdata" }} }} }})", key, when);
+    };
+    const auto defined = [&](const std::string& path, const std::string& operations) {
+        const AbilityId id = Define(path, std::format(R"({{ "phases": [ {{ "key": "p_go", "enter": [ {} ],
+                                                          "then": [ {{ "key": "t_end", "to": "end" }} ] }} ] }})", operations));
+        return Entities.GetResource<AbilityRegistry>().Get(id)->ActorComponents;
+    };
+    const std::string attributes = AuthoredComponentIdentity<AttributeSet>();
+    EXPECT_EQ(defined("asset://abilities/spend.sdata", spend("o_1", "") + "," + spend("o_2", "")),
+              std::vector<std::string>{ attributes });
+    const std::string guard = std::format(
+        R"(, "when": {{ "key": "w_has", "entity": {{ "of": {{ "port": "actor" }}, "has": [ "{}" ] }} }})", attributes);
+    EXPECT_TRUE(defined("asset://abilities/may_spend.sdata", spend("o_1", guard)).empty())
+        << "what an operation is guarded by, the actor may do without";
 }
 
 TEST_F(AbilityRuntime, TheTargetIsComparedOnlyInAnOperationThatVisitsTargets)

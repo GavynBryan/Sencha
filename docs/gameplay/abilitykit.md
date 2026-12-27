@@ -363,6 +363,8 @@ An ability is content: an `ability.definition` data asset
   `field`: `entity`, `point`, `normal`, or `up`, which way is up there), or a `param`. `source` is the entity the activation's grant came from (below);
   like `target` and entity locals, it may be dead or absent, so an operation
   that needs a component on it needs an `entity` guard.
+  An unguarded op that acts on a component of `actor` asks it of whoever runs the ability:
+  `AbilityDefinition::ActorComponents` names each, so an editor can say what an actor lacks before it is run.
   `aim.start` is where a shot of the actor's sets out: `aim.origin`, or past an opening of a link that the
   actor is not through, the place beyond it (`docs/zone/links.md`, "Which side a shot starts on"). A cue for the flash
   or the sound of a shot goes there. An argument that finds that place itself, a `held vector3` in the

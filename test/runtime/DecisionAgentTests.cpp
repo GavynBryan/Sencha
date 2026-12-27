@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <format>
+#include <iterator>
 #include <span>
 #include <string>
 #include <tuple>
@@ -158,17 +159,25 @@ namespace
     }
 }
 
-TEST(DecisionAgents, APassCountsItsGroupOnceHoweverManyOfItsAgentsDecide)
+TEST(DecisionAgents, AShareIsOfTheAgentsInTheGroupAndNoOneElse)
 {
     DecisionAgentWorld world;
     world.Profile.DecisionSeconds = 0.0f;
     ClaimAct(world, 0.5f);
     const std::vector<EntityId> agents = SquadAgents(world, 16);
+    for (int i = 0; i < 4; ++i)
+        (void)world.Agent();
     world.Step(30);
-    const DecisionRunStats stats = world.Agents->Stats();
-    EXPECT_GT(stats.Decisions, 4 * stats.Ticks);
-    EXPECT_LE(stats.GroupCounts, stats.Ticks);
     EXPECT_EQ(Acting(world, agents), 8);
+}
+
+TEST(DecisionAgents, NothingLimitsAClaimOfAgentsInNoGroup)
+{
+    DecisionAgentWorld world;
+    ClaimAct(world, 0.5f);
+    const std::vector<EntityId> agents{ world.Agent(), world.Agent(), world.Agent() };
+    world.Step(30);
+    EXPECT_EQ(Acting(world, agents), 3);
 }
 
 TEST(DecisionAgents, AGroupCountsOnlyItsMembersWhereThePassThinks)
@@ -177,11 +186,8 @@ TEST(DecisionAgents, AGroupCountsOnlyItsMembersWhereThePassThinks)
     ClaimAct(world, 0.5f);
     const std::vector<EntityId> agents = SquadAgents(world, 4);
     constexpr StoragePartitionId kAsleep{ 6 };
-    for (int i = 0; i < 4; ++i)
-    {
-        const EntityId frozen = world.Entities.CreateEntity(kAsleep);
-        JoinSquad(world, frozen);
-    }
+    for (const EntityId frozen : SquadAgents(world, 4))
+        world.Entities.MoveEntityToPartition(frozen, kAsleep);
     world.Step(30);
     EXPECT_EQ(Acting(world, agents), 2) << "the claim's share grew with members that cannot move";
 }
@@ -193,10 +199,10 @@ TEST(DecisionAgents, AClaimSharedByTheGroupGrowsWithItFromOnePassToTheNext)
     const std::vector<EntityId> agents = SquadAgents(world, 2);
     world.Step(30);
     ASSERT_EQ(Acting(world, agents), 1) << world.Agents->Describe(agents[1]);
-    for (int i = 0; i < 2; ++i)
-        JoinSquad(world, world.Entities.CreateEntity());
+    std::vector<EntityId> all = agents;
+    std::ranges::copy(SquadAgents(world, 2), std::back_inserter(all));
     world.Step(30);
-    EXPECT_EQ(Acting(world, agents), 2) << world.Agents->Describe(agents[1]);
+    EXPECT_EQ(Acting(world, all), 2) << world.Agents->Describe(agents[1]);
 }
 
 namespace

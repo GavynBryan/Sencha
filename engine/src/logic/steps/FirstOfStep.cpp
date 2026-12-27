@@ -19,14 +19,14 @@ constexpr std::array<LogicStepMember, 2> kBranchMembers = { {
       .Summary = "Where the flow goes on when this branch ends first." },
 } };
 
-bool ReadFirstOfBranch(const JsonValue& authored, const std::string& where, std::size_t number, LogicStepDesc& out,
+bool ReadFirstOfBranch(const JsonValue& authored, const std::string& where, std::size_t index, LogicStepDesc& out,
                        LogicStepReading& reading)
 {
     if (!authored.IsObject() || authored.Find("do") == nullptr)
         return reading.Refuse(where, "a branch is {do, then}");
     return reading.OnlyMembers(authored, LogicMemberNames(kBranchMembers), where)
-        && reading.Branch(std::format("branch {}", number), authored.Find("do"), where, out)
-        && reading.Exit(std::format("after branch {}", number), authored.Find("then"), where, out);
+        && reading.Branch(std::format("first_of.{}.do", index), authored.Find("do"), where, out)
+        && reading.Exit(std::format("first_of.{}.then", index), authored.Find("then"), where, out);
 }
 
 bool ReadFirstOfStep(const JsonValue& authored, const std::string& where, LogicStepDesc& out, LogicStepReading& reading)
@@ -38,7 +38,7 @@ bool ReadFirstOfStep(const JsonValue& authored, const std::string& where, LogicS
     out.Shape.NextIsDefault = true;
     bool ok = true;
     for (std::size_t i = 0; i < branches.AsArray().size(); ++i)
-        ok = ReadFirstOfBranch(branches.AsArray()[i], where, i + 1, out, reading) && ok;
+        ok = ReadFirstOfBranch(branches.AsArray()[i], where, i, out, reading) && ok;
     return ok && SetLogicBody(out, FirstOfForm{});
 }
 
@@ -47,8 +47,8 @@ bool CompileFirstOfStep(const LogicStepDesc&, const std::string&, LogicStepCompi
 {
     CompiledLogicJoin compiled;
     compiled.Join = LogicJoin::First;
-    for (std::size_t exit = 1; exit + 1 < out.Exits.size(); exit += 2)
-        compiled.Branches.push_back({ .Head = out.Exits[exit], .Then = out.Exits[exit + 1] });
+    for (std::uint16_t exit = 1; exit + 1u < out.Exits.size(); exit += 2)
+        compiled.Branches.push_back({ .Starts = exit, .Then = static_cast<std::uint16_t>(exit + 1) });
     return SetLogicBody(out, std::move(compiled));
 }
 } // namespace

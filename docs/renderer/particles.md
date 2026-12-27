@@ -87,7 +87,8 @@ Code: `render/extract/ParticleExtraction.h`, `render/feature/ParticleRenderFeatu
   `particles/ParticleSampling.h`); nothing is interpreted or allocated per
   particle. A draw the record does not use is not made: a quad that does not
   turn (upright, along its velocity) draws no turn, a ribbon joint neither turn
-  nor frame, an emitter with one start frame no frame.
+  nor frame, an emitter with one start frame no frame. The colour is multiplied by
+  the one its effect was asked for in (`ParticleEmitterView::Color`).
   A local-space particle's position is placed by its frame's position and
   rotation; a sorted local-space emitter sorts against the camera brought into
   its space, so its order matches the world-space one.
