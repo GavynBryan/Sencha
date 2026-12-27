@@ -48,6 +48,7 @@
 #include "selection/commands/SelectCommand.h"
 #include "resources/ResourceActions.h"
 #include "authoring/PrefabMaking.h"
+#include "project/ProjectFileSteps.h"
 #include "document/EditorSceneComponentRules.h"
 #include "authoring/ComponentPropertySource.h"
 #include "authoring/PlaceIcons.h"
@@ -375,18 +376,23 @@ void LevelWorkspace::AskForPrefabFromThis()
 {
     const EditorDocument& open = Workspace->World.FocusDocument();
     const std::string prefab = open.SourceAssetPath();
-    SceneSourceCache sources({ Project->ContentRoots.begin(), Project->ContentRoots.end() });
+    const std::span<const std::filesystem::path> roots = ProjectFiles->ContentRoots();
+    const std::optional<ProjectFile> file = FindProjectFile(roots, prefab);
+    if (!file.has_value())
+        return;
+    SceneSourceCache sources({ roots.begin(), roots.end() });
     std::string error;
     std::optional<std::vector<NamedDefinition>> definitions = DefinitionsOfPrefab(
         prefab, sources, EditorSceneComponentRules(open.GetRegistry().Components), DataDocuments, error);
     if (!definitions.has_value())
         return Notices.Post(error, NoticeTone::Warning, NoticeClockNow());
-    NewPrefab->Begin(prefab, Assets->Registry.Current({ AssetType::Scene, prefab }).Id, std::move(*definitions));
+    NewPrefab->Begin(prefab, AssetIdOf(*file), std::move(*definitions));
 }
 
 std::string LevelWorkspace::MakePrefabAndOpen(const PrefabOrder& order)
 {
-    SceneSourceCache sources({ Project->ContentRoots.begin(), Project->ContentRoots.end() });
+    const std::span<const std::filesystem::path> roots = ProjectFiles->ContentRoots();
+    SceneSourceCache sources({ roots.begin(), roots.end() });
     const EditorSceneComponentRules rules(Workspace->World.FocusDocument().GetRegistry().Components);
     if (std::string refused = MakePrefab(order, sources, rules, DataDocuments, *ProjectFiles); !refused.empty())
         return refused;

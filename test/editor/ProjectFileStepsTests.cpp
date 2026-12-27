@@ -209,7 +209,7 @@ TEST(ProjectFileSteps, FilesMadeTogetherAreOneStepAndNoneIsMadeWhenOneCannotBe)
     EXPECT_FALSE(project.Exists("p/guard.sscene"));
 
     ASSERT_EQ(files.Steps.Make("New", std::vector{ guard, profile }), "");
-    EXPECT_EQ(ReadStatedAssetId(project.Root / "p/guard.sscene"), AssetIdOfPath(guard.AssetPath));
+    EXPECT_EQ(ReadStatedId(project.Root / "p/guard.sscene"), AssetIdOfPath(guard.AssetPath));
     EXPECT_EQ(ReadStatedAssetId(project.Root / "d/guard.sdata"), AssetIdOfPath(profile.AssetPath));
     EXPECT_EQ(files.Changes, (std::vector<std::string>{ "+asset://p/guard.sscene", "+asset://d/guard.sdata" }));
 
