@@ -16,6 +16,13 @@ void GainedSpawnRequests::Remove(ZoneStateScope scope, PersistentEntityId id)
     std::erase_if(Waiting, [&](const GainedSpawnRequest& request) { return request.Scope == scope && request.Id == id; });
 }
 
+void GainedSpawnRequests::MarkEnded(ZoneStateScope scope, PersistentEntityId id)
+{
+    for (GainedSpawnRequest& request : Waiting)
+        if (request.Scope == scope && request.Id == id)
+            request.Ended = true;
+}
+
 void GainedSpawnRequests::ForgetZone(ZoneStateScope scope)
 {
     std::erase_if(Waiting, [&](const GainedSpawnRequest& request) { return request.Scope == scope; });

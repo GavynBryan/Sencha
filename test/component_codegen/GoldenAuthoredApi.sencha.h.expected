@@ -442,8 +442,8 @@ struct AuthoredApiDefinition<GoldenTorchSystem>
             field.Key = "fuel";
             field.Summary = "How long it burns.";
             field.Units = "seconds";
-            field.Editor.Widget = "slider";
             AuthoredValueTraits<float>::Describe(field);
+            AuthoredValueField(field).Editor.Widget = "slider";
             AuthoredValueField(field).Numeric.Minimum = static_cast<double>(0);
             field.Required = false;
             field.Default = AuthoredSchemaDefault<float>::ToDefault(static_cast<float>(10));

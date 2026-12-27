@@ -3,6 +3,7 @@
 #include <assets/data/DataAssetHandle.h>
 #include <ecs/ComponentAnnotations.h>
 #include <ecs/ComponentTraits.h>
+#include <math/Vec.h>
 #include <particles/ParticleAnchorPolicy.h>
 #include <particles/ParticleEffect.h>
 #include <world/ComponentAssetOwnership.h>
@@ -46,6 +47,13 @@ ParticleEmitterComponent
     SENCHA_LABEL("Seed")
     SENCHA_TOOLTIP("The same seed spawns the same particles; 0 picks new ones each time it starts.")
     std::uint32_t Seed = 0;
+
+    SENCHA_FIELD("color")
+    SENCHA_COLOR
+    SENCHA_LABEL("Color")
+    SENCHA_TOOLTIP("Multiplies the effect's own colours, those of particles already out too; white leaves them as "
+                   "authored.")
+    Vec3d Color = Vec3d(1.0f, 1.0f, 1.0f);
 };
 
 #if !defined(SENCHA_CODEGEN)

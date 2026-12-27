@@ -653,9 +653,9 @@ belongs to.
   returns with the zone, and nothing removes it but the game. The scene has one
   entity at its top, since that is what a zone keeps. Loading takes time, so the
   operation answers at once and `scene.spawned`, with the entity at the scene's
-  top, or `scene.spawn_failed` is announced at the same entity later. A save or
-  an unload in between delays that announcement and does not lose it, as long as
-  the entity it was asked at has a persistent id.
+  top, or `scene.spawn_failed` is announced at the same entity later. A save, an
+  unload or a zone that sleeps in between delays that announcement and does not
+  lose it, as long as the entity it was asked at has a persistent id.
 - **`scene.spawn_hold` makes one that is there while held.** Nothing about it is
   saved: whoever holds it takes the hold again after a load, and the scene is
   made afresh as it was placed. It is held while it loads, complete once

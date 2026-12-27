@@ -4829,12 +4829,35 @@ gone. An enemy that carried a tag only to be counted needs it no more; `claims.h
 
 ## v277
 
+**What ran in play is recorded in one format.** `PlayRecordingSourcesOf(world)` lists what keeps a history, and `PlayRecorder` writes
+them all to a `.playrec` file (`docs/gameplay/play-recordings.md`): graphs, abilities and traced rigs. `WriteAnimTrace` and the
+`anim.trace.export` command are gone for `WriteAnimDecisions` and `recording.start`. `AbilityTraceWords.h` puts an ability's
+records into words, which its preview did for itself.
+
+A compiled graph's part names its asset. `LogicGraphRecord` says when it was so already, and `LogicGraphDid` gains what happens
+to a hold, a branch and a wait. `CompiledLogicStep` keeps the names of its exits. `BoundedRing::ForEachSince` visits what a
+reader has not seen. `FileSeries` names and prunes the files of a series, for logs and recordings.
+`ConsoleService::AdvancePhase` answers what came of what was deferred, and `JsonParse` refuses what nests deeper than 256. No save, wire or
+cooked format changes.
+
+## v278
+
+**An effect can be asked for in a colour.** `vfx.emit` and `vfx.attach` gain `color`, last and optional, and
+`ParticleEmitterComponent` gains `Color`, white when a scene leaves it out. `ParticleSpawnRequest`,
+`ParticleEffectInstance` and `ParticleEmitterView` carry it, and `ParticleRuntime::SetColor` changes it while an effect
+plays ([particles.md](../gameplay/particles.md)). `VecOps::ScaledBy` multiplies two vectors component by component. Wire
+and save formats are unchanged; scenes gain one optional field.
+
+A static or kinematic solid made at run time wakes the sleeping bodies it meets
+([rigid-bodies.md](../physics/rigid-bodies.md)).
+
+## v280
+
 **An actor's time can be stopped from content.** An effect's `time_scale` and the `time.scale` lease take zero, and an
 effect that stops its target and ends by itself must count in the simulation's time. `IsActorStopped`
 (`time/ActorTimeSystem.h`) asks it and `AbilityRefusal::Stopped` is why such an actor starts nothing. `ability.cancel` may
 leave its `ability` out, which ends every one (`AbilityOperations::Cancel` takes an `optional`). `DecisionHooks::Turn` is
-given seconds of the agent's own time, and `TargetAim` turns in it. No save, wire, scene or cooked format
-changes.
+given seconds of the agent's own time, and `TargetAim` turns in it. No save, wire, scene or cooked format changes.
 
 **A verb in an ability's pulse may run on some of its pulses.** An `invoke` in `while` takes `every_pulses`
 (`AbilityOpDecl`, `AbilityOp`: `EveryPulses`).

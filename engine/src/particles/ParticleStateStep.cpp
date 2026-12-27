@@ -580,6 +580,7 @@ private:
                                            .Normal = normal,
                                            .Seed = ContactSeed(seed),
                                            .Scale = Scale,
+                                           .Color = Contacts.InstanceColor,
                                            .GravityFrame = gravityFrame,
                                            .Depth = Contacts.EffectDepth });
         if (Contacts.LeavesMark && AdmitContact(seed, Contacts.Marks))
@@ -1003,6 +1004,7 @@ ParticleStepContacts ParticleRuntime::ContactsOf(const ParticleEffectInstance& i
              .Filter = { .IncludeTriggers = false, .IncludeCharacters = collision.HitsCharacters },
              .Rays = collision.MaxRays > 0 ? std::min(rays, collision.MaxRays) : rays,
              .InstanceSeed = instance.Seed,
+             .InstanceColor = instance.Color,
              .Effect = slot.ContactEffectAssets[emitter],
              .EffectUnresolved = !collision.ContactEffect.empty() && !slot.ContactEffectAssets[emitter].IsValid(),
              .EffectDepth = static_cast<std::uint8_t>(instance.Depth + 1),

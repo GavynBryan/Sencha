@@ -23,7 +23,7 @@ struct LogicExitView
     std::string Key;
     std::string Label;
     std::string Tooltip;
-    // What the step calls it.
+    // LogicExitDesc::Name.
     std::string Name;
     // Null when it is left out, and the flow goes on as if it were not there.
     const JsonValue* Written = nullptr;
