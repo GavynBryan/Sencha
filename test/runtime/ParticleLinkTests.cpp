@@ -247,6 +247,24 @@ TEST(ParticleLink, ALinkedStateIsCulledByItsOwnBounds)
     EXPECT_EQ(frame.EmittersCulled, 1u) << "40 m away, and no bounds stretched back across the link";
 }
 
+TEST(ParticleLink, WhatCrossedIsDrawnInTheColorOfItsEffect)
+{
+    const ResolvedLink door = Door();
+    ParticleTestContent content;
+    const DataAssetHandle spray = content.Add("asset://spray.sdata", R"({ "emitters": [ { "max_particles": 4,
+        "bursts": [ { "count": 2 } ], "lifetime": [10, 10], "shape": "cone", "angle": 0, "speed": [4, 4] } ] })");
+    const ParticleEffectHandle handle = content.Emit(spray, Vec3d(0.0f, 1.0f, -1.0f), 1, Vec3d(0.0f, 0.0f, 1.0f));
+    content.Runtime.SetColor(handle, Vec3d(1.0f, 0.0f, 0.0f));
+    content.Runtime.Update(content.Effects, 0.5, Through(door));
+    ASSERT_EQ(content.Runtime.LastUpdate().Crossings, 2u);
+    std::uint32_t drawn = 0;
+    content.Runtime.ForEachEmitter([&](const ParticleEmitterView& view) {
+        drawn += view.State.Count;
+        EXPECT_EQ(view.Color, Vec3d(1.0f, 0.0f, 0.0f));
+    });
+    EXPECT_EQ(drawn, 2u);
+}
+
 // Four linked states an instance at most: the fifth emitter's particle expires at the aperture, counted.
 TEST(ParticleLink, PastTheLinkedStateLimitAParticleExpiresAtTheApertureAndIsCounted)
 {

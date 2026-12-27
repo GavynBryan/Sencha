@@ -101,7 +101,7 @@ private:
         if (flow.Parent == kNoLogicFlow)
             return {};
         const CompiledLogicStep& join = Table.Steps[Run.Flows[flow.Parent].At];
-        return KeyOf(LogicBodyOf<CompiledLogicJoin>(join).Branches[flow.Branch].Head);
+        return KeyOf(join.Exits[LogicBodyOf<CompiledLogicJoin>(join).Branches[flow.Branch].Starts]);
     }
 
     [[nodiscard]] LogicGraphSnapshot::Flow FlowOf(const LogicFlow& flow) const

@@ -78,6 +78,15 @@ std::size_t MostInSlot(const DataFieldSchema& field)
 }
 } // namespace
 
+void KeepLogicGraphRecord(const LogicGraphRun& run, const LogicGraphHost& host, LogicGraphRecord record,
+                          std::vector<LogicGraphRecord>& records)
+{
+    record.Tick = host.Tick;
+    record.Self = run.Self;
+    record.Graph = run.Graph;
+    records.push_back(std::move(record));
+}
+
 void FillLogicGraphSlots(LogicGraphRun& run, const LogicGraphHost& host, std::vector<LogicGraphRecord>& records)
 {
     const std::vector<CompiledLogicSlot>& slots = run.Graph->Parts.front().Slots;
@@ -95,17 +104,14 @@ void FillLogicGraphSlots(LogicGraphRun& run, const LogicGraphHost& host, std::ve
         const std::uint32_t place = run.Graph->Table.Inputs[slot.Input].First;
         const EntitySlot* filled = FindEntitySlot(run.Slots.Read(), slot.Key);
         const std::size_t count = filled != nullptr ? filled->Entities.size() : 0;
-        LogicGraphRecord record{ .Tick = host.Tick, .Self = run.Self, .Graph = run.Graph,
-                                 .Exit = static_cast<std::uint16_t>(i) };
         ForgetLogicValue(run, slot.Field, place);
         if (count > 0)
             run.Values[place] = ValueOfSlot(host.Entities, slot.Field, filled->Entities);
-        if (count > MostInSlot(slot.Field))
-            record.Did = LogicGraphDid::SlotOverfull;
-        else if (count == 0 && !slot.Optional)
-            record.Did = LogicGraphDid::SlotEmpty;
-        else
-            continue;
-        records.push_back(std::move(record));
+        const bool overfull = count > MostInSlot(slot.Field);
+        if (overfull || (count == 0 && !slot.Optional))
+            KeepLogicGraphRecord(run, host,
+                                 { .Did = overfull ? LogicGraphDid::SlotOverfull : LogicGraphDid::SlotEmpty,
+                                   .Exit = static_cast<std::uint16_t>(i) },
+                                 records);
     }
 }

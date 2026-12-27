@@ -57,6 +57,14 @@ struct VecOps
 		return result;
 	}
 
+	constexpr TDerived ScaledBy(const TDerived& perComponent) const
+	{
+		TDerived result;
+		for (int i = 0; i < N; ++i)
+			result[i] = (*this)[i] * perComponent[i];
+		return result;
+	}
+
 	constexpr TDerived operator/(T scalar) const
 	{
 		assert(scalar != T{0} && "Vec division by zero.");
