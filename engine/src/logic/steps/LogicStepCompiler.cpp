@@ -155,6 +155,7 @@ std::uint16_t LogicStepCompiler::Append(const LogicStepBlock& block)
             const std::string_view to = desc.LeadsTo(exit);
             const std::optional<std::uint16_t> next = to.empty() ? kNoLogicStep : compilation.StepNamed(to, where);
             step.Exits.push_back(next.value_or(kNoLogicStep));
+            step.ExitNames.push_back(desc.Exits[exit].Name);
             ok = ok && next.has_value();
         }
         values.SetReadable(results.ReadableAt(i));

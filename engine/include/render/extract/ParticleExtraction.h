@@ -164,6 +164,7 @@ private:
         std::uint32_t EffectSerial = 0;
         std::uint32_t Emitter = 0;
         float Scale = 1.0f;
+        Vec3d Color = Vec3d::One();
         const ParticleEmitterFrame* Local = nullptr;
         const Vec3d* Head = nullptr;
         // The way up, octahedral, that upright quads stand along and flat ones lie across; zero for the rest.

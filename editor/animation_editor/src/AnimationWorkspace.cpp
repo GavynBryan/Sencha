@@ -16,7 +16,7 @@
 #include "authoring/AnimationStageProperties.h"
 #include "authoring/AnimationTimeline.h"
 #include "authoring/AnimationTimelineLanes.h"
-#include "authoring/AnimationTraceProperties.h"
+#include "authoring/AnimationRecordingProperties.h"
 #include "problems/ProblemList.h"
 #include "project/ProjectFiles.h"
 #include "text/PathLeaf.h"
@@ -28,6 +28,7 @@
 #include "documents/DocumentSourceSet.h"
 #include "project/Project.h"
 #include "prompts/DocumentPrompts.h"
+#include "workspaces/TimelineTransport.h"
 #include "workspaces/WorkspaceWindow.h"
 
 #include <anim/AnimationClip.h>
@@ -84,7 +85,7 @@ AnimationWorkspace::AnimationWorkspace(Engine& engine, const ProjectDescriptor& 
     RigReport = std::make_unique<AnimationRigReportProperties>(*Workspace);
     Batch = std::make_unique<AnimationScenarioBatchProperties>(*Workspace, openRig);
     Migration = std::make_unique<AnimationMigrationProperties>(*Workspace);
-    Trace = std::make_unique<AnimationTraceProperties>(openRig);
+    Recording = std::make_unique<AnimationRecordingProperties>(openRig);
     LabSheet = std::make_unique<AnimationLabProperties>(*Workspace);
     Clock = std::make_unique<AnimationTimeline>(*Workspace);
     Audition = std::make_unique<AnimationAuditionProperties>(*Workspace);
@@ -128,7 +129,7 @@ AnimationWorkspace::~AnimationWorkspace()
     Audition.reset();
     Problems.Clear(kProblemSource);
     LabSheet.reset();
-    Trace.reset();
+    Recording.reset();
     Migration.reset();
     Batch.reset();
     RigReport.reset();
@@ -326,30 +327,25 @@ void AnimationWorkspace::DefineExplorers(ActionCatalog& catalog)
 
 void AnimationWorkspace::DefineTransport(ActionCatalog& catalog)
 {
-    const auto offer = [&](std::string id, std::string label, std::vector<KeyChord> chords, ActionBinding handler) {
-        handler.Enabled = [this, enabled = std::move(handler.Enabled)] {
-            return !Clock->IsLab() && (!enabled || enabled());
-        };
-        OfferAction(catalog, ActionHandlers,
-                    { .Id = std::move(id), .Label = std::move(label), .Category = "Timeline",
-                      .DefaultChords = std::move(chords) },
-                    std::move(handler));
-    };
-    offer("timeline.play", "Play", { { SDLK_SPACE, {} } },
-          { .Invoke = [this] { Clock->TogglePlay(); }, .Checked = [this] { return Clock->IsPlaying(); } });
-    offer("timeline.restart", "Restart", { { SDLK_HOME, {} } }, { .Invoke = [this] { Clock->Restart(); } });
-    offer("timeline.step_back", "Step Back", { { SDLK_COMMA, {} } }, { .Invoke = [this] { Clock->Step(-1); } });
-    offer("timeline.step_forward", "Step Forward", { { SDLK_PERIOD, {} } }, { .Invoke = [this] { Clock->Step(1); } });
-    offer("timeline.loop", "Loop", { { SDLK_L, {} } },
-          { .Invoke = [this] { Workspace->Audition.Session.SetLoop(!Workspace->Audition.Session.IsLooping()); },
-            .Enabled = [this] { return !Clock->IsSimulation(); },
-            .Checked = [this] { return !Clock->IsSimulation() && Workspace->Audition.Session.IsLooping(); } });
-    offer("timeline.slower", "Slower", { { SDLK_LEFTBRACKET, {} } }, { .Invoke = [this] { Clock->ChangeSpeed(-1); } });
-    offer("timeline.faster", "Faster", { { SDLK_RIGHTBRACKET, {} } }, { .Invoke = [this] { Clock->ChangeSpeed(1); } });
-    offer("timeline.run_ahead", "Run a Second Ahead", { { SDLK_PERIOD, { .Shift = true } } },
-          { .Invoke = [this] { Clock->RunAhead(); }, .Enabled = [this] { return Clock->IsSimulation(); } });
-    offer("timeline.live", "Back to Live", { { SDLK_END, {} } },
-          { .Invoke = [this] { Clock->ReturnToLive(); }, .Checked = [this] { return Clock->IsLive(); } });
+    const auto isAudition = [this] { return !Clock->IsSimulation(); };
+    OfferTimelineTransport(
+        catalog, ActionHandlers,
+        { .HasClock = [this] { return !Clock->IsLab(); },
+          .Play = { .Invoke = [this] { Clock->TogglePlay(); }, .Checked = [this] { return Clock->IsPlaying(); } },
+          .Restart = { .Invoke = [this] { Clock->Restart(); } },
+          .StepBack = { .Invoke = [this] { Clock->Step(-1); } },
+          .StepForward = { .Invoke = [this] { Clock->Step(1); } },
+          .Slower = { .Invoke = [this] { Clock->ChangeSpeed(-1); } },
+          .Faster = { .Invoke = [this] { Clock->ChangeSpeed(1); } },
+          .Loop = { .Invoke = [this] { Workspace->Audition.Session.SetLoop(!Workspace->Audition.Session.IsLooping()); },
+                    .Enabled = isAudition,
+                    .Checked = [this] { return !Clock->IsSimulation() && Workspace->Audition.Session.IsLooping(); } },
+          .GoLive = { .Invoke = [this] { Clock->ReturnToLive(); }, .Checked = [this] { return Clock->IsLive(); } } });
+    OfferAction(catalog, ActionHandlers,
+                { .Id = "timeline.run_ahead", .Label = "Run a Second Ahead", .Category = "Timeline",
+                  .DefaultChords = { { SDLK_PERIOD, { .Shift = true } } } },
+                { .Invoke = [this] { Clock->RunAhead(); },
+                  .Enabled = [this] { return !Clock->IsLab() && Clock->IsSimulation(); } });
 }
 
 void AnimationWorkspace::PublishProblems()
@@ -409,8 +405,8 @@ void AnimationWorkspace::DefineRuns(ActionCatalog& catalog)
         { .Kind = RunKind::Migration, .Action = "animation.run.migration", .Label = "Clip Player Migration",
           .Title = "Clip player migration", .Source = Migration.get(),
           .Opened = [this] { Migration->ScanOnce(); } },
-        { .Kind = RunKind::Trace, .Action = "animation.run.trace", .Label = "Imported Trace",
-          .Title = "Imported trace", .Source = Trace.get() },
+        { .Kind = RunKind::Recording, .Action = "animation.run.recording", .Label = "Recorded Decisions",
+          .Title = "Recorded decisions", .Source = Recording.get() },
     };
     for (const RunView& run : Runs)
         OfferAction(catalog, ActionHandlers,

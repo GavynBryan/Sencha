@@ -91,7 +91,8 @@ public:
                 std::optional<std::string_view> socket,
         SENCHA_ARG("position") SENCHA_LABEL("Offset") SENCHA_DESCRIPTION("Metres from the socket, in its space.")
             std::optional<Vec3d> position,
-        SENCHA_ARG("color") SENCHA_LABEL("Color") SENCHA_DESCRIPTION("Linear red, green and blue.") Vec3d color,
+        SENCHA_ARG("color") SENCHA_LABEL("Color") SENCHA_DESCRIPTION("Linear red, green and blue.")
+            SENCHA_WIDGET("color") Vec3d color,
         SENCHA_ARG("intensity") SENCHA_LABEL("Intensity") SENCHA_DESCRIPTION("Its steady brightness.")
             SENCHA_MIN(0.001) float intensity,
         SENCHA_ARG("range") SENCHA_LABEL("Range") SENCHA_DESCRIPTION("Metres it reaches.") SENCHA_MIN(0.001) float range,

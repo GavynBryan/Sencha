@@ -22,7 +22,8 @@ AssetLease HoldEffect(const World& world, const AssetRef& effect)
 } // namespace
 
 VerbAdmission ParticleOperations::Emit(const VerbInvocation& invocation, AuthoredDataRef effect, Vec3d point,
-                                       std::optional<Vec3d> normal, std::int64_t seed, float scale)
+                                       std::optional<Vec3d> normal, std::int64_t seed, float scale,
+                                       std::optional<Vec3d> color)
 {
     ParticleRuntime* runtime = Entities->TryGetResource<ParticleRuntime>();
     const DataAssetCache* effects = Verbs->GetDataAssets();
@@ -39,6 +40,7 @@ VerbAdmission ParticleOperations::Emit(const VerbInvocation& invocation, Authore
                                         .Normal = normal.value_or(Vec3d::Zero()),
                                         .Seed = static_cast<std::uint64_t>(seed),
                                         .Scale = scale,
+                                        .Color = color.value_or(Vec3d::One()),
                                         .GravityFrame = invocation.GravityFrame != nullptr ? *invocation.GravityFrame
                                                                                     : GravityFrame{} };
     return runtime->Enqueue(request, HoldEffect(*Entities, *effect.Reference)) ? VerbAdmission::Accepted
@@ -49,12 +51,12 @@ VerbAdmission ParticleOperations::Attach(const VerbInvocation& invocation, Autho
                                          std::optional<std::string_view> socket, std::optional<Vec3d> position,
                                          std::optional<Vec3d> rotation, ParticleSimulationSpace space,
                                          ParticleEndPolicy onRelease, ParticleEndPolicy onTargetLost,
-                                         std::int64_t seed)
+                                         std::int64_t seed, std::optional<Vec3d> color)
 {
     ParticleRuntime* runtime = Entities->TryGetResource<ParticleRuntime>();
     const VerbAdmission admission = Hold(runtime, invocation.Owner, effect, target, socket.value_or(""),
                                          position.value_or(Vec3d::Zero()), rotation.value_or(Vec3d::Zero()), space,
-                                         onRelease, onTargetLost, seed);
+                                         onRelease, onTargetLost, seed, color.value_or(Vec3d::One()));
     // A refused acquire holds nothing, including what this holder held before.
     if (admission != VerbAdmission::Accepted && runtime != nullptr)
         (void)runtime->Release(invocation.Owner, *Entities);
@@ -64,7 +66,7 @@ VerbAdmission ParticleOperations::Attach(const VerbInvocation& invocation, Autho
 VerbAdmission ParticleOperations::Hold(ParticleRuntime* runtime, const LeaseOwner& holder, AuthoredDataRef effect,
                                        EntityId target, std::string_view socket, Vec3d position, Vec3d rotation,
                                        ParticleSimulationSpace space, ParticleEndPolicy onRelease,
-                                       ParticleEndPolicy onTargetLost, std::int64_t seed)
+                                       ParticleEndPolicy onTargetLost, std::int64_t seed, Vec3d color)
 {
     const DataAssetCache* effects = Verbs->GetDataAssets();
     if (runtime == nullptr || effects == nullptr)
@@ -83,6 +85,7 @@ VerbAdmission ParticleOperations::Hold(ParticleRuntime* runtime, const LeaseOwne
     const ParticleSpawnRequest request{
         .Effect = handle,
         .Seed = static_cast<std::uint64_t>(seed),
+        .Color = color,
         .Kind = ParticleInstanceKind::Held,
         .Space = space,
         .OnRelease = onRelease,

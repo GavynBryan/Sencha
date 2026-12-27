@@ -18,7 +18,7 @@ bool ReadForEachStep(const JsonValue& authored, const std::string& where, LogicS
         return reading.Refuse(where, "'in_turn' is true or false");
     out.Shape.Join = LogicJoin::Each;
     out.Shape.Together = inTurn == nullptr || !inTurn->AsBool();
-    return reading.Branch("each", authored.Find("do"), where, out) && SetLogicBody(out, out.Shape.Together);
+    return reading.Branch("do", authored.Find("do"), where, out) && SetLogicBody(out, out.Shape.Together);
 }
 
 std::optional<DataFieldSchema> ForEachStepResult(const LogicStepDesc&, const LogicStepEnvironment&)
@@ -36,7 +36,7 @@ bool CompileForEachStep(const LogicStepDesc& desc, const std::string& where, Log
         return compilation.Values.Report(where, "holds one entity; a list slot holds several");
     CompiledLogicJoin compiled;
     compiled.Join = LogicJoin::Each;
-    compiled.Branches.push_back({ .Head = out.Exits.back(), .Then = out.Exits.front() });
+    compiled.Branches.push_back({ .Starts = 1 });
     compiled.List = list->Input;
     compiled.Item = out.Result;
     compiled.Together = desc.Shape.Together;

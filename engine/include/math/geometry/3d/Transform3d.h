@@ -77,7 +77,7 @@ struct Transform3d
 	Vec<3, T> TransformVector(const Vec<3, T>& vector) const
 		requires std::floating_point<T>
 	{
-		return Rotation.RotateVector(ComponentScale(vector, Scale));
+		return Rotation.RotateVector(vector.ScaledBy(Scale));
 	}
 
 	// Exact inverses of the pair above, for expressing a world-space value back
@@ -175,7 +175,7 @@ struct Transform3d
 		return Transform3d{
 			TransformPoint(other.Position),
 			Rotation * other.Rotation,
-			ComponentScale(Scale, other.Scale)
+			Scale.ScaledBy(other.Scale)
 		};
 	}
 
@@ -212,16 +212,6 @@ struct Transform3d
 			Quat<T>::Slerp(from.Rotation, to.Rotation, t),
 			Vec<3, T>::Lerp(from.Scale, to.Scale, t),
 		};
-	}
-
-private:
-	static constexpr Vec<3, T> ComponentScale(const Vec<3, T>& a, const Vec<3, T>& b)
-	{
-		return Vec<3, T>(
-			a.X * b.X,
-			a.Y * b.Y,
-			a.Z * b.Z
-		);
 	}
 };
 

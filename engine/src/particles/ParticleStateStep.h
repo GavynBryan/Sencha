@@ -52,6 +52,7 @@ struct ParticleStepContacts
     std::uint32_t Rays = 0;
     std::uint32_t Cast = 0;
     std::uint64_t InstanceSeed = 0;
+    Vec3d InstanceColor = Vec3d::One();
 
     DataAssetHandle Effect;
     // Named by the emitter but not resident, or endless.

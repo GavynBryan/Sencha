@@ -47,7 +47,10 @@ public:
                                std::int64_t seed = 0,
                        SENCHA_ARG("scale") SENCHA_LABEL("Scale")
                            SENCHA_DESCRIPTION("How large it plays, of what the effect authors: its sizes, speeds and spread.")
-                               SENCHA_RANGE(0.01, 1) float scale = 1.0f);
+                               SENCHA_RANGE(0.01, 1) float scale = 1.0f,
+                       SENCHA_ARG("color") SENCHA_LABEL("Color")
+                           SENCHA_DESCRIPTION("Multiplies the effect's own colours, linear red, green and blue; as authored when unset.")
+                               SENCHA_WIDGET("color") SENCHA_RANGE(0, 1) std::optional<Vec3d> color = std::nullopt);
 
     SENCHA_LEASE("vfx.attach")
     SENCHA_LABEL("Attach particles")
@@ -79,7 +82,10 @@ public:
                 ParticleEndPolicy onTargetLost = ParticleEndPolicy::Expire,
         SENCHA_ARG("seed") SENCHA_LABEL("Seed")
             SENCHA_DESCRIPTION("Picks the particles: the same seed spawns the same ones, 0 new ones each time.")
-                std::int64_t seed = 0);
+                std::int64_t seed = 0,
+        SENCHA_ARG("color") SENCHA_LABEL("Color")
+            SENCHA_DESCRIPTION("Multiplies the effect's own colours, linear red, green and blue; as authored when unset.")
+                SENCHA_WIDGET("color") SENCHA_RANGE(0, 1) std::optional<Vec3d> color = std::nullopt);
     SENCHA_LEASE_RELEASE("vfx.attach")
     VerbAdmission EndAttach(const VerbInvocation& invocation);
 
@@ -88,7 +94,7 @@ public:
 private:
     VerbAdmission Hold(ParticleRuntime* runtime, const LeaseOwner& holder, AuthoredDataRef effect, EntityId target,
                        std::string_view socket, Vec3d position, Vec3d rotation, ParticleSimulationSpace space,
-                       ParticleEndPolicy onRelease, ParticleEndPolicy onTargetLost, std::int64_t seed);
+                       ParticleEndPolicy onRelease, ParticleEndPolicy onTargetLost, std::int64_t seed, Vec3d color);
 
     World* Entities;
     const VerbDispatcher* Verbs;
