@@ -98,8 +98,8 @@ declare`.
   name, one of the engine's or the content's, and ask as `kAnyQuery` without it. A name nobody declared
   answers `InvalidArguments`. `physics.clear_path` leaves characters out whatever it asks as.
   `physics.trace` also takes `triggers`, which says which triggers end the ray: `all` unless given, `fluids` for a
-  fluid volume at its surface, or `none`. On a miss its `point` is where the ray ended,
-  so a beam can be drawn to it either way.
+  fluid volume at its surface, or `none`. On a miss its `point` is where the ray ended.
+  `physics.ray_end` answers that point alone, struck or not, as for the end of a beam.
 - **A sensor** senses what it meets and what meets it. To choose by gameplay tag instead, give it a
   `SensorFilter` (`docs/physics/sensor-overlaps.md`).
 - **The static source** (`docs/physics/rigid-bodies.md`, "Static collision") is a separate

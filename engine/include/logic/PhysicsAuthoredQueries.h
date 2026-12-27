@@ -106,6 +106,26 @@ public:
         SENCHA_ARG("triggers") SENCHA_LABEL("Triggers") SENCHA_DESCRIPTION("Which triggers end the ray.")
             TraceTriggers triggers = TraceTriggers::All) const;
 
+    SENCHA_QUERY("physics.ray_end")
+    SENCHA_LABEL("Ray end")
+    SENCHA_PHRASE("where a ray from {origin} along {direction} ends")
+    SENCHA_CATEGORY("Physics")
+    SENCHA_DESCRIPTION("Where a ray ends: at the first thing Trace would strike, or at its full range. For what is shown "
+                       "or done there whether or not anything was struck.")
+    std::optional<Vec3d> RayEnd(
+        SENCHA_ARG("origin") SENCHA_LABEL("Origin") SENCHA_HELD_POINT Vec3d origin,
+        SENCHA_ARG("direction") SENCHA_LABEL("Direction") Vec3d direction,
+        SENCHA_ARG("range") SENCHA_LABEL("Range") SENCHA_DESCRIPTION("How far the ray reaches, in meters.") SENCHA_MIN(0)
+            float range,
+        SENCHA_ARG("ignore") SENCHA_LABEL("Ignore") SENCHA_DESCRIPTION("An entity whose bodies the query passes through.")
+            std::optional<EntityId> ignore = std::nullopt,
+        SENCHA_ARG("profile") SENCHA_LABEL("Collision profile")
+            SENCHA_DESCRIPTION("What it asks as: Shot, Sight or a profile the content declares. It meets what that "
+                               "meets and what meets that; left out, it meets everything.")
+            std::optional<CollisionProfileId> profile = std::nullopt,
+        SENCHA_ARG("triggers") SENCHA_LABEL("Triggers") SENCHA_DESCRIPTION("Which triggers end the ray.")
+            TraceTriggers triggers = TraceTriggers::All) const;
+
     SENCHA_QUERY("physics.overlap")
     SENCHA_LABEL("Overlap")
     SENCHA_PHRASE("what is within {radius} of {position}")

@@ -85,6 +85,15 @@ std::optional<PhysicsTraceAnswer> PhysicsQueryOperations::Trace(Vec3d origin, Ve
                                .Region = hit.Region };
 }
 
+std::optional<Vec3d> PhysicsQueryOperations::RayEnd(Vec3d origin, Vec3d direction, float range,
+                                                    std::optional<EntityId> ignore,
+                                                    std::optional<CollisionProfileId> profile,
+                                                    TraceTriggers triggers) const
+{
+    const std::optional<PhysicsTraceAnswer> traced = Trace(origin, direction, range, ignore, profile, triggers);
+    return traced ? std::optional(traced->Point) : std::nullopt;
+}
+
 std::vector<EntityId> PhysicsQueryOperations::Overlap(Vec3d position, float radius, std::optional<EntityId> ignore,
                                                       std::optional<CollisionProfileId> profile) const
 {
