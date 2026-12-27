@@ -21,9 +21,9 @@ public:
     explicit ShippedUiContent(const std::vector<std::filesystem::path>& moreRoots = {})
         : Mounted(Logging, Serializers, RuntimeAssets::ReferenceOnly{})
     {
-        (void)MountContentRoot(EngineContentRoot(), Mounted);
+        EXPECT_EQ(MountContentRoot(EngineContentRoot(), Mounted).Error, "");
         for (const std::filesystem::path& root : moreRoots)
-            (void)MountContentRoot(root, Mounted);
+            EXPECT_EQ(MountContentRoot(root, Mounted).Error, "");
         Ui = std::make_unique<UiService>(Logging, Mounted.Assets, Mounted.UiPackages, Mounted.Fonts, nullptr, nullptr);
     }
     ~ShippedUiContent() { Ui->Shutdown(); }
