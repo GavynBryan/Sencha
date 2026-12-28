@@ -51,7 +51,7 @@ std::optional<std::filesystem::path> FileUnder(const std::filesystem::path& root
 {
     const std::filesystem::path place(ContentRelativePath(assetPath));
     if (!assetPath.starts_with(kAssetPathPrefix) || !place.has_filename() || place.is_absolute()
-        || place.generic_string() != place.lexically_normal().generic_string() || *place.begin() == "..")
+        || ContentRelativePath(assetPath) != place.lexically_normal().generic_string() || *place.begin() == "..")
         return std::nullopt;
     return (root / place).lexically_normal();
 }

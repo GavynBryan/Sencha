@@ -395,11 +395,11 @@ void LevelWorkspace::CloseOutdatedPrefabCard()
 {
     if (NewPrefab == nullptr || !NewPrefab->IsAsking())
         return;
-    const bool changed = Workspace->World.IsDirty();
-    if (!changed && NewPrefab->IsAskingAbout(Workspace->World.FocusDocument().SourceAssetPath()))
+    const bool stillOpen = NewPrefab->IsAskingAbout(Workspace->World.FocusDocument().SourceAssetPath());
+    if (stillOpen && !Workspace->World.IsDirty())
         return;
     NewPrefab->Cancel();
-    if (changed)
+    if (stillOpen)
         Notices.Post("The new prefab was not made: the one it was from has changed since", NoticeTone::Warning,
                      NoticeClockNow());
 }
