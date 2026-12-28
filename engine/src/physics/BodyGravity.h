@@ -5,6 +5,7 @@
 #include <Jolt/Jolt.h>
 
 #include <Jolt/Physics/Body/Body.h>
+#include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 
 #include <math/Vec.h>
@@ -29,21 +30,26 @@ public:
     // What gravity adds in `seconds`; nothing for a body it does not move.
     [[nodiscard]] JPH::Vec3 VelocityFrom(const JPH::Body& body, float seconds) const;
     [[nodiscard]] JPH::Vec3 AccelerationOf(const JPH::Body& body) const { return VelocityFrom(body, 1.0f); }
+    // `restitution`, made less for a body with an up of its own so that it bounces as high as it would off a floor.
+    // Asked in the backend's step, once its bodies have what gravity adds in it.
+    [[nodiscard]] float RestitutionOf(const JPH::Body& body1, const JPH::Body& body2,
+                                      const JPH::ContactManifold& manifold, float restitution,
+                                      float stepSeconds) const;
 
     // Once for each step of the backend and right before it, which then has the push in every collision step.
-    void PushOwnWay();
-    [[nodiscard]] std::size_t OwnWayCount() const { return FallingOwnWay.size(); }
+    void PushThoseWithOwnUp();
+    [[nodiscard]] std::size_t OwnUpCount() const { return WithOwnUp.size(); }
 
 private:
-    struct OwnWay
+    struct OwnUp
     {
         PhysicsBodyId Body;
         Vec3d Up;
         float Scale;
     };
 
-    [[nodiscard]] const OwnWay* Find(PhysicsBodyId body) const;
+    [[nodiscard]] const OwnUp* Find(PhysicsBodyId body) const;
 
     JPH::PhysicsSystem& System;
-    std::vector<OwnWay> FallingOwnWay; // by body
+    std::vector<OwnUp> WithOwnUp; // by body
 };

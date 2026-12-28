@@ -15,10 +15,10 @@ constexpr float kApart = 1.0e-3f;
 } // namespace
 
 LinkContact::LinkContact(JPH::Body& first, JPH::Body& second, const JPH::PhysicsSystem& system,
-                         const BodyGravity& falling)
+                         const BodyGravity& gravity)
     : JPH::TwoBodyConstraint(first, second, JPH::PointConstraintSettings{}) // only the defaults every kind has
     , System(system)
-    , Falling(falling)
+    , Gravity(gravity)
 {
 }
 
@@ -154,8 +154,8 @@ void LinkContact::Row::MoveApart(const LinkContact& contact, float distance) con
 
 float LinkContact::PartingSpeedFromGravity(float stepSeconds) const
 {
-    return Normal.Dot(Falling.VelocityFrom(*mBody2, stepSeconds))
-        - InFirstSpace(Normal).Dot(Falling.VelocityFrom(*mBody1, stepSeconds));
+    return Normal.Dot(Gravity.VelocityFrom(*mBody2, stepSeconds))
+        - InFirstSpace(Normal).Dot(Gravity.VelocityFrom(*mBody1, stepSeconds));
 }
 
 void LinkContact::PrepareRows(float stepSeconds)

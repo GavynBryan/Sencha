@@ -45,7 +45,7 @@ struct FoundLinkContact
 void DetectLinkContacts(const PhysicsWorldImpl& world, const LinkedPair& pair, std::vector<FoundLinkContact>& found);
 
 // How far the body goes in a step of `dt`.
-[[nodiscard]] JPH::Vec3 TravelOf(const BodyGravity& falling, const JPH::Body& body, float dt);
+[[nodiscard]] JPH::Vec3 TravelOf(const BodyGravity& gravity, const JPH::Body& body, float dt);
 
 // `parts` is where the second body is. Two that stand in the two ends of a link may touch behind the far plane, which
 // is in front of the near one: then the contact is given there.

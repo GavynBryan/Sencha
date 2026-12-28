@@ -83,7 +83,7 @@ struct BodyDesc
     bool IsTrigger = false;
     uint64_t UserData = 0;
 
-    // Of a dynamic body: which way is up for it, of length one, and how much of the World's strength it falls with.
+    // Of a dynamic body. It falls against `Up`, which has length one, by `GravityScale` times the World's strength.
     Vec3d Up = Vec3d::Up();
     float GravityScale = 1.0f;
     float LinearDamping = 0.05f;
@@ -141,8 +141,7 @@ public:
     void Step(float dt, int collisionSteps = 1);
     [[nodiscard]] const PhysicsCapacityFailures& GetCapacityFailures() const;
 
-    // The acceleration every dynamic body falls with, before its gravity scale. One with an up of its own takes the
-    // strength from it.
+    // The World's: a body whose up is the World's falls along it, and every other as hard as this along its own down.
     // A different one wakes every sleeping body; the same one does nothing.
     void SetGravity(const Vec3d& acceleration);
 
@@ -176,13 +175,13 @@ public:
     [[nodiscard]] Vec3d GetAngularVelocity(PhysicsBodyId id) const;
     void SetAngularVelocity(PhysicsBodyId id, const Vec3d& velocity);
 
-    // BodyDesc's GravityScale and Up. A change wakes nothing.
+    // As in BodyDesc. A change wakes nothing.
     void SetBodyGravity(PhysicsBodyId id, float scale, const Vec3d& up);
     [[nodiscard]] float GetGravityScale(PhysicsBodyId id) const;
     [[nodiscard]] Vec3d GetUp(PhysicsBodyId id) const;
-    // What the two come to under the World's gravity; none for a body gravity does not move.
+    // In m/s^2, from the World's strength and the body's scale and up. Zero for one that is not dynamic.
     [[nodiscard]] Vec3d GetFallAcceleration(PhysicsBodyId id) const;
-    // The bodies with an up of their own. Each step's work for them is in proportion to these alone.
+    // How many bodies have an up that is not the World's. Each of them costs a little in every step.
     [[nodiscard]] uint32_t OwnUpCount() const;
 
     [[nodiscard]] bool IsBodyActive(PhysicsBodyId id) const;

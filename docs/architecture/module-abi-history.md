@@ -4907,5 +4907,5 @@ from its point, `AbilityHitLayout` gains `Up`, and `AbilityHitField` too, author
 `RigidRelocation::PoseMapping` may be given with `GravityCarriedBy`, turned as `Mapping` is.
 
 A body in fluid is lifted by its gravity scale, where it was by the square of it, so one with a scale of 0.5 or 2 floats as
-high as one with 1. `vehicle.lean` and `vehicle.flip_upright` go by the vehicle's own up. No save, wire, scene or cooked format
+high as one with 1, and one with a scale below zero, which falls up, is pressed down. `vehicle.lean` and `vehicle.flip_upright` go by the vehicle's own up. No save, wire, scene or cooked format
 changes.

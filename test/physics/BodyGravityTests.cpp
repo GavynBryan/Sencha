@@ -8,7 +8,6 @@
 
 #include <cstdint>
 #include <format>
-#include <iostream>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -206,25 +205,67 @@ TEST(BodyGravity, ItDoesNotMatterInWhichOrderTheyWereGivenTheirUps)
     EXPECT_EQ(fallen(false), fallen(true));
 }
 
-// A limit: the backend takes gravity's part of the step out of a bounce, and does not know of this one.
-TEST(BodyGravity, ABounceIsFasterByNoMoreThanItsShareOfOneStepsFall)
+namespace
 {
+BodyDesc Ball(float height, float bounce)
+{
+    BodyDesc ball = Crate(Vec3d(0.0f, height, 0.0f));
+    ball.Shape = CollisionShape::MakeSphere(0.5f);
+    ball.Restitution = bounce;
+    return ball;
+}
+} // namespace
+
+TEST(BodyGravity, ABallBouncesOffAWallAsFastAsOffAFloor)
+{
+    const auto rebound = [](const Quatf& turn, float bounce, int collisionSteps) {
+        TurnedRoom room(turn, Ball(0.5f, bounce));
+        room.World.SetLinearVelocity(room.Dropped, turn.RotateVector(Vec3d(0.0f, -6.0f, 0.0f)));
+        room.World.Step(kDt, collisionSteps);
+        return room.Inside(room.World.GetLinearVelocity(room.Dropped)).Y;
+    };
     for (const float bounce : { 0.3f, 1.0f })
+        for (const int collisionSteps : { 1, 3 })
+        {
+            const float offAFloor = rebound(Quatf::Identity(), bounce, collisionSteps);
+            ASSERT_GT(offAFloor, 1.0f);
+            for (const TurnedUp& turn : TurnsOntoAnything())
+                EXPECT_NEAR(rebound(turn.Rotation, bounce, collisionSteps), offAFloor, 2.0e-3f)
+                    << turn.Name << ", bounce " << bounce << " in " << collisionSteps;
+        }
+}
+
+TEST(BodyGravity, ALivelyBallComesToRestOnAWallToo)
+{
+    constexpr int kTwentySeconds = 1200;
+    TurnedRoom floor(Quatf::Identity(), Ball(1.5f, 0.9f));
+    StepTimes(floor.World, kTwentySeconds);
+    ASSERT_FALSE(floor.World.IsBodyActive(floor.Dropped));
+    for (const TurnedUp& turn : TurnsOntoAnything())
     {
-        BodyDesc ball = Crate(Vec3d(0.0f, 0.5f, 0.0f));
-        ball.Shape = CollisionShape::MakeSphere(0.5f);
-        ball.Restitution = bounce;
-        const auto rebound = [&](const Quatf& turn) {
-            TurnedRoom room(turn, ball);
-            room.World.SetLinearVelocity(room.Dropped, turn.RotateVector(Vec3d(0.0f, -6.0f, 0.0f)));
-            room.World.Step(kDt);
-            return room.Inside(room.World.GetLinearVelocity(room.Dropped)).Y;
-        };
-        const float asTheWorld = rebound(Quatf::Identity());
-        const float itsOwnWay = rebound(TurnedByDegrees(0.0f, 0.0f, 90.0f));
-        std::cout << "[ measured ] bounce " << bounce << ": " << asTheWorld << " m/s as the World, " << itsOwnWay
-                  << " m/s its own way\n";
-        EXPECT_GE(itsOwnWay, asTheWorld - 1.0e-3f);
-        EXPECT_LE(itsOwnWay, asTheWorld + bounce * kG * kDt + 1.0e-3f);
+        SCOPED_TRACE(turn.Name);
+        TurnedRoom room(turn.Rotation, Ball(1.5f, 0.9f));
+        StepTimes(room.World, kTwentySeconds);
+        EXPECT_FALSE(room.World.IsBodyActive(room.Dropped));
+        EXPECT_NEAR(room.Place().Y, 0.5f, 0.02f);
     }
+}
+
+// What both gain in the step is no part of how they meet, and what one gains alone is.
+TEST(BodyGravity, TwoBallsInTheAirPartAsFastWhicheverWayTheyFall)
+{
+    const auto parting = [](const Vec3d& lowerUp, const Vec3d& upperUp) {
+        PhysicsWorld world;
+        const PhysicsBodyId lower = world.AddBody(Falling(Ball(0.0f, 1.0f), lowerUp));
+        const PhysicsBodyId upper = world.AddBody(Falling(Ball(1.0f, 1.0f), upperUp));
+        world.SetLinearVelocity(upper, Vec3d(0.0f, -6.0f, 0.0f));
+        world.Step(kDt);
+        return (world.GetLinearVelocity(upper) - world.GetLinearVelocity(lower)).Y;
+    };
+    const Vec3d wall(1.0f, 0.0f, 0.0f);
+    EXPECT_NEAR(parting(Vec3d::Up(), Vec3d::Up()), 6.0f, 2.0e-2f);
+    EXPECT_NEAR(parting(-Vec3d::Up(), -Vec3d::Up()), 6.0f, 2.0e-2f);
+    EXPECT_NEAR(parting(Vec3d::Up(), wall), 6.0f, 2.0e-2f);
+    EXPECT_NEAR(parting(wall, Vec3d::Up()), 6.0f, 2.0e-2f);
+    EXPECT_NEAR(parting(-Vec3d::Up(), Vec3d::Up()), 6.0f, 2.0e-2f);
 }

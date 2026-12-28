@@ -216,12 +216,24 @@ void BodyContactListener::OnContactAdded(const JPH::Body& body1, const JPH::Body
                                          const JPH::ContactManifold& manifold, JPH::ContactSettings& settings)
 {
     Gather(body1, body2, manifold, settings);
+    TakeGravityOutOfBounce(body1, body2, manifold, settings);
 }
 
 void BodyContactListener::OnContactPersisted(const JPH::Body& body1, const JPH::Body& body2,
                                              const JPH::ContactManifold& manifold, JPH::ContactSettings& settings)
 {
     Gather(body1, body2, manifold, settings);
+    TakeGravityOutOfBounce(body1, body2, manifold, settings);
+}
+
+// After Gather, whose estimate takes no gravity out of a bounce for any body.
+void BodyContactListener::TakeGravityOutOfBounce(const JPH::Body& body1, const JPH::Body& body2,
+                                                 const JPH::ContactManifold& manifold,
+                                                 JPH::ContactSettings& settings) const
+{
+    if (!settings.mIsSensor && settings.mCombinedRestitution > 0.0f)
+        settings.mCombinedRestitution =
+            World.Gravity.RestitutionOf(body1, body2, manifold, settings.mCombinedRestitution, StepSeconds);
 }
 
 // Began and Persisted are decided here from Touching, not by which callback ran: the

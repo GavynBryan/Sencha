@@ -101,7 +101,7 @@ The volume says the rest:
 
 The lift is against what the body falls with, its `gravity_scale` and its own up included
 (`docs/physics/rigid-bodies.md`, "A body's own gravity"). So how high it floats does not depend on the scale, one with a
-scale of 0 is not lifted, and one that falls to a wall is lifted away from that wall and not to the surface
+scale of 0 is not lifted, one with a scale below zero falls up and is pressed down, and one that falls to a wall is lifted away from that wall and not to the surface
 (`docs/deferred.md`, "Swimming on a wall").
 
 Drag grows with the body's lift, `buoyancy` times `density_scale`, and the backend gives a body

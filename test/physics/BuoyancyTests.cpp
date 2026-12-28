@@ -119,6 +119,7 @@ TEST(Buoyancy, OneThatFallsItsOwnWayIsLiftedAgainstThat)
 {
     const struct { float Buoyancy; float Scale; float Fall; } crates[] = {
         { 1.0f, 1.0f, 0.0f }, { 0.8f, 1.0f, 0.2f }, { 1.5f, 1.0f, -0.5f }, { 0.8f, 2.0f, 0.4f }, { 0.8f, 0.0f, 0.0f },
+        { 0.8f, -1.0f, -0.2f }, { 1.5f, -1.0f, 0.5f },
     };
     for (const auto& [buoyancy, scale, fall] : crates)
     {
