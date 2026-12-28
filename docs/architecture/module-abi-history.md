@@ -4977,3 +4977,14 @@ given seconds of the agent's own time, and `TargetAim` turns in it. No save, wir
 
 **A verb in an ability's pulse may run on some of its pulses.** An `invoke` in `while` takes `every_pulses`
 (`AbilityOpDecl`, `AbilityOp`: `EveryPulses`).
+
+## v287
+
+**A turn the authority makes reaches the owner.** `FaceYaw` (`controller/Aim.h`) is a relocation in place and answers
+its `RelocationOutcome`, so the turn advances the serial and is recorded in `RelocationTurns`
+([relocation.md](../gameplay/relocation.md), "A turn in place"). `ReplicationStageDefaults` takes the runs to stage
+instead of whether the peer owns the entity; `ReplicationShownFields` names the runs an introduction shows, an
+owner's owner-local runs among them, and `ReplicationCopyRuns` copies runs between component heads.
+
+Protocol 28: an introduction to an entity's owner carries its owner-local runs (networking.md, section 6.3). No save or
+cooked format changes.

@@ -4,7 +4,10 @@
 #include <controller/LookOrientation.h>
 #include <ecs/World.h>
 #include <math/Quat.h>
+#include <math/geometry/3d/RigidMapping.h>
 #include <world/GravityFrame.h>
+#include <world/relocation/Relocation.h>
+#include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
 
 Aim AimOf(const World& world, EntityId entity)
@@ -52,13 +55,17 @@ LookOrientation LookOf(const World& world, EntityId entity)
         .Yaw = body != nullptr ? StandingYaw(GravityFrameOf(world, entity), body->Value.Rotation) : 0.0f };
 }
 
-void FaceYaw(World& world, EntityId entity, float yaw)
+RelocationOutcome FaceYaw(World& world, EntityId entity, float yaw)
 {
-    if (LookOrientation* look = world.IsRegistered<LookOrientation>() ? world.TryGet<LookOrientation>(entity) : nullptr)
-    {
-        ApplyLook(*look, yaw, look->Pitch);
-        yaw = look->Yaw;
-    }
-    if (LocalTransform* body = world.IsRegistered<LocalTransform>() ? world.TryGet<LocalTransform>(entity) : nullptr)
-        body->Value.Rotation = StandingRotation(GravityFrameOf(world, entity), yaw);
+    if (!world.IsAlive(entity))
+        return RelocationOutcome::Gone;
+    const GravityFrame frame = GravityFrameOf(world, entity);
+    const Quatf facing = StandingRotation(frame, yaw);
+    const auto turnFrom = [&](float from) { return facing * StandingRotation(frame, from).Conjugate(); };
+    const Transform3f body = ComposeWorldTransform(world, entity);
+    return RelocateEntity(world, entity,
+                          { .Mapping = MappingTurnedBy(Transform3f::Identity(), body.Position,
+                                                       turnFrom(StandingYaw(frame, body.Rotation))),
+                            .AimRotation = turnFrom(LookOf(world, entity).Yaw) })
+        .Outcome;
 }

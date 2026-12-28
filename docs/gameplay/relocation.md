@@ -83,6 +83,19 @@ runs no `Maps` or group rule and records nothing in `FrameRelocations`; its
 snaps advance each member's `RelocationSerial` at the next capture, as every
 snap does.
 
+### A turn in place
+
+`FaceYaw(World&, EntityId, float yaw)` (`controller/Aim.h`) turns an entity to face `yaw` about its own up:
+a relocation whose mapping turns about the entity's own position, so the position stays where it was, to rounding.
+The body turns by what takes the way it faces to `yaw`, and its aim, through `AimRotation`, by what takes the
+aim's yaw there, so the two agree afterwards even where they did not before. The pitch is kept. Everything else is
+as any relocation: velocities turn with the body, its history is carried so the turn is drawn at once and not
+swept, the serial advances and the turn is recorded in `FrameRelocations` and in `RelocationTurns` when it has
+one. That last is what takes a turn the authority makes to the machine that owns the entity
+(`docs/plans/networking.md`, section 7.5); nothing else carries it. A spawn at a player start and
+`pawn.return_to_start` both use it (`docs/gameplay/pawn-kit.md`, "Where"). It refuses what `RelocateEntity`
+refuses, a parented entity among them, and answers its outcome.
+
 ### Policy stays with the caller
 
 The operation decides what a relocation does to state. Who may be relocated and
