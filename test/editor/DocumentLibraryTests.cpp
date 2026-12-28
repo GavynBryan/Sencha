@@ -26,6 +26,7 @@ struct Roots
         Write(Dir / "game" / "ui" / "hud.preview.json", "{}");
         Write(Dir / "game" / "ui" / ".cooked" / "hud.rml.sui", "x");     // wrong place: cooked lives at the root
         Write(Dir / "game" / ".cooked" / "ui" / "hud.rml.sui", "x");
+        Write(Dir / "game" / ".cooked" / "ui" / "copy.rml", "<rml/>");
         Write(Dir / "game" / "ui" / "splash.rml", "<rml><body><div/></body></rml>");
         Write(Dir / "game" / "ui" / "notes.txt", "not a document");
         Write(Dir / "engine" / "ui" / "pause.rml", "<rml><body data-model=\"pause\"><div/></body></rml>");
@@ -89,4 +90,28 @@ TEST(ScanDataModelName, ReadsTheAttributeHoweverItIsQuoted)
     EXPECT_EQ(ScanDataModelName("<body class='x' data-model='hud' id='b'>"), "hud");
     EXPECT_EQ(ScanDataModelName("<body>"), "");
     EXPECT_EQ(ScanDataModelName("<body data-model=>"), "");
+}
+
+TEST(DocumentLibrary, ADocumentReadFromAPackageIsCookedAndMarkedWhateverStandsBesideItsSource)
+{
+    Roots roots;
+    DocumentLibrary library;
+    library.AddPackageSources("Engine", (roots.Dir / "engine").generic_string());
+    library.Rescan();
+    ASSERT_EQ(library.Documents().size(), 1u);
+    EXPECT_TRUE(library.Documents()[0].Cooked);
+    EXPECT_TRUE(library.Documents()[0].FromPackage);
+}
+
+TEST(DocumentLibrary, FindsTheDocumentOfTheLastMountedRootThatHasIt)
+{
+    Roots roots;
+    Write(roots.Dir / "game" / "ui" / "pause.rml", "<rml><body><div/></body></rml>");
+    DocumentLibrary library;
+    library.AddPackageSources("Engine", (roots.Dir / "engine").generic_string());
+    library.AddRoot("Project", (roots.Dir / "game").generic_string());
+    library.Rescan();
+    const DocumentEntry* pause = library.Find("asset://ui/pause.rml");
+    ASSERT_NE(pause, nullptr);
+    EXPECT_EQ(pause->Library, "Project");
 }

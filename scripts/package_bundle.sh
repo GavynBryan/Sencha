@@ -69,6 +69,8 @@ CONTENT_DIR="$(cd -- "$CONTENT_DIR" && pwd)"
 
 APP_BIN="$BUILD_DIR/app/app"
 [[ -x "$APP_BIN" ]] || { echo "host binary not found at '$APP_BIN'" >&2; exit 1; }
+ENGINE_CONTENT="$BUILD_DIR/share/sencha/engine.spak"
+[[ -f "$ENGINE_CONTENT" ]] || { echo "the engine's content not found at '$ENGINE_CONTENT'" >&2; exit 1; }
 
 if [[ -z "$GAME_MODULE" ]]; then
     GAME_MODULE="$REPO_ROOT/templates/$TEMPLATE/build/game.so"
@@ -108,6 +110,8 @@ write_bundle()
     cp "$APP_BIN" "$dir/bin/app"
     cp "$GAME_MODULE" "$dir/bin/game.so"
     copy_runtime_libraries "$dir/lib"
+    # Where the engine library in lib/ looks for it.
+    install -D -m 644 "$ENGINE_CONTENT" "$dir/share/sencha/engine.spak"
 
     # Content, cooked output included: a bundle that has to be cooked on the
     # target machine is not a bundle.

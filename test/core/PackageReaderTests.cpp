@@ -1,6 +1,7 @@
 #include "../support/MemoryPackage.h"
 
 #include <core/compression/Zstd.h>
+#include <core/serialization/HashedChunkFile.h>
 
 #include <gtest/gtest.h>
 
@@ -207,6 +208,33 @@ TEST(PackageReader, RefusesABlobPastTheLimitAndReadsTheOthers)
     std::string error;
     std::vector<std::byte> read;
     EXPECT_TRUE(package.Open(error)->Read(PackageBlobId{ 1 }, read, error)) << error;
+}
+
+TEST(PackageReader, ReadsWhatTheOtherGroupsHold)
+{
+    MemoryPackage package = TwoVolumes();
+    PackageTable table = package.Table();
+    table.OtherGroups = { { .Group = "client", .Entries = { { .Path = "asset://p.png", .Type = AssetType::Texture } } },
+                          { .Group = "sound", .Entries = {} } };
+    package.Replace(table);
+    std::string error;
+    const std::shared_ptr<const PackageReader> reader = package.Open(error);
+    ASSERT_NE(reader, nullptr) << error;
+    EXPECT_EQ(reader->Entries().size(), kAssets.size());
+    ASSERT_EQ(reader->OtherGroups().size(), 2u);
+    EXPECT_EQ(reader->OtherGroups()[0].Group, "client");
+    ASSERT_EQ(reader->OtherGroups()[0].Entries.size(), 1u);
+    EXPECT_EQ(reader->OtherGroups()[0].Entries[0].Path, "asset://p.png");
+}
+
+TEST(PackageReader, RefusesAGroupThatEndsTooSoonThoughTheTableAgreesWithItsHash)
+{
+    HashedChunkFileWriter table(MakeFourCC('S', 'P', 'T', 'C'), 2);
+    ASSERT_TRUE(table.Chunk(MakeFourCC('G', 'R', 'U', 'P'), 1, [&] { return table.Writer().Write(std::uint8_t{ 6 }); }));
+    PackageTable read;
+    std::string error;
+    EXPECT_FALSE(DecodePackageTable(table.Finish(MakeFourCC('H', 'A', 'S', 'H')), read, error));
+    EXPECT_EQ(error, "malformed table of contents chunk");
 }
 
 TEST(PackageReader, RefusesABlobItDoesNotHave)

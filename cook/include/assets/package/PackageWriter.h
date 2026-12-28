@@ -1,26 +1,25 @@
 #pragma once
 
-#include <core/assets/AssetContent.h>
-#include <core/assets/ContentManifest.h>
+#include <assets/package/PackageFormat.h>
+#include <assets/runtime/ContentRoot.h>
 
 #include <cstddef>
 #include <cstdint>
-#include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <vector>
 
-struct PackagedAsset
-{
-    // As the content root's manifest has it. The package gives it a blob of its own.
-    ContentManifestEntry Entry;
-    std::shared_ptr<const IAssetContent> Content;
-};
-
 // Assets loaded one after another, such as a zone's. A volume of the package ends only
 // where one of these does.
-using PackagedRun = std::vector<PackagedAsset>;
+using PackagedRun = std::vector<ContentRootAsset>;
+
+struct PackageContents
+{
+    // Each asset with its content.
+    std::vector<PackagedRun> Runs;
+    std::vector<PackageGroupListing> OtherGroups{};
+};
 
 // Where a package's bytes go.
 class IPackageOutput
@@ -49,8 +48,8 @@ struct PackageReport
 
 inline constexpr std::uint64_t kDefaultPackageVolumeBytes = 2ull * 1024 * 1024 * 1024;
 
-// Writes one package, its blobs in the order of the runs; the same runs give the same bytes.
+// Writes one package, its blobs in the order of the runs; the same contents give the same bytes.
 // Once a volume holds `volumeBytes`, the next run begins another. Nothing, with why in
 // `error`, when an asset cannot be packaged or the output fails.
-[[nodiscard]] std::optional<PackageReport> WritePackage(std::span<const PackagedRun> runs, std::uint64_t volumeBytes,
+[[nodiscard]] std::optional<PackageReport> WritePackage(const PackageContents& contents, std::uint64_t volumeBytes,
                                                         IPackageOutput& output, std::string& error);

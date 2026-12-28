@@ -2,9 +2,9 @@
 
 #include <assets/cook/AssetImporter.h>
 #include <assets/cook/ContentImporters.h>
+#include <assets/cook/SourceRoots.h>
 #include <assets/hotreload/AssetHotReloader.h>
 #include <assets/hotreload/AssetSourceWatcher.h>
-#include <assets/runtime/EngineContentRoot.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/assets/LooseFile.h>
 
@@ -25,9 +25,8 @@ namespace
 {
 bool IsEngineContent(const std::string& root)
 {
-    const std::filesystem::path engine = EngineContentRoot();
     std::error_code ec;
-    return !engine.empty() && std::filesystem::equivalent(engine, root, ec);
+    return std::filesystem::equivalent(EngineContentSources(), root, ec);
 }
 }
 

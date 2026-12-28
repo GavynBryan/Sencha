@@ -176,7 +176,7 @@ void MaterialWorkspace::DefineActions(ActionCatalog& catalog)
         const MaterialEditTab* tab = Tabs.Active();
         return tab != nullptr && tab->Session.HasOpen();
     };
-    const bool canCreate = Project != nullptr && !Project->ContentRoots.empty();
+    const bool canCreate = Project != nullptr && !Project->FirstContentFolder().empty();
     OfferAction(catalog, ActionHandlers, NewMaterialAction(),
                 { .Invoke = [this] { CreateMaterial(UnusedMaterialName("NewMaterial")); },
                   .Enabled = [canCreate] { return canCreate; } });
@@ -213,9 +213,9 @@ void MaterialWorkspace::DefineActions(ActionCatalog& catalog)
 
 std::string MaterialWorkspace::UnusedMaterialName(const std::string& stem) const
 {
-    if (Project == nullptr || Project->ContentRoots.empty())
+    if (Project == nullptr || Project->FirstContentFolder().empty())
         return stem;
-    const std::filesystem::path folder = std::filesystem::path(Project->ContentRoots.front()) / "materials";
+    const std::filesystem::path folder = Project->FirstContentFolder() / "materials";
     std::error_code ec;
     std::string name = stem;
     for (int n = 2; std::filesystem::exists(folder / (name + ".smat"), ec); ++n)
@@ -447,10 +447,10 @@ void MaterialWorkspace::SaveActiveMaterial()
 
 void MaterialWorkspace::CreateMaterial(const std::string& name)
 {
-    if (Project == nullptr || Project->ContentRoots.empty() || name.empty())
+    if (Project == nullptr || Project->FirstContentFolder().empty() || name.empty())
         return;
 
-    const std::filesystem::path root(Project->ContentRoots.front());
+    const std::filesystem::path root = Project->FirstContentFolder();
     const std::filesystem::path file = root / "materials" / (name + ".smat");
     std::error_code ec;
     std::filesystem::create_directories(file.parent_path(), ec);
@@ -549,7 +549,7 @@ void MaterialWorkspace::RescanMaterials()
     // What this workspace's New, Duplicate and Rename made has no record yet.
     AssetRegistry& registry = Assets.Registry;
     std::error_code ec;
-    for (const std::filesystem::path& root : Project->ContentRootPaths())
+    for (const std::filesystem::path& root : Project->ContentFolders())
         for (const MaterialAsset& material : Materials.Materials())
             if (const std::filesystem::path file = root / ContentRelativePath(material.Path);
                 registry.FindInMount(material.Path, registry.MountHolding(file)) == nullptr

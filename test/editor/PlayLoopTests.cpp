@@ -674,8 +674,9 @@ TEST_F(PlayLoopTest, ACookedWorldIsServedByTheRunningEditorAsItWasLastCooked)
         Pump();
         const AssetRecord* record = Assets.Registry.FindByPath("asset://worlds/range.swmap");
         std::vector<std::byte> bytes;
+        std::string why;
         WorldPartitionManifest served;
-        if (record == nullptr || !ReadAssetBytes(*record, bytes) || !DecodeCookedWorld(bytes, served, nullptr))
+        if (record == nullptr || !ReadAssetBytes(*record, bytes, why) || !DecodeCookedWorld(bytes, served, nullptr))
             return 0;
         for (const ZoneHeader& zone : served.Zones)
             EXPECT_NE(Assets.Registry.Find(zone.CookedSceneRef), nullptr) << zone.CookedSceneRef.Path;

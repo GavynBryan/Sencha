@@ -11,6 +11,8 @@
 #include <anim/AnimRequestSchema.h>
 #include <anim/AnimRigData.h>
 #include <assets/data/DataAssetTypeRegistry.h>
+#include <assets/runtime/ContentMount.h>
+#include <assets/runtime/EngineContentRoot.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
@@ -528,8 +530,8 @@ TEST(AnimationPreviewSession, TheFixtureScenarioRunsCleanThroughTheAssetPipeline
     LoggingProvider logging;
     ComponentSerializerRegistry serializers;
     RuntimeAssets assets(logging, serializers);
-    for (const std::filesystem::path& root : { repo / "engine/assets", repo / "engine/assets/.cooked",
-                                              repo / "test/fixtures/content/assets",
+    (void)MountContentRoot(EngineContentRoot(), assets);
+    for (const std::filesystem::path& root : { repo / "test/fixtures/content/assets",
                                               repo / "test/fixtures/content/assets/.cooked" })
         (void)ScanAssetsDirectory(root.generic_string(), assets.Registry, assets.Assets.Kinds());
 

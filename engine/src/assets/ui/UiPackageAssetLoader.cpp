@@ -19,11 +19,8 @@ AssetStaging UiPackageAssetLoader::LoadStaged(const AssetRecord& record, const A
     staging.Record = record;
 
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(record, bytes))
-    {
-        staging.Error = std::format("could not read UI package source for '{}'", record.Path);
+    if (!staging.ReadBytes(bytes))
         return staging;
-    }
 
     // Sniff the container: a cooked artifact keeps its source's virtual path, so
     // the path may say ".rml" while the bytes are a cooked .sui. Loose markup is

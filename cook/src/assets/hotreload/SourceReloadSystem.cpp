@@ -18,8 +18,8 @@ void SourceReloadSystem::Init()
     RuntimeAssets& assets = Host.Content().Assets();
     Sources = std::make_unique<SourceReloadRoots>(Host.Logging(), &Host.Jobs(), Host.Tasks(), assets.Assets,
                                                   assets.Registry);
-    for (const ContentRootPaths& root : Host.Content().Roots())
-        Sources->AddRoot(root.Authored.string(), { ".sdata" });
+    for (const std::filesystem::path& root : Host.Content().LooseRoots())
+        Sources->AddRoot(root.string(), { ".sdata" });
 }
 
 void SourceReloadSystem::FrameUpdate(FrameUpdateContext&)

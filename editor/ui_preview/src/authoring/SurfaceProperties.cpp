@@ -32,7 +32,9 @@ std::vector<PropertyNode> SurfaceProperties::Nodes() const
     {
         nodes.push_back(NoteProperty("model", "Model", document->ModelName.empty() ? "None, a static document"
                                                                                    : document->ModelName));
-        nodes.push_back(NoteProperty("cooked", "Cooked", document->Cooked ? "Yes" : "No, the layer cannot open it"));
+        nodes.push_back(NoteProperty("cooked", "Cooked", document->FromPackage ? "In a package"
+                                               : document->Cooked    ? "Yes"
+                                                                     : "No, the layer cannot open it"));
         nodes.push_back(NoteProperty("preview_model", "Preview model",
                                      document->HasPreviewModel ? "Beside the document" : "None yet"));
     }

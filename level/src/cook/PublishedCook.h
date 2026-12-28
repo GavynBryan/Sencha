@@ -53,7 +53,7 @@ struct DocumentCookResult;
 // each registered, or replaced in place where the stack holds it, the scene last so
 // it reads them as they are now. What it names outside the cache is authored and was
 // mounted with the root.
-void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene);
+void MountCookedScene(const std::filesystem::path& root, RuntimeAssets& assets, const std::filesystem::path& scene);
 
 // The world a cook published, with every scene it names as MountCookedScene
 // mounts one.
@@ -63,4 +63,4 @@ void MountCookedWorld(const std::filesystem::path& assetsRoot, RuntimeAssets& as
 // MountCookedScene for a document cooked by itself: its scene goes by the id the
 // document states, as it will once the root is mounted again, and what the cook
 // withdrew is unregistered.
-void MountStandaloneCook(const ContentRootPaths& root, RuntimeAssets& assets, const DocumentCookResult& cook);
+void MountStandaloneCook(const std::filesystem::path& root, RuntimeAssets& assets, const DocumentCookResult& cook);

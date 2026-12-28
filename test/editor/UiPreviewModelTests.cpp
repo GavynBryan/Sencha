@@ -146,7 +146,7 @@ TEST(UiPreviewModel, EveryShippedDocumentOpensAgainstItsSidecarWithNothingMissin
 {
     // Every shipped document with a sidecar, zero misses: the previewer shows each one
     // the way its host would, and the sidecar is a complete declaration.
-    ShippedUiContent content({ EditorUiDirectory().string() });
+    ShippedUiContent content({ EditorUiRoot() });
     ASSERT_TRUE(content.Service().IsReady());
 
     struct Shipped { const char* Source; const char* Package; };
@@ -183,5 +183,5 @@ TEST(UiPreviewModel, EveryShippedDocumentOpensAgainstItsSidecarWithNothingMissin
     for (const Shipped& s : shipped)
         check(std::filesystem::path(SENCHA_REPO_ROOT) / (std::string(".") + s.Source), s.Package);
     for (const Shipped& s : editorShipped)
-        check(EditorUiDirectory() / (std::string(".") + s.Source), s.Package);
+        check(EditorUiSources() / (std::string(".") + s.Source), s.Package);
 }

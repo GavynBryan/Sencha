@@ -356,7 +356,7 @@ namespace
                                            RuntimeAssets* assets)
     {
         if (result.Success && assets != nullptr)
-            MountStandaloneCook(ResolveContentRoot(assetsRoot), *assets, result);
+            MountStandaloneCook(assetsRoot, *assets, result);
         return result;
     }
 }

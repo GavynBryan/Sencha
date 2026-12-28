@@ -10,21 +10,21 @@ if(NOT SENCHA_CODE_CHECKS_DIR)
 endif()
 
 # What every one of them needs: the module's headers and generated companions,
-# the module built first, and SENCHA_GAME_CONTENT_ROOT, the project's assets.
+# the module and, inside Sencha's own build, the engine's content built first, and
+# SENCHA_GAME_CONTENT_ROOT, the project's assets.
 function(_sencha_game_test_target target module)
     add_dependencies(${target} ${module})
+    if(TARGET sencha_shipped_content)
+        add_dependencies(${target} sencha_shipped_content)
+    endif()
     target_include_directories(${target} PRIVATE "$<TARGET_PROPERTY:${module},INCLUDE_DIRECTORIES>")
     target_compile_definitions(${target} PRIVATE "$<TARGET_PROPERTY:${module},COMPILE_DEFINITIONS>")
     target_compile_options(${target} PRIVATE "$<TARGET_PROPERTY:${module},COMPILE_OPTIONS>")
     target_compile_definitions(${target} PRIVATE SENCHA_GAME_CONTENT_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 endfunction()
 
-# A test's program is in no install, so it is told where the engine's content is.
 function(_sencha_game_test_properties test)
     set_tests_properties(${test} PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
-    if(SENCHA_ENGINE_CONTENT_ROOT)
-        set_property(TEST ${test} APPEND PROPERTY ENVIRONMENT "SENCHA_ENGINE_CONTENT=${SENCHA_ENGINE_CONTENT_ROOT}")
-    endif()
 endfunction()
 
 # sencha_game_unit_tests(<test> MODULE <module> SOURCES <src>...)
