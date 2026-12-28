@@ -197,6 +197,27 @@ Choosing what a scene extends and includes from its card, and showing where an
 inherited value came from with revert and restore, are not built yet
 (`docs/deferred.md`, "Kyusu authoring for prefab extends").
 
+## New from a prefab
+
+**New Prefab from This** makes a prefab from the one that is open, as its file says it: changes are saved before the card
+opens, and editing the prefab closes it, saying so. A world is not a prefab, so the action is off there.
+
+- **Variant.** It `extends` the original and its `patch` says only what differs, so later changes to the original
+  reach it. **Copy.** It says what the original says and never names it. What the original is itself built from -- a
+  base, fragments, placed prefabs -- the copy is built from too, and goes on following.
+- **Give it its own** lists the data definitions the prefab names, once composed. One that is ticked comes along: a
+  variant's `extends` the original's and changes nothing yet, a copy's is a copy, and the new prefab names it by path
+  and id. Where a copy only inherits the name, its `patch` says the new one. One that is not ticked is shared, and so is
+  whatever a definition itself names. A definition that holds a decision profile starts ticked.
+- What is made is there to be used: a copy of something `abstract` is not.
+- The new prefab is composed before anything is written, and refused when it would leave one of the new files unused or
+  still name an original it has its own of.
+- Every file is made in one step (`ProjectFileSteps::Make`), so one undo takes them all to the trash, with the new
+  prefab if it is open, and none is made when one cannot be. A name that climbs out of the project is refused. Each file
+  is born with an id nothing else in the project has, even when a file that once had its name kept that one.
+- What the files say is worked out without touching a file (`DerivedSceneText`, `authoring/PrefabDerivation.h`), by the
+  resolver above and `PatchFrom`.
+
 ## Cook and recook
 
 - The cook records the scenes a document composed from as the index entry's
