@@ -3,6 +3,8 @@
 AssetCatalog::AssetCatalog(const AssetCatalog& other)
     : RecordsByPath(other.RecordsByPath)
     , Replaced(other.Replaced)
+    , OnlyListed(other.OnlyListed)
+    , OnlyListedPaths(other.OnlyListedPaths)
     , FormerIds(other.FormerIds)
 {
     RecordsById.reserve(RecordsByPath.size());
@@ -12,14 +14,19 @@ AssetCatalog::AssetCatalog(const AssetCatalog& other)
 
 const AssetRecord* AssetCatalog::FindByPath(std::string_view path) const
 {
-    auto it = RecordsByPath.find(std::string(path));
-    return it == RecordsByPath.end() ? nullptr : &it->second;
+    const std::string key(path);
+    if (const auto held = RecordsByPath.find(key); held != RecordsByPath.end())
+        return &held->second;
+    const auto listed = OnlyListed.find(key);
+    return listed != OnlyListed.end() ? &listed->second : nullptr;
 }
 
 const AssetRecord* AssetCatalog::FindById(AssetId id) const
 {
-    auto it = RecordsById.find(id);
-    return it == RecordsById.end() ? nullptr : it->second;
+    if (const auto held = RecordsById.find(id); held != RecordsById.end())
+        return held->second;
+    const auto listed = OnlyListedPaths.find(id);
+    return listed != OnlyListedPaths.end() ? FindByPath(listed->second) : nullptr;
 }
 
 const AssetRecord* AssetCatalog::Find(const AssetRef& ref) const
@@ -37,9 +44,10 @@ const AssetRecord* AssetCatalog::Find(const AssetRef& ref) const
 std::vector<const AssetRecord*> AssetCatalog::HoldersOf(std::string_view path) const
 {
     std::vector<const AssetRecord*> holders;
-    if (const AssetRecord* held = FindByPath(path); held != nullptr)
-        holders.push_back(held);
-    if (const auto replaced = Replaced.find(std::string(path)); replaced != Replaced.end())
+    const std::string key(path);
+    if (const auto held = RecordsByPath.find(key); held != RecordsByPath.end())
+        holders.push_back(&held->second);
+    if (const auto replaced = Replaced.find(key); replaced != Replaced.end())
         for (auto record = replaced->second.rbegin(); record != replaced->second.rend(); ++record)
             holders.push_back(&*record);
     return holders;

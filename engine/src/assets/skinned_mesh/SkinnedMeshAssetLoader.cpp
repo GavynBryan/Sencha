@@ -25,11 +25,8 @@ AssetStaging SkinnedMeshAssetLoader::LoadStaged(const AssetRecord& record, const
     staging.Record = record;
 
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(record, bytes))
-    {
-        staging.Error = std::format("could not read skinned mesh source for '{}'", record.Path);
+    if (!staging.ReadBytes(bytes))
         return staging;
-    }
 
     SkinnedMeshData data;
     std::string error;

@@ -1,5 +1,7 @@
 #include "replay/LogicPlayback.h"
 
+#include "json/JsonObjectEdit.h"
+
 #include <logic/graph/LogicGraphRecording.h>
 
 #include <algorithm>
@@ -31,11 +33,6 @@ const JsonValue* MemberOf(const PlayRecord& record, std::string_view name)
     const auto found =
         std::ranges::find(record.More, name, [](const auto& member) { return std::string_view(member.first); });
     return found != record.More.end() ? &found->second : nullptr;
-}
-
-bool IsTrue(const JsonValue* value)
-{
-    return value != nullptr && value->IsBool() && value->AsBool();
 }
 
 std::vector<std::uint16_t> PlacesOf(const JsonValue* value)
@@ -123,8 +120,8 @@ void LogicPlayback::Read(const PlayRecordingReader& recording, std::uint32_t lan
                         .Did = *did,
                         .Part = PartOf(at.substr(0, outlet)),
                         .Wire = outlet != std::string_view::npos ? PartOf(at) : kNoPart,
-                        .Already = IsTrue(MemberOf(record, LogicGraphRecordMember::kAlready)),
-                        .Failed = IsTrue(MemberOf(record, LogicGraphRecordMember::kFailed)),
+                        .Already = IsJsonTrue(MemberOf(record, LogicGraphRecordMember::kAlready)),
+                        .Failed = IsJsonTrue(MemberOf(record, LogicGraphRecordMember::kFailed)),
                         .Each = PlacesOf(MemberOf(record, LogicGraphRecordMember::kEach)) });
         const Happening& happening = All.back();
         NoteStay(happening);

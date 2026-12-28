@@ -10,6 +10,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <vector>
 
@@ -18,6 +19,8 @@
 // contents, and a footer.
 
 inline constexpr BinaryHeader kPackageVolumeHeader{ .Magic = MakeFourCC('S', 'P', 'A', 'K'), .Version = 1 };
+
+inline constexpr std::string_view kPackageExtension = ".spak";
 
 inline constexpr std::uint64_t kMaxPackagedAssetBytes = 256ull * 1024 * 1024;
 
@@ -64,10 +67,18 @@ struct PackageVolumeFooter
 static_assert(std::has_unique_object_representations_v<PackageBlob>);
 static_assert(std::has_unique_object_representations_v<PackageVolumeFooter>);
 
+// The assets of the root that another of its packages holds. No entry has a blob.
+struct PackageGroupListing
+{
+    std::string Group;
+    std::vector<ContentManifestEntry> Entries;
+};
+
 struct PackageTable
 {
     // Each names its blob by number, where a loose root's entry names a file.
     std::vector<ContentManifestEntry> Entries;
+    std::vector<PackageGroupListing> OtherGroups;
     // By volume, then by offset.
     std::vector<PackageBlob> Blobs;
 };

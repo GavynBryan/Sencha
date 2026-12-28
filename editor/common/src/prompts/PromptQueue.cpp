@@ -33,6 +33,12 @@ void PromptQueue::Asker::Ask(PromptRequest request)
         Queue->Pending.push_back({ Id, ++Queue->Asked, std::move(request) });
 }
 
+void PromptQueue::Asker::Tell(std::string title, std::string message)
+{
+    Ask({ .Title = std::move(title), .Message = std::move(message),
+          .Choices = { { .Key = "cancel", .Label = "Close" } } });
+}
+
 bool PromptQueue::Asker::IsAsking() const
 {
     return Queue != nullptr

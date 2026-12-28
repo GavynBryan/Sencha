@@ -71,7 +71,7 @@ struct AnatomyStudio
         (void)Project.Assets->Skeletons.Register(kSkeleton, PlainBody::Skeleton());
         Project.Leases.push_back(Project.Assets->Assets.TryAcquireLease(kSkeleton, AssetType::Skeleton));
         AddClip("asset://kneel.sanim", PlainBody::Bending("shin_l", Vec3d::Right(), ToRadians(60.0f)));
-        Project.ScanEngineAssets();
+        Project.MountEngineAssets();
 
         Workspace = std::make_unique<AnimationPreviewWorkspace>(*Project.Assets, Documents.Sources, Documents.Store,
                                                                 std::function<void(World&)>{}, Project.Root);
@@ -269,7 +269,7 @@ struct AnatomyStudio
     // Where a knob of the picked part is, or would be were its value this much more.
     std::optional<Vec2d> Knob(std::string_view key, float more = 0.0f)
     {
-        for (ValueHandle handle : HandlesOfPart(*Body->Posed(), Body->Reading(), *Body->PickedPart(), Body->PickedShape(), {}))
+        for (ValueHandle handle : HandlesOfPart(*Body->Posed(), Body->Reading(), *Body->PickedPart(), Body->PickedShape(), View(), {}))
             if (handle.Key == key)
             {
                 std::visit([more](auto& shape) { shape.Value += more; }, handle.Shape);

@@ -4917,6 +4917,47 @@ surface, whatever its material's alpha, and a decal lowers it. What is shown on 
 
 ## v282
 
+**What a running graph listens for can be asked.** `LogicGraphSystem::EventsListenedForBy(entity)` answers a
+`LogicGraphListening` for each event that would bring its graph on if it happened now: where, and with what in its
+payload. `EventsLogicGraphListensFor` (`logic/graph/LogicGraphWaiting.h`) does so for a run. No save, wire or cooked
+format changes.
+
+## v283
+
+**A content root is a folder or a package.** `MountContentRoot` takes one path, and `ReadContentRoot`
+(`assets/runtime/ContentRoot.h`) lists what is there; `ContentRootPaths` and `ResolveContentRoot` are gone.
+`RuntimeContent::Roots` is `LooseRoots`, the mounted folders. `AssetRegistry::RegisterListed` notes an asset that a
+package lists and another holds, and `PackageReader::OtherGroups` gives them. The package table is version 2, so a
+package written before has to be written again.
+
+**A failed read says why.** `IAssetContent::Read` and `ReadAssetBytes` take the string the reason goes in.
+`AssetStaging::ReadBytes` reads a stage's record and words its error.
+
+**The engine's content is `share/sencha/engine.spak`** beside the folder the engine's library is in (`ShippedFolder`),
+or what `SENCHA_ENGINE_CONTENT` names, which is no longer passed over when nothing is there. `RootsAGameMounts` is the
+order a game mounts in. `DecodeMaterial` reads a material from bytes, and `AssetsNamedBy` lists what a cooked scene names.
+
+No save, wire, scene or cooked format changes.
+
+## v284
+
+**A joint can grip, and a cone can be wider one way than the other.** `HingeConstraintDesc`, `BallConstraintDesc` and
+`SwingTwistConstraintDesc` gain `Friction` in newton metres and `SliderConstraintDesc` in newtons, `PhysicsJoint` gains `friction`,
+and `JointFault::Friction` is the last of its kind. It is nothing unless it is asked for. `SwingTwistConstraintDesc` and
+`PhysicsJoint` gain `MaxSwingAcross`: `MaxSwing` is now the lean toward the frame's `Normal`, which in a level is the joint's
+right, and the new one the lean square to it. Code that set `MaxSwing` alone sets both for the cone it had. No level in Sencha or
+Loss Function has a swing and twist joint, so there is nothing to migrate.
+
+`AnatomyJoint` gains `SwingAcross` and `Toward`, written `swing_across` and `toward`. An anatomy that says neither is as it was: as
+wide across, and measured from a way worked out from the axis (`PlainTowardOf`). `math/geometry/3d/SwingTwist.h` gains `AxisLean`
+and `SwingLimit`, which say how far a turn leans an axis, which way, and how far an oval cone lets it, and loses `SwingFrom`.
+`WireCone` in `WireShapes.h` says where one is drawn. `math/geometry/2d/ConvexOutline.h` is new.
+
+A scene and a save now write both `max_swing` and `max_swing_across`. One that has the first and not the second loads with 45 degrees
+across, whatever its `max_swing`; no level or save in Sencha or Loss Function has such a joint. No wire or cooked format changes.
+
+## v285
+
 **An actor's time can be stopped from content.** An effect's `time_scale` and the `time.scale` lease take zero, and an
 effect that stops its target and ends by itself must count in the simulation's time. `IsActorStopped`
 (`time/ActorTimeSystem.h`) asks it and `AbilityRefusal::Stopped` is why such an actor starts nothing. `ability.cancel` may

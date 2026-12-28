@@ -27,8 +27,9 @@ struct ContentManifestEntry
     AssetId Overrides{};
     AssetFormatVersion Format{};
     std::uint64_t ContentHash = 0;
-    // Where the bytes are: a file's path relative to the content root, `.cooked/` and all.
-    std::string Blob;
+    // Where the bytes are: a file's path relative to the content root, `.cooked/` and all, or
+    // in a package the number of its blob.
+    std::string Blob{};
     DataAssetHeader Data{};
 
     bool operator==(const ContentManifestEntry&) const = default;

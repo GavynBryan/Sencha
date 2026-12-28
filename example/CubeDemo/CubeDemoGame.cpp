@@ -230,7 +230,7 @@ void CubeDemoGame::OnStart(GameStartupContext&)
         (void)ImportAssetsOnDemand("assets", importers.Registry(), logging);
     }
 
-    (void)MountContentRoot(ResolveContentRoot("assets"), runtimeAssets);
+    (void)MountContentRoot("assets", runtimeAssets);
 
     Sources.emplace(logging, &engine.Jobs(), engine.Tasks(), runtimeAssets.Assets, runtimeAssets.Registry);
     Sources->AddRoot("assets", { ".png", ".glb", ".gltf", ".blend", ".smat" });

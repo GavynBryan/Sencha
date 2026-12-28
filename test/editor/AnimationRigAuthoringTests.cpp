@@ -33,7 +33,7 @@ namespace
         project.Clip("asset://meshes/man.blend#anim:Idle", kSkeleton);
         project.Clip("asset://meshes/man.blend#anim:Walk", kSkeleton);
         project.Clip("asset://meshes/man.blend#anim:Reload", kSkeleton);
-        project.ScanEngineAssets();
+        project.MountEngineAssets();
     }
 
     std::string Playing(AnimationPreviewWorkspace& workspace, std::size_t layer)

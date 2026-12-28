@@ -32,7 +32,7 @@ A tool with parameters raises a **tool card** from the station:
 | Clip | keep front / back / split, cap, Apply / Cancel |
 | Edge cut | single / loop |
 | Entity | yaw, turn step, align to surface |
-| Chain | length, spacing, turn every other link, joint, lean (swing and twist only), tie |
+| Chain | length, spacing, turn every other link, joint, lean (swing and twist only), grip, tie |
 
 The world-pinned Apply/Cancel buttons, the carve dial and the rise/segment
 handles stay in the world; the card mirrors them for typed entry.
@@ -422,12 +422,16 @@ the hinge edge of a door, and turn it so that its arrow (its up) is the axis. Th
 - **Ends.** Each is picked from what has a collider; empty is **The world**. A brush cannot be
   picked, since it becomes part of the level: use the world.
 - **Rows** are those its kind uses, angles in degrees.
+- **Grip** is how hard a ball, a hinge, a slider or a swing and twist joint resists moving. At zero what
+  hangs from it swings for a minute. Start with half its kilograms times the metres it hangs below the joint: a 5 kg
+  lamp half a metre down takes 1.25 and is still in about 4 seconds. Too much holds it off straight.
 - **Drawn**: a cross where it stands, the axis, a line to each end, a hinge's limits as an arc
-  from where zero is, a slider's as a track, a swing and twist joint's lean as a cone, and a
-  distance joint's or a pulley's rope.
+  from where zero is, a slider's as a track, a swing and twist joint's lean as two flat fans crossing at it, one
+  for each width of the cone, and a distance joint's or a pulley's rope.
 - **Handles**: a hinge's two limits turn and a slider's two slide, each on its own side of zero. A
-  knob on the rim of a swing and twist joint's cone sets its Lean, from any view. Its twist limits
-  are rows.
+  swing and twist joint's cone has a knob on each fan: the one to the joint's right sets **Leans side to
+  side**, the one ahead of it **Leans forward and back**, in the joint's own directions. The fans are edges until a
+  knob is pointed at: its fan is filled. Turn the joint to turn the cone. Its twist limits are rows.
 - **Validation** warns when no joint would be made: both ends the same thing, neither able to
   move, an end that is a brush or has no collider, or limits no joint can have. It also warns when
   a portal stands between the joint and an end of the same document, and when an end names something
@@ -437,7 +441,8 @@ the hinge edge of a door, and turn it so that its arrow (its up) is the axis. Th
 | --- | --- |
 | A door | a Dynamic collider for the leaf; a Hinge on its edge, End B the leaf, End A the world or the frame; Highest angle 90 |
 | A lever | the same with both limits set, and Motor on Position to return it |
-| A pendulum | a Dynamic weight; a Ball where it hangs from, End B the weight |
+| A pendulum | a Dynamic weight; a Ball where it hangs from, End B the weight. It swings on: that is a Grip of 0 |
+| A hanging lamp or sign that comes to rest | the same with some Grip |
 | A pulley | two weights, one Dynamic; a Pulley at the first wheel, Second wheel where the other is |
 
 ## Chains and ropes
@@ -469,6 +474,9 @@ drag runs it straight from where it was pressed to where it is let go.
 - **Turn every other link** gives the quarter turn of a real chain.
 - **Joint** is Ball, or Swing and twist, which leans only as far as **Lean** and never spins. The
   lean counts from how the chain is placed, so place it hanging.
+- **Grip** is each joint's, as above, and does less for a chain than for one thing on one joint. At 1 a chain of 5 kg and
+  2 m stops in about 16 seconds, where at 0 it swings for a minute and a half
+  (`docs/physics/rigid-bodies.md`, "Chains and ropes").
 - **Tie** is a distance joint from the anchor to the far end. Leave it on: without it a weight
   stretches the chain (`docs/physics/rigid-bodies.md`, "Chains and ropes").
 

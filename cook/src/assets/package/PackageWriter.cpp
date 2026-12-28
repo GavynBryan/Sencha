@@ -47,7 +47,19 @@ namespace
         bool AddRun(const PackagedRun& run)
         {
             AtRunStart = true;
-            return std::ranges::all_of(run, [&](const PackagedAsset& asset) { return AddAsset(asset); });
+            return std::ranges::all_of(run, [&](const ContentRootAsset& asset) { return AddAsset(asset); });
+        }
+
+        void List(PackageGroupListing group)
+        {
+            // Nothing that changes with its bytes: an edit to a picture leaves the server's package as it was.
+            for (ContentManifestEntry& entry : group.Entries)
+            {
+                entry.Blob.clear();
+                entry.ContentHash = 0;
+                entry.Format = {};
+            }
+            Table.OtherGroups.push_back(std::move(group));
         }
 
         bool Finish()
@@ -73,14 +85,15 @@ namespace
             return false;
         }
 
-        bool AddAsset(const PackagedAsset& asset)
+        bool AddAsset(const ContentRootAsset& asset)
         {
             const std::string& path = asset.Entry.Path;
             std::vector<std::byte> raw;
+            std::string why = "it has no content";
             if (!Paths.insert(path).second)
                 return Fail(std::format("'{}' is listed twice", path));
-            if (asset.Content == nullptr || !asset.Content->Read(raw))
-                return Fail(std::format("'{}' could not be read", path));
+            if (asset.Content == nullptr || !asset.Content->Read(raw, why))
+                return Fail(std::format("'{}' could not be read: {}", path, why));
             if (raw.size() > kMaxPackagedAssetBytes)
                 return Fail(std::format("'{}' is {} bytes, and an asset in a package may be {}", path, raw.size(),
                                         kMaxPackagedAssetBytes));
@@ -105,7 +118,8 @@ namespace
             for (auto it = first; it != last; ++it)
             {
                 std::vector<std::byte> held;
-                if (Table.Blobs[it->second.Value].RawSize == raw.size() && Contents[it->second.Value]->Read(held)
+                std::string unread;
+                if (Table.Blobs[it->second.Value].RawSize == raw.size() && Contents[it->second.Value]->Read(held, unread)
                     && std::ranges::equal(held, raw))
                     return it->second;
             }
@@ -192,11 +206,13 @@ namespace
     };
 }
 
-std::optional<PackageReport> WritePackage(std::span<const PackagedRun> runs, std::uint64_t volumeBytes,
+std::optional<PackageReport> WritePackage(const PackageContents& contents, std::uint64_t volumeBytes,
                                           IPackageOutput& output, std::string& error)
 {
     PackageBuilder package(volumeBytes, output);
-    if (std::ranges::all_of(runs, [&](const PackagedRun& run) { return package.AddRun(run); }) && package.Finish())
+    for (const PackageGroupListing& group : contents.OtherGroups)
+        package.List(group);
+    if (std::ranges::all_of(contents.Runs, [&](const PackagedRun& run) { return package.AddRun(run); }) && package.Finish())
         return std::move(package.Report);
     error = std::move(package.Error);
     return std::nullopt;

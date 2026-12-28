@@ -52,6 +52,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - `FluidSolidColliders::Sync` (`engine/src/physics/FluidSolidColliders.cpp`): the slab each solid tile of a fluid's surface collides as (`docs/physics/fluid-volumes.md`, "Solid patches").
 - `PoseDriver::Aim` (`engine/src/physics/PoseDriver.cpp`): what a driven pose's motors are told each collision step (`docs/physics/rigid-bodies.md`, "Driven poses").
 - `JointBreaker::EndStep` (`engine/src/physics/JointBreaker.cpp`): finds the joints that carried more than their limit in a step.
+- `SwingLimit` (`engine/include/math/geometry/3d/SwingTwist.h`): how far a swing and twist joint's oval cone lets its axis lean each way, for what draws, fits or judges one.
 
 ## 5. Invariants
 
@@ -69,6 +70,8 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - A change of the static geometry a body meets acts in the next step, asleep or not: `StaticCollisionAtRest.AChangeActsInTheNextStep` (`test/physics/BodyStaticCollisionTests.cpp`).
 - Removing one joint does not change how the rest are solved: `EveryJoint.AnothersRemovalDoesNotChangeHowTheRestAreSolved` (`test/physics/JointRuleTests.cpp`).
 - A joint at rest does not break on the load of an earlier step: `EveryJoint.ASleepingLoadedJointDoesNotBreak` (`test/physics/JointRuleTests.cpp`).
+- What hangs from a joint that grips comes to rest and sleeps: `Joints/GrippingJoint.WhatItHoldsComesToRestAndSleepsWhereItMovesOnWithoutFriction` (`test/physics/JointFrictionTests.cpp`).
+- A cone leans as far each way as `SwingLimit` says: `SwingTwistConstraint.LeansWithinTheOvalSwingLimitDescribes` (`test/physics/JointTests.cpp`).
 - A joint waits for an end that is named and not here: `AuthoredJoint.AnEndThatIsNotHereIsWaitedForAndIsNeverTheWorld` (`test/physics/AuthoredJointTests.cpp`).
 - A joint's angle means the same after its zone leaves and returns, and after a load: `AuthoredJoint.AHalfOpenDoorReadsTheSameAngleWhenItsZoneReturns` (`test/physics/AuthoredJointTests.cpp`) and `AuthoredJointSave.AHalfOpenDoorIsStillHalfOpenAfterALoad` (`test/physics/AuthoredJointSaveTests.cpp`).
 - Two joints on one pair keep it apart until both are gone: `AuthoredJoint.TwoJointsOnOnePairKeepItApartUntilBothAreGone` (`test/physics/AuthoredJointTests.cpp`).

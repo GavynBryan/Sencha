@@ -30,6 +30,7 @@
 #include "presenters/ContentPicture.h"
 #include "problems/ProblemList.h"
 #include "project/Project.h"
+#include "vocabulary/GameVocabulary.h"
 #include "render/RenderFeatureDetach.h"
 #include "workspaces/ProjectFileNodes.h"
 #include "workspaces/TimelineTransport.h"
@@ -75,10 +76,7 @@ AbilityWorkspace::AbilityWorkspace(Engine& engine, const ProjectDescriptor& proj
     , Problems(problems)
     , Prompts(prompts.MakeAsker())
 {
-    std::vector<std::filesystem::path> roots;
-    for (const std::string& root : project.ContentRoots)
-        roots.emplace_back(root);
-    Workbench = std::make_unique<AbilityWorkbench>(engine.Content().Assets(), store, std::move(roots),
+    Workbench = std::make_unique<AbilityWorkbench>(engine.Content().Assets(), store, project.ContentFolders(),
                                                    vocabulary);
     Sheet = std::make_unique<DataDocumentSheet>(Workbench->Documents, prompts, authorings, files);
     ElementFields = Sheet->FieldsWithin(
@@ -109,10 +107,7 @@ AbilityWorkspace::AbilityWorkspace(Engine& engine, const ProjectDescriptor& proj
         *Workbench, [this](std::string argument) { CreateEffect(std::move(argument)); });
     ElementProblems = std::make_unique<AbilityProblemProperties>(*Workbench);
     Overview = std::make_unique<AbilityOverviewProperties>(*Workbench);
-    std::function<void(World&)> previewVocabulary;
-    if (module != nullptr)
-        previewVocabulary = [module](World& world) { module->OnRegisterVocabulary(world); };
-    Preview = std::make_unique<AbilityPreviewSession>(engine.Content().Assets(), std::move(previewVocabulary));
+    Preview = std::make_unique<AbilityPreviewSession>(engine.Content().Assets(), GameVocabularyOf(module));
     PreviewControls = std::make_unique<AbilityPreviewControls>(*Preview);
     PreviewInspector = std::make_unique<AbilityPreviewInspector>(*Preview, [this] { return Workbench->AbilityData(); },
                                                                  [this] { return Workbench->Names().Declared(); });

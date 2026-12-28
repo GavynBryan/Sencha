@@ -1,6 +1,7 @@
 #include "authoring/AnatomyWriting.h"
 
 #include "authoring/AnatomyChanges.h"
+#include "authoring/AnatomyCones.h"
 #include "data/DataDocument.h"
 #include "data/DataPatch.h"
 #include "data/DataPath.h"
@@ -102,7 +103,8 @@ void WriteRegion(JsonValue& held, const std::string& region)
         SetMember(held, "region", region);
 }
 
-JsonValue JointOf(const AnatomyJoint& joint)
+// `whole` states what a joint does without as well, for one written over an inherited joint.
+JsonValue JointOf(const AnatomyJoint& joint, bool whole)
 {
     JsonValue written(JsonValue::Object{});
     SetMember(written, "type", std::string(TypeName(joint.Kind)));
@@ -111,6 +113,11 @@ JsonValue JointOf(const AnatomyJoint& joint)
     SetMember(written, "axis", Triple(joint.Axis, 1000.0));
     if (joint.Kind == AnatomyJointKind::Cone)
         SetMember(written, "swing", Degrees(joint.Swing));
+    if (joint.Kind == AnatomyJointKind::Cone && (whole || !IsRound(joint)))
+    {
+        SetMember(written, "swing_across", Degrees(joint.SwingAcross));
+        SetMember(written, "toward", Triple(joint.Toward, 1000.0));
+    }
     SetMember(written, "min", Degrees(joint.MinTurn));
     SetMember(written, "max", Degrees(joint.MaxTurn));
     return written;
@@ -161,14 +168,8 @@ JsonValue PartOf(const AnatomyData& body, const AnatomyPart& part, bool whole)
         SetMember(written, "region", region);
     SetMember(written, "shapes", ShapesOf(part, region));
     if (whole || part.Joint.Kind != AnatomyJointKind::Stiff)
-        SetMember(written, "joint", JointOf(part.Joint));
+        SetMember(written, "joint", JointOf(part.Joint, whole));
     return written;
-}
-
-bool Same(const AnatomyJoint& a, const AnatomyJoint& b)
-{
-    return a.Kind == b.Kind && a.Axis == b.Axis && a.MinTurn == b.MinTurn && a.MaxTurn == b.MaxTurn
-        && a.Swing == b.Swing;
 }
 
 bool Same(const std::vector<AnatomyShape>& a, const std::vector<AnatomyShape>& b)
@@ -240,8 +241,8 @@ void AnatomyWriting::ChangePart(const AnatomyData& before, const AnatomyPart& ol
         Set(PathOf(part.Name, "bone"), part.Bone);
     if (NameOfHeld(before, old) != NameOfHeld(after, part))
         Set(PathOf(part.Name, "hangs_from"), std::string(NameOfHeld(after, part)));
-    if (!Same(old.Joint, part.Joint))
-        Set(PathOf(part.Name, "joint"), JointOf(part.Joint));
+    if (old.Joint != part.Joint)
+        Set(PathOf(part.Name, "joint"), JointOf(part.Joint, Document.Composes()));
     if (!Same(old.Shapes, part.Shapes))
         ChangeShapes(old, part);
 }

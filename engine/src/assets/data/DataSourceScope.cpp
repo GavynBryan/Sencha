@@ -11,8 +11,8 @@ DataSourceRoot ReadDataSource(const AssetRecord* record)
     if (record == nullptr || record->Type != AssetType::Data)
         return { std::nullopt, "does not exist" };
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(*record, bytes))
-        return { std::nullopt, "could not be read" };
+    if (std::string why; !ReadAssetBytes(*record, bytes, why))
+        return { std::nullopt, "could not be read: " + why };
     JsonParseError error;
     std::optional<JsonValue> root =
         JsonParse(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), &error);

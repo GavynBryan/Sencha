@@ -2,7 +2,10 @@
 
 #include <core/assets/AssetRecord.h>
 
-bool ReadAssetBytes(const AssetRecord& record, std::vector<std::byte>& out)
+bool ReadAssetBytes(const AssetRecord& record, std::vector<std::byte>& out, std::string& error)
 {
-    return record.Content != nullptr && record.Content->Read(out);
+    if (record.Content != nullptr)
+        return record.Content->Read(out, error);
+    error = "it is not held as bytes";
+    return false;
 }

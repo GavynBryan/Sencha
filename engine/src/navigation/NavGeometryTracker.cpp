@@ -27,11 +27,9 @@ namespace
         return hash;
     }
 
-    bool Reshaped(const NavGeometryContributor& before, const NavGeometryContributor& now)
+    bool SamePose(const Transform3f& a, const Transform3f& b)
     {
-        return before.ShapeHash != now.ShapeHash
-            || !(before.Transform.Rotation == now.Transform.Rotation)
-            || !(before.Transform.Scale == now.Transform.Scale);
+        return a.Position == b.Position && a.Rotation == b.Rotation && a.Scale == b.Scale;
     }
 }
 
@@ -85,6 +83,19 @@ void NavGeometryTracker::Collect(World& world, ScanResult& result)
     result.Contributors = Scanned.size();
 }
 
+float NavGeometryTracker::FarthestMove(const NavGeometryContributor& before, const NavGeometryContributor& now)
+{
+    if (SamePose(before.Transform, now.Transform))
+        return 0.0f;
+    Scratch.clear();
+    AppendShapeTriangles(now.Shape, Scratch);
+    float farthest = 0.0f;
+    for (const Vec3d& vertex : Scratch)
+        farthest = std::max(farthest,
+                            Vec3d::Distance(before.Transform.TransformPoint(vertex), now.Transform.TransformPoint(vertex)));
+    return farthest;
+}
+
 NavGeometryTracker::ScanResult NavGeometryTracker::Scan(World& world, float moveThreshold,
                                                         std::vector<Aabb3d>& changed)
 {
@@ -101,8 +112,7 @@ NavGeometryTracker::ScanResult NavGeometryTracker::Scan(World& world, float move
     };
     const auto stayed = [&](const NavGeometryContributor& before, const NavGeometryContributor& now)
     {
-        const float moved = (now.Transform.Position - before.Transform.Position).Magnitude();
-        if (!Reshaped(before, now) && moved <= moveThreshold)
+        if (before.ShapeHash == now.ShapeHash && FarthestMove(before, now) <= moveThreshold)
         {
             next.push_back(before);
             return;

@@ -421,7 +421,8 @@ TEST(AudioClipImport, WavCooksToSclipEndToEnd)
 
     // The artifact is a well-formed .sclip carrying the source PCM exactly.
     std::vector<std::byte> bytes;
-    ASSERT_TRUE(ReadAssetBytes(*record, bytes));
+    std::string why;
+    ASSERT_TRUE(ReadAssetBytes(*record, bytes, why));
     ASSERT_TRUE(LooksLikeSclip(bytes.data(), bytes.size()));
 
     AudioClip cooked;
@@ -461,7 +462,8 @@ TEST(AudioClipImport, OggDecodesThroughStbVorbis)
     EXPECT_EQ(record->Type, AssetType::Audio);
 
     std::vector<std::byte> bytes;
-    ASSERT_TRUE(ReadAssetBytes(*record, bytes));
+    std::string why;
+    ASSERT_TRUE(ReadAssetBytes(*record, bytes, why));
 
     EXPECT_EQ(bytes.size(), sizeof(kSineOggFixture)) << "it is kept as small as it came";
 

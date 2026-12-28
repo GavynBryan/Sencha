@@ -48,6 +48,7 @@ struct ChainSettings
     bool TurnsEveryOther = false;
     JointKind Kind = JointKind::Ball;
     float Lean = std::numbers::pi_v<float> / 4.0f;
+    float Grip = 0.0f; // newton metres, of each joint
     bool IsTied = true;
 };
 

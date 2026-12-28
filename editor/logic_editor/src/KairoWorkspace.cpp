@@ -15,14 +15,19 @@
 #include "presenters/MapSurface.h"
 #include "problems/ProblemList.h"
 #include "recording/PlayRecordingFolder.h"
+#include "rehearsal/LogicRehearsalDesk.h"
+#include "rehearsal/RehearsalCheck.h"
 #include "replay/LogicReplayDesk.h"
+#include "project/GameConfiguration.h"
 #include "project/Project.h"
+#include "vocabulary/GameVocabulary.h"
 #include "text/PathLeaf.h"
 #include "ui/EditorUiStyle.h"
 #include "workspaces/ProjectFileNodes.h"
 #include "workspaces/WorkspaceWindow.h"
 
 #include <app/Engine.h>
+#include <app/Game.h>
 #include <app/GameContexts.h>
 #include <app/RuntimeContent.h>
 #include <core/json/JsonParser.h>
@@ -33,7 +38,9 @@
 #include <SDL3/SDL_keycode.h>
 
 #include <algorithm>
+#include <filesystem>
 #include <format>
+#include <functional>
 #include <iterator>
 #include <utility>
 
@@ -60,17 +67,14 @@ ActionDefinition NewLogicGraphAction()
              .DefaultChords = { { SDLK_N, { .Ctrl = true } } } };
 }
 
-KairoWorkspace::KairoWorkspace(Engine& engine, const ProjectDescriptor& project, LogicGraphReadings& readings,
+KairoWorkspace::KairoWorkspace(Engine& engine, const ProjectDescriptor& project, Game* module, LogicGraphReadings& readings,
                                DocumentSourceSet& sources, DataDocumentStore& store, ProjectFileSteps* files,
                                PromptQueue& prompts, ActionCatalog& catalog, ProblemList& problems,
                                const DataSubtypeAuthoringSetup& authorings)
     : Sources(sources)
     , Problems(problems)
 {
-    std::vector<std::filesystem::path> roots;
-    for (const std::string& root : project.ContentRoots)
-        roots.emplace_back(root);
-    Workbench = std::make_unique<LogicWorkbench>(readings, store, std::move(roots));
+    Workbench = std::make_unique<LogicWorkbench>(readings, store, project.ContentFolders());
     Sheet = std::make_unique<DataDocumentSheet>(Workbench->Documents, prompts, authorings, files);
     PartFields = Sheet->FieldsWithin([this] { return Workbench->Graph(); }, [this] { return Workbench->ShownPath(); });
     Creation = std::make_unique<DataCreation>(
@@ -92,11 +96,22 @@ KairoWorkspace::KairoWorkspace(Engine& engine, const ProjectDescriptor& project,
         .OpenGraph = [this](const std::string& asset) { return OpenGraph(asset); },
         .Reveal = [this](std::string_view key) { RevealElement(key); },
     });
+    Rehearsals = std::make_unique<LogicRehearsalDesk>(LogicRehearsalDesk::Host{
+        .Workbench = *Workbench,
+        .Replays = *Replays,
+        .Prompts = prompts,
+        .Assets = engine.Content().Assets(),
+        .Vocabulary = GameVocabularyOf(module),
+        .TickRate = GameConfigurationOf(module).Runtime.FixedTickRate,
+        .Folder = RehearsalFolder(project.Directory),
+        .OpenGraph = [this](const std::string& asset) { return OpenGraph(asset); },
+    });
 
     DefineActions(catalog);
     DefineEdits(catalog);
     DefineExplorers(catalog);
     Replays->Offer(catalog, ActionHandlers, ExplorerRows);
+    Rehearsals->Offer(catalog, ActionHandlers, ExplorerRows);
 }
 
 KairoWorkspace::~KairoWorkspace()
@@ -253,11 +268,13 @@ void KairoWorkspace::StepBack()
 
 void KairoWorkspace::Tick(FrameUpdateContext& ctx)
 {
-    (void)Workbench->Documents.Store().PushWaiting();
+    if (Workbench->Documents.Store().PushWaiting())
+        Rehearsals->NoteContentChanged();
     PublishProblems();
     if (Visible)
     {
         Sheet->Update();
+        Rehearsals->Advance();
         Replays->Advance(ctx.WallDeltaSeconds);
     }
     ShowMap();
@@ -441,7 +458,14 @@ WorkspaceSelectionFacet KairoWorkspace::Selection()
 {
     WorkspaceSelectionFacet facet = SelectedInGraph();
     if (Subject == CardSubject::Graph && !facet.Title.empty())
-        Replays->AppendSection(facet.Sections);
+    {
+        std::vector<PropertySection> running;
+        Rehearsals->AppendSections(running);
+        Replays->AppendSection(running);
+        // A part that is picked comes before what runs. The settings of the graph itself, which are long, come after it.
+        const bool isPartPicked = !Workbench->Selected().empty();
+        facet.Sections.insert(isPartPicked ? facet.Sections.end() : facet.Sections.begin(), running.begin(), running.end());
+    }
     return facet;
 }
 

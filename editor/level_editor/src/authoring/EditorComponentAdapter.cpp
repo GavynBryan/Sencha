@@ -174,6 +174,7 @@ void EditorAffordanceService::Build(ViewportAffordanceOutput& output) const
             {
                 if (!entry.Serializer->HasComponent(entity, registry))
                     continue;
+                const bool primary = selected.IsEntity() && selected.Registry == registry.Id && selected.Entity == entity;
                 entry.Adapter->BuildViewport(EditorComponentContext{
                     .World = World,
                     .Document = document,
@@ -181,8 +182,8 @@ void EditorAffordanceService::Build(ViewportAffordanceOutput& output) const
                     .Commands = Commands,
                     .Entity = entity,
                     .Transform = transform != nullptr ? *transform : Transform3f::Identity(),
-                    .Selected = selected.IsEntity() && selected.Registry == registry.Id
-                        && selected.Entity == entity,
+                    .Selected = primary,
+                    .PointedField = primary ? std::string_view(PointedField) : std::string_view{},
                 }, output);
             }
         }

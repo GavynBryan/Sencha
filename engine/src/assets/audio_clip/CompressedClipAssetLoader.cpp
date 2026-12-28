@@ -20,11 +20,8 @@ AssetStaging CompressedClipAssetLoader::LoadStaged(const AssetRecord& record, co
     AssetStaging staging;
     staging.Record = record;
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(record, bytes))
-    {
-        staging.Error = std::format("could not read '{}'", record.Path);
+    if (!staging.ReadBytes(bytes))
         return staging;
-    }
     std::optional<CompressedClip> clip = LoadCompressedClipFromOggBytes(bytes);
     if (!clip)
     {

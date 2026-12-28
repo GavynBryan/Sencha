@@ -107,6 +107,9 @@ struct SmapError
                                     SmapContents& out,
                                     SmapError* error = nullptr);
 
+// Every asset the scene names, its sidecars first.
+[[nodiscard]] std::vector<AssetRef> AssetsNamedBy(const SmapContents& scene);
+
 // Id-first resolution of the dependency table to the path list a preloader
 // consumes: an id the registry knows yields the record's current path
 // (rename-proof); anything else falls back to the cooked path. The same

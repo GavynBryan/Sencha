@@ -47,10 +47,14 @@ JointLoad ImpulseOf(const JPH::TwoBodyConstraint& joint)
     }
     case JPH::EConstraintSubType::SwingTwist:
     {
+        // Friction is told about the second body's axes, and a limit about one the backend keeps to itself, so where
+        // both act they are taken to push the same way: the load is never less than was carried.
         const auto& swing = static_cast<const JPH::SwingTwistConstraint&>(joint);
-        return { swing.GetTotalLambdaPosition().Length(),
-                 JPH::Vec3(swing.GetTotalLambdaTwist(), swing.GetTotalLambdaSwingY(), swing.GetTotalLambdaSwingZ())
-                     .Length() };
+        const JPH::Vec3 friction = swing.GetTotalLambdaMotor();
+        const float twist = std::abs(swing.GetTotalLambdaTwist()) + std::abs(friction.GetX());
+        const float lean = std::hypot(swing.GetTotalLambdaSwingY(), swing.GetTotalLambdaSwingZ())
+                         + std::hypot(friction.GetY(), friction.GetZ());
+        return { swing.GetTotalLambdaPosition().Length(), std::hypot(twist, lean) };
     }
     case JPH::EConstraintSubType::SixDOF: // a driven pose: motors alone
     {

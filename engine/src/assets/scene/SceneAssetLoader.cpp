@@ -33,11 +33,8 @@ AssetStaging SceneAssetLoader::LoadStaged(const AssetRecord& record, const Asset
     }
 
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(record, bytes))
-    {
-        staging.Error = std::format("could not read scene source for '{}'", record.Path);
+    if (!staging.ReadBytes(bytes))
         return staging;
-    }
 
     SmapContents contents;
     SmapError error;

@@ -128,12 +128,17 @@ reproduces the load-bearing sequence explicitly.
 
 ## Projects
 
-A project (`.senchaproj`, `ProjectDescriptor` in `common/src/project/`) names
-the game module and the content roots. Editors resolve it via `--project
+A project (`.senchaproj`, `ProjectDescriptor` in `level/src/project/`) names
+the game module, the content roots and how they are packaged (`docs/assets/pipeline.md`,
+"Package groups"). Editors resolve it via `--project
 <path>` argv first, then the `SENCHA_PROJECT` env var (`ProjectArgs`), and
 mount every content root through `ProjectContentMount`: import what changed, which
 writes the root's content manifest, then the same `MountContentRoot` the runtime
-uses. The Project workspace starts Kyusu on a chosen project with
+uses. A content root that is a package is mounted as it is: its assets can be used and looked at,
+and one that would be edited says it is in a package. `ProjectDescriptor::ContentFolders` has
+the other roots, which are what the Shelf shows, what is watched and listed again, and where new files go. The engine's content and the editor's own UI are such
+roots unless the environment names their source folders (`docs/building.md`, "Sencha's own
+content"). The Project workspace starts Kyusu on a chosen project with
 `--project` via `ProcessLaunch`; the same helper drives PIE's out-of-process
 player.
 

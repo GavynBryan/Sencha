@@ -57,6 +57,8 @@ public:
         Asker& operator=(const Asker&) = delete;
 
         void Ask(PromptRequest request);
+        // Something to be read and closed, with nothing to answer.
+        void Tell(std::string title, std::string message);
         [[nodiscard]] bool IsAsking() const;
 
     private:
