@@ -78,6 +78,7 @@ struct BrushDrawEntity
     std::vector<Mat4>           InstanceRows;         // World by rows (Data[r] = row r), aligned with Placements
     std::uint32_t               SourceSlot = 0;       // Placements index of the Origin == Source piece
     std::uint64_t               Digest = 0;           // content + placements, folded once
+    bool                        VisibleInGame = true;
 };
 
 // The bake record an entity draws from; nullopt without a live brush.
@@ -99,6 +100,9 @@ public:
     [[nodiscard]] std::size_t EntityRebuildCount() const { return Rebuilds; }
 
 private:
+    // Whether it was.
+    bool RebuildIfStale(BrushDrawEntity& record, const BrushPlacementKey& key, const BrushEvaluated& evaluated,
+                        const BrushBakedRecord& baked, const BrushPlacementFacts& facts);
     void RebuildPlacements(BrushDrawEntity& record, const BrushEvaluated& evaluated,
                            const BrushBakedRecord& baked,
                            std::span<const Transform3f> pieceWorld,

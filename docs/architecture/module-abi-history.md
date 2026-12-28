@@ -4914,3 +4914,13 @@ surface, whatever its material's alpha, and a decal lowers it. What is shown on 
 
 `scene_reflection.glsli` looks again more finely where a ray meets something, for water too, and gains `PlainnessOf`.
 `GpuScope::ForwardPolished` is new, and render captures are schema 23. No save, wire or cooked format changes.
+
+## v282
+
+**Kyusu's perspective viewports show the reflections of rooms.** What decides which rooms are pictured and fills the faces is
+`ReflectionCapturePlanner`, apart from the ECS walk that is left in `ReflectionCaptureExtraction`, whose `Planner()` now has
+`AppendPictured`. `StillLights::Gather` takes the still lights found rather than a World, and `ReflectedZone` is `ReflectedPart`:
+what a host hashed, and its bounds. `ReflectionCaptureFeature` takes the scratch to keep free as a function in place of the
+main view, and logs the volumes without a cube, as `DefaultRenderPipeline` did, which changes size.
+`FitsBesideMainView` is `FitsBeside`, `ScratchNeedsOf` takes a `RenderQueue` too, and `LinkedViewScratchNeeds` gains `Whole`.
+`EngineConsoleBuiltins` gains `ReadReflectionFacesPerFrame`. No save, wire, scene or cooked format changes.

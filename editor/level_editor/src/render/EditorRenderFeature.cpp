@@ -38,6 +38,7 @@
 #include <core/console/ConsoleTypes.h>
 #include <render/CameraProjection.h>
 #include <render/RenderLightCVars.h>
+#include <render/ViewScratchNeeds.h>
 #include <world/registry/Registry.h>
 
 #include <graphics/vulkan/RenderScope.h>
@@ -90,7 +91,7 @@ constexpr LookKnob kBloomRadius{ "editor.bloom.radius", 2.0f,
 constexpr LookKnob kLookKnobs[] = { kGridCellPx,      kGridOpacity,     kGridBrightness, kGridFadeStart,
                                     kBloomThreshold, kBloomIntensity, kBloomRadius };
 
-float Read(const ConsoleRegistry* console, const LookKnob& knob)
+float ReadLookKnob(const ConsoleRegistry* console, const LookKnob& knob)
 {
     return ReadCVarFloat(console, knob.Name, knob.Default);
 }
@@ -284,23 +285,23 @@ bool EditorRenderFeature::Setup(const RenderFeatureServices& featureServices)
     (void)SelectionTiles.Setup(services);
     Grid.Setup(services);
     Solid.Setup(services);
-    if (!Lighting.Setup(services))
+    if (!Lighting->Setup(services))
     {
         if (Log != nullptr)
             Log->Warn("Lighting bindings failed to set up; forward pass disabled");
     }
     else
     {
-        if (!Lighting.CreateAtlas() && Log != nullptr)
+        if (!Lighting->CreateAtlas() && Log != nullptr)
             Log->Warn("Spot shadow atlas creation failed; viewport shadows disabled");
-        if (!Lighting.CreateCubePool() && Log != nullptr)
+        if (!Lighting->CreateCubePool() && Log != nullptr)
             Log->Warn("Point shadow cube pool creation failed; viewport shadows disabled");
-        ShadowPass.Setup(services, Lighting);
+        ShadowPass.Setup(services, *Lighting);
     }
     // After ShadowPass, which creates the set-2 layout this reads. The frame-UBO
     // range no longer depends on the order: each pass declares the block it
     // needs and the descriptor cache keeps the largest.
-    Forward.Setup(services, Lighting);
+    Forward.Setup(services, *Lighting);
     Lines.Setup(services, ColoredVertexConfig(VK_PRIMITIVE_TOPOLOGY_LINE_LIST));
     InstancedLines.Setup(services);
     InstancedFill.Setup(services);
@@ -319,10 +320,18 @@ bool EditorRenderFeature::Setup(const RenderFeatureServices& featureServices)
                            *RuntimeAssetsRef->StaticMeshes, *LoggingRef);
         Ghost.emplace(RuntimeAssetsRef, *LoggingRef);
         Drafts.emplace(RuntimeAssetsRef, *LoggingRef);
+        Reflections.emplace(SceneReflections::DrawnWith{ .Sky = Sky,
+                                                         .Forward = Forward,
+                                                         .Meshes = *RuntimeAssetsRef->StaticMeshes,
+                                                         .Materials = RuntimeAssetsRef->Materials },
+                            Lighting);
+        if (!Reflections->Setup(featureServices))
+            return false;
     }
     (void)Bloom.Setup(services);
     Composition.Setup(services.Logging);
     ShadowAtlasReady = Composition.DeclarePoint("ShadowAtlasReady");
+    RoomsPictured = Composition.DeclarePoint("RoomsPictured");
     if (Log != nullptr)
         Log->Info("EditorRenderFeature setup complete");
     // Each viewport renderer degrades on its own (a failed lighting set
@@ -344,17 +353,17 @@ void EditorRenderFeature::OnDraw(const RenderFrame& renderFrame)
     // diagnose inverted/missing-winding geometry. Missing cvar falls back to culling.
     Solid.SetCullBackfaces(ReadCVarBool(Console, kCullBackfaces, true));
 
-    GridStyleCache.CellPx = Read(Console, kGridCellPx);
-    GridStyleCache.Opacity = Read(Console, kGridOpacity);
-    GridStyleCache.Brightness = Read(Console, kGridBrightness);
-    GridStyleCache.FadeStart = Read(Console, kGridFadeStart);
+    GridStyleCache.CellPx = ReadLookKnob(Console, kGridCellPx);
+    GridStyleCache.Opacity = ReadLookKnob(Console, kGridOpacity);
+    GridStyleCache.Brightness = ReadLookKnob(Console, kGridBrightness);
+    GridStyleCache.FadeStart = ReadLookKnob(Console, kGridFadeStart);
 
     BloomEnabled = ReadCVarBool(Console, kBloomEnable, true);
     PreviewPost = ReadCVarBool(Console, kPreviewPost, true);
     PreviewSettings = FocusPresentation(World, GamePresentation != nullptr ? GamePresentation->Get() : nullptr);
-    BloomParamsCache.Threshold = Read(Console, kBloomThreshold);
-    BloomParamsCache.Intensity = Read(Console, kBloomIntensity);
-    BloomParamsCache.Radius = Read(Console, kBloomRadius);
+    BloomParamsCache.Threshold = ReadLookKnob(Console, kBloomThreshold);
+    BloomParamsCache.Intensity = ReadLookKnob(Console, kBloomIntensity);
+    BloomParamsCache.Radius = ReadLookKnob(Console, kBloomRadius);
 
     Targets.BeginFrame(frame.FrameInFlightIndex);
     if (Thumbnails)
@@ -454,6 +463,14 @@ void EditorRenderFeature::OnDraw(const RenderFrame& renderFrame)
                         this },
             .Produces = ShadowAtlasReady,
         });
+        Composition.AddWork({
+            .Name = "reflections",
+            .Record = { [](void* self, const RenderFrame& context)
+                        { static_cast<EditorRenderFeature*>(self)->DrawReflections(context); },
+                        this },
+            .Produces = RoomsPictured,
+            .DependsOn = { &ShadowAtlasReady, 1 },
+        });
     }
 
     // Every viewport the UI showed last frame; the rest have their targets
@@ -470,11 +487,11 @@ void EditorRenderFeature::OnDraw(const RenderFrame& renderFrame)
             ViewSlots.push_back({ .Viewport = &*viewport, .Target = *target });
     }
 
-    // Without the material path there is no shadow work to wait on, and a view
+    // Without the material path there is no such work to wait on, and a view
     // that waited on a point nobody produced would be skipped outright.
-    const DependencyPointId shadowDependency[] = { ShadowAtlasReady };
+    const DependencyPointId lightingDependencies[] = { ShadowAtlasReady, RoomsPictured };
     const std::span<const DependencyPointId> viewDependsOn =
-        MaterialPath ? std::span<const DependencyPointId>(shadowDependency)
+        MaterialPath ? std::span<const DependencyPointId>(lightingDependencies)
                      : std::span<const DependencyPointId>{};
 
     // Separate loop on purpose: a declared view holds a pointer into ViewSlots,
@@ -484,10 +501,10 @@ void EditorRenderFeature::OnDraw(const RenderFrame& renderFrame)
     {
         // Built once here rather than by each renderer inside the view: same
         // camera, same frame, one construction.
-        CameraRenderData camera = slot.Viewport->CameraForExtent(slot.Target.Display.Extent.width, slot.Target.Display.Extent.height);
-        camera.TimeSeconds = viewSeconds;
+        slot.Camera = slot.Viewport->CameraForExtent(slot.Target.Display.Extent.width, slot.Target.Display.Extent.height);
+        slot.Camera.TimeSeconds = viewSeconds;
         Composition.AddView({
-            .View = { .Name = "viewport", .Target = slot.Target.Display.Id, .Camera = camera, .User = &slot },
+            .View = { .Name = "viewport", .Target = slot.Target.Display.Id, .Camera = slot.Camera, .User = &slot },
             .Record = { [](void* self, const RenderFrame& context, const FrameView& view)
                         { static_cast<EditorRenderFeature*>(self)->RecordViewportView(*context.Backend, view); },
                         this },
@@ -585,7 +602,7 @@ void EditorRenderFeature::UpdateShadowResidency(const FrameContext& frame)
                                .Meshes = *MeshCache,
                                .Residency = &Residency });
 
-    ShadowFrame.Active = Lighting.HasAtlas() || Lighting.HasCubePool();
+    ShadowFrame.Active = Lighting->HasAtlas() || Lighting->HasCubePool();
     ShadowFrame.FocusRegistry = sceneRegistry;
     ShadowFrame.Stats = Residency.FrameStats();
     ShadowFrame.Budgets = budgets;
@@ -637,6 +654,29 @@ void EditorRenderFeature::UpdateShadowResidency(const FrameContext& frame)
     }
 }
 
+void EditorRenderFeature::DrawReflections(const RenderFrame& frame)
+{
+    const double now = EditorViewSeconds();
+    Reflections->Draw(frame,
+                      { .Document = World.FocusDocument(),
+                        .Queues = *QueueBuilder,
+                        .Shadows = Residency,
+                        .AssetReloads = RuntimeAssetsRef->Assets.ReloadCount() },
+                      { .Eye = ShadowScoreOrigin(),
+                        .FacesPerFrame = EngineConsoleBuiltins::ReadReflectionFacesPerFrame(Console),
+                        .Seconds = static_cast<float>(now - std::exchange(ReflectionsDrawnAt, now)) },
+                      ScratchOfTheViews());
+}
+
+ScratchNeed EditorRenderFeature::ScratchOfTheViews() const
+{
+    ScratchNeed all{};
+    for (const ViewSlot& slot : ViewSlots)
+        for (const SceneDraw& draw : SceneDrawsFor(*slot.Viewport, slot.Camera))
+            all = CombinedNeed(all, ScratchNeedsOf(draw.Meshes.Queue, Services.Scratch->GetUniformAlignment()).Whole());
+    return all;
+}
+
 Vec<3> EditorRenderFeature::ShadowScoreOrigin() const
 {
     const EditorViewport* reference = Layout.Active();
@@ -683,9 +723,8 @@ void EditorRenderFeature::RenderViewportOffscreen(const FrameContext& frame, Edi
     const bool outlining = mask.has_value() && styleImage != UINT32_MAX;
     if (!outlining)
         Targets.NoteOutlineMaskQuiet(viewport.Id);
-    // As the sky: a perspective view shows the game's look, a working view and a
-    // debug channel do not.
-    const bool gameLook = PreviewPost && viewport.Orientation == ViewportOrientation::Perspective
+    // Nor does a debug channel.
+    const bool gameLook = PreviewPost && ShowsGameLook(viewport)
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
                           && WorldView.DebugViewMode == RenderDebugView::None
 #endif
@@ -737,8 +776,13 @@ void EditorRenderFeature::RenderViewportOffscreen(const FrameContext& frame, Edi
     viewport.RegionMax = savedMax;
 }
 
+bool EditorRenderFeature::ShowsGameLook(const EditorViewport& viewport)
+{
+    return viewport.Orientation == ViewportOrientation::Perspective;
+}
+
 std::vector<EditorRenderFeature::SceneDraw> EditorRenderFeature::SceneDrawsFor(const EditorViewport& viewport,
-                                                                               const CameraRenderData& camera)
+                                                                               const CameraRenderData& camera) const
 {
     std::vector<SceneDraw> draws;
     if (!MaterialPath)
@@ -777,7 +821,7 @@ std::vector<EditorRenderFeature::SceneDraw> EditorRenderFeature::SceneDrawsFor(c
 
     // The focus zone draws exactly as a single document does, its placed meshes in
     // every viewport so they read regardless of shading.
-    const RenderLightSet& lights = QueueBuilder->Lights();
+    const RenderLightSet& lights = ShowsGameLook(viewport) ? Reflections->Lights() : QueueBuilder->Lights();
     if (solid)
         add(QueueBuilder->BrushQueue(), lights, kUntinted);
     add(QueueBuilder->MeshQueue(), lights, kUntinted);
@@ -806,7 +850,7 @@ void EditorRenderFeature::DrawSceneBackground(const FrameContext& local, EditorV
     // A perspective viewport shows the game's background; an ortho one keeps the
     // flat editor backdrop, since a sky in a 2D working view describes nothing.
     const RenderLightSet& viewLights = QueueBuilder->Lights();
-    if (viewport.Orientation == ViewportOrientation::Perspective && viewLights.SkyEnabled)
+    if (ShowsGameLook(viewport) && viewLights.SkyEnabled)
     {
         Sky.Draw(local, MakeInverseSkyViewProjection(camera.View, camera.Projection),
                  SkyGradientParams{ .Top = viewLights.AmbientSky, .Bottom = viewLights.AmbientGround });
@@ -1003,6 +1047,9 @@ void EditorRenderFeature::Teardown()
     PublishViewImages();
     Thumbnails.reset();
     Studio.reset();
+    if (Reflections)
+        Reflections->Teardown();
+    Reflections.reset();
     PostEffects.Teardown();
     // Scene resources first: the brush GPU meshes and material refs below are
     // borrowed from the editor's asset caches, which outlive this feature only
@@ -1027,7 +1074,7 @@ void EditorRenderFeature::Teardown()
     Solid.Teardown();
     Forward.Teardown();
     ShadowPass.Teardown();
-    Lighting.Teardown();
+    Lighting->Teardown();
     Lines.Teardown();
     InstancedLines.Teardown();
     InstancedFill.Teardown();

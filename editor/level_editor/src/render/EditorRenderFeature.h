@@ -24,6 +24,7 @@
 #include "SceneThumbnailCache.h"
 #include "ThumbnailStudio.h"
 #include "SelectionRenderer.h"
+#include "SceneReflections.h"
 #include "ShadowResidencyReadout.h"
 #include "StaticMeshRenderer.h"
 #include "ViewportBackdropRenderer.h"
@@ -180,6 +181,7 @@ private:
     {
         EditorViewport* Viewport = nullptr;
         ViewportTargetCache::RenderView Target;
+        CameraRenderData Camera{};
     };
 
     // The composition's entry point for a viewport view: recovers the slot the
@@ -208,9 +210,11 @@ private:
         // Set to grey this scene's brushes over the queue, as a context zone's are.
         const EditorScene* Washed = nullptr;
     };
+    // As the sky: a perspective view shows the game's look, a working view does not.
+    [[nodiscard]] static bool ShowsGameLook(const EditorViewport& viewport);
     // What a viewport's scene draws with real materials, in order. Empty without them.
     [[nodiscard]] std::vector<SceneDraw> SceneDrawsFor(const EditorViewport& viewport,
-                                                       const CameraRenderData& camera);
+                                                       const CameraRenderData& camera) const;
     void DrawSceneBackground(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera);
     // The scene without real materials, as checkered solids.
     void DrawCheckerScene(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera);
@@ -222,6 +226,9 @@ private:
     void DrawViewportChrome(const FrameContext& local, EditorViewport& viewport, const CameraRenderData& camera);
     void DrawAcoustics(const FrameContext& frame, const EditorViewport& viewport, const CameraRenderData& camera);
     void UpdateShadowResidency(const FrameContext& frame);
+    // After the shadows, whose slots the pictures are lit with.
+    void DrawReflections(const RenderFrame& frame);
+    [[nodiscard]] ScratchNeed ScratchOfTheViews() const;
     // The camera position shadow scores rank against: the active viewport if
     // it is perspective, else the first perspective viewport, else the active
     // viewport of any orientation. Ortho positions still rank deterministically.
@@ -275,7 +282,7 @@ private:
     // records the focus scene's scheduled tiles once per frame before the
     // viewport loop, so every Solid viewport samples the same atlas the game
     // would render. Context zones draw with shadow-free light sets.
-    LightBindings          Lighting;
+    std::shared_ptr<LightBindings> Lighting = std::make_shared<LightBindings>();
     ShadowDepthPass        ShadowPass;
     // The same arbiter the game pipeline runs, scored against the focus
     // viewport's camera; the caster diff feeds its OnChange invalidation.
@@ -292,6 +299,8 @@ private:
     float                  ShadowBiasSlope = -1.0f;
     MeshForwardPass        Forward;
     std::optional<SceneRenderQueueBuilder> QueueBuilder;
+    std::optional<SceneReflections> Reflections;
+    double                 ReflectionsDrawnAt = 0.0; // EditorViewSeconds
     std::optional<ThumbnailStudio> Studio;
     std::optional<SceneThumbnailCache> Thumbnails;
     // The pending prefab placement, drawn where it stands.
@@ -342,10 +351,11 @@ private:
     // Per-viewport offscreen targets this feature renders into; the UI composites them.
     ViewportTargetCache    Targets;
     // What this frame is made of. The shadow atlas is arbitrated and recorded
-    // once as work; every viewport is a view that waits on it. The ordering
-    // used to be a comment above the viewport loop.
+    // once as work, the rooms are pictured with it, and every viewport is a view
+    // that waits on both.
     FrameComposition       Composition;
     DependencyPointId      ShadowAtlasReady;
+    DependencyPointId      RoomsPictured;
     // Retained across frames: rebuilt every frame, but the storage is not, and
     // a declared view holds a pointer into ViewSlots until the frame executes.
     std::vector<ViewSlot>  ViewSlots;

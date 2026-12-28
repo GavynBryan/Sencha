@@ -1,5 +1,7 @@
 #include "BrushDrawSet.h"
 
+#include "cook/BrushCookInput.h"
+#include "document/BrushComponents.h"
 #include "document/EditorScene.h"
 #include "brush/BrushTessellation.h"
 #include "brush/BrushWorkCounters.h"
@@ -67,9 +69,6 @@ bool BrushDrawSet::Refresh(const EditorScene& scene, BrushBakeCache& bakes, cons
         const std::optional<BrushBakeKey> bakeKey = BrushBakeKeyOf(scene, entity);
         if (evaluated == nullptr || !bakeKey.has_value())
             continue;
-        const BrushBakedRecord& baked = bakes.Ensure(*bakeKey, *evaluated, levelDefault);
-        const std::uint64_t fingerprint = FingerprintOf(baked);
-
         const auto it = IndexOf.find(EntityKey(entity));
         BrushDrawEntity record;
         if (it != IndexOf.end())
@@ -81,22 +80,11 @@ bool BrushDrawSet::Refresh(const EditorScene& scene, BrushBakeCache& bakes, cons
         else
             changed = true;
 
-        const bool sameKey = it != IndexOf.end() && record.Key == *key;
-        if (!sameKey || record.BakedFingerprint != fingerprint)
-        {
-            record.Key = *key;
-            record.BakedFingerprint = fingerprint;
-            RebuildPlacements(record, *evaluated, baked, facts.GetPiecePlacements(entity),
-                              facts.GetPieceBounds(entity));
-            if (!sameKey)
-            {
-                RebuildEdges(record, *evaluated);
-                RebuildVolumeFill(record, *evaluated);
-            }
-            ++Rebuilds;
-            ++BrushWorkCounters::Frame().DrawRecordRebuilds;
-            changed = true;
-        }
+        const BrushBakedRecord& baked = bakes.Ensure(*bakeKey, *evaluated, levelDefault);
+        changed = RebuildIfStale(record, *key, *evaluated, baked, facts) || changed;
+        const bool visibleInGame = CookSettingsOf(scene.GetRegistry().Components, entity).VisibleInGame;
+        changed = changed || record.VisibleInGame != visibleInGame;
+        record.VisibleInGame = visibleInGame;
         Scratch.push_back(std::move(record));
         ++position;
     }
@@ -112,6 +100,27 @@ bool BrushDrawSet::Refresh(const EditorScene& scene, BrushBakeCache& bakes, cons
         IndexOf[EntityKey(Records[i].Key.Entity)] = i;
     RefreshDigest();
     ++Version_;
+    return true;
+}
+
+bool BrushDrawSet::RebuildIfStale(BrushDrawEntity& record, const BrushPlacementKey& key, const BrushEvaluated& evaluated,
+                                  const BrushBakedRecord& baked, const BrushPlacementFacts& facts)
+{
+    const std::uint64_t fingerprint = FingerprintOf(baked);
+    const bool sameKey = record.Key == key;
+    if (sameKey && record.BakedFingerprint == fingerprint)
+        return false;
+
+    record.Key = key;
+    record.BakedFingerprint = fingerprint;
+    RebuildPlacements(record, evaluated, baked, facts.GetPiecePlacements(key.Entity), facts.GetPieceBounds(key.Entity));
+    if (!sameKey)
+    {
+        RebuildEdges(record, evaluated);
+        RebuildVolumeFill(record, evaluated);
+    }
+    ++Rebuilds;
+    ++BrushWorkCounters::Frame().DrawRecordRebuilds;
     return true;
 }
 

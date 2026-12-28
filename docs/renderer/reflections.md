@@ -1,10 +1,10 @@
 # Reflections
 
 A **reflection volume** is a box a designer fits to a room. Every lit mesh and fluid in it reflects a picture of that
-room, taken by the running game: smooth metal is a mirror, rough metal shows a blur, and a painted or stone surface
+room, taken while the game runs and while Kyusu shows it: smooth metal is a mirror, rough metal shows a blur, and a painted or stone surface
 shows it the more the flatter it is looked along. Particles reflect nothing. A surface outside every volume looks as it
-would without them. In Kyusu it is **Reflection Volume** on the create list. Its viewports do not show reflections:
-press Play.
+would without them. In Kyusu it is **Reflection Volume** on the create list, and perspective viewports show what it
+does ([below](#in-kyusus-viewports)).
 
 ## The volume
 
@@ -121,8 +121,10 @@ milliseconds, and the frame that first shows the picture builds none.
 
 ## What a picture shows
 
-`ReflectionCaptureExtraction` lists the volumes standing in the frame's visible partitions and extracts the faces the
-schedule asks for, each into a view record like any other view's. A world without volumes walks nothing.
+`ReflectionCapturePlanner` hashes what each listed volume's picture would show, asks the schedule whose turn it is, and
+fills a view record like any other view's for each face. What it is given, a `ReflectedScene`, is the host's to find: in the
+game `ReflectionCaptureExtraction` does, from the frame's visible partitions. A world without volumes walks nothing. What follows is
+the game's; Kyusu differs [in little](#in-kyusus-viewports).
 
 - **Meshes** that stand still (`RenderExtractionSystem::ExtractStill`): static, with no history of poses on them or on
   anything they hang from (`StandsStill`), with `affects_baked_lighting` on, and not drawn as part of a viewer. Opaque ones and
@@ -147,8 +149,8 @@ image into the working cube mirrored left to right. The frame after the last, th
 layers of the cube array of the lighting set ([features-and-passes.md](features-and-passes.md#the-lighting-set)). One queue
 orders this after the frames that still read the slot, so nothing waits for a frame to retire.
 
-The faces are drawn only in a frame whose scratch holds them beside everything the main view draws, and in which no
-shadow was dropped. Otherwise they wait for the next one, which is logged when it starts and ends.
+The faces are drawn only in a frame whose scratch holds them beside everything the main view draws, or all of Kyusu's
+viewports, and in which no shadow was dropped. Otherwise they wait for the next one, which is logged when it starts and ends.
 `render.reflections.faces_per_frame` is how many a frame draws; 0 draws none, though a picture already drawn still goes
 into its slot. A frame draws all of its faces or none, so a level that keeps them waiting needs a smaller number or a
 larger scratch.
@@ -204,4 +206,23 @@ changing does just that: the room costs a face a frame for as long, and one pict
 So, once a picture is under way, does a room whose lamps have more moving things under them than
 `render.shadow.max_views_per_frame` can draw shadows of in a frame, until the movement stops.
 Nor does it cover meshes, materials or textures. A reload of any asset puts every picture out of date
-(`AssetSystem::ReloadCount`), and so does the command `render.reflections.invalidate`.
+(`AssetSystem::ReloadCount`), and so does the game's command `render.reflections.invalidate`.
+
+## In Kyusu's viewports
+
+`SceneReflections` pictures the rooms of the open level by the same planner, schedule and feature, and lights the perspective
+viewports with them, before the level is ever cooked. An orthographic one shows none, as it shows no sky.
+
+- **An edit shows.** Each brush and mesh within `kReflectionReach` counts towards the number of a picture by itself (`StillSurfaces`), where
+  the game counts whole zones. So a brush that is moved, cut or painted, and a mesh or decal that is moved, put the
+  room out of date; it is pictured again a face a frame, and shows as it was until all six are done. A material that is edited
+  is loaded anew, which puts every room out of date. While something is dragged about, the room follows a few
+  frames behind.
+- **What is in it** is what the game would show standing still of what the viewport shows
+  (`SceneRenderQueueBuilder::StillOnes`): no brush that is not visible in game, nothing hidden in the
+  editor, and, in the compiled view, the cooked meshes with their baked light. What an animation or a script moves is in it, where it
+  stands in the level. Zones shown around the open one are not, nor is anything about to be placed, and neither reflects.
+- **Mirrors show the picture alone.** The frame is not searched, so what stands in the middle of a room is as far out of
+  place in a polished floor as [the picture has it](#what-a-surface-shows-of-it). Press Play to see it in its place.
+- **Cost.** A level without a volume gathers nothing. With one, the meshes are gathered every frame and the brushes only when they
+  change.

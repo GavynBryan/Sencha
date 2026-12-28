@@ -85,6 +85,9 @@ namespace EngineConsoleBuiltins
     [[nodiscard]] ShadowResidencyBudgets ReadShadowResidencyBudgets(
         const ConsoleRegistry* registry);
 
+    // render.reflections.faces_per_frame, for both hosts too.
+    [[nodiscard]] std::uint32_t ReadReflectionFacesPerFrame(const ConsoleRegistry* registry);
+
     // render.profile.mode: writes the parsed mode into `pendingMode`; the
     // engine's frame latch applies it at the top of the next extract phase.
     // Registered only when render profiling is compiled in.

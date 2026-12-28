@@ -1,5 +1,6 @@
-// What keeping decals current costs a frame of Kyusu's solid view on the CPU, in a level of many brushes. Records
-// nothing unless SENCHA_LIVE_DECAL_BENCH_OUT names a file to write. The figures are in docs/renderer/decals.md.
+// What keeping decals current, and finding what stands still for pictures of rooms, costs a frame of Kyusu's solid view
+// on the CPU, in a level of many brushes. Records nothing unless SENCHA_LIVE_DECAL_BENCH_OUT names a file to write. The
+// figures are in docs/renderer/decals.md and reflections.md.
 
 #include "DecalViewFixture.h"
 
@@ -43,6 +44,7 @@ protected:
     {
         const int frames = Bench::RepsFromEnvironment("SENCHA_LIVE_DECAL_BENCH_REPS", 240);
         std::vector<double> samples;
+        std::vector<double> stillSamples;
         const std::size_t clips = View.ShownDecals().ClipCount();
         for (int frame = 0; frame < frames; ++frame)
         {
@@ -56,9 +58,13 @@ protected:
             const auto start = Bench::Clock::now();
             View.Build(Document);
             samples.push_back(Bench::MillisecondsSince(start));
+            const auto stillStart = Bench::Clock::now();
+            (void)View.StillOnes();
+            stillSamples.push_back(Bench::MillisecondsSince(stillStart));
         }
         recorder.Record(name + ".median", "ms", Bench::Median(samples));
         recorder.Record(name + ".p99", "ms", Bench::Percentile(samples, 0.99));
+        recorder.Record(name + ".still.median", "ms", Bench::Median(stillSamples));
         recorder.Record(name + ".clips_per_frame", "count",
                         static_cast<double>(View.ShownDecals().ClipCount() - clips) / static_cast<double>(frames));
     }
