@@ -8,6 +8,7 @@
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/commands/SceneInstanceCommands.h"
 #include "cook/LinkCook.h"
 #include "selection/SelectionContext.h"
 #include "selection/SelectionService.h"
@@ -558,6 +559,7 @@ namespace
         ASSERT_TRUE(host.GetScene().SetParent(trigger, FindById(host, PersistentEntityId{ 0x201 })));
         const PersistentEntityId triggerId = IdOf(host, trigger);
         (void)host.ToSceneText();
+        EXPECT_FALSE(host.IsSourced(trigger)) << "it may be moved out: this scene made it";
         ASSERT_TRUE(host.GetScene().SetParent(trigger, FindById(host, PersistentEntityId{ 0xaa })));
         const std::string saved = host.ToSceneText();
         EXPECT_EQ(saved.find("add_entities"), std::string::npos);
@@ -571,11 +573,19 @@ namespace
         const EntityId step = host.GetScene().CreateBrush(Vec3d{ 0, 0, 1 });
         ASSERT_TRUE(host.GetScene().SetParent(step, FindById(host, PersistentEntityId{ 0x201 })));
         const PersistentEntityId stepId = IdOf(host, step);
+        const auto hasItsBrush = [&] {
+            const BrushComponent* brush = host.GetScene().TryGetBrush(FindById(host, stepId));
+            return brush != nullptr && host.GetScene().GetBrushMeshStore().FindRecord(brush->Id) != nullptr;
+        };
         for (int round = 0; round < 2; ++round)
             ASSERT_TRUE(host.PlaceSceneInstance("asset://props/door.sscene", Transform3f::Identity(), {}).IsValid());
-        const EntityId again = FindById(host, stepId);
-        ASSERT_NE(host.GetScene().TryGetBrush(again), nullptr);
-        EXPECT_NE(host.GetScene().GetBrushMeshStore().FindRecord(host.GetScene().TryGetBrush(again)->Id), nullptr);
+        EXPECT_TRUE(hasItsBrush());
+
+        BreakSceneInstanceCommand sever(SceneInstanceId{ 0xf0 }, host);
+        sever.Execute();
+        EXPECT_TRUE(hasItsBrush());
+        sever.Undo();
+        EXPECT_TRUE(hasItsBrush());
     }
 
     TEST_F(SceneProjectionTest, DeletingTheRootDeletesThePlacement)
@@ -630,7 +640,6 @@ namespace
 } // namespace
 
 #include "document/commands/ReparentEntitiesCommand.h"
-#include "document/commands/SceneInstanceCommands.h"
 #include "document/placement/PlacementCommand.h"
 
 namespace

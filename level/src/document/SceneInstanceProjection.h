@@ -120,6 +120,7 @@ public:
     // Invalidates the named sources and re-projects if any of them mattered.
     bool ReloadSources(std::span<const std::string> assetPaths);
 
+    // Made by the placed scene, below its root; not what was added to the placement here.
     [[nodiscard]] bool IsMember(EntityId entity) const;
     [[nodiscard]] bool IsInherited(EntityId entity) const;
     [[nodiscard]] bool IsRoot(EntityId entity) const;
@@ -184,6 +185,14 @@ private:
         Transform3f Local = Transform3f::Identity();
     };
 
+    // An added entity's brush while the entity is made again: its record cannot hold one.
+    struct AddedBrush
+    {
+        BrushId Id;
+        BrushRecord Record;
+        bool Baked = false;
+    };
+
     // The harvest's working state for one instance record, filled by the three
     // phases below in order.
     struct RecordHarvest
@@ -215,6 +224,8 @@ private:
     [[nodiscard]] Transform3f PlaceUnderSource(EntityId entity) const;
     void PlaceDirectlyUnderSource(Json5Value& components, EntityId entity, SceneSerializationContext& context);
     void Wait(WaitingEntity entity);
+    void KeepBrush(EntityId entity);
+    void RestoreBrush(EntityId entity, PersistentEntityId id);
     // Without the placements, which do not bear on what the scene may be built from.
     [[nodiscard]] std::optional<SceneCompositionResult> ResolveWith(const SceneEnvelope& envelope, std::string& error);
 
@@ -243,7 +254,8 @@ private:
     void HarvestProjectedElements(
         const PersistentEntityIndex& index,
         std::unordered_map<std::uint64_t, RecordHarvest>& byInstance);
-    void HarvestAddedEntities(
+    // Returns what no longer stands beneath a placement.
+    [[nodiscard]] std::vector<std::uint64_t> HarvestAddedEntities(
         std::unordered_map<std::uint64_t, RecordHarvest>& byInstance);
     void HarvestInherited(const PersistentEntityIndex& index);
     [[nodiscard]] std::optional<Json5Value> PatchFromBaseline(const Json5Value& baseline, const Json5Value& live) const;
@@ -261,8 +273,7 @@ private:
     std::vector<std::filesystem::path> Roots;
     std::unique_ptr<SceneSourceCache> Sources_;
     std::unordered_map<std::uint64_t, ProjectedElement> Elements;
-    // An added entity's brush across a rebuild: its record cannot hold one.
-    std::unordered_map<std::uint64_t, std::pair<BrushId, BrushRecord>> AddedBrushes;
+    std::unordered_map<std::uint64_t, AddedBrush> AddedBrushes;
     std::vector<WaitingEntity> Waiting;
     std::vector<ImportedGroup> ImportedGroups;
     SceneProjectionDiagnostics Diagnostics_;

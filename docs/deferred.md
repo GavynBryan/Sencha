@@ -1272,6 +1272,20 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first ability variant authored as content, or the
   AbilityKit work that brings variants to the workbench.
 
+## A brush added beneath a placed prefab
+
+- **What:** a brush authored under a placement's member is kept while the scene
+  is open, but a save writes the entity without it and the log says so. A
+  placement's `add_entities` hold components only, and a brush names a mesh in
+  the scene's own sidecar.
+  - Writing it changes the scene format: the resolver has to read the mesh from
+    the document that placed it, and the cook has to follow.
+- **Where:** `StripDocumentLocal` and `KeepBrush` in
+  `level/src/document/SceneInstanceProjection.cpp`; the
+  resolver's `EmitAddedEntities` in `level/src/scene_source/SceneComposition.cpp`.
+- **Trigger:** the first prefab or level that builds onto a placed prefab with
+  brushes.
+
 ## A fragment included onto a prefab's own entity
 
 - **What:** a fragment may go only onto an entity the prefab inherits.

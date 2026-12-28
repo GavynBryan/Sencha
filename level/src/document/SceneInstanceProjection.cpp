@@ -152,8 +152,36 @@ void SceneInstanceProjection::Reset()
             Wait({ entity.Id, entity.Parent, LocalOf(child) });
 }
 
+void SceneInstanceProjection::KeepBrush(EntityId entity)
+{
+    const BrushComponent* brush = Scene.TryGetBrush(entity);
+    const BakedBrushComponent* baked = Scene.TryGetBakedBrush(entity);
+    const BrushId id = brush != nullptr ? brush->Id : baked != nullptr ? baked->Source : BrushId{};
+    if (const BrushRecord* record = Scene.GetBrushMeshStore().FindRecord(id))
+        AddedBrushes.insert_or_assign(Scene.PersistentIdOf(entity).Value, AddedBrush{ id, *record, baked != nullptr });
+}
+
+void SceneInstanceProjection::RestoreBrush(EntityId entity, PersistentEntityId id)
+{
+    const auto kept = AddedBrushes.extract(id.Value);
+    if (kept.empty())
+        return;
+    const AddedBrush& brush = kept.mapped();
+    // Another entity that shares it may have changed it since.
+    if (Scene.GetBrushMeshStore().FindRecord(brush.Id) == nullptr)
+        Scene.GetBrushMeshStore().Set(brush.Id, brush.Record);
+    if (brush.Baked)
+        Registry_.Components.AddComponent(entity, BakedBrushComponent{ brush.Id });
+    else
+        Registry_.Components.AddComponent(entity, BrushComponent{ brush.Id });
+}
+
 void SceneInstanceProjection::Forget(SceneInstanceId instance)
 {
+    // Undoing the break makes the placement again from its record.
+    for (const auto& [pid, element] : Elements)
+        if (element.Added && element.Instance == instance)
+            KeepBrush(Scene.EntityWithPersistentId(PersistentEntityId{ pid }));
     std::erase_if(Elements, [&](const auto& entry)
                   { return entry.second.Path.Elements.front() == instance.Value; });
 }
@@ -366,9 +394,8 @@ void SceneInstanceProjection::DestroyProjected()
             if (!entity.IsValid())
                 continue;
             doomed.push_back(entity);
-            if (const BrushComponent* brush = element.Added ? Scene.TryGetBrush(entity) : nullptr)
-                if (const BrushRecord* record = Scene.GetBrushMeshStore().FindRecord(brush->Id))
-                    AddedBrushes.insert_or_assign(pid, std::pair(brush->Id, *record));
+            if (element.Added)
+                KeepBrush(entity);
         }
     }
     // Depth computed once per entity: the comparator runs O(n log n)
@@ -494,12 +521,8 @@ void SceneInstanceProjection::Instantiate(const ResolvedSceneEntity& element, st
                      member.first, element.Path.ToString());
     }
 
-    if (auto kept = AddedBrushes.extract(element.Id.Value); !kept.empty())
-    {
-        const auto& [brush, record] = kept.mapped();
-        Scene.GetBrushMeshStore().Set(brush, record);
-        Registry_.Components.AddComponent(entity, BrushComponent{ brush });
-    }
+    if (element.IsAdded)
+        RestoreBrush(entity, element.Id);
 
     Scene.TrackEntity(entity);
     Scene.SetEntityVisible(entity, !element.Hidden);
@@ -686,8 +709,10 @@ void SceneInstanceProjection::Harvest()
         byInstance.emplace(record.Id.Value, RecordHarvest{});
 
     HarvestProjectedElements(*index, byInstance);
-    HarvestAddedEntities(byInstance);
+    const std::vector<std::uint64_t> takenOut = HarvestAddedEntities(byInstance);
     FoldHarvestsIntoRecords(*index, byInstance);
+    for (const std::uint64_t id : takenOut)
+        Elements.erase(id);
 }
 
 void SceneInstanceProjection::HarvestInherited(const PersistentEntityIndex& index)
@@ -782,9 +807,10 @@ void SceneInstanceProjection::PlaceDirectlyUnderSource(Json5Value& components, E
 // entities, not to the document's local list -- a local record cannot legally
 // name a projected parent. The whole live state is the record. Deeper authored
 // trees flatten: a record can only name an entity the source has as its parent.
-void SceneInstanceProjection::HarvestAddedEntities(
+std::vector<std::uint64_t> SceneInstanceProjection::HarvestAddedEntities(
     std::unordered_map<std::uint64_t, RecordHarvest>& byInstance)
 {
+    std::vector<std::uint64_t> takenOut;
     SceneSerializationContext context(Logging, Assets);
     Logger& log = Logging.GetLogger<SceneInstanceProjection>();
     for (const EntityId entity : Scene.GetAllEntities())
@@ -795,7 +821,7 @@ void SceneInstanceProjection::HarvestAddedEntities(
         const ProjectedElement* above = SourceElementAbove(entity);
         if (above == nullptr || above->Inherited)
         {
-            Elements.erase(id.Value); // the document's own, or taken out of its placement
+            takenOut.push_back(id.Value);
             continue;
         }
         const auto harvest = byInstance.find(above->Path.Elements.front());
@@ -817,6 +843,7 @@ void SceneInstanceProjection::HarvestAddedEntities(
     }
     for (auto& [instance, harvest] : byInstance)
         std::ranges::sort(harvest.AddedEntities, {}, [](const SceneAddedEntity& added) { return added.Id.Value; });
+    return takenOut;
 }
 
 // Phase three: fold each harvest into its record. A record the projection
@@ -911,7 +938,7 @@ void SceneInstanceProjection::FoldHarvestsIntoRecords(
 
 bool SceneInstanceProjection::IsMember(EntityId entity) const
 {
-    const ProjectedElement* element = ElementOf(entity);
+    const ProjectedElement* element = SourceElementOf(entity);
     return element != nullptr && !element->Root && !element->Inherited;
 }
 
