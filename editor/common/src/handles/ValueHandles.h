@@ -54,6 +54,8 @@ public:
     // No knob is under it until it next moves over a view.
     void PointerLeft() { PointerView = {}; }
 
+    // The key of the handle being changed, or whose knob the pointer is on, as last published; else empty.
+    [[nodiscard]] const std::string& PointedKey() const { return Pointed; }
     [[nodiscard]] bool IsChanging() const { return Now != Phase::Resting; }
     void Finish();
     void Cancel();
@@ -94,11 +96,13 @@ private:
     // Back to resting, letting go of the pointer; what was being changed is the caller's to end.
     [[nodiscard]] Change Rest();
     [[nodiscard]] HandleMarks MarksIn(const HandleView& view, std::span<const ValueHandle> handles) const;
+    [[nodiscard]] const ValueHandle* HotIn(const HandleView& view, std::span<const ValueHandle> handles) const;
 
     ViewSource Views;
     HandleSource Offered;
     Phase Now = Phase::Resting;
     Change Changing;
+    std::string Pointed;
     int FramesRested = 0;
     Vec2d Pointer = {};
     ViewportId PointerView = {};

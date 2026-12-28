@@ -126,7 +126,6 @@ private:
     void ReportLightImageShadows(const LightImageShadowReport& report);
     // After AssignShadowSlots, whose slots the pictures are lit with.
     void ExtractReflections(const World& world, const StoragePartitionSet& visible, float seconds);
-    void ReportVolumesWithoutCube(std::uint32_t volumes);
 
     // Empties every per-frame collection the features read. Runs before any
     // path that can abandon extraction, so a frame that cannot extract
@@ -173,7 +172,6 @@ private:
     const RenderInstrumentation* Instrumentation = nullptr;
     JobSystem* Jobs = nullptr;
     RepeatedFailureLog LightCapLog;
-    RepeatedFailureLog VolumesWithoutCubeLog;
     DecalMarkReport MarkReport;
     DecalMarkBuffers MarkBuffers;
     VulkanFrameService* Frames = nullptr;

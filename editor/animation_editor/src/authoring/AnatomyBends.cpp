@@ -1,11 +1,11 @@
 #include "authoring/AnatomyBends.h"
 
+#include "authoring/AnatomyAngles.h"
 #include "authoring/AnatomyFit.h"
 
 #include <anim/AnimationClip.h>
 #include <anim/AnimationClipSampling.h>
 #include <anim/Skeleton.h>
-#include <math/Angle.h>
 #include <math/geometry/3d/LongestAxis.h>
 #include <math/geometry/3d/SwingTwist.h>
 #include <math/geometry/3d/UnitOr.h>
@@ -23,10 +23,6 @@ constexpr float kStillTurn = ToRadians(5.0f);
 // A hinge's own axis leans no more than this in any clip, nor more than a share of how far it turns.
 constexpr float kHingeLean = ToRadians(20.0f);
 constexpr float kHingeLeanShare = 0.4f;
-constexpr float kSpare = ToRadians(10.0f);
-// A clip that turns to 60 degrees comes back as a hair more.
-constexpr float kDegreesOfRounding = 0.01f;
-constexpr float kWidest = ToRadians(180.0f);
 // Less than this past a limit is not worth saying.
 constexpr float kWorthSaying = ToRadians(1.0f);
 constexpr float kLeastHinge = ToRadians(1.0f);
@@ -37,13 +33,6 @@ void AppendTurns(std::span<const Mat4> model, std::vector<Quatf>& turns)
 {
     for (const Mat4& joint : model)
         turns.push_back(Transform3f::FromMat4(joint).Rotation);
-}
-
-// Outward to the next five degrees, with room to spare.
-float WithRoom(float turn)
-{
-    const float degrees = std::ceil(ToDegrees(turn + kSpare) / 5.0f) * 5.0f;
-    return std::min(ToRadians(degrees), kWidest);
 }
 
 // A turn as its axis times its angle, the short way round.
@@ -116,13 +105,14 @@ std::vector<Quatf> TurnsAgainst(const PosedMoments& moments, std::uint16_t bone,
     return turns;
 }
 
-UsedBend BendAbout(const Vec3d& axis, std::span<const Quatf> turns)
+UsedBend BendAbout(const Vec3d& axis, const Vec3d& toward, std::span<const Quatf> turns)
 {
     UsedBend used;
+    std::vector<AxisLean> leans;
     for (std::size_t at = 0; at < turns.size(); ++at)
     {
         const float twist = TwistAbout(turns[at], axis);
-        const float lean = SwingFrom(turns[at], axis);
+        leans.push_back(LeanOf(turns[at], axis, toward));
         if (twist < used.Least)
         {
             used.Least = twist;
@@ -133,12 +123,8 @@ UsedBend BendAbout(const Vec3d& axis, std::span<const Quatf> turns)
             used.Most = twist;
             used.MostAt = at;
         }
-        if (lean > used.Lean)
-        {
-            used.Lean = lean;
-            used.LeanAt = at;
-        }
     }
+    used.Leans = OutermostOf(leans);
     return used;
 }
 
@@ -149,7 +135,7 @@ std::vector<UsedBend> BendsUsed(const AnatomyData& body, std::span<const std::op
     for (std::size_t part = 0; part < body.Parts.size(); ++part)
         if (const std::int16_t held = body.Parts[part].HangsFrom;
             held != kHangsFromNothing && bones[part] && bones[static_cast<std::size_t>(held)])
-            used[part] = BendAbout(body.Parts[part].Joint.Axis,
+            used[part] = BendAbout(body.Parts[part].Joint.Axis, body.Parts[part].Joint.Toward,
                                    TurnsAgainst(moments, *bones[part], *bones[static_cast<std::size_t>(held)]));
     return used;
 }
@@ -166,9 +152,14 @@ PastLimits PastLimitsOf(const AnatomyJoint& joint, const UsedBend& used)
     };
     if (joint.Kind == AnatomyJointKind::Stiff)
         return {};
-    return { .Back = past(joint.MinTurn - used.Least, used.LeastAt),
-             .On = past(used.Most - joint.MaxTurn, used.MostAt),
-             .Lean = joint.Kind == AnatomyJointKind::Cone ? past(used.Lean - joint.Swing, used.LeanAt) : PastLimit{} };
+    PastLimits limits{ .Back = past(joint.MinTurn - used.Least, used.LeastAt),
+                       .On = past(used.Most - joint.MaxTurn, used.MostAt),
+                       .Lean = {} };
+    if (joint.Kind == AnatomyJointKind::Cone)
+        for (const UsedLean& leant : used.Leans)
+            if (const PastLimit lean = past(PastSwing(SwingLimitOf(joint), leant.Lean), leant.At); lean.By > limits.Lean.By)
+                limits.Lean = lean;
+    return limits;
 }
 
 void SetJointLimit(AnatomyJoint& joint, float AnatomyJoint::* limit, float radians)
@@ -186,16 +177,23 @@ AnatomyJoint WidenedTo(AnatomyJoint joint, const UsedBend& used)
 {
     if (joint.Kind == AnatomyJointKind::Stiff)
         return joint;
-    const auto outward = [](float turn) {
-        return std::min(ToRadians(std::ceil(ToDegrees(turn) - kDegreesOfRounding)), kWidest);
-    };
     if (used.Least < joint.MinTurn)
-        joint.MinTurn = -outward(-used.Least);
+        joint.MinTurn = -UpToAWholeDegree(-used.Least);
     if (used.Most > joint.MaxTurn)
-        joint.MaxTurn = outward(used.Most);
-    if (joint.Kind == AnatomyJointKind::Cone && used.Lean > joint.Swing)
-        joint.Swing = outward(used.Lean);
+        joint.MaxTurn = UpToAWholeDegree(used.Most);
+    if (joint.Kind == AnatomyJointKind::Cone)
+    {
+        const SwingLimit widened = WidenedTo(SwingLimitOf(joint), used.Leans);
+        joint.Swing = widened.Toward;
+        joint.SwingAcross = widened.Across;
+    }
     return joint;
+}
+
+AnatomyJoint RoundCone(const Vec3d& axis, float minTurn, float maxTurn, float swing)
+{
+    return { .Kind = AnatomyJointKind::Cone, .Axis = axis, .MinTurn = minTurn, .MaxTurn = maxTurn, .Swing = swing,
+             .SwingAcross = swing, .Toward = PlainTowardOf(axis) };
 }
 
 AnatomyJoint GuessedJoint(const Vec3d& along, std::span<const Quatf> turns)
@@ -208,16 +206,16 @@ AnatomyJoint GuessedJoint(const Vec3d& along, std::span<const Quatf> turns)
         furthest = std::max(furthest, turned.back().Magnitude());
     }
     if (furthest < kStillTurn)
-        return { .Kind = AnatomyJointKind::Cone, .Axis = along, .MinTurn = -kRestingTwist, .MaxTurn = kRestingTwist,
-                 .Swing = kRestingSwing };
+        return RoundCone(along, -kRestingTwist, kRestingTwist, kRestingSwing);
     const Vec3d pin = MainPin(turned);
-    if (const UsedBend bent = BendAbout(pin, turns);
-        bent.Lean <= std::min(kHingeLean, (bent.Most - bent.Least) * kHingeLeanShare))
+    if (const UsedBend bent = BendAbout(pin, PlainTowardOf(pin), turns);
+        FurthestLeanOf(bent.Leans) <= std::min(kHingeLean, (bent.Most - bent.Least) * kHingeLeanShare))
         return { .Kind = AnatomyJointKind::Hinge, .Axis = pin, .MinTurn = -WithRoom(-bent.Least),
                  .MaxTurn = WithRoom(bent.Most) };
-    const UsedBend leaned = BendAbout(along, turns);
-    return { .Kind = AnatomyJointKind::Cone, .Axis = along, .MinTurn = -WithRoom(-leaned.Least),
-             .MaxTurn = WithRoom(leaned.Most), .Swing = WithRoom(leaned.Lean) };
+    const UsedBend leaned = BendAbout(along, PlainTowardOf(along), turns);
+    AnatomyJoint cone = RoundCone(along, -WithRoom(-leaned.Least), WithRoom(leaned.Most), 0.0f);
+    FitCone(cone, leaned.Leans);
+    return cone;
 }
 
 Vec3d LiesAlong(const CollisionShape& shape)

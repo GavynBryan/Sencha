@@ -7,6 +7,7 @@
 #include "brush/BrushBounds.h"
 #include "brush/BrushOps.h"
 #include "brush/MirrorModifier.h"
+#include "document/BrushComponents.h"
 #include "document/commands/DuplicateEntitiesCommand.h"
 #include "brush/MeshElements.h"
 #include "render/BrushDrawSet.h"
@@ -293,4 +294,20 @@ TEST_F(BrushDrawSetTest, PlacementsOfOneRecordThatACutTellsApartBakeOnce)
     for (int i = 0; i < 3; ++i)
         (void)Refresh();
     EXPECT_EQ(NextMesh, baked) << "a steady frame bakes nothing";
+}
+
+TEST_F(BrushDrawSetTest, WhetherTheGameShowsABrushIsAChangeWithoutARebuild)
+{
+    const EntityId brush = AddBrush({ 0, 0, 0 }, { 1, 1, 1 });
+    ASSERT_TRUE(Refresh());
+    ASSERT_TRUE(Draws.Find(brush)->VisibleInGame);
+    const std::size_t rebuilds = Draws.EntityRebuildCount();
+
+    BrushCookSettings unseen;
+    unseen.VisibleInGame = false;
+    Scene().GetRegistry().Components.AddComponent(brush, unseen);
+    EXPECT_TRUE(Refresh());
+    EXPECT_FALSE(Draws.Find(brush)->VisibleInGame);
+    EXPECT_EQ(Draws.EntityRebuildCount(), rebuilds);
+    EXPECT_FALSE(Refresh());
 }

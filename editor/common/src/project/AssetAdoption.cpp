@@ -19,15 +19,6 @@ namespace
 {
 constexpr std::string_view kSceneSource = ".sscene";
 
-// The id a file was born with, or the first free one after it.
-AssetId FreeIdFor(std::string_view assetPath, const std::unordered_set<AssetId>& taken)
-{
-    AssetId id = AssetIdOfPath(assetPath);
-    for (std::uint64_t salt = 1; taken.contains(id); ++salt)
-        id = AssetIdOfPath(assetPath, salt);
-    return id;
-}
-
 bool WriteText(const std::filesystem::path& file, const std::string& text)
 {
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
@@ -36,6 +27,14 @@ bool WriteText(const std::filesystem::path& file, const std::string& text)
     return out.good();
 }
 } // namespace
+
+AssetId FreeIdFor(std::string_view assetPath, const std::unordered_set<AssetId>& taken)
+{
+    AssetId id = AssetIdOfPath(assetPath);
+    for (std::uint64_t salt = 1; taken.contains(id); ++salt)
+        id = AssetIdOfPath(assetPath, salt);
+    return id;
+}
 
 std::optional<std::string> WithoutStatedId(std::string_view text, bool json5)
 {

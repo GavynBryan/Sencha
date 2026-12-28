@@ -806,6 +806,22 @@ described in `docs/navigation/runtime.md`, "Agents".
     `NavStatus::Partial` is declared but nothing returns it.
   - *Trigger:* a consumer that cannot use a reachable stand-in found with
     `NavCollectReachable` or candidate evaluation.
+- **Choosing again a place an agent could not get to.**
+  - *What:* a decision does not tell a walk that failed from one that arrived. An
+    agent held by something navigation does not know (a body without
+    `NavigationGeometry`) fails its order as `Stuck` after about three seconds,
+    then may choose a place behind the same body and walk against it again. The
+    second choice also starts `decision.option_seconds` over, so a tactic that
+    wears off with time does not. Ruling the tactic out is no cure: it comes back
+    after `unavailable_seconds` and finds the same place.
+  - *Where:* `NoteEnded` and `Execute` in
+    `engine/src/logic/decision/DecisionAgentSystem.cpp`.
+  - *Undecided:* how far round a failed place is avoided, for how long, by one
+    agent or its whole group, and what ends it early.
+  - *Consumer:* any enemy among loose bodies. Loss Function's Praying Man walked
+    against a shut gate until the gate was given `NavigationGeometry`.
+  - *Trigger:* enemies in a place with solid bodies that navigation is not told of,
+    such as crates.
 - **`nav.agent.goto <agent> aim`.**
   - *What:* sending an agent to the point under the local player's aim.
     `goto ... me` and explicit points exist.
@@ -3248,6 +3264,18 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Impact:** a short, thick or tightly bent rope shows its links.
 - **Trigger:** a level that shows a rope up close, or a game that needs thin cable. The links then
   serve as the bones of one skinned mesh, or as the points of a drawn curve.
+
+## Grip on a chain
+
+- **What:** a joint's friction brings one hanging thing to rest in seconds and a chain much later. Let go at 30 degrees, ten
+  links of 0.5 kg over two metres are asleep after 94 seconds with no grip and 16 at best, with 1 newton metre. With a weight of
+  20 kg at the end it is 92 and 51. More grip than that takes longer again.
+- **Where:** `MakeJoint` in `engine/src/physics/PhysicsJoints.cpp`; the solver's passes over an island in the backend.
+- **Impact:** a chain can be made to settle and not to stop soon. It is the solver that falls short and not the friction: with
+  four steps in a tick the same chain stops in 3.4 seconds with 5 newton metres. Four times the velocity passes for joints that
+  grip (`mNumVelocityStepsOverride`) gives 9 seconds, and 35 with the weight, for four times the work on all that touches them.
+- **Consumer:** the Chain tool, and what hangs in a level.
+- **Trigger:** a level in which a chain that was struck has to hang still again within a few seconds.
 
 ## Friction of a brush
 

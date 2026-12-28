@@ -1005,11 +1005,11 @@ target given to it is ignored.
 | Call | What it does |
 |---|---|
 | `AddFixedConstraint` | holds `B` at the pose `BInA`, so `B`'s position is `A.Position + A.Rotation * BInA.Position` and its rotation `A.Rotation * BInA.Rotation` |
-| `AddBallConstraint` | holds two anchors together and leaves every turn free |
-| `AddHingeConstraint` | holds two anchors together and leaves the turn about one axis, within `MinAngle` and `MaxAngle`; has a motor |
+| `AddBallConstraint` | holds two anchors together and leaves every turn free; can grip |
+| `AddHingeConstraint` | holds two anchors together and leaves the turn about one axis, within `MinAngle` and `MaxAngle`; has a motor; can grip |
 | `AddDistanceConstraint` | keeps two anchors between `MinDistance` and `MaxDistance` apart |
-| `AddSliderConstraint` | leaves the move along one axis, within `MinPosition` and `MaxPosition`, and holds every turn; has a motor |
-| `AddSwingTwistConstraint` | holds two anchors together; `B`'s axis leans at most `MaxSwing` from `A`'s and `B` turns about it between `MinTwist` and `MaxTwist` |
+| `AddSliderConstraint` | leaves the move along one axis, within `MinPosition` and `MaxPosition`, and holds every turn; has a motor; can grip |
+| `AddSwingTwistConstraint` | holds two anchors together; `B`'s axis leans from `A`'s at most `MaxSwing` toward `A`'s normal and `MaxSwingAcross` square to it, and `B` turns about it between `MinTwist` and `MaxTwist`; can grip |
 | `AddPulleyConstraint` | a rope from `A` over two points fixed in the world to `B`: one length plus `Ratio` times the other is at most `Length`. It pulls and never pushes |
 
 - **Spaces.** Anchors, axes and poses are given per end, in that body's space as
@@ -1024,7 +1024,7 @@ target given to it is ignored.
   dynamic, kinematic or static body, or the world, in either place. Anything else is refused,
   and so is a description of no joint: an axis that is zero or not finite or along its normal,
   a minimum over its maximum, a hinge or slider with no room between its limits (use a fixed
-  joint), a negative distance or break limit. A debug build asserts, a release build returns
+  joint), a negative distance, friction or break limit. A debug build asserts, a release build returns
   an invalid id.
 - **The world as an end.** `JointEnd::World()` is the world, and what is given in that end's
   space is in world space. An end with no body, as a failed `AddBody` returns, or with a body
@@ -1044,6 +1044,34 @@ target given to it is ignored.
 - **Order.** Joints are solved in the order they were made, so removing one does not change
   how the others are solved. `OrderConstraints` sets the order of some among themselves: each
   takes a place one of them held, and the joints not listed keep theirs. It wakes nothing.
+
+### Grip
+
+`Friction` on a hinge, a ball and a swing and twist joint is the torque, in newton metres, with which the
+joint resists turning. On a slider it is a force in newtons. It is zero unless set, and what hangs from a joint
+without it swings for a long time. A joint with it slows evenly, stops, and lets its bodies sleep.
+
+- It holds as well as slows: what turns the joint with less than the friction does not move it. A
+  pendulum therefore stops a little off straight, by at most the angle at which its weight turns the joint as
+  hard as the friction does.
+- How much is enough goes with the weight and with how far it hangs below the joint. **Start with half the
+  kilograms times the metres.** Let go at 30 degrees, what hangs so is still and asleep in 2.6 to 5.3 seconds and within 3 degrees
+  of straight: 3.8 seconds for 5 kg half a metre down with 1.25. A tenth of it takes 10 to 21 seconds. Twice as much takes about
+  2 and rests 4 to 5 degrees off. With none and the damping a body has by default it swings for a minute.
+- It is the most that is resisted about each of the joint's own axes, so a turn between axes meets up to 1.7 times it,
+  and the torque that counts toward breaking goes that high too: give `BreakTorque` that much room.
+- It rests while a motor drives the joint and is back when the motor is off.
+- It passes from one body to the other, so it is part of the joint's load ("Breaking").
+- A pulley, a distance joint and a fixed joint have none.
+
+### Cones
+
+A swing and twist joint's cone is an oval. `MaxSwing` is as far as the axis leans toward the normal and
+away from it, `MaxSwingAcross` as far as it leans square to that, and equal they are a round cone.
+Between the two the oval is an ellipse in the sine of half the lean, which is how the backend holds it.
+`SwingLimit` (`math/geometry/3d/SwingTwist.h`) is the one place that says so: `LeanOf` gives how far a
+turn leans the axis and which way, and `MostLean` how far a limit lets it lean that way. What draws, fits or
+judges a cone asks it.
 
 ### Motors
 
@@ -1074,7 +1102,12 @@ the description's `UserData`.
 
 - The load is what the joint passes from one body to the other. A motor pushing against its
   own joint's limit passes nothing. A ball, a distance joint and a pulley carry no torque, and
-  a pulley's force is the pull on `A`'s side of the rope.
+  a pulley's force is the pull on `A`'s side of the rope. A ball that grips carries the torque of
+  its friction.
+- Friction counts, up to all there is of it. The load of a hinge, a slider and a gripping ball is exact, and so
+  is a swing and twist joint's while its friction or its limits act alone. Where both act the backend tells each
+  about axes of its own, so they are added as if they pushed the same way: the torque read is what the joint
+  carried or more, never less.
 - A fixed joint's torque is taken about the point where the two centres of mass balance, or
   about the centre of the one that moves.
 - With several collision steps each one's load counts, over its own length. A blow is taken
@@ -1093,8 +1126,11 @@ something structural changes or a body is made or removed. It examines nothing.
 
 **Where it stands.** The entity's place and turn are the joint's. Its **up** is the axis: what a
 hinge turns about, a slider moves along and a swing and twist joint leans from. Its **right** is
-where an angle reads zero. A positive angle turns End B right-handed about up, so seen from
+where an angle reads zero and the way `max_swing` leans; `max_swing_across` leans along its forward. A positive angle turns End B right-handed about up, so seen from
 above a door opens anticlockwise.
+
+**Grip.** `friction` is the backend joint's ("Grip" above), for a ball, a hinge, a slider and a swing and
+twist joint. Written while the joint lives it makes the joint again, as any setting but the motor does.
 
 **Its ends.** `A` and `B` are each a `PersistableRef`.
 
@@ -1217,6 +1253,20 @@ The joint gap while swinging is what sets the limit. It is 18 to 19 mm at 25 lin
 - **A weight no heavier than a link** flicks about at the end, by up to 19 mm a tick at 20 links.
   It is not held badly. It is light.
 - **The order the joints are solved in** makes no real difference.
+
+**Grip on a chain** does less than on a single joint ("Grip"), since the solver passes friction along one joint at a time too.
+Measured on ten links of 0.5 kg over 2 m with the tie, let go at 30 degrees, until they sleep:
+
+| Grip | With nothing at the end | With 20 kg |
+| --- | --- | --- |
+| 0 | 94 s | 92 s |
+| 0.5 | 20 s | 63 s |
+| 1 | 16 s | 55 s |
+| 2 | 22 s | 51 s |
+| 5 | 29 s | 57 s |
+
+So a tenth of the chain's kilograms times its metres is enough, and more is no better. A light chain with grip rests with
+its links up to 17 degrees off straight. `docs/deferred.md`, "Grip on a chain", says what would do better.
 
 `ChainLength.*` in `physics_tests` pins the 20-link case. `SENCHA_CHAIN_SWEEP_OUT=<file>` with
 `--gtest_filter='ChainLengthSweep.*'` writes the whole sweep, in about two minutes.

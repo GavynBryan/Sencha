@@ -92,12 +92,3 @@ void AppendSectorFill(std::vector<ColoredVertex>& triangles, const WireCircle& c
             triangles.push_back({ corner, colour });
     });
 }
-
-void AppendConeFill(std::vector<ColoredVertex>& triangles, const Vec3d& apex, const WireCircle& rim,
-                    const Vec4& colour)
-{
-    EmitArc(rim, 0.0f, kFullTurn, kWireCircleSegments, [&](const Vec3d& a, const Vec3d& b) {
-        for (const Vec3d& corner : { apex, a, b })
-            triangles.push_back({ corner, colour });
-    });
-}

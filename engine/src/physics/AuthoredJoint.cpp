@@ -76,6 +76,7 @@ JointDesc DescribeJoint(const PhysicsJoint& joint, const JointEndNow& a, const J
                                    .B = endB.Tied,
                                    .AnchorInA = endA.Joint.Position,
                                    .AnchorInB = endB.Joint.Position,
+                                   .Friction = joint.Friction,
                                    .Break = breaks };
     case JointKind::Hinge:
         return HingeConstraintDesc{ .A = endA.Tied,
@@ -85,6 +86,7 @@ JointDesc DescribeJoint(const PhysicsJoint& joint, const JointEndNow& a, const J
                                     .MinAngle = joint.MinAngle,
                                     .MaxAngle = joint.MaxAngle,
                                     .Motor = MotorOf(joint),
+                                    .Friction = joint.Friction,
                                     .Break = breaks };
     case JointKind::Distance:
     {
@@ -105,6 +107,7 @@ JointDesc DescribeJoint(const PhysicsJoint& joint, const JointEndNow& a, const J
                                      .MinPosition = joint.MinPosition,
                                      .MaxPosition = joint.MaxPosition,
                                      .Motor = MotorOf(joint),
+                                     .Friction = joint.Friction,
                                      .Break = breaks };
     case JointKind::SwingTwist:
         return SwingTwistConstraintDesc{ .A = endA.Tied,
@@ -112,8 +115,10 @@ JointDesc DescribeJoint(const PhysicsJoint& joint, const JointEndNow& a, const J
                                          .FrameInA = endA.Frame(),
                                          .FrameInB = endB.Frame(),
                                          .MaxSwing = joint.MaxSwing,
+                                         .MaxSwingAcross = joint.MaxSwingAcross,
                                          .MinTwist = joint.MinTwist,
                                          .MaxTwist = joint.MaxTwist,
+                                         .Friction = joint.Friction,
                                          .Break = breaks };
     case JointKind::Pulley:
         break;

@@ -31,8 +31,8 @@ struct NavGeometryContributor
 
 // Tracks tagged colliders from tick to tick and reports where walkable space
 // may have changed: the bounds of every collider added, removed, reshaped, or
-// moved past a threshold. A collider that moves less keeps its recorded pose,
-// so small moves accumulate until they cross the threshold.
+// with any part moved past a threshold. A collider that moves less keeps its
+// recorded pose, so small moves accumulate until they cross the threshold.
 class NavGeometryTracker
 {
 public:
@@ -54,6 +54,8 @@ private:
     using ColliderQuery = Query<Read<Collider>, Read<WorldTransform>, With<NavigationGeometry>>;
 
     void Collect(World& world, ScanResult& result);
+    // How far the point of the shape that moved most has gone, by a shift, a turn or a change of scale.
+    [[nodiscard]] float FarthestMove(const NavGeometryContributor& before, const NavGeometryContributor& now);
 
     std::unique_ptr<ColliderQuery> Colliders;
     std::vector<NavGeometryContributor> Current;

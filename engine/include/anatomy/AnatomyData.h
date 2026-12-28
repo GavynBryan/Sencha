@@ -31,8 +31,14 @@ struct AnatomyJoint
     Vec3d Axis = Vec3d::Up(); // unit, in the part's bone: a hinge's pin, or the middle of a cone
     float MinTurn = 0.0f;     // radians about the axis
     float MaxTurn = 0.0f;
-    float Swing = 0.0f; // radians a cone's axis may lean from the middle
+    float Swing = 0.0f;       // radians a cone's axis may lean from the middle toward `Toward`, or away from it
+    float SwingAcross = 0.0f; // and square to that
+    Vec3d Toward = Vec3d::Right(); // unit, in the part's bone and square to the axis
+
+    bool operator==(const AnatomyJoint&) const = default;
 };
+// What `Toward` is of a cone about this axis that does not say.
+[[nodiscard]] Vec3d PlainTowardOf(const Vec3d& axis);
 
 struct AnatomyShape
 {

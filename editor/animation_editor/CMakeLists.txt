@@ -5,6 +5,7 @@ add_library(animation_authoring STATIC
     src/authoring/AnatomyBodyProperties.cpp
     src/authoring/AnatomyChanges.cpp
     src/authoring/AnatomyCharacter.cpp
+    src/authoring/AnatomyCones.cpp
     src/authoring/AnatomyDrawing.cpp
     src/authoring/AnatomyEditing.cpp
     src/authoring/AnatomyFileProperties.cpp

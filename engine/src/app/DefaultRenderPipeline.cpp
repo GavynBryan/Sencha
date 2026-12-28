@@ -10,6 +10,7 @@
 #include <render/MeshTints.h>
 #include <zone/ResolvedLinks.h>
 #include <render/RenderLightCVars.h>
+#include <render/ViewScratchNeeds.h>
 #include <profiling/CpuScopeTimings.h>
 #include <profiling/RenderStats.h>
 #include <world/transform/TransformComponents.h>
@@ -82,12 +83,6 @@ namespace
     [[nodiscard]] std::uint32_t ReadMaxShadowedLightImages(const ConsoleRegistry* console)
     {
         return ReadLightImageCount(console, "render.light_images.max_shadowed", kDefaultShadowedLightImages);
-    }
-
-    [[nodiscard]] std::uint32_t ReadReflectionFacesPerFrame(const ConsoleRegistry* console)
-    {
-        const double value = ReadCVarDouble(console, "render.reflections.faces_per_frame", 1.0);
-        return std::isnan(value) ? 1u : static_cast<std::uint32_t>(std::clamp(value, 0.0, double{ kReflectionCubeFaces }));
     }
 
     [[nodiscard]] LinkedViewSurfaceLook ReadLinkedViewLook(const ConsoleRegistry* console)
@@ -286,7 +281,13 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     // Optional work, so after every view that takes frame scratch before the scene.
     static constexpr std::array<std::string_view, 2> kReflectionDeps{ kShadow, kLinkedViewScenes };
     ReflectionCaptureFeature* reflections = graphics.MainRenderer.StageFeature(
-        std::make_unique<ReflectionCaptureFeature>(Reflections, main, bindings),
+        std::make_unique<ReflectionCaptureFeature>(
+            Reflections,
+            [&main](std::uint64_t uniformAlignment) {
+                const std::size_t mostSurfaces = main.FlatApertures.size() + kMaxLinkedViews;
+                return ScratchNeedsOf(main, mostSurfaces, uniformAlignment).Whole();
+            },
+            bindings),
         FeatureRegistration{ .Id = "runtime_reflections", .DependsOn = kReflectionDeps });
     reflections->SetContent({ sky, mesh });
 
@@ -531,32 +532,17 @@ void DefaultRenderPipeline::ExtractReflections(const World& world, const Storage
             .Main = main,
             .Shadows = Residency,
             .Probes = &ProbeVolumes,
-            .FacesPerFrame = ReadReflectionFacesPerFrame(Console),
+            .FacesPerFrame = EngineConsoleBuiltins::ReadReflectionFacesPerFrame(Console),
             .Seconds = seconds,
         },
         Reflections);
 
-    ReflectionExtraction.AppendPictured(visible, Reflections.Schedule, ViewDrawn::AfterTheJob, main.Lights);
+    const ReflectionCapturePlanner& pictures = ReflectionExtraction.Planner();
+    pictures.AppendPictured(visible, Reflections.Schedule, ViewDrawn::AfterTheJob, main.Lights);
     const std::span<RenderViewFrame> linked = Views.Linked();
     for (std::size_t slot = 0; slot < linked.size(); ++slot)
-        ReflectionExtraction.AppendPictured(Extraction.PartitionsOf(slot), Reflections.Schedule,
-                                            ViewDrawn::BeforeTheJob, linked[slot].Lights);
-
-    ReportVolumesWithoutCube(Reflections.Schedule.VolumesWithoutSlot());
-}
-
-void DefaultRenderPipeline::ReportVolumesWithoutCube(std::uint32_t volumes)
-{
-    if (Instrumentation != nullptr && Instrumentation->Stats != nullptr)
-        Instrumentation->Stats->ReflectionVolumesWithoutCube = volumes;
-    const RepeatedFailureLog::Report report = VolumesWithoutCubeLog.EndPeriod(volumes);
-    if (Log == nullptr)
-        return;
-    if (report.Started)
-        Log->Warn("Reflection volumes without a picture: {} past the {} nearest the camera; counting until none are",
-                  volumes, kMaxReflectionCubes);
-    if (report.Ended.has_value())
-        Log->Info("Every reflection volume has a picture again after {} frames", report.Ended->Periods);
+        pictures.AppendPictured(Extraction.PartitionsOf(slot), Reflections.Schedule, ViewDrawn::BeforeTheJob,
+                                linked[slot].Lights);
 }
 
 void DefaultRenderPipeline::PublishEmptyFrameOutputs()

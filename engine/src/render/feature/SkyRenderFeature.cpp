@@ -2,6 +2,11 @@
 
 #include <render/CameraProjection.h>
 
+SkyGradientParams SkyGradientOf(const RenderLightSet& lights)
+{
+    return { .Top = lights.AmbientSky, .Bottom = lights.AmbientGround };
+}
+
 SkyRenderFeature::SkyRenderFeature(const RenderViewFrame& view)
     : View(view)
 {
@@ -28,7 +33,7 @@ void SkyRenderFeature::RecordView(const RenderFrame& frame, std::size_t, const R
     if (!view.Lights.SkyEnabled)
         return;
     Pass.Draw(*frame.Backend, MakeInverseSkyViewProjection(view.Camera.View, view.DirectionProjection),
-              SkyGradientParams{ .Top = view.Lights.AmbientSky, .Bottom = view.Lights.AmbientGround });
+              SkyGradientOf(view.Lights));
     ++draws.DrawCalls;
 }
 

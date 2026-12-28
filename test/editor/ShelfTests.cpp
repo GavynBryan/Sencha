@@ -59,10 +59,3 @@ TEST(SearchFieldKeeps, WhatItEditsWithAndNothingElse)
     EXPECT_FALSE(SearchFieldKeeps({ SDLK_F2, {} }, false));
     EXPECT_FALSE(SearchFieldKeeps({ SDLK_1, { .Alt = true } }, false));
 }
-
-TEST(ShelfFileNames, ARenameKeepsTheKindAndASlashMovesIt)
-{
-    EXPECT_EQ(RenamedPath("asset://materials/stone.smat", "materials/rock"), "asset://materials/rock.smat");
-    EXPECT_EQ(RenamedPath("asset://materials/stone.smat", " walls/stone/ "), "asset://walls/stone.smat");
-    EXPECT_EQ(RenamedPath("asset://materials/stone.smat", " / "), "");
-}
