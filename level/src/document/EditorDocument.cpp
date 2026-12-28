@@ -315,9 +315,9 @@ SceneSourceDocument EditorDocument::BuildSceneSource() const
         const auto* id = world.TryGet<PersistentIdComponent>(entity);
         if (id == nullptr || !id->Id.IsValid())
             continue; // untracked interlopers have no place in the file
-        // Derived projection entities live in their instance records, and
-        // entities the harvest absorbed into add_entities live there too.
-        if (Projection.Projects(id->Id) || Projection.AbsorbedIds().contains(id->Id.Value))
+        // Derived projection entities live in their instance records, and so
+        // does what was added beneath them.
+        if (Projection.Projects(id->Id))
             continue;
 
         SceneSourceEntity record;

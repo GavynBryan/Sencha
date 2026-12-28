@@ -381,10 +381,12 @@ TEST_F(PrefabInheritanceTest, AnInheritedBrushIsNotBakedHere)
     (void)block.GetScene().CreateBrush(Vec3d{}, Vec3d{ 1, 1, 1 });
     ASSERT_TRUE(block.SaveAs((Root / "prefabs/block.sscene").generic_string()));
     Open("{ format_version: 3, extends: 'asset://prefabs/block.sscene', entities: [] }");
-    const EntityId brush = Document().GetScene().GetAllEntities().front();
-    EXPECT_EQ(MakeBakeBrushToMeshCommand(Document().GetScene(), Document(), Assets.Assets, Assets.Registry, AssetLogging,
-                                         brush, Root),
-              nullptr) << "a patch cannot say the brush is gone";
+    const auto bake = [&](EntityId brush) {
+        return MakeBakeBrushToMeshCommand(Document().GetScene(), Document(), Assets.Assets, Assets.Registry, AssetLogging,
+                                          brush, Root);
+    };
+    EXPECT_EQ(bake(Document().GetScene().GetAllEntities().front()), nullptr) << "a patch cannot say the brush is gone";
+    EXPECT_NE(bake(Document().GetScene().CreateBrush(Vec3d{ 4, 0, 0 }, Vec3d{ 1, 1, 1 })), nullptr);
 }
 
 TEST_F(PrefabInheritanceTest, AComponentIsPutBackOnEachSelectedObjectThatChangedIt)

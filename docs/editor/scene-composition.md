@@ -202,8 +202,10 @@ remain.
   extends anything is saved without such parents.
 - **Added to a placement.** An entity authored beneath a placement's member is
   written with the placement, directly under that member and at the same place,
-  however deep it was authored. While the placed scene cannot be read it stays in
-  its record and is not written again as the document's own.
+  however deep it was authored (`HarvestAddedEntities`). From the first harvest on
+  it is part of the placement: it goes with it while the placed scene cannot be
+  read, and comes back from the record. A brush added there is kept while the scene
+  is open, but a save cannot write it; the log says so.
 - **Abstract.** An abstract scene is not offered for placing, and placing one
   is refused with the reason.
 

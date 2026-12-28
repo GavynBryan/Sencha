@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EditorSceneComponentRules.h"
+#include "brush/BrushMeshStore.h"
 #include "document/CleanupGroups.h"
 #include "scene_source/SceneComposition.h"
 #include "scene_source/SceneSourceCache.h"
@@ -19,7 +20,6 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -149,12 +149,6 @@ public:
     // locals; the live entities are untouched.
     void Forget(SceneInstanceId instance);
 
-    // Entities the last harvest absorbed into add_entities records, so the
-    // source build leaves them out of the local entity list.
-    [[nodiscard]] const std::unordered_set<std::uint64_t>& AbsorbedIds() const
-    {
-        return AbsorbedIds_;
-    }
     [[nodiscard]] bool Projects(PersistentEntityId id) const
     {
         return Elements.contains(id.Value);
@@ -230,9 +224,8 @@ private:
     void DestroyProjected();
     // What there is to resolve: the records, with the document's own entities as they stand.
     [[nodiscard]] SceneSourceDocument ToCompose() const;
-    // The document's own entities whose parent goes when the projection does: beneath an inherited entity, or
-    // recorded with a placement.
-    [[nodiscard]] std::vector<WaitingEntity> EntitiesUnderSources() const;
+    // The document's own entities whose parent goes when the projection does.
+    [[nodiscard]] std::vector<WaitingEntity> EntitiesUnderInherited() const;
     void CopyBrush(EntityId entity, std::string_view component, const Json5Value& value, const Json5Value* sidecar);
     void Instantiate(const ResolvedSceneEntity& element, std::optional<CleanupGroupId> imported,
                      SceneSerializationContext& context);
@@ -242,12 +235,15 @@ private:
     [[nodiscard]] const WaitingEntity* WaitingEntryOf(EntityId entity) const;
     [[nodiscard]] Transform3f LocalOf(EntityId entity) const;
     [[nodiscard]] const ProjectedElement* ElementOf(EntityId entity) const;
+    // The same for one a source made, which leaves out what was added to a placement.
+    [[nodiscard]] const ProjectedElement* SourceElementOf(EntityId entity) const;
+    [[nodiscard]] const ProjectedElement* SourceElementAbove(EntityId entity) const;
     [[nodiscard]] Json5Value SerializeSourceBaseline(
         const Json5Value& components, SceneSerializationContext& context);
     void HarvestProjectedElements(
         const PersistentEntityIndex& index,
         std::unordered_map<std::uint64_t, RecordHarvest>& byInstance);
-    void AbsorbAuthoredChildren(
+    void HarvestAddedEntities(
         std::unordered_map<std::uint64_t, RecordHarvest>& byInstance);
     void HarvestInherited(const PersistentEntityIndex& index);
     [[nodiscard]] std::optional<Json5Value> PatchFromBaseline(const Json5Value& baseline, const Json5Value& live) const;
@@ -265,7 +261,8 @@ private:
     std::vector<std::filesystem::path> Roots;
     std::unique_ptr<SceneSourceCache> Sources_;
     std::unordered_map<std::uint64_t, ProjectedElement> Elements;
-    std::unordered_set<std::uint64_t> AbsorbedIds_;
+    // An added entity's brush across a rebuild: its record cannot hold one.
+    std::unordered_map<std::uint64_t, std::pair<BrushId, BrushRecord>> AddedBrushes;
     std::vector<WaitingEntity> Waiting;
     std::vector<ImportedGroup> ImportedGroups;
     SceneProjectionDiagnostics Diagnostics_;

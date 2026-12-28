@@ -482,7 +482,7 @@
 23	level/src/document/BrushCuts.cpp	BrushCuts::CutInto
 30	level/src/document/BrushCuts.cpp	BrushCuts::RefreshCutters
 17	level/src/document/CleanupGroups.cpp	ReadCleanupGroups
-22	level/src/document/EditorDocument.cpp	EditorDocument::BuildSceneSource
+21	level/src/document/EditorDocument.cpp	EditorDocument::BuildSceneSource
 26	level/src/document/EditorDocument.cpp	EditorDocument::LoadFromSceneText
 19	level/src/document/SceneInstanceProjection.cpp	SceneInstanceProjection::FoldHarvestsIntoRecords
 24	level/src/document/WorldDocument.cpp	WorldDocument::ApplyUserSidecar
