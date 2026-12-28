@@ -227,11 +227,12 @@ viewports with them, before the level is ever cooked. An orthographic one shows 
   place in a polished floor as [the picture has it](#what-a-surface-shows-of-it). Press Play to see it in its place.
 - **Cost.** A level without a volume gathers nothing, nor does a frame without a perspective viewport. With one, the
   meshes are gathered every frame and the brushes only when they change. In a level of 4,096 brushes and 200 placed meshes,
-  milliseconds of CPU a frame in which nothing is edited, one face of a picture filled in each:
+  milliseconds of CPU a frame in which nothing is edited:
 
   | Volumes | 1 | 8 | 100 |
   |---|---|---|---|
   | ms | 0.7 | 2.1 | 10.6 |
 
-  A frame that changes a brush takes 8 more. Each is the median of 40 frames of `LiveDecalBench` on a Core i7-13620H in the
+  With 8 and 100 most of the frames also fill a face of a picture; with 1 the picture is soon done, and most do not. A
+  frame that changes a brush takes 8 more. Each is the median of 40 frames of `LiveDecalBench` on a Core i7-13620H in the
   unoptimised `dev` build, on a busy machine; an optimised build has not been measured, nor the GPU's part of it in Kyusu.
