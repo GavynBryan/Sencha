@@ -1,11 +1,13 @@
 // Dynamic bodies through a link (docs/zone/links.md, "Bodies").
 
+#include "../support/TurnedUps.h"
 #include "LinkedRooms.h"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 #include <string>
 
 namespace
@@ -25,8 +27,8 @@ const Facing& FacingNamed(std::string_view name)
 struct Crates : LinkedRooms
 {
     explicit Crates(const Facing& facing, const Vec3d& place = Vec3d::Zero(),
-                    std::uint32_t directions = DockDirectionBoth)
-        : LinkedRooms(facing, place, far_places::HallDoorBeside(place), directions)
+                    std::uint32_t directions = DockDirectionBoth, LinkGravity gravity = LinkGravity::Preserved)
+        : LinkedRooms(facing, place, far_places::HallDoorBeside(place), directions, gravity)
     {
     }
 
@@ -49,6 +51,23 @@ struct Crates : LinkedRooms
         for (int tick = 0; tick < ticks; ++tick)
             StepBodies();
     }
+
+    // Under each door, to who stands in front of it as it hangs on a wall.
+    void AddFloors()
+    {
+        const Vec3d centre(0.0f, -1.25f, -2.0f);
+        const Vec3d floorHalf(3.0f, 0.25f, 2.0f);
+        AddSolidBox(InTheRoom(centre), floorHalf, Faces.RoomRotation);
+        AddSolidBox(InTheHall(centre), floorHalf, Faces.HallRotation);
+    }
+
+    // From the hall's door in its own axes.
+    Vec3d SeenFromTheHallDoor(const Vec3d& place) const
+    {
+        return Faces.HallRotation.Conjugate().RotateVector(place - HallDoor);
+    }
+    GravityFrame FrameOfBody(EntityId crate) { return GravityFrameOf(Runtime.Entities(), crate); }
+    Vec3d UpOfBody(EntityId crate) { return Physics.GetUp(BodyOf(crate)); }
 
     float InFrontOfTheRoomDoor(EntityId crate) { return ApertureSignedDistance(Door().FrameA, Centre(crate)); }
     float InFrontOfTheHallDoor(EntityId crate) { return ApertureSignedDistance(Door().FrameB, Centre(crate)); }
@@ -214,10 +233,7 @@ TEST(BodyCrossing, OneAtRestHalfwayThroughFallsAsleepThere)
     {
         SCOPED_TRACE(at);
         Crates rooms(FacingNamed("WallToWall"));
-        rooms.AddSolidBox(rooms.InTheRoom(Vec3d(0.0f, -1.25f, -2.0f)), Vec3d(3.0f, 0.25f, 2.0f),
-            rooms.Faces.RoomRotation);
-        rooms.AddSolidBox(rooms.InTheHall(Vec3d(0.0f, -1.25f, -2.0f)), Vec3d(3.0f, 0.25f, 2.0f),
-            rooms.Faces.HallRotation);
+        rooms.AddFloors();
         const EntityId crate = rooms.Crate(Vec3d(0.0f, -0.8f, at), Vec3d::Zero(), 1.0f);
         rooms.Step(240);
         EXPECT_FALSE(rooms.Physics.IsBodyActive(rooms.BodyOf(crate)));
@@ -289,16 +305,21 @@ TEST(BodyCrossing, ALinkThatGoesPutsWhatStoodInItInFrontOfTheWall)
 
 TEST(BodyCrossing, OneHopATickStopsInFrontOfASecondOpening)
 {
-    Crates rooms(FacingNamed("WallToWall"));
-    rooms.AddWindowFacingTheHallDoor(0.3f);
-    const EntityId crate = rooms.Crate(Vec3d(0.0f, 0.0f, -0.4f), Vec3d(0.0f, 0.0f, 45.0f), 0.0f,
-        Vec3d(0.1f, 0.1f, 0.1f));
-    rooms.Step(1);
-    EXPECT_EQ(rooms.Crossings(crate), 1u);
-    EXPECT_EQ(rooms.Traversal.BodyStats().StoppedAtSecondAperture, 1u);
-    rooms.Step(1);
-    EXPECT_EQ(rooms.Crossings(crate), 2u);
-    EXPECT_NEAR(rooms.VelocityOf(crate).Magnitude(), 45.0f, 0.5f);
+    for (const LinkGravity gravity : { LinkGravity::Preserved, LinkGravity::Carried })
+    {
+        SCOPED_TRACE(gravity == LinkGravity::Carried ? "carried" : "preserved");
+        Crates rooms(FacingNamed("WallToFloor"), Vec3d::Zero(), DockDirectionBoth, gravity);
+        rooms.AddWindowFacingTheHallDoor(0.3f);
+        const EntityId crate = rooms.Crate(Vec3d(0.0f, 0.0f, -0.4f), Vec3d(0.0f, 0.0f, 45.0f), 0.0f,
+            Vec3d(0.1f, 0.1f, 0.1f));
+        rooms.Step(1);
+        EXPECT_EQ(rooms.Crossings(crate), 1u);
+        EXPECT_EQ(rooms.Traversal.BodyStats().StoppedAtSecondAperture, 1u);
+        EXPECT_LT(rooms.InFrontOfTheHallDoor(crate), 0.3f) << "short of the second";
+        rooms.Step(1);
+        EXPECT_EQ(rooms.Crossings(crate), 2u);
+        EXPECT_NEAR(rooms.VelocityOf(crate).Magnitude(), 45.0f, 0.5f);
+    }
 }
 
 TEST(BodyCrossing, BetweenTwoOpeningsItTakesTheOneItGoesInto)
@@ -327,4 +348,150 @@ TEST(BodyCrossing, ACharacterBehindTheWallDoesNotMeetWhatReachesThroughIt)
     for (int tick = 0; tick < 30; ++tick)
         (void)walker.Move(move);
     EXPECT_NEAR(Vec3d::Distance(walker.GetPosition(), rooms.InTheRoom(Vec3d(1.0f, 0.0f, 1.1f))), 0.0f, 0.05f);
+}
+
+// Which way it falls goes through a link that carries gravity with it, so its whole arc does.
+TEST(BodyCrossing, ALinkThatCarriesGravityCarriesTheArcAndBackAgainItIsTheWorlds)
+{
+    for (const Facing& facing : Facings())
+    {
+        SCOPED_TRACE(facing.Name);
+        Crates open(facing);
+        Crates rooms(facing, Vec3d::Zero(), DockDirectionBoth, LinkGravity::Carried);
+        const Vec3d start(-0.1f, 0.2f, -0.6f);
+        const Vec3d velocity(0.0f, 0.0f, 6.0f);
+        // The same throw where there is no wall and no door.
+        const Vec3d clear = facing.RoomRotation.RotateVector(Vec3d(0.0f, 0.0f, -100.0f));
+        const EntityId flown = open.Crate(start + Vec3d(0.0f, 0.0f, -100.0f), velocity, 1.0f);
+        const EntityId crate = rooms.Crate(start, velocity, 1.0f);
+        constexpr int kTicks = 20;
+        open.Step(kTicks);
+        rooms.Step(kTicks);
+        ASSERT_EQ(rooms.Crossed(), 1u);
+        const Transform3f& through = rooms.Door().AToB;
+        EXPECT_LT((rooms.Centre(crate) - through.TransformPoint(open.Centre(flown) - clear)).Magnitude(), 0.01f);
+        EXPECT_LT((rooms.VelocityOf(crate) - through.Rotation.RotateVector(open.VelocityOf(flown))).Magnitude(), 0.02f);
+        const Vec3d turnedUp = through.Rotation.RotateVector(Vec3d::Up());
+        EXPECT_LT((rooms.UpOfBody(crate) - turnedUp).Magnitude(), 5.0e-3f);
+        EXPECT_EQ(rooms.Physics.OwnUpCount(), turnedUp.Y > 0.999f ? 0u : 1u);
+
+        rooms.Physics.TeleportBody(rooms.BodyOf(crate), rooms.InTheHall(Vec3d(0.0f, 0.0f, -0.6f)), Quatf::Identity());
+        rooms.Physics.SetLinearVelocity(rooms.BodyOf(crate), rooms.Door().FrameB.Normal * -6.0f);
+        rooms.Step(kTicks);
+        ASSERT_EQ(rooms.Crossed(), 2u);
+        EXPECT_TRUE(SameFrameBytes(rooms.FrameOfBody(crate), GravityFrame{}));
+        EXPECT_EQ(rooms.UpOfBody(crate), Vec3d::Up());
+        EXPECT_EQ(rooms.Physics.OwnUpCount(), 0u);
+    }
+}
+
+TEST(BodyCrossing, ALinkThatPreservesGravityLeavesWhicheverWayItFell)
+{
+    const GravityFrame onAWall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    for (const Facing& facing : Facings())
+        for (const bool hasItsOwn : { false, true })
+        {
+            SCOPED_TRACE(std::string(facing.Name) + (hasItsOwn ? ", its own" : ", the World's"));
+            Crates rooms(facing);
+            const EntityId crate = rooms.Crate(Vec3d(0.0f, 0.0f, -0.6f), Vec3d(0.0f, 0.0f, 6.0f), 1.0f);
+            if (hasItsOwn)
+                rooms.Runtime.Entities().AddComponent<GravityFrame>(crate, onAWall);
+            rooms.Step(20);
+            ASSERT_EQ(rooms.Crossed(), 1u);
+            EXPECT_EQ(rooms.UpOfBody(crate), hasItsOwn ? UpOf(onAWall) : Vec3d::Up());
+            EXPECT_EQ(rooms.Runtime.Entities().HasComponent<GravityFrame>(crate), hasItsOwn);
+        }
+}
+
+namespace
+{
+const Quatf kAcrossTheHall[] = { far_places::TurnedDegrees(90, 0), far_places::TurnedDegrees(0, 0, 90),
+                                 far_places::TurnedDegrees(0, 0, 180), far_places::TurnedDegrees(-50, -30, 30) };
+} // namespace
+
+// The two floors are one to it, so neither side pulls it over to the other.
+TEST(BodyCrossing, AcrossAPlaneThatTurnsGravityItLiesStillAndSleeps)
+{
+    for (const Quatf& hall : kAcrossTheHall)
+        for (const float at : { -0.15f, -0.001f, 0.0f, 0.001f })
+        {
+            SCOPED_TRACE(std::to_string(hall.W) + " at " + std::to_string(at));
+            Crates rooms({ "TurnedHall", Quatf::Identity(), hall }, Vec3d::Zero(), DockDirectionBoth,
+                         LinkGravity::Carried);
+            rooms.AddFloors();
+            const EntityId crate = rooms.Crate(Vec3d(0.0f, -0.78f, at), Vec3d::Zero(), 1.0f);
+            rooms.Step(300);
+            EXPECT_FALSE(rooms.Physics.IsBodyActive(rooms.BodyOf(crate)));
+            EXPECT_LE(rooms.Crossed(), 1u);
+            const Vec3d centre = rooms.Centre(crate);
+            const float height = rooms.Crossed() == 0 ? centre.Y : rooms.SeenFromTheHallDoor(centre).Y;
+            EXPECT_NEAR(height, -0.8f, 0.01f);
+        }
+}
+
+// Held right at the plane, still or by something that shakes: it may pass to and fro, and falls the same way seen from
+// the room.
+TEST(BodyCrossing, HeldAtAPlaneThatTurnsGravityItHangsWhereItIsHeld)
+{
+    for (const Quatf& hall : kAcrossTheHall)
+        for (const float shake : { 0.0f, 0.001f })
+        {
+            SCOPED_TRACE(std::to_string(hall.W) + " shaken by " + std::to_string(shake));
+            Crates rooms({ "TurnedHall", Quatf::Identity(), hall }, Vec3d::Zero(), DockDirectionBoth,
+                         LinkGravity::Carried);
+            const EntityId crate = rooms.Crate(Vec3d(0.0f, 0.0f, -0.01f), Vec3d::Zero(), 1.0f);
+            rooms.Step(1);
+            DrivenPoseConstraintDesc hold;
+            hold.Follower = rooms.BodyOf(crate);
+            hold.TargetFollowsThroughLinks = true;
+            hold.LinearDrive = { PoseDriveResponse::Spring, 6.0f, 1.0f, 1000.0f };
+            hold.AngularDrive = { PoseDriveResponse::Spring, 6.0f, 1.0f, 1000.0f };
+            const PhysicsConstraintId held = rooms.Physics.AddDrivenPoseConstraint(hold);
+            ASSERT_TRUE(held.IsValid());
+            float lowest = 0.0f;
+            float highest = -1.0f;
+            for (int tick = 0; tick < 300; ++tick)
+            {
+                const bool isThrough = rooms.Crossings(crate) % 2 == 1;
+                const Transform3f toBody = isThrough ? rooms.Door().AToB : Transform3f::Identity();
+                const Vec3d target(0.0f, 0.0f, tick % 2 == 0 ? shake : -shake);
+                rooms.Physics.SetDrivenPoseTarget(
+                    held, { .WorldFrame = { toBody.TransformPoint(rooms.InTheRoom(target)), toBody.Rotation } });
+                rooms.Step(1);
+                const bool isThroughNow = rooms.Crossings(crate) % 2 == 1;
+                const Vec3d seen = isThroughNow ? rooms.Door().BToA.TransformPoint(rooms.Centre(crate)) : rooms.Centre(crate);
+                if (tick < 120)
+                    continue;
+                lowest = std::min(lowest, seen.Y);
+                highest = std::max(highest, seen.Y);
+                const Vec3d up = UpOf(rooms.FrameOfBody(crate));
+                ASSERT_GT((isThroughNow ? rooms.Door().BToA.Rotation.RotateVector(up) : up).Y, 0.9999f) << tick;
+            }
+            std::cout << "[ measured ] crossed " << rooms.Crossed() << " times in 300 ticks, hangs from " << lowest
+                      << " to " << highest << " m\n";
+            EXPECT_LT(highest - lowest, 0.002f);
+        }
+}
+
+// What sticks out of the far end is a floor to what falls that way there.
+TEST(BodyCrossing, WhatStandsOnOneThatLiesAcrossAPlaneThatTurnsGravityStandsStill)
+{
+    for (const Quatf& hall : kAcrossTheHall)
+    {
+        SCOPED_TRACE(hall.W);
+        Crates rooms({ "TurnedHall", Quatf::Identity(), hall }, Vec3d::Zero(), DockDirectionBoth, LinkGravity::Carried);
+        rooms.AddFloors();
+        const EntityId beam = rooms.Crate(Vec3d(0.0f, -0.8f, -0.1f), Vec3d::Zero(), 1.0f, Vec3d(0.2f, 0.2f, 0.6f));
+        RigidBody body{ .Motion = BodyMotion::Dynamic, .Mass = 5.0f };
+        const EntityId onIt = rooms.Body(CollisionShape::MakeBox(kCrateHalf),
+                                         { rooms.InTheHall(Vec3d(0.0f, -0.38f, -0.3f)), hall, Vec3d::One() }, body, kHall);
+        rooms.Runtime.Entities().AddComponent<GravityFrame>(onIt, GravityFrameTurnedBy(rooms.Door().AToB.Rotation));
+        rooms.Step(300);
+        EXPECT_EQ(rooms.Crossed(), 0u);
+        EXPECT_FALSE(rooms.Physics.IsBodyActive(rooms.BodyOf(beam)));
+        EXPECT_FALSE(rooms.Physics.IsBodyActive(rooms.BodyOf(onIt)));
+        const Vec3d stands = rooms.SeenFromTheHallDoor(rooms.Centre(onIt));
+        EXPECT_LT((stands - Vec3d(0.0f, -0.4f, -0.3f)).Magnitude(), 0.03f);
+        EXPECT_EQ(rooms.Physics.LinkContactCount(), 1u);
+    }
 }
