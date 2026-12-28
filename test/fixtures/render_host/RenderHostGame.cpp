@@ -1,5 +1,6 @@
 #include "DecalFigure.h"
 #include "MarkFigure.h"
+#include "StillShot.h"
 
 #include <app/Engine.h>
 #include <app/GameContexts.h>
@@ -200,6 +201,9 @@ struct HostPicture
     std::string Path;
     AssetLease Texture;
     UiHostImageId Image = kInvalidUiHostImage;
+    bool Shown = false;
+
+    [[nodiscard]] bool HasArrived() const { return Path.empty() || Shown; }
 };
 
 }  // namespace
@@ -284,8 +288,10 @@ private:
             return;
         const BindlessImageIndex slot = EnginePtr->Content().Assets().Textures->GetBindlessIndex(
             TextureHandle::FromToken(Picture.Texture.OpaqueToken()));
-        if (slot.IsValid())
-            EnginePtr->Graphics().MainRenderer.GetUiTextures().PublishHostImage(Picture.Image, slot);
+        if (!slot.IsValid())
+            return;
+        EnginePtr->Graphics().MainRenderer.GetUiTextures().PublishHostImage(Picture.Image, slot);
+        Picture.Shown = true;
     }
 
     Engine* EnginePtr = nullptr;
@@ -428,17 +434,21 @@ struct ParticleFigure
     std::string Point = "[-0.5, 2.4, 5]";
     std::string Normal;
     std::optional<DataAssetLease<ParticleEffect>> Effect;
+    bool Loaded = false;
     bool Emitted = false;
+
+    [[nodiscard]] bool HasArrived() const { return Path.empty() || Loaded; }
 };
 
-// A capture names a drawn frame, so the figure is emitted at one: its age must not depend on when content was ready.
+// Counted from the scene's arrival, as the picture's frame is, so the effect is as old in every picture.
 constexpr std::uint64_t kParticleFigureFrame = 30;
 
 struct ParticleFigureSystem
 {
-    ParticleFigureSystem(Engine& engine, ParticleFigure& figure)
+    ParticleFigureSystem(Engine& engine, ParticleFigure& figure, const std::uint64_t& framesSinceArrival)
         : EnginePtr(&engine)
         , Figure(figure)
+        , FramesSinceArrival(framesSinceArrival)
     {
     }
 
@@ -452,13 +462,9 @@ struct ParticleFigureSystem
         VerbDispatcher* verbs = EnginePtr->TryVerbs();
         if (Figure.Effect->Get(content.Assets().Assets, content.Assets().DataAssets) == nullptr || verbs == nullptr)
             return;
-        const std::uint64_t frame = EnginePtr->Graphics().MainRenderer.GetFramesDrawn();
-        if (frame < kParticleFigureFrame)
+        Figure.Loaded = true;
+        if (FramesSinceArrival < kParticleFigureFrame)
             return;
-        if (frame > kParticleFigureFrame)
-            EnginePtr->Logging().GetLogger<ParticleFigureSystem>().Error(
-                "render_host.particles emitted at drawn frame {}, not {}: its age in a capture is not the reference's",
-                frame, kParticleFigureFrame);
 
         VerbBindingDesc desc;
         desc.Key = "render_host.particles";
@@ -484,6 +490,7 @@ struct ParticleFigureSystem
 
     Engine* EnginePtr;
     ParticleFigure& Figure;
+    const std::uint64_t& FramesSinceArrival;
 };
 
 // The linked-view goldens' figures: apertures in the level's zone joined by
@@ -710,6 +717,8 @@ struct LinkFigure
     int LightCount = 0;
     float LightRange = 6.0f;
     bool EveryLinkCarriesLiveLight = false;
+
+    [[nodiscard]] bool HasArrived() const { return Name.empty() || Placed; }
 };
 
 // Every position of a figure is measured from `Origin`.
@@ -1245,6 +1254,19 @@ public:
         });
 
         engine.Console().Registry().RegisterCVar({
+            .Name = "render_host.still",
+            .Owner = "render_host",
+            .Type = CVarType::String,
+            .DefaultValue = std::string{},
+            .CurrentValue = std::string{},
+            .Flags = CVarFlags::Transient,
+            .Help = "PNG to write of the scene once all of it has arrived and settled; the run exits after it. "
+                    "Empty writes none.",
+            .Source = { "render_host" },
+            .OnChange = [this](const CVarChangeContext& ctx) { Still.Path = std::get<std::string>(ctx.NewValue); },
+        });
+
+        engine.Console().Registry().RegisterCVar({
             .Name = "render_host.ui.picture",
             .Owner = "render_host",
             .Type = CVarType::String,
@@ -1287,10 +1309,14 @@ public:
         ctx.Schedule.Register<UiHostSystem>(GetEngine(), UiPackagePath, Picture);
         ctx.Schedule.Register<DebugLineFigureSystem>(DebugLineFigure);
         ctx.Schedule.Register<OutlineFigureSystem>(OutlineFigure);
-        ctx.Schedule.Register<ParticleFigureSystem>(GetEngine(), Particles);
+        ctx.Schedule.Register<ParticleFigureSystem>(GetEngine(), Particles, Still.FramesSinceArrival);
         ctx.Schedule.Register<LinkFigureSystem>(GetEngine(), Camera, Links, Origin);
         ctx.Schedule.Register<DecalFigureSystem>(GetEngine(), Decals);
         ctx.Schedule.Register<MarkFigureSystem>(GetEngine(), Marks, Links.Entities);
+        ctx.Schedule.Register<StillShotSystem>(GetEngine(), Still, [this] {
+            return Picture.HasArrived() && Particles.HasArrived() && Links.HasArrived() && Decals.HasArrived()
+                && Marks.HasArrived();
+        });
     }
 
     void OnShutdown(GameShutdownContext&) override
@@ -1340,6 +1366,7 @@ private:
     DecalFigure Decals;
     MarkFigure Marks;
     HostPicture Picture;
+    StillShot Still;
 };
 
 extern "C" SENCHA_GAME_EXPORT Game* SenchaCreateGameModule()
