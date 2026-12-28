@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -33,19 +34,25 @@ const ValueHandle* HandleKeyed(std::span<const ValueHandle> handles, std::string
     return found != handles.end() ? &*found : nullptr;
 }
 
-bool Within(const PixelProjection& view, const Vec3d& point, Vec2d pointer, float designPixels)
+// In pixels. Endless for a point behind the view.
+float DistanceFrom(Vec2d pointer, const Vec3d& point, const PixelProjection& view)
 {
     const std::optional<ProjectedPoint> at = view.WorldToPixel(point);
-    return at && (at->Pixel - pointer).Magnitude() <= EditorUi::Px(designPixels);
+    return at ? (at->Pixel - pointer).Magnitude() : std::numeric_limits<float>::infinity();
 }
 
 const ValueHandle* KnobUnder(std::span<const ValueHandle> handles, const PixelProjection& view, Vec2d pointer)
 {
-    const auto found = std::ranges::find_if(handles, [&](const ValueHandle& handle) {
-        const std::optional<Vec3d> knob = HandleKnobPoint(handle.Shape, view);
-        return knob && Within(view, *knob, pointer, kKnobReachDp);
-    });
-    return found != handles.end() ? &*found : nullptr;
+    const ValueHandle* under = nullptr;
+    float nearest = EditorUi::Px(kKnobReachDp);
+    for (const ValueHandle& handle : handles)
+        if (const std::optional<Vec3d> knob = HandleKnobPoint(handle.Shape, view))
+            if (const float away = DistanceFrom(pointer, *knob, view); away < nearest)
+            {
+                nearest = away;
+                under = &handle;
+            }
+    return under;
 }
 } // namespace
 
@@ -70,18 +77,28 @@ std::vector<HandleMarks> ValueHandles::Publish()
     if (IsChanging() && HandleKeyed(handles, Changing.Key) == nullptr)
         Cancel();
     std::vector<HandleMarks> marks;
+    Pointed = IsChanging() ? Changing.Key : std::string{};
     if (handles.empty())
         return marks;
     for (const HandleView& view : Views())
+    {
+        if (const ValueHandle* hot = HotIn(view, handles))
+            Pointed = hot->Key;
         marks.push_back(MarksIn(view, handles));
+    }
     return marks;
+}
+
+const ValueHandle* ValueHandles::HotIn(const HandleView& view, std::span<const ValueHandle> handles) const
+{
+    const bool hovers = Now == Phase::Resting && PointerView == view.Id;
+    return hovers ? KnobUnder(handles, view.Projection, Pointer) : HandleKeyed(handles, Changing.Key);
 }
 
 HandleMarks ValueHandles::MarksIn(const HandleView& view, std::span<const ValueHandle> handles) const
 {
     HandleMarks marks{ .Viewport = view.Id, .Strokes = {}, .Knobs = {}, .Readouts = {} };
-    const bool hovers = Now == Phase::Resting && PointerView == view.Id;
-    const ValueHandle* hot = hovers ? KnobUnder(handles, view.Projection, Pointer) : HandleKeyed(handles, Changing.Key);
+    const ValueHandle* hot = HotIn(view, handles);
     for (const ValueHandle& handle : handles)
     {
         const std::optional<Vec3d> knob = HandleKnobPoint(handle.Shape, view.Projection);
@@ -160,7 +177,7 @@ InputConsumed ValueHandles::On(const WheelEvent& event, PointerCapture&)
     if (view == nullptr || wheeled == handles.end())
         return InputConsumed::No;
     const WheeledNumber& number = std::get<WheeledNumber>(wheeled->Shape);
-    if (!Within(view->Projection, number.Centre, Pointer, kWheelReachDp))
+    if (DistanceFrom(Pointer, number.Centre, view->Projection) > EditorUi::Px(kWheelReachDp))
         return InputConsumed::No;
     if (Now == Phase::Resting && !Begin(*wheeled, Phase::Wheeling))
         return InputConsumed::No;

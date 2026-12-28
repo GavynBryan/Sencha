@@ -26,6 +26,9 @@ An ability with a windup grants the `held_by` tag for its last moments, so a pla
 moves then is missed. An ability that freezes its enemy grants it too: a game that stops
 an enemy deciding has not stopped it aiming.
 
+It turns in the entity's own time (`ActorTime`), so one that runs slow turns slowly, and one whose time is stopped
+keeps its look with no tag at all.
+
 ## Where it looks
 
 The first of these that applies:

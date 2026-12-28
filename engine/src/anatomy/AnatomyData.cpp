@@ -6,6 +6,7 @@
 #include <math/Angle.h>
 #include <math/VecJson.h>
 #include <math/geometry/3d/OrthonormalBasis.h>
+#include <math/geometry/3d/UnitOr.h>
 #include <physics/JointFaults.h>
 
 #include <algorithm>
@@ -59,8 +60,10 @@ DataFieldSchema ShapesField()
 DataFieldSchema JointField()
 {
     const auto angle = [](std::string key, std::string label, std::string summary) {
-        DataFieldSchema field = Measured(Field(std::move(key), DataFieldKind::Float, std::move(label),
-                                               std::move(summary), false), "deg");
+        return Measured(Field(std::move(key), DataFieldKind::Float, std::move(label), std::move(summary), false), "deg");
+    };
+    const auto angleOrNone = [&](std::string key, std::string label, std::string summary) {
+        DataFieldSchema field = angle(std::move(key), std::move(label), std::move(summary));
         field.Default = 0.0;
         return field;
     };
@@ -71,9 +74,13 @@ DataFieldSchema JointField()
             { "cone", "Cone", "Leans every way and twists, as a shoulder does" },
         }),
         DataField::Vector("axis", "Axis", "A hinge's pin, or the middle of a cone, in the bone's space.", 3, false),
-        angle("min", "Least turn", "About the axis from the bind pose, at most zero."),
-        angle("max", "Most turn", "About the axis from the bind pose, at least zero."),
-        angle("swing", "Swing", "How far a cone's axis leans from the middle."),
+        angleOrNone("min", "Least turn", "About the axis from the bind pose, at most zero."),
+        angleOrNone("max", "Most turn", "About the axis from the bind pose, at least zero."),
+        angleOrNone("swing", "Swing", "How far a cone's axis leans from the middle."),
+        angle("swing_across", "Swing across", "How far it leans square to the way it leans that far. Without one the "
+                                              "cone is round."),
+        DataField::Vector("toward", "Leans toward", "The way it leans as far as its swing, and the opposite way, in the "
+                                                    "bone's space.", 3, false),
     }, false);
 }
 
@@ -152,20 +159,32 @@ CollisionShape ReadShape(const JsonValue& data)
     return shape;
 }
 
+// What of it is square to the axis; nothing where it runs along it.
+Vec3d ReadToward(const JsonValue& data, const Vec3d& axis)
+{
+    constexpr float kLeastAside = 1.0e-3f;
+    const Vec3d toward = UnitOr(Vec3Or(data, "toward", PlainTowardOf(axis)), Vec3d::Zero());
+    const Vec3d aside = toward - axis * toward.Dot(axis);
+    return aside.Magnitude() > kLeastAside ? aside.Normalized() : Vec3d::Zero();
+}
+
 AnatomyJoint ReadJoint(const JsonValue* data)
 {
     if (data == nullptr || !data->IsObject())
         return {};
     const std::string_view type = data->TextOr("type");
-    const Vec3d axis = Vec3Or(*data, "axis", Vec3d::Zero());
+    const Vec3d axis = UnitOr(Vec3Or(*data, "axis", Vec3d::Zero()), Vec3d::Zero());
+    const float swing = NumberOr(*data, "swing", 0.0f);
     return AnatomyJoint{
         .Kind = type == "hinge" ? AnatomyJointKind::Hinge
               : type == "cone"  ? AnatomyJointKind::Cone
                                 : AnatomyJointKind::Stiff,
-        .Axis = axis == Vec3d::Zero() ? axis : axis.Normalized(),
+        .Axis = axis,
         .MinTurn = ToRadians(NumberOr(*data, "min", 0.0f)),
         .MaxTurn = ToRadians(NumberOr(*data, "max", 0.0f)),
-        .Swing = ToRadians(NumberOr(*data, "swing", 0.0f)),
+        .Swing = ToRadians(swing),
+        .SwingAcross = ToRadians(NumberOr(*data, "swing_across", swing)),
+        .Toward = ReadToward(*data, axis),
     };
 }
 
@@ -190,12 +209,17 @@ std::optional<AnatomyFault> FaultOfJoint(const AnatomyJoint& joint)
         return std::nullopt;
     if (joint.Axis == Vec3d::Zero())
         return AnatomyFaultAt(AnatomyFaultKind::Joint, ".joint.axis", "names no axis for its joint to turn about");
-    const JointFrame frame{ .Axis = joint.Axis, .Normal = OrthonormalBasisOf(joint.Axis).first };
-    const JointFault fault = joint.Kind == AnatomyJointKind::Hinge
+    const bool hinge = joint.Kind == AnatomyJointKind::Hinge;
+    if (!hinge && joint.Toward == Vec3d::Zero())
+        return AnatomyFaultAt(AnatomyFaultKind::Joint, ".joint.toward", "has a cone that leans toward its own axis");
+    const JointFrame frame{ .Axis = joint.Axis, .Normal = hinge ? PlainTowardOf(joint.Axis) : joint.Toward };
+    const JointFault fault = hinge
                                ? FaultOf(HingeConstraintDesc{ .FrameInA = frame, .FrameInB = frame,
                                                               .MinAngle = joint.MinTurn, .MaxAngle = joint.MaxTurn })
                                : FaultOf(SwingTwistConstraintDesc{ .FrameInA = frame, .FrameInB = frame,
-                                                                   .MaxSwing = joint.Swing, .MinTwist = joint.MinTurn,
+                                                                   .MaxSwing = joint.Swing,
+                                                                   .MaxSwingAcross = joint.SwingAcross,
+                                                                   .MinTwist = joint.MinTurn,
                                                                    .MaxTwist = joint.MaxTurn });
     if (fault == JointFault::None)
         return std::nullopt;
@@ -322,6 +346,11 @@ DataAssetCompileResult Compile(const JsonValue& data)
     return { std::move(anatomy), std::move(dependencies), {} };
 }
 } // namespace
+
+Vec3d PlainTowardOf(const Vec3d& axis)
+{
+    return OrthonormalBasisOf(axis).first;
+}
 
 AnatomyData ReadAnatomy(const JsonValue& data)
 {

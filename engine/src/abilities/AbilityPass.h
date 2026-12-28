@@ -90,6 +90,9 @@ public:
     // Admission: everything a start needs, checked without changing anything.
     [[nodiscard]] AbilityRefusal CanActivate(const AbilityActor& actor, const AbilityGrant& grant,
                                              std::uint16_t& failing);
+    // Whether another of `ability` may run beside what the actor is running.
+    [[nodiscard]] AbilityRefusal RoomToRun(const AbilityActor& actor, AbilityId ability,
+                                           const AbilityDefinition& definition) const;
     // Admits and starts, then runs the new record until it waits or ends.
     AbilityStart TryStart(const AbilityActor& actor, const AbilityGrant& grant, AbilityActivationKey key,
                           std::uint8_t triggerAction, EntityId instigator);

@@ -22,6 +22,7 @@
 #include <cassert>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <vector>
 
 namespace
@@ -134,8 +135,40 @@ JPH::TwoBodyConstraint* MakeJoint(const FixedConstraintDesc& desc, JPH::Body& a,
     return settings.Create(a, b);
 }
 
+JPH::TwoBodyConstraint* MakeJoint(const SwingTwistConstraintDesc& desc, JPH::Body& a, JPH::Body& b)
+{
+    const JointAxes axesA = AxesOf(desc.FrameInA);
+    const JointAxes axesB = AxesOf(desc.FrameInB);
+    JPH::SwingTwistConstraintSettings settings;
+    settings.mSpace = kBodySpace;
+    settings.mPosition1 = FromCentre(a, desc.FrameInA.Anchor);
+    settings.mTwistAxis1 = axesA.Axis;
+    settings.mPlaneAxis1 = axesA.Normal;
+    settings.mPosition2 = FromCentre(b, desc.FrameInB.Anchor);
+    settings.mTwistAxis2 = axesB.Axis;
+    settings.mPlaneAxis2 = axesB.Normal;
+    // The backend's plane angle is the lean toward its plane axis, and its normal angle the one out of that plane.
+    settings.mPlaneHalfConeAngle = desc.MaxSwing;
+    settings.mNormalHalfConeAngle = desc.MaxSwingAcross;
+    settings.mTwistMinAngle = desc.MinTwist;
+    settings.mTwistMaxAngle = desc.MaxTwist;
+    settings.mMaxFrictionTorque = desc.Friction;
+    return settings.Create(a, b);
+}
+
+// The backend's own ball has no friction, so one that has it is a swing and twist joint with every turn free.
 JPH::TwoBodyConstraint* MakeJoint(const BallConstraintDesc& desc, JPH::Body& a, JPH::Body& b)
 {
+    constexpr float kFree = std::numbers::pi_v<float>;
+    if (desc.Friction > 0.0f)
+        return MakeJoint(SwingTwistConstraintDesc{ .FrameInA = { .Anchor = desc.AnchorInA },
+                                                   .FrameInB = { .Anchor = desc.AnchorInB },
+                                                   .MaxSwing = kFree,
+                                                   .MaxSwingAcross = kFree,
+                                                   .MinTwist = -kFree,
+                                                   .MaxTwist = kFree,
+                                                   .Friction = desc.Friction },
+                         a, b);
     JPH::PointConstraintSettings settings;
     settings.mSpace = kBodySpace;
     settings.mPoint1 = FromCentre(a, desc.AnchorInA);
@@ -157,6 +190,7 @@ JPH::TwoBodyConstraint* MakeJoint(const HingeConstraintDesc& desc, JPH::Body& a,
     settings.mNormalAxis2 = axesB.Normal;
     settings.mLimitsMin = desc.MinAngle;
     settings.mLimitsMax = desc.MaxAngle;
+    settings.mMaxFrictionTorque = desc.Friction;
     auto* const hinge = new JPH::HingeConstraint(a, b, settings);
     Drive(*hinge, desc.Motor);
     return hinge;
@@ -187,28 +221,10 @@ JPH::TwoBodyConstraint* MakeJoint(const SliderConstraintDesc& desc, JPH::Body& a
     settings.mNormalAxis2 = axesB.Normal;
     settings.mLimitsMin = Bounded(desc.MinPosition);
     settings.mLimitsMax = Bounded(desc.MaxPosition);
+    settings.mMaxFrictionForce = desc.Friction;
     auto* const slider = new JPH::SliderConstraint(a, b, settings);
     Drive(*slider, desc.Motor);
     return slider;
-}
-
-JPH::TwoBodyConstraint* MakeJoint(const SwingTwistConstraintDesc& desc, JPH::Body& a, JPH::Body& b)
-{
-    const JointAxes axesA = AxesOf(desc.FrameInA);
-    const JointAxes axesB = AxesOf(desc.FrameInB);
-    JPH::SwingTwistConstraintSettings settings;
-    settings.mSpace = kBodySpace;
-    settings.mPosition1 = FromCentre(a, desc.FrameInA.Anchor);
-    settings.mTwistAxis1 = axesA.Axis;
-    settings.mPlaneAxis1 = axesA.Normal;
-    settings.mPosition2 = FromCentre(b, desc.FrameInB.Anchor);
-    settings.mTwistAxis2 = axesB.Axis;
-    settings.mPlaneAxis2 = axesB.Normal;
-    settings.mNormalHalfConeAngle = desc.MaxSwing;
-    settings.mPlaneHalfConeAngle = desc.MaxSwing;
-    settings.mTwistMinAngle = desc.MinTwist;
-    settings.mTwistMaxAngle = desc.MaxTwist;
-    return settings.Create(a, b);
 }
 
 JPH::TwoBodyConstraint* MakeJoint(const PulleyConstraintDesc& desc, JPH::Body& a, JPH::Body& b)

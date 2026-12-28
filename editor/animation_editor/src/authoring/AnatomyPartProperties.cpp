@@ -2,6 +2,7 @@
 
 #include "authoring/AnatomyAuthoring.h"
 #include "authoring/AnatomyChanges.h"
+#include "authoring/AnatomyCharacter.h"
 #include "authoring/AnatomyMirror.h"
 #include "authoring/AnatomyNames.h"
 #include "authoring/AnatomySidesProperty.h"
@@ -66,7 +67,9 @@ void AnatomyPartProperties::AppendProblem(std::size_t part, std::vector<Property
     nodes.back().Descriptor.Tooltip = "Show takes the stage to that clip, where the joint goes furthest.";
     nodes.back().Descriptor.Verbs = { { .Id = "show", .Label = "Show" } };
     const AnatomyJoint widest = AllowWhatClipsUse(Body.Character(), reading, part, Body.Sides).Parts[part].Joint;
-    const std::vector<std::string> widened = WideningTexts(reading.Body.Parts[part].Joint, widest);
+    const AnatomyJoint& joint = reading.Body.Parts[part].Joint;
+    const std::vector<std::string> widened =
+        WideningTexts(joint, widest, LeanNamesOf(Body.Character().Bound[*reading.Bones[part]].Rotation, joint));
     const bool one = widened.size() == 1;
     if (!one)
         nodes.push_back(NoteProperty("widening", "Widening", SentenceStart(JoinText(widened, ", "))));

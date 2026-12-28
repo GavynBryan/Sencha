@@ -58,6 +58,7 @@ TEST(HandleShapes, ThePointerOnAKnobMeansTheValueItStandsFor)
                   .Largest = 180.0f },
         TurnLimit{ .Centre = kAt, .Axis = up, .Zero = right, .Value = 110.0f },
         TurnLimit{ .Centre = kAt, .Axis = leaning, .Zero = leaning.Cross(up).Normalized(), .Side = -1.0f, .Value = -40.0f },
+        TurnLimit{ .Centre = kAt, .Axis = up, .Zero = right, .Value = 50.0f, .AlongAxis = 1.0f, .Radius = 0.4f },
         AxisDistance{ .Origin = kAt, .Axis = leaning, .Value = 1.2f },
         AxisDistance{ .Origin = kAt, .Axis = up, .Value = -0.7f, .Smallest = -5.0f, .Largest = 0.0f,
                       .KnobOffsetDp = right * -28.0f },

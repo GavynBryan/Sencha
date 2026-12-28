@@ -175,7 +175,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "Nav Geometry",        0xA464D6E2743D20F7ull, MakeFourCC('N','V','G','M'), 0xC366CE5E8FFD3AEEull },
     { "Nav Link",            0xCCCBA53DADE6C9F3ull, MakeFourCC('N','L','N','K'), 0x7E17A84B5E194C97ull },
     { "Nav Link State",      0xC634FEDD79698D79ull, MakeFourCC('N','L','S','T'), 0xD038E7E00BFD14AEull },
-    { "PhysicsJoint",        0x996E6E8007672A78ull, MakeFourCC('P','J','N','T'), 0x28D8C8850A008707ull },
+    { "PhysicsJoint",        0x996E6E8007672A78ull, MakeFourCC('P','J','N','T'), 0xCC064287AFDC3C46ull },
     { "PointLight",          0x6A79ACB9CBC5CDDBull, MakeFourCC('P','L','G','T'), 0x3E845CABA115312Bull },
     { "Seat",                0xF66572FE246AE5E0ull, MakeFourCC('S','E','A','T'), 0x163FE761A552C7FBull },
     { "SeatOccupancy",       0xBE3E0C469DE692EEull, MakeFourCC('S','O','C','C'), 0x4AC7FE6EF1E8CEF7ull },

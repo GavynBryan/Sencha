@@ -176,3 +176,9 @@ double ActorScaleNow(const World& world, EntityId actor)
     const ActorTime* time = world.TryGetIfRegistered<ActorTime>(actor);
     return time != nullptr ? ActorScaleValue(time->ScaleQ16) : 1.0;
 }
+
+bool IsActorStopped(const World& world, EntityId actor)
+{
+    const ActorTime* time = world.TryGetIfRegistered<ActorTime>(actor);
+    return time != nullptr && time->ScaleQ16 <= 0;
+}

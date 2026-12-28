@@ -3272,6 +3272,18 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level that shows a rope up close, or a game that needs thin cable. The links then
   serve as the bones of one skinned mesh, or as the points of a drawn curve.
 
+## Grip on a chain
+
+- **What:** a joint's friction brings one hanging thing to rest in seconds and a chain much later. Let go at 30 degrees, ten
+  links of 0.5 kg over two metres are asleep after 94 seconds with no grip and 16 at best, with 1 newton metre. With a weight of
+  20 kg at the end it is 92 and 51. More grip than that takes longer again.
+- **Where:** `MakeJoint` in `engine/src/physics/PhysicsJoints.cpp`; the solver's passes over an island in the backend.
+- **Impact:** a chain can be made to settle and not to stop soon. It is the solver that falls short and not the friction: with
+  four steps in a tick the same chain stops in 3.4 seconds with 5 newton metres. Four times the velocity passes for joints that
+  grip (`mNumVelocityStepsOverride`) gives 9 seconds, and 35 with the weight, for four times the work on all that touches them.
+- **Consumer:** the Chain tool, and what hangs in a level.
+- **Trigger:** a level in which a chain that was struck has to hang still again within a few seconds.
+
 ## Friction of a brush
 
 - **What:** a brush cannot say its friction. All of a cell's brushes are one static body with the default, 0.2.

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "authoring/AnatomyBends.h"
+#include "authoring/AnatomyNames.h"
 
 #include <cstddef>
 #include <optional>
@@ -26,4 +27,5 @@ struct AnatomyProblem
 [[nodiscard]] std::string PastLimitText(const PastLimit& past, const PosedMoments& moments);
 
 // Each limit the second joint has moved out, by name where there are several: "40° → 62°", or "leans 30° → 41°".
-[[nodiscard]] std::vector<std::string> WideningTexts(const AnatomyJoint& from, const AnatomyJoint& to);
+[[nodiscard]] std::vector<std::string> WideningTexts(const AnatomyJoint& from, const AnatomyJoint& to,
+                                                     const LeanNames& leans = {});
