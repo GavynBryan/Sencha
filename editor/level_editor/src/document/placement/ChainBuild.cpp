@@ -82,7 +82,9 @@ private:
                      { .Kind = Plan.Settings.Kind,
                        .A = Naming(index == 0 ? Plan.From.Body : Bodies[index - 1]),
                        .B = Naming(index < Bodies.size() ? Bodies[index] : Plan.To.Body),
-                       .MaxSwing = Plan.Settings.Lean });
+                       .MaxSwing = Plan.Settings.Lean,
+                       .MaxSwingAcross = Plan.Settings.Lean,
+                       .Friction = Plan.Settings.Grip });
         }
     }
 

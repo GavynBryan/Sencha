@@ -1,5 +1,6 @@
 #include "authoring/AnatomyChanges.h"
 
+#include "authoring/AnatomyCones.h"
 #include "authoring/AnatomyFit.h"
 #include "authoring/AnatomyMirror.h"
 #include "authoring/AnatomyRoom.h"
@@ -138,7 +139,7 @@ bool SameJoint(const AnatomyJoint& a, const AnatomyJoint& b)
         return true;
     const auto near = [](float x, float y) { return std::abs(x - y) <= kSameAngle; };
     return near(a.MinTurn, b.MinTurn) && near(a.MaxTurn, b.MaxTurn)
-        && (a.Kind == AnatomyJointKind::Hinge || near(a.Swing, b.Swing));
+        && (a.Kind == AnatomyJointKind::Hinge || (near(a.Swing, b.Swing) && near(a.SwingAcross, b.SwingAcross)));
 }
 
 bool IsGuess(const AnatomyData& body, std::size_t index, const SkeletonData& skeleton, const SkeletonJointNames& names,
@@ -306,9 +307,18 @@ AnatomyData WithOppositeAlike(AnatomyData body, const SkeletonData& skeleton, st
     return body;
 }
 
-bool TurnsAlike(const AnatomyJoint& a, const AnatomyJoint& b)
+bool TurnsAboutOneAxis(const AnatomyJoint& a, const AnatomyJoint& b)
 {
     return a.Kind == b.Kind && (a.Kind == AnatomyJointKind::Stiff || a.Axis.Dot(b.Axis) >= kSameTurn);
+}
+
+bool TurnsAlike(const AnatomyJoint& a, const AnatomyJoint& b)
+{
+    if (!TurnsAboutOneAxis(a, b) || a.Kind == AnatomyJointKind::Stiff)
+        return TurnsAboutOneAxis(a, b);
+    // An oval is the same turned half way round, and a round cone however it is turned.
+    const bool turned = a.Kind == AnatomyJointKind::Cone && !(IsRound(a) && IsRound(b));
+    return !turned || std::abs(a.Toward.Dot(b.Toward)) >= kSameTurn;
 }
 
 bool IsAsGuessed(const AnatomyData& body, std::size_t part, const SkeletonData& skeleton,

@@ -18,6 +18,3 @@ void AppendBoxFill(std::vector<ColoredVertex>& triangles, const Vec3d& centre, c
 // From the middle of `circle` to its rim, round it from `from` to `to` in radians.
 void AppendSectorFill(std::vector<ColoredVertex>& triangles, const WireCircle& circle, float from, float to,
                       const Vec4& colour);
-// From `apex` to all of `rim`, both sides of it.
-void AppendConeFill(std::vector<ColoredVertex>& triangles, const Vec3d& apex, const WireCircle& rim,
-                    const Vec4& colour);

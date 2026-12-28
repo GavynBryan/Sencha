@@ -29,6 +29,11 @@ JointFault FaultOf(const JointBreakLimits& limits)
     return limits.Force >= 0.0f && limits.Torque >= 0.0f ? JointFault::None : JointFault::BreakLimit;
 }
 
+JointFault FrictionFault(float friction)
+{
+    return std::isfinite(friction) && friction >= 0.0f ? JointFault::None : JointFault::Friction;
+}
+
 // Zero is where the ends' frames agree, so limits that leave it out hold no pose the joint was made at.
 JointFault LimitsFault(float min, float max)
 {
@@ -46,6 +51,11 @@ JointFault TurnFault(float min, float max)
 {
     return min >= -kHalfTurn && max <= kHalfTurn ? JointFault::None : JointFault::LimitsTooWide;
 }
+
+JointFault LeanFault(float most)
+{
+    return most >= 0.0f && most <= kHalfTurn ? JointFault::None : JointFault::LimitsTooWide;
+}
 } // namespace
 
 JointFault FaultOf(const JointMotor& motor)
@@ -62,14 +72,16 @@ JointFault FaultOf(const FixedConstraintDesc& desc)
 
 JointFault FaultOf(const BallConstraintDesc& desc)
 {
-    return FirstFault({ FrameFault(IsUsable(desc.AnchorInA) && IsUsable(desc.AnchorInB)), FaultOf(desc.Break) });
+    return FirstFault({ FrameFault(IsUsable(desc.AnchorInA) && IsUsable(desc.AnchorInB)), FrictionFault(desc.Friction),
+                        FaultOf(desc.Break) });
 }
 
 JointFault FaultOf(const HingeConstraintDesc& desc)
 {
     return FirstFault({ FrameFault(IsUsable(desc.FrameInA) && IsUsable(desc.FrameInB)),
                         LimitsFault(desc.MinAngle, desc.MaxAngle), RoomFault(desc.MinAngle, desc.MaxAngle),
-                        TurnFault(desc.MinAngle, desc.MaxAngle), FaultOf(desc.Motor), FaultOf(desc.Break) });
+                        TurnFault(desc.MinAngle, desc.MaxAngle), FaultOf(desc.Motor), FrictionFault(desc.Friction),
+                        FaultOf(desc.Break) });
 }
 
 JointFault FaultOf(const DistanceConstraintDesc& desc)
@@ -85,15 +97,14 @@ JointFault FaultOf(const SliderConstraintDesc& desc)
 {
     return FirstFault({ FrameFault(IsUsable(desc.FrameInA) && IsUsable(desc.FrameInB)),
                         LimitsFault(desc.MinPosition, desc.MaxPosition), RoomFault(desc.MinPosition, desc.MaxPosition),
-                        FaultOf(desc.Motor), FaultOf(desc.Break) });
+                        FaultOf(desc.Motor), FrictionFault(desc.Friction), FaultOf(desc.Break) });
 }
 
 JointFault FaultOf(const SwingTwistConstraintDesc& desc)
 {
-    const bool leans = desc.MaxSwing >= 0.0f && desc.MaxSwing <= kHalfTurn;
     return FirstFault({ FrameFault(IsUsable(desc.FrameInA) && IsUsable(desc.FrameInB)),
-                        leans ? JointFault::None : JointFault::LimitsTooWide, LimitsFault(desc.MinTwist, desc.MaxTwist),
-                        TurnFault(desc.MinTwist, desc.MaxTwist), FaultOf(desc.Break) });
+                        LeanFault(desc.MaxSwing), LeanFault(desc.MaxSwingAcross), LimitsFault(desc.MinTwist, desc.MaxTwist),
+                        TurnFault(desc.MinTwist, desc.MaxTwist), FrictionFault(desc.Friction), FaultOf(desc.Break) });
 }
 
 JointFault FaultOf(const PulleyConstraintDesc& desc)
@@ -121,7 +132,8 @@ std::string_view DescribeJointFault(JointFault fault)
         "The rope has no length.",
         "The motor's target or strength is not a usable number.",
         "A break limit is below zero.",
+        "The grip is below zero, or is not a number.",
     };
-    static_assert(std::size(kText) == static_cast<std::size_t>(JointFault::BreakLimit) + 1, "a sentence for every fault");
+    static_assert(std::size(kText) == static_cast<std::size_t>(JointFault::Friction) + 1, "a sentence for every fault");
     return kText[static_cast<std::size_t>(fault)];
 }

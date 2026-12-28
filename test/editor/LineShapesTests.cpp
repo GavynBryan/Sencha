@@ -1,4 +1,6 @@
+#include "render/ConeFans.h"
 #include "render/LineShapes.h"
+#include "render/ShapeFills.h"
 
 #include <math/Angle.h>
 
@@ -76,4 +78,27 @@ TEST(LineShapes, ABoxsEdgesEndExactlyOnItsCorners)
             EXPECT_TRUE(end.Y == box.Min.Y || end.Y == box.Max.Y);
             EXPECT_TRUE(end.Z == box.Min.Z || end.Z == box.Max.Z);
         }
+}
+
+TEST(ConeFans, AFanIsFlatAndReachesItsOwnWidthEitherWay)
+{
+    const WireCone cone{ .Apex = Vec3d(1.0f, 2.0f, 3.0f), .Axis = Vec3d::Up(), .Toward = Vec3d::Right(),
+                         .Limit = { .Toward = 1.9f, .Across = 0.4f }, .Length = 2.0f };
+    for (const ConeWidth width : { ConeWidth::Toward, ConeWidth::Across })
+    {
+        std::vector<EditorLineSegment> strokes;
+        std::vector<ColoredVertex> fills;
+        AppendConeFan(strokes, fills, cone, width, true, Vec4(1.0f, 1.0f, 1.0f, 1.0f), 1.0f);
+        const Vec3d way = LeanWayOf(cone, width);
+        float furthest = 0.0f;
+        for (const ColoredVertex& corner : fills)
+        {
+            const Vec3d out = corner.Position - cone.Apex;
+            EXPECT_NEAR(out.Dot(cone.Axis.Cross(way)), 0.0f, 1e-4f);
+            if (out.Magnitude() > 0.5f * cone.Length)
+                furthest = std::max(furthest, std::atan2(std::abs(out.Dot(way)), out.Dot(cone.Axis)));
+        }
+        EXPECT_NEAR(furthest, WidthOf(cone.Limit, width), 1e-3f);
+        EXPECT_FALSE(strokes.empty());
+    }
 }

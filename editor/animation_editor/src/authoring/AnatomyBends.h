@@ -1,5 +1,7 @@
 #pragma once
 
+#include "authoring/AnatomyCones.h"
+
 #include <anatomy/AnatomyData.h>
 #include <math/Quat.h>
 
@@ -47,12 +49,12 @@ struct UsedBend
 {
     float Least = 0.0f; // about the axis, at most zero
     float Most = 0.0f;  // about the axis, at least zero
-    float Lean = 0.0f;  // of the axis itself
     std::size_t LeastAt = 0;
     std::size_t MostAt = 0;
-    std::size_t LeanAt = 0;
+    std::vector<UsedLean> Leans; // of the axis itself, the outermost
 };
-[[nodiscard]] UsedBend BendAbout(const Vec3d& axis, std::span<const Quatf> turns);
+// `toward` is the way a lean's own way is measured from, square to the axis.
+[[nodiscard]] UsedBend BendAbout(const Vec3d& axis, const Vec3d& toward, std::span<const Quatf> turns);
 // What the moments use of each part's joint. Nothing for one that hangs from nothing or is on no bone.
 [[nodiscard]] std::vector<UsedBend> BendsUsed(const AnatomyData& body,
                                               std::span<const std::optional<std::uint16_t>> bones,
@@ -81,6 +83,8 @@ struct PastLimits
 // One limit put there, or as near as leaves a hinge the least room it can be made with.
 void SetJointLimit(AnatomyJoint& joint, float AnatomyJoint::* limit, float radians);
 
+// As wide every way.
+[[nodiscard]] AnatomyJoint RoundCone(const Vec3d& axis, float minTurn, float maxTurn, float swing);
 // `along` is the way the part lies from its bone, in it. A hinge about the one axis its turns are all about, else a
 // cone, with room to spare; a modest cone where nothing turns it.
 [[nodiscard]] AnatomyJoint GuessedJoint(const Vec3d& along, std::span<const Quatf> turns);

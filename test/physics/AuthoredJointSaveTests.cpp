@@ -3,8 +3,11 @@
 #include "AuthoredJointScene.h"
 
 #include <core/json/JsonParser.h>
+#include <physics/AuthoredJoint.h>
 
 #include <gtest/gtest.h>
+
+#include <variant>
 
 namespace
 {
@@ -119,4 +122,32 @@ TEST(AuthoredJointSave, ASceneNamesTheKindAndTheEndsAndAnEmptyEndIsTheWorld)
     EXPECT_TRUE(IsWorldEnd(scene.Kept(joint).A));
     scene.Tick();
     EXPECT_TRUE(scene.IsMade(joint));
+}
+
+TEST(AuthoredJointSave, AGripAndAnOvalConeAreKeptAndAreWhatTheJointIsMadeWith)
+{
+    Scene scene;
+    const EntityId lamp = scene.Crate(Vec3d(0.0f, 4.0f, 0.0f));
+    const std::string record = R"({"PhysicsJoint": {"kind": "swing_twist", "b": ")"
+        + PersistentEntityIdToString(scene.Ref(lamp).Target)
+        + R"(", "max_swing": 0.9, "max_swing_across": 0.25, "friction": 1.5}})";
+    const EntityId joint = scene.Place(Scene::At(Vec3d(0.0f, 5.0f, 0.0f)));
+    ASSERT_TRUE(ReadEntityRecord(scene.Entities(), joint, *JsonParse(record), scene.Serializers, scene.Context));
+    const JsonValue written = WriteEntityRecord(scene.Reader(), joint, scene.Serializers, scene.Context,
+                                                { .Declared = { .Authored = true, .Saved = true } },
+                                                SceneRecordPurpose::Authoring);
+    const EntityId again = scene.Place(Scene::At(Vec3d(0.0f, 5.0f, 0.0f)));
+    ASSERT_TRUE(ReadEntityRecord(scene.Entities(), again, written, scene.Serializers, scene.Context));
+    for (const EntityId entity : { joint, again })
+    {
+        EXPECT_FLOAT_EQ(scene.Kept(entity).MaxSwing, 0.9f);
+        EXPECT_FLOAT_EQ(scene.Kept(entity).MaxSwingAcross, 0.25f);
+        EXPECT_FLOAT_EQ(scene.Kept(entity).Friction, 1.5f);
+    }
+
+    const PhysicsJoint& kept = scene.Kept(joint);
+    const auto made = std::get<SwingTwistConstraintDesc>(DescribeJoint(kept, {}, {}, Vec3d::One()));
+    EXPECT_FLOAT_EQ(made.MaxSwing, 0.9f);
+    EXPECT_FLOAT_EQ(made.MaxSwingAcross, 0.25f);
+    EXPECT_FLOAT_EQ(made.Friction, 1.5f);
 }
