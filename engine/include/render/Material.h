@@ -81,6 +81,9 @@ struct Material
     std::array<Vec4, kMaterialShaderParamCount> ShaderParams{};
 };
 
+// The roughest surface that shows anything of what is on screen: ROUGHEST_POLISHED in polished_surface.glsli.
+inline constexpr float kRoughestPolished = 0.45f;
+
 // Which pass a material draws in. Derived at the emission boundary rather than
 // stored beside AlphaMode: two fields saying the same thing can disagree, and
 // nothing validated them -- a Blend material carrying ForwardOpaque would have
@@ -95,6 +98,18 @@ struct Material
         case MaterialAlphaMode::Mask: break;
     }
     return ShaderPassId::ForwardOpaque;
+}
+
+// Whether an opaque surface of it may be smooth enough to mirror what is on screen. Neither a texture's roughness
+// nor what a shader makes of the surface is known here, so with either it may.
+[[nodiscard]] constexpr bool MayBePolished(const Material& material)
+{
+    if (ResolveMaterialPass(material) != ShaderPassId::ForwardOpaque)
+        return false;
+    if (material.Shader.IsValid())
+        return true;
+    const bool reflects = material.Shading == MaterialShading::StandardLit && material.SpecularIntensity > 0.0f;
+    return reflects && (material.RoughnessFactor < kRoughestPolished || material.OrmTextureIndex != UINT32_MAX);
 }
 
 // A decal has no thickness: the surface it lies on casts for it.

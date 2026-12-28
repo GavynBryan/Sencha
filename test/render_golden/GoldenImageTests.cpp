@@ -419,14 +419,33 @@ TEST(GoldenImage, APictureOfARoomBlursWithRoughness)
                  .ExtraArgs = "+set render.debug.view reflection_blur +set render_host.camera.pose 0,0,3.5,0,0" });
 }
 
-// A mirror shows the far wall with its sign, a block of brushed metal the same blurred, a dark floor the more the
-// flatter it is looked along, and still water the lamp above it. Paced, so that the picture has faded in by then.
+// By the picture of the room alone: a mirror shows the far wall with its sign, a block of brushed metal the same
+// blurred, a dark floor the more the flatter it is looked along. Paced, so that the picture has faded in by then.
 TEST(GoldenImage, SurfacesReflectTheRoomTheyAreIn)
 {
     CheckScene({ .Name = "reflecting_metal", .Map = "levels/golden_reflecting_surfaces",
-                 .ExtraArgs = "+set r.target_fps 60 +set render_host.camera.pose -2.6,0.2,1.2,-10,-12" });
+                 .ExtraArgs = "+set r.target_fps 60 +set render.reflections.polished_on_screen 0 "
+                              "+set render_host.camera.pose -2.6,0.2,1.2,-10,-12" });
     CheckScene({ .Name = "reflecting_floor_and_water", .Map = "levels/golden_reflecting_surfaces",
+                 .ExtraArgs = "+set r.target_fps 60 +set render.reflections.polished_on_screen 0 "
+                              "+set render_host.camera.pose 0.4,-0.6,3.6,0,-10" });
+}
+
+// The same two views, with every block standing on its own reflection in the polished floor; the brushed block as before.
+TEST(GoldenImage, APolishedSurfaceMirrorsWhatIsOnScreen)
+{
+    CheckScene({ .Name = "polished_metal_on_screen", .Map = "levels/golden_reflecting_surfaces",
+                 .ExtraArgs = "+set r.target_fps 60 +set render_host.camera.pose -2.6,0.2,1.2,-10,-12" });
+    CheckScene({ .Name = "polished_floor_on_screen", .Map = "levels/golden_reflecting_surfaces",
                  .ExtraArgs = "+set r.target_fps 60 +set render_host.camera.pose 0.4,-0.6,3.6,0,-10" });
+}
+
+// The sign stands over the reflections in the floor, wherever it is painted.
+TEST(GoldenImage, ADecalCoversWhatAPolishedFloorMirrors)
+{
+    CheckScene({ .Name = "decal_on_polished_floor", .Map = "levels/golden_reflecting_surfaces",
+                 .ExtraArgs = "+set r.target_fps 60 +set render_host.decals polished_floor "
+                              "+set render_host.camera.pose 0.4,-0.6,3.6,0,-10" });
 }
 
 // Still water shows a post, a block and the ledge right under themselves, where the room's picture alone would put them
