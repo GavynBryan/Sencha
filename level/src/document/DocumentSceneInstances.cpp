@@ -8,6 +8,7 @@
 #include "scene_source/SceneSourcePaths.h"
 
 #include <algorithm>
+#include <format>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,6 +30,35 @@ std::string EditorDocument::PlaceInProject() const
 {
     const std::string asset = SourceAssetPath();
     return asset.empty() ? std::string(GetDisplayName()) : std::string(ContentRelativePath(asset));
+}
+
+void EditorDocument::SetEnvelope(const SceneEnvelope& envelope)
+{
+    const bool composesAlike = envelope.Extends == Retained_.Extends && envelope.Includes == Retained_.Includes;
+    Projection.Harvest();
+    static_cast<SceneEnvelope&>(Retained_) = envelope;
+    if (!composesAlike)
+        Projection.Rebuild();
+    MarkDirty();
+}
+
+bool EditorDocument::CanBuildFrom(std::string_view source, std::string& error)
+{
+    const std::string own = SourceAssetPath();
+    SceneSourceCache& sources = Projection.Sources();
+    const SceneSourceDocument* document = sources.Find(source);
+    if (document == nullptr)
+    {
+        error = sources.LastError();
+        return false;
+    }
+    const std::optional<SceneCompositionResult> composed = ResolveSceneComposition(*document, sources, &error);
+    if (!composed.has_value())
+        return false;
+    if (own.empty() || (own != source && std::ranges::find(composed->Sources, own) == composed->Sources.end()))
+        return true;
+    error = std::format("'{}' is itself built from this scene", source);
+    return false;
 }
 
 bool EditorDocument::CanPlaceSceneSource(std::string_view source, std::string* error)

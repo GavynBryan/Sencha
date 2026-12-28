@@ -410,7 +410,7 @@ namespace
             CompositionReport report;
             const CompositionPolicy policy{ .Schema = &EntitySchema(), .Provenance = Options.Provenance };
             entity.Components = ::ComposeLayers<Json5Value>(baseLayer, includes, { &local, asset, nullptr }, policy,
-                                                            report, &entity.SourceComponents);
+                                                            report, &entity.SourceComponents, &entity.SourceProvenance);
             entity.Provenance = std::move(report.Provenance);
             if (entity.IsInherited)
                 entity.Overrides = std::move(local);

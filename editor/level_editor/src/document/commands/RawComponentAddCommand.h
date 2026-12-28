@@ -3,6 +3,9 @@
 #include "commands/ICommand.h"
 #include "document/EditorDocument.h"
 
+#include <core/json/JsonValue.h>
+#include <world/serialization/IComponentSerializer.h>
+
 #include <cstddef>
 #include <utility>
 #include <vector>
@@ -31,6 +34,18 @@ public:
     {
     }
 
+    // Starts at `values`, as a scene file states them, which may name assets.
+    RawComponentAddCommand(EntityId entity, ComponentId componentId, IComponentSerializer& serializer, JsonValue values,
+                           EditorScene& scene, EditorDocument& document)
+        : Entity(entity)
+        , Component(componentId)
+        , Serializer(&serializer)
+        , Values(std::move(values))
+        , Scene(scene)
+        , Document(document)
+    {
+    }
+
     void Execute() override
     {
         World& world = Scene.GetRegistry().Components;
@@ -49,7 +64,10 @@ public:
         const void* blob = (meta->Size > 0 && InitialBytes.size() == meta->Size)
             ? InitialBytes.data()
             : nullptr;
-        world.AddComponentRaw(Entity, Component, blob, meta->Size);
+        if (Serializer != nullptr)
+            (void)Document.RestoreComponent(Entity, *Serializer, Values);
+        else
+            world.AddComponentRaw(Entity, Component, blob, meta->Size);
 
         world.ComponentIdsOn(Entity, After);
         Provisioned.clear();
@@ -95,6 +113,8 @@ private:
     EntityId                 Entity;
     ComponentId              Component;
     std::vector<std::byte>   InitialBytes;
+    IComponentSerializer*    Serializer = nullptr;
+    JsonValue                Values;
     std::vector<ComponentId> Provisioned;
     std::vector<ComponentId> Before;
     std::vector<ComponentId> After;

@@ -337,8 +337,10 @@ namespace
         IComponentSerializer* serializer =
             EditorSceneSerializers().FindByJsonKey("PointLight");
         ASSERT_NE(serializer, nullptr);
-        const std::vector<std::byte> baseline =
-            host.BaselineComponentBytes(light, *serializer);
+        std::vector<std::byte> baseline;
+        ASSERT_TRUE(host.ReadBaselineComponent(light, *serializer, [&](std::span<const std::byte> bytes) {
+            baseline.assign(bytes.begin(), bytes.end());
+        }));
         ASSERT_EQ(baseline.size(), sizeof(PointLightComponent));
 
         // The baseline is the source, not the overridden live state.

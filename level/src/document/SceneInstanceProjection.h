@@ -131,8 +131,13 @@ public:
     // serializes to; null for a root, an added entity, or anything outside a
     // projection. This is what an override is measured against.
     [[nodiscard]] const Json5Value* BaselineOf(EntityId entity) const;
-    [[nodiscard]] std::vector<std::byte> BaselineComponentBytes(
-        EntityId entity, IComponentSerializer& serializer);
+    // Hands `read` one of the source's components as raw bytes. The handles in
+    // them live only during the call. False when the source has no such component.
+    bool ReadBaselineComponent(EntityId entity, IComponentSerializer& serializer,
+                               const std::function<void(std::span<const std::byte>)>& read);
+    // Where each of an inherited entity's values comes from, before this
+    // document's own changes; null for anything else.
+    [[nodiscard]] const CompositionProvenance* InheritedProvenanceOf(EntityId entity) const;
 
     // The entities a placement contributed stop being derived and become plain
     // locals; the live entities are untouched.
@@ -167,6 +172,17 @@ private:
         // The entity's components as this document loaded them -- serializer
         // shape, post-override -- so a harvest diff sees only live edits.
         Json5Value Baseline;
+        CompositionProvenance BaselineProvenance;
+    };
+
+    // An entity the document authored beneath an inherited one, and so without a parent while there is none.
+    struct HungEntity
+    {
+        PersistentEntityId Child;
+        PersistentEntityId Parent;
+        Transform3f Local = Transform3f::Identity();
+        // Where losing its parent left it.
+        Transform3f Dropped = Transform3f::Identity();
     };
 
     // The harvest's working state for one instance record, filled by the three
@@ -199,6 +215,12 @@ private:
     // The rebuild itself, with the many early exits its diagnostics need.
     // Rebuild wraps it so the announcement has one home.
     void Expand();
+    void DestroyProjected();
+    [[nodiscard]] std::vector<HungEntity> EntitiesUnderInherited() const;
+    [[nodiscard]] Transform3f LocalOf(EntityId entity) const;
+    // Puts each back beneath its parent, unless it was moved or parented since. One whose parent is gone waits for it.
+    void RehangEntities();
+    [[nodiscard]] const ProjectedElement* ElementOf(EntityId entity) const;
     [[nodiscard]] Json5Value SerializeSourceBaseline(
         const Json5Value& components, SceneSerializationContext& context);
     void HarvestProjectedElements(
@@ -223,6 +245,7 @@ private:
     std::unique_ptr<SceneSourceCache> Sources_;
     std::unordered_map<std::uint64_t, ProjectedElement> Elements;
     std::unordered_set<std::uint64_t> AbsorbedIds_;
+    std::vector<HungEntity> Hung;
     std::vector<ImportedGroup> ImportedGroups;
     SceneProjectionDiagnostics Diagnostics_;
     std::vector<std::string> ComposedFrom_;

@@ -1,0 +1,48 @@
+#pragma once
+
+#include "properties/PropertySource.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+class EditorWorkspace;
+struct SceneEnvelope;
+
+// What the open scene extends and includes, and whether it is only there to be extended or included.
+// Each edit is one undoable step.
+class SceneEnvelopeProperties final : public CommitOnlyPropertySource
+{
+public:
+    // Opens the scene at an asset path.
+    using OpenFn = std::function<bool(const std::string& scene)>;
+
+    SceneEnvelopeProperties(EditorWorkspace& workspace, OpenFn open)
+        : Workspace(workspace)
+        , Open(std::move(open))
+    {
+    }
+
+    [[nodiscard]] std::vector<PropertyNode> Nodes() const override;
+    PropertyEditResult CommitEdit(std::string_view key, std::string_view value) override;
+    PropertyEditResult Act(std::string_view key, std::string_view verb, std::string_view choice) override;
+    [[nodiscard]] std::vector<std::string> Candidates(std::string_view key) const override;
+    [[nodiscard]] std::vector<EntityReferenceChoice> ReferenceChoices(std::string_view key) const override;
+
+private:
+    PropertyEditResult Apply(SceneEnvelope edited);
+    PropertyEditResult Include(std::size_t index, std::string_view scene);
+    PropertyEditResult PutOnto(std::size_t index, std::string_view entity);
+    PropertyEditResult ActOnOnto(std::size_t index, std::string_view entity, std::string_view verb);
+    [[nodiscard]] PropertyEditResult OpenScene(const std::string& scene) const;
+    // The scene may be built from `scene`; otherwise says why not, and keeps it to show.
+    [[nodiscard]] bool Allows(std::string_view scene);
+
+    EditorWorkspace& Workspace;
+    OpenFn Open;
+    // Why the last choice was refused, shown until the scene next changes.
+    std::string Refusal;
+    std::uint64_t RefusedAt = 0;
+};

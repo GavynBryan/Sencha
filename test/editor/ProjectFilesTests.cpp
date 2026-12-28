@@ -59,6 +59,16 @@ TEST(ProjectFiles, EveryContentFileIsFoundAndNothingElse)
     EXPECT_GT(files[0].Size, 0u);
 }
 
+TEST(ProjectFiles, WhatIsOnlyEverExtendedOrIncludedSaysSo)
+{
+    ContentRoot content;
+    content.Write("prefabs/body.sscene", "{ format_version: 3, abstract: true, entities: [] }");
+    content.Write("prefabs/guard.sscene", "{ format_version: 3, entities: [] }");
+    const std::filesystem::path roots[] = { content.Root };
+    EXPECT_TRUE(FindProjectFile(roots, "asset://prefabs/body.sscene")->Abstract);
+    EXPECT_FALSE(FindProjectFile(roots, "asset://prefabs/guard.sscene")->Abstract);
+}
+
 TEST(ProjectFiles, OneFileIsFoundByItsAssetPath)
 {
     ContentRoot content;

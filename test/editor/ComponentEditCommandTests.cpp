@@ -126,6 +126,28 @@ TEST_F(ComponentEditCommandTest, RawComponentEditCommandRoundTripsBytes)
     EXPECT_EQ(world.TryGet<LocalTransform>(entity)->Value.Position, Vec3d(3.0f, 4.0f, 5.0f));
 }
 
+TEST_F(ComponentEditCommandTest, UndoingAnEditLeavesTheRestOfTheComponentAsItIsNow)
+{
+    World& world = Components();
+    const EntityId entity = Document.GetScene().CreateEntity(Vec3d::Zero());
+    const ComponentId id = world.GetComponentIdByType(ResolveComponentTypeId<LocalTransform>());
+    const std::size_t size = world.GetMeta(id)->Size;
+    std::vector<std::byte> before(size);
+    std::memcpy(before.data(), world.GetComponentRaw(entity, id), size);
+    LocalTransform moved = *world.TryGet<LocalTransform>(entity);
+    moved.Value.Position.X = 3.0f;
+    std::vector<std::byte> after(size);
+    std::memcpy(after.data(), &moved, size);
+    Commands.Execute(std::make_unique<RawComponentEditCommand>(entity, id, before, after, Document.GetScene(), Document));
+
+    // As an asset field's handle does when the asset is loaded again.
+    world.TryGet<LocalTransform>(entity)->Value.Position.Y = 7.0f;
+    Commands.Undo();
+    EXPECT_EQ(world.TryGet<LocalTransform>(entity)->Value.Position, Vec3d(0.0f, 7.0f, 0.0f));
+    Commands.Redo();
+    EXPECT_EQ(world.TryGet<LocalTransform>(entity)->Value.Position, Vec3d(3.0f, 7.0f, 0.0f));
+}
+
 // Each adapter must resolve to a component the serializer registry also knows:
 // the affordance pass pairs the two, and an adapter for a component nothing
 // serializes would never be reached.

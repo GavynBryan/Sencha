@@ -13,13 +13,13 @@
 #include <core/composition/CompositionPatch.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
-#include <cstring>
 #include <core/serialization/JsonArchive.h>
 #include <world/identity/PersistentEntityIndex.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/IComponentSerializer.h>
 #include <world/serialization/SceneSerializationContext.h>
+#include <world/transform/TransformComponents.h>
 
 #include <algorithm>
 #include <optional>
@@ -140,6 +140,14 @@ void SceneInstanceProjection::Reset()
     Elements.clear();
     AbsorbedIds_.clear();
     Diagnostics_ = SceneProjectionDiagnostics{};
+    Hung.clear();
+    const auto* index = Registry_.Components.TryGetResource<PersistentEntityIndex>();
+    if (index == nullptr)
+        return;
+    for (const SceneSourceEntity& entity : Records.Entities)
+        if (const EntityId child = index->TryResolve(entity.Id);
+            child.IsValid() && entity.Parent.IsValid() && !Scene.GetParent(child).IsValid())
+            Hung.push_back({ entity.Id, entity.Parent, LocalOf(child), LocalOf(child) });
 }
 
 void SceneInstanceProjection::Forget(SceneInstanceId instance)
@@ -213,44 +221,98 @@ Json5Value SceneInstanceProjection::SerializeSourceBaseline(
     return baseline;
 }
 
+const SceneInstanceProjection::ProjectedElement* SceneInstanceProjection::ElementOf(EntityId entity) const
+{
+    const auto* id = Registry_.Components.TryGet<PersistentIdComponent>(entity);
+    const auto found = id != nullptr ? Elements.find(id->Id.Value) : Elements.end();
+    return found != Elements.end() ? &found->second : nullptr;
+}
+
+Transform3f SceneInstanceProjection::LocalOf(EntityId entity) const
+{
+    const Transform3f* local = entity.IsValid() ? Scene.TryGetLocalTransform(entity) : nullptr;
+    return local != nullptr ? *local : Transform3f::Identity();
+}
+
+std::vector<SceneInstanceProjection::HungEntity> SceneInstanceProjection::EntitiesUnderInherited() const
+{
+    const World& world = Registry_.Components;
+    std::vector<HungEntity> hung;
+    for (const EntityId entity : Scene.GetAllEntities())
+    {
+        const auto* id = world.TryGet<PersistentIdComponent>(entity);
+        const EntityId parent = Scene.GetParent(entity);
+        if (id != nullptr && parent.IsValid() && !Elements.contains(id->Id.Value) && IsInherited(parent))
+            hung.push_back({ .Child = id->Id, .Parent = world.TryGet<PersistentIdComponent>(parent)->Id,
+                             .Local = LocalOf(entity) });
+    }
+    return hung;
+}
+
+// Leaf-up over everything the previous projection created.
+void SceneInstanceProjection::DestroyProjected()
+{
+    std::vector<HungEntity> hung = EntitiesUnderInherited();
+    std::vector<EntityId> doomed;
+    if (const auto* index =
+            Registry_.Components.TryGetResource<PersistentEntityIndex>())
+    {
+        for (const auto& [pid, element] : Elements)
+        {
+            const EntityId entity = index->TryResolve(PersistentEntityId{ pid });
+            if (entity.IsValid())
+                doomed.push_back(entity);
+        }
+    }
+    // Depth computed once per entity: the comparator runs O(n log n)
+    // times and a chain walk per call turns the sort quadratic.
+    std::vector<std::pair<std::size_t, EntityId>> byDepth;
+    byDepth.reserve(doomed.size());
+    for (EntityId entity : doomed)
+    {
+        std::size_t depth = 0;
+        for (EntityId parent = Scene.GetParent(entity);
+             parent.IsValid() && depth < doomed.size() + 1;
+             parent = Scene.GetParent(parent))
+            ++depth;
+        byDepth.emplace_back(depth, entity);
+    }
+    std::sort(byDepth.begin(), byDepth.end(),
+              [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (const auto& [depth, entity] : byDepth)
+        if (Scene.HasEntity(entity))
+            Scene.DestroyEntity(entity);
+    if (const auto* index = Registry_.Components.TryGetResource<PersistentEntityIndex>())
+        for (HungEntity& entity : hung)
+            entity.Dropped = LocalOf(index->TryResolve(entity.Child));
+    Hung.insert(Hung.end(), hung.begin(), hung.end());
+}
+
+void SceneInstanceProjection::RehangEntities()
+{
+    const auto* index = Registry_.Components.TryGetResource<PersistentEntityIndex>();
+    if (index == nullptr)
+        return;
+    std::erase_if(Hung, [&](const HungEntity& hung) {
+        const EntityId child = index->TryResolve(hung.Child);
+        if (!child.IsValid() || Scene.GetParent(child).IsValid() || !(LocalOf(child) == hung.Dropped))
+            return true;
+        const EntityId parent = index->TryResolve(hung.Parent);
+        if (!IsInherited(parent) || !Scene.SetParent(child, parent))
+            return false;
+        if (auto* local = Registry_.Components.TryGet<LocalTransform>(child))
+            local->Value = hung.Local;
+        return true;
+    });
+}
+
 void SceneInstanceProjection::Expand()
 {
     // The records must already say everything the live projection knows,
     // because the projection is about to be destroyed.
     Harvest();
 
-    // Leaf-up over everything the previous projection created.
-    {
-        std::vector<EntityId> doomed;
-        if (const auto* index =
-                Registry_.Components.TryGetResource<PersistentEntityIndex>())
-        {
-            for (const auto& [pid, element] : Elements)
-            {
-                const EntityId entity = index->TryResolve(PersistentEntityId{ pid });
-                if (entity.IsValid())
-                    doomed.push_back(entity);
-            }
-        }
-        // Depth computed once per entity: the comparator runs O(n log n)
-        // times and a chain walk per call turns the sort quadratic.
-        std::vector<std::pair<std::size_t, EntityId>> byDepth;
-        byDepth.reserve(doomed.size());
-        for (EntityId entity : doomed)
-        {
-            std::size_t depth = 0;
-            for (EntityId parent = Scene.GetParent(entity);
-                 parent.IsValid() && depth < doomed.size() + 1;
-                 parent = Scene.GetParent(parent))
-                ++depth;
-            byDepth.emplace_back(depth, entity);
-        }
-        std::sort(byDepth.begin(), byDepth.end(),
-                  [](const auto& a, const auto& b) { return a.first > b.first; });
-        for (const auto& [depth, entity] : byDepth)
-            if (Scene.HasEntity(entity))
-                Scene.DestroyEntity(entity);
-    }
+    DestroyProjected();
     Elements.clear();
     ImportedGroups.clear();
     Diagnostics_ = SceneProjectionDiagnostics{};
@@ -262,7 +324,7 @@ void SceneInstanceProjection::Expand()
     SceneSourceCache& sources = Sources();
     std::string resolveError;
     const std::optional<SceneCompositionResult> resolved =
-        ResolveSceneComposition(Records, sources, &resolveError, &Rules);
+        ResolveSceneComposition(Records, sources, &resolveError, &Rules, { .Provenance = !Records.Extends.empty() });
     if (!resolved.has_value())
     {
         if (!sources.LastError().empty())
@@ -378,6 +440,7 @@ void SceneInstanceProjection::Expand()
         if (imported.has_value())
             RenameCleanupGroup(*sourceComponents.FindMutable("brush_cook"), *imported);
         record.Baseline = SerializeSourceBaseline(sourceComponents, context);
+        record.BaselineProvenance = element.SourceProvenance;
         Elements.emplace(element.Id.Value, std::move(record));
     }
 
@@ -388,7 +451,9 @@ void SceneInstanceProjection::Expand()
     {
         for (const ResolvedSceneEntity& element : resolved->Entities)
         {
-            if (!element.Parent.IsValid())
+            const auto above = Elements.find(element.Parent.Value);
+            const bool hung = !Elements.contains(element.Id.Value) && above != Elements.end() && above->second.Inherited;
+            if (!element.Parent.IsValid() || hung)
                 continue;
             const EntityId child = index->TryResolve(element.Id);
             const EntityId parent = index->TryResolve(element.Parent);
@@ -399,6 +464,7 @@ void SceneInstanceProjection::Expand()
             }
         }
     }
+    RehangEntities();
 }
 
 bool SceneInstanceProjection::MintMissingIds()
@@ -430,24 +496,25 @@ bool SceneInstanceProjection::MintMissingIds()
 
 const Json5Value* SceneInstanceProjection::BaselineOf(EntityId entity) const
 {
-    const auto* id = Registry_.Components.TryGet<PersistentIdComponent>(entity);
-    if (id == nullptr)
-        return nullptr;
-    const auto found = Elements.find(id->Id.Value);
-    if (found == Elements.end() || found->second.Root || found->second.Added)
-        return nullptr;
-    return &found->second.Baseline;
+    const ProjectedElement* element = ElementOf(entity);
+    return element != nullptr && !element->Root && !element->Added ? &element->Baseline : nullptr;
 }
 
-std::vector<std::byte> SceneInstanceProjection::BaselineComponentBytes(
-    EntityId entity, IComponentSerializer& serializer)
+const CompositionProvenance* SceneInstanceProjection::InheritedProvenanceOf(EntityId entity) const
+{
+    const ProjectedElement* element = ElementOf(entity);
+    return element != nullptr && element->Inherited ? &element->BaselineProvenance : nullptr;
+}
+
+bool SceneInstanceProjection::ReadBaselineComponent(EntityId entity, IComponentSerializer& serializer,
+                                                    const std::function<void(std::span<const std::byte>)>& read)
 {
     const Json5Value* baseline = BaselineOf(entity);
     if (baseline == nullptr)
-        return {};
+        return false;
     const Json5Value* component = baseline->Find(serializer.JsonKey());
     if (component == nullptr)
-        return {};
+        return false;
 
     // Materialize on a scratch entity so the bytes come out of the same
     // serializer path the live entity's went in through; never tracked, so
@@ -457,21 +524,18 @@ std::vector<std::byte> SceneInstanceProjection::BaselineComponentBytes(
     serializer.RegisterStorage(Registry_);
     const JsonValue value = Json5ToJson(*component);
     JsonReadArchive archive(value);
-    std::vector<std::byte> bytes;
-    if (serializer.Load(archive, scratch, Registry_, context))
+    const bool loaded = serializer.Load(archive, scratch, Registry_, context);
+    if (loaded)
     {
         const ComponentId id =
             Registry_.Components.GetComponentIdByType(serializer.TypeId());
         const ComponentMeta* meta = Registry_.Components.GetMeta(id);
         if (const void* raw = Registry_.Components.GetComponentRaw(scratch, id);
             raw != nullptr && meta != nullptr && meta->Size > 0)
-        {
-            bytes.resize(meta->Size);
-            std::memcpy(bytes.data(), raw, meta->Size);
-        }
+            read({ static_cast<const std::byte*>(raw), meta->Size });
     }
     Registry_.Components.DestroyEntity(scratch);
-    return bytes;
+    return loaded;
 }
 
 bool SceneInstanceProjection::DependsOnSource(std::string_view assetPath) const
@@ -775,38 +839,26 @@ void SceneInstanceProjection::FoldHarvestsIntoRecords(
 
 bool SceneInstanceProjection::IsMember(EntityId entity) const
 {
-    const auto* id = Registry_.Components.TryGet<PersistentIdComponent>(entity);
-    if (id == nullptr)
-        return false;
-    const auto found = Elements.find(id->Id.Value);
-    return found != Elements.end() && !found->second.Root && !found->second.Inherited;
+    const ProjectedElement* element = ElementOf(entity);
+    return element != nullptr && !element->Root && !element->Inherited;
 }
 
 bool SceneInstanceProjection::IsInherited(EntityId entity) const
 {
-    const auto* id = Registry_.Components.TryGet<PersistentIdComponent>(entity);
-    if (id == nullptr)
-        return false;
-    const auto found = Elements.find(id->Id.Value);
-    return found != Elements.end() && found->second.Inherited;
+    const ProjectedElement* element = ElementOf(entity);
+    return element != nullptr && element->Inherited;
 }
 
 bool SceneInstanceProjection::IsRoot(EntityId entity) const
 {
-    const auto* id = Registry_.Components.TryGet<PersistentIdComponent>(entity);
-    if (id == nullptr)
-        return false;
-    const auto found = Elements.find(id->Id.Value);
-    return found != Elements.end() && found->second.Root;
+    const ProjectedElement* element = ElementOf(entity);
+    return element != nullptr && element->Root;
 }
 
 SceneInstanceId SceneInstanceProjection::OwnerOf(EntityId entity) const
 {
-    const auto* id = Registry_.Components.TryGet<PersistentIdComponent>(entity);
-    if (id == nullptr)
+    const ProjectedElement* element = ElementOf(entity);
+    if (element == nullptr || element->Path.Elements.empty() || element->Inherited)
         return {};
-    const auto found = Elements.find(id->Id.Value);
-    if (found == Elements.end() || found->second.Path.Elements.empty() || found->second.Inherited)
-        return {};
-    return SceneInstanceId{ found->second.Path.Elements.front() };
+    return SceneInstanceId{ element->Path.Elements.front() };
 }

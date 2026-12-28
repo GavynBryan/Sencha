@@ -4,6 +4,7 @@
 #include "scene_source/Json5Parser.h"
 
 #include <assets/data/DataAssetHeader.h>
+#include <assets/data/DataDefinitionStaging.h>
 #include <core/assets/AssetIdentity.h>
 #include <core/assets/AssetPath.h>
 #include <core/assets/ContentFolder.h>
@@ -34,6 +35,14 @@ std::string SubtypeOf(const std::filesystem::path& file)
     return ReadDataAssetHeader(text).Subtype;
 }
 
+// What `file` or its sidecar states about it, read as JSON5: scene sources are written in it.
+std::optional<JsonValue> ReadStatement(const std::filesystem::path& file)
+{
+    const std::optional<std::string> text = ReadProjectFileText(IdStatementOf(file));
+    const std::optional<Json5Value> root = text.has_value() ? Json5Parse(*text) : std::nullopt;
+    return root.has_value() ? std::optional(Json5ToJson(*root)) : std::nullopt;
+}
+
 ProjectFile Describe(const std::filesystem::path& root, const std::filesystem::path& file)
 {
     std::error_code ec;
@@ -45,16 +54,19 @@ ProjectFile Describe(const std::filesystem::path& root, const std::filesystem::p
     described.Modified = std::filesystem::last_write_time(file, ec);
     if (described.Extension == ".sdata")
         described.Subtype = SubtypeOf(file);
-    described.StatedId = ReadStatedId(file);
+    if (const std::optional<JsonValue> statement = ReadStatement(file))
+    {
+        described.StatedId = StatedAssetId(*statement);
+        described.Abstract = IsAbstractDataDefinition(*statement);
+    }
     return described;
 }
 } // namespace
 
 std::optional<AssetId> ReadStatedId(const std::filesystem::path& file)
 {
-    const std::optional<std::string> text = ReadProjectFileText(IdStatementOf(file));
-    const std::optional<Json5Value> root = text.has_value() ? Json5Parse(*text) : std::nullopt;
-    return root.has_value() ? StatedAssetId(Json5ToJson(*root)) : std::nullopt;
+    const std::optional<JsonValue> statement = ReadStatement(file);
+    return statement.has_value() ? StatedAssetId(*statement) : std::nullopt;
 }
 
 std::string ExtensionOf(const std::filesystem::path& file)

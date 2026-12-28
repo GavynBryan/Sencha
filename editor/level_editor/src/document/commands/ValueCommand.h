@@ -87,6 +87,13 @@ private:
         [&document](const PresentationSettingsLayer& layer) { document.SetPresentation(layer); }, document);
 }
 
+[[nodiscard]] inline std::unique_ptr<ICommand> MakeSetEnvelopeCommand(SceneEnvelope after, EditorDocument& document)
+{
+    return std::make_unique<ValueCommand<SceneEnvelope>>(
+        document.GetEnvelope(), std::move(after),
+        [&document](const SceneEnvelope& envelope) { document.SetEnvelope(envelope); }, document);
+}
+
 [[nodiscard]] inline std::unique_ptr<ICommand> MakeSetCleanupGroupsCommand(CleanupGroups before, CleanupGroups after,
                                                                            EditorDocument& document)
 {

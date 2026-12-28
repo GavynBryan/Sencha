@@ -502,11 +502,12 @@ void ApplyCompositionPatch(V& target, const V& patch, std::string_view asset, co
     composer.Merge(target, patch, policy.Schema, "$");
 }
 
-// `inherited`, when given, receives the value before the local layer.
+// `inherited` and `inheritedProvenance`, when given, receive the value before the local layer and where it came from.
 template <typename V>
 [[nodiscard]] V ComposeLayers(const CompositionLayerInput<V>* base, std::span<const CompositionLayerInput<V>> includes,
                               const CompositionLayerInput<V>& local, const CompositionPolicy& policy,
-                              CompositionReport& report, V* inherited = nullptr)
+                              CompositionReport& report, V* inherited = nullptr,
+                              CompositionProvenance* inheritedProvenance = nullptr)
 {
     using T = CompositionValueTraits<V>;
     CompositionDetail::Composer<V> composer(policy, report);
@@ -523,6 +524,8 @@ template <typename V>
     }
     if (inherited != nullptr)
         *inherited = result;
+    if (inheritedProvenance != nullptr)
+        *inheritedProvenance = report.Provenance;
     composer.Layer(CompositionLayer::Local, local.Asset, nullptr);
     composer.Merge(result, *local.Value, policy.Schema, "$");
     composer.ReportConflicts(local.Asset);

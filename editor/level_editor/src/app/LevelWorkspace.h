@@ -72,6 +72,7 @@ class DecisionAgentChecklist;
 class LightingDiagnostics;
 class HierarchyOutline;
 class PartitionOutline;
+class SceneEnvelopeProperties;
 class SceneSettingsSource;
 class GamePresentationLayer;
 class PropertyHandles;
@@ -260,6 +261,7 @@ private:
     std::unique_ptr<EntityVerbs> Entities;
     std::unique_ptr<WorldExplorer> WorldOutline;
     std::unique_ptr<PartitionOutline> Partition;
+    std::unique_ptr<SceneEnvelopeProperties> SceneEnvelopeRows;
     std::unique_ptr<SceneSettingsSource> SceneSettings;
     std::unique_ptr<HierarchyOutline> Hierarchy;
     std::unique_ptr<LightingDiagnostics> Lighting;

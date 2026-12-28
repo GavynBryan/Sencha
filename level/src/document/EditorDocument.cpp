@@ -220,21 +220,25 @@ AssetRef EditorDocument::Current(AssetRef ref) const
     return Catalog != nullptr ? Catalog->Current(std::move(ref)) : ref;
 }
 
-void EditorDocument::SettleSources(std::vector<SceneInstanceRecord>& instances) const
+void EditorDocument::SettleSources(SceneSourceDocument& document) const
 {
     // Many placements of one source settle it once.
     std::unordered_map<std::string, AssetRef> settled;
-    for (SceneInstanceRecord& instance : instances)
-    {
-        const std::string key = AssetIdToString(instance.SourceId) + instance.Source;
+    const auto settle = [&](std::string& path, AssetId& id) {
+        const std::string key = AssetIdToString(id) + path;
         auto found = settled.find(key);
         if (found == settled.end())
-            found = settled.emplace(key, CurrentInProject(Projection.ContentRoots(),
-                                                          AssetRef{ AssetType::Scene, instance.Source, instance.SourceId }))
+            found = settled.emplace(key, CurrentInProject(Projection.ContentRoots(), AssetRef{ AssetType::Scene, path, id }))
                         .first;
-        instance.Source = found->second.Path;
-        instance.SourceId = found->second.Id;
-    }
+        path = found->second.Path;
+        id = found->second.Id;
+    };
+    if (!document.Extends.empty())
+        settle(document.Extends, document.ExtendsId);
+    for (SceneFragmentInclude& include : document.Includes)
+        settle(include.Fragment, include.FragmentId);
+    for (SceneInstanceRecord& instance : document.Instances)
+        settle(instance.Source, instance.SourceId);
 }
 
 void EditorDocument::ReportUnresolvedRefs(const std::vector<SceneSourceEntity>& entities, std::string_view when) const
@@ -265,13 +269,10 @@ BrushRecord EditorDocument::CurrentMaterials(BrushRecord record) const
 SceneSourceDocument EditorDocument::BuildSceneSource() const
 {
     SceneSourceDocument out;
-    out.Extends = Retained_.Extends;
-    out.ExtendsId = Retained_.ExtendsId;
-    out.Includes = Retained_.Includes;
-    out.Abstract = Retained_.Abstract;
+    static_cast<SceneEnvelope&>(out) = Retained_;
     out.InheritedPatches = Retained_.InheritedPatches;
     out.Instances = Retained_.Instances;
-    SettleSources(out.Instances);
+    SettleSources(out);
     out.UnknownRoot = Retained_.UnknownRoot;
     out.LeadingComments = Retained_.LeadingComments;
     out.TrailingComments = Retained_.TrailingComments;
@@ -508,7 +509,7 @@ bool EditorDocument::LoadFromSceneText(std::string_view text, std::string* error
     if (std::string identityError; !Scene.ValidateIdentities(&identityError))
         return fail("scene identity is invalid: " + identityError);
 
-    SettleSources(parsed->Instances);
+    SettleSources(*parsed);
     Retained_ = std::move(*parsed);
 
     // Expand the instance records into derived entities. Not an authored

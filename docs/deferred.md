@@ -1288,25 +1288,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first prefab that includes a fragment without extending a
   base.
 
-## Kyusu authoring for prefab extends
+## Undo across a scene that was composed again
 
-- **What:** Kyusu loads, edits in place, saves and cooks a prefab that extends
-  another, but has no surface for the composition itself:
-  - choosing what a scene extends and includes, and whether it is abstract,
-    from its card (`SceneEnvelopeProperties`, an envelope command);
-  - saying in the component inspector where an inherited value came from
-    (the base or a fragment), from the resolver's provenance, which the
-    projection does not keep yet;
-  - "Revert to inherited" wording on the existing reset verbs, and Restore for
-    an inherited component removed here;
-  - the prefab explorer still lists abstract prefabs (placing one is refused).
-  Until then these members are written by hand, and Kyusu keeps them as read.
-- **Where:** `editor/level_editor/src/authoring/ComponentPropertySource.cpp`,
-  `SceneInstanceProjection` (provenance per element), `EditorDocument` (an
-  envelope setter and command), `SelectionSummary`; ported from
-  `claude/composition` 9ef2aa44 and a292c5f5.
-- **Trigger:** Kyusu authoring for prefab extends: the first designer who
-  builds a prefab chain in Kyusu rather than by hand.
+- **What:** a change to what a scene extends or includes, and placing a prefab, build the inherited or placed
+  entities again under new handles. Undo steps made before that name the old handles, so once the change itself is
+  undone, undoing further does nothing for those entities. Found by reading, not reproduced.
+- **Where:** `EditorDocument::SetEnvelope` and `SceneInstanceProjection::Expand`, and the commands in
+  `editor/level_editor/src/document/commands/` that keep an `EntityId`.
+- **Fix:** commands keep a `PersistentEntityId` and look the entity up when they run.
+- **Trigger:** a report of an undo that did nothing, or the next command that has to outlive a rebuild.
+- **Consumer:** anyone who edits a variant and then changes what it is built from.
 
 ## Prefab harvest pins
 
@@ -3341,19 +3332,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first game to ship such a document. It has to be able to say Back is its own, since a document with
   tabs wants Back to leave.
 - **Consumer:** that game's options menu.
-
-## Undo writes back an asset handle that has been unloaded
-
-- **What:** `RawComponentEditCommand` records a component's bytes, the handles in its asset fields among them.
-  Name an asset, edit another field of the same component, clear the asset so that it unloads, and undo twice: the
-  first undo loads the asset again under a new handle, and the second writes the old one over it. The field then
-  names nothing. Found by reading, not reproduced.
-- **Where:** `editor/level_editor/src/document/commands/RawComponentEditCommand.h`. It concerns every component with an
-  asset field.
-- **Fix:** leave the asset fields' bytes as they are when a snapshot is written. `AssetFieldEditCommand` already
-  records those by path.
-- **Trigger:** the next change to either command, or a report of a field that emptied after an undo.
-- **Consumer:** anyone authoring a level in Kyusu.
 
 ## Data assets are parsed when a game loads them
 

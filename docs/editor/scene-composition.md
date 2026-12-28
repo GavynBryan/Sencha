@@ -160,8 +160,8 @@ The cache lives for the call and holds one result per distinct source it read,
 so it grows with the content of that one resolve and needs no limit of its own;
 a reused source is still held to the depth where it is placed again. Component
 schemas are gathered into one entity schema per call rather than copied per
-entity. Provenance, which only tests read, is built when
-`SceneCompositionOptions::Provenance` asks for it. `SceneCompositionBench`
+entity. Provenance is built when `SceneCompositionOptions::Provenance` asks for
+it, which Kyusu does for a document that extends another. `SceneCompositionBench`
 (env-gated by `SENCHA_SCENE_COMPOSITION_BENCH_OUT`) resolves 200 and 2,000
 placements of a ten-entity prefab three documents deep; in a debug build the
 cache and these changes took it from 404 ms and 3,802 ms to 42 ms and 407 ms.
@@ -191,11 +191,29 @@ remain.
 - **Structure.** Deleting an inherited entity deletes only what the document
   authored beneath it. Reparenting one is refused. Both cases are
   `EditorDocument::IsSourced`.
-- **Abstract.** Placing an abstract scene is refused with the reason.
+- **Hung entities.** An entity the document authored beneath an inherited one
+  keeps that parent and its place on it when the base is composed again
+  (`SceneInstanceProjection::RehangEntities`). While the base no longer has the
+  parent it waits, at the root, and is hung again when the parent is back,
+  unless it was moved or given another parent since.
+- **Abstract.** An abstract scene is not offered for placing, and placing one
+  is refused with the reason.
 
-Choosing what a scene extends and includes from its card, and showing where an
-inherited value came from with revert and restore, are not built yet
-(`docs/deferred.md`, "Kyusu authoring for prefab extends").
+With nothing selected, the scene's own card says what it is built from
+(`SceneEnvelopeProperties`): the scene it extends, the fragments it includes and
+the entity each is put onto, and whether it is abstract. A choice that would make
+a cycle, or that does not compose, is refused with the reason and nothing
+changes. Each edit is one undo step (`MakeSetEnvelopeCommand`). A save settles
+these references by id, as it does placements. What does not compose later,
+because a source was edited or removed, is listed in Problems
+(`SceneCompositionProblems`).
+
+An inherited entity's card says which scene it is from. A value that differs from
+the inherited one is marked and has **Revert to inherited**, a component has
+**Revert component to inherited**, and an inherited component this scene removed
+has a row to restore it (`ComponentBaselines`). The tooltip of a value names the
+file that set it. A placed prefab's values have the same verbs, worded "Reset to
+Source".
 
 ## New from a prefab
 
