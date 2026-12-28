@@ -3,7 +3,7 @@
 #include <math/geometry/3d/Aabb3d.h>
 #include <render/ReflectedContent.h>
 #include <render/extract/Camera.h>
-#include <render/extract/LightWalk.h>
+#include <render/LightSelection.h>
 
 #include <span>
 #include <utility>
@@ -16,9 +16,8 @@ class ShadowResidency;
 class StillLights
 {
 public:
-    // After the frame's shadow slots are given out. `shadowSoftness` is the view's.
-    void Gather(const World& world, const StoragePartitionSet& partitions, const ShadowResidency& shadows,
-                float shadowSoftness);
+    // `still` are all that stand still, once the frame's shadow slots are given out.
+    void Gather(std::span<const ForwardLightCandidate> still, const ShadowResidency& shadows);
 
     [[nodiscard]] std::span<const ReflectedLight> Gathered() const { return Lights; }
 
@@ -32,7 +31,6 @@ private:
 
     void Add(ForwardLightCandidate light, const ShadowResidency& shadows);
 
-    LightWalk Walk;
     std::vector<ReflectedLight> Lights;
     // Sorted: as of this gather, and as the one before left them.
     std::vector<ShadowedLight> HaveHadShadows;

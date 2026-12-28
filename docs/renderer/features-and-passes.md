@@ -229,7 +229,8 @@ driver for `MeshForwardPass`.
 
 Draws the faces extraction chose of one room's picture, after the shadows and the linked views, and in the frame after the
 last of them blurs the picture into its slot ([reflections.md](reflections.md)). It draws the sky and then
-`MeshRenderFeature`'s opaque and decal meshes, through `ISceneViewContent`.
+`MeshRenderFeature`'s opaque and decal meshes, through `ISceneViewContent`. Kyusu runs one inside its own frame, through
+`SceneReflections`.
 
 ## `RenderQueue`
 

@@ -7,10 +7,10 @@
 #include <render/ViewScratchNeeds.h>
 #include <render/pass/LightBindings.h>
 
-ReflectionCaptureFeature::ReflectionCaptureFeature(ReflectionCaptureFrame& captures, const RenderViewFrame& main,
+ReflectionCaptureFeature::ReflectionCaptureFeature(ReflectionCaptureFrame& captures, ScratchKeptFree keptFree,
                                                    std::shared_ptr<LightBindings> bindings)
     : Captures(captures)
-    , Main(main)
+    , KeptFree(std::move(keptFree))
     , Bindings(std::move(bindings))
 {
 }
@@ -43,9 +43,7 @@ bool ReflectionCaptureFeature::CanDrawFaces() const
     if (Health->ShadowCastersDropped != 0 || Scratch->GetFailedAllocationCount() != 0)
         return false;
     const std::uint64_t alignment = Scratch->GetUniformAlignment();
-    const std::size_t mostSurfaces = Main.FlatApertures.size() + kMaxLinkedViews;
-    return FitsBesideMainView(Scratch->Room(), ScratchNeedsOf(Main, mostSurfaces, alignment), Captures.Faces(),
-                              alignment);
+    return FitsBeside(Scratch->Room(), KeptFree(alignment), Captures.Faces(), alignment);
 }
 
 void ReflectionCaptureFeature::OnDraw(const RenderFrame& frame)
@@ -90,19 +88,38 @@ void ReflectionCaptureFeature::RecordContent(const RenderFrame& frame, const Ren
 
 void ReflectionCaptureFeature::Publish(std::uint32_t drawn, std::uint32_t putOff)
 {
-    const RepeatedFailureLog::Report report = PutOffLog.EndPeriod(putOff);
-    if (Log != nullptr)
-    {
-        if (report.Started)
-            Log->Warn("Reflections wait: the frame has no scratch left over for their pictures, or dropped shadows "
-                      "they would show; counting until they are drawn");
-        if (report.Ended.has_value())
-            Log->Info("Reflections are drawn again after {} frames of waiting", report.Ended->Periods);
-    }
+    const std::uint32_t volumesWithoutCube = Captures.Schedule.VolumesWithoutSlot();
+    LogWaiting(putOff);
+    LogVolumesWithoutCube(volumesWithoutCube);
     if (Instrumentation == nullptr || Instrumentation->Stats == nullptr)
         return;
     Instrumentation->Stats->ReflectionFacesDrawn = drawn;
     Instrumentation->Stats->ReflectionFacesPutOff = putOff;
+    Instrumentation->Stats->ReflectionVolumesWithoutCube = volumesWithoutCube;
+}
+
+void ReflectionCaptureFeature::LogWaiting(std::uint32_t putOff)
+{
+    const RepeatedFailureLog::Report report = PutOffLog.EndPeriod(putOff);
+    if (Log == nullptr)
+        return;
+    if (report.Started)
+        Log->Warn("Reflections wait: the frame has no scratch left over for their pictures, or dropped shadows "
+                  "they would show; counting until they are drawn");
+    if (report.Ended.has_value())
+        Log->Info("Reflections are drawn again after {} frames of waiting", report.Ended->Periods);
+}
+
+void ReflectionCaptureFeature::LogVolumesWithoutCube(std::uint32_t volumes)
+{
+    const RepeatedFailureLog::Report report = VolumesWithoutCubeLog.EndPeriod(volumes);
+    if (Log == nullptr)
+        return;
+    if (report.Started)
+        Log->Warn("Reflection volumes without a picture: {} past the {} nearest the camera; counting until none are",
+                  volumes, kMaxReflectionCubes);
+    if (report.Ended.has_value())
+        Log->Info("Every reflection volume has a picture again after {} frames", report.Ended->Periods);
 }
 
 void ReflectionCaptureFeature::Teardown()

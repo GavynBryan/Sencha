@@ -9,7 +9,7 @@
 
 namespace
 {
-// A room with a lamp that casts a shadow, a spot lamp, a second zone, and the picture's own place.
+// A room with a lamp that casts a shadow, a spot lamp, a part of the scene round it, and the picture's own place.
 struct Room
 {
     Aabb3d Box = Aabb3d::FromCenterHalfExtent(Vec3d::Zero(), Vec3d(4.0f, 2.0f, 4.0f));
@@ -19,7 +19,7 @@ struct Room
     Vec3d LampAt = Vec3d(1.0f, 1.5f, 0.0f);
     bool LampHasItsShadow = true;
     std::uint32_t LampShadowSlot = 0;
-    std::vector<ReflectedZone> Zones{ { ZoneId{ 7 }, Aabb3d(Vec3d(-10, 0, -10), Vec3d(10, 4, 10)) } };
+    std::vector<ReflectedPart> Parts{ { 7, Aabb3d(Vec3d(-10, 0, -10), Vec3d(10, 4, 10)) } };
     RenderLightSet Settings;
     bool SpotFirst = false;
 
@@ -34,7 +34,7 @@ struct Room
         std::vector<ReflectedLight> lights{ lamp, spot };
         if (SpotFirst)
             std::ranges::reverse(lights);
-        return HashReflectedContent(Box, CapturePoint, { lights, Zones, Settings });
+        return HashReflectedContent(Box, CapturePoint, { lights, Parts, Settings });
     }
 };
 
@@ -44,8 +44,8 @@ struct Change
     std::function<void(Room&)> Make;
 };
 
-const ReflectedZone kNextDoor{ ZoneId{ 8 }, Aabb3d(Vec3d(10, 0, -10), Vec3d(30, 4, 10)) };
-const ReflectedZone kAcrossTheMap{ ZoneId{ 9 }, Aabb3d(Vec3d(500, 0, 0), Vec3d(510, 4, 10)) };
+const ReflectedPart kNextDoor{ 8, Aabb3d(Vec3d(10, 0, -10), Vec3d(30, 4, 10)) };
+const ReflectedPart kAcrossTheMap{ 9, Aabb3d(Vec3d(500, 0, 0), Vec3d(510, 4, 10)) };
 } // namespace
 
 TEST(ReflectedContent, ChangesWithAnythingThePictureShows)
@@ -72,9 +72,9 @@ TEST(ReflectedContent, ChangesWithAnythingThePictureShows)
         { "baked occlusion off", [](Room& room) { room.Settings.BakedAoEnabled = false; } },
         { "sky off", [](Room& room) { room.Settings.SkyEnabled = false; } },
         { "probes arrived", [](Room& room) { room.Settings.AddProbeVolume(GpuProbeVolume{}); } },
-        { "zone arrived", [](Room& room) { room.Zones.push_back(kNextDoor); } },
-        { "zone grew", [](Room& room) { room.Zones.front().Bounds.Max.Y += 1.0f; } },
-        { "zone left", [](Room& room) { room.Zones.clear(); } },
+        { "part arrived", [](Room& room) { room.Parts.push_back(kNextDoor); } },
+        { "part looks otherwise", [](Room& room) { ++room.Parts.front().Content; } },
+        { "part left", [](Room& room) { room.Parts.clear(); } },
     };
     const std::uint64_t before = Room{}.Hash();
     for (const Change& change : changes)
@@ -91,7 +91,7 @@ TEST(ReflectedContent, StaysAsItIsWhenThePictureWould)
         { "nothing", [](Room&) {} },
         { "lights listed the other way", [](Room& room) { room.SpotFirst = true; } },
         { "shadow in another slot", [](Room& room) { room.LampShadowSlot = 3; } },
-        { "zone out of sight", [](Room& room) { room.Zones.push_back(kAcrossTheMap); } },
+        { "part out of sight", [](Room& room) { room.Parts.push_back(kAcrossTheMap); } },
     };
     const std::uint64_t before = Room{}.Hash();
     for (const Change& change : changes)
@@ -111,12 +111,12 @@ TEST(ReflectedContent, ChangesWithTheShadowSoftnessOfEveryLight)
               HashReflectedContent(room.Box, room.CapturePoint, { {}, {}, room.Settings }));
 }
 
-TEST(ReflectedContent, DoesNotDependOnTheOrderZonesAreListedIn)
+TEST(ReflectedContent, DoesNotDependOnTheOrderPartsAreListedIn)
 {
     Room room;
-    room.Zones.push_back(kNextDoor);
+    room.Parts.push_back(kNextDoor);
     const std::uint64_t before = room.Hash();
-    std::ranges::reverse(room.Zones);
+    std::ranges::reverse(room.Parts);
     EXPECT_EQ(room.Hash(), before);
 }
 

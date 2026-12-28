@@ -19,14 +19,6 @@ namespace
     return hash;
 }
 
-[[nodiscard]] std::uint64_t HashZone(const ReflectedZone& zone)
-{
-    std::uint64_t hash = kFnv1aOffsetBasis;
-    HashFnv1aValue(hash, zone.Id.Value);
-    HashFnv1aValue(hash, zone.Bounds);
-    return hash;
-}
-
 void HashProbeVolumes(std::uint64_t& hash, const RenderLightSet& settings)
 {
     for (const GpuProbeVolume& volume : std::span(settings.ProbeVolumes).first(settings.ProbeVolumeCount))
@@ -58,11 +50,11 @@ std::uint64_t HashReflectedContent(const Aabb3d& box, const Vec3d& capturePoint,
         if (Sphere(reflected.Light.Position, reflected.Light.Range).Intersects(box))
             lights += HashLight(reflected);
 
-    std::uint64_t zones = 0;
+    std::uint64_t parts = 0;
     const Sphere seen(capturePoint, kReflectionReach);
-    for (const ReflectedZone& zone : surroundings.Zones)
-        if (seen.Intersects(zone.Bounds))
-            zones += HashZone(zone);
+    for (const ReflectedPart& part : surroundings.Parts)
+        if (seen.Intersects(part.Bounds))
+            parts += part.Content;
 
     std::uint64_t hash = kFnv1aOffsetBasis;
     HashFnv1aValue(hash, box);
@@ -70,6 +62,6 @@ std::uint64_t HashReflectedContent(const Aabb3d& box, const Vec3d& capturePoint,
     HashLightingSettings(hash, surroundings.Settings);
     HashProbeVolumes(hash, surroundings.Settings);
     HashFnv1aValue(hash, lights);
-    HashFnv1aValue(hash, zones);
+    HashFnv1aValue(hash, parts);
     return hash;
 }

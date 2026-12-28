@@ -4938,3 +4938,13 @@ or what `SENCHA_ENGINE_CONTENT` names, which is no longer passed over when nothi
 order a game mounts in. `DecodeMaterial` reads a material from bytes, and `AssetsNamedBy` lists what a cooked scene names.
 
 No save, wire, scene or cooked format changes.
+
+## v284
+
+**Kyusu's perspective viewports show the reflections of rooms.** What decides which rooms are pictured and fills the faces is
+`ReflectionCapturePlanner`, apart from the ECS walk that is left in `ReflectionCaptureExtraction`, whose `Planner()` now has
+`AppendPictured`. `StillLights::Gather` takes the still lights found rather than a World, and `ReflectedZone` is `ReflectedPart`:
+what a host hashed, and its bounds. `ReflectionCaptureFeature` takes the scratch to keep free as a function in place of the
+main view, and logs the volumes without a cube, as `DefaultRenderPipeline` did, which changes size.
+`FitsBesideMainView` is `FitsBeside`, `ScratchNeedsOf` takes a `RenderQueue` too, and `LinkedViewScratchNeeds` gains `Whole`.
+`EngineConsoleBuiltins` gains `ReadReflectionFacesPerFrame`, and `SkyRenderFeature.h` `SkyGradientOf`. No save, wire, scene or cooked format changes.

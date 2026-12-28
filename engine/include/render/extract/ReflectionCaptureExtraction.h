@@ -1,21 +1,18 @@
 #pragma once
 
+#include <ecs/CachedQuery.h>
 #include <ecs/Query.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
-#include <render/ReflectionCaptureFrame.h>
-#include <render/ReflectionVolumeComponent.h>
-#include <render/VolumePrecedence.h>
+#include <render/extract/LightWalk.h>
+#include <render/extract/ReflectionCapturePlanner.h>
 #include <render/extract/RenderExtractionSystem.h>
-#include <render/extract/StillLights.h>
 #include <world/transform/TransformComponents.h>
 
 #include <cstdint>
-#include <optional>
 #include <vector>
 
 class ProbeVolumeSet;
-class ShadowResidency;
 
 struct ReflectionCaptureInputs
 {
@@ -31,39 +28,23 @@ struct ReflectionCaptureInputs
     float Seconds = 0.0f;
 };
 
-// Finds the volumes of the frame, moves the schedule of their pictures on, and extracts the faces it asks for.
-// Needs no device. docs/renderer/reflections.md, "What a picture shows".
+// Finds in a running world what the pictures of its rooms are planned from: the volumes, the lights and meshes that
+// stand still, and the zones in sight. A world without volumes is walked for nothing else.
 class ReflectionCaptureExtraction
 {
 public:
     void Extract(const ReflectionCaptureInputs& inputs, ReflectionCaptureFrame& frame);
 
-    // Gives a view of `partitions` those of the volumes last extracted that stand there and have a picture, in
-    // order of precedence, and says whether it may reflect one now or soon.
-    void AppendPictured(const StoragePartitionSet& partitions, const ReflectionCaptureSchedule& schedule,
-                        ViewDrawn view, RenderLightSet& lights) const;
+    [[nodiscard]] const ReflectionCapturePlanner& Planner() const { return Pictures; }
 
 private:
-    struct ListedVolume
-    {
-        PlacedReflectionVolume Placed;
-        VolumePrecedence Precedence;
-        StoragePartitionId Partition;
-    };
-
     void ListVolumes(const World& world, const StoragePartitionSet& partitions);
-    // The faces are lit by the lights gathered here.
-    [[nodiscard]] ReflectedSurroundings GatherSurroundings(const ReflectionCaptureInputs& inputs);
-    void ExtractFace(const ReflectionCaptureInputs& inputs, const PlacedReflectionVolume& volume, std::uint32_t face,
-                     RenderViewFrame& view);
+    void GatherStillLights(const World& world, const StoragePartitionSet& partitions, float shadowSoftness);
 
-    const World* LastWorld = nullptr;
-    std::optional<Query<Read<WorldTransform>, Read<ReflectionVolumeComponent>>> VolumeQuery;
-    // In order of precedence.
-    std::vector<ListedVolume> Listed;
-    bool TakesPictures = false;
-    std::vector<PlacedReflectionVolume> Placed;
-    std::vector<ReflectedZone> Zones;
-    StillLights Lights;
+    ReflectionCapturePlanner Pictures;
+    CachedQuery<Query<Read<WorldTransform>, Read<ReflectionVolumeComponent>>> Volumes;
+    LightWalk Walk;
+    std::vector<ForwardLightCandidate> Lights;
+    std::vector<ReflectedPart> Zones;
     RenderExtractionSystem Meshes;
 };
