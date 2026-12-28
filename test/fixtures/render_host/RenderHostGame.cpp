@@ -452,6 +452,9 @@ struct ParticleFigureSystem
     {
     }
 
+    // Reads the count with this frame in it.
+    static void Order(SystemOrder& order) { order.After<StillShotSystem>(); }
+
     void FrameUpdate(FrameUpdateContext& ctx)
     {
         if (Figure.Path.empty() || Figure.Emitted)
