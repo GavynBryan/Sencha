@@ -1,5 +1,6 @@
 #pragma once
 
+#include "authoring/ComponentBaselines.h"
 #include "document/tools/EntityPickTool.h"
 #include "properties/AssetCandidates.h"
 #include "properties/PropertySource.h"
@@ -9,7 +10,6 @@
 #include <ecs/EntityId.h>
 
 #include <cstddef>
-#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -78,8 +78,8 @@ public:
     PropertyEditResult PreviewEditBy(std::string_view key, double delta) override;
     PropertyEditResult CommitEditBy(std::string_view key, double delta) override;
     // A component's "remove", "spread" (to the selected entities without it)
-    // and "reset", an overridden field's "reset", "add" on "components" with
-    // the component to add, or an adapter's verb.
+    // and "reset", an overridden field's "reset", a removed one's "restore",
+    // "add" on "components" with the component to add, or an adapter's verb.
     PropertyEditResult Act(std::string_view key, std::string_view verb, std::string_view choice) override;
 
     // The byte edit staged by whichever presentation began it, ended from
@@ -137,13 +137,19 @@ private:
     [[nodiscard]] EntityId SoleHolder(std::string_view adapterKey) const;
     // Whether an adapter key names one of its shared rows, which edit every holder.
     [[nodiscard]] bool IsSharedRow(const AdapterProperty& property, std::span<const EntityId> holders) const;
-    // The component as the placement's source defines it, for a member of a
-    // scene instance: empty when the source has no such component. Built on a
-    // scratch entity, so kept until the selection changes.
-    [[nodiscard]] const std::vector<std::byte>& Baseline(EntityId entity, IComponentSerializer& serializer,
-                                                         ComponentId component) const;
+    // Where a component, or one of its fields, comes from for an object a source supplies, and the way back to it.
+    void MarkSource(PropertyNode& group, IComponentSerializer& serializer, std::span<const EntityId> holders) const;
+    void MarkSource(PropertyNode& shown, IComponentSerializer& serializer, const RuntimeField& field,
+                    std::span<const EntityId> holders) const;
     [[nodiscard]] PropertyEditResult ActOnComponents(const std::vector<EntityId>& entities, std::string_view key,
                                                      std::string_view verb, std::string_view choice);
+    // What this scene did to the components no row shows: changed one shown elsewhere, or removed it.
+    void AppendUnshownChanges(std::vector<PropertyNode>& nodes, EntityId entity) const;
+    [[nodiscard]] bool IsShownElsewhere(ComponentTypeId type) const;
+    [[nodiscard]] PropertyEditResult UndoUnshownChange(std::span<const EntityId> entities, std::string_view key);
+    // One field, or the whole component when there is none.
+    [[nodiscard]] PropertyEditResult ResetToSource(std::span<const EntityId> holders, IComponentSerializer& serializer,
+                                                   const RuntimeField* field);
     [[nodiscard]] PropertyEditResult CommitAsset(const Field& field, std::string_view path);
     [[nodiscard]] bool Write(const Field& field, std::string_view value, std::byte* component) const;
     PropertyEditResult Stage(std::string_view key, const Writer& write);
@@ -162,12 +168,6 @@ private:
         EntityId Entity;
         std::vector<std::byte> Before;
     };
-    struct BaselineBytes
-    {
-        EntityId Entity;
-        ComponentId Component = InvalidComponentId;
-        std::vector<std::byte> Bytes;
-    };
 
     WorldDocument& WorldDoc;
     SelectionService& Selection;
@@ -184,7 +184,5 @@ private:
     EditorDocument* EditingDocument = nullptr;
     std::vector<Held> Holding;
 
-    // Stable addresses, so a sheet reading several holders' baselines keeps them.
-    mutable std::vector<EntityId> BaselinesFor;
-    mutable std::deque<BaselineBytes> Baselines;
+    mutable ComponentBaselines Baselines;
 };

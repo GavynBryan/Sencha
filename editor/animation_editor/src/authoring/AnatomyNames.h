@@ -1,5 +1,6 @@
 #pragma once
 
+#include <math/Quat.h>
 #include <math/geometry/3d/Transform3d.h>
 
 #include <span>
@@ -8,6 +9,7 @@
 #include <vector>
 
 struct AnatomyFit;
+struct AnatomyJoint;
 struct BoundFlesh;
 struct SkeletonData;
 
@@ -26,3 +28,12 @@ void NameGuesses(AnatomyFit& fit, std::span<const std::string> ofBones);
 [[nodiscard]] std::string PartNameFrom(std::string_view spoken);
 // "shin_r" for "shin_l", and the other way; a name with no side as it is.
 [[nodiscard]] std::string OtherSideName(std::string_view name);
+
+// The way each of a cone's widths leans, in words of the character: two that differ.
+struct LeanNames
+{
+    std::string_view Toward = "forward and back";
+    std::string_view Across = "side to side";
+};
+// `boundBone` is how the joint's bone is turned in the bind pose, the character facing the engine's forward.
+[[nodiscard]] LeanNames LeanNamesOf(const Quatf& boundBone, const AnatomyJoint& joint);

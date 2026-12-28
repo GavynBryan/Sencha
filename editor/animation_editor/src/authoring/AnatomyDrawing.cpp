@@ -17,6 +17,7 @@
 namespace
 {
 constexpr float kEdgeWidth = 1.5f;
+constexpr float kPickedEdgeWidth = 2.5f;
 constexpr float kGhostEdgeWidth = 1.0f;
 constexpr float kHangWidth = 1.5f;
 constexpr float kPickedHangWidth = 2.5f;
@@ -43,6 +44,21 @@ PartLook Fainter(PartLook look)
     return look;
 }
 
+// What is left of a part that has nothing to do with the picked one.
+PartLook SteppedBack(PartLook look)
+{
+    look.Fill.W = 0.0f;
+    look.Edge.W *= 0.35f;
+    return look;
+}
+
+// With a part picked, all but it, what it hangs from and the one that changes with it.
+bool StandsBack(const DrawnBody& body, std::size_t part)
+{
+    return body.Picked && part != *body.Picked && part != body.Across
+        && body.Reading.Body.Parts[*body.Picked].HangsFrom != static_cast<std::int16_t>(part);
+}
+
 void AppendDashes(std::vector<EditorLineSegment>& out, const Vec3d& from, const Vec3d& to, const Vec4& colour,
                   float width)
 {
@@ -62,11 +78,6 @@ void AppendLabel(AnimationStageMarks& marks, const PixelProjection& view, const 
         marks.Labels.push_back({ .At = pixel->Pixel, .Text = std::move(text), .Warns = warns });
 }
 
-Vec3d EyeOf(const PixelProjection& view)
-{
-    return view.RayThroughPixel(view.Region().Position + view.Region().Size * 0.5f).Origin;
-}
-
 void DrawShape(const CollisionShape& shape, const Transform3f& frame, const PartLook& look, float edgeWidth,
                const PixelProjection& view, AnimationStageMarks& marks)
 {
@@ -82,12 +93,13 @@ Vec3d MiddleOfGuess(const PosedCharacter& posed, const AnatomyGuess& guess)
 
 void DrawGhosts(const DrawnBody& body, const PixelProjection& view, AnimationStageMarks& marks)
 {
-    const PartLook ghost{ EditorTheme::AnatomyGhost, EditorTheme::AnatomyGhostEdge };
+    const PartLook plain{ EditorTheme::AnatomyGhost, EditorTheme::AnatomyGhostEdge };
+    const PartLook ghost = body.Picked ? SteppedBack(plain) : plain;
     for (const std::size_t index : body.Reading.Ghosts)
     {
         const AnatomyGuess& guess = body.Reading.Guess.Parts[index];
         const bool offered = std::ranges::find(body.Offered, index) != body.Offered.end();
-        DrawShape(guess.Shape, body.Posed.BoneFrame(guess.Bone), offered ? Brighter(ghost) : ghost, kGhostEdgeWidth,
+        DrawShape(guess.Shape, body.Posed.BoneFrame(guess.Bone), offered ? Brighter(plain) : ghost, kGhostEdgeWidth,
                   view, marks);
         if (!guess.AgainstSkeleton)
             continue;
@@ -113,36 +125,47 @@ void DrawHang(const DrawnBody& body, std::size_t part, AnimationStageMarks& mark
         return;
     const bool picked = body.Picked == part;
     const float width = picked ? kPickedHangWidth : kHangWidth;
-    const Vec4 colour = picked ? EditorTheme::AnatomyPickedEdge : EditorTheme::AnatomyPartEdge;
+    const PartLook plain{ EditorTheme::AnatomyPart, EditorTheme::AnatomyPartEdge };
+    const Vec4 colour = picked                  ? EditorTheme::AnatomyPickedEdge
+                        : StandsBack(body, part) ? SteppedBack(plain).Edge
+                                                 : plain.Edge;
     if (body.Reading.HangsAgainstSkeleton(body.Posed.Character, part))
         AppendDashes(marks.Strokes, *from, *to, colour, width);
     else
         marks.Strokes.push_back({ *from, *to, colour, width });
 }
 
+// The picked part is the one filled thing.
 PartLook LookOf(const DrawnBody& body, std::size_t part, std::size_t shape)
 {
     const PartLook picked{ EditorTheme::AnatomyPicked, EditorTheme::AnatomyPickedEdge };
     if (body.Picked == part)
         return body.PickedShape == shape ? picked : Fainter(picked);
-    return { EditorTheme::AnatomyPart, EditorTheme::AnatomyPartEdge };
+    PartLook other{ EditorTheme::AnatomyPart, EditorTheme::AnatomyPartEdge };
+    if (body.Picked)
+        other.Fill.W = 0.0f;
+    return other;
 }
 
 void DrawParts(const DrawnBody& body, const PixelProjection& view, AnimationStageMarks& marks)
 {
     for (std::size_t part = 0; part < body.Reading.Body.Parts.size(); ++part)
     {
-        if (!body.Reading.Bones[part])
+        if (!body.Reading.Bones[part] || (body.Alone && body.Picked != part))
             continue;
-        const bool pointed = body.Pointed == AnatomyHit{ .What = AnatomyHit::Kind::Part, .Index = part };
+        const bool picked = body.Picked == part;
+        const bool pointed = !picked && body.Pointed == AnatomyHit{ .What = AnatomyHit::Kind::Part, .Index = part };
+        const bool back = !pointed && StandsBack(body, part);
         const std::vector<AnatomyShape>& shapes = body.Reading.Body.Parts[part].Shapes;
         for (std::size_t shape = 0; shape < shapes.size(); ++shape)
         {
             const PartLook look = LookOf(body, part, shape);
             DrawShape(shapes[shape].Shape, body.Posed.BoneFrame(*body.Reading.Bones[part]),
-                      pointed && body.Picked != part ? Brighter(look) : look, kEdgeWidth, view, marks);
+                      pointed ? Brighter({ EditorTheme::AnatomyPart, look.Edge }) : back ? SteppedBack(look) : look,
+                      picked ? kPickedEdgeWidth : kEdgeWidth, view, marks);
         }
-        DrawHang(body, part, marks);
+        if (!body.Alone)
+            DrawHang(body, part, marks);
     }
 }
 
@@ -182,9 +205,16 @@ std::optional<Vec3d> MiddleOfPart(const PosedCharacter& posed, const AnatomyRead
     return at.Shapes.empty() ? frame.Position : frame.TransformPoint(at.Shapes.front().Shape.Center);
 }
 
+Vec3d EyeOf(const PixelProjection& view)
+{
+    return view.RayThroughPixel(view.Region().Position + view.Region().Size * 0.5f).Origin;
+}
+
 void DrawnBody::Draw(const PixelProjection& view, AnimationStageMarks& marks) const
 {
-    DrawGhosts(*this, view, marks);
+    if (!Alone)
+        DrawGhosts(*this, view, marks);
     DrawParts(*this, view, marks);
-    LabelParts(*this, view, marks);
+    if (!Alone)
+        LabelParts(*this, view, marks);
 }

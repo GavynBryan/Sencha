@@ -76,7 +76,7 @@ TEST(BoxMapLayout, TheLabelsOfArrowsBetweenTheSameBoxesNeverLieOnEachOther)
                                           { .Key = "again", .From = 0, .To = to, .Label = several } } };
             const std::vector<Rect2d> labels = LayOutBoxMap(map).Labels;
             EXPECT_GT(labels[0].Height(), labels[1].Height()) << "a long one is written on several lines";
-            for (const auto [one, next] : { std::pair(0u, 1u), std::pair(0u, 2u), std::pair(1u, 2u) })
+            for (const auto& [one, next] : { std::pair(0u, 1u), std::pair(0u, 2u), std::pair(1u, 2u) })
                 EXPECT_FALSE(labels[one].Overlaps(labels[next])) << one << " and " << next << " to " << to;
             for (const Rect2d& label : labels)
                 EXPECT_TRUE(to == 1u || label.Center().Y < 0.0f) << "a loop's are over its box";
@@ -217,7 +217,7 @@ TEST(BoxMapLayout, NoArrowOfAnyArrangementCrossesABoxBetweenWhereItCanGoAround)
                 EXPECT_FALSE(laid.Boxes[1].Contains(PointAlongRoute(laid.Arrows[arrow], static_cast<float>(i) / 100.0f)))
                     << arrow << " at " << i;
         }
-        for (const auto [one, next] : { std::pair(0u, 1u), std::pair(0u, 2u), std::pair(1u, 2u) })
+        for (const auto& [one, next] : { std::pair(0u, 1u), std::pair(0u, 2u), std::pair(1u, 2u) })
             EXPECT_GT((PointAlongRoute(laid.Arrows[one], 0.5f) - PointAlongRoute(laid.Arrows[next], 0.5f)).Magnitude(), 8.0f)
                 << one << " and " << next << " run apart";
     }

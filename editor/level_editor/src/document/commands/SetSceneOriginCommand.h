@@ -3,6 +3,7 @@
 #include "commands/ICommand.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/EntityByIdentity.h"
 
 #include <math/geometry/3d/Transform3d.h>
 
@@ -20,7 +21,7 @@ class SetSceneOriginCommand : public ICommand
 public:
     struct Edit
     {
-        EntityId Entity;
+        EntityByIdentity Edited;
         Transform3f Before;
         Transform3f After;
     };
@@ -36,14 +37,14 @@ public:
     void Execute() override
     {
         for (const Edit& edit : Edits)
-            Scene.SetTransform(edit.Entity, edit.After);
+            Scene.SetTransform(edit.Edited.Live(), edit.After);
         Document.MarkDirty();
     }
 
     void Undo() override
     {
         for (const Edit& edit : Edits)
-            Scene.SetTransform(edit.Entity, edit.Before);
+            Scene.SetTransform(edit.Edited.Live(), edit.Before);
         Document.MarkDirty();
     }
 
@@ -71,7 +72,7 @@ private:
             continue;
         Transform3f moved = *local;
         moved.Position = moved.Position - worldOrigin;
-        edits.push_back({ entity, *local, moved });
+        edits.push_back({ EntityByIdentity(scene, entity), *local, moved });
     }
     if (edits.empty())
         return nullptr;

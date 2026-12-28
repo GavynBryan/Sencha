@@ -22,6 +22,8 @@ enum class AbilityRefusal : std::uint8_t
     // A client's guess the prediction journal has no room to decide.
     PredictionFull,
     TagsFull,
+    // The actor's time stands still.
+    Stopped,
 };
 
 [[nodiscard]] std::string_view AbilityRefusalName(AbilityRefusal refusal);

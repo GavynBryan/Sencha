@@ -1272,6 +1272,22 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first ability variant authored as content, or the
   AbilityKit work that brings variants to the workbench.
 
+## What an object added beneath a placed prefab cannot keep
+
+- **What:** a brush authored under a placement's member is kept while the scene
+  is open, but a save writes the entity without it and the log says so. A
+  placement's `add_entities` hold components only, and a brush names a mesh in
+  the scene's own sidecar.
+  - For the same reason such an entity is no longer hidden or locked once the
+    scene is composed again.
+  - Writing it changes the scene format: the resolver has to read the mesh from
+    the document that placed it, and the cook has to follow.
+- **Where:** `StripDocumentLocal` and `KeepBrush` in
+  `level/src/document/SceneInstanceProjection.cpp`; the
+  resolver's `EmitAddedEntities` in `level/src/scene_source/SceneComposition.cpp`.
+- **Trigger:** the first prefab or level that builds onto a placed prefab with
+  brushes, or that needs an object added there hidden or locked.
+
 ## A fragment included onto a prefab's own entity
 
 - **What:** a fragment may go only onto an entity the prefab inherits.
@@ -1288,25 +1304,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first prefab that includes a fragment without extending a
   base.
 
-## Kyusu authoring for prefab extends
+## Selections in the undo history across a rebuild
 
-- **What:** Kyusu loads, edits in place, saves and cooks a prefab that extends
-  another, but has no surface for the composition itself:
-  - choosing what a scene extends and includes, and whether it is abstract,
-    from its card (`SceneEnvelopeProperties`, an envelope command);
-  - saying in the component inspector where an inherited value came from
-    (the base or a fragment), from the resolver's provenance, which the
-    projection does not keep yet;
-  - "Revert to inherited" wording on the existing reset verbs, and Restore for
-    an inherited component removed here;
-  - the prefab explorer still lists abstract prefabs (placing one is refused).
-  Until then these members are written by hand, and Kyusu keeps them as read.
-- **Where:** `editor/level_editor/src/authoring/ComponentPropertySource.cpp`,
-  `SceneInstanceProjection` (provenance per element), `EditorDocument` (an
-  envelope setter and command), `SelectionSummary`; ported from
-  `claude/composition` 9ef2aa44 and a292c5f5.
-- **Trigger:** Kyusu authoring for prefab extends: the first designer who
-  builds a prefab chain in Kyusu rather than by hand.
+- **What:** a selection step records entity handles. Composing a scene again, or undoing a delete, makes the
+  entities under new ones, so undoing to a selection from before that selects nothing. The edits themselves find
+  their entities by identity. Found by reading, not reproduced.
+- **Where:** `SelectCommand` and `SelectionSnapshot` in `editor/common/src/selection/`, which knows no scene;
+  `EntityByIdentity` in `level/src/document/`.
+- **Fix:** a selectable that carries its identity beside its handle, resolved by the workspace that owns the scene.
+- **Trigger:** the next change to what a `SelectableRef` holds, or a report of a selection lost after an undo.
+- **Consumer:** anyone who edits a variant and then changes what it is built from.
 
 ## Prefab harvest pins
 
@@ -3266,6 +3273,18 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** a level that shows a rope up close, or a game that needs thin cable. The links then
   serve as the bones of one skinned mesh, or as the points of a drawn curve.
 
+## Grip on a chain
+
+- **What:** a joint's friction brings one hanging thing to rest in seconds and a chain much later. Let go at 30 degrees, ten
+  links of 0.5 kg over two metres are asleep after 94 seconds with no grip and 16 at best, with 1 newton metre. With a weight of
+  20 kg at the end it is 92 and 51. More grip than that takes longer again.
+- **Where:** `MakeJoint` in `engine/src/physics/PhysicsJoints.cpp`; the solver's passes over an island in the backend.
+- **Impact:** a chain can be made to settle and not to stop soon. It is the solver that falls short and not the friction: with
+  four steps in a tick the same chain stops in 3.4 seconds with 5 newton metres. Four times the velocity passes for joints that
+  grip (`mNumVelocityStepsOverride`) gives 9 seconds, and 35 with the weight, for four times the work on all that touches them.
+- **Consumer:** the Chain tool, and what hangs in a level.
+- **Trigger:** a level in which a chain that was struck has to hang still again within a few seconds.
+
 ## Friction of a brush
 
 - **What:** a brush cannot say its friction. All of a cell's brushes are one static body with the default, 0.2.
@@ -3342,19 +3361,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first game to ship such a document. It has to be able to say Back is its own, since a document with
   tabs wants Back to leave.
 - **Consumer:** that game's options menu.
-
-## Undo writes back an asset handle that has been unloaded
-
-- **What:** `RawComponentEditCommand` records a component's bytes, the handles in its asset fields among them.
-  Name an asset, edit another field of the same component, clear the asset so that it unloads, and undo twice: the
-  first undo loads the asset again under a new handle, and the second writes the old one over it. The field then
-  names nothing. Found by reading, not reproduced.
-- **Where:** `editor/level_editor/src/document/commands/RawComponentEditCommand.h`. It concerns every component with an
-  asset field.
-- **Fix:** leave the asset fields' bytes as they are when a snapshot is written. `AssetFieldEditCommand` already
-  records those by path.
-- **Trigger:** the next change to either command, or a report of a field that emptied after an undo.
-- **Consumer:** anyone authoring a level in Kyusu.
 
 ## Data assets are parsed when a game loads them
 

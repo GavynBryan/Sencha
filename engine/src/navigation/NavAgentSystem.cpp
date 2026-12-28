@@ -1127,7 +1127,8 @@ void NavAgentSystem::FixedLogic(FixedLogicContext& ctx)
         state.Sweep(world, agent);
     state.Plan(world);
     for (const EntityId agent : state.Active)
-        state.Follow(world, agent);
+        if (!IsActorStopped(world, agent))
+            state.Follow(world, agent);
 
     for (const EntityId agent : state.Active)
         if (const NavAgentProgress* progress = std::as_const(world).TryGet<NavAgentProgress>(agent);

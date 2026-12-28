@@ -8,9 +8,11 @@
 
 #include <math/Angle.h>
 #include <math/geometry/3d/OrthonormalBasis.h>
+#include <math/geometry/3d/SwingTwist.h>
 
 #include <algorithm>
 #include <array>
+#include <numbers>
 #include <utility>
 #include <vector>
 
@@ -98,16 +100,47 @@ AnatomyJoint PlainJoint(AnatomyJointKind kind, const Vec3d& along)
     if (kind == AnatomyJointKind::Hinge)
         return { .Kind = kind, .Axis = OrthonormalBasisOf(along).first, .MinTurn = -kNewTurn, .MaxTurn = kNewTurn };
     if (kind == AnatomyJointKind::Cone)
-        return { .Kind = kind, .Axis = along, .MinTurn = -kNewTwist, .MaxTurn = kNewTwist, .Swing = kNewSwing };
+        return RoundCone(along, -kNewTwist, kNewTwist, kNewSwing);
     return {};
 }
 
-AnatomyJoint WidestOf(AnatomyJoint joint, const AnatomyJoint& other)
+// Of the leans a cone allows, evenly round its rim; enough of them that a cone turned another way loses no room.
+constexpr int kRimLeans = 64;
+
+UsedBend AllowedBy(const AnatomyJoint& joint)
 {
-    joint.MinTurn = std::min(joint.MinTurn, other.MinTurn);
-    joint.MaxTurn = std::max(joint.MaxTurn, other.MaxTurn);
-    joint.Swing = std::max(joint.Swing, other.Swing);
-    return joint;
+    UsedBend allowed{ .Least = joint.MinTurn, .Most = joint.MaxTurn, .Leans = {} };
+    if (joint.Kind != AnatomyJointKind::Cone)
+        return allowed;
+    for (int lean = 0; lean < kRimLeans; ++lean)
+    {
+        const float round = 2.0f * std::numbers::pi_v<float> * static_cast<float>(lean) / static_cast<float>(kRimLeans);
+        allowed.Leans.push_back({ .Lean = LeanOnRim(SwingLimitOf(joint), round) });
+    }
+    return allowed;
+}
+
+// What the joint across the middle uses, as a use of this one.
+UsedBend SeenAcross(const UsedBend& used, const AnatomyJoint& other, const Transform3f& there, const AnatomyJoint& joint,
+                    const Transform3f& here)
+{
+    const bool cone = joint.Kind == AnatomyJointKind::Cone;
+    // A cone's twist goes the other way round in the mirror.
+    UsedBend seen{ .Least = cone ? -used.Most : used.Least, .Most = cone ? -used.Least : used.Most, .Leans = {} };
+    for (const UsedLean& leant : used.Leans)
+    {
+        const Vec3d pointing = MirroredDirection(Leant(other.Axis, other.Toward, leant.Lean), there, here);
+        seen.Leans.push_back({ .Lean = LeanTo(pointing, joint.Axis, joint.Toward) });
+    }
+    return seen;
+}
+
+UsedBend Together(UsedBend used, const UsedBend& more)
+{
+    used.Least = std::min(used.Least, more.Least);
+    used.Most = std::max(used.Most, more.Most);
+    used.Leans.insert(used.Leans.end(), more.Leans.begin(), more.Leans.end());
+    return used;
 }
 } // namespace
 
@@ -268,19 +301,27 @@ AnatomyData AllowWhatClipsUse(const AnatomyCharacter& character, const AnatomyRe
 {
     AnatomyData body = reading.Body;
     AnatomyJoint& joint = body.Parts[part].Joint;
-    joint = WidenedTo(joint, reading.Used[part]);
     const std::optional<std::size_t> other = PartDoneWith(character, body, part, sides);
     if (!other)
+    {
+        joint = WidenedTo(joint, reading.Used[part]);
         return body;
+    }
     AnatomyJoint& across = body.Parts[*other].Joint;
-    across = WidenedTo(across, reading.Used[*other]);
+    // Of a round cone and an oval the oval is widened, whichever side is picked, so that neither gains room nobody uses.
+    if (IsRound(joint) && !IsRound(across))
+        return AllowWhatClipsUse(character, reading, *other, sides);
     const Transform3f& here = character.Bound[*reading.Bones[part]];
     const Transform3f& there = character.Bound[*reading.Bones[*other]];
     // Two sides that bend about different axes have no limit in common to share.
-    if (const AnatomyJoint seen = MirroredJoint(across, there, here); TurnsAlike(seen, joint))
+    if (!TurnsAboutOneAxis(MirroredJoint(across, there, here), joint))
     {
-        joint = WidestOf(joint, seen);
-        across = MirroredJoint(joint, here, there);
+        joint = WidenedTo(joint, reading.Used[part]);
+        across = WidenedTo(across, reading.Used[*other]);
+        return body;
     }
+    const UsedBend theirs = Together(reading.Used[*other], AllowedBy(across));
+    joint = WidenedTo(joint, Together(reading.Used[part], SeenAcross(theirs, across, there, joint, here)));
+    across = MirroredJoint(joint, here, there);
     return body;
 }

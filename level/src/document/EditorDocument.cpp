@@ -220,21 +220,25 @@ AssetRef EditorDocument::Current(AssetRef ref) const
     return Catalog != nullptr ? Catalog->Current(std::move(ref)) : ref;
 }
 
-void EditorDocument::SettleSources(std::vector<SceneInstanceRecord>& instances) const
+void EditorDocument::SettleSources(SceneSourceDocument& document) const
 {
     // Many placements of one source settle it once.
     std::unordered_map<std::string, AssetRef> settled;
-    for (SceneInstanceRecord& instance : instances)
-    {
-        const std::string key = AssetIdToString(instance.SourceId) + instance.Source;
+    const auto settle = [&](std::string& path, AssetId& id) {
+        const std::string key = AssetIdToString(id) + path;
         auto found = settled.find(key);
         if (found == settled.end())
-            found = settled.emplace(key, CurrentInProject(Projection.ContentRoots(),
-                                                          AssetRef{ AssetType::Scene, instance.Source, instance.SourceId }))
+            found = settled.emplace(key, CurrentInProject(Projection.ContentRoots(), AssetRef{ AssetType::Scene, path, id }))
                         .first;
-        instance.Source = found->second.Path;
-        instance.SourceId = found->second.Id;
-    }
+        path = found->second.Path;
+        id = found->second.Id;
+    };
+    if (!document.Extends.empty())
+        settle(document.Extends, document.ExtendsId);
+    for (SceneFragmentInclude& include : document.Includes)
+        settle(include.Fragment, include.FragmentId);
+    for (SceneInstanceRecord& instance : document.Instances)
+        settle(instance.Source, instance.SourceId);
 }
 
 void EditorDocument::ReportUnresolvedRefs(const std::vector<SceneSourceEntity>& entities, std::string_view when) const
@@ -265,13 +269,16 @@ BrushRecord EditorDocument::CurrentMaterials(BrushRecord record) const
 SceneSourceDocument EditorDocument::BuildSceneSource() const
 {
     SceneSourceDocument out;
-    out.Extends = Retained_.Extends;
-    out.ExtendsId = Retained_.ExtendsId;
-    out.Includes = Retained_.Includes;
-    out.Abstract = Retained_.Abstract;
+    static_cast<SceneEnvelope&>(out) = Retained_;
     out.InheritedPatches = Retained_.InheritedPatches;
     out.Instances = Retained_.Instances;
-    SettleSources(out.Instances);
+    SettleSources(out);
+    // Without a base, a parent that is not here can never come back.
+    const auto lasting = [this](PersistentEntityId parent) {
+        return !Retained_.Extends.empty() || Scene.EntityWithPersistentId(parent).IsValid() ? parent : PersistentEntityId{};
+    };
+    for (SceneInstanceRecord& instance : out.Instances)
+        instance.Parent = lasting(instance.Parent);
     out.UnknownRoot = Retained_.UnknownRoot;
     out.LeadingComments = Retained_.LeadingComments;
     out.TrailingComments = Retained_.TrailingComments;
@@ -308,16 +315,14 @@ SceneSourceDocument EditorDocument::BuildSceneSource() const
         const auto* id = world.TryGet<PersistentIdComponent>(entity);
         if (id == nullptr || !id->Id.IsValid())
             continue; // untracked interlopers have no place in the file
-        // Derived projection entities live in their instance records, and
-        // entities the harvest absorbed into add_entities live there too.
-        if (Projection.Projects(id->Id) || Projection.AbsorbedIds().contains(id->Id.Value))
+        // Derived projection entities live in their instance records, and so
+        // does what was added beneath them.
+        if (Projection.Projects(id->Id))
             continue;
 
         SceneSourceEntity record;
         record.Id = id->Id;
-        if (const EntityId parent = Scene.GetParent(entity); parent.IsValid())
-            if (const auto* parentId = world.TryGet<PersistentIdComponent>(parent))
-                record.Parent = parentId->Id;
+        record.Parent = lasting(Projection.ParentIdOf(entity));
         record.Hidden = !Scene.IsEntityVisible(entity);
         record.Locked = Scene.IsEntityLocked(entity);
         if (const BrushComponent* brush = Scene.TryGetBrush(entity))
@@ -339,25 +344,24 @@ SceneSourceDocument EditorDocument::BuildSceneSource() const
         record.Components = std::move(fresh);
         out.Entities.push_back(std::move(record));
     }
-    if (!savedMeshes.empty())
-    {
-        // Two entities may share one mesh (RestoreEntity keeps a restored
-        // brush on its shared id); the file gets each mesh once.
-        std::sort(savedMeshes.begin(), savedMeshes.end(),
-                  [](BrushId a, BrushId b) { return a.Value < b.Value; });
-        savedMeshes.erase(std::unique(savedMeshes.begin(), savedMeshes.end(),
-                                      [](BrushId a, BrushId b)
-                                      { return a.Value == b.Value; }),
-                          savedMeshes.end());
-        Json5Value meshes = Json5Value::MakeObject();
-        for (const BrushId id : savedMeshes)
-            if (const BrushRecord* record = Scene.GetBrushMeshStore().FindRecord(id))
-                meshes.Members.emplace_back(
-                    std::to_string(id.Value),
-                    Json5FromJson(BrushRecordToJson(CurrentMaterials(*record))));
-        out.BrushMeshes = std::move(meshes);
-    }
+    out.BrushMeshes = WriteBrushMeshes(std::move(savedMeshes));
     return out;
+}
+
+Json5Value EditorDocument::WriteBrushMeshes(std::vector<BrushId> ids) const
+{
+    if (ids.empty())
+        return {};
+    // Two entities may share one mesh (RestoreEntity keeps a restored brush on
+    // its shared id); the file gets each mesh once.
+    std::ranges::sort(ids, {}, &BrushId::Value);
+    const auto repeated = std::ranges::unique(ids, {}, &BrushId::Value);
+    ids.erase(repeated.begin(), repeated.end());
+    Json5Value meshes = Json5Value::MakeObject();
+    for (const BrushId id : ids)
+        if (const BrushRecord* record = Scene.GetBrushMeshStore().FindRecord(id))
+            meshes.Members.emplace_back(std::to_string(id.Value), Json5FromJson(BrushRecordToJson(CurrentMaterials(*record))));
+    return meshes;
 }
 
 CleanupGroupId EditorDocument::LevelCleanupGroupFor(CleanupGroupId id) const
@@ -508,7 +512,7 @@ bool EditorDocument::LoadFromSceneText(std::string_view text, std::string* error
     if (std::string identityError; !Scene.ValidateIdentities(&identityError))
         return fail("scene identity is invalid: " + identityError);
 
-    SettleSources(parsed->Instances);
+    SettleSources(*parsed);
     Retained_ = std::move(*parsed);
 
     // Expand the instance records into derived entities. Not an authored
@@ -701,6 +705,8 @@ bool EditorDocument::RestoreComponent(EntityId entity,
                                      IComponentSerializer& serializer,
                                      const JsonValue& snapshot)
 {
+    if (!Registry_.Components.IsAlive(entity))
+        return false;
     SceneSerializationContext context(Logging, Assets);
     serializer.RegisterStorage(Registry_);
     JsonReadArchive archive(snapshot);

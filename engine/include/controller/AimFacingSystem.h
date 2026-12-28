@@ -16,6 +16,8 @@
 // person camera orbit an entity that faces somewhere else -- that entity simply
 // does not carry the tag, and nothing has to be unwound to arrange it.
 //
+// A body whose time stands still keeps its facing while its look turns on.
+//
 // Yaw only, about the entity's own up (world/GravityFrame.h). Pitch belongs to
 // whatever presents the aim in the vertical: a lens, or an animated spine. A body
 // pitched by its look would lie on its back looking up.

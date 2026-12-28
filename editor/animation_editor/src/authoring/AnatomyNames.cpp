@@ -4,6 +4,7 @@
 #include "authoring/AnatomyMirror.h"
 #include "authoring/AnatomyNamesByPlace.h"
 
+#include <anatomy/AnatomyData.h>
 #include <anim/Skeleton.h>
 
 #include <algorithm>
@@ -173,4 +174,33 @@ std::string OtherSideName(std::string_view name)
     if (name.ends_with(kLeft))
         return plain + std::string(kRight);
     return name.ends_with(kRight) ? plain + std::string(kLeft) : plain;
+}
+
+LeanNames LeanNamesOf(const Quatf& boundBone, const AnatomyJoint& joint)
+{
+    struct Way
+    {
+        std::string_view Words;
+        Vec3d Along;
+    };
+    // Where two fit as well, the first is taken.
+    const std::array<Way, 3> ways{ { { "forward and back", Vec3d::Forward() },
+                                     { "side to side", Vec3d::Right() },
+                                     { "up and down", Vec3d::Up() } } };
+    constexpr float kAsWell = 1.0e-4f;
+    const Vec3d toward = boundBone.RotateVector(joint.Toward);
+    const Vec3d across = boundBone.RotateVector(joint.Axis.Cross(joint.Toward));
+    LeanNames names;
+    float best = 0.0f;
+    for (const Way& one : ways)
+        for (const Way& other : ways)
+        {
+            const float fit = std::abs(toward.Dot(one.Along)) + std::abs(across.Dot(other.Along));
+            if (&one != &other && fit > best + kAsWell)
+            {
+                best = fit;
+                names = { .Toward = one.Words, .Across = other.Words };
+            }
+        }
+    return names;
 }

@@ -3,6 +3,7 @@
 #include "commands/ICommand.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/EntityByIdentity.h"
 
 #include <memory>
 
@@ -18,7 +19,7 @@ class DetachSharedBrushCommand : public ICommand
 public:
     DetachSharedBrushCommand(EditorScene& scene, EditorDocument& document,
                          EntityId entity, BrushId sharedId)
-        : Scene(scene), Document(document), Entity(entity), SharedId(sharedId) {}
+        : Scene(scene), Document(document), Edited(scene, entity), SharedId(sharedId) {}
 
     void Execute() override
     {
@@ -26,13 +27,13 @@ public:
         if (shared == nullptr)
             return;
         OwnId = Scene.GetBrushMeshStore().Create(*shared);
-        Scene.SetComponent(Entity, BrushComponent{ OwnId });
+        Scene.SetComponent(Edited.Live(), BrushComponent{ OwnId });
         Document.MarkDirty();
     }
 
     void Undo() override
     {
-        Scene.SetComponent(Entity, BrushComponent{ SharedId });
+        Scene.SetComponent(Edited.Live(), BrushComponent{ SharedId });
         Scene.GetBrushMeshStore().Destroy(OwnId);
         Document.MarkDirty();
     }
@@ -40,7 +41,7 @@ public:
 private:
     EditorScene& Scene;
     EditorDocument& Document;
-    EntityId Entity;
+    EntityByIdentity Edited;
     BrushId SharedId;
     BrushId OwnId;
 };

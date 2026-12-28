@@ -86,6 +86,20 @@ TEST(Seat, TheDriversInputIsTheVehiclesControls)
     EXPECT_EQ(scene.Controls(scene.Car), (VehicleControls{ .Handbrake = 1.0f })) << "parked, not driving on";
 }
 
+TEST(Seat, ADriverWhoseTimeIsStoppedLetsTheVehicleGo)
+{
+    Driven scene;
+    scene.Stick = Vec2d(-0.25f, 0.5f);
+    scene.Tick();
+    scene.Entities().TryGet<ActorTime>(scene.Driver)->ScaleQ16 = 0;
+    scene.Tick();
+    EXPECT_EQ(scene.Controls(scene.Car), (VehicleControls{ .Handbrake = 1.0f }));
+
+    scene.Entities().TryGet<ActorTime>(scene.Driver)->ScaleQ16 = kActorTimeOne;
+    scene.Tick();
+    EXPECT_FLOAT_EQ(scene.Controls(scene.Car).Throttle, 0.5f) << "still in the seat, and driving again";
+}
+
 TEST(Seat, OnlyOneThatInputSteersDrivesByIt)
 {
     SeatScene scene;

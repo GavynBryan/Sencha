@@ -7,6 +7,7 @@
 #include "viewport/PixelProjection.h"
 
 #include <optional>
+#include <span>
 #include <vector>
 
 struct AnatomyAuthoring;
@@ -36,7 +37,8 @@ private:
     void ShowJoint(const PosedCharacter& posed, std::size_t part, const PixelProjection& view,
                    AnimationStageMarks& marks);
     // What a dragged number has come to, on its knob, over everything else that is said.
-    void ShowHandles(const PixelProjection& view, AnimationStageMarks& marks);
+    static void ShowHandles(std::span<const HandleMarks> handles, bool hotAlone, const PixelProjection& view,
+                            AnimationStageMarks& marks);
 
     AnatomyAuthoring& Body;
     // As last shown; none while it is not.

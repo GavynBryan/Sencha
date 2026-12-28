@@ -49,11 +49,21 @@ HandleShape SpreadUpward(const Transform3f& object, const Reading& reading)
                      .Largest = 179.0f };
 }
 
-HandleShape LeanFromUp(const Transform3f& object, const Reading& reading)
+HandleShape LeanFromUp(const Transform3f& object, const Vec3d& toward, const Reading& reading)
 {
-    return AngleFan{ .Apex = object.Position, .Axis = object.Up(), .Across = std::nullopt,
+    return AngleFan{ .Apex = object.Position, .Axis = object.Up(), .Across = toward,
                      .EdgeLength = kJointLimitRadius, .Side = reading.Side, .Value = reading.Value,
-                     .Smallest = 0.0f, .Largest = 180.0f };
+                     .Smallest = 0.0f, .Largest = 180.0f, .Outlined = false };
+}
+
+HandleShape LeanToTheRight(const Transform3f& object, const Reading& reading)
+{
+    return LeanFromUp(object, object.Right(), reading);
+}
+
+HandleShape LeanForward(const Transform3f& object, const Reading& reading)
+{
+    return LeanFromUp(object, object.Forward(), reading);
 }
 
 HandleShape TurnAboutUp(const Transform3f& object, const Reading& reading)
@@ -83,7 +93,8 @@ constexpr PropertyHandleRule kRules[] = {
     { "PhysicsJoint", "max_angle", TurnAboutUp, 1.0f },
     { "PhysicsJoint", "min_position", SlideAlongUp, -1.0f },
     { "PhysicsJoint", "max_position", SlideAlongUp, 1.0f },
-    { "PhysicsJoint", "max_swing", LeanFromUp },
+    { "PhysicsJoint", "max_swing", LeanToTheRight },
+    { "PhysicsJoint", "max_swing_across", LeanForward },
 };
 
 const RuntimeField* FieldNamed(const IComponentSerializer& serializer, std::string_view name)
@@ -162,6 +173,10 @@ PropertyHandles::PropertyHandles(EditorWorkspace& workspace, ComponentPropertySo
 void PropertyHandles::Publish()
 {
     Workspace.Interaction.Overlay.Handles = Edits.Publish();
+    // What the pointed knob changes is shown by the component that draws it.
+    const std::string& key = Edits.PointedKey();
+    const auto rule = std::ranges::find_if(Rules, [&](const ResolvedRule& one) { return key.ends_with("/" + one.Key); });
+    Workspace.Affordances->PointAt(rule != Rules.end() ? rule->Field->Name : std::string_view{});
 }
 
 std::vector<HandleView> PropertyHandles::Views() const

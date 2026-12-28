@@ -27,6 +27,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -381,7 +382,23 @@ TEST_F(ChainToolTest, ASwingAndTwistChainLeansAsFarAsItIsTold)
     {
         EXPECT_EQ(JointOf(entity).Kind, JointKind::SwingTwist);
         EXPECT_NEAR(JointOf(entity).MaxSwing, ToRadians(20.0f), kNear);
+        EXPECT_EQ(JointOf(entity).MaxSwingAcross, JointOf(entity).MaxSwing);
         ExpectNear(PoseOf(entity).Rotation.RotateVector(Vec3d::Up()), Vec3d::Up());
+    }
+}
+
+TEST_F(ChainToolTest, EveryJointGripsAsHardAsItIsTold)
+{
+    for (const auto& [kind, at] : { std::pair{ "Ball", Hook }, { "Swing and twist", Hook - Vec3d::Right() * 4.0f } })
+    {
+        SCOPED_TRACE(kind);
+        ASSERT_EQ(Set("joint", kind), PropertyEditResult::Applied);
+        ASSERT_EQ(Set("grip", "0.25"), PropertyEditResult::Applied);
+        Click(at);
+        const MadeChain chain = ChainUnder(Selected());
+        ASSERT_EQ(chain.Joints.size(), 10u);
+        for (const EntityId entity : chain.Joints)
+            EXPECT_FLOAT_EQ(JointOf(entity).Friction, 0.25f);
     }
 }
 

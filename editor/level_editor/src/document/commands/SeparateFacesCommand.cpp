@@ -46,39 +46,49 @@ SeparateFacesCommand::SeparateFacesCommand(EntityId source, std::vector<std::uin
     : Scene(scene)
     , Document(document)
     , Selection(selection)
-    , Source(source)
+    , Source(scene, source)
     , Faces(std::move(faces))
 {
 }
 
 void SeparateFacesCommand::Execute()
 {
+    const EntityId source = Source.Live();
+    if (!Scene.HasEntity(source))
+        return;
     if (!Captured)
     {
-        SourceBefore = *Scene.TryGetBrushMesh(Source);
+        SourceBefore = *Scene.TryGetBrushMesh(source);
         SplitFaces(SourceBefore, Faces, SourceAfter, SeparatedMesh);
         BrushValidateAndRepair(SourceAfter);
         BrushValidateAndRepair(SeparatedMesh);
         Captured = true;
     }
 
-    Scene.SetBrushMesh(Source, SourceAfter);
+    Scene.SetBrushMesh(source, SourceAfter);
     // The separated faces keep the source's modifiers: a face pulled off a
     // mirrored wall is still mirrored.
-    const BrushModifierStack* modifiers = Scene.TryGetBrushModifiers(Source);
-    Created = Scene.CreateBrushFromMesh(*Scene.TryGetWorldTransform(Source), SeparatedMesh,
-                                        modifiers != nullptr ? *modifiers : BrushModifierStack{});
+    const BrushModifierStack* modifiers = Scene.TryGetBrushModifiers(source);
+    const EntityId created = Separated.has_value()
+        ? Document.RestoreEntity(*Separated)
+        : Scene.CreateBrushFromMesh(*Scene.TryGetWorldTransform(source), SeparatedMesh,
+                                    modifiers != nullptr ? *modifiers : BrushModifierStack{});
+    Created = Scene.PersistentIdOf(created);
 
-    Selection.SetSelection({ SelectableRef::EntitySelection(Scene.GetRegistry().Id, Created) });
+    Selection.SetSelection({ SelectableRef::EntitySelection(Scene.GetRegistry().Id, created) });
     Document.MarkDirty();
 }
 
 void SeparateFacesCommand::Undo()
 {
-    Scene.DestroyEntity(Created);
-    Created = {};
-    Scene.SetBrushMesh(Source, SourceBefore);
-    Selection.SetSelection({ SelectableRef::EntitySelection(Scene.GetRegistry().Id, Source) });
+    if (const EntityId created = Scene.EntityWithPersistentId(Created); created.IsValid())
+    {
+        Separated = Document.CaptureEntity(created);
+        Scene.DestroyEntity(created);
+    }
+    const EntityId source = Source.Live();
+    Scene.SetBrushMesh(source, SourceBefore);
+    Selection.SetSelection({ SelectableRef::EntitySelection(Scene.GetRegistry().Id, source) });
     Document.MarkDirty();
 }
 

@@ -4,6 +4,7 @@
 #include <math/Vec.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/AabbCorners.h>
+#include <math/geometry/3d/SwingTwist.h>
 
 #include <algorithm>
 #include <array>
@@ -40,6 +41,28 @@ void EmitArc(const WireCircle& circle, float from, float to, int segmentsPerTurn
         emit(last, next);
         last = next;
     }
+}
+
+// A cone to draw: how far an axis may lean from `Apex`, `Length` long. `Toward` is square to `Axis`, both unit length.
+struct WireCone
+{
+    Vec3d Apex;
+    Vec3d Axis;
+    Vec3d Toward;
+    SwingLimit Limit;
+    float Length = 0.0f;
+};
+
+// The way one of its widths leans.
+[[nodiscard]] inline Vec3d LeanWayOf(const WireCone& cone, ConeWidth width)
+{
+    return width == ConeWidth::Toward ? cone.Toward : cone.Axis.Cross(cone.Toward);
+}
+
+// The flat circle one of its widths leans in, zero along the axis.
+[[nodiscard]] inline WireCircle FanOf(const WireCone& cone, ConeWidth width)
+{
+    return { .Centre = cone.Apex, .Zero = cone.Axis, .Quarter = LeanWayOf(cone, width), .Radius = cone.Length };
 }
 
 // The twelve edges between corners in the order CornersOf gives them.

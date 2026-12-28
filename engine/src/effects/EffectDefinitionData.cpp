@@ -83,10 +83,11 @@ namespace
                                               { { "target", "Target's", "Runs fast or slow with the target." },
                                                 { "simulation", "Simulation's", "Unaffected by the target's time." } }));
         DataFieldSchema timeScale = MakeDataField(DataFieldKind::Float, "time_scale", "Time scale",
-                                                  "Scales the target's time while the effect lasts; one leaves it alone.");
+                                                  "Scales the target's time while the effect lasts: one leaves it alone and "
+                                                  "zero stops it.");
         timeScale.Default = 1.0;
         timeScale.Required = false;
-        timeScale.Numeric.Minimum = 0.01;
+        timeScale.Numeric.Minimum = 0.0;
         timeScale.Numeric.Maximum = 4.0;
         schema.Root.Children.push_back(std::move(timeScale));
         schema.Root.Children.push_back(std::move(modifiers));
@@ -102,22 +103,34 @@ namespace
         return value != nullptr && value->IsNumber() ? static_cast<float>(value->AsNumber()) : fallback;
     }
 
+    // How long it lasts and whose time that is counted in. Answers what is wrong, or nothing.
+    std::string ReadTiming(const JsonValue& data, EffectDeclaration& effect)
+    {
+        const std::string_view duration = data.TextOr("duration", "instant");
+        effect.Duration = duration == "duration" ? EffectDuration::Duration
+                        : duration == "infinite" ? EffectDuration::Infinite
+                                                 : EffectDuration::Instant;
+        effect.Seconds = NumberOr(data, "seconds", 0.0f);
+        effect.Period = NumberOr(data, "period", 0.0f);
+        effect.TimeDomain = data.TextOr("time_domain", "target") == "simulation" ? EffectTimeDomain::Simulation
+                                                                                 : EffectTimeDomain::Target;
+        effect.TimeScale = NumberOr(data, "time_scale", 1.0f);
+        if (!(effect.TimeScale >= 0.0f))
+            return "$.data.time_scale A time scale is not below zero.";
+        if (effect.TimeScale == 0.0f && effect.TimeDomain == EffectTimeDomain::Target
+            && effect.Duration != EffectDuration::Infinite)
+            return "$.data.time_domain An effect that stops its target's time never ends by that time: count "
+                   "in the simulation's.";
+        if (effect.Duration == EffectDuration::Duration && effect.Seconds <= 0.0f)
+            return "$.data.seconds A Duration effect lasts for more than zero seconds.";
+        return {};
+    }
+
     DataAssetCompileResult Compile(const JsonValue& data)
     {
         auto value = std::make_shared<EffectDeclaration>();
-        const std::string_view duration = data.TextOr("duration", "instant");
-        value->Duration = duration == "duration" ? EffectDuration::Duration
-                        : duration == "infinite" ? EffectDuration::Infinite
-                                                 : EffectDuration::Instant;
-        value->Seconds = NumberOr(data, "seconds", 0.0f);
-        value->Period = NumberOr(data, "period", 0.0f);
-        value->TimeDomain = data.TextOr("time_domain", "target") == "simulation" ? EffectTimeDomain::Simulation
-                                                                                   : EffectTimeDomain::Target;
-        value->TimeScale = NumberOr(data, "time_scale", 1.0f);
-        if (!(value->TimeScale > 0.0f))
-            return { {}, {}, "$.data.time_scale A time scale is above zero." };
-        if (value->Duration == EffectDuration::Duration && value->Seconds <= 0.0f)
-            return { {}, {}, "$.data.seconds A Duration effect lasts for more than zero seconds." };
+        if (std::string error = ReadTiming(data, *value); !error.empty())
+            return { {}, {}, std::move(error) };
 
         if (const JsonValue* modifiers = data.Find("modifiers"); modifiers != nullptr && modifiers->IsArray())
         {
