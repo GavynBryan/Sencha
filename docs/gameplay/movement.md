@@ -665,6 +665,8 @@ leave it to `DilatedCharacterStepSystem`, which steps it whole through
   sweep carries it further than an undilated tick would; stair stepping, ground
   snapping and pushes behave as at normal speed, at a cost that grows with `n`
   (bounded by the hard maximum of four).
+- **Stopped** (a scale of zero): no step at all. It hangs where it is, in the air too, nothing it stood on carries it,
+  and what action producers write for it is dropped. It keeps its velocity and goes on with it when its time runs again.
 - **Carried:** the ground's carry is divided by the scale, so a dilated character on
   a moving platform rides it at the platform's speed.
 - **Gravity** is the world's, applied in the character's time: a slowed character

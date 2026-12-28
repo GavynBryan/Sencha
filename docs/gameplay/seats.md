@@ -86,7 +86,7 @@ world.SetResource(VehicleInputActions{ .Drive = move, .Handbrake = jump });
 
 Only a character that some input steers (`InputActionSourceRef`) drives by it. An AI in the seat writes
 `VehicleControls` itself, and so may anything that drives a vehicle no one sits in. When whoever drove
-gets out, dies or loses control, the handbrake goes on and everything else off.
+gets out, dies, loses control or has their time stopped, the handbrake goes on and everything else off.
 
 ## Through a link
 

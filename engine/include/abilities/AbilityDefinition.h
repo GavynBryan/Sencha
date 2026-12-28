@@ -77,6 +77,8 @@ struct AbilityOp
     CompiledVerbBinding Binding;
     std::vector<CompiledAuthoredValue> Inputs;
     std::uint8_t Targets = kAbilityNoLocal;
+    // Invoke: runs on the first of a phase's pulses and on each so many after it.
+    std::uint32_t EveryPulses = 1;
     // Lease: held until the activation ends, not until its phase does.
     bool ForActivation = false;
     // Query, Set: the local written, from `From`; and where a hit's members are in a query's answer.

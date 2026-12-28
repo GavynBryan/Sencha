@@ -4967,6 +4967,17 @@ A scene and a save now write both `max_swing` and `max_swing_across`. One that h
 across, whatever its `max_swing`; no level or save in Sencha or Loss Function has such a joint. A scene that holds
 a joint is cooked again. No wire format changes.
 
+## v286
+
+**An actor's time can be stopped from content.** An effect's `time_scale` and the `time.scale` lease take zero, and an
+effect that stops its target and ends by itself must count in the simulation's time. `IsActorStopped`
+(`time/ActorTimeSystem.h`) asks it and `AbilityRefusal::Stopped` is why such an actor starts nothing. `ability.cancel` may
+leave its `ability` out, which ends every one (`AbilityOperations::Cancel` takes an `optional`). `DecisionHooks::Turn` is
+given seconds of the agent's own time, and `TargetAim` turns in it. No save, wire, scene or cooked format changes.
+
+**A verb in an ability's pulse may run on some of its pulses.** An `invoke` in `while` takes `every_pulses`
+(`AbilityOpDecl`, `AbilityOp`: `EveryPulses`).
+
 ## v287
 
 **A turn the authority makes reaches the owner.** `FaceYaw` (`controller/Aim.h`) is a relocation in place and answers
