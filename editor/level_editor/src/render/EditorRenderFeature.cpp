@@ -657,6 +657,7 @@ void EditorRenderFeature::UpdateShadowResidency(const FrameContext& frame)
 
 void EditorRenderFeature::DrawReflections(const RenderFrame& frame)
 {
+    Reflections->Show(World.FocusDocument());
     if (std::ranges::none_of(ViewSlots, [](const ViewSlot& slot) { return ShowsGameLook(*slot.Viewport); }))
         return;
     const double now = EditorViewSeconds();

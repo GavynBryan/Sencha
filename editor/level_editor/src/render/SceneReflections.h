@@ -39,6 +39,10 @@ public:
     [[nodiscard]] bool Setup(const RenderFeatureServices& services);
     void Teardown();
 
+    // Forgets every picture if it is another document than the last: two may give a volume of each the same key. Every
+    // frame, drawn or not, since a closed document's address may be the next one's.
+    void Show(const EditorDocument& document);
+
     struct SceneShown
     {
         const EditorDocument& Document;
@@ -54,8 +58,6 @@ public:
     [[nodiscard]] const RenderLightSet& Lights() const { return LitWithPictures; }
 
 private:
-    // Forgets every picture when another document is shown: two may give a volume of each the same key.
-    void StartOverForAnotherDocument(const EditorDocument& document);
     void ListVolumes(const EditorDocument& document);
     void GatherStillLights(const SceneShown& scene);
     void Plan(const SceneShown& scene, const ReflectionCapturePace& pace);
