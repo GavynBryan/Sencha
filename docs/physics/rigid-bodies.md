@@ -9,7 +9,7 @@ body that moves:
 | `motion` | `static`, `kinematic` (moved by setting its transform, at the velocity that covers the move; pushes what is dynamic and ignores it) or `dynamic` (falls, collides, is pushed) |
 | `mass` | kilograms; zero or less takes the mass from the shape |
 | `center_of_mass_offset` | metres from the collider's centre to where a dynamic body balances; see "Centre of mass" |
-| `gravity_scale` | how much of the world's gravity a dynamic body falls with ("The world's gravity") |
+| `gravity_scale` | how much of the world's gravity a dynamic body falls with ("The world's gravity"), along its own up ("A body's own gravity") |
 | `linear_damping`, `angular_damping` | the fraction of velocity and spin lost each second |
 | `linear_velocity`, `angular_velocity` | metres and radians per second in world space; what a dynamic body starts with |
 | `asleep` | a dynamic body that does not move until something touches it |
@@ -92,15 +92,16 @@ strength").
 
 `GravityFrame` (`world/GravityFrame.h`) is the one record of which way is down for an
 entity. It holds a rotation: applied to world up, it gives the entity's up. Every character has
-one, owed by `CharacterMovement`. A projectile is given one when its up is not the World's; nothing else is. A direction
+one, owed by `CharacterMovement`. A projectile, or a body that a link turns, is given one when its up is not the World's. A direction
 alone would not do, since a turn about up needs a zero and a direction has none on the ceiling
 (`docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.1).
 
 A character stands, falls, walks, looks, aims and is drawn by it, on a wall as on the floor
 (`docs/gameplay/movement.md`, "Standing along one's own up"). A projectile falls the way whoever launched it does
 (`docs/gameplay/projectiles.md`, "Which way it falls"), and particles fall the way what gives them off does
-(`docs/particles/runtime.md`, "Which way they fall"). Rigid bodies are
-still the World's (`docs/deferred.md`, "Things that fall the World's way beside someone who does not").
+(`docs/particles/runtime.md`, "Which way they fall"). A rigid body falls by its root's ("A body's own gravity").
+What a character drops, throws or holds does not take the character's yet (`docs/deferred.md`, "Things that fall the
+World's way beside someone who does not").
 
 - **Which to ask.** `WorldGravityOf(world)` for something with no way down of its own, such as water
   or a room. `GravityOf(world, entity)` for anything that falls or stands, and `UpOf(world, entity)` where only
@@ -150,6 +151,35 @@ still the World's (`docs/deferred.md`, "Things that fall the World's way beside 
 
 It is 16 bytes on whatever has one. It is saved, authorable, predicted by the machine that
 drives the character, and sent at full precision once it is not the identity (`docs/plans/networking.md`, section 7.5).
+
+### A body's own gravity
+
+A dynamic body falls along the up of its `GravityFrame`, by its `gravity_scale` of the World's strength. Only a root carries
+a frame, so a body on a child falls as its root does (`GravityFrameOfRoot`). In play: a crate pushed in at a doorway that
+carries gravity falls to the wall behind it.
+
+`RigidBodyBinding` compares the up before each step with everything else a body was made from. Another up is set on the
+living body and wakes it, and a turn about the same up does neither. A body made again, by an edit, a zone that comes back
+or a load, takes it from its entity as it takes everything.
+
+**In the backend.** `PhysicsWorld::SetBodyGravity` gives a body its scale and its up together. The backend pulls every body one
+way, by a factor of the body's own. `BodyGravity` (`engine/src/physics/BodyGravity.h`) keeps the bodies whose up is another:
+they have a factor of zero there and are pushed their own way right before the step, those awake alone. The others are left
+to the backend, so a world where nobody's up is turned steps as it would without any of this.
+
+`GetGravityScale` and `GetUp` answer what was given, never the backend's zero. `GetFallAcceleration` answers what the two come
+to, and whatever works out a fall asks it, or `BodyGravity` inside the backend: contacts and blows through a link, buoyancy, a
+vehicle's upright, and how far a body reaches in a step at an opening.
+
+**Limits.**
+
+- Each step costs in proportion to the bodies with an up of their own (`PhysicsWorld::OwnUpCount`), one push for each that
+  is awake. There is no most.
+- A bounce is up to `restitution * g * dt` too fast, 0.16 m/s at 60 steps a second. The backend takes one step's gravity out
+  of a bounce and does not know of the push (`BodyGravity.ABounceIsFasterByNoMoreThanItsShareOfOneStepsFall`).
+- With more than one collision step, a body that wakes in the first is not pushed until the next step.
+- Debris keeps a frame it was given, and is each machine's own ("Debris"). So whoever gives it one while it plays has to
+  do so on every machine.
 
 ### A frame's rounding
 
@@ -220,8 +250,8 @@ Write the component. `RigidBodyBinding::SyncBodies` keeps what each body was mad
 the entity's `Collider`, `RigidBody` and world scale before each step, so an edit acts on the next tick. An entity
 with no `RigidBody` is looked at only when something was written near it; one with a `RigidBody` is compared every step.
 
-- **Set on the living body:** friction, restitution, collision profile, gravity scale and motion quality. A
-  different gravity scale or profile wakes it.
+- **Set on the living body:** friction, restitution, collision profile, gravity scale, up and motion quality. A
+  different gravity scale, up or profile wakes it.
 - **Made again:** for everything else, which is shape, mesh, sensor or solid, surface, motion, mass, centre of
   mass, damping, speed limit and scale. A field added to either component is in this group until `CanKeepBody` and
   `ApplySettings` say otherwise, so a forgotten one costs a rebuild and is never ignored.

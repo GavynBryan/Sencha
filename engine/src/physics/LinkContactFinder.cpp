@@ -19,11 +19,11 @@ namespace
 constexpr JPH::uint kVelocityPassesAfterCrossing = 30;
 constexpr JPH::uint kPositionPassesAfterCrossing = 4;
 
-Aabb3d BoundsOverStep(const JPH::PhysicsSystem& system, const JPH::Body& body, float dt)
+Aabb3d BoundsOverStep(const BodyGravity& falling, const JPH::Body& body, float dt)
 {
     JPH::AABox bounds = body.GetWorldSpaceBounds();
     JPH::AABox moved = bounds;
-    moved.Translate(TravelOf(system, body, dt));
+    moved.Translate(TravelOf(falling, body, dt));
     bounds.Encapsulate(moved);
     return FromJph(bounds);
 }
@@ -87,7 +87,7 @@ float LinkContactFinder::FarthestTravel(float dt) const
     const JPH::uint32 count = World.System.GetNumActiveBodies(JPH::EBodyType::RigidBody);
     float farthest = 0.0f;
     for (const JPH::BodyID id : std::span(awake, count))
-        farthest = std::max(farthest, TravelOf(World.System, *BodyOf(World, FromJph(id)), dt).Length());
+        farthest = std::max(farthest, TravelOf(World.Falling, *BodyOf(World, FromJph(id)), dt).Length());
     return farthest;
 }
 
@@ -98,7 +98,7 @@ void LinkContactFinder::CollectPairs(const BodyInOpening& through, float dt, std
         return;
     const JPH::PhysicsSettings& settings = World.System.GetPhysicsSettings();
     const float ahead = settings.mSpeculativeContactDistance;
-    const Aabb3d bounds = BoundsOverStep(World.System, *first, dt);
+    const Aabb3d bounds = BoundsOverStep(World.Falling, *first, dt);
     if (!BoxTouchesAperture(through.Entry, bounds, ahead, settings.mPenetrationSlop))
         return;
     if (!farthest)
@@ -110,7 +110,7 @@ void LinkContactFinder::CollectPairs(const BodyInOpening& through, float dt, std
     for (const JPH::BodyID id : World.BodiesInBox(around, MovingLayersOnly{}))
     {
         const JPH::Body& second = *BodyOf(World, FromJph(id));
-        if (MayMeet(*first, second) && carried.Overlaps(ToJph(BoundsOverStep(World.System, second, dt))))
+        if (MayMeet(*first, second) && carried.Overlaps(ToJph(BoundsOverStep(World.Falling, second, dt))))
             AddPair(through, FromJph(id));
     }
 }
@@ -172,7 +172,7 @@ void LinkContactFinder::UpdateOrAddContact(const LinkedPair& pair, const FoundLi
         Contacts.push_back({ .Second = FromJph(pair.Second.GetID()),
                              .FirstPart = found.FirstPart,
                              .SecondPart = found.SecondPart,
-                             .Backend = new LinkContact(pair.First, pair.Second, World.System) });
+                             .Backend = new LinkContact(pair.First, pair.Second, World.System, World.Falling) });
         World.System.AddConstraint(Contacts.back().Backend);
         held = std::prev(Contacts.end());
     }

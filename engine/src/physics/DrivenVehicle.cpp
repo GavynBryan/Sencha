@@ -224,8 +224,9 @@ void Work(const TrackDrive& drive, const VehicleControls& controls, const Pedals
 } // namespace
 
 DrivenVehicle::DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings,
-                             const BodyPairFilters& filters)
+                             const BodyPairFilters& filters, const BodyGravity& gravity)
     : JPH::VehicleConstraint(chassis, settings)
+    , Gravity(gravity)
     , Drives(WheelDrive{ static_cast<JPH::WheeledVehicleController*>(GetController()) })
     , Bare(chassis.GetShape())
     , MaxLean(settings.mMaxPitchRollAngle)
@@ -234,8 +235,10 @@ DrivenVehicle::DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSet
 }
 
 DrivenVehicle::DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings,
-                             const BodyPairFilters& filters, const TrackSteering& steering)
+                             const BodyPairFilters& filters, const BodyGravity& gravity,
+                             const TrackSteering& steering)
     : JPH::VehicleConstraint(chassis, settings)
+    , Gravity(gravity)
     , Drives(TrackDrive{ static_cast<JPH::TrackedVehicleController*>(GetController()), steering })
     , Bare(chassis.GetShape())
     , MaxLean(settings.mMaxPitchRollAngle)
@@ -254,9 +257,9 @@ void DrivenVehicle::PrepareStep(const BodyPairFilters& filters)
     // Anything else staggers the casts by body id, which differs between two worlds.
     SetNumStepsBetweenCollisionTestActive(1);
     SetNumStepsBetweenCollisionTestInactive(1);
-    SetPreStepCallback([this](JPH::VehicleConstraint&, const JPH::PhysicsStepListenerContext& context) {
-        LimitLean(*context.mPhysicsSystem);
-        LendGravity(*context.mPhysicsSystem);
+    SetPreStepCallback([this](JPH::VehicleConstraint&, const JPH::PhysicsStepListenerContext&) {
+        LimitLean();
+        LendGravity();
     });
     SetPostCollideCallback([this](JPH::VehicleConstraint&, const JPH::PhysicsStepListenerContext&) {
         TakeBackGravity();
@@ -298,17 +301,19 @@ void DrivenVehicle::WorkPedals()
     std::visit([&](const auto& drive) { Work(drive, Controls, pedals, going); }, Drives);
 }
 
-void DrivenVehicle::LimitLean(const JPH::PhysicsSystem& system)
+void DrivenVehicle::LimitLean()
 {
-    const JPH::Vec3 falling = GetVehicleBody()->GetMotionProperties()->GetGravityFactor() * system.GetGravity();
-    SetMaxPitchRollAngle(falling == JPH::Vec3::sZero() ? JPH::JPH_PI : MaxLean);
+    const bool falls = Gravity.AccelerationOf(*GetVehicleBody()) != JPH::Vec3::sZero();
+    SetMaxPitchRollAngle(falls ? MaxLean : JPH::JPH_PI);
 }
 
-void DrivenVehicle::LendGravity(const JPH::PhysicsSystem& system)
+void DrivenVehicle::LendGravity()
 {
-    LentGravityScale = GetVehicleBody()->GetMotionProperties()->GetGravityFactor();
-    if (LentGravityScale < 0.0f)
-        OverrideGravity(LentGravityScale * system.GetGravity());
+    const JPH::Vec3 falling = Gravity.AccelerationOf(*GetVehicleBody());
+    FactorBeforeLending = GetVehicleBody()->GetMotionProperties()->GetGravityFactor();
+    const bool fallsTheWorldsWay = FactorBeforeLending > 0.0f;
+    if (!fallsTheWorldsWay && falling != JPH::Vec3::sZero())
+        OverrideGravity(falling);
 }
 
 void DrivenVehicle::TakeBackGravity()
@@ -319,7 +324,7 @@ void DrivenVehicle::TakeBackGravity()
     if (chassis.IsActive())
         chassis.AddForce(-GetGravityOverride() / chassis.GetMotionProperties()->GetInverseMass());
     ResetGravityOverride(); // which also sets the scale to one
-    chassis.GetMotionProperties()->SetGravityFactor(LentGravityScale);
+    chassis.GetMotionProperties()->SetGravityFactor(FactorBeforeLending);
 }
 
 // Along the way it faces, over what its wheels stand on: a car on a moving deck stands still on it.

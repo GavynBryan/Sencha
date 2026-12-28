@@ -130,7 +130,7 @@ JPH::VehicleConstraintSettings SettingsFor(float maxLean)
     return settings;
 }
 
-DrivenVehicle* MakeVehicle(const WheeledVehicleDesc& desc, JPH::Body& chassis, const BodyPairFilters& filters)
+DrivenVehicle* MakeVehicle(const WheeledVehicleDesc& desc, JPH::Body& chassis, const PhysicsWorldImpl& world)
 {
     JPH::VehicleConstraintSettings settings = SettingsFor(desc.MaxLean);
     for (const VehicleWheelDesc& wheel : desc.Wheels)
@@ -140,10 +140,10 @@ DrivenVehicle* MakeVehicle(const WheeledVehicleDesc& desc, JPH::Body& chassis, c
     SetEngine(drive->mEngine, desc.Engine);
     SetGears(drive->mTransmission, desc.Gears);
     SetDifferentials(*drive, desc);
-    return new DrivenVehicle(chassis, settings, filters);
+    return new DrivenVehicle(chassis, settings, world.PairFilters, world.Falling);
 }
 
-DrivenVehicle* MakeVehicle(const TrackedVehicleDesc& desc, JPH::Body& chassis, const BodyPairFilters& filters)
+DrivenVehicle* MakeVehicle(const TrackedVehicleDesc& desc, JPH::Body& chassis, const PhysicsWorldImpl& world)
 {
     JPH::VehicleConstraintSettings settings = SettingsFor(desc.MaxLean);
     auto* const drive = new JPH::TrackedVehicleControllerSettings;
@@ -152,7 +152,7 @@ DrivenVehicle* MakeVehicle(const TrackedVehicleDesc& desc, JPH::Body& chassis, c
     SetGears(drive->mTransmission, desc.Gears);
     AddTrack(settings, drive->mTracks[static_cast<int>(JPH::ETrackSide::Left)], desc.Left);
     AddTrack(settings, drive->mTracks[static_cast<int>(JPH::ETrackSide::Right)], desc.Right);
-    return new DrivenVehicle(chassis, settings, filters,
+    return new DrivenVehicle(chassis, settings, world.PairFilters, world.Falling,
                              TrackSteering{ .InnerTrackSpeed = desc.InnerTrackSpeed, .PivotSpeed = desc.PivotSpeed });
 }
 
@@ -171,7 +171,7 @@ PhysicsConstraintId AddVehicle(PhysicsWorld& world, const Desc& desc)
     if (FaultOf(desc) == VehicleFault::None && world.CanCarryVehicle(desc.Chassis))
     {
         const JPH::BodyLockWrite lock(impl.System.GetBodyLockInterface(), ToJph(desc.Chassis));
-        vehicle = MakeVehicle(desc, lock.GetBody(), impl.PairFilters);
+        vehicle = MakeVehicle(desc, lock.GetBody(), impl);
     }
     if (vehicle == nullptr)
     {

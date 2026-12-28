@@ -10,6 +10,8 @@
 #include <Jolt/Physics/Constraints/TwoBodyConstraint.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 
+class BodyGravity;
+
 // One flat patch of contact, as found before a step. The second body's space is the one it is in; the first
 // is carried there by the link.
 struct LinkContactPatch
@@ -34,7 +36,7 @@ class LinkContact final : public JPH::TwoBodyConstraint
 public:
     JPH_OVERRIDE_NEW_DELETE
 
-    LinkContact(JPH::Body& first, JPH::Body& second, const JPH::PhysicsSystem& system);
+    LinkContact(JPH::Body& first, JPH::Body& second, const JPH::PhysicsSystem& system, const BodyGravity& falling);
 
     // Before the step of `stepSeconds` that solves it, from where the bodies are and how they move. A point near one
     // of the last step's starts with that one's impulses.
@@ -119,6 +121,7 @@ private:
     bool SolveFriction(Point& point) const;
 
     const JPH::PhysicsSystem& System;
+    const BodyGravity& Falling;
     JPH::RMat44 FirstToSecond = JPH::RMat44::sIdentity();
     JPH::RVec3 Middle = JPH::RVec3::sZero();
     JPH::Vec3 Normal = JPH::Vec3::sAxisY();

@@ -34,6 +34,7 @@
 #include <physics/PhysicsConstraintTypes.h>
 #include <physics/PhysicsTypes.h>
 #include "BodyContactListener.h"
+#include "BodyGravity.h"
 #include "BodyPairFilters.h"
 #include "CharacterBodies.h"
 #include "DrivenVehicle.h"
@@ -123,6 +124,7 @@ struct PhysicsWorldImpl
     std::unordered_map<uint32_t, GameplayTagId> SurfaceKinds;
     std::unordered_set<PhysicsBodyId> Followed; // BodyDesc::IsFollowed
     std::unordered_map<PhysicsBodyId, PosedParts> PartsOfBodies;
+    BodyGravity Falling;
     BodyContactListener Contacts;
     BodyPairFilters PairFilters;
     JointBreaker Breaker;
@@ -138,6 +140,7 @@ struct PhysicsWorldImpl
     PhysicsWorldImpl()
         : Temp(kPhysicsTempAllocatorBytes)
         , Jobs(JPH::cMaxPhysicsJobs)
+        , Falling(System)
         , Contacts(*this)
         , PairFilters(System)
         , LinkContacts(*this)
@@ -219,13 +222,6 @@ inline JPH::Vec3 SpinFrom(const JPH::Body& body, JPH::Vec3Arg turn)
     return body.IsDynamic()
         ? body.GetMotionProperties()->MultiplyWorldSpaceInverseInertiaByVector(body.GetRotation(), turn)
         : JPH::Vec3::sZero();
-}
-
-// What gravity adds in a step of `dt`; nothing for a body it does not move.
-inline JPH::Vec3 VelocityFromGravity(const JPH::PhysicsSystem& system, const JPH::Body& body, float dt)
-{
-    return body.IsDynamic() ? system.GetGravity() * (body.GetMotionProperties()->GetGravityFactor() * dt)
-                            : JPH::Vec3::sZero();
 }
 
 // The rotation and scale part; the translation is dropped.
