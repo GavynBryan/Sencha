@@ -84,7 +84,7 @@ void DeleteEmptyFoldersAbove(const fs::path& file)
 
 std::size_t ClearOldWorldCopies(const fs::path& root, std::span<const fs::path> contentRoots, Logger& log)
 {
-    const fs::path cooked = ResolveContentRoot(root).Cooked;
+    const fs::path cooked = root / kCookedCacheDirName;
     const std::string indexFile = (cooked / kCookedCacheIndexFileName).generic_string();
     CookedCacheIndex index;
     if (!CookedCacheIndex::LoadFromFile(indexFile, index) || !MayHoldSourcesOf(index, contentRoots))

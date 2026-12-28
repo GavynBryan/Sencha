@@ -15,6 +15,8 @@
 #include <app/GameDataAssets.h>
 #include <app/RuntimeContent.h>
 #include <assets/cook/ContentImporters.h>
+#include <assets/runtime/ContentRoot.h>
+#include <assets/runtime/EngineContentRoot.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/console/ConsoleService.h>
 #include <graphics/vulkan/GraphicsServices.h>
@@ -73,7 +75,7 @@ ProjectSession::ProjectSession(Engine& engine, std::optional<std::string> projec
         return;
     MaterialList.Rescan(Descriptor->ContentRoots);
     FileSteps = std::make_unique<ProjectFileSteps>(
-        Descriptor->ContentRootPaths(), Journal,
+        Descriptor->ContentFolders(), Journal,
         ProjectFileHooks{
             .IsAsset = [this](const ProjectFile& file) { return IsAsset(file); },
             .Changed = [this](const ProjectFileChange& change) { FileChanged(change); },
@@ -175,10 +177,13 @@ void ProjectSession::MountContent()
     // and the one the engine already mounted its own content into, so every
     // workspace and the authored UI see each asset once.
     RuntimeAssets& assets = Assets();
+    // The engine mounted its own as it was last cooked, which a folder being edited may be past.
+    if (!IsPackageFile(EngineContentRoot()))
+        MountEngineContent(assets, Host.Logging(), &Host.Jobs());
     if (Descriptor)
     {
         // Before the mount, which lists each file under the id it states.
-        const std::vector<std::filesystem::path> roots = Descriptor->ContentRootPaths();
+        const std::vector<std::filesystem::path> roots = Descriptor->ContentFolders();
         Adopted = AdoptAssetIds(roots, [this](const ProjectFile& file) { return IsAsset(file); }, AdoptionFailures);
         CookedFoldersInUse = ClearAndHoldCookedFolders(roots, Host.Logging().GetLogger<ProjectSession>());
         (void)MountProjectContent(*Descriptor, assets, Host.Logging(), &Host.Jobs());
@@ -187,7 +192,7 @@ void ProjectSession::MountContent()
     MountEditorContent(assets, Host.Logging(), &Host.Jobs());
 #endif
     if (Descriptor)
-        ListedContent.emplace(assets.Registry, Descriptor->ContentRootPaths(), Host.Logging());
+        ListedContent.emplace(assets.Registry, Descriptor->ContentFolders(), Host.Logging());
     WatchSources();
 }
 
@@ -203,13 +208,13 @@ void ProjectSession::WatchSources()
     });
     WatchedSources.SetHeldFilter([this](const std::filesystem::path& file) { return Journal.HoldsFile(file); });
     const std::vector<std::string> extensions{ ".smat", ".sdata", ".png", ".meta", ".rml", ".rcss", ".ttf", ".otf" };
-    for (const ContentRootPaths& root : Host.Content().Roots())
-        WatchedSources.AddRoot(root.Authored.string(), extensions);
+    for (const std::filesystem::path& root : Host.Content().LooseRoots())
+        WatchedSources.AddRoot(root.string(), extensions);
     if (Descriptor)
-        for (const std::string& root : Descriptor->ContentRoots)
-            WatchedSources.AddRoot(root, extensions);
+        for (const std::filesystem::path& root : Descriptor->ContentFolders())
+            WatchedSources.AddRoot(root.string(), extensions);
 #ifdef SENCHA_ENABLE_UI
-    if (const std::filesystem::path ui = EditorUiDirectory(); !ui.empty())
+    if (const std::filesystem::path ui = EditorUiRoot(); !IsPackageFile(ui))
         WatchedSources.AddRoot(ui.string(), extensions);
 #endif
 }

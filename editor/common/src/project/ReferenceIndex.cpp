@@ -48,7 +48,34 @@ std::vector<AssetRef> ReferencesIn(std::string_view text)
     return document.has_value() ? CollectAssetRefs(Json5ToJson(*document)) : std::vector<AssetRef>{};
 }
 
-void ReferenceIndex::Refresh(std::span<const ProjectFile> files, std::span<const ProjectFile> elsewhere,
+namespace
+{
+// The files a reference can name, by id and by path.
+class NamedFiles
+{
+public:
+    void Add(AssetId id, std::string path)
+    {
+        ById.emplace(id, path);
+        Paths.insert(std::move(path));
+    }
+
+    // Empty when it names none of them.
+    [[nodiscard]] std::string Find(const AssetRef& reference) const
+    {
+        if (const auto known = reference.Id.IsValid() ? ById.find(reference.Id) : ById.end(); known != ById.end())
+            return known->second;
+        std::string byPath = ReferencedFile(reference.Path);
+        return Paths.contains(byPath) ? byPath : std::string{};
+    }
+
+private:
+    std::unordered_map<AssetId, std::string> ById;
+    std::unordered_set<std::string> Paths;
+};
+}
+
+void ReferenceIndex::Refresh(std::span<const ProjectFile> files, std::span<const ContentManifestEntry> elsewhere,
                              const ReadText& read)
 {
     std::unordered_set<std::string_view> present;
@@ -67,20 +94,11 @@ void ReferenceIndex::Refresh(std::span<const ProjectFile> files, std::span<const
     }
     std::erase_if(Documents, [&](const auto& entry) { return !present.contains(entry.first); });
 
-    std::unordered_set<std::string_view> found = present;
-    std::unordered_map<AssetId, std::string_view> byId;
-    for (const std::span<const ProjectFile> set : { files, elsewhere })
-        for (const ProjectFile& file : set)
-        {
-            found.insert(file.AssetPath);
-            byId.emplace(AssetIdOf(file), file.AssetPath);
-        }
-    const auto fileNamed = [&](const AssetRef& reference) -> std::string {
-        if (const auto known = reference.Id.IsValid() ? byId.find(reference.Id) : byId.end(); known != byId.end())
-            return std::string(known->second);
-        std::string byPath = ReferencedFile(reference.Path);
-        return found.contains(byPath) ? byPath : std::string{};
-    };
+    NamedFiles named;
+    for (const ProjectFile& file : files)
+        named.Add(AssetIdOf(file), file.AssetPath);
+    for (const ContentManifestEntry& asset : elsewhere)
+        named.Add(asset.Id.IsValid() ? asset.Id : AssetIdOfPath(asset.Path), ReferencedFile(asset.Path));
 
     UsesOf.clear();
     UsersOf.clear();
@@ -88,13 +106,13 @@ void ReferenceIndex::Refresh(std::span<const ProjectFile> files, std::span<const
     for (const auto& [user, document] : Documents)
         for (const AssetRef& reference : document.References)
         {
-            std::string named = fileNamed(reference);
-            if (named.empty())
+            std::string used = named.Find(reference);
+            if (used.empty())
                 MissingOf[user].push_back(reference.Path.empty() ? AssetIdToString(reference.Id) : reference.Path);
-            else if (named != user)
+            else if (used != user)
             {
-                UsersOf[named].push_back(user);
-                UsesOf[user].push_back(std::move(named));
+                UsersOf[used].push_back(user);
+                UsesOf[user].push_back(std::move(used));
             }
         }
     for (auto* table : { &UsesOf, &UsersOf, &MissingOf })

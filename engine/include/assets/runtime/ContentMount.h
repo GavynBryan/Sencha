@@ -10,18 +10,6 @@ class AssetRegistry;
 class LoggingProvider;
 struct RuntimeAssets;
 
-// A content root is an authored directory with a `.cooked` folder in it holding
-// what the cook made, the root's manifest included.
-struct ContentRootPaths
-{
-    // The authored directory, as given.
-    std::filesystem::path Authored;
-    // Its cook cache, `Authored/.cooked`.
-    std::filesystem::path Cooked;
-};
-
-[[nodiscard]] ContentRootPaths ResolveContentRoot(const std::filesystem::path& root);
-
 struct ContentMountResult
 {
     // Why nothing was mounted, which is logged. Empty when the root was mounted.
@@ -32,10 +20,10 @@ struct ContentMountResult
     std::vector<std::string> Unreadable;
 };
 
-// Mounts the root over those already mounted: registers what its manifest lists, of
-// the kinds the stack knows, and reads no other file. Mounting a root again brings its
-// records up to date with the manifest and drops none.
-ContentMountResult MountContentRoot(const ContentRootPaths& root, RuntimeAssets& assets);
+// Mounts a content root (assets/runtime/ContentRoot.h) over those already mounted:
+// registers what it lists, of the kinds the stack knows, and reads no asset. Mounting a
+// root again brings its records up to date and drops none.
+ContentMountResult MountContentRoot(const std::filesystem::path& root, RuntimeAssets& assets);
 // The same, for a host that composes no RuntimeAssets.
-ContentMountResult MountContentRoot(const ContentRootPaths& root, AssetRegistry& registry,
+ContentMountResult MountContentRoot(const std::filesystem::path& root, AssetRegistry& registry,
                                     const AssetKindRegistry& kinds, LoggingProvider& logging);

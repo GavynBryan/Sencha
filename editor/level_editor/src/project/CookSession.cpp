@@ -165,7 +165,7 @@ CookSession::Work CookSession::CollectScene(const EditorDocument& document, std:
                 return result->Error;
             // What the cook wrote resolves in this editor from now on: the
             // compiled view reads the new cells, not the startup scan's.
-            MountStandaloneCook(ResolveContentRoot(assetsRoot), *assets, *result);
+            MountStandaloneCook(assetsRoot, *assets, *result);
             state.RecordPublished(result->CookedScenePath.generic_string(), revisions);
             state.Last = Record{
                 .CookedScenePath = result->CookedScenePath,
@@ -213,7 +213,7 @@ CookSession::Unit CookSession::SceneUnit(std::string_view assetPath, bool skipAb
     const std::string relative(ContentRelativePath(assetPath));
     return { relative, [this, relative, skipAbstract](const DocumentCookOptions& options, std::string& error) -> Work {
                 EditorDocument document(Logging);
-                if (!LoadDocumentForCook(document, Project_->AssetsRoot() / relative, Project_->ContentRootPaths(),
+                if (!LoadDocumentForCook(document, Project_->AssetsRoot() / relative, Project_->ContentFolders(),
                                          Assets_, &error))
                     return {};
                 if (skipAbstract && document.IsAbstract())
@@ -233,7 +233,7 @@ bool CookSession::HoldsSavedWorld(const std::filesystem::path& file) const
 std::shared_ptr<WorldDocument> CookSession::ReadWorld(const std::filesystem::path& file, std::string& error)
 {
     auto world = std::make_shared<WorldDocument>(Logging, WorldDocument::UserState::Ignored);
-    world->SetContentRoots(Project_->ContentRootPaths());
+    world->SetContentRoots(Project_->ContentFolders());
     world->SetAssetEnvironment(*Assets_);
     if (world->LoadWorld(file.string()))
         return world;
@@ -301,7 +301,7 @@ void CookSession::ListContentRoots()
 {
     if (Project_ == nullptr)
         return;
-    for (const std::filesystem::path& root : Project_->ContentRootPaths())
+    for (const std::filesystem::path& root : Project_->ContentFolders())
         if (std::error_code ec; std::filesystem::is_directory(root, ec)
             && !RefreshContentManifest(root, Logging.GetLogger<CookSession>()))
             Fail(root.generic_string(), "its content manifest could not be written");
@@ -445,7 +445,7 @@ void CookSession::RecookDependents(std::span<const std::string> savedSources)
             "cook: a cook is running; dependents of the saved scenes are not recooked");
         return;
     }
-    (void)RecookComposedDependents(savedSources, Project_->ContentRootPaths(), Project_->AssetsRoot(),
+    (void)RecookComposedDependents(savedSources, Project_->ContentFolders(), Project_->AssetsRoot(),
                                    AvailableProfiles(), Project_->DefaultCookProfile, Logging, Assets_);
 }
 

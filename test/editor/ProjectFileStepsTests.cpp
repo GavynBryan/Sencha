@@ -307,7 +307,6 @@ TEST(ProjectFileSteps, TheAssetStackFollowsAStep)
     ComponentSerializerRegistry serializers;
     RuntimeAssets assets(logging, serializers);
     const ContentImporterSet importers;
-    const ContentRootPaths paths = ResolveContentRoot(project.Root);
     ASSERT_TRUE(ImportAndMount(project.Root.string(), importers.Registry(), assets.Registry, logging));
     ASSERT_TRUE(assets.Registry.Contains("asset://t/checker.png"));
 
@@ -323,7 +322,7 @@ TEST(ProjectFileSteps, TheAssetStackFollowsAStep)
     };
     const auto indexed = [&](std::string_view source) {
         CookedCacheIndex index;
-        return CookedCacheIndex::LoadFromFile((paths.Cooked / kCookedCacheIndexFileName).string(), index)
+        return CookedCacheIndex::LoadFromFile((project.Root / kCookedCacheDirName / kCookedCacheIndexFileName).string(), index)
                && index.Find(source) != nullptr;
     };
 

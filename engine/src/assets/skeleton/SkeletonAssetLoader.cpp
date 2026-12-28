@@ -19,11 +19,8 @@ AssetStaging SkeletonAssetLoader::LoadStaged(const AssetRecord& record, const As
     staging.Record = record;
 
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(record, bytes))
-    {
-        staging.Error = std::format("could not read skeleton source for '{}'", record.Path);
+    if (!staging.ReadBytes(bytes))
         return staging;
-    }
 
     SkeletonData data;
     std::string error;

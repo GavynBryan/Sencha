@@ -772,8 +772,8 @@ scene edits) is out of scope — that is editor territory.
 
 First decided as "design the seam now, build nothing". The seam became `IAssetContent`
 (`docs/assets/architecture.md`, "Asset content"), and
-`docs/plans/deployment-packaging.md` decides the rest. Built so far is the container and what
-writes and reads one; nothing mounts a package yet (P09 there).
+`docs/plans/deployment-packaging.md` decides the rest. A package is mounted like the folder it
+was made of (`docs/assets/architecture.md`, "Content roots").
 
 A package holds one content root. It is a file, `game.spak`, and once that is large enough
 `game.001.spak`, `game.002.spak` and so on. Each file is a volume:
@@ -782,7 +782,7 @@ A package holds one content root. It is a file, `game.spak`, and once that is la
 |---|---|
 | Header | `SPAK` and the format version |
 | Blobs | each asset's bytes, in the order they are loaded |
-| Table of contents, in volume 0 only | the root's content manifest and a record of every blob: volume, offset, stored size, raw size, codec, XXH64 of the raw bytes |
+| Table of contents, in volume 0 only | the root's content manifest, what each of its other groups holds, and a record of every blob: volume, offset, stored size, raw size, codec, XXH64 of the raw bytes |
 | Footer | a hash of the table's records for this volume, where the table lies, then the header's two values again |
 
 - **The table is the last thing written**, so a package is written in one pass with one asset
@@ -809,6 +809,58 @@ table does not know, and the footers' hashes refuse them.
 read by position with no cursor, so a file, a buffer and a platform's own store are the same to
 it and any number of threads read one package at once. Opening checks every offset and size against the
 files. Reading a blob checks its size and its hash.
+
+A package that is built again is a new file under the old name. A game that has the old one open
+reads on from it, and mounting the root again takes up the new one.
+
+#### Package groups
+
+A game's content root may be split into several packages by the kinds of asset in them, so
+that a dedicated server is not given pictures and sound. The project file says how:
+
+```json
+"packageGroups": [
+  { "name": "client", "kinds": ["StaticMesh", "SkinnedMesh", "Texture", "Audio", "CompressedAudio", "ProbeVolume"] }
+]
+```
+
+- That one is what a project gets that has no `packageGroups`. An empty array keeps everything
+  together.
+- Every kind no group claims is in the group `shared`, which no project declares. A server
+  mounts `shared` alone, and a client mounts it with the others, in any order.
+- A kind is in one group. A project file that claims one twice, names a kind there is none of
+  or gives two groups one name does not open.
+- `shared` lists what the other groups hold: path, kind and id, with no hash or format, so new
+  bytes in a picture leave the server's package as it was.
+
+#### Package layout
+
+`LayOutPackage` (`assets/package/PackageLayout.h`, in the cook) decides the order of the blobs
+from the cooked files. The runs it gives are where a volume may end:
+
+1. What no level needs: menus, the player, data read by name. All of it is loaded at the start.
+2. For each world, its world scene, then its zones. The first is the start zone, then every
+   zone a door or a link leads to from it, breadth first, then any that nothing leads to.
+3. Each scene that no world has and no other scene places.
+
+A level's run has the level, its sidecars and all they use, down to a material's textures. An
+asset that two levels use is in the first one's run. Each asset is asked what it uses as a
+load would ask it, by its own stager. One that cannot answer is still packaged; the tool warns
+with how many there were and the first. A data asset of a type only the game module declares is
+one of these.
+
+#### The sencha tool
+
+```sh
+sencha cook <folder>                                     # imports what changed and writes the manifest
+sencha package <folder> <file.spak>                      # the whole root as one package
+sencha package <folder> <file.spak> --project <file.senchaproj> --group shared
+```
+
+`cook` imports a folder's own sources. Levels are cooked by `kyusu_batch --cook`, which has the
+game module they need. `package` reads what a cook wrote and imports nothing. It fails, and
+leaves any package that was there, when an asset the manifest lists cannot be read. It exits with 1 for that and with 2 for
+arguments it does not understand.
 
 | Limit | Value | Past it | Reported |
 |---|---|---|---|

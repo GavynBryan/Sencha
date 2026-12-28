@@ -53,7 +53,7 @@ TEST(CookLevel, Generate)
     RuntimeAssets assets(logging, EditorSceneSerializers(),
                          RuntimeAssets::ReferenceOnly{});
     ASSERT_TRUE(RefreshContentManifest(root, logging.GetLogger<RuntimeAssets>()));
-    (void)MountContentRoot(ResolveContentRoot(root), assets);
+    (void)MountContentRoot(root, assets);
 
     std::string_view remaining(levels);
     while (!remaining.empty())

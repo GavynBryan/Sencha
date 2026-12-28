@@ -1,8 +1,7 @@
 #pragma once
 
-#include "CookedContent.h"
-
 #include <assets/runtime/ContentMount.h>
+#include <assets/runtime/EngineContentRoot.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/logging/LoggingProvider.h>
@@ -11,21 +10,20 @@
 #include <ui/UiService.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 
+#include <filesystem>
 #include <memory>
-#include <string>
 #include <vector>
 
-// A UI service with no window, over the engine's content as this tree holds it and any other
-// roots: the sources, and the artifacts committed beside them.
+// A UI service with no window, over the engine's content as it ships and any other roots.
 class ShippedUiContent
 {
 public:
-    explicit ShippedUiContent(const std::vector<std::string>& moreRoots = {})
+    explicit ShippedUiContent(const std::vector<std::filesystem::path>& moreRoots = {})
         : Mounted(Logging, Serializers, RuntimeAssets::ReferenceOnly{})
     {
-        (void)MountContentRoot(ResolveContentRoot(SENCHA_REPO_ROOT "/engine/assets"), Mounted);
-        for (const std::string& root : moreRoots)
-            ListAndMount(root, Mounted, Logging);
+        EXPECT_EQ(MountContentRoot(EngineContentRoot(), Mounted).Error, "");
+        for (const std::filesystem::path& root : moreRoots)
+            EXPECT_EQ(MountContentRoot(root, Mounted).Error, "");
         Ui = std::make_unique<UiService>(Logging, Mounted.Assets, Mounted.UiPackages, Mounted.Fonts, nullptr, nullptr);
     }
     ~ShippedUiContent() { Ui->Shutdown(); }

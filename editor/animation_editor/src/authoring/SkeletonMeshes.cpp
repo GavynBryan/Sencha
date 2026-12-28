@@ -22,8 +22,9 @@ std::optional<BoundFlesh> FleshOnSkeleton(const AssetRegistry& registry, const s
 {
     const AssetRecord* record = registry.FindByPath(mesh);
     std::vector<std::byte> bytes;
+    std::string unread;
     SkinnedMeshData data;
-    if (record == nullptr || !ReadAssetBytes(*record, bytes) || !LoadSkinnedMeshFromBytes(bytes, data)
+    if (record == nullptr || !ReadAssetBytes(*record, bytes, unread) || !LoadSkinnedMeshFromBytes(bytes, data)
         || data.Skinning.SkeletonPath != skeletonPath)
         return std::nullopt;
     return FleshOf(data);

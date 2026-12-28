@@ -74,10 +74,7 @@ KairoWorkspace::KairoWorkspace(Engine& engine, const ProjectDescriptor& project,
     : Sources(sources)
     , Problems(problems)
 {
-    std::vector<std::filesystem::path> roots;
-    for (const std::string& root : project.ContentRoots)
-        roots.emplace_back(root);
-    Workbench = std::make_unique<LogicWorkbench>(readings, store, std::move(roots));
+    Workbench = std::make_unique<LogicWorkbench>(readings, store, project.ContentFolders());
     Sheet = std::make_unique<DataDocumentSheet>(Workbench->Documents, prompts, authorings, files);
     PartFields = Sheet->FieldsWithin([this] { return Workbench->Graph(); }, [this] { return Workbench->ShownPath(); });
     Creation = std::make_unique<DataCreation>(

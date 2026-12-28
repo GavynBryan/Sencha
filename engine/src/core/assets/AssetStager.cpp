@@ -1,6 +1,9 @@
 #include <core/assets/AssetStager.h>
 
+#include <core/assets/AssetContent.h>
+
 #include <algorithm>
+#include <format>
 #include <iterator>
 #include <utility>
 
@@ -15,6 +18,15 @@ bool RemoveOne(std::vector<AssetRef>& references, const AssetRef& reference)
     references.erase(found);
     return true;
 }
+}
+
+bool AssetStaging::ReadBytes(std::vector<std::byte>& out)
+{
+    std::string why;
+    if (ReadAssetBytes(Record, out, why))
+        return true;
+    Error = std::format("'{}' could not be read: {}", Record.Path, why);
+    return false;
 }
 
 bool AssetStaging::GoWithout(const AssetRef& declared, std::vector<std::string> mendedBy)

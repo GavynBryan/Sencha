@@ -11,10 +11,27 @@
 namespace
 {
     constexpr std::uint32_t kTableMagic = MakeFourCC('S', 'P', 'T', 'C');
-    constexpr std::uint32_t kTableVersion = 1;
+    constexpr std::uint32_t kTableVersion = 2;
     constexpr std::uint32_t kManifestChunk = MakeFourCC('M', 'A', 'N', 'I');
     constexpr std::uint32_t kBlobsChunk = MakeFourCC('B', 'L', 'O', 'B');
+    // One for each other group.
+    constexpr std::uint32_t kGroupChunk = MakeFourCC('G', 'R', 'U', 'P');
     constexpr std::uint32_t kHashChunk = MakeFourCC('H', 'A', 'S', 'H');
+
+    bool WriteGroup(HashedChunkFileWriter& chunks, const PackageGroupListing& group)
+    {
+        const std::vector<std::byte> manifest = EncodeContentManifest(group.Entries);
+        return !manifest.empty() && chunks.Chunk(kGroupChunk, 1, [&] {
+            return Serialize(chunks.Writer(), group.Group) && SerializeTrivialArray(chunks.Writer(), manifest);
+        });
+    }
+
+    bool ReadGroup(BinaryReader& reader, std::uint32_t size, PackageGroupListing& group)
+    {
+        std::vector<std::byte> manifest;
+        return Deserialize(reader, group.Group, size) && DeserializeTrivialArray(reader, manifest, size)
+            && DecodeContentManifest(manifest, group.Entries, nullptr);
+    }
 }
 
 std::vector<std::byte> EncodePackageTable(const PackageTable& table)
@@ -25,6 +42,9 @@ std::vector<std::byte> EncodePackageTable(const PackageTable& table)
     HashedChunkFileWriter chunks(kTableMagic, kTableVersion);
     chunks.Chunk(kManifestChunk, 1, [&] { return SerializeTrivialArray(chunks.Writer(), manifest); });
     chunks.Chunk(kBlobsChunk, 1, [&] { return SerializeTrivialArray(chunks.Writer(), table.Blobs); });
+    for (const PackageGroupListing& group : table.OtherGroups)
+        if (!WriteGroup(chunks, group))
+            return {};
     return chunks.Finish(kHashChunk);
 }
 
@@ -36,12 +56,15 @@ bool DecodePackageTable(std::span<const std::byte> bytes, PackageTable& table, s
                                         .HashChunk = kHashChunk,
                                         .Subject = "table of contents",
                                         .VersionAdvice = "is not this build's (package the content again)" };
+    table = {};
     std::vector<std::byte> manifest;
     const auto read = [&](const ChunkHeader& chunk, BinaryReader& reader) {
         if (chunk.Id == kManifestChunk)
             return DeserializeTrivialArray(reader, manifest, chunk.Size);
         if (chunk.Id == kBlobsChunk)
             return DeserializeTrivialArray(reader, table.Blobs, chunk.Size / sizeof(PackageBlob));
+        if (chunk.Id == kGroupChunk)
+            return ReadGroup(reader, chunk.Size, table.OtherGroups.emplace_back());
         return true;
     };
     return ReadHashedChunkFile(bytes, format, read, &error) == HashedChunkFileRead::Read

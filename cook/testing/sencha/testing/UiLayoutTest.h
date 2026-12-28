@@ -76,7 +76,7 @@ public:
     {
         ContentImporterSet importers;
         const bool cooked = ImportAssetsOnDemand(Root.Path().string(), importers.Registry(), Logging);
-        (void)MountContentRoot(ResolveContentRoot(Root.Path()), Assets);
+        (void)MountContentRoot(Root.Path(), Assets);
         Mounted = true;
         if (!cooked)
             return testing::AssertionFailure() << "a source under " << Root.Path() << " did not cook";

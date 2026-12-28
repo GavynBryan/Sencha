@@ -53,6 +53,11 @@ bool AnimationRigScenario::Open(const std::string& path)
     }
 
     std::filesystem::path sidecar = LooseFileOf(*record);
+    if (sidecar.empty())
+    {
+        Error = std::format("{} is in a package, so there is nowhere beside it to keep a scenario.", path);
+        return false;
+    }
     sidecar.replace_extension(".sanimscenario");
     AnimationScenario scenario;
     LoadProblems.clear();

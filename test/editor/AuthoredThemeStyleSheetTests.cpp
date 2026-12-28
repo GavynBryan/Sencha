@@ -43,7 +43,7 @@ private:
 [[nodiscard]] std::set<std::string> RolesUsedByDocuments()
 {
     std::set<std::string> roles;
-    for (const auto& entry : std::filesystem::directory_iterator(EditorUiDirectory()))
+    for (const auto& entry : std::filesystem::directory_iterator(EditorUiSources()))
     {
         if (!entry.is_regular_file() || entry.path().extension() != ".rml")
             continue;

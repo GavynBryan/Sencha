@@ -244,8 +244,8 @@ int main(int argc, char** argv)
     ProjectDescriptor project;
     if (!LoadProjectIfNamed(options, project))
         return kCouldNotStart;
-    if (!project.ContentRoots.empty())
-        world.SetContentRoots(project.ContentRootPaths());
+    if (!project.ContentFolders().empty())
+        world.SetContentRoots(project.ContentFolders());
 
     const std::string& opened = options.World.empty() ? options.Level : options.World;
     if (!(options.World.empty() ? world.Load(options.Level) : world.LoadWorld(options.World)))
