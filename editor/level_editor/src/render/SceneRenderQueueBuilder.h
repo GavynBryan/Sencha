@@ -5,6 +5,7 @@
 #include "FluidSurfaceDraws.h"
 #include "LiveDecals.h"
 #include "PendingDecal.h"
+#include "StillSurfaces.h"
 
 #include <ecs/EntityId.h>
 #include <math/Mat.h>
@@ -32,6 +33,7 @@ class StaticMeshCache;
 class MaterialSetCache;
 class TextureCache;
 class LoggingProvider;
+class World;
 struct PendingPlacement;
 struct SkinnedMeshComponent;
 struct StaticMeshComponent;
@@ -158,6 +160,17 @@ public:
     [[nodiscard]] const BrushDrawSet& BrushDraws() const { return Draws; }
     [[nodiscard]] const LiveDecals& ShownDecals() const { return Decals; }
     [[nodiscard]] const RenderQueue& MeshQueue() const { return PlacedMeshes; }
+
+    // The surfaces of the last Build that the game would draw and that do not move. Pictures of rooms are drawn from
+    // these. Gathered when asked for, the brushes only when they changed.
+    struct StillView
+    {
+        const StillSurfaces& Brushes;
+        const StillSurfaces& Placed;
+    };
+    [[nodiscard]] StillView StillOnes();
+    // Every usable light of the document that is visible, in no order.
+    [[nodiscard]] std::span<const ForwardLightCandidate> ShownLights() const { return LightCandidates; }
     [[nodiscard]] const RenderLightSet& Lights() const { return SceneLights; }
     [[nodiscard]] RenderLightSet& Lights() { return SceneLights; }
     [[nodiscard]] const ShadowCasterSet& Casters() const { return SceneCasters; }
@@ -165,6 +178,14 @@ public:
 
 private:
     void EmitBrushQueue();
+    void GatherStillBrushes();
+    void GatherStillMeshes();
+    // Calls `onPiece(drawMesh, mesh, placement)` for each solid piece whose mesh is there.
+    template <typename OnPiece>
+    void VisitSolidPieces(const BrushDrawEntity& entity, OnPiece&& onPiece) const;
+    // Calls `onDraw(visibleInGame, instance, mesh, slotMaterials)` for each solid piece of a brush and each fluid's surface.
+    template <typename OnDraw>
+    void VisitBrushDraws(OnDraw&& onDraw) const;
     void RebuildBrushCasters(const EditorDocument& document);
     void EmitPreviewQueue();
 
@@ -182,6 +203,9 @@ private:
                                                       const Transform3f& toWorld) const;
     [[nodiscard]] std::optional<ResolvedMesh> Place(MeshDrawInstance instance, const GpuStaticMesh* mesh,
                                                     MaterialSetHandle materials, const Transform3f& toWorld) const;
+
+    [[nodiscard]] static ShownMesh ShownAs(const World& world, EntityId entity, const StaticMeshComponent& renderer,
+                                           const Transform3f& toWorld, const ResolvedMesh& drawn);
 
     // Fills PlacedMeshes, unsorted, and ShownMeshes.
     void BuildMeshQueue(const EditorDocument& document, OutlineFrame* outlines);
@@ -205,8 +229,11 @@ private:
     FluidSurfaceDraws FluidSurfaces;
     LiveDecals Decals;
     PendingDecal NextDecal;
-    std::vector<ShownMesh> ShownMeshes; // this frame's static ones, which decals may lie on
+    std::vector<ShownMesh> ShownMeshes; // this frame's static ones, or the compiled view's cooked ones
     std::optional<std::uint64_t> EmittedVersion; // of Draws; none when the brush queue holds something else
+    StillSurfaces StillBrushes;
+    StillSurfaces StillMeshes;
+    bool StillBrushesAreCurrent = false; // with the brush queue
     ShadowCasterSet BrushCasters;                 // retained; bulk-copied into SceneCasters each frame
 
     // The cooked-scene snapshot backing the baked-lighting preview, loaded

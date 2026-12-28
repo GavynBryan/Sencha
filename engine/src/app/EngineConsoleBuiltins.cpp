@@ -14,6 +14,7 @@
 #include <render/MeshTints.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleService.h>
+#include <core/console/CVarRead.h>
 #include <core/logging/LoggingProvider.h>
 #include <debug/DebugService.h>
 #include <debug/DebugUiScale.h>
@@ -28,6 +29,7 @@
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <span>
 #include <string_view>
 #include <variant>
@@ -1059,6 +1061,12 @@ namespace EngineConsoleBuiltins
         });
     }
 #endif
+
+    std::uint32_t ReadReflectionFacesPerFrame(const ConsoleRegistry* registry)
+    {
+        const double value = ReadCVarDouble(registry, "render.reflections.faces_per_frame", 1.0);
+        return std::isnan(value) ? 1u : static_cast<std::uint32_t>(std::clamp(value, 0.0, double{ kReflectionCubeFaces }));
+    }
 
     ShadowResidencyBudgets ReadShadowResidencyBudgets(const ConsoleRegistry* registry)
     {

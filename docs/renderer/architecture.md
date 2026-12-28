@@ -209,6 +209,7 @@ renders. Do not add game-specific state to a pass; add it to the feature.
 
 Being the multi-view host is also why the editor is where `FrameComposition`
 runs. Its frame is declared rather than sequenced by hand: shadow arbitration is
-work that produces `ShadowAtlasReady`, and every live viewport is a view that
-waits on that point, so the ordering is a dependency the scheduler enforces
+work that produces `ShadowAtlasReady`, the pictures of
+[reflecting rooms](reflections.md#in-kyusus-viewports) wait on that point and produce
+`RoomsPictured`, and every live viewport is a view that waits on both, so the ordering is a dependency the scheduler enforces
 instead of a comment above a loop. See "Add a view" in `extending.md`.
