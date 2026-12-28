@@ -174,11 +174,20 @@ On screen it is always the *body*. *Anatomy* is the file and its type.
 | Several shapes on one part | A limb one shape cannot follow, or a torso whose back counts as something else | Click the picked part again for the shape behind, or step through them on the card |
 | The bare limb | No part here | Click it to add one. Skin of a bone that has a part is that part's, unless only the one across is missing: then the click adds that, and says so |
 | Cyan knobs | The shape's: a capsule's ends and side, a sphere's edge, a box's faces | Drag |
-| Blue knobs, ringed | The joint's, on the fan and the cone they change | Drag |
-| A fan | How far a hinge goes, or how far a cone twists | Drag either edge |
-| A cone | How far the part leans | Drag its rim |
-| A band outside either | How far the character's own clips bend it, and in another colour how much of that is past the limit | Point at it to read it |
+| Blue knobs, ringed | The joint's, on the fans and arcs they change | Drag |
+| A fan | How far a hinge goes, drawn as its edges | Drag either edge |
+| Two flat fans crossing at the joint | A cone: how far the part leans, one fan for each way, each as long as the limb, drawn as edges. The knobs say which way: *Leans forward and back*, *side to side* or *up and down*, and by how much each way | Drag the knob on a fan's edge |
+| An arc round the limb | How far it twists | Drag either end |
+| A thin band on the edge of a fan or an arc | How far the character's own clips turn it that way, and in another colour how much of that is past the limit | Point at it to read it |
+| A line from the joint in the warning colour | Where the worst moment of the clips puts a limb that leans past its cone, which may be between the two fans | Point at it to read it |
 | A line between parts | What the part hangs from, dashed where the skeleton says otherwise | Drag its end onto another part |
+
+With a part picked it is the one filled thing: what it hangs from and, with Mirror on, the one across keep their edges, and
+the others step back to faint ones. Pointing at a faint part still lights it, and a click picks it.
+
+While a knob of its joint is pointed at or dragged, only what that knob is about is drawn: the limb, the fan or arc it sits
+on, the knob and what it says, and, but for a twist, the limb again in see-through orange where it would stop, at the limit
+either way.
 
 Everything drawn says what it is where the pointer rests: what a knob does, what a band shows, and what a click on a ghost or
 a bare limb will keep. Those texts are not on the card, and go when the pointer moves onto it.
@@ -221,6 +230,15 @@ part it inherits writes `null` for it.
 **One drag is one undo**, both sides together. Escape, losing focus, another lens, another workspace, another rig, undo and
 closing the document each put it back. A drag moves the part dragged and the one across from it.
 
+**A cone starts round or oval as the clips need it.** Where they lean a joint clearly further one way than the
+other, the guess is an oval along the way they lean furthest. Where they lean it about as far each way it stays round. Moving one
+width of a round cone makes it an oval. Which way an oval lies is a number on the card, *Oval turned*, among the folded
+*Numbers*.
+
+**The two widths are called by what the character does in them**: *forward and back*, *side to side* or *up and down*, from how
+they lie in the bind pose against the character's own front, side and up, and never both alike (`LeanNamesOf`). The knobs, the
+card's numbers, *Widen the Limit* and what the stage says all use these words.
+
 **Problems** are one list on the body's card, each beside the name of its part: a bone the skeleton has not got, clips that
 bend a joint past its limit and which of them goes furthest, and whatever the game would refuse the body for. A limb and the
 one across with the same trouble are one row, *Left and right thigh*, which speaks of the worse. *Show* picks that part, and for
@@ -228,9 +246,9 @@ a limit also takes the stage to the clip and the moment that go furthest past it
 changes no document.
 
 On the card of a part past its limit, *Allow 40° → 62°*, or *Widen the Limit* where more than one angle is short, takes the limit
-to the next whole degree past what the clips use. With Mirror on that is what they use on either side, and neither side loses
-room it had. Two sides that turn about different axes are each widened by their own clips, since an angle of one says nothing of
-the other. A bend is past its limit from one degree on, on the stage and in the list alike (`PastLimitsOf`).
+to the next whole degree past what the clips use. With Mirror on both sides get one joint, which allows what the clips of
+either do, seen in the mirror, and neither side loses room it had, however their ovals lie. Two sides that turn about different
+axes are each widened by their own clips, since an angle of one says nothing of the other. A bend is past its limit from one degree on, on the stage and in the list alike (`PastLimitsOf`).
 
 **What the game would refuse is refused here, or said here.** `FaultsOf` (`anatomy/AnatomyData.h`) is the loader's own judgement,
 and the lens asks it twice. Every change is judged by what it leaves (`WhyRefused`), and one that puts another part at fault, or takes the
@@ -258,7 +276,8 @@ from shins. That ghost says so when pointed at, and so does the part's card, and
 
 A part is called what its bone is called. Where the bones say nothing (*Bone.030*), it is called by its place: up the middle
 from pelvis to head, legs for the pairs that reach the ground, arms for those that do not (`AnatomyNamesByPlace.h`). How a
-joint bends is read from the clips of the skeleton (`AnatomyBends.h`): one that turns about one axis is a hinge.
+joint bends is read from the clips of the skeleton (`AnatomyBends.h`): one that turns about one axis is a hinge. The rest are
+cones, fitted by `FitCone` (`AnatomyCones.h`) around every lean the clips make.
 
 Later tickets of `docs/plans/anatomy.md` add limbs and going limp to this lens. Each is a tool on the stage and properties on
 the card, as these are.

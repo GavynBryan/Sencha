@@ -3,12 +3,15 @@
 
 #include "PlainBody.h"
 
+#include "authoring/AnatomyBends.h"
 #include "authoring/AnatomyChanges.h"
 #include "authoring/AnatomyFit.h"
+#include "authoring/AnatomyMirror.h"
 #include "authoring/AnatomyNames.h"
 #include "authoring/AnatomyRoom.h"
 
 #include <math/Angle.h>
+#include <math/geometry/3d/UnitOr.h>
 
 #include <gtest/gtest.h>
 
@@ -90,6 +93,29 @@ TEST(AnatomyChanges, APartChangedByHandSurvivesEveryDivisionAndTheRestFollow)
     EXPECT_EQ(HeldBy(coarser, "finger_l"), "forearm_l");
 }
 
+TEST(AnatomyChanges, AnOvalNarrowedOrTurnedIsNoGuessAndHalfATurnOfItIsNoChange)
+{
+    std::vector<AnatomyFit> fits{ FitTo(0.17f) };
+    AnatomyJoint& guess = fits[0].Parts[*fits[0].PartOn(PlainBody::IndexOf("forearm_l"))].Joint;
+    guess = RoundCone(Vec3d::Up(), -0.1f, 0.1f, 0.8f);
+    guess.SwingAcross = 0.3f;
+    AnatomyData body = AllKept(fits[0]);
+    const auto withJoint = [&](const AnatomyJoint& joint) {
+        Part(body, "forearm_l").Joint = joint;
+        return IsAsGuessed(body, *PartNamed(body, "forearm_l"), kSkeleton, fits);
+    };
+    EXPECT_TRUE(withJoint(guess));
+
+    AnatomyJoint changed = guess;
+    changed.SwingAcross = 0.2f;
+    EXPECT_FALSE(withJoint(changed));
+    changed = guess;
+    changed.Toward = guess.Axis.Cross(guess.Toward);
+    EXPECT_FALSE(withJoint(changed));
+    changed.Toward = -guess.Toward;
+    EXPECT_TRUE(withJoint(changed));
+}
+
 TEST(AnatomyChanges, OneSideIsMadeLikeTheOther)
 {
     AnatomyData body = AllKept(FitTo(0.17f));
@@ -114,6 +140,36 @@ TEST(AnatomyChanges, OneSideIsMadeLikeTheOther)
     };
     const Vec3d hand = handOf("_l");
     EXPECT_NEAR((handOf("_r") - Vec3d(-hand.X, hand.Y, hand.Z)).Magnitude(), 0.0f, 0.001f);
+}
+
+TEST(AnatomyChanges, AnOvalConeIsMirroredWithItsPart)
+{
+    AnatomyData body = AllKept(FitTo(0.17f));
+    AnatomyJoint oval = RoundCone(UnitOr({ 0.3f, 1.0f, 0.2f }, Vec3d::Up()), -0.2f, 0.4f, 1.0f);
+    oval.SwingAcross = 0.4f;
+    SetOvalTurn(oval, 0.7f);
+    Part(body, "upper_arm_l").Joint = oval;
+    body = WithOppositeAlike(std::move(body), kSkeleton, kBound, *PartNamed(body, "upper_arm_l"));
+    const AnatomyJoint& other = Part(body, "upper_arm_r").Joint;
+    EXPECT_EQ(other.Swing, oval.Swing);
+    EXPECT_EQ(other.SwingAcross, oval.SwingAcross);
+
+    // Leant as far as each may toward one side of the oval, the two arms are each other's mirror image.
+    const auto leansTo = [&](const char* bone, const AnatomyJoint& joint, float round) {
+        const AxisLean lean = LeanOnRim(SwingLimitOf(joint), round);
+        return kBound[PlainBody::IndexOf(bone)].Rotation.RotateVector(Leant(joint.Axis, joint.Toward, lean));
+    };
+    for (const float round : { 0.0f, 0.9f, 2.0f })
+    {
+        const Vec3d left = leansTo("upper_arm_l", oval, round);
+        const Vec3d right = leansTo("upper_arm_r", other, -round);
+        EXPECT_LT((right - Vec3d(-left.X, left.Y, left.Z)).Magnitude(), 1e-4f) << round;
+    }
+    EXPECT_TRUE(TurnsAlike(MirroredJoint(other, kBound[PlainBody::IndexOf("upper_arm_r")],
+                                         kBound[PlainBody::IndexOf("upper_arm_l")]), oval));
+    AnatomyJoint turned = oval;
+    SetOvalTurn(turned, 1.2f);
+    EXPECT_FALSE(TurnsAlike(turned, oval)) << "wide another way, so no width of the one is a width of the other";
 }
 
 TEST(AnatomyChanges, APartInTheMiddleHasNothingAcrossFromIt)

@@ -52,6 +52,18 @@ leans and a sphere, box or capsule cannot, so there a part is only near it.
 A joint turns about where its bone is, and zero is the bind pose. A hinge goes from `min` to `max` about its axis. A
 cone's axis leans up to `swing` from where the bind pose has it, and twists from `min` to `max`. Angles are in degrees.
 
+A cone can be wider one way than the other, as a shoulder is:
+
+```json
+"joint": { "type": "cone", "axis": [0, 1, 0], "toward": [0, 0, 1], "swing": 80, "swing_across": 35, "min": -45, "max": 45 }
+```
+
+It then leans up to `swing` toward `toward` or away from it, and up to `swing_across` square to that. Between the two it is an
+ellipse (`docs/physics/rigid-bodies.md`, "Cones"). Without `swing_across` a cone is round. `toward` is a direction in the bone's
+frame; only what of it is square to the axis counts. Without it the way is worked out from the axis (`PlainTowardOf`), which
+for a round cone makes no difference. A variant that sets `swing` alone keeps what it inherits of the others, so it widens an
+oval one way.
+
 A variant changes one part by naming it, and keeps the rest:
 
 ```json
@@ -76,6 +88,7 @@ judgement of it, for the loader and for the editor's Body lens:
 - two parts of one name, one that hangs from a part that is not there, a ring, or two that hang from nothing. That a holder's
   name is no part's is the one fault only the file can show, so loading looks for it itself
 - a hinge or a cone with no axis or with limits that do not hold the bind pose
+- a cone whose `toward` runs along its axis
 
 A bone that the skeleton does not have, or has twice, is known only once there is a skeleton. It is a warning, once,
 `anatomy.bone_unknown` or `anatomy.bone_ambiguous`, that names the asset, the part and the bone. That part is left out and

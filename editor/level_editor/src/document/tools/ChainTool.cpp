@@ -12,6 +12,7 @@
 
 #include <math/Angle.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <format>
@@ -22,6 +23,19 @@ constexpr ResourceRole kRoles[] = { { .Role = "Link", .Type = AssetType::Scene, 
 constexpr std::array<std::string_view, 2> kJoints = { "Ball", "Swing and twist" };
 constexpr std::array<JointKind, 2> kJointKinds = { JointKind::Ball, JointKind::SwingTwist };
 constexpr double kLongest = 100.0;
+constexpr double kTightest = 10000.0; // newton metres
+
+struct SettingNumber
+{
+    std::string_view Key;
+    float ChainSettings::* Of;
+    double Most;
+};
+constexpr SettingNumber kNumbers[] = {
+    { "length", &ChainSettings::Length, kLongest },
+    { "spacing", &ChainSettings::Spacing, kLongest },
+    { "grip", &ChainSettings::Grip, kTightest },
+};
 
 PlacementSubject LinkOf(const std::string& prefab)
 {
@@ -131,6 +145,10 @@ std::vector<PropertyNode> ChainTool::Parameters(const ToolContext&) const
         rows.push_back(NumberProperty("lean", "Lean", std::round(ToDegrees(Settings.Lean)), 1.0, 180.0, 1.0,
                                       "Degrees each link leans from the one before it, counted from how the chain is "
                                       "placed. Place it hanging."));
+    rows.push_back(NumberProperty("grip", "Grip", Settings.Grip, 0.0, kTightest, 0.05,
+                                  "Newton metres each joint resists turning with, so that the chain comes to rest. At 1 a "
+                                  "5 kilogram chain of two metres stops in about 16 seconds, where at 0 it swings for a "
+                                  "minute and a half. Much more than that stops it no sooner."));
     rows.push_back(ToggleProperty("tie", "Tie", Settings.IsTied,
                                   "Adds a distance joint from end to end, so that a weight does not stretch the chain."));
     return rows;
@@ -152,10 +170,9 @@ PropertyEditResult ChainTool::Set(std::string_view key, std::string_view value)
         setting = static_cast<std::remove_reference_t<decltype(setting)>>(*parsed);
         return PropertyEditResult::Applied;
     };
-    if (key == "length")
-        return take(ParseNumber(value, 0.0, kLongest), Settings.Length);
-    if (key == "spacing")
-        return take(ParseNumber(value, 0.0, kLongest), Settings.Spacing);
+    if (const SettingNumber* number = std::ranges::find(kNumbers, key, &SettingNumber::Key);
+        number != std::ranges::end(kNumbers))
+        return take(ParseNumber(value, 0.0, number->Most), Settings.*number->Of);
     if (key == "turn_every_other")
         return take(ParseToggle(value), Settings.TurnsEveryOther);
     if (key == "tie")

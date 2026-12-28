@@ -63,17 +63,21 @@ std::vector<AnatomyProblem> ProblemsOf(const AnatomyData& body, std::span<const 
     return problems;
 }
 
-std::vector<std::string> WideningTexts(const AnatomyJoint& from, const AnatomyJoint& to)
+std::vector<std::string> WideningTexts(const AnatomyJoint& from, const AnatomyJoint& to, const LeanNames& leans)
 {
     struct Limit
     {
-        const char* Name;
+        std::string Name;
         float AnatomyJoint::* Of;
     };
     const bool cone = from.Kind == AnatomyJointKind::Cone;
-    const Limit limits[] = { { "leans", &AnatomyJoint::Swing },
-                             { cone ? "twists" : "bends", &AnatomyJoint::MaxTurn },
-                             { cone ? "twists back" : "bends back", &AnatomyJoint::MinTurn } };
+    const bool round = IsRound(from) && IsRound(to);
+    std::vector<Limit> limits{ { round ? std::string("leans") : std::format("leans {}", leans.Toward),
+                                 &AnatomyJoint::Swing } };
+    if (!round)
+        limits.push_back({ std::format("leans {}", leans.Across), &AnatomyJoint::SwingAcross });
+    limits.push_back({ cone ? "twists" : "bends", &AnatomyJoint::MaxTurn });
+    limits.push_back({ cone ? "twists back" : "bends back", &AnatomyJoint::MinTurn });
     std::vector<std::string> texts;
     std::vector<std::string> named;
     for (const auto& [name, of] : limits)

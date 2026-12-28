@@ -224,6 +224,117 @@ TEST_F(PrefabExtendsProjectionTest, AnAbstractPrefabIsNeverPlaced)
     EXPECT_NE(error.find("abstract"), std::string::npos) << error;
 }
 
+TEST_F(PrefabExtendsProjectionTest, WhatIsAddedBeneathAnInheritedEntityStaysPutWhenTheBaseIsReadAgain)
+{
+    EditorDocument derived = Load(kDerived);
+    EditorScene& scene = derived.GetScene();
+    const EntityId added = scene.CreateEntity(Vec3d{ 1, 0, 0 });
+    ASSERT_TRUE(scene.SetParent(added, FindById(derived, LightId)));
+    const std::vector<std::string> base{ "asset://props/lamp_post.sscene" };
+    const auto standsUnderTheLamp = [&](EditorDocument& document, EntityId entity) {
+        EXPECT_EQ(document.GetScene().GetParent(entity), FindById(document, LightId));
+        EXPECT_EQ(document.GetScene().TryGetLocalTransform(entity)->Position, Vec3d(1, 0, 0));
+    };
+    ASSERT_TRUE(derived.ReloadDependentSources(base));
+    standsUnderTheLamp(derived, added);
+
+    EditorDocument reopened = Load(derived.ToSceneText());
+    ASSERT_TRUE(reopened.ReloadDependentSources(base));
+    standsUnderTheLamp(reopened, FindById(reopened, IdOf(derived, added)));
+}
+
+TEST_F(PrefabExtendsProjectionTest, ExtendingNothingAndThenTheSameAgainLosesNothing)
+{
+    EditorDocument derived = Load(kDerived);
+    Lamp(derived, LightId)->Intensity = 40.0f;
+    const EntityId added = derived.GetScene().CreateEntity(Vec3d{ 1, 0, 0 });
+    ASSERT_TRUE(derived.GetScene().SetParent(added, FindById(derived, LightId)));
+    const std::string before = derived.ToSceneText();
+    const SceneEnvelope envelope = derived.GetEnvelope();
+
+    derived.SetEnvelope({});
+    EXPECT_FALSE(FindById(derived, LightId).IsValid());
+    EXPECT_FALSE(derived.GetScene().GetParent(added).IsValid());
+    EXPECT_TRUE(derived.IsDirty());
+
+    derived.SetEnvelope(envelope);
+    EXPECT_EQ(derived.ToSceneText(), before);
+}
+
+TEST_F(PrefabExtendsProjectionTest, WhatWasMovedWhileItsParentWasGoneIsLeftWhereItWasPut)
+{
+    EditorDocument derived = Load(kDerived);
+    const EntityId added = derived.GetScene().CreateEntity(Vec3d{ 1, 0, 0 });
+    ASSERT_TRUE(derived.GetScene().SetParent(added, FindById(derived, LightId)));
+    const SceneEnvelope envelope = derived.GetEnvelope();
+    derived.SetEnvelope({});
+    derived.GetScene().GetRegistry().Components.TryGet<LocalTransform>(added)->Value.Position = Vec3d(9, 0, 0);
+    derived.SetEnvelope(envelope);
+    EXPECT_FALSE(derived.GetScene().GetParent(added).IsValid());
+    EXPECT_EQ(derived.GetScene().TryGetLocalTransform(added)->Position, Vec3d(9, 0, 0));
+}
+
+TEST_F(PrefabExtendsProjectionTest, MakingAPrefabAbstractKeepsItsEntities)
+{
+    EditorDocument derived = Load(kDerived);
+    const EntityId light = FindById(derived, LightId);
+    SceneEnvelope envelope = derived.GetEnvelope();
+    envelope.Abstract = true;
+    derived.SetEnvelope(envelope);
+    EXPECT_TRUE(derived.IsAbstract());
+    EXPECT_EQ(FindById(derived, LightId), light) << "nothing it is built from changed";
+}
+
+TEST_F(PrefabExtendsProjectionTest, EachInheritedValueSaysWhereItCameFromWhateverIsChangedHere)
+{
+    std::ofstream(Root / "props/dim.sscene")
+        << "{ format_version: 3, abstract: true, entities: [ { id: '00000000000000f1', components: { PointLight: { range: 1 } } } ] }";
+    EditorDocument derived = Load("{ format_version: 3, extends: 'asset://props/lamp_post.sscene', includes: [ { fragment: "
+                                  "'asset://props/dim.sscene', onto: '"
+                                  + PersistentEntityIdToString(LightId) + "' } ], patch: { '"
+                                  + PersistentEntityIdToString(LightId)
+                                  + "': { PointLight: { intensity: 40 } } }, entities: [] }");
+    ASSERT_EQ(Lamp(derived, LightId)->Intensity, 40.0f);
+    ASSERT_EQ(Lamp(derived, LightId)->Range, 1.0f);
+    const CompositionProvenance* provenance = derived.InheritedProvenanceOf(FindById(derived, LightId));
+    ASSERT_NE(provenance, nullptr);
+    const auto from = [&](std::string_view path) {
+        const CompositionOrigin* origin = FindCompositionOrigin(*provenance, path);
+        return origin != nullptr ? origin->Asset : std::string{};
+    };
+    EXPECT_EQ(from("$.PointLight.range"), "asset://props/dim.sscene");
+    EXPECT_EQ(from("$.PointLight.intensity"), "asset://props/lamp_post.sscene") << "what it is without the change made here";
+}
+
+TEST_F(PrefabExtendsProjectionTest, ASceneIsNotBuiltFromWhatIsBuiltFromIt)
+{
+    const fs::path child = Root / "props/child.sscene";
+    std::ofstream(child) << kDerived;
+    EditorDocument base(Logging);
+    base.SetContentRoots({ Root });
+    ASSERT_TRUE(base.Load((Root / "props/lamp_post.sscene").generic_string()));
+    std::string error;
+    EXPECT_FALSE(base.CanBuildFrom({ .Extends = "asset://props/child.sscene" }, error));
+    EXPECT_NE(error.find("child"), std::string::npos) << error;
+    EXPECT_FALSE(base.CanBuildFrom({ .Extends = "asset://props/lamp_post.sscene" }, error)) << "nor from itself";
+    EXPECT_FALSE(base.CanBuildFrom({ .Extends = "asset://props/nowhere.sscene" }, error));
+
+    EditorDocument other = Load("{ format_version: 3, entities: [] }");
+    EXPECT_TRUE(other.CanBuildFrom({ .Extends = "asset://props/child.sscene" }, error)) << error;
+}
+
+TEST_F(PrefabExtendsProjectionTest, TheBaseIsSavedByItsId)
+{
+    EditorDocument named(Logging);
+    named.SetContentRoots({ Root });
+    ASSERT_TRUE(named.LoadFromSceneText(kDerived));
+    const std::string saved = named.ToSceneText();
+    const AssetId id = named.GetEnvelope().ExtendsId;
+    ASSERT_TRUE(id.IsValid());
+    EXPECT_NE(saved.find(AssetIdToString(id)), std::string::npos) << saved;
+    EXPECT_EQ(saved, Load(saved).ToSceneText());
+}
+
 TEST_F(PrefabExtendsProjectionTest, AnAddARemovalAndAnEditOnAnInheritedEntityAreOnePatch)
 {
     EditorDocument derived = Load(kDerived);
@@ -244,4 +355,88 @@ TEST_F(PrefabExtendsProjectionTest, AnAddARemovalAndAnEditOnAnInheritedEntityAre
     EXPECT_NE(reopened.GetScene().GetRegistry().Components.TryGet<SpotLightComponent>(again), nullptr);
     EXPECT_EQ(reopened.GetScene().GetRegistry().Components.TryGet<LocalTransform>(again)->Value.Position.X, 4.0f);
     EXPECT_EQ(reopened.ToSceneText(), saved);
+}
+
+TEST_F(PrefabExtendsProjectionTest, WhatIsMovedBeneathAnInheritedEntityDoesNotGoBackToTheParentInTheFile)
+{
+    EditorDocument first = Load(kDerived);
+    const EntityId crate = first.GetScene().CreateEntity(Vec3d{ 5, 0, 0 });
+    const EntityId lid = first.GetScene().CreateEntity(Vec3d{ 0, 1, 0 });
+    ASSERT_TRUE(first.GetScene().SetParent(lid, crate));
+    const PersistentEntityId lidId = IdOf(first, lid);
+
+    EditorDocument derived = Load(first.ToSceneText());
+    ASSERT_TRUE(derived.GetScene().SetParent(FindById(derived, lidId), FindById(derived, LightId)));
+    const std::vector<std::string> base{ "asset://props/lamp_post.sscene" };
+    ASSERT_TRUE(derived.ReloadDependentSources(base));
+    EXPECT_EQ(derived.GetScene().GetParent(FindById(derived, lidId)), FindById(derived, LightId));
+}
+
+TEST_F(PrefabExtendsProjectionTest, APrefabPlacedBeneathAnInheritedEntityWaitsForItToComeBack)
+{
+    std::ofstream(Root / "props/crate.sscene")
+        << "{ format_version: 3, entities: [ { id: '00000000000000c1', components: {} } ] }";
+    EditorDocument derived = Load(kDerived);
+    Transform3f place = Transform3f::Identity();
+    place.Position = Vec3d(0, 0, 2);
+    const SceneInstanceId crate = derived.PlaceSceneInstance("asset://props/crate.sscene", place, LightId);
+    ASSERT_TRUE(crate.IsValid());
+    const PersistentEntityId root{ crate.Value };
+    ASSERT_EQ(derived.GetScene().GetParent(FindById(derived, root)), FindById(derived, LightId));
+
+    const SceneEnvelope envelope = derived.GetEnvelope();
+    derived.SetEnvelope({});
+    ASSERT_FALSE(derived.GetScene().GetParent(FindById(derived, root)).IsValid());
+    derived.SetEnvelope(envelope);
+    EXPECT_EQ(derived.GetScene().GetParent(FindById(derived, root)), FindById(derived, LightId));
+    EXPECT_EQ(derived.GetScene().TryGetLocalTransform(FindById(derived, root))->Position, Vec3d(0, 0, 2));
+}
+
+TEST_F(PrefabExtendsProjectionTest, WhatIsGivenAnotherParentWhileItWaitsStaysThere)
+{
+    EditorDocument derived = Load(kDerived);
+    const EntityId sign = derived.GetScene().CreateEntity(Vec3d{ 1, 0, 0 });
+    ASSERT_TRUE(derived.GetScene().SetParent(sign, FindById(derived, LightId)));
+    std::ofstream(Root / "props/lamp_post.sscene", std::ios::trunc)
+        << "{ format_version: 3, entities: [ { id: '" << PersistentEntityIdToString(PostId) << "', components: {} } ] }";
+    const std::vector<std::string> base{ "asset://props/lamp_post.sscene" };
+    ASSERT_TRUE(derived.ReloadDependentSources(base));
+    ASSERT_FALSE(derived.GetScene().GetParent(sign).IsValid());
+
+    ASSERT_TRUE(derived.GetScene().SetParent(sign, FindById(derived, PostId)));
+    *derived.GetScene().GetRegistry().Components.TryGet<LocalTransform>(sign) = { Transform3f::Translation(Vec3d(0, 3, 0)) };
+    ASSERT_TRUE(derived.ReloadDependentSources(base));
+    EXPECT_EQ(derived.GetScene().GetParent(sign), FindById(derived, PostId));
+    EXPECT_EQ(derived.GetScene().TryGetLocalTransform(sign)->Position, Vec3d(0, 3, 0));
+}
+
+TEST_F(PrefabExtendsProjectionTest, SavingWhileTheParentIsGoneKeepsWhatHangsFromIt)
+{
+    std::ofstream(Root / "props/crate.sscene")
+        << "{ format_version: 3, entities: [ { id: '00000000000000c1', components: {} } ] }";
+    EditorDocument derived = Load(kDerived);
+    const EntityId sign = derived.GetScene().CreateEntity(Vec3d{ 1, 0, 0 });
+    ASSERT_TRUE(derived.GetScene().SetParent(sign, FindById(derived, LightId)));
+    const PersistentEntityId crate{
+        derived.PlaceSceneInstance("asset://props/crate.sscene", Transform3f::Identity(), LightId).Value };
+
+    const fs::path file = Root / "props/lamp_post.sscene";
+    std::ifstream whole(file);
+    const std::string text{ std::istreambuf_iterator<char>(whole), {} };
+    std::ofstream(file, std::ios::trunc) << "{ format_version: 3, entities: [ { id: '" << PersistentEntityIdToString(PostId)
+                                         << "', components: {} } ] }";
+    const std::vector<std::string> base{ "asset://props/lamp_post.sscene" };
+    ASSERT_TRUE(derived.ReloadDependentSources(base));
+    ASSERT_FALSE(derived.GetScene().GetParent(sign).IsValid());
+    EXPECT_EQ(derived.GetProjectionDiagnostics().Composition.size(), 2u) << "one for each that lost its parent";
+    const std::string saved = derived.ToSceneText();
+
+    std::ofstream(file, std::ios::trunc) << text;
+    EditorDocument reopened = Load(saved);
+    const EntityId light = FindById(reopened, LightId);
+    ASSERT_TRUE(light.IsValid());
+    const EntityId again = FindById(reopened, IdOf(derived, sign));
+    EXPECT_EQ(reopened.GetScene().GetParent(again), light);
+    EXPECT_EQ(reopened.GetScene().TryGetLocalTransform(again)->Position, Vec3d(1, 0, 0));
+    EXPECT_EQ(reopened.GetScene().GetParent(FindById(reopened, crate)), light);
 }

@@ -94,10 +94,10 @@ public:
             return PropertyEditResult::Refused;
         if (*after == before)
             return PropertyEditResult::Unchanged;
-        context.Commands.Execute(std::make_unique<ValueCommand<GivenSettings>>(
-            std::move(before), std::move(*after),
-            [&world, entity = context.Entity](const GivenSettings& settings) {
-                SetLogicGraphSettings(world, entity, settings);
+        context.Commands.Execute(MakeEntityValueCommand(
+            context.Entity, std::move(before), std::move(*after),
+            [](EditorScene& scene, EntityId entity, const GivenSettings& settings) {
+                SetLogicGraphSettings(scene.GetRegistry().Components, entity, settings);
             },
             context.Document));
         return PropertyEditResult::Applied;

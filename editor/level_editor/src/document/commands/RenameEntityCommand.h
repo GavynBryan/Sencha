@@ -3,6 +3,7 @@
 #include "commands/ICommand.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/EntityByIdentity.h"
 #include "document/EntityNameComponent.h"
 
 #include <ecs/EntityId.h>
@@ -21,7 +22,7 @@ public:
     RenameEntityCommand(EntityId entity, std::optional<std::string> before,
                         std::optional<std::string> after,
                         EditorScene& scene, EditorDocument& document)
-        : Entity(entity)
+        : Edited(scene, entity)
         , Before(std::move(before))
         , After(std::move(after))
         , Scene(scene)
@@ -36,21 +37,24 @@ private:
     void Apply(const std::optional<std::string>& name)
     {
         World& world = Scene.GetRegistry().Components;
+        const EntityId entity = Edited.Live();
+        if (!world.IsAlive(entity))
+            return;
         if (name.has_value())
         {
-            if (EntityNameComponent* existing = world.TryGet<EntityNameComponent>(Entity))
+            if (EntityNameComponent* existing = world.TryGet<EntityNameComponent>(entity))
                 existing->Value = *name;
             else
-                world.AddComponent(Entity, EntityNameComponent{ InlineString<64>(*name) });
+                world.AddComponent(entity, EntityNameComponent{ InlineString<64>(*name) });
         }
-        else if (world.TryGet<EntityNameComponent>(Entity) != nullptr)
+        else if (world.TryGet<EntityNameComponent>(entity) != nullptr)
         {
-            world.RemoveComponent<EntityNameComponent>(Entity);
+            world.RemoveComponent<EntityNameComponent>(entity);
         }
         Document.MarkDirty();
     }
 
-    EntityId Entity;
+    EntityByIdentity Edited;
     std::optional<std::string> Before;
     std::optional<std::string> After;
     EditorScene& Scene;

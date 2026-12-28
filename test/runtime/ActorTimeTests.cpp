@@ -1,14 +1,18 @@
 // An actor's time: the scale its leases put in force on each tick, how that clock
 // advances, and what runs on it.
 
+#include <assets/data/DataAssetTypeRegistry.h>
 #include <authored/AuthoredApi.h>
 #include <attributes/AttributeRegistry.h>
 #include <attributes/AttributeSet.h>
 #include <authored/VerbBindingCompiler.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/WorldVocabulary.h>
+#include <core/json/JsonParser.h>
+#include <core/metadata/DataSchema.h>
 #include <ecs/World.h>
 #include <effects/ActiveEffect.h>
+#include <effects/EffectDefinitionData.h>
 #include <effects/EffectRegistry.h>
 #include <effects/EffectSystem.h>
 #include <gameplay_tags/GameplayTagContainer.h>
@@ -281,4 +285,17 @@ TEST(ActorTime, TheTimeScaleLeaseIsTakenAndLetGo)
               VerbAdmission::Accepted);
     time.Step(2);
     EXPECT_EQ(time.Clock().ScaleQ16, kActorTimeOne);
+}
+
+TEST(ActorTime, AnEffectThatStopsItsTargetsTimeCountsInTheSimulations)
+{
+    DataAssetTypeRegistry types;
+    DataSchemaRegistry schemas;
+    RegisterEffectDefinitionData(types, schemas);
+    const auto compile = [&](std::string_view data) { return types.Find(kEffectDefinitionType)->Compile(*JsonParse(data)); };
+    EXPECT_TRUE(compile(R"({ "duration": "duration", "seconds": 5, "time_domain": "simulation", "time_scale": 0 })").IsValid());
+    EXPECT_TRUE(compile(R"({ "duration": "infinite", "time_scale": 0 })").IsValid());
+    EXPECT_NE(compile(R"({ "duration": "duration", "seconds": 5, "time_scale": 0 })").Error.find("time_domain"),
+              std::string::npos) << "it would never end";
+    EXPECT_FALSE(compile(R"({ "duration": "infinite", "time_scale": -1 })").IsValid());
 }

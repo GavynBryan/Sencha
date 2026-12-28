@@ -333,9 +333,11 @@ private:
             return PropertyEditResult::Refused;
         if (after == before)
             return PropertyEditResult::Unchanged;
-        context.Commands.Execute(std::make_unique<ValueCommand<Slots>>(
-            std::move(before), std::move(after),
-            [&world, entity = context.Entity](const Slots& slots) { SetEntitySlots(world, entity, slots); },
+        context.Commands.Execute(MakeEntityValueCommand(
+            context.Entity, std::move(before), std::move(after),
+            [](EditorScene& scene, EntityId entity, const Slots& slots) {
+                SetEntitySlots(scene.GetRegistry().Components, entity, slots);
+            },
             context.Document));
         return PropertyEditResult::Applied;
     }

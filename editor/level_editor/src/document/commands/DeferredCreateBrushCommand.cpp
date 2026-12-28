@@ -9,7 +9,7 @@
 DeferredCreateBrushCommand::DeferredCreateBrushCommand(
     EntityId entity, EntitySnapshot snapshot, EditorScene& scene, EditorDocument& document,
     SelectionService& selection, std::vector<SelectableRef> beforeSelection)
-    : Entity(entity)
+    : Created(scene, entity)
     , Snapshot(std::move(snapshot))
     , Scene(scene)
     , Document(document)
@@ -26,15 +26,15 @@ void DeferredCreateBrushCommand::Execute()
     }
     else
     {
-        Entity = Document.RestoreEntity(Snapshot);
-        Selection.SetSelection({ SelectableRef::EntitySelection(Scene.GetRegistry().Id, Entity) });
+        const EntityId entity = Document.RestoreEntity(Snapshot);
+        Selection.SetSelection({ SelectableRef::EntitySelection(Scene.GetRegistry().Id, entity) });
     }
     Document.MarkDirty();
 }
 
 void DeferredCreateBrushCommand::Undo()
 {
-    Scene.DestroyEntity(Entity);
+    Scene.DestroyEntity(Created.Live());
     Selection.SetSelection(BeforeSelection);
     Document.MarkDirty();
 }

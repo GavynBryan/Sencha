@@ -5,10 +5,12 @@
 #include "../support/EditorDocumentsFixture.h"
 
 #include "authoring/AnatomyChanges.h"
+#include "authoring/AnatomyCones.h"
 #include "authoring/AnatomyWriting.h"
 #include "data/DataDocumentSet.h"
 
 #include <core/json/JsonFormat.h>
+#include <math/Angle.h>
 
 #include <gtest/gtest.h>
 
@@ -123,6 +125,41 @@ TEST_F(AnatomyWritingTest, AVariantKeepsOnlyWhatDiffersFromWhatItExtends)
     EXPECT_NE(thigh->Find("joint"), nullptr);
     EXPECT_EQ(thigh->Find("shapes"), nullptr);
     EXPECT_EQ(thigh->Find("bone"), nullptr);
+}
+
+TEST_F(AnatomyWritingTest, AnOvalConeSaysHowItIsWideAndARoundOneDoesNot)
+{
+    DataDocument& document = Open(kBody);
+    const auto joint = [&]() -> const JsonValue& {
+        return *document.ComposedData().Find("parts")->AsArray()[1].Find("joint");
+    };
+    AnatomyData body = Changed(document, [](AnatomyData& after) {
+        after.Parts[1].Joint.SwingAcross = ToRadians(20.04f);
+        SetOvalTurn(after.Parts[1].Joint, ToRadians(90.0f));
+    });
+    EXPECT_NEAR(ToDegrees(body.Parts[1].Joint.SwingAcross), 20.0f, 0.001f);
+    EXPECT_NEAR(ToDegrees(OvalTurnOf(body.Parts[1].Joint)), 90.0f, 0.1f);
+    EXPECT_TRUE(document.IsSemanticallyValid());
+
+    body = Changed(document, [](AnatomyData& after) {
+        after.Parts[1].Joint.SwingAcross = after.Parts[1].Joint.Swing;
+    });
+    EXPECT_TRUE(IsRound(body.Parts[1].Joint));
+    EXPECT_EQ(joint().Find("swing_across"), nullptr);
+    EXPECT_EQ(joint().Find("toward"), nullptr);
+}
+
+TEST_F(AnatomyWritingTest, AVariantsRoundConeIsRoundOverAnOvalItInherits)
+{
+    DataDocument& document = Open(kBody);
+    (void)Changed(document, [](AnatomyData& after) { after.Parts[1].Joint.SwingAcross = 0.3f; });
+    ASSERT_TRUE(document.Save());
+    DataDocument& variant = Open(kVariant);
+    ASSERT_NEAR(ReadAnatomy(variant.ComposedData()).Parts[1].Joint.SwingAcross, 0.3f, 0.001f);
+    const AnatomyData body = Changed(variant, [](AnatomyData& after) {
+        after.Parts[1].Joint.SwingAcross = after.Parts[1].Joint.Swing;
+    });
+    EXPECT_TRUE(IsRound(body.Parts[1].Joint));
 }
 
 TEST_F(AnatomyWritingTest, AVariantCanDropAnInheritedPartAndAddItsOwn)

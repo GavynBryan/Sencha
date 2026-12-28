@@ -299,3 +299,17 @@ TEST(TargetAim, AGameThatTurnsNoBodiesToTheirLookMayStillAim)
     EXPECT_NE(schedule.Get<TargetAimSystem>(), nullptr);
     schedule.Shutdown();
 }
+
+TEST(TargetAim, TurnsInItsOwnTime)
+{
+    TargetAim aim = Exact(0.0f);
+    aim.TurnRate = ToRadians(90.0f);
+    AimWorld world(aim);
+    world.Seen().Position = Vec3d(-10.0f, 0.0f, 0.0f);
+    world.Entities.AddComponent(world.Shooter, ActorTime{ .ScaleQ16 = 0 });
+    world.Step();
+    EXPECT_EQ(world.Look().Yaw, 0.0f);
+    world.Entities.TryGet<ActorTime>(world.Shooter)->ScaleQ16 = kActorTimeOne / 2;
+    world.Step();
+    EXPECT_NEAR(world.Look().Yaw, ToRadians(0.75f), 1.0e-4f);
+}

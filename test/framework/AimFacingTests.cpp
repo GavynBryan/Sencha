@@ -8,6 +8,7 @@
 #include <ecs/World.h>
 #include <input/InputFrame.h>
 #include <runtime/RuntimeFrameLoop.h>
+#include <time/ActorTime.h>
 #include <world/transform/TransformComponents.h>
 
 #include <cstdint>
@@ -222,4 +223,18 @@ TEST(AimFacing, AWorldWithNothingToTurnIsFine)
 {
     FacingHarness harness;
     EXPECT_NO_FATAL_FAILURE(harness.Tick());
+}
+
+TEST(AimFacing, ABodyWhoseTimeIsStoppedKeepsItsFacing)
+{
+    FacingHarness harness;
+    harness.WorldState.RegisterComponent<ActorTime>();
+    const EntityId body = harness.Aimer(0.75f, true);
+    harness.WorldState.AddComponent<ActorTime>(body, ActorTime{ .ScaleQ16 = 0 });
+    harness.Tick();
+    ExpectFaces(harness.Pose(body).Rotation, 0.0f);
+
+    harness.WorldState.TryGet<ActorTime>(body)->ScaleQ16 = kActorTimeOne;
+    harness.Tick();
+    ExpectFaces(harness.Pose(body).Rotation, 0.75f);
 }

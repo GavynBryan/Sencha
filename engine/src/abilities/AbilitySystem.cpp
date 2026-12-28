@@ -244,10 +244,11 @@ namespace
         return pass.TryStart(actor, grant, key, kAbilityNoTrigger, request.Instigator).Refusal;
     }
 
+    // Of every ability, for a request that names none.
     void CancelRequested(AbilityPass& pass, const AbilityActor& actor, AbilityId ability)
     {
         for (std::size_t slot = 0; slot < kAbilitySlotCapacity; ++slot)
-            if (pass.Runs(actor, slot) && actor.Record(slot).Key.Ability == ability)
+            if (pass.Runs(actor, slot) && (!ability.IsValid() || actor.Record(slot).Key.Ability == ability))
                 pass.End(actor, slot, AbilityEndReason::ExplicitCancel);
     }
 

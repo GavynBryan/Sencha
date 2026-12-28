@@ -276,24 +276,34 @@ namespace
                 parentable.insert(entity.Id.Value);
             }
             for (const SceneInstanceRecord& instance : document.Instances)
+            {
                 parentable.insert(instance.Id.Value);
+                for (const auto& [path, member] : instance.EntityIds)
+                    parentable.insert(member.Value);
+                for (const SceneAddedEntity& added : instance.AddedEntities)
+                    parentable.insert(added.Id.Value);
+            }
+            const auto check = [&](std::uint64_t id, PersistentEntityId parent) {
+                if (!parent.IsValid() || parentable.contains(parent.Value))
+                    return;
+                out.Diagnostics.push_back({ "dangling_parent", SceneIdText(id), document.Extends,
+                                            "its parent " + SceneIdText(parent.Value) + " is no longer in the base" });
+                orphaned.insert(id);
+            };
             for (const SceneSourceEntity& entity : document.Entities)
-                if (entity.Parent.IsValid() && !parentable.contains(entity.Parent.Value))
-                {
-                    out.Diagnostics.push_back({ "dangling_parent", SceneIdText(entity.Id.Value), document.Extends,
-                                                "its parent " + SceneIdText(entity.Parent.Value)
-                                                    + " is no longer in the base" });
-                    orphaned.insert(entity.Id.Value);
-                }
+                check(entity.Id.Value, entity.Parent);
+            for (const SceneInstanceRecord& instance : document.Instances)
+                check(instance.Id.Value, instance.Parent);
             return true;
         }
 
-        [[nodiscard]] static const ResolvedSceneEntity* RootOf(const SceneCompositionResult& out)
+        // A document's own objects stand beside what it inherits, not in its place.
+        [[nodiscard]] static const ResolvedSceneEntity* InheritedRootOf(const SceneCompositionResult& out)
         {
             const ResolvedSceneEntity* root = nullptr;
             for (const ResolvedSceneEntity& entity : out.Entities)
             {
-                if (entity.Parent.IsValid())
+                if (entity.Parent.IsValid() || !entity.IsInherited)
                     continue;
                 if (root != nullptr)
                     return nullptr;
@@ -309,6 +319,52 @@ namespace
             std::string Asset;
         };
 
+        // False when nothing can be resolved at all; a fragment that is no use is reported and left out.
+        [[nodiscard]] bool AddFragment(const SceneSourceDocument& document, std::size_t index, std::string_view asset,
+                                       std::vector<FragmentLayer>& fragments, SceneCompositionResult& out)
+        {
+            const SceneFragmentInclude& include = document.Includes[index];
+            const std::string field = "$.includes[" + std::to_string(index) + "]";
+            SceneCompositionResult fragment;
+            if (!ResolveNested(include.Fragment, Unresolved(asset, field, include.Fragment), fragment, out))
+                return false;
+            if (fragment.Entities.size() != 1)
+            {
+                out.Diagnostics.push_back({ "fragment_shape", field, std::string(asset),
+                                            "'" + include.Fragment + "' is not one entity; a fragment is" });
+                return true;
+            }
+            if (const SceneSourceDocument* source = Sources.Find(include.Fragment);
+                source != nullptr && !source->Extends.empty())
+            {
+                out.Diagnostics.push_back({ "include_extends", field, std::string(asset),
+                                            "'" + include.Fragment + "' extends '" + source->Extends
+                                                + "'; include a fragment that states its values itself" });
+                return true;
+            }
+            std::uint64_t target = include.Onto.Value;
+            if (!include.Onto.IsValid())
+            {
+                const ResolvedSceneEntity* root = InheritedRootOf(out);
+                if (root == nullptr && !document.Extends.empty())
+                {
+                    out.Diagnostics.push_back({ "fragment_target_unstated", field, std::string(asset),
+                                                "there is no one root; name the entity it goes onto" });
+                    return true;
+                }
+                target = root != nullptr ? root->Id.Value : 0;
+            }
+            const auto onto = std::ranges::find(out.Entities, PersistentEntityId{ target }, &ResolvedSceneEntity::Id);
+            if (document.Extends.empty() || (onto != out.Entities.end() && !onto->IsInherited))
+            {
+                out.Diagnostics.push_back({ "fragment_target", field, std::string(asset),
+                                            "a fragment goes onto an entity this prefab inherits" });
+                return true;
+            }
+            fragments.push_back({ target, std::move(fragment.Entities.front().Components), include.Fragment });
+            return true;
+        }
+
         [[nodiscard]] bool ComposeLayers(const SceneSourceDocument& document, std::string_view asset,
                                          SceneCompositionResult& out)
         {
@@ -316,47 +372,8 @@ namespace
                 return true;
             std::vector<FragmentLayer> fragments;
             for (std::size_t i = 0; i < document.Includes.size(); ++i)
-            {
-                const SceneFragmentInclude& include = document.Includes[i];
-                const std::string field = "$.includes[" + std::to_string(i) + "]";
-                SceneCompositionResult fragment;
-                if (!ResolveNested(include.Fragment, Unresolved(asset, field, include.Fragment), fragment, out))
+                if (!AddFragment(document, i, asset, fragments, out))
                     return false;
-                if (fragment.Entities.size() != 1)
-                {
-                    out.Diagnostics.push_back({ "fragment_shape", field, std::string(asset),
-                                                "'" + include.Fragment + "' is not one entity; a fragment is" });
-                    continue;
-                }
-                if (const SceneSourceDocument* source = Sources.Find(include.Fragment);
-                    source != nullptr && !source->Extends.empty())
-                {
-                    out.Diagnostics.push_back({ "include_extends", field, std::string(asset),
-                                                "'" + include.Fragment + "' extends '" + source->Extends
-                                                    + "'; include a fragment that states its values itself" });
-                    continue;
-                }
-                std::uint64_t target = include.Onto.Value;
-                if (!include.Onto.IsValid())
-                {
-                    const ResolvedSceneEntity* root = RootOf(out);
-                    if (root == nullptr)
-                    {
-                        out.Diagnostics.push_back({ "fragment_target", field, std::string(asset),
-                                                    "there is no one root; name the entity it goes onto" });
-                        continue;
-                    }
-                    target = root->Id.Value;
-                }
-                if (const auto onto = std::ranges::find(out.Entities, PersistentEntityId{ target }, &ResolvedSceneEntity::Id);
-                    onto != out.Entities.end() && !onto->IsInherited)
-                {
-                    out.Diagnostics.push_back({ "fragment_target", field, std::string(asset),
-                                                "a fragment goes onto an entity this prefab inherits" });
-                    continue;
-                }
-                fragments.push_back({ target, std::move(fragment.Entities.front().Components), include.Fragment });
-            }
 
             EntityRemovals nulled;
             for (ResolvedSceneEntity& entity : out.Entities)
@@ -410,7 +427,7 @@ namespace
             CompositionReport report;
             const CompositionPolicy policy{ .Schema = &EntitySchema(), .Provenance = Options.Provenance };
             entity.Components = ::ComposeLayers<Json5Value>(baseLayer, includes, { &local, asset, nullptr }, policy,
-                                                            report, &entity.SourceComponents);
+                                                            report, &entity.SourceComponents, &entity.SourceProvenance);
             entity.Provenance = std::move(report.Provenance);
             if (entity.IsInherited)
                 entity.Overrides = std::move(local);

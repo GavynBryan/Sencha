@@ -170,6 +170,8 @@ struct AbilityOpDecl
     std::vector<AbilityArgumentDecl> Arguments;
     // Invoke, Lease: an entities local the op repeats over, as the `target` port.
     std::string Targets;
+    // Invoke, in a phase's pulse: runs on the first pulse and on each so many after it.
+    std::uint32_t EveryPulses = 1;
     // Lease: held until the activation ends, not until its phase does.
     bool ForActivation = false;
     // Query: the local it writes. Set: the local it sets.
