@@ -1177,9 +1177,7 @@ namespace
             if (!CheckReadable(value, key, path, op) || op == nullptr || value.Source != AbilityValueSource::Local)
                 return;
             const AbilityLocalType* type = TypeOf(value.Local);
-            if (*type == AbilityLocalType::Hit
-                && (value.Field == AbilityHitField::Point || value.Field == AbilityHitField::Normal
-                    || value.Field == AbilityHitField::None))
+            if (*type == AbilityLocalType::Hit && value.Field != AbilityHitField::Entity)
             {
                 const bool guarded = Guards(op->When, [&](const AbilityConditionDecl& condition) {
                     return condition.Kind == AbilityConditionKind::Hit && condition.Subject.Local == value.Local;
