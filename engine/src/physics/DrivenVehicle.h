@@ -43,12 +43,12 @@ class DrivenVehicle final : public JPH::VehicleConstraint
 public:
     JPH_OVERRIDE_NEW_DELETE
 
-    // The settings' controller is one for wheels. `filters` and `gravity` outlive it.
+    // The settings' controller is one for wheels. `filters` and `gravities` outlive it.
     DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings, const BodyPairFilters& filters,
-                  const BodyGravity& gravity);
+                  const BodyGravity& gravities);
     // And here one for tracks.
     DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings, const BodyPairFilters& filters,
-                  const BodyGravity& gravity, const TrackSteering& steering);
+                  const BodyGravity& gravities, const TrackSteering& steering);
 
     // False when it is driven so already.
     bool Apply(const VehicleControls& controls);
@@ -81,7 +81,7 @@ private:
     void TakeBackGravity();
     void WorkPedals();
 
-    const BodyGravity& Gravity;
+    const BodyGravity& Gravities;
     VehicleDrive Drives;
     JPH::ShapeRefC Bare;
     VehicleControls Controls{};

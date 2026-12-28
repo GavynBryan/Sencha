@@ -215,7 +215,7 @@ void PhysicsWorld::Step(float dt, int collisionSteps)
     Impl->Breaker.BeginStep(Impl->System);
     // The backend drops what it was pushed with only in a step that takes time, and what wakes above is awake by here.
     if (dt > 0.0f)
-        Impl->Gravity.PushThoseWithOwnUp();
+        Impl->Gravities.PushThoseWithOwnUp();
     if (Impl->System.Update(dt, collisionSteps, &Impl->Temp, &Impl->Jobs) != JPH::EPhysicsUpdateError::None)
         ++Impl->CapacityFailures.OverflowedSteps;
     Impl->LinkContacts.AfterStep();
@@ -401,7 +401,7 @@ void NoteBody(PhysicsWorldImpl& world, const BodyDesc& desc, PhysicsBodyId id)
     if (desc.IsFollowed)
         world.Followed.insert(id);
     if (desc.Up != Vec3d::Up())
-        world.Gravity.Set(id, desc.GravityScale, desc.Up);
+        world.Gravities.Set(id, desc.GravityScale, desc.Up);
     if (desc.SurfaceKind.IsValid())
         world.SurfaceKinds.emplace(id.Value, desc.SurfaceKind);
     if (desc.Layer == CollisionLayer::Static && !desc.IsTrigger)
@@ -489,7 +489,7 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     Impl->TriangleSources.erase(id.Value);
     Impl->SurfaceKinds.erase(id.Value);
     Impl->Followed.erase(id);
-    Impl->Gravity.Forget(id);
+    Impl->Gravities.Forget(id);
     Impl->PartsOfBodies.erase(id);
     Impl->Contacts.SetReports(id, false);
     Wake(*Impl, resting);
@@ -589,28 +589,28 @@ void PhysicsWorld::SetGravity(const Vec3d& acceleration)
 
 void PhysicsWorld::SetBodyGravity(PhysicsBodyId id, float scale, const Vec3d& up)
 {
-    Impl->Gravity.Set(id, scale, up);
+    Impl->Gravities.Set(id, scale, up);
 }
 
 float PhysicsWorld::GetGravityScale(PhysicsBodyId id) const
 {
-    return Impl->Gravity.ScaleOf(id);
+    return Impl->Gravities.ScaleOf(id);
 }
 
 Vec3d PhysicsWorld::GetUp(PhysicsBodyId id) const
 {
-    return Impl->Gravity.UpOf(id);
+    return Impl->Gravities.UpOf(id);
 }
 
 Vec3d PhysicsWorld::GetFallAcceleration(PhysicsBodyId id) const
 {
     const JPH::BodyLockRead lock(Impl->System.GetBodyLockInterface(), ToJph(id));
-    return lock.Succeeded() ? FromJph(Impl->Gravity.AccelerationOf(lock.GetBody())) : Vec3d::Zero();
+    return lock.Succeeded() ? FromJph(Impl->Gravities.AccelerationOf(lock.GetBody())) : Vec3d::Zero();
 }
 
 uint32_t PhysicsWorld::OwnUpCount() const
 {
-    return static_cast<uint32_t>(Impl->Gravity.OwnUpCount());
+    return static_cast<uint32_t>(Impl->Gravities.OwnUpCount());
 }
 
 bool PhysicsWorld::IsBodyActive(PhysicsBodyId id) const
@@ -661,7 +661,7 @@ void PhysicsWorld::ApplyBuoyancy(PhysicsBodyId id, const FluidMedium& fluid, flo
     const Vec3d onSurface = fluid.Surface.Normal * -fluid.Surface.D;
     // The lift answers the body's own weight, so one gravity barely pulls is barely lifted. The backend multiplies it by
     // the body's factor once more.
-    const JPH::Vec3 falling = Impl->Gravity.AccelerationOf(body);
+    const JPH::Vec3 falling = Impl->Gravities.AccelerationOf(body);
     const float factor = motion.GetGravityFactor();
     motion.SetGravityFactor(1.0f);
     motion.SubLinearVelocityStep(flow);

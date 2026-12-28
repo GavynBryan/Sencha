@@ -124,7 +124,7 @@ struct PhysicsWorldImpl
     std::unordered_map<uint32_t, GameplayTagId> SurfaceKinds;
     std::unordered_set<PhysicsBodyId> Followed; // BodyDesc::IsFollowed
     std::unordered_map<PhysicsBodyId, PosedParts> PartsOfBodies;
-    BodyGravity Gravity;
+    BodyGravity Gravities;
     BodyContactListener Contacts;
     BodyPairFilters PairFilters;
     JointBreaker Breaker;
@@ -140,7 +140,7 @@ struct PhysicsWorldImpl
     PhysicsWorldImpl()
         : Temp(kPhysicsTempAllocatorBytes)
         , Jobs(JPH::cMaxPhysicsJobs)
-        , Gravity(System)
+        , Gravities(System)
         , Contacts(*this)
         , PairFilters(System)
         , LinkContacts(*this)

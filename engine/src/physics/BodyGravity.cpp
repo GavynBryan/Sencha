@@ -78,8 +78,8 @@ JPH::Vec3 BodyGravity::VelocityFrom(const JPH::Body& body, float seconds) const
     return System.GetGravity() * (body.GetMotionProperties()->GetGravityFactor() * seconds);
 }
 
-// The backend takes what its own gravity added in this step out of a bounce, and does not know the push for gravity. A
-// bounce would gain that much each time, and a lively ball never come to rest.
+// A bounce gives back the speed a body came with, without what gravity added in the step it hits. The backend leaves out
+// its own gravity but not the push, so a ball that bounces well would never come to rest.
 float BodyGravity::RestitutionOf(const JPH::Body& body1, const JPH::Body& body2, const JPH::ContactManifold& manifold,
                                  float restitution, float stepSeconds) const
 {

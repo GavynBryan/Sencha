@@ -224,9 +224,9 @@ void Work(const TrackDrive& drive, const VehicleControls& controls, const Pedals
 } // namespace
 
 DrivenVehicle::DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings,
-                             const BodyPairFilters& filters, const BodyGravity& gravity)
+                             const BodyPairFilters& filters, const BodyGravity& gravities)
     : JPH::VehicleConstraint(chassis, settings)
-    , Gravity(gravity)
+    , Gravities(gravities)
     , Drives(WheelDrive{ static_cast<JPH::WheeledVehicleController*>(GetController()) })
     , Bare(chassis.GetShape())
     , MaxLean(settings.mMaxPitchRollAngle)
@@ -235,10 +235,10 @@ DrivenVehicle::DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSet
 }
 
 DrivenVehicle::DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings,
-                             const BodyPairFilters& filters, const BodyGravity& gravity,
+                             const BodyPairFilters& filters, const BodyGravity& gravities,
                              const TrackSteering& steering)
     : JPH::VehicleConstraint(chassis, settings)
-    , Gravity(gravity)
+    , Gravities(gravities)
     , Drives(TrackDrive{ static_cast<JPH::TrackedVehicleController*>(GetController()), steering })
     , Bare(chassis.GetShape())
     , MaxLean(settings.mMaxPitchRollAngle)
@@ -303,13 +303,13 @@ void DrivenVehicle::WorkPedals()
 
 void DrivenVehicle::LimitLean()
 {
-    const bool falls = Gravity.AccelerationOf(*GetVehicleBody()) != JPH::Vec3::sZero();
+    const bool falls = Gravities.AccelerationOf(*GetVehicleBody()) != JPH::Vec3::sZero();
     SetMaxPitchRollAngle(falls ? MaxLean : JPH::JPH_PI);
 }
 
 void DrivenVehicle::LendGravity()
 {
-    const JPH::Vec3 falling = Gravity.AccelerationOf(*GetVehicleBody());
+    const JPH::Vec3 falling = Gravities.AccelerationOf(*GetVehicleBody());
     FactorBeforeLending = GetVehicleBody()->GetMotionProperties()->GetGravityFactor();
     const bool fallsTheWorldsWay = FactorBeforeLending > 0.0f;
     if (!fallsTheWorldsWay && falling != JPH::Vec3::sZero())

@@ -171,10 +171,12 @@ to the backend, so a world where nobody's up is turned steps as it would without
 to, and whatever works out a fall asks it, or `BodyGravity` inside the backend: contacts and blows through a link, buoyancy, a
 vehicle's upright, and how far a body reaches in a step at an opening.
 
-**Bounces.** The backend takes what gravity added in a step out of a bounce, and does not know the push for gravity, so a
-bounce would gain up to `restitution * g * dt` each time and a ball of 0.86 or more never come to rest. Each contact of a
-body with an up of its own is therefore given a restitution that comes to the same bounce (`BodyGravity::RestitutionOf`). It
-goes by the point that closes fastest, and is exact where a body does not spin.
+**Bounces.** A bounce gives back the speed a body came with, without what gravity added in the step it hits. The backend
+leaves out its own gravity but not the push, so each bounce would gain up to `restitution * g * dt`, and a ball of 0.86 or
+more would never come to rest. So each contact of a body with an up of its own is given a restitution that comes to the
+right bounce (`BodyGravity::RestitutionOf`). It goes by the point that closes fastest, and is exact where a body does not
+spin. A body fast enough to be swept gets this too, where the backend leaves gravity in for the others: on a wall it comes
+back up to 0.16 m/s slower than off a floor.
 
 **Limits.**
 

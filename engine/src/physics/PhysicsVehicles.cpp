@@ -140,7 +140,7 @@ DrivenVehicle* MakeVehicle(const WheeledVehicleDesc& desc, JPH::Body& chassis, c
     SetEngine(drive->mEngine, desc.Engine);
     SetGears(drive->mTransmission, desc.Gears);
     SetDifferentials(*drive, desc);
-    return new DrivenVehicle(chassis, settings, world.PairFilters, world.Gravity);
+    return new DrivenVehicle(chassis, settings, world.PairFilters, world.Gravities);
 }
 
 DrivenVehicle* MakeVehicle(const TrackedVehicleDesc& desc, JPH::Body& chassis, const PhysicsWorldImpl& world)
@@ -152,7 +152,7 @@ DrivenVehicle* MakeVehicle(const TrackedVehicleDesc& desc, JPH::Body& chassis, c
     SetGears(drive->mTransmission, desc.Gears);
     AddTrack(settings, drive->mTracks[static_cast<int>(JPH::ETrackSide::Left)], desc.Left);
     AddTrack(settings, drive->mTracks[static_cast<int>(JPH::ETrackSide::Right)], desc.Right);
-    return new DrivenVehicle(chassis, settings, world.PairFilters, world.Gravity,
+    return new DrivenVehicle(chassis, settings, world.PairFilters, world.Gravities,
                              TrackSteering{ .InnerTrackSpeed = desc.InnerTrackSpeed, .PivotSpeed = desc.PivotSpeed });
 }
 

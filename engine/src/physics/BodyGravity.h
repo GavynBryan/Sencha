@@ -30,7 +30,7 @@ public:
     // What gravity adds in `seconds`; nothing for a body it does not move.
     [[nodiscard]] JPH::Vec3 VelocityFrom(const JPH::Body& body, float seconds) const;
     [[nodiscard]] JPH::Vec3 AccelerationOf(const JPH::Body& body) const { return VelocityFrom(body, 1.0f); }
-    // `restitution`, made less for a body with an up of its own so that it bounces as high as it would off a floor.
+    // The restitution to give the backend, so that a body with an up of its own bounces as one with the World's does.
     // Asked in the backend's step, once its bodies have what gravity adds in it.
     [[nodiscard]] float RestitutionOf(const JPH::Body& body1, const JPH::Body& body2,
                                       const JPH::ContactManifold& manifold, float restitution,
