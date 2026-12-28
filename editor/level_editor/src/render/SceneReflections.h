@@ -1,6 +1,5 @@
 #pragma once
 
-#include <graphics/FrameScratchRing.h>
 #include <render/ReflectionCaptureFrame.h>
 #include <render/RenderLight.h>
 #include <render/SceneViewContent.h>
@@ -33,7 +32,9 @@ public:
         StaticMeshCache& Meshes;
         MaterialCache& Materials;
     };
-    SceneReflections(const DrawnWith& passes, std::shared_ptr<LightBindings> bindings);
+    // `keptFree` is asked while drawing, once Lights() is this frame's.
+    SceneReflections(const DrawnWith& passes, ReflectionCaptureFeature::ScratchKeptFree keptFree,
+                     std::shared_ptr<LightBindings> bindings);
 
     [[nodiscard]] bool Setup(const RenderFeatureServices& services);
     void Teardown();
@@ -47,9 +48,7 @@ public:
         // AssetSystem::ReloadCount.
         std::uint64_t AssetReloads = 0;
     };
-    // `keptFree` is what the frame's views take of its scratch once the pictures are drawn.
-    void Draw(const RenderFrame& frame, const SceneShown& scene, const ReflectionCapturePace& pace,
-              const ScratchNeed& keptFree);
+    void Draw(const RenderFrame& frame, const SceneShown& scene, const ReflectionCapturePace& pace);
 
     // The scene's lights as of the last Draw, with the rooms pictured by then.
     [[nodiscard]] const RenderLightSet& Lights() const { return LitWithPictures; }
@@ -64,7 +63,6 @@ private:
     DrawnWith Passes;
     ReflectionCaptureFrame Captures;
     ReflectionCapturePlanner Planner;
-    ScratchNeed KeptFree{};
     ReflectionCaptureFeature Feature;
     std::vector<ForwardLightCandidate> StillOnes;
     std::vector<ReflectedPart> Parts;

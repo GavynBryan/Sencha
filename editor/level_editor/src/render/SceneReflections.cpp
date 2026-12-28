@@ -15,9 +15,10 @@
 #include <span>
 #include <utility>
 
-SceneReflections::SceneReflections(const DrawnWith& passes, std::shared_ptr<LightBindings> bindings)
+SceneReflections::SceneReflections(const DrawnWith& passes, ReflectionCaptureFeature::ScratchKeptFree keptFree,
+                                   std::shared_ptr<LightBindings> bindings)
     : Passes(passes)
-    , Feature(Captures, [this](std::uint64_t) { return KeptFree; }, std::move(bindings))
+    , Feature(Captures, std::move(keptFree), std::move(bindings))
 {
     Feature.SetContent({ this });
 }
@@ -32,8 +33,7 @@ void SceneReflections::Teardown()
     Feature.Teardown();
 }
 
-void SceneReflections::Draw(const RenderFrame& frame, const SceneShown& scene, const ReflectionCapturePace& pace,
-                            const ScratchNeed& keptFree)
+void SceneReflections::Draw(const RenderFrame& frame, const SceneShown& scene, const ReflectionCapturePace& pace)
 {
     if (std::exchange(SeenReloads, scene.AssetReloads) != scene.AssetReloads)
         Captures.Schedule.InvalidateAll();
@@ -45,7 +45,6 @@ void SceneReflections::Draw(const RenderFrame& frame, const SceneShown& scene, c
     everywhere.Add(StoragePartitionId::Default());
     Planner.AppendPictured(everywhere, Captures.Schedule, ViewDrawn::AfterTheJob, LitWithPictures);
 
-    KeptFree = keptFree;
     Feature.OnDraw(frame);
 }
 

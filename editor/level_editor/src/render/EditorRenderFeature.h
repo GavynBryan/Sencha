@@ -228,7 +228,7 @@ private:
     void UpdateShadowResidency(const FrameContext& frame);
     // After the shadows, whose slots the pictures are lit with.
     void DrawReflections(const RenderFrame& frame);
-    [[nodiscard]] ScratchNeed ScratchOfTheViews() const;
+    [[nodiscard]] ScratchNeed ScratchOfTheViews(std::uint64_t uniformAlignment) const;
     // The camera position shadow scores rank against: the active viewport if
     // it is perspective, else the first perspective viewport, else the active
     // viewport of any orientation. Ortho positions still rank deterministically.

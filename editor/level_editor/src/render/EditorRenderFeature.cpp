@@ -324,7 +324,7 @@ bool EditorRenderFeature::Setup(const RenderFeatureServices& featureServices)
                                                          .Forward = Forward,
                                                          .Meshes = *RuntimeAssetsRef->StaticMeshes,
                                                          .Materials = RuntimeAssetsRef->Materials },
-                            Lighting);
+                            [this](std::uint64_t alignment) { return ScratchOfTheViews(alignment); }, Lighting);
         if (!Reflections->Setup(featureServices))
             return false;
     }
@@ -664,16 +664,15 @@ void EditorRenderFeature::DrawReflections(const RenderFrame& frame)
                         .AssetReloads = RuntimeAssetsRef->Assets.ReloadCount() },
                       { .Eye = ShadowScoreOrigin(),
                         .FacesPerFrame = EngineConsoleBuiltins::ReadReflectionFacesPerFrame(Console),
-                        .Seconds = static_cast<float>(now - std::exchange(ReflectionsDrawnAt, now)) },
-                      ScratchOfTheViews());
+                        .Seconds = static_cast<float>(now - std::exchange(ReflectionsDrawnAt, now)) });
 }
 
-ScratchNeed EditorRenderFeature::ScratchOfTheViews() const
+ScratchNeed EditorRenderFeature::ScratchOfTheViews(std::uint64_t uniformAlignment) const
 {
     ScratchNeed all{};
     for (const ViewSlot& slot : ViewSlots)
         for (const SceneDraw& draw : SceneDrawsFor(*slot.Viewport, slot.Camera))
-            all = CombinedNeed(all, ScratchNeedsOf(draw.Meshes.Queue, Services.Scratch->GetUniformAlignment()).Whole());
+            all = CombinedNeed(all, ScratchNeedsOf(draw.Meshes.Queue, uniformAlignment).Whole());
     return all;
 }
 
