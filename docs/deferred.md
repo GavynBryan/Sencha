@@ -1278,6 +1278,8 @@ described in `docs/navigation/runtime.md`, "Agents".
   is open, but a save writes the entity without it and the log says so. A
   placement's `add_entities` hold components only, and a brush names a mesh in
   the scene's own sidecar.
+  - For the same reason such an entity is no longer hidden or locked once the
+    scene is composed again.
   - Writing it changes the scene format: the resolver has to read the mesh from
     the document that placed it, and the cook has to follow.
 - **Where:** `StripDocumentLocal` and `KeepBrush` in

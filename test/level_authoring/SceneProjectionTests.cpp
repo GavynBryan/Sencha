@@ -552,6 +552,23 @@ namespace
         EXPECT_FALSE(FindById(LoadHost(host.ToSceneText()), triggerId).IsValid());
     }
 
+    TEST_F(SceneProjectionTest, AnAddedEntityMadeAgainWhileItsPrefabCannotBeReadIsWrittenOnce)
+    {
+        EditorDocument host = LoadHost(HostText());
+        const EntityId trigger = host.GetScene().CreateEntity(Vec3d{ 0, 0, 1 });
+        ASSERT_TRUE(host.GetScene().SetParent(trigger, FindById(host, PersistentEntityId{ 0x201 })));
+        const PersistentEntityId triggerId = IdOf(host, trigger);
+        const EntitySnapshot made = host.CaptureEntity(trigger);
+        fs::rename(Root / "props/door.sscene", Root / "props/door.away");
+        const std::vector<std::string> door{ "asset://props/door.sscene" };
+        ASSERT_TRUE(host.ReloadDependentSources(door));
+        ASSERT_FALSE(FindById(host, triggerId).IsValid());
+        ASSERT_TRUE(host.RestoreEntity(made).IsValid());
+        const std::string saved = host.ToSceneText();
+        fs::rename(Root / "props/door.away", Root / "props/door.sscene");
+        EXPECT_TRUE(FindById(LoadHost(saved), triggerId).IsValid());
+    }
+
     TEST_F(SceneProjectionTest, AnAddedEntityTakenOutOfItsPlacementIsTheDocumentsOwnAgain)
     {
         EditorDocument host = LoadHost(HostText());

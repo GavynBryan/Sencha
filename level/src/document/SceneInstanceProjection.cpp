@@ -696,7 +696,14 @@ bool SceneInstanceProjection::ReloadSources(std::span<const std::string> assetPa
 void SceneInstanceProjection::Harvest()
 {
     if (Elements.empty())
+    {
+        // Made again by a redo while its placement could not be: it is the document's own.
+        for (SceneInstanceRecord& record : Records.Instances)
+            std::erase_if(record.AddedEntities, [&](const SceneAddedEntity& added) {
+                return Scene.EntityWithPersistentId(added.Id).IsValid();
+            });
         return;
+    }
 
     const auto* index = Registry_.Components.TryGetResource<PersistentEntityIndex>();
     if (index == nullptr)
