@@ -392,7 +392,8 @@ TEST_F(ComposedPropertiesTest, TheEnvelopeRowsChooseWhatADefinitionExtendsAndInc
     EXPECT_NE(std::ranges::find(candidates, std::string(kBase)), candidates.end()) << "abstract bases are offered";
     EXPECT_EQ(std::ranges::find(candidates, std::string(kTunic)), candidates.end()) << "never itself";
 
-    ASSERT_EQ(envelope.Act("$.includes", "add", "asset://effects/brief.sdata"), PropertyEditResult::Applied);
+    ASSERT_TRUE(envelope.BeginEdit("$.includes[0]")) << "the empty row after the last adds one";
+    ASSERT_EQ(envelope.CommitEdit("$.includes[0]", "asset://effects/brief.sdata"), PropertyEditResult::Applied);
     EXPECT_EQ(Tunic->ComposedData().Find("duration")->AsString(), "duration") << "the fragment applies over the base";
     const std::vector<PropertyNode> included = envelope.Nodes();
     const PropertyNode* include = DataPropertiesTest::Within(included, "$.includes[0]");

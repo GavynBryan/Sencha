@@ -5,6 +5,7 @@
 #include "authoring/RuntimeFieldText.h"
 #include "commands/CommandStack.h"
 #include "commands/CompositeCommand.h"
+#include "data/DataInheritance.h"
 #include "document/AssetFieldIo.h"
 #include "document/DerivedComponents.h"
 #include "document/DocumentSerialization.h"
@@ -79,25 +80,43 @@ std::string FieldKey(std::string_view component, const RuntimeField& field)
 }
 
 constexpr char kAdapterSeparator = ':';
+// A component the source has and the entity does not, keyed apart from those it has.
+constexpr std::string_view kRemovedPrefix = "removed/";
+// A component changed here whose values another part of the card shows.
+constexpr std::string_view kChangedPrefix = "changed/";
+
+// What a prefab calls what it extends is not what a placement calls the prefab it places.
+struct SourceWords
+{
+    std::string_view ResetField;
+    std::string_view ResetComponent;
+    std::string_view Added;
+    std::string_view Removed;
+};
+constexpr SourceWords kInherited{ "Revert to inherited", "Revert component to inherited",
+                                  "Added here; nothing this prefab extends has it.",
+                                  "Removed here; what this prefab extends still has it." };
+constexpr SourceWords kPlaced{ "Reset to Source", "Reset Component to Source",
+                               "Added to this instance; the source has no such component.",
+                               "Removed from this instance; the source still has it." };
+
+const SourceWords& WordsFor(const EditorDocument& document, std::span<const EntityId> holders)
+{
+    const auto placed = [&](EntityId holder) { return document.IsSourced(holder) && !document.IsInherited(holder); };
+    return std::ranges::any_of(holders, placed) ? kPlaced : kInherited;
+}
+
+std::string InheritedFrom(const EditorDocument& document, EntityId entity, std::string_view path)
+{
+    const CompositionProvenance* provenance = document.InheritedProvenanceOf(entity);
+    return provenance != nullptr ? DataOriginsText(*provenance, "$." + std::string(path)) : std::string{};
+}
 
 PersistableRef ReadReference(const RuntimeField& field, const std::byte* component)
 {
     PersistableRef reference;
     std::memcpy(&reference, component + field.Offset, sizeof(reference));
     return reference;
-}
-
-bool Overridden(const RuntimeField& field, const std::byte* live, const std::vector<std::byte>& baseline)
-{
-    if (live == nullptr || field.Asset != AssetType::Unknown || field.ReadOnly)
-        return false;
-    const std::size_t span = field.Size * field.Count;
-    if (field.Offset + span > baseline.size())
-        return false;
-    // The live handle beside the identity is this session's own.
-    if (field.EntityReference)
-        return ReadReference(field, live).Target != ReadReference(field, baseline.data()).Target;
-    return std::memcmp(live + field.Offset, baseline.data() + field.Offset, span) != 0;
 }
 
 // The node shows the holders' value where they agree, and stands for all of
@@ -249,6 +268,7 @@ ComponentPropertySource::ComponentPropertySource(WorldDocument& world,
     , Selection(selection)
     , Commands(commands)
     , Adapters(adapters)
+    , Baselines(world)
 {
 }
 
@@ -313,11 +333,7 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
     EditorDocument& document = WorldDoc.FocusDocument();
     const World& world = std::as_const(document.GetScene().GetRegistry()).Components;
     AssetSystem* assets = document.GetAssetSystem();
-    if (BaselinesFor != entities)
-    {
-        Baselines.clear();
-        BaselinesFor = entities;
-    }
+    Baselines.LookAt(entities);
 
     std::vector<std::string> addable;
     std::vector<std::string> addableNotes;
@@ -334,8 +350,7 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
                 holders.push_back(entity);
         if (Adapters.IsPresented(serializer->TypeId()))
             continue;
-        const bool elsewhere = std::ranges::find(ShownElsewhere, serializer->TypeId()) != ShownElsewhere.end();
-        if (elsewhere && !holders.empty())
+        if (IsShownElsewhere(serializer->TypeId()) && !holders.empty())
             continue;
         if (holders.empty())
         {
@@ -367,6 +382,7 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
                 group.Descriptor.Verbs.push_back({ .Id = "spread", .Label = std::format("Add to the other {}", lacking) });
         }
 
+        MarkSource(group, *serializer, holders);
         const IEditorComponentAdapter* adapter = Adapters.Find(serializer->TypeId());
         if (adapter != nullptr)
             group.Descriptor.Actions.assign(adapter->Actions().begin(), adapter->Actions().end());
@@ -394,19 +410,13 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
         // A zero-size tag has no storage, so bytes are asked for only when there
         // is a leaf to read; the group still appears, fields or not.
         std::vector<const std::byte*> bytes;
-        std::vector<const std::vector<std::byte>*> baselines;
         for (const EntityId holder : holders)
         {
             bytes.push_back(fields.empty() ? nullptr
                                            : static_cast<const std::byte*>(world.GetComponentRaw(holder, id)));
-            baselines.push_back(document.IsSourced(holder) ? &Baseline(holder, *serializer, id) : nullptr);
         }
         if (!fields.empty() && std::ranges::find(bytes, nullptr) != bytes.end())
             continue;
-        if (holders.size() == 1 && baselines.front() != nullptr && baselines.front()->empty())
-            group.Descriptor.Tooltip = "Added to this instance; the source has no such component.";
-        bool overridden = false;
-        bool holdsAssets = false;
 
         for (const RuntimeField& field : fields)
         {
@@ -421,16 +431,7 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
             };
             for (const EnumOption& option : field.Enum)
                 node.Descriptor.Choices.emplace_back(option.Name);
-            holdsAssets |= field.Asset != AssetType::Unknown;
-            const auto offerReset = [&](PropertyNode& shown) {
-                bool differs = false;
-                for (std::size_t i = 0; i < holders.size(); ++i)
-                    differs |= baselines[i] != nullptr && Overridden(field, bytes[i], *baselines[i]);
-                if (!differs)
-                    return;
-                shown.Descriptor.Verbs.push_back({ .Id = "reset", .Label = "Reset to Source" });
-                overridden = true;
-            };
+            const auto markSource = [&](PropertyNode& shown) { MarkSource(shown, *serializer, field, holders); };
 
             if (field.EntityReference)
             {
@@ -439,7 +440,7 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
                     values.push_back(ReferenceText(field, held));
                 Agree(node, values);
                 PropertyNode reference = ReferenceRow(std::move(node));
-                offerReset(reference);
+                markSource(reference);
                 group.Children.push_back(std::move(reference));
                 continue;
             }
@@ -456,7 +457,7 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
                 for (const std::byte* held : bytes)
                     values.push_back(NameText(world, field, held));
                 Agree(node, values);
-                offerReset(node);
+                markSource(node);
                 group.Children.push_back(std::move(node));
                 continue;
             }
@@ -480,7 +481,7 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
                         node.Children.push_back(std::move(part));
                     }
                 }
-                offerReset(node);
+                markSource(node);
                 group.Children.push_back(std::move(node));
                 continue;
             }
@@ -507,6 +508,7 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
                 for (const std::vector<std::string>& paths : lists)
                     values.push_back(paths.empty() ? std::string{} : paths.front());
                 Agree(node, values);
+                markSource(node);
                 group.Children.push_back(std::move(node));
                 continue;
             }
@@ -524,17 +526,18 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
                     slotNode.Descriptor.Label += " " + std::to_string(slot);
                 slotNode.Mixed = !sameLists;
                 slotNode.Value = sameLists && slot < shown.size() ? shown[slot] : std::string{};
+                if (slot == 0)
+                    markSource(slotNode);
                 group.Children.push_back(std::move(slotNode));
             }
         }
-        // A whole-component reset is a blind byte copy, which a session-local
-        // asset handle must never travel through.
-        if (overridden && !holdsAssets)
-            group.Descriptor.Verbs.push_back({ .Id = "reset", .Label = "Reset Component to Source" });
         if (adapter != nullptr)
             FitRows(group, *adapter, holders);
         nodes.push_back(std::move(group));
     }
+
+    if (entities.size() == 1)
+        AppendUnshownChanges(nodes, entities.front());
 
     PropertyNode components{ .Key = "components", .Descriptor = { .Kind = PropertyKind::Group, .Label = "Components" } };
     if (!addable.empty())
@@ -584,6 +587,65 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
     if (Point)
         OfferPointing(nodes);
     return nodes;
+}
+
+void ComponentPropertySource::MarkSource(PropertyNode& group, IComponentSerializer& serializer,
+                                         std::span<const EntityId> holders) const
+{
+    const EditorDocument& document = WorldDoc.FocusDocument();
+    if (!ComponentBaselines::Compares(serializer))
+        return;
+    const SourceWords& words = WordsFor(document, holders);
+    if (std::ranges::any_of(holders, [&](EntityId holder) { return Baselines.Differs(holder, serializer); }))
+        group.Descriptor.Verbs.push_back({ .Id = "reset", .Label = std::string(words.ResetComponent) });
+    if (holders.size() != 1 || !document.IsSourced(holders.front()))
+        return;
+    LeadTooltip(group, Baselines.Has(holders.front(), serializer)
+                           ? InheritedFrom(document, holders.front(), serializer.JsonKey())
+                           : std::string(words.Added));
+}
+
+void ComponentPropertySource::AppendUnshownChanges(std::vector<PropertyNode>& nodes, EntityId entity) const
+{
+    const EditorDocument& document = WorldDoc.FocusDocument();
+    const SourceWords& words = WordsFor(document, { &entity, 1 });
+    const auto append = [&](std::string_view prefix, const IComponentSerializer& serializer, std::string_view what,
+                            std::string_view why, PropertyVerb back) {
+        nodes.push_back({ .Key = std::string(prefix) + std::string(serializer.JsonKey()),
+                          .Descriptor = { .Kind = PropertyKind::Group,
+                                          .Label = std::format("{} \xC2\xB7 {}", HumanizeSchemaName(serializer.JsonKey()), what),
+                                          .Tooltip = std::string(why),
+                                          .ReadOnly = true,
+                                          .Verbs = { std::move(back) } } });
+    };
+    for (const auto& serializer : EditorSceneSerializers().Entries())
+        if (IsShownElsewhere(serializer->TypeId()) && Baselines.Differs(entity, *serializer))
+            append(kChangedPrefix, *serializer, "changed here", {},
+                   { .Id = "reset", .Label = std::string(words.ResetComponent) });
+    for (const IComponentSerializer* removed : Baselines.RemovedFrom(entity))
+        append(kRemovedPrefix, *removed, "removed here", words.Removed, { .Id = "restore", .Label = "Restore" });
+}
+
+bool ComponentPropertySource::IsShownElsewhere(ComponentTypeId type) const
+{
+    return Adapters.IsPresented(type) || std::ranges::find(ShownElsewhere, type) != ShownElsewhere.end();
+}
+
+void ComponentPropertySource::MarkSource(PropertyNode& shown, IComponentSerializer& serializer, const RuntimeField& field,
+                                         std::span<const EntityId> holders) const
+{
+    const EditorDocument& document = WorldDoc.FocusDocument();
+    const bool changed = std::ranges::any_of(holders, [&](EntityId holder) {
+        return document.IsSourced(holder) && Baselines.Differs(holder, serializer, field);
+    });
+    if (changed)
+    {
+        shown.Descriptor.Changed = true;
+        shown.Descriptor.Verbs.push_back({ .Id = "reset", .Label = std::string(WordsFor(document, holders).ResetField) });
+        LeadTooltip(shown, "set here");
+    }
+    else if (holders.size() == 1)
+        LeadTooltip(shown, InheritedFrom(document, holders.front(), std::format("{}.{}", serializer.JsonKey(), field.Name)));
 }
 
 void ComponentPropertySource::FitRows(PropertyNode& group, const IEditorComponentAdapter& adapter,
@@ -653,19 +715,6 @@ bool ComponentPropertySource::IsSharedRow(const AdapterProperty& property, std::
         && FindProperty(property.Adapter->SharedInspectorNodes(InspectorContext(holders.front()), holders),
                         property.Key)
                != nullptr;
-}
-
-const std::vector<std::byte>& ComponentPropertySource::Baseline(EntityId entity, IComponentSerializer& serializer,
-                                                                ComponentId component) const
-{
-    const auto found = std::ranges::find_if(Baselines, [&](const BaselineBytes& baseline) {
-        return baseline.Entity == entity && baseline.Component == component;
-    });
-    if (found != Baselines.end())
-        return found->Bytes;
-    return Baselines
-        .emplace_back(BaselineBytes{ entity, component, WorldDoc.FocusDocument().BaselineComponentBytes(entity, serializer) })
-        .Bytes;
 }
 
 std::optional<ComponentPropertySource::Field> ComponentPropertySource::Resolve(std::string_view key) const
@@ -1084,6 +1133,9 @@ PropertyEditResult ComponentPropertySource::ActOnComponents(const std::vector<En
         return PropertyEditResult::Refused;
     }
 
+    if (key.starts_with(kRemovedPrefix) || key.starts_with(kChangedPrefix))
+        return UndoUnshownChange(entities, key);
+
     const std::size_t slash = key.find('/');
     IComponentSerializer* serializer = EditorSceneSerializers().FindByJsonKey(key.substr(0, slash));
     const ComponentId id = serializer != nullptr ? world.GetComponentIdByType(serializer->TypeId()) : InvalidComponentId;
@@ -1112,30 +1164,33 @@ PropertyEditResult ComponentPropertySource::ActOnComponents(const std::vector<En
     const std::optional<Field> field = slash != std::string_view::npos ? Resolve(key) : std::nullopt;
     if (slash != std::string_view::npos && !field.has_value())
         return PropertyEditResult::Gone;
-    const ComponentMeta* meta = world.GetMeta(id);
+    return ResetToSource(holders, *serializer, field.has_value() ? field->Leaf : nullptr);
+}
+
+PropertyEditResult ComponentPropertySource::UndoUnshownChange(std::span<const EntityId> entities, std::string_view key)
+{
+    const bool removed = key.starts_with(kRemovedPrefix);
+    key.remove_prefix(removed ? kRemovedPrefix.size() : kChangedPrefix.size());
+    IComponentSerializer* serializer = EditorSceneSerializers().FindByJsonKey(key);
+    if (serializer == nullptr)
+        return PropertyEditResult::Gone;
+    if (!removed)
+        return ResetToSource(entities, *serializer, nullptr);
+    std::vector<std::unique_ptr<ICommand>> commands;
+    for (const EntityId entity : entities)
+        if (std::unique_ptr<ICommand> restore = Baselines.Restore(entity, *serializer))
+            commands.push_back(std::move(restore));
+    return commands.empty() ? PropertyEditResult::Gone : Run(std::move(commands));
+}
+
+PropertyEditResult ComponentPropertySource::ResetToSource(std::span<const EntityId> holders,
+                                                          IComponentSerializer& serializer, const RuntimeField* field)
+{
+    std::vector<std::unique_ptr<ICommand>> commands;
     for (const EntityId holder : holders)
-    {
-        if (!document.IsSourced(holder))
-            continue;
-        const std::vector<std::byte>& baseline = Baseline(holder, *serializer, id);
-        const void* live = std::as_const(world).GetComponentRaw(holder, id);
-        if (meta == nullptr || live == nullptr || baseline.size() != meta->Size)
-            continue;
-        std::vector<std::byte> current(meta->Size);
-        std::memcpy(current.data(), live, meta->Size);
-        std::vector<std::byte> reset = baseline;
-        if (field.has_value())
-        {
-            const std::size_t span = field->Leaf->Size * field->Leaf->Count;
-            if (field->Leaf->Offset + span > current.size())
-                continue;
-            reset = current;
-            std::memcpy(reset.data() + field->Leaf->Offset, baseline.data() + field->Leaf->Offset, span);
-        }
-        if (reset != current)
-            commands.push_back(std::make_unique<RawComponentEditCommand>(holder, id, std::move(current), std::move(reset),
-                                                                         document.GetScene(), document));
-    }
+        if (std::unique_ptr<ICommand> reset = field != nullptr ? Baselines.Reset(holder, serializer, *field)
+                                                               : Baselines.Reset(holder, serializer))
+            commands.push_back(std::move(reset));
     return Run(std::move(commands));
 }
 

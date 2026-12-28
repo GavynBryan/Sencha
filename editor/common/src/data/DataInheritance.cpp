@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <format>
+#include <set>
+#include <utility>
 
 namespace
 {
@@ -87,4 +89,19 @@ std::string DataOriginText(const CompositionOrigin& origin)
     case CompositionLayer::Include: return std::format("from {}", origin.Asset);
     }
     return {};
+}
+
+std::string DataOriginsText(const CompositionProvenance& provenance, std::string_view path)
+{
+    std::set<std::pair<CompositionLayer, std::string>> origins;
+    for (const auto& [at, origin] : provenance)
+        if (DataPathIsUnder(at, path))
+            origins.emplace(origin.Layer, origin.Asset);
+    if (origins.empty())
+        if (const CompositionOrigin* above = FindCompositionOrigin(provenance, path))
+            origins.emplace(above->Layer, above->Asset);
+    std::string text;
+    for (const auto& [layer, asset] : origins)
+        text += (text.empty() ? "" : ", ") + DataOriginText({ layer, asset });
+    return text;
 }

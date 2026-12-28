@@ -209,9 +209,9 @@ namespace
             if (after.Layout == before.Layout && after.Records.size() == before.Records.size()
                 && after.NextKey == before.NextKey)
                 return PropertyEditResult::Unchanged;
-            context.Commands.Execute(std::make_unique<ValueCommand<EquipmentRecordList>>(
-                before, after,
-                [&scene = context.Scene, entity = context.Entity](const EquipmentRecordList& worn) {
+            context.Commands.Execute(MakeEntityValueCommand(
+                context.Entity, before, after,
+                [](EditorScene& scene, EntityId entity, const EquipmentRecordList& worn) {
                     SetEquipment(scene.GetRegistry().Components, entity, worn);
                 },
                 context.Document));
