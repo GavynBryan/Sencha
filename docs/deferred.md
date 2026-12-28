@@ -806,6 +806,22 @@ described in `docs/navigation/runtime.md`, "Agents".
     `NavStatus::Partial` is declared but nothing returns it.
   - *Trigger:* a consumer that cannot use a reachable stand-in found with
     `NavCollectReachable` or candidate evaluation.
+- **Choosing again a place an agent could not get to.**
+  - *What:* a decision does not tell a walk that failed from one that arrived. An
+    agent held by something navigation does not know (a body without
+    `NavigationGeometry`) fails its order as `Stuck` after about three seconds,
+    then may choose a place behind the same body and walk against it again. The
+    second choice also starts `decision.option_seconds` over, so a tactic that
+    wears off with time does not. Ruling the tactic out is no cure: it comes back
+    after `unavailable_seconds` and finds the same place.
+  - *Where:* `NoteEnded` and `Execute` in
+    `engine/src/logic/decision/DecisionAgentSystem.cpp`.
+  - *Undecided:* how far round a failed place is avoided, for how long, by one
+    agent or its whole group, and what ends it early.
+  - *Consumer:* any enemy among loose bodies. Loss Function's Praying Man walked
+    against a shut gate until the gate was given `NavigationGeometry`.
+  - *Trigger:* enemies in a place with solid bodies that navigation is not told of,
+    such as crates.
 - **`nav.agent.goto <agent> aim`.**
   - *What:* sending an agent to the point under the local player's aim.
     `goto ... me` and explicit points exist.
