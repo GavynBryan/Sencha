@@ -188,7 +188,7 @@ TEST_F(AnatomyStageToolTest, WithAPartPickedTheOthersStepBackButWhatItHangsFromA
     EXPECT_LT(withAcross, all / 2);
 }
 
-TEST_F(AnatomyStageToolTest, WhatTheClipsLeanIsInsideTheRimWhereTheConeAllowsItAndRedOutsideIt)
+TEST_F(AnatomyStageToolTest, WhatTheClipsLeanIsPlainWhereTheConeAllowsItAndRedOutsideIt)
 {
     Pick("shin_l");
     ASSERT_TRUE(Body->Editing.Begin());

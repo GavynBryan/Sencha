@@ -601,23 +601,29 @@ TEST_F(AnatomyLensTest, ConesThatTurnAboutOneAxisAreWidenedToOneWhateverTheirOva
                      ToRadians(30.0f));
     oval.SwingAcross = ToRadians(15.0f);
 
-    // Ten degrees apart, then one of them round.
-    for (const bool round : { false, true })
+    // Ten degrees apart, then one of them round, with either picked.
+    struct Case
     {
-        SCOPED_TRACE(round);
+        bool Round;
+        const char* Picked;
+    };
+    for (const auto& [round, picked] : { Case{ false, "thigh_l" }, Case{ true, "thigh_l" }, Case{ true, "thigh_r" } })
+    {
+        SCOPED_TRACE(testing::Message() << round << " " << picked);
         AnatomyJoint other = MirroredJoint(oval, left, right);
         SetOvalTurn(other, OvalTurnOf(other) + ToRadians(10.0f));
         if (round)
             other.SwingAcross = other.Swing;
         set("thigh_l", oval);
         set("thigh_r", other);
-        Pick("thigh_l");
+        Pick(picked);
         Show();
         ASSERT_EQ(On->Part.Act("widen", "widen", {}), PropertyEditResult::Applied);
         Show();
         EXPECT_TRUE(TurnsAlike(MirroredJoint(Part("thigh_r").Joint, right, left), Part("thigh_l").Joint));
         EXPECT_EQ(Part("thigh_r").Joint.Swing, Part("thigh_l").Joint.Swing);
         EXPECT_EQ(Part("thigh_r").Joint.SwingAcross, Part("thigh_l").Joint.SwingAcross);
+        EXPECT_NE(Part("thigh_l").Joint.Swing, Part("thigh_l").Joint.SwingAcross) << "still an oval";
         EXPECT_TRUE(Body->Reading().Problems.empty()) << "each side's clips are allowed";
     }
 

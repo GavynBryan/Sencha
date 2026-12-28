@@ -92,6 +92,16 @@ protected:
         });
     }
 
+    std::vector<Vec3d> FillsDrawn()
+    {
+        ViewportAffordanceOutput output;
+        Workspace.Affordances->Build(output);
+        std::vector<Vec3d> corners;
+        for (const ColoredVertex& corner : output.FillTriangles)
+            corners.push_back(corner.Position);
+        return corners;
+    }
+
     std::vector<std::string> Problems() { return ProblemsWith(Scene(), Joint); }
 
     std::vector<std::string> ProblemsWith(EditorScene& scene, EntityId joint)
@@ -381,6 +391,15 @@ TEST_F(JointAuthoringTest, ASwingAndTwistsOvalConeIsDrawnAndEachWidthIsDraggedOn
         const Vec3d knob = marks.Knobs[across ? 1 : 0].World;
         EXPECT_LT((knob - rim(ToDegrees(joint.*width.Of), width.Toward)).Magnitude(), 1e-3f)
             << "the knob is on the rim that is drawn";
+        EXPECT_TRUE(FillsDrawn().empty());
+        Move(knob);
+        (void)Shown();
+        const std::vector<Vec3d> filled = FillsDrawn();
+        ASSERT_FALSE(filled.empty()) << "the fan of the pointed knob";
+        for (const Vec3d& corner : filled)
+            EXPECT_NEAR((corner - at).Dot(width.Toward.Cross(Vec3d::Up())), 0.0f, 1e-3f) << "and not the other's";
+        Move(Vec3d(5.0f, 5.0f, 5.0f));
+        (void)Shown();
         Drag(knob, rim(60.0f, width.Toward));
         PhysicsJoint expected = joint;
         expected.*width.Of = Made().*width.Of;

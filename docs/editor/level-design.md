@@ -431,7 +431,7 @@ the hinge edge of a door, and turn it so that its arrow (its up) is the axis. Th
 - **Handles**: a hinge's two limits turn and a slider's two slide, each on its own side of zero. A
   swing and twist joint's cone has a knob on each fan: the one to the joint's right sets **Leans side to
   side**, the one ahead of it **Leans forward and back**, in the joint's own directions. The fans are edges until a
-  knob is pointed at: its fan is filled and the other is not drawn. Turn the joint to turn the cone. Its twist limits are rows.
+  knob is pointed at: its fan is filled. Turn the joint to turn the cone. Its twist limits are rows.
 - **Validation** warns when no joint would be made: both ends the same thing, neither able to
   move, an end that is a brush or has no collider, or limits no joint can have. It also warns when
   a portal stands between the joint and an end of the same document, and when an end names something

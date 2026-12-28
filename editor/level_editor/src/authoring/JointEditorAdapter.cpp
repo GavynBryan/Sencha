@@ -160,12 +160,10 @@ void DrawLimits(ViewportAffordanceOutput& output, const Transform3f& pose, const
         const WireCone cone{ .Apex = at, .Axis = up, .Toward = right,
                              .Limit = { .Toward = joint.MaxSwing, .Across = joint.MaxSwingAcross },
                              .Length = kJointLimitRadius };
-        // Both as edges, or with a knob pointed that one's alone, filled.
-        const std::optional<ConeWidth> only = WidthOfField(pointed);
+        const std::optional<ConeWidth> filled = WidthOfField(pointed);
         for (const ConeWidth width : { ConeWidth::Toward, ConeWidth::Across })
-            if (!only || only == width)
-                AppendConeFan(output.Lines, output.FillTriangles, cone, width, only.has_value(), colour,
-                              EditorTheme::OverlayLinePixels);
+            AppendConeFan(output.Lines, output.FillTriangles, cone, width, filled == width, colour,
+                          EditorTheme::OverlayLinePixels);
     }
 }
 

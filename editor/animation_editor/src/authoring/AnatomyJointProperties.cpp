@@ -108,7 +108,7 @@ AnatomyNumberChange AngleNumber(std::string_view key, std::string_view value)
 std::string LabelOf(const JointAngle& angle, const LeanNames& leans)
 {
     if (angle.Key == kLean || angle.Key == kLeanAcross)
-        return std::format("Leans {}, degrees", angle.Key == kLean ? leans.Toward : leans.Across);
+        return std::format("Leans {}, degrees each way", angle.Key == kLean ? leans.Toward : leans.Across);
     return std::string(angle.Label);
 }
 

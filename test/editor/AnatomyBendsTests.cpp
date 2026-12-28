@@ -216,6 +216,10 @@ TEST(AnatomyProblems, AWidenedConeStaysRoundIfItWasAndAnOvalMovesTheWidthThatCos
     EXPECT_LT(ToDegrees(widened.Swing + widened.SwingAcross), 70.0f + 60.0f);
     EXPECT_EQ(WideningTexts(oval, widened).size(), 2u);
     EXPECT_EQ(WidenedTo(widened, everyWay), widened) << "once is enough";
+
+    const AnatomyJoint dragged = RoundCone(Vec3d::Up(), 0.0f, 0.0f, ToRadians(37.4f));
+    const UsedBend atItsEdge = leaning({ { .Angle = std::nextafter(dragged.Swing, 1.0f), .Way = 0.0f } });
+    EXPECT_EQ(WidenedTo(dragged, atItsEdge), dragged) << "a hair past, which no one can see";
 }
 
 TEST(AnatomyProblems, AnOvalIsWidenedAsFarAsHalfATurnWhereThatCostsTheLeast)

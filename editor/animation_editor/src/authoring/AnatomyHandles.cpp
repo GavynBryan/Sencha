@@ -81,7 +81,7 @@ void AppendConeHandles(const PlacedJoint& joint, const AnatomyJoint& allowed, co
     const float length = ShownLimbLength(joint, view);
     const auto width = [&](std::string_view key, std::string_view way, const Vec3d& across,
                            float AnatomyJoint::* limit) {
-        return Handle(std::string(key), std::format("Leans {}", way),
+        return Handle(std::string(key), std::format("Leans {}, each way", way),
                       AngleFan{ .Apex = joint.Centre, .Axis = joint.Axis, .Across = across, .EdgeLength = length,
                                 .Value = ToDegrees(allowed.*limit), .Largest = kWidestLean, .Outlined = false },
                       begin, SettingLimit(limit));

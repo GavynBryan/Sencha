@@ -308,6 +308,9 @@ AnatomyData AllowWhatClipsUse(const AnatomyCharacter& character, const AnatomyRe
         return body;
     }
     AnatomyJoint& across = body.Parts[*other].Joint;
+    // Of a round cone and an oval the oval is widened, whichever side is picked, so that neither gains room nobody uses.
+    if (IsRound(joint) && !IsRound(across))
+        return AllowWhatClipsUse(character, reading, *other, sides);
     const Transform3f& here = character.Bound[*reading.Bones[part]];
     const Transform3f& there = character.Bound[*reading.Bones[*other]];
     // Two sides that bend about different axes have no limit in common to share.

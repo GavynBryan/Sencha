@@ -68,7 +68,7 @@ float FurthestLeanOf(std::span<const UsedLean> leans)
 
 SwingLimit WidenedTo(const SwingLimit& limit, std::span<const UsedLean> leans)
 {
-    if (std::ranges::none_of(leans, [&](const UsedLean& used) { return PastSwing(limit, used.Lean) > 0.0f; }))
+    if (std::ranges::none_of(leans, [&](const UsedLean& used) { return PastSwing(limit, used.Lean) > kAngleRounding; }))
         return limit;
     if (limit.Toward == limit.Across)
     {

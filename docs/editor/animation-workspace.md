@@ -176,7 +176,7 @@ On screen it is always the *body*. *Anatomy* is the file and its type.
 | Cyan knobs | The shape's: a capsule's ends and side, a sphere's edge, a box's faces | Drag |
 | Blue knobs, ringed | The joint's, on the fans and arcs they change | Drag |
 | A fan | How far a hinge goes, drawn as its edges | Drag either edge |
-| Two flat fans crossing at the joint | A cone: how far the part leans, one fan for each way, each as long as the limb, drawn as edges. The knobs say which way: *Leans forward and back*, *side to side* or *up and down* | Drag the knob on a fan's edge |
+| Two flat fans crossing at the joint | A cone: how far the part leans, one fan for each way, each as long as the limb, drawn as edges. The knobs say which way: *Leans forward and back*, *side to side* or *up and down*, and by how much each way | Drag the knob on a fan's edge |
 | An arc round the limb | How far it twists | Drag either end |
 | A thin band on the edge of a fan or an arc | How far the character's own clips turn it that way, and in another colour how much of that is past the limit | Point at it to read it |
 | A line from the joint in the warning colour | Where the worst moment of the clips puts a limb that leans past its cone, which may be between the two fans | Point at it to read it |
