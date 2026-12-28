@@ -43,6 +43,8 @@ struct ProjectFileChange
     {
         Gone,
         Appeared,
+        // It says something else now.
+        Rewritten,
     };
 
     Kind What = Kind::Gone;
@@ -106,6 +108,9 @@ public:
     // the trash as RecordMade's do.
     [[nodiscard]] std::string Make(std::string label, std::span<const NewAssetFile> made);
 
+    // `text` in place of what the file holds. One an editor has open is refused: its document is what to edit.
+    [[nodiscard]] std::string Rewrite(std::string label, std::string_view assetPath, std::string text);
+
     // A file just written, on its first save, as a step: undone, it goes to the trash as it then is, and a document open
     // on it follows it there and back.
     [[nodiscard]] std::string RecordMade(std::string_view assetPath);
@@ -121,7 +126,7 @@ public:
 
 private:
     // One file rewritten by a step: what it held before and after.
-    struct Rewrite
+    struct FileText
     {
         std::filesystem::path File;
         std::optional<std::string> Before;
@@ -137,9 +142,9 @@ private:
     {
         std::string Label;
         // Taken in order to do the step, and in reverse with sides swapped to undo it.
-        std::vector<Rewrite> Before;
+        std::vector<FileText> Before;
         std::vector<Rename> Renames;
-        std::vector<Rewrite> After;
+        std::vector<FileText> After;
         std::vector<ProjectFileChange> Changes;
         // What open documents follow, once the files are renamed.
         std::vector<MovedFile> Moved;

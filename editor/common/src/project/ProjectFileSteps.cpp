@@ -81,6 +81,17 @@ bool WorldHasPart(const ProjectFile& world, const std::filesystem::path& scene)
            || std::ranges::any_of(manifest->Zones, [&](const ZoneHeader& zone) { return names(zone.SceneRef); });
 }
 
+ProjectFileChange::Kind Undone(ProjectFileChange::Kind kind)
+{
+    switch (kind)
+    {
+    case ProjectFileChange::Kind::Gone: return ProjectFileChange::Kind::Appeared;
+    case ProjectFileChange::Kind::Appeared: return ProjectFileChange::Kind::Gone;
+    case ProjectFileChange::Kind::Rewritten: break;
+    }
+    return kind;
+}
+
 bool WriteFileText(const std::filesystem::path& file, const std::optional<std::string>& text)
 {
     std::error_code ec;
@@ -425,6 +436,28 @@ std::filesystem::path ProjectFileSteps::TrashFolder() const
     return std::filesystem::path(kTrashFolder) / std::to_string(Steps.size());
 }
 
+std::string ProjectFileSteps::Rewrite(std::string label, std::string_view assetPath, std::string text)
+{
+    const std::optional<ProjectFile> file = FindProjectFile(Roots, assetPath);
+    if (!file.has_value())
+        return std::format("{} is not one of the project's files.", assetPath);
+    if (Journal.HoldsFile(file->FilePath))
+        return std::format("{} is open; close it first.", PathLeaf(assetPath));
+    std::optional<std::string> before = ReadProjectFileText(file->FilePath);
+    if (!before.has_value())
+        return std::format("{} could not be read.", PathLeaf(assetPath));
+
+    Step step;
+    step.Label = std::move(label);
+    step.After.push_back({ file->FilePath, std::move(before), std::move(text) });
+    step.Changes = { { ProjectFileChange::Kind::Rewritten, std::string(assetPath), file->FilePath,
+                       RootOf(file->FilePath) } };
+    if (std::string refused = TakeOrPutBack(step); !refused.empty())
+        return refused;
+    Record(std::move(step));
+    return {};
+}
+
 std::string ProjectFileSteps::RecordMade(std::string_view assetPath)
 {
     const std::optional<ProjectFile> made = FindProjectFile(Roots, assetPath);
@@ -463,21 +496,22 @@ bool ProjectFileSteps::Take(const Step& step, DocumentStep direction)
 {
     bool written = true;
     const bool redo = direction == DocumentStep::Redo;
-    // A document open in a rewritten file says the same as before it: it
-    // takes the new bytes as read.
-    const auto write = [&](const std::vector<Rewrite>& rewrites) {
+    const bool saysAnother = std::ranges::any_of(step.Changes, [](const ProjectFileChange& change) {
+        return change.What == ProjectFileChange::Kind::Rewritten;
+    });
+    const auto put = [&](const std::filesystem::path& file, const std::optional<std::string>& text) {
+        written = WriteFileText(file, text) && written;
+        // One only named anew says the same as before it: a document open in it takes the new bytes as read.
+        if (!saysAnother)
+            Journal.NamesRewritten(file);
+    };
+    const auto write = [&](const std::vector<FileText>& rewrites) {
         if (redo)
-            for (const Rewrite& rewrite : rewrites)
-            {
-                written = WriteFileText(rewrite.File, rewrite.After) && written;
-                Journal.NamesRewritten(rewrite.File);
-            }
+            for (const FileText& rewrite : rewrites)
+                put(rewrite.File, rewrite.After);
         else
             for (auto it = rewrites.rbegin(); it != rewrites.rend(); ++it)
-            {
-                written = WriteFileText(it->File, it->Before) && written;
-                Journal.NamesRewritten(it->File);
-            }
+                put(it->File, it->Before);
     };
     const auto rename = [&] {
         const auto move = [](const std::filesystem::path& from, const std::filesystem::path& to) {
@@ -531,8 +565,7 @@ void ProjectFileSteps::Tell(const Step& step, DocumentStep direction)
         for (auto it = step.Changes.rbegin(); it != step.Changes.rend(); ++it)
         {
             ProjectFileChange undone = *it;
-            undone.What = undone.What == ProjectFileChange::Kind::Gone ? ProjectFileChange::Kind::Appeared
-                                                                        : ProjectFileChange::Kind::Gone;
+            undone.What = Undone(undone.What);
             Hooks.Changed(undone);
         }
 }

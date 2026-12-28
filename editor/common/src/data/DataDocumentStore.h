@@ -22,6 +22,7 @@
 class DocumentSourceSet;
 struct DataSchema;
 struct RuntimeAssets;
+class TagDeclarations;
 
 // The application's open data documents, one per file however many views show
 // it: their edits, saves, journal steps and resident assets. A view holds each
@@ -69,6 +70,9 @@ public:
     // are read, since they may be declared afresh in between.
     void SetQueries(QueryProvider queries) { Queries = std::move(queries); }
     [[nodiscard]] MeasuredNames Measured() const;
+    // Which gameplay tags documents may name, and where another is declared; null when none is known.
+    void SetTags(TagDeclarations* tags) { DeclaredTags = tags; }
+    [[nodiscard]] TagDeclarations* Tags() const { return DeclaredTags; }
     // Every asset there is now, for compiling a document's references.
     [[nodiscard]] std::shared_ptr<const AssetCatalog> CatalogSnapshot() const;
     // A reference as the catalog knows its asset now (AssetRegistry::Current).
@@ -98,6 +102,8 @@ public:
     [[nodiscard]] bool Reload(DataDocument& document, std::string& error);
     // True when a push that was waiting reached a resident asset.
     [[nodiscard]] bool PushWaiting() { return Resident.PushWaiting(); }
+    // Loads the document's asset now, so that what reads it next finds the working version.
+    void Reach(const DataDocument& document) { Resident.Reach(document); }
     // The documents stay, and nothing they changed is kept loaded for them.
     void LetGoOfAssets() { Resident.LetGo(); }
     [[nodiscard]] const DataResidentState* ResidentStateOf(const DataDocument& document) const
@@ -140,6 +146,7 @@ private:
     RuntimeAssets& Assets;
     DocumentSourceSet& Sources;
     QueryProvider Queries;
+    TagDeclarations* DeclaredTags = nullptr;
     DataResidentSync Resident;
     std::vector<Entry> Open_;
     std::vector<std::pair<std::size_t, ChangeObserver>> ChangeObservers;

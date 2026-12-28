@@ -482,7 +482,10 @@ already extend another. Nothing in Kyusu could ask for it. So this is one genera
 - **6.4c Blank, and new tags.** A blank enemy is New from this on a prefab marked `abstract`, which can only
   be built on: a body, senses, health, and an idle and an engage state. The game owns that prefab, because
   what a body or health is belongs to the game. The new-content wheel offers every abstract prefab. A tag
-  that does not exist yet can be declared where it is named.
+  that does not exist yet can be declared where it is named. The tags come first, on their own
+  (`docs/gameplay/gameplay-tags.md`): the game now says which tag it dropped, and a scene no longer loses one
+  by being saved. A component's tag field still only picks among declared tags; naming a new one in the field, and
+  making `ObservationSharing`'s group and `ObservationMemory`'s preference such fields, follows separately.
 
 **6.5 The state map.** States as boxes, exits as arrows labelled with their conditions, and "from
 any state" as a list above, not as an arrow from every box. Choosing a state shows its tactics

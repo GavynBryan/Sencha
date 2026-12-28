@@ -95,7 +95,9 @@ struct Fixture
                 { .IsAsset = [](const ProjectFile& file) { return file.Extension != ".txt"; },
                   .Changed =
                       [this](const ProjectFileChange& change) {
-                          Changes.push_back((change.What == ProjectFileChange::Kind::Gone ? "-" : "+")
+                          Changes.push_back((change.What == ProjectFileChange::Kind::Gone       ? "-"
+                                             : change.What == ProjectFileChange::Kind::Appeared ? "+"
+                                                                                                : "~")
                                             + change.AssetPath);
                       } })
     {
@@ -448,4 +450,25 @@ TEST(ProjectFileSteps, AFileFromOutsideArrivesAsANewAssetAndUndoTakesItAway)
     files.Journal.Undo();
     EXPECT_FALSE(project.Exists("t/Grit.PNG"));
     EXPECT_FALSE(project.Exists("t/Grit.PNG.meta"));
+}
+
+TEST(ProjectFileSteps, ARewrittenFileSaysTheNewTextAndUndoTheOld)
+{
+    Project project;
+    project.Write("d/tags.sdata", "old");
+    Fixture files(project);
+
+    ASSERT_EQ(files.Steps.Rewrite("Declare a tag", "asset://d/tags.sdata", "new"), "");
+    EXPECT_EQ(project.Read("d/tags.sdata"), "new");
+    EXPECT_TRUE(files.Open.Rewritten.empty()) << "it says something else, so nobody may take it as read";
+    files.Journal.Undo();
+    EXPECT_EQ(project.Read("d/tags.sdata"), "old");
+    files.Journal.Redo();
+    EXPECT_EQ(project.Read("d/tags.sdata"), "new");
+    EXPECT_EQ(files.Changes, std::vector<std::string>(3, "~asset://d/tags.sdata"));
+
+    files.Open.Held.insert("tags.sdata");
+    EXPECT_NE(files.Steps.Rewrite("Declare a tag", "asset://d/tags.sdata", "newer"), "") << "its document is what to edit";
+    EXPECT_NE(files.Steps.Rewrite("Declare a tag", "asset://d/none.sdata", "newer"), "");
+    EXPECT_EQ(project.Read("d/tags.sdata"), "new");
 }

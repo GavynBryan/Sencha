@@ -69,6 +69,7 @@ class NoticeQueue;
 class ProblemList;
 class DataDocumentStore;
 class DecisionAgentChecklist;
+class UndeclaredEntityTags;
 class LightingDiagnostics;
 class HierarchyOutline;
 class PartitionOutline;
@@ -146,6 +147,8 @@ public:
     [[nodiscard]] bool TakesCarry(const ProjectFile& file) const override;
     void TakeCarry(const ProjectFile& file, Vec2d point) override;
     // The world's validation, republished only when it changed.
+    // What is asked of the scene's entities, once there is a card to say it on.
+    void BuildEntityChecks();
     void PublishProblems();
     // What the window's UI wants of the pointer and keys now.
     [[nodiscard]] UiInputCapture WindowUiCapture() const;
@@ -267,6 +270,8 @@ private:
     std::unique_ptr<LightingDiagnostics> Lighting;
     // Null without assets.
     std::unique_ptr<DecisionAgentChecklist> Decisions;
+    // Null without a project.
+    std::unique_ptr<UndeclaredEntityTags> UndeclaredTags;
     ActionCatalog& Catalog;
     ActionContext ActionHandlers;
     ExplorerTable ExplorerRows;

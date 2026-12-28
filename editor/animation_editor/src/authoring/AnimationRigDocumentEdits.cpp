@@ -5,6 +5,7 @@
 #include "authoring/AnimationPreviewSession.h"
 #include "authoring/AnimationRigEdits.h"
 #include "data/DataDocumentSet.h"
+#include "vocabulary/TagDeclarations.h"
 
 #include <core/assets/AssetPath.h>
 #include <anim/AnimRigData.h>
@@ -101,7 +102,7 @@ bool DeclareUndeclaredAnimationNames(DataDocumentSet& documents, const Animation
     if (document == nullptr)
         return false;
     JsonValue root = document->CopyRoot();
-    if (AddAnimationTagDeclarations(root, names))
+    if (AddTagDeclarations(root, names))
         documents.ApplyEdit(*document, std::move(root), DataEdit::Step);
     documents.SetActive(active);
     return true;

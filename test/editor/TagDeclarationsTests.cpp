@@ -1,0 +1,339 @@
+// A gameplay tag nothing declares is said beside what names it, with the button that declares it, and a scene keeps it.
+
+#include "../support/LooseContent.h"
+#include "WorkspaceFixture.h"
+
+#include "authoring/ComponentPropertySource.h"
+#include "data/DataDocumentSet.h"
+#include "data/DataDocumentSheet.h"
+#include "data/DataDocumentStore.h"
+#include "documents/DocumentSourceSet.h"
+#include "project/ProjectContentMount.h"
+#include "project/ProjectFileSteps.h"
+#include "vocabulary/ProjectVocabulary.h"
+#include "vocabulary/TagDeclarations.h"
+#include "workspace/UndeclaredEntityTags.h"
+
+#include <assets/cook/ContentImporters.h>
+#include <assets/runtime/RuntimeAssets.h>
+#include <core/json/JsonParser.h>
+#include <gameplay_tags/GameplayTagContainer.h>
+#include <gameplay_tags/GameplayTagDeclarations.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
+#include <spatial/sight/SightComponents.h>
+#include <world/serialization/ComponentSerializerRegistry.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <random>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace
+{
+constexpr std::string_view kTags = "asset://data/first.sdata";
+constexpr std::string_view kWish = "asset://data/wish.sdata";
+using Strings = std::vector<std::string>;
+
+// A project of loose data files, as the session holds one.
+class TaggedProject
+{
+protected:
+    TaggedProject()
+    {
+        RegisterDocumentSerializers();
+        DataSchema wishes;
+        wishes.TypeName = "test.wish";
+        wishes.Root = MakeDataField(DataFieldKind::Record, "", "Wish");
+        wishes.Root.Children.push_back(MakeOptionalDataField(DataFieldKind::GameplayTag, "wants", "Wants"));
+        DataFieldSchema arguments = MakeOptionalDataField(DataFieldKind::Record, "arguments", "Arguments");
+        arguments.OpenMembers = true;
+        wishes.Root.Children.push_back(std::move(arguments));
+        EXPECT_TRUE(Assets.DataSchemas.Register(std::move(wishes)));
+        EXPECT_TRUE(Assets.DataTypes.Register(
+            { .Name = "test.wish",
+              .Compile = [](const JsonValue&) { return DataAssetCompileResult{ std::make_shared<int>(0), {}, {} }; } }));
+        Data.SetTags(&Tags);
+    }
+    ~TaggedProject()
+    {
+        Journal.DiscardAll();
+        std::error_code ec;
+        std::filesystem::remove_all(Root, ec);
+    }
+
+    void Write(const std::string& name, std::string_view text) const
+    {
+        std::filesystem::create_directories(Root / "data");
+        std::ofstream(Root / "data" / name, std::ios::trunc) << text;
+    }
+    void WriteTags(const std::string& name = "first.sdata") const
+    {
+        Write(name, R"({ "type": "gameplay.tag_declarations", "version": 1, "data": { "tags": [ "test.known" ] } })");
+    }
+    std::string Read(const std::string& name) const
+    {
+        std::ifstream in(Root / "data" / name);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    }
+    void Scan()
+    {
+        (void)ScanAssetsDirectory(Root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
+        Vocabulary.Forget();
+    }
+
+    std::filesystem::path Root =
+        std::filesystem::temp_directory_path() / ("sencha_tag_declarations_" + std::to_string(std::random_device{}()));
+    LoggingProvider ProjectLogging;
+    RuntimeAssets Assets{ ProjectLogging, EditorSceneSerializers() };
+    ContentImporterSet Importers;
+    DocumentSourceSet Journal;
+    DataDocumentStore Data{ Assets, Journal };
+    ProjectVocabulary Vocabulary{ Assets, {} };
+    ProjectFileSteps Steps{ { Root }, Journal,
+                            { .IsAsset = {},
+                              .Changed =
+                                  [this](const ProjectFileChange& change) {
+                                      MountProjectFileChange(change, Assets, Importers.Registry(), ProjectLogging);
+                                      Vocabulary.Forget();
+                                  } } };
+    TagDeclarations Tags{ Vocabulary, Data, &Steps };
+};
+
+class TagDeclarationsTest : protected TaggedProject, public ::testing::Test
+{
+};
+
+class UndeclaredDataTagsTest : public TagDeclarationsTest
+{
+protected:
+    void SetUp() override
+    {
+        WriteTags();
+        Write("wish.sdata", R"({ "type": "test.wish", "version": 1, "data": { "wants": "test.unknown", "arguments": {
+            "group": { "tag": "test.group" }, "again": [ { "tag": "test.unknown" }, { "tag": "test.known" } ],
+            "of": { "none": [ "test.shunned" ], "match": "exact" }, "note": "test.not_a_tag" } } })");
+        Scan();
+        Set = std::make_unique<DataDocumentSet>(Data, DataDocumentSetConfig{ .ContentRoot = Root, .Subtypes = {} });
+        Sheet = std::make_unique<DataDocumentSheet>(*Set, Prompts, DataSubtypeAuthoringSetup{}, &Steps);
+        ASSERT_TRUE(Sheet->Open(kWish));
+    }
+    void TearDown() override
+    {
+        Journal.DiscardAll();
+        Sheet.reset();
+        Set.reset();
+    }
+
+    IPropertySource* Section()
+    {
+        for (const PropertySection& section : Sheet->Sections())
+            if (section.Heading == UndeclaredTagRows::kHeading)
+                return section.Source;
+        return nullptr;
+    }
+    Strings Named()
+    {
+        Strings names;
+        if (IPropertySource* section = Section())
+            for (const PropertyNode& row : section->Nodes())
+                names.push_back(row.Key);
+        return names;
+    }
+
+    PromptQueue Prompts;
+    std::unique_ptr<DataDocumentSet> Set;
+    std::unique_ptr<DataDocumentSheet> Sheet;
+};
+
+class UndeclaredEntityTagsTest : protected TaggedProject, public WorkspaceTest
+{
+protected:
+    void SetUp() override
+    {
+        WriteTags();
+        Scan();
+        WorkspaceTest::SetUp();
+        Workspace.World.SetContentRoots({ Root });
+        Workspace.World.SetAssetEnvironment(Assets);
+        Carrier = Scene().CreateEntity(Vec3d::Zero());
+        SelectEntity(Carrier);
+        for (const ComponentTypeId type : { ResolveComponentTypeId<GameplayTagContainer>(), ResolveComponentTypeId<SightSensor>() })
+            ASSERT_EQ(Rows.Act("components", "add", EditorSceneSerializers().FindByType(type)->JsonKey()),
+                      PropertyEditResult::Applied);
+    }
+
+    PropertyEditResult TypeTag(std::string_view tag)
+    {
+        return Rows.CommitEdit(Rows.AdapterKeyOf(ResolveComponentTypeId<GameplayTagContainer>(), "new"), tag);
+    }
+    // As a scene that already names it reads it.
+    void LookFor(std::string_view tag)
+    {
+        ::World& entities = Scene().GetRegistry().Components;
+        entities.TryGet<SightSensor>(Carrier)->LooksFor = entities.GetResource<GameplayTagRegistry>().ResolveRead(tag);
+        Workspace.ActiveDocument().MarkDirty();
+    }
+    Strings Named()
+    {
+        Strings names;
+        for (const PropertyNode& row : Undeclared.Rows().Nodes())
+            names.push_back(row.Key);
+        return names;
+    }
+
+    ComponentPropertySource Rows{ Workspace.World, Workspace.Selection, Commands, Workspace.Affordances->Registry() };
+    std::string Refusal;
+    UndeclaredEntityTags Undeclared{ Workspace, Rows, Tags, [this](std::string refusal) { Refusal = std::move(refusal); } };
+    EntityId Carrier;
+};
+} // namespace
+
+TEST(AddTagDeclarations, AddsOnlyWhatIsNotListed)
+{
+    const Strings both{ "Anim.Idle", "Anim.Walk" };
+    JsonValue root = *JsonParse(R"({ "type": "gameplay.tag_declarations", "version": 1, "data": { "tags": [ "Anim.Idle" ] } })");
+    EXPECT_TRUE(AddTagDeclarations(root, both));
+    EXPECT_FALSE(AddTagDeclarations(root, both));
+    const JsonValue::Array& tags = root.Find("data")->Find("tags")->AsArray();
+    ASSERT_EQ(tags.size(), 2u);
+    EXPECT_EQ(tags[1].AsString(), "Anim.Walk");
+
+    JsonValue empty = *JsonParse(R"({ "type": "gameplay.tag_declarations", "version": 1, "data": {} })");
+    EXPECT_TRUE(AddTagDeclarations(empty, both));
+    EXPECT_EQ(empty.Find("data")->Find("tags")->AsArray().size(), 2u);
+}
+
+TEST_F(TagDeclarationsTest, ATagDeclaredInAFileIsOneUndoableStep)
+{
+    WriteTags();
+    Scan();
+    ASSERT_EQ(Tags.Files(), Strings{ std::string(kTags) });
+    EXPECT_TRUE(Tags.IsDeclared("test.known"));
+    EXPECT_FALSE(Tags.IsDeclared("test.new"));
+    const std::string before = Read("first.sdata");
+    const std::uint64_t revision = Tags.Revision();
+
+    ASSERT_EQ(Tags.Declare("test.new", kTags), "");
+    EXPECT_TRUE(Tags.IsDeclared("test.new"));
+    EXPECT_TRUE(Tags.IsDeclared("test.known"));
+    EXPECT_NE(Tags.Revision(), revision);
+    Journal.Undo();
+    EXPECT_FALSE(Tags.IsDeclared("test.new"));
+    EXPECT_EQ(Read("first.sdata"), before);
+}
+
+TEST_F(TagDeclarationsTest, AProjectWithoutATagFileIsGivenOne)
+{
+    ASSERT_EQ(Tags.Files(), Strings{ "asset://data/tags.sdata" });
+    ASSERT_EQ(Tags.Declare("test.new", "asset://data/tags.sdata"), "");
+    EXPECT_TRUE(Tags.IsDeclared("test.new"));
+    EXPECT_EQ(Tags.Files(), Strings{ "asset://data/tags.sdata" });
+    Journal.Undo();
+    EXPECT_FALSE(Tags.IsDeclared("test.new"));
+    EXPECT_FALSE(std::filesystem::exists(Root / "data/tags.sdata"));
+}
+
+TEST_F(TagDeclarationsTest, AnOpenTagFileIsEditedAsTheDocumentItIs)
+{
+    WriteTags();
+    Scan();
+    std::string error;
+    DataDocument* open = Data.Open(kTags, error);
+    ASSERT_NE(open, nullptr) << error;
+    const std::string onDisk = Read("first.sdata");
+
+    ASSERT_EQ(Tags.Declare("test.new", kTags), "");
+    EXPECT_TRUE(open->IsDirty());
+    EXPECT_EQ(Read("first.sdata"), onDisk) << "saved when its document is";
+    EXPECT_TRUE(Tags.IsDeclared("test.new"));
+    Journal.Undo();
+    EXPECT_FALSE(Tags.IsDeclared("test.new"));
+
+    Journal.Redo();
+    ASSERT_TRUE(Tags.IsDeclared("test.new"));
+    Journal.DiscardAll();
+    EXPECT_FALSE(Tags.IsDeclared("test.new")) << "thrown away with the document";
+    EXPECT_TRUE(Tags.IsDeclared("test.known"));
+}
+
+TEST_F(TagDeclarationsTest, ANameThatIsNoTagAndAFileThatListsNoneAreRefused)
+{
+    WriteTags();
+    Scan();
+    EXPECT_NE(Tags.Declare("test..new", kTags), "");
+    EXPECT_NE(Tags.Declare("test.new", kWish), "");
+    EXPECT_FALSE(Journal.CanUndo());
+}
+
+TEST_F(UndeclaredDataTagsTest, ASheetSaysEachOnceAndDeclaresItThere)
+{
+    EXPECT_EQ(Named(), (Strings{ "test.unknown", "test.group", "test.shunned" }));
+    ASSERT_NE(Section(), nullptr);
+    const PropertyVerb declare = Section()->Nodes().front().Descriptor.Verbs.front();
+    EXPECT_EQ(declare.Choices, Strings{ "first.sdata" });
+
+    ASSERT_EQ(Section()->Act("test.unknown", declare.Id, declare.ChoiceKeys.front()), PropertyEditResult::Applied);
+    EXPECT_EQ(Named(), (Strings{ "test.group", "test.shunned" }));
+    Journal.Undo();
+    EXPECT_EQ(Named().size(), 3u);
+    for (const char* tag : { "test.unknown", "test.group", "test.shunned" })
+        ASSERT_EQ(Section()->Act(tag, declare.Id, kTags), PropertyEditResult::Applied) << tag;
+    EXPECT_EQ(Section(), nullptr) << "nothing is left to say";
+}
+
+TEST_F(UndeclaredDataTagsTest, EachUseIsAProblemAtItsOwnPlace)
+{
+    Strings places;
+    for (const Problem& problem : Sheet->Problems())
+        places.push_back(problem.Location);
+    EXPECT_EQ(places, (Strings{ "$.data.wants", "$.data.arguments.group.tag", "$.data.arguments.again[0].tag",
+                                "$.data.arguments.of.none[0]" }));
+}
+
+TEST_F(UndeclaredEntityTagsTest, ATagTypedOnAnEntityIsKeptSaidAndDeclaredThere)
+{
+    ASSERT_EQ(TypeTag("test.known"), PropertyEditResult::Applied);
+    EXPECT_TRUE(Named().empty());
+    ASSERT_EQ(TypeTag("test.new"), PropertyEditResult::Applied);
+    EXPECT_EQ(Named(), Strings{ "test.new" });
+    ASSERT_EQ(Undeclared.Problems({}).size(), 1u);
+
+    ASSERT_EQ(Undeclared.Rows().Act("test.new", "declare", kTags), PropertyEditResult::Applied) << Refusal;
+    EXPECT_TRUE(Named().empty());
+    EXPECT_TRUE(Undeclared.Problems({}).empty());
+    EXPECT_NE(Undeclared.Rows().Act("test.other", "declare", "asset://data/none.sdata"), PropertyEditResult::Applied);
+    EXPECT_FALSE(Refusal.empty());
+}
+
+TEST_F(UndeclaredEntityTagsTest, AComponentsOwnTagFieldIsLookedAtToo)
+{
+    LookFor("test.prey");
+    EXPECT_EQ(Named(), Strings{ "test.prey" });
+}
+
+TEST_F(UndeclaredEntityTagsTest, WhatIsDeclaredElsewhereIsOfferedInAnOpenScene)
+{
+    GameplayTagRegistry& offered = Scene().GetRegistry().Components.GetResource<GameplayTagRegistry>();
+    ASSERT_EQ(Tags.Declare("test.elsewhere", kTags), "");
+    EXPECT_FALSE(offered.FindTag("test.elsewhere").IsValid());
+    Undeclared.Update();
+    EXPECT_TRUE(offered.IsDeclared(offered.FindTag("test.elsewhere")));
+}
+
+TEST_F(UndeclaredEntityTagsTest, ASceneSavesTheUndeclaredTagsItWasLoadedWith)
+{
+    ASSERT_EQ(TypeTag("test.new"), PropertyEditResult::Applied);
+    LookFor("test.prey");
+    const std::string saved = Workspace.ActiveDocument().ToSceneText();
+
+    EditorDocument loaded(ProjectLogging);
+    loaded.SetAssetEnvironment(Assets);
+    ASSERT_TRUE(loaded.LoadFromSceneText(saved));
+    const std::string again = loaded.ToSceneText();
+    EXPECT_NE(again.find("test.new"), std::string::npos) << again;
+    EXPECT_NE(again.find("test.prey"), std::string::npos) << again;
+}
