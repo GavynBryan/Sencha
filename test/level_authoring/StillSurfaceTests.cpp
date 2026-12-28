@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 namespace
@@ -18,7 +19,7 @@ namespace
 class StillSurfaceTest : public DecalViewTest
 {
 protected:
-    // The hashes of the brushes and of the placed meshes, each in a fixed order.
+    // The hashes of the blocks of brushes and of placed meshes, each in a fixed order.
     using Contents = std::array<std::vector<std::uint64_t>, 2>;
 
     static std::vector<std::uint64_t> SortedContentOf(const StillSurfaces& surfaces)
@@ -104,8 +105,9 @@ TEST_F(StillSurfaceTest, ABrushTheGameDoesNotShowIsLeftOut)
 TEST_F(StillSurfaceTest, AMeshThatPhysicsMovesIsLeftOutWithTheDecalsOnIt)
 {
     const EntityId panel = Panel(Facing({}));
+    const Contents bare = StillAfterAFrame();
     PlaceDecal(Transform3f::Translation({ 0.25f, 0.25f, 0 }), Decal{ .Size = { 0.2f, 0.2f } }, kSticker, panel);
-    ASSERT_EQ(StillAfterAFrame()[kPlaced].size(), 2u);
+    ASSERT_NE(StillAfterAFrame()[kPlaced], bare[kPlaced]);
     Components().AddComponent(panel, RigidBody{ .Motion = BodyMotion::Dynamic });
     EXPECT_TRUE(StillAfterAFrame()[kPlaced].empty());
 }
@@ -113,7 +115,7 @@ TEST_F(StillSurfaceTest, AMeshThatPhysicsMovesIsLeftOutWithTheDecalsOnIt)
 TEST_F(StillSurfaceTest, AMeshThatTakesNoPartInBakedLightIsLeftOut)
 {
     const EntityId panel = Panel(Facing({}));
-    ASSERT_EQ(StillAfterAFrame()[kPlaced].size(), 1u);
+    ASSERT_FALSE(StillAfterAFrame()[kPlaced].empty());
     Components().TryGet<StaticMeshComponent>(panel)->AffectsBakedLighting = false;
     EXPECT_TRUE(StillAfterAFrame()[kPlaced].empty());
 }
@@ -140,6 +142,19 @@ TEST_F(StillSurfaceTest, TheCompiledViewIsPicturedByItsCookedMeshes)
 
     View.SetLightmapPreviewEnabled(false);
     EXPECT_EQ(StillAfterAFrame(), edited);
+}
+
+TEST_F(StillSurfaceTest, WhatStandsInOneBlockIsOnePartWithTheBoundsOfAll)
+{
+    const float across = StillSurfaces::kBlockMetres;
+    Box({ 4, 4, 4 });
+    Box({ 12, 4, 4 });
+    Box({ across + 4, 4, 4 });
+    Box({ -4, 4, 4 });
+    BuildView();
+    const std::span<const ReflectedPart> parts = View.StillOnes().Brushes.Parts();
+    EXPECT_EQ(parts.size(), 3u);
+    EXPECT_EQ(std::ranges::count(parts, Aabb3d({ 3, 3, 3 }, { 13, 5, 5 }), &ReflectedPart::Bounds), 1);
 }
 
 TEST_F(StillSurfaceTest, AFaceOfThePictureHoldsWhatItLooksAtByItsDistance)

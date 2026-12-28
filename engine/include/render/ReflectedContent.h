@@ -18,7 +18,7 @@ struct ReflectedLight
     bool ShadowIsOutOfDate = false;
 };
 
-// Anything but a light that a picture may show, as finely as its host tells changes apart: a whole zone, or one mesh.
+// Anything but a light that a picture may show, as finely as its host tells changes apart: a whole zone, or a block of meshes.
 struct ReflectedPart
 {
     // Another number once it would look otherwise or stand elsewhere.

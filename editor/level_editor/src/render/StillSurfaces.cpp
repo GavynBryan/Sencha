@@ -4,6 +4,7 @@
 #include <render/MeshDrawInstance.h>
 #include <render/extract/Camera.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
@@ -42,7 +43,8 @@ void AppendItemsInView(std::span<const RenderQueueItem> items, const CameraRende
 void StillSurfaces::Clear()
 {
     Surfaces.Reset();
-    Listed.clear();
+    Blocks.clear();
+    BlockIndices.clear();
 }
 
 void StillSurfaces::Add(const MeshDrawInstance& instance, const GpuStaticMesh& mesh,
@@ -51,14 +53,28 @@ void StillSurfaces::Add(const MeshDrawInstance& instance, const GpuStaticMesh& m
     const std::size_t opaque = Surfaces.Opaque().size();
     const std::size_t decals = Surfaces.Decals().size();
     EmitMeshSections(instance, mesh, slotMaterials, materials, Surfaces);
-    List(std::span(std::as_const(Surfaces).Opaque()).subspan(opaque));
-    List(std::span(Surfaces.Decals()).subspan(decals));
+    AddToBlocks(std::span(std::as_const(Surfaces).Opaque()).subspan(opaque));
+    AddToBlocks(std::span(Surfaces.Decals()).subspan(decals));
 }
 
-void StillSurfaces::List(std::span<const RenderQueueItem> added)
+void StillSurfaces::AddToBlocks(std::span<const RenderQueueItem> added)
 {
     for (const RenderQueueItem& item : added)
-        Listed.push_back(ReflectedPart{ .Content = ContentOf(item), .Bounds = item.WorldBounds });
+    {
+        ReflectedPart& block = BlockAt(item.WorldBounds.Center());
+        block.Content += ContentOf(item); // whatever order they are added in
+        block.Bounds.ExpandToInclude(item.WorldBounds);
+    }
+}
+
+ReflectedPart& StillSurfaces::BlockAt(const Vec3d& point)
+{
+    const auto along = [](float metres) { return static_cast<std::int32_t>(std::floor(metres / kBlockMetres)); };
+    const auto [found, isNew] =
+        BlockIndices.try_emplace(BlockPlace{ along(point.X), along(point.Y), along(point.Z) }, Blocks.size());
+    if (isNew)
+        Blocks.push_back(ReflectedPart{ .Bounds = Aabb3d::Empty() });
+    return Blocks[found->second];
 }
 
 void StillSurfaces::AppendInView(const CameraRenderData& camera, RenderQueue& queue) const

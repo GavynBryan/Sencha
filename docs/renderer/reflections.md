@@ -213,8 +213,8 @@ Nor does it cover meshes, materials or textures. A reload of any asset puts ever
 `SceneReflections` pictures the rooms of the open level by the same planner, schedule and feature, and lights the perspective
 viewports with them, before the level is ever cooked. An orthographic one shows none, as it shows no sky.
 
-- **An edit shows.** Each brush and mesh within `kReflectionReach` counts towards the number of a picture by itself (`StillSurfaces`), where
-  the game counts whole zones. So a brush that is moved, cut or painted, and a mesh or decal that is moved, put the
+- **An edit shows.** Every brush and mesh counts towards the number of a picture, by blocks of 32 m of which any part is within
+  `kReflectionReach` (`StillSurfaces`), where the game counts whole zones. So a brush that is moved, cut or painted, and a mesh or decal that is moved, put the
   room out of date; it is pictured again a face a frame, and shows as it was until all six are done. A material that is edited
   is loaded anew, which puts every room out of date. While something is dragged about, the room follows a few
   frames behind.
