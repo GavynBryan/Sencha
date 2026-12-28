@@ -74,6 +74,9 @@ LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t s
     if (view.MirrorsSceneOnScreen)
         needs.Optional =
             CombinedNeed(needs.Optional, MirroredScratchNeed(view.Queue.Transparent().size(), uniformAlignment));
+    if (view.PolishedMirrorsSceneOnScreen && view.Lights.NeedsReflectionPipelines)
+        needs.Optional =
+            CombinedNeed(needs.Optional, MirroredScratchNeed(view.Queue.MayBePolishedCount(), uniformAlignment));
     // The last billboard reads a record past it as its next. The pass's view block shares the Optional pool.
     const std::size_t particles = view.Particles.Instances.empty() ? 0 : view.Particles.Instances.size() + 1;
     needs.Optional[PoolIndex(ScratchTag::ParticleInstances)] +=
