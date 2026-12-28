@@ -30,7 +30,7 @@ namespace
     std::vector<std::string> ScenesAGameCanAskFor(const ProjectDescriptor& project)
     {
         LoadableScenes scenes;
-        (void)scenes.Refresh(project.AssetsRoot(), project.ContentRootPaths());
+        (void)scenes.Refresh(project.AssetsRoot(), project.ContentFolders());
         return { scenes.Paths().begin(), scenes.Paths().end() };
     }
 
@@ -152,7 +152,7 @@ ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::s
         return ProjectCookResult::CouldNotStart;
     }
     std::vector<FileLock> cookedFoldersInUse =
-        ClearAndHoldCookedFolders(project.ContentRootPaths(), logging.GetLogger<CookSession>());
+        ClearAndHoldCookedFolders(project.ContentFolders(), logging.GetLogger<CookSession>());
     const bool imported = content->Mount();
     if (!imported)
         out << "failed: the project's content did not all import and mount; the log says what\n";
@@ -170,7 +170,7 @@ ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::s
     if (cooked) // so that what is packaged next holds nothing this cook replaced
     {
         cookedFoldersInUse.clear();
-        cookedFoldersInUse = ClearAndHoldCookedFolders(project.ContentRootPaths(), logging.GetLogger<CookSession>());
+        cookedFoldersInUse = ClearAndHoldCookedFolders(project.ContentFolders(), logging.GetLogger<CookSession>());
     }
     return cooked && imported ? ProjectCookResult::Cooked : ProjectCookResult::SceneFailed;
 }

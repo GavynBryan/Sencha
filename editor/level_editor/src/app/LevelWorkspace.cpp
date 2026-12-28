@@ -308,19 +308,18 @@ void LevelWorkspace::UpdateHearing(double seconds)
 void LevelWorkspace::BuildFileActions()
 {
     Engine& engine = *EnginePtr;
-    std::vector<std::string> contentRoots;
-    if (Project)
-        contentRoots = Project->ContentRoots;
+    const std::vector<std::filesystem::path> folders =
+        Project ? Project->ContentFolders() : std::vector<std::filesystem::path>{};
     // Scene instances resolve their asset:// sources against the same roots.
-    Workspace->World.SetContentRoots({ contentRoots.begin(), contentRoots.end() });
+    Workspace->World.SetContentRoots(folders);
     // Baking writes a mesh asset into the project, so the selection actions get
     // the asset environment once it exists (they stay inert without one).
-    if (Assets && Project && !Project->ContentRoots.empty())
-        Workspace->Actions.SetAssetEnvironment(*Assets, Project->ContentRoots.front(),
+    if (Assets && !folders.empty())
+        Workspace->Actions.SetAssetEnvironment(*Assets, folders.front().string(),
                                                engine.Logging());
     Files = std::make_unique<DocumentFileActions>(
         *Window, Workspace->World, [this] { Workspace->ResolvePendingEdits(); },
-        *Materials, std::move(contentRoots), Workspace->Selection, Workspace->MeshEdit);
+        *Materials, Project ? Project->ContentRoots : std::vector<std::string>{}, Workspace->Selection, Workspace->MeshEdit);
     Files->RegisterCommands(engine.Console().Registry(), kCommandOwner);
 }
 
@@ -569,8 +568,7 @@ void LevelWorkspace::BuildUi()
     {
         std::vector<std::filesystem::path> sceneRoots;
         if (Project)
-            for (const std::string& root : Project->ContentRoots)
-                sceneRoots.emplace_back(root);
+            sceneRoots = Project->ContentFolders();
         if (SceneThumbnailCache* cache = RenderFeature != nullptr ? RenderFeature->SceneThumbnails() : nullptr)
         {
             UiService* ui = engine.TryUi();

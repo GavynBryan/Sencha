@@ -33,7 +33,7 @@ TEST(CookWorld, Generate)
     logging.AddSink<ConsoleLogSink>();
     RuntimeAssets assets(logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
     ASSERT_TRUE(RefreshContentManifest(root, logging.GetLogger<RuntimeAssets>()));
-    (void)MountContentRoot(ResolveContentRoot(root), assets);
+    (void)MountContentRoot(root, assets);
 
     WorldDocument world(logging);
     ASSERT_TRUE(world.LoadWorld(worldPath)) << worldPath;

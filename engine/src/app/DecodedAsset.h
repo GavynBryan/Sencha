@@ -29,10 +29,10 @@ template <typename T>
     if (record->Type != ref.Type)
         return refuse(std::format("it is a {}, not a {}", AssetTypeToString(record->Type), AssetTypeToString(ref.Type)));
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(*record, bytes))
-        return refuse("it cannot be read");
-    T decoded;
     std::string error;
+    if (!ReadAssetBytes(*record, bytes, error))
+        return refuse(error);
+    T decoded;
     if (!decode(bytes, decoded, &error))
         return refuse(error);
     return decoded;

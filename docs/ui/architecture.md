@@ -760,14 +760,14 @@ by its content path, `<link type="text/rcss" href="/ui/base.rcss"/>`, from
 whichever content root it lives in, as the engine's `pause.rml` and
 `options.rml` do. The cook resolves a stylesheet, an include or any other input
 in the root being cooked first and in the engine's content root after it
-(`EngineContentRoot`), the order the runtime reads them in, so a game's own
+(`EngineContentSources`), the order the runtime reads them in, so a game's own
 `ui/base.rcss` replaces the engine's and a document in a game root reaches the
 engine's without a copy. Either way the sheet is recorded as the document's
 input: editing it recooks every document that links it, in every root, at the
 next cook, and a watched root's dependents are recooked when the engine's file
-changes (`SourceReloadRoots`). A test or tool outside the engine's tree whose
-executable cannot find the engine's content beside it names it with
-`SENCHA_ENGINE_CONTENT`.
+changes (`SourceReloadRoots`). The engine's sources lie beside its package
+(`docs/building.md`, "Sencha's own content"); when `SENCHA_ENGINE_CONTENT` names a
+folder, that folder is where they are looked for.
 
 ## 12. The authoring loop
 

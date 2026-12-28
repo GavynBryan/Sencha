@@ -3646,3 +3646,26 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first item whose grant gives an ability a setting. Let the path start at an outer record, or move
   the reference into the grant.
 - **Consumer:** that item, edited in Kyusu's Data workspace.
+
+## A package that changes or removes part of another
+
+- **What:** a mounted root can add assets and replace earlier ones. It cannot say that an asset of an earlier root is
+  gone, and there is no package that holds only what changed between two builds.
+- **Where:** `MountContentRoot` (`engine/src/assets/runtime/ContentMount.cpp`) and the table of a package
+  (`engine/include/assets/package/PackageFormat.h`), which would list what is gone.
+- **Why not now:** stores send only the parts of a file that changed, and a volume that comes out the same is not
+  rewritten, so a second way to patch would have no one to use it. What a removed asset means to the assets that still name it is
+  not decided.
+- **Trigger:** a way of shipping builds that sends whole files, or a mod that must remove a base asset that is not a
+  data asset.
+- **Consumer:** that channel's packaging, or the mod loader (P13 of `docs/plans/deployment-packaging.md`).
+
+## Packages for a language or for optional content
+
+- **What:** a package group is chosen by the kinds of asset in it. A language's voices or a high-resolution set are of
+  the same kinds as the rest, so they cannot be a group of their own.
+- **Where:** `PackageGroup` (`cook/include/assets/package/PackageGroups.h`) and `packageGroups` in the project file.
+- **Why not now:** what tells such an asset apart, a folder, a tag or a language on the asset, depends on how localised
+  content is authored, and none is.
+- **Trigger:** the first localised text or sound, or the first content a player may choose not to install.
+- **Consumer:** that content's packages.

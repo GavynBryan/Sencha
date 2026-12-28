@@ -190,14 +190,45 @@ cmake -S ~/my-game -B ~/my-game/build -DCMAKE_PREFIX_PATH=/path/to/sencha-sdk
 cmake --build ~/my-game/build
 ```
 
-An installed editor finds its own UI, themes and meshes in `share/sencha/editor/`, and
-the engine's content in `share/sencha/content/`, beside its `bin/`. One built from
-source reads them from that source tree. `SENCHA_EDITOR_RESOURCES` and
-`SENCHA_ENGINE_CONTENT` name another copy of each.
+"Sencha's own content", below, has where the installed engine and editor find theirs.
 
 In-tree, `SENCHA_BUILD_TEMPLATES` names the templates built with the engine
 (all five by default), each writing `templates/<name>/build/game.so`. It is a
 cache variable: an existing build tree keeps its list until told otherwise.
+
+## Sencha's own content
+
+The engine has content of its own (`engine/assets`: the pause menu, water, splashes) and so has
+the editor (`editor/ui`, its themes, meshes and branding). The build cooks and packages it into
+`share/sencha` of the build tree, the target `sencha_shipped_content`, and an install copies that
+folder:
+
+| Path | Holds |
+|---|---|
+| `share/sencha/engine.spak` | the engine's content, which every game mounts |
+| `share/sencha/content/` | its sources, for a game's stylesheets to include and Kyusu to show |
+| `share/sencha/editor/ui.spak`, `share/sencha/editor/ui/` | the editor's UI, the same two ways |
+| `share/sencha/editor/{themes,meshes,branding}/` | what the editor reads as files |
+
+Nothing cooked is in the repository. Editing a file under `engine/assets` or `editor/ui` and
+building brings the package up to date. The engine looks in `share/sencha` beside the folder its
+library is in, so `CMAKE_INSTALL_LIBDIR` has to be directly under the prefix; configuring with
+another says so.
+
+**To see an edit at once**, point the program at the source folder, which it then watches:
+
+```sh
+SENCHA_ENGINE_CONTENT=$PWD/engine/assets SENCHA_EDITOR_RESOURCES=$PWD/editor kyusu
+```
+
+Kyusu cooks a folder it mounts, after the engine has reported that one never cooked has no manifest
+yet. A game does not, so run `sencha cook engine/assets` once before
+starting one. Both leave a `.cooked` there, which git ignores.
+
+**A build without the cook** (`SENCHA_ENABLE_COOK=OFF`), and a cross build, cannot make the package. Give it one from
+a build that can, with `-DSENCHA_ENGINE_CONTENT_PACKAGE=<engine.spak>`; it is put in place and
+installed the same way. Without that the build has no engine content, and a game reports that
+when it starts.
 
 ## Third-party linkage
 

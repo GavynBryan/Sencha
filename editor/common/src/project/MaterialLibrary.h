@@ -8,8 +8,8 @@
 //=============================================================================
 // MaterialLibrary: the editor's list of pickable materials. (04-§3)
 //
-// Every `.smat` under the project's content roots, listed as the cook lists a
-// root's files, so the editor and a game agree on every asset:// path.
+// Every material in the project's content roots. A folder's are listed as the cook
+// lists its files, so the editor and a game agree on every asset:// path.
 //=============================================================================
 
 struct MaterialAsset
@@ -29,7 +29,7 @@ struct MaterialAsset
 class MaterialLibrary
 {
 public:
-    // Rebuilds the list from a fresh scan of the given roots (the project's
+    // Rebuilds the list from a fresh read of the given roots (the project's
     // content roots; the union matches what the asset system mounts). Missing
     // or empty roots contribute nothing.
     void Rescan(std::span<const std::string> roots);

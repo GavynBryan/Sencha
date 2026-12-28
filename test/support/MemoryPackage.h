@@ -119,7 +119,7 @@ public:
     return std::vector<std::byte>(size, static_cast<std::byte>(value));
 }
 
-[[nodiscard]] inline PackagedAsset AssetOf(std::string path, const std::vector<std::byte>& bytes)
+[[nodiscard]] inline ContentRootAsset AssetOf(std::string path, const std::vector<std::byte>& bytes)
 {
     return { .Entry = { .Path = std::move(path),
                         .Type = AssetType::Data,
@@ -134,6 +134,6 @@ public:
 {
     MemoryPackage package;
     std::string error;
-    EXPECT_TRUE(WritePackage(runs, volumeBytes, package, error)) << error;
+    EXPECT_TRUE(WritePackage({ .Runs = runs }, volumeBytes, package, error)) << error;
     return package;
 }

@@ -1,7 +1,9 @@
 #pragma once
 
+#include <assets/cook/ContentManifestCook.h>
 #include <assets/ui/UiPackage.h>
 #include <assets/ui/UiPackageSerializer.h>
+#include <core/logging/LoggingProvider.h>
 #include <gtest/gtest.h>
 
 #include <cstddef>
@@ -42,6 +44,8 @@ public:
         ASSERT_TRUE(WriteSuiToBytes(package, bytes));
         std::ofstream(Root / "ui" / (name + ".sui"), std::ios::binary)
             .write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        LoggingProvider logging;
+        ASSERT_TRUE(RefreshContentManifest(Root, logging.GetLogger<UiPackageDirectory>()));
     }
 
     [[nodiscard]] std::string PathString() const { return Root.generic_string(); }

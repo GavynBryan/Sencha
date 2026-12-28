@@ -5,6 +5,7 @@
 #include <core/assets/AssetRef.h>
 
 #include <any>
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <vector>
@@ -71,6 +72,9 @@ struct AssetStaging
     std::string Error;
 
     [[nodiscard]] bool IsValid() const { return Error.empty() && Payload.has_value(); }
+
+    // Record's bytes. False when they cannot be read, which Error then says.
+    [[nodiscard]] bool ReadBytes(std::vector<std::byte>& out);
 
     // After the dependency declared as that did not load. `mendedBy` is every path a change to which could make it load
     // (AssetSystem::WhatCouldMend). False, and nothing changed, unless it is optional.

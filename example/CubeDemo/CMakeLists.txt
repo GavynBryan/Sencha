@@ -8,6 +8,7 @@ add_executable(CubeDemo
 target_link_libraries(CubeDemo PRIVATE sencha::cook)
 sencha_warnings(CubeDemo)
 sencha_utf8_code_page(CubeDemo)
+add_dependencies(CubeDemo sencha_shipped_content)
 
 # Dev-asset generator: produces the demo's .smesh at build time so the demo
 # exercises the file-based asset path end to end (docs/assets/pipeline.md,
