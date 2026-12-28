@@ -7,6 +7,7 @@
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <render/DecalClip.h>
+#include <render/MeshDrawInstance.h>
 #include <render/static_mesh/StaticMeshHandle.h>
 
 #include <compare>
@@ -20,21 +21,21 @@
 
 class BrushBakeCache;
 class BrushDrawSet;
-class EditorDocument;
 class MaterialCache;
 class MeshTriangles;
 class RenderQueue;
 class StaticMeshCache;
+class StillSurfaces;
 
 // A placed mesh the solid view draws this frame.
 struct ShownMesh
 {
     EntityId Entity;
-    StaticMeshHandle Mesh;
+    MeshDrawInstance Instance;
     std::span<const MaterialHandle> SlotMaterials;
-    std::uint32_t SectionMask = 0;
-    Transform3f ToWorld = Transform3f::Identity();
-    Aabb3d WorldBounds = Aabb3d::Empty();
+    Transform3f ToWorld = Transform3f::Identity(); // the instance's, before it was made a matrix
+    bool MovedByPhysics = false;
+    bool AffectsBakedLighting = true;
 };
 
 // The open document's decals, cut from what its solid view shows by the cook's own rules (DecalReceiver.h). A decal
@@ -48,13 +49,15 @@ public:
     LiveDecals(const LiveDecals&) = delete;
     LiveDecals& operator=(const LiveDecals&) = delete;
 
-    // Once a frame, after `brushes` is refreshed. `decals` is VisibleDecalsOf(document) and any not placed yet, and
-    // `placed` lives until this returns. Returns whether what to draw on the brushes changed.
-    bool Refresh(const EditorDocument& document, std::span<const DecalPlacement> decals, const BrushDrawSet& brushes,
-                 std::span<const ShownMesh> placed);
+    // Once a frame, after `brushes` is refreshed. `decals` are the document's visible ones (VisibleDecalsOf) and any not
+    // placed yet, and `placed` lives until this returns. Returns whether what to draw on the brushes changed.
+    bool Refresh(std::span<const DecalPlacement> decals, const BrushDrawSet& brushes, std::span<const ShownMesh> placed);
 
     void EmitOnBrushes(RenderQueue& queue) const;
     void EmitOnPlacedMeshes(RenderQueue& queue) const;
+    void AddOnBrushes(StillSurfaces& still) const;
+    // Those on a mesh that physics moves are left out.
+    void AddOnStillMeshes(StillSurfaces& still) const;
 
     [[nodiscard]] std::size_t ClipCount() const { return Clips; } // decals cut so far, each time counted
 
@@ -118,6 +121,7 @@ private:
     struct ReceiverCuts
     {
         Transform3f ToWorld = Transform3f::Identity();
+        bool MovedByPhysics = false;
         std::vector<DecalCut> Cuts;
         std::vector<std::size_t> CutNumbers;
     };
@@ -134,6 +138,7 @@ private:
     {
         std::vector<std::size_t> CutNumbers; // of what the layers were made from
         Transform3f ToWorld = Transform3f::Identity();
+        bool MovedByPhysics = false;
         std::vector<Layer> Layers;
     };
 
@@ -143,11 +148,10 @@ private:
                           std::span<const ShownMesh> placed);
     // Those of `near` that the decal may lie on, ordered by ReceiverId.
     [[nodiscard]] std::vector<Receiver> ReceiversAmong(std::span<const SurfaceAt> near, const DecalPlacement& decal,
-                                                       const EditorDocument& document, const BrushDrawSet& brushes,
+                                                       const BrushDrawSet& brushes,
                                                        std::span<const ShownMesh> placed) const;
-    [[nodiscard]] Receiver ReceiverOf(const BrushPieceAt& piece, const EditorDocument& document,
-                                      const BrushDrawSet& brushes) const;
-    [[nodiscard]] Receiver ReceiverOf(const ShownMesh& mesh, const EditorDocument& document) const;
+    [[nodiscard]] Receiver ReceiverOf(const BrushPieceAt& piece, const BrushDrawSet& brushes) const;
+    [[nodiscard]] Receiver ReceiverOf(const ShownMesh& mesh) const;
     [[nodiscard]] std::uint32_t DecalSectionsOf(StaticMeshHandle mesh,
                                                 std::span<const MaterialHandle> slotMaterials) const;
     [[nodiscard]] LaidDecal Lay(const DecalPlacement& decal, DecalFault fault, std::span<const Receiver> receivers);
@@ -157,7 +161,9 @@ private:
     [[nodiscard]] std::map<ReceiverId, ReceiverCuts> CutsByReceiver() const;
     [[nodiscard]] DrawnReceiver BuildLayers(const ReceiverCuts& cuts);
     void DestroyLayers(const DrawnReceiver& drawn);
-    void Emit(ReceiverKind kind, RenderQueue& queue) const;
+    // Calls `onLayer(receiver, instance, mesh, slotMaterials)` for each layer drawn on one of that kind.
+    template <typename OnLayer>
+    void VisitLayersOn(ReceiverKind kind, OnLayer&& onLayer) const;
 
     BrushBakeCache& Bakes;
     const StaticMeshCache& Meshes;

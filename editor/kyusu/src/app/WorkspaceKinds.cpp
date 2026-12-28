@@ -43,7 +43,8 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
         .Create = [&engine, &window, &session, &actions, &prompts, &problems, &notices, &operations] {
             return std::make_unique<LevelWorkspace>(engine, window, session.Project(), session.Module(),
                                                     session.Materials(), session.Documents(), session.DataDocuments(),
-                                                    actions, prompts, problems, notices, session.Pictures(), operations);
+                                                    session.Files(), actions, prompts, problems, notices,
+                                                    session.Pictures(), operations);
         },
         .Opens = { { ".sscene" }, { ".sworld" } },
         .Creates = { NewLevelAction(), NewWorldAction() },

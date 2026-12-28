@@ -25,6 +25,12 @@ std::string EditorDocument::SourceAssetPath() const
     return MakeSceneSourcePath(Projection.ContentRoots(), FilePath);
 }
 
+std::string EditorDocument::PlaceInProject() const
+{
+    const std::string asset = SourceAssetPath();
+    return asset.empty() ? std::string(GetDisplayName()) : std::string(ContentRelativePath(asset));
+}
+
 bool EditorDocument::CanPlaceSceneSource(std::string_view source, std::string* error)
 {
     std::string why;

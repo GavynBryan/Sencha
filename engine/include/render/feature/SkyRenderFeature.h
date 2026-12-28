@@ -4,6 +4,9 @@
 #include <render/RenderViewFrame.h>
 #include <render/SceneViewContent.h>
 
+// The background that agrees with the ambient light of these settings.
+[[nodiscard]] SkyGradientParams SkyGradientOf(const RenderLightSet& lights);
+
 //=============================================================================
 // SkyRenderFeature
 //

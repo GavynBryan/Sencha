@@ -191,10 +191,14 @@ machine can do without.
   `polished_metal_on_screen`, against opaque passes of 1.96 and 2.00 ms; 1.19 ms of 3.86 with nothing but polished
   surfaces in view, the copy of the scene included. Recording it takes the processor about 0.01 ms.
 
-### R8. In Kyusu's viewports
+### R8. In Kyusu's viewports (built)
 
 - The same feature over the editor's own scene, so the designer sees it without pressing Play. An edit to a brush
   or a material in reach puts a volume out of date.
+- What decides and fills the faces is now `ReflectionCapturePlanner`, which knows no ECS; the game and Kyusu each list what
+  it needs. The picture's hash takes parts with bounds, zones for the one and blocks of surfaces for the other.
+- **Removes:** the walk of a world inside `StillLights`, the main view inside `ReflectionCaptureFeature` and
+  `FitsBesideMainView`, the pipeline's own log of volumes without a cube, and the copy of a placed mesh's draw that `LiveDecals` was handed field by field.
 
 ## Review
 

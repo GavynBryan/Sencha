@@ -201,17 +201,6 @@ bool SearchFieldKeeps(const KeyChord& chord, bool empty)
     }
 }
 
-std::string RenamedPath(std::string_view from, std::string_view written)
-{
-    const std::size_t first = written.find_first_not_of(" /");
-    if (first == std::string_view::npos)
-        return {};
-    const std::size_t last = written.find_last_not_of(" /");
-    return AssetPathOf(written.substr(first, last - first + 1))
-           + std::filesystem::path(from).extension().string();
-}
-
-
 Shelf::Shelf(const ShellWindowServices& services, UiSurfaceId surface)
     : Ui(services.Ui)
     , Surface(surface)
