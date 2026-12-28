@@ -4917,6 +4917,13 @@ surface, whatever its material's alpha, and a decal lowers it. What is shown on 
 
 ## v282
 
+**What a running graph listens for can be asked.** `LogicGraphSystem::EventsListenedForBy(entity)` answers a
+`LogicGraphListening` for each event that would bring its graph on if it happened now: where, and with what in its
+payload. `EventsLogicGraphListensFor` (`logic/graph/LogicGraphWaiting.h`) does so for a run. No save, wire or cooked
+format changes.
+
+## v283
+
 **A content root is a folder or a package.** `MountContentRoot` takes one path, and `ReadContentRoot`
 (`assets/runtime/ContentRoot.h`) lists what is there; `ContentRootPaths` and `ResolveContentRoot` are gone.
 `RuntimeContent::Roots` is `LooseRoots`, the mounted folders. `AssetRegistry::RegisterListed` notes an asset that a

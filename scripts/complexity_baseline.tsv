@@ -23,7 +23,7 @@
 33	cook/src/zone/WorldTopologyCook.cpp	CookWorldTopology
 27	editor/ability_editor/src/authoring/AbilityPreviewLanes.cpp	AbilityPreviewTimeline
 19	editor/ability_editor/src/authoring/AbilityPreviewSession.cpp	AbilityPreviewSession::Apply
-17	editor/ability_editor/src/authoring/AbilityPreviewSession.cpp	AbilityPreviewSession::RunTick
+16	editor/ability_editor/src/authoring/AbilityPreviewSession.cpp	AbilityPreviewSession::RunTick
 18	editor/ability_editor/src/authoring/AbilityStrip.cpp	DropAbilityElement
 19	editor/animation_editor/src/AnimationWorkspace.cpp	AnimationWorkspace::DefineExplorers
 16	editor/animation_editor/src/AnimationWorkspace.cpp	AnimationWorkspace::Selection
@@ -91,7 +91,7 @@
 22	editor/kyusu/src/app/KyusuApp.cpp	KyusuApp::OnPlatformEvent
 16	editor/kyusu/src/app/KyusuApp.cpp	KyusuApp::RegisterWorkspaceCommands
 26	editor/kyusu/src/app/SynthesizedInput.cpp	SynthesizedInput::Register
-21	editor/kyusu_batch/src/main.cpp	main
+20	editor/kyusu_batch/src/main.cpp	main
 17	editor/kyusu_client/src/main.cpp	main
 17	editor/level_editor/src/app/LevelWorkspace.cpp	LevelWorkspace::ProcessFrame
 17	editor/level_editor/src/authoring/BrushModifierEditorAdapter.cpp	AppendCutNotes

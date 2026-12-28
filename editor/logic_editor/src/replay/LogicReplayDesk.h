@@ -10,9 +10,11 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 class ActionCatalog;
@@ -58,6 +60,16 @@ public:
 
     // False, with the reason, for a file that is no recording.
     [[nodiscard]] bool Open(const std::filesystem::path& file, std::string& error);
+    // A recording that is no file, from its end.
+    void Watch(std::shared_ptr<PlayRecordingFeed> feed) { Replay.Watch(std::move(feed)); }
+    void Close() { Replay.Close(); }
+    void GoLive() { Replay.GoLive(); }
+    [[nodiscard]] bool IsWatching(const PlayRecordingFeed& feed) const { return Replay.IsWatching(feed); }
+    // The moment shown; none while that is the end.
+    [[nodiscard]] std::optional<std::uint64_t> LookingBackAt() const
+    {
+        return Replay.IsLive() ? std::nullopt : std::optional(Replay.Moment());
+    }
     void GoToMoment(std::uint64_t tick);
     // To the moment of a record, with the graph that did it open at what of it did.
     void GoToRecord(std::size_t record);
@@ -68,7 +80,6 @@ private:
     void OfferExplorers(ActionCatalog& catalog, ActionContext& context, ExplorerTable& explorers);
     void AskForFile();
     void OpenOrSayWhy(const std::filesystem::path& file);
-    void SayWhyNot(std::string why);
     void ShowLane(std::uint32_t lane);
     void FollowTheGraphOnShow();
     // Into the state the graph has gone to, for whoever was looking into the one it was in.

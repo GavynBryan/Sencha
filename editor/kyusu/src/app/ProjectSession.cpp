@@ -91,6 +91,7 @@ ProjectSession::~ProjectSession()
         return;
     // Declared by the module about to go.
     ContentNames.Forget();
+    DataDocumentFiles.LetGoOfAssets();
     (void)UnregisterGameDataAssets(Assets(), Host.Logging().GetLogger<ProjectSession>());
     Host.MaterialShaders() = MaterialShaderCatalog{};
     RegisterEngineMaterialShaders(Host.MaterialShaders());

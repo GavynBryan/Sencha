@@ -10,6 +10,7 @@
 
 #include "actions/ActionCatalog.h"
 #include "notices/NoticeQueue.h"
+#include "project/GameConfiguration.h"
 #include "project/MaterialLibraryActions.h"
 #include "project/ProjectFiles.h"
 
@@ -135,7 +136,7 @@ LevelWorkspace::LevelWorkspace(Engine& engine,
     , Catalog(actions)
     , Materials(&materials)
     , Project(project)
-    , GameAudio(AudioConfigOf(module))
+    , GameAudio(GameConfigurationOf(module).Audio)
     , Pictures(pictures)
 {
     EnginePtr = &engine;

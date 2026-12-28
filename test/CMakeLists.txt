@@ -352,6 +352,11 @@ if(TARGET kyusu_batch)
             -DBATCH=$<TARGET_FILE:kyusu_batch>
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/scene_upgrade_project
             -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckSceneUpgrade.cmake")
+    add_test(NAME kyusu_batch.ChecksTheRehearsalsAProjectKeeps
+        COMMAND "${CMAKE_COMMAND}"
+            -DBATCH=$<TARGET_FILE:kyusu_batch>
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/rehearsal_project
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckRehearsals.cmake")
     if(TARGET fps_game)
         add_test(NAME kyusu_batch.CooksAProjectWithItsGameModule
             COMMAND "${CMAKE_COMMAND}"

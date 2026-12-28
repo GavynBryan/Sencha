@@ -1,7 +1,7 @@
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "hearing/SoundAudition.h"
-#include "project/ModuleComponents.h"
+#include "project/GameConfiguration.h"
 #include "selection/SelectableRef.h"
 
 #include "../runtime/SoundTestContent.h"
@@ -109,7 +109,7 @@ TEST(SoundsOfSelection, AreThoseOfItsAudioSourcesWhereTheyStand)
     EXPECT_EQ(sounds[0].Position, kInEast);
 }
 
-TEST(AudioConfigOf, IsWhatTheGameAsksFor)
+TEST(GameConfigurationOf, IsWhatTheGameAsksFor)
 {
     struct TwoBuses final : Game
     {
@@ -118,7 +118,7 @@ TEST(AudioConfigOf, IsWhatTheGameAsksFor)
             context.Config.Audio.Buses = { { .Name = "Sfx" }, { .Name = "Music", .MaxVoices = 2 } };
         }
     } game;
-    ASSERT_EQ(AudioConfigOf(&game).Buses.size(), 2u);
-    EXPECT_EQ(AudioConfigOf(&game).Buses[1].Name, "Music");
-    EXPECT_TRUE(AudioConfigOf(nullptr).Buses.empty());
+    ASSERT_EQ(GameConfigurationOf(&game).Audio.Buses.size(), 2u);
+    EXPECT_EQ(GameConfigurationOf(&game).Audio.Buses[1].Name, "Music");
+    EXPECT_TRUE(GameConfigurationOf(nullptr).Audio.Buses.empty());
 }
