@@ -315,7 +315,7 @@ TEST_F(PrefabInheritanceTest, UndoGoesOnPastAChangeToWhatItExtends)
     EXPECT_EQ(Held<PointLightComponent>(), nullptr);
 }
 
-TEST_F(PrefabInheritanceTest, AnInheritedBrushIsNotSaidToBeAddedHere)
+TEST_F(PrefabInheritanceTest, NothingOfAnInheritedBrushIsSaidToBeAddedHere)
 {
     EditorDocument block(AssetLogging);
     (void)block.GetScene().CreateBrush(Vec3d{}, Vec3d{ 1, 1, 1 });

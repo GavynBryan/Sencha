@@ -41,7 +41,7 @@ public:
     [[nodiscard]] const ComponentBaseline& Of(EntityId entity, IComponentSerializer& serializer);
 
     [[nodiscard]] bool Has(EntityId entity, const IComponentSerializer& serializer) const;
-    // Brush geometry cannot be compared: each document numbers its own.
+    // An identity is each entity's own, and each document numbers its own brush geometry.
     [[nodiscard]] static bool Compares(const IComponentSerializer& serializer);
     // Whether one field, or the component as a scene file would state it, is other than the source has it.
     [[nodiscard]] bool Differs(EntityId entity, IComponentSerializer& serializer, const RuntimeField& field);

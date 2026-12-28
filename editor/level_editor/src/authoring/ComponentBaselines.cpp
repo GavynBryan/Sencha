@@ -12,6 +12,7 @@
 #include <core/json/JsonEquals.h>
 #include <core/metadata/RuntimeSchema.h>
 #include <world/identity/PersistableRef.h>
+#include <world/identity/PersistentIdComponent.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <algorithm>
@@ -114,7 +115,8 @@ bool ComponentBaselines::Differs(EntityId entity, IComponentSerializer& serializ
 
 bool ComponentBaselines::Compares(const IComponentSerializer& serializer)
 {
-    return !IsDocumentLocalComponent(serializer.JsonKey());
+    return !IsDocumentLocalComponent(serializer.JsonKey())
+        && serializer.TypeId() != ResolveComponentTypeId<PersistentIdComponent>();
 }
 
 bool ComponentBaselines::Differs(EntityId entity, IComponentSerializer& serializer)
