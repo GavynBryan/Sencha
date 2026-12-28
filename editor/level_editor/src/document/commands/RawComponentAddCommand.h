@@ -2,6 +2,7 @@
 
 #include "commands/ICommand.h"
 #include "document/EditorDocument.h"
+#include "document/EntityByIdentity.h"
 
 #include <core/json/JsonValue.h>
 #include <world/serialization/IComponentSerializer.h>
@@ -26,7 +27,7 @@ public:
     RawComponentAddCommand(EntityId entity, ComponentId componentId,
                            std::vector<std::byte> initialBytes,
                            EditorScene& scene, EditorDocument& document)
-        : Entity(entity)
+        : Edited(scene, entity)
         , Component(componentId)
         , InitialBytes(std::move(initialBytes))
         , Scene(scene)
@@ -37,7 +38,7 @@ public:
     // Starts at `values`, as a scene file states them, which may name assets.
     RawComponentAddCommand(EntityId entity, ComponentId componentId, IComponentSerializer& serializer, JsonValue values,
                            EditorScene& scene, EditorDocument& document)
-        : Entity(entity)
+        : Edited(scene, entity)
         , Component(componentId)
         , Serializer(&serializer)
         , Values(std::move(values))
@@ -49,13 +50,14 @@ public:
     void Execute() override
     {
         World& world = Scene.GetRegistry().Components;
+        const EntityId entity = Edited.Live();
         const ComponentMeta* meta = world.GetMeta(Component);
-        if (meta == nullptr || world.HasComponent(Entity, Component))
+        if (meta == nullptr || !world.IsAlive(entity) || world.HasComponent(entity, Component))
             return;
 
         // Recomputed on every Execute, so a redo takes back exactly what that
         // redo brought rather than what the first add did.
-        world.ComponentIdsOn(Entity, Before);
+        world.ComponentIdsOn(entity, Before);
 
         // Fires the component's OnAdd, which is what makes this balance the
         // OnRemove in Undo. Default bytes name no asset, so a retain/release
@@ -65,11 +67,11 @@ public:
             ? InitialBytes.data()
             : nullptr;
         if (Serializer != nullptr)
-            (void)Document.RestoreComponent(Entity, *Serializer, Values);
+            (void)Document.RestoreComponent(entity, *Serializer, Values);
         else
-            world.AddComponentRaw(Entity, Component, blob, meta->Size);
+            world.AddComponentRaw(entity, Component, blob, meta->Size);
 
-        world.ComponentIdsOn(Entity, After);
+        world.ComponentIdsOn(entity, After);
         Provisioned.clear();
         for (const ComponentId id : After)
             if (id != Component && !Carried(Before, id))
@@ -105,12 +107,11 @@ private:
     // reference; a raw removal that skipped the hook would strand it.
     void Remove(World& world, ComponentId id)
     {
-        if (!world.HasComponent(Entity, id))
-            return;
-        world.RemoveComponentRaw(Entity, id);
+        if (const EntityId entity = Edited.Live(); world.HasComponent(entity, id))
+            world.RemoveComponentRaw(entity, id);
     }
 
-    EntityId                 Entity;
+    EntityByIdentity         Edited;
     ComponentId              Component;
     std::vector<std::byte>   InitialBytes;
     IComponentSerializer*    Serializer = nullptr;

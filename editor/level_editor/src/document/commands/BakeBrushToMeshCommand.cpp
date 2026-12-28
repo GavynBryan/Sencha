@@ -6,6 +6,7 @@
 #include "document/BrushBake.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/EntityByIdentity.h"
 
 #include <assets/static_mesh/MeshSerializer.h>
 #include <core/assets/AssetLease.h>
@@ -52,81 +53,55 @@ bool AttachStaticMeshComponent(EditorScene& scene, AssetSystem& assets, EntityId
     return true;
 }
 
-class BakeBrushToMeshCommand : public ICommand
+enum class BrushForm
 {
-public:
-    BakeBrushToMeshCommand(EditorScene& scene, EditorDocument& document, AssetSystem& assets,
-                           EntityId entity, BrushId brushId, std::string meshPath,
-                           std::vector<AssetRef> materials)
-        : Scene(scene), Document(document), Assets(assets), Entity(entity), Brush(brushId)
-        , MeshPath(std::move(meshPath)), Materials(std::move(materials))
-    {
-    }
-
-    void Execute() override
-    {
-        World& world = Scene.GetRegistry().Components;
-        if (!AttachStaticMeshComponent(Scene, Assets, Entity, MeshPath, Materials))
-            return;
-        world.RemoveComponent<BrushComponent>(Entity);
-        world.AddComponent(Entity, BakedBrushComponent{ Brush });
-        Document.MarkDirty();
-    }
-
-    void Undo() override
-    {
-        World& world = Scene.GetRegistry().Components;
-        world.RemoveComponent<StaticMeshComponent>(Entity);
-        world.RemoveComponent<BakedBrushComponent>(Entity);
-        world.AddComponent(Entity, BrushComponent{ Brush });
-        Document.MarkDirty();
-    }
-
-private:
-    EditorScene& Scene;
-    EditorDocument& Document;
-    AssetSystem& Assets;
-    EntityId Entity;
-    BrushId Brush; // stays alive in the BrushMeshStore across the swap
-    std::string MeshPath;
-    std::vector<AssetRef> Materials;
+    Brush,
+    Mesh, // the brush kept dormant beside a static mesh
 };
 
-class RevertBakedBrushCommand : public ICommand
+// Puts an entity's brush into the other form, and back. The brush record stays alive across the swap.
+class SwapBrushFormCommand : public ICommand
 {
 public:
-    RevertBakedBrushCommand(EditorScene& scene, EditorDocument& document, AssetSystem& assets,
-                            EntityId entity, BrushId brushId, std::string meshPath,
-                            std::vector<AssetRef> materials)
-        : Scene(scene), Document(document), Assets(assets), Entity(entity), Brush(brushId)
+    SwapBrushFormCommand(BrushForm to, EditorScene& scene, EditorDocument& document, AssetSystem& assets,
+                         EntityId entity, BrushId brushId, std::string meshPath, std::vector<AssetRef> materials)
+        : To(to), Scene(scene), Document(document), Assets(assets), Edited(scene, entity), Brush(brushId)
         , MeshPath(std::move(meshPath)), Materials(std::move(materials))
     {
     }
 
-    void Execute() override
-    {
-        World& world = Scene.GetRegistry().Components;
-        world.RemoveComponent<StaticMeshComponent>(Entity);
-        world.RemoveComponent<BakedBrushComponent>(Entity);
-        world.AddComponent(Entity, BrushComponent{ Brush });
-        Document.MarkDirty();
-    }
-
-    void Undo() override
-    {
-        World& world = Scene.GetRegistry().Components;
-        if (!AttachStaticMeshComponent(Scene, Assets, Entity, MeshPath, Materials))
-            return;
-        world.RemoveComponent<BrushComponent>(Entity);
-        world.AddComponent(Entity, BakedBrushComponent{ Brush });
-        Document.MarkDirty();
-    }
+    void Execute() override { To == BrushForm::Mesh ? MakeMesh() : MakeBrush(); }
+    void Undo() override { To == BrushForm::Mesh ? MakeBrush() : MakeMesh(); }
 
 private:
+    void MakeMesh()
+    {
+        const EntityId entity = Edited.Live();
+        if (!Scene.HasEntity(entity) || !AttachStaticMeshComponent(Scene, Assets, entity, MeshPath, Materials))
+            return;
+        World& world = Scene.GetRegistry().Components;
+        world.RemoveComponent<BrushComponent>(entity);
+        world.AddComponent(entity, BakedBrushComponent{ Brush });
+        Document.MarkDirty();
+    }
+
+    void MakeBrush()
+    {
+        const EntityId entity = Edited.Live();
+        if (!Scene.HasEntity(entity))
+            return;
+        World& world = Scene.GetRegistry().Components;
+        world.RemoveComponent<StaticMeshComponent>(entity);
+        world.RemoveComponent<BakedBrushComponent>(entity);
+        world.AddComponent(entity, BrushComponent{ Brush });
+        Document.MarkDirty();
+    }
+
+    BrushForm To;
     EditorScene& Scene;
     EditorDocument& Document;
     AssetSystem& Assets;
-    EntityId Entity;
+    EntityByIdentity Edited;
     BrushId Brush;
     std::string MeshPath;
     std::vector<AssetRef> Materials;
@@ -141,7 +116,7 @@ std::unique_ptr<ICommand> MakeBakeBrushToMeshCommand(EditorScene& scene,
                                                      EntityId entity,
                                                      const std::filesystem::path& contentRoot)
 {
-    Logger& log = logging.GetLogger<BakeBrushToMeshCommand>();
+    Logger& log = logging.GetLogger<SwapBrushFormCommand>();
 
     const BrushComponent* brush = scene.TryGetBrush(entity);
     const BrushEvaluated* evaluated = scene.TryGetBrushPieces(entity, BrushEvaluationPolicy::Cook());
@@ -205,7 +180,7 @@ std::unique_ptr<ICommand> MakeBakeBrushToMeshCommand(EditorScene& scene,
     }
 
     log.Info("baked brush entity to '{}' ({} section(s))", assetPath, geometry.Sections.size());
-    return std::make_unique<BakeBrushToMeshCommand>(scene, document, assets, entity, brush->Id,
+    return std::make_unique<SwapBrushFormCommand>(BrushForm::Mesh, scene, document, assets, entity, brush->Id,
                                                     assetPath, std::move(materials));
 }
 
@@ -231,7 +206,7 @@ std::unique_ptr<ICommand> MakeRevertBakedBrushCommand(EditorScene& scene,
                                           std::string(assets.GetPathForLease(AssetType::Material, slot)) });
     }
 
-    return std::make_unique<RevertBakedBrushCommand>(scene, document, assets, entity,
+    return std::make_unique<SwapBrushFormCommand>(BrushForm::Brush, scene, document, assets, entity,
                                                      baked->Source, std::move(meshPath),
                                                      std::move(materials));
 }

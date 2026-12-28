@@ -50,11 +50,16 @@ void ComponentBaselines::LookAt(std::span<const EntityId> entities)
 
 const ComponentBaseline& ComponentBaselines::Of(EntityId entity, IComponentSerializer& serializer)
 {
+    return KeptOf(entity, serializer).Baseline;
+}
+
+ComponentBaselines::Kept& ComponentBaselines::KeptOf(EntityId entity, IComponentSerializer& serializer)
+{
     const auto kept = std::ranges::find_if(Baselines, [&](const Kept& one) {
         return one.Entity == entity && one.Serializer == &serializer;
     });
     if (kept != Baselines.end())
-        return kept->Baseline;
+        return *kept;
     EditorDocument& document = World.FocusDocument();
     AssetSystem* assets = document.GetAssetSystem();
     ComponentBaseline read;
@@ -67,7 +72,7 @@ const ComponentBaseline& ComponentBaselines::Of(EntityId entity, IComponentSeria
                                                                        bytes.data() + field.Offset)
                                                       : AssetFieldValue{});
     });
-    return Baselines.emplace_back(Kept{ entity, &serializer, std::move(read) }).Baseline;
+    return Baselines.emplace_back(Kept{ entity, &serializer, std::move(read), std::nullopt });
 }
 
 std::optional<JsonValue> ComponentBaselines::ValuesOf(EntityId entity, const IComponentSerializer& serializer) const
@@ -109,10 +114,21 @@ bool ComponentBaselines::Differs(EntityId entity, IComponentSerializer& serializ
     return std::memcmp(live + field.Offset, baseline.Bytes.data() + field.Offset, SpanOf(field)) != 0;
 }
 
-bool ComponentBaselines::Differs(EntityId entity, IComponentSerializer& serializer) const
+bool ComponentBaselines::Compares(const IComponentSerializer& serializer)
 {
-    const std::optional<JsonValue> baseline = ValuesOf(entity, serializer);
-    return baseline.has_value() && !JsonEquals(World.FocusDocument().CaptureComponent(entity, serializer), *baseline);
+    return !IsDocumentLocalComponent(serializer.JsonKey());
+}
+
+bool ComponentBaselines::Differs(EntityId entity, IComponentSerializer& serializer)
+{
+    const EditorDocument& document = World.FocusDocument();
+    if (!Has(entity, serializer) || !serializer.HasComponent(entity, document.GetScene().GetRegistry()))
+        return false;
+    Kept& kept = KeptOf(entity, serializer);
+    if (!kept.Differed.has_value() || kept.Differed->first != document.Revision())
+        kept.Differed.emplace(document.Revision(), !JsonEquals(document.CaptureComponent(entity, serializer),
+                                                               *ValuesOf(entity, serializer)));
+    return kept.Differed->second;
 }
 
 std::unique_ptr<ICommand> ComponentBaselines::Reset(EntityId entity, IComponentSerializer& serializer,
@@ -139,15 +155,15 @@ std::unique_ptr<ICommand> ComponentBaselines::Reset(EntityId entity, IComponentS
     return std::make_unique<RawComponentEditCommand>(entity, id, std::move(before), std::move(after), scene, document);
 }
 
-std::unique_ptr<ICommand> ComponentBaselines::Reset(EntityId entity, IComponentSerializer& serializer) const
+std::unique_ptr<ICommand> ComponentBaselines::Reset(EntityId entity, IComponentSerializer& serializer)
 {
     if (!Differs(entity, serializer))
         return nullptr;
     EditorDocument& document = World.FocusDocument();
-    return std::make_unique<ValueCommand<JsonValue>>(
-        document.CaptureComponent(entity, serializer), *ValuesOf(entity, serializer),
-        [&document, &serializer, entity](const JsonValue& values) {
-            (void)document.RestoreComponent(entity, serializer, values);
+    return MakeEntityValueCommand(
+        entity, document.CaptureComponent(entity, serializer), *ValuesOf(entity, serializer),
+        [&document, &serializer](EditorScene&, EntityId live, const JsonValue& values) {
+            (void)document.RestoreComponent(live, serializer, values);
         },
         document);
 }

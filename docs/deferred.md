@@ -1288,15 +1288,15 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first prefab that includes a fragment without extending a
   base.
 
-## Undo across a scene that was composed again
+## Selections in the undo history across a rebuild
 
-- **What:** a change to what a scene extends or includes, and placing a prefab, build the inherited or placed
-  entities again under new handles. Undo steps made before that name the old handles, so once the change itself is
-  undone, undoing further does nothing for those entities. Found by reading, not reproduced.
-- **Where:** `EditorDocument::SetEnvelope` and `SceneInstanceProjection::Expand`, and the commands in
-  `editor/level_editor/src/document/commands/` that keep an `EntityId`.
-- **Fix:** commands keep a `PersistentEntityId` and look the entity up when they run.
-- **Trigger:** a report of an undo that did nothing, or the next command that has to outlive a rebuild.
+- **What:** a selection step records entity handles. Composing a scene again, or undoing a delete, makes the
+  entities under new ones, so undoing to a selection from before that selects nothing. The edits themselves find
+  their entities by identity. Found by reading, not reproduced.
+- **Where:** `SelectCommand` and `SelectionSnapshot` in `editor/common/src/selection/`, which knows no scene;
+  `EntityByIdentity` in `level/src/document/`.
+- **Fix:** a selectable that carries its identity beside its handle, resolved by the workspace that owns the scene.
+- **Trigger:** the next change to what a `SelectableRef` holds, or a report of a selection lost after an undo.
 - **Consumer:** anyone who edits a variant and then changes what it is built from.
 
 ## Prefab harvest pins

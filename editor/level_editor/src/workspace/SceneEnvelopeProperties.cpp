@@ -3,13 +3,12 @@
 #include "authoring/EntityReferences.h"
 #include "document/commands/ValueCommand.h"
 #include "project/ProjectFiles.h"
+#include "properties/CompositionProperties.h"
 #include "properties/SettingProperties.h"
 #include "workspace/EditorWorkspace.h"
 
 #include <commands/CommandStack.h>
 
-#include <charconv>
-#include <format>
 #include <optional>
 
 namespace
@@ -18,45 +17,21 @@ constexpr std::string_view kExtends = "extends";
 constexpr std::string_view kIncludes = "includes";
 constexpr std::string_view kAbstract = "abstract";
 constexpr std::string_view kOnto = ".onto";
-constexpr std::string_view kOpen = "open";
-constexpr std::string_view kDelete = "delete";
 
-struct IncludeKey
+struct SceneIncludeKey
 {
     std::size_t Index = 0;
     bool Onto = false;
 };
 
-std::string KeyOfInclude(std::size_t index)
-{
-    return std::format("{}[{}]", kIncludes, index);
-}
-
 // "includes[2]" is the third fragment, "includes[2].onto" what it goes onto.
-std::optional<IncludeKey> ParseIncludeKey(std::string_view key)
+std::optional<SceneIncludeKey> ParseIncludeKey(std::string_view key)
 {
-    IncludeKey parsed{ .Onto = key.ends_with(kOnto) };
-    if (parsed.Onto)
+    const bool onto = key.ends_with(kOnto);
+    if (onto)
         key.remove_suffix(kOnto.size());
-    if (!key.starts_with(kIncludes))
-        return std::nullopt;
-    const char* first = key.data() + kIncludes.size() + 1;
-    const char* last = key.data() + key.size();
-    if (first >= last || std::from_chars(first, last, parsed.Index).ec != std::errc{}
-        || KeyOfInclude(parsed.Index) != key)
-        return std::nullopt;
-    return parsed;
-}
-
-PropertyNode SceneRow(std::string key, std::string label, std::string scene, std::string tooltip)
-{
-    PropertyNode row{ .Key = std::move(key),
-                      .Descriptor = { .Kind = PropertyKind::Asset, .Label = std::move(label),
-                                      .Tooltip = std::move(tooltip), .Asset = AssetType::Scene } };
-    if (!scene.empty())
-        row.Descriptor.Verbs.push_back({ .Id = std::string(kOpen), .Label = "Open" });
-    row.Value = std::move(scene);
-    return row;
+    const std::optional<std::size_t> index = IncludeIndex(kIncludes, key);
+    return index.has_value() ? std::optional(SceneIncludeKey{ *index, onto }) : std::nullopt;
 }
 
 PropertyNode IncludesRow(const SceneEnvelope& envelope)
@@ -66,15 +41,14 @@ PropertyNode IncludesRow(const SceneEnvelope& envelope)
     for (std::size_t index = 0; index < envelope.Includes.size(); ++index)
     {
         const SceneFragmentInclude& include = envelope.Includes[index];
-        PropertyNode row = SceneRow(KeyOfInclude(index), std::format("Include {}", index + 1), include.Fragment, {});
-        row.Descriptor.Verbs.push_back({ .Id = std::string(kDelete), .Label = "Delete", .Removes = true });
-        includes.Children.push_back(std::move(row));
+        includes.Children.push_back(IncludeProperty(kIncludes, index, include.Fragment, AssetType::Scene));
         includes.Children.push_back(EntityReferenceProperty(
-            KeyOfInclude(index) + std::string(kOnto), "Goes onto",
+            IncludeKey(kIncludes, index) + std::string(kOnto), "Goes onto",
             include.Onto.IsValid() ? PersistentEntityIdToString(include.Onto) : std::string{}, "The root",
             "The inherited object its components are added to."));
     }
-    includes.Children.push_back(SceneRow(KeyOfInclude(envelope.Includes.size()), "Add", {}, "Choose a prefab to include."));
+    includes.Children.push_back(
+        AddIncludeProperty(kIncludes, envelope.Includes.size(), "Choose a prefab to include.", AssetType::Scene));
     return includes;
 }
 
@@ -90,23 +64,24 @@ std::vector<PropertyNode> SceneEnvelopeProperties::Nodes() const
     const EditorDocument& document = Workspace.World.FocusDocument();
     const SceneEnvelope& envelope = document.GetEnvelope();
     std::vector<PropertyNode> nodes;
-    nodes.push_back(SceneRow(std::string(kExtends), "Extends", envelope.Extends,
-                             "The prefab this one starts from; whatever is not changed here comes from it."));
+    nodes.push_back(SourceProperty(std::string(kExtends), "Extends", envelope.Extends,
+                             "The prefab this one starts from; whatever is not changed here comes from it.", AssetType::Scene));
     nodes.push_back(IncludesRow(envelope));
     nodes.push_back(ToggleProperty(std::string(kAbstract), "Abstract", envelope.Abstract,
                                    "Only there to be extended or included: it is never placed, and the game never loads it."));
-    if (!Refusal.empty() && RefusedAt == document.Revision())
+    if (!Refusal.empty() && Refused == &document && RefusedAt == document.Revision())
         nodes.push_back(NoteProperty("refusal", "Problem", Refusal));
     ShowEntityReferences(nodes, Workspace.World);
     return nodes;
 }
 
-bool SceneEnvelopeProperties::Allows(std::string_view scene)
+bool SceneEnvelopeProperties::Allows(const SceneEnvelope& candidate)
 {
     EditorDocument& document = Workspace.World.FocusDocument();
     Refusal.clear();
+    Refused = &document;
     RefusedAt = document.Revision();
-    return document.CanBuildFrom(scene, Refusal);
+    return document.CanBuildFrom(candidate, Refusal);
 }
 
 PropertyEditResult SceneEnvelopeProperties::Apply(SceneEnvelope edited)
@@ -121,7 +96,7 @@ PropertyEditResult SceneEnvelopeProperties::Apply(SceneEnvelope edited)
 PropertyEditResult SceneEnvelopeProperties::CommitEdit(std::string_view key, std::string_view value)
 {
     SceneEnvelope envelope = Workspace.World.FocusDocument().GetEnvelope();
-    if (const std::optional<IncludeKey> include = ParseIncludeKey(key))
+    if (const std::optional<SceneIncludeKey> include = ParseIncludeKey(key))
         return include->Onto ? PutOnto(include->Index, value) : Include(include->Index, value);
     if (key == kAbstract)
     {
@@ -135,7 +110,7 @@ PropertyEditResult SceneEnvelopeProperties::CommitEdit(std::string_view key, std
         return PropertyEditResult::Gone;
     if (value == envelope.Extends)
         return PropertyEditResult::Unchanged;
-    if (!value.empty() && !Allows(value))
+    if (!value.empty() && !Allows({ .Extends = std::string(value) }))
         return PropertyEditResult::Refused;
     envelope.Extends = value;
     envelope.ExtendsId = {};
@@ -149,7 +124,7 @@ PropertyEditResult SceneEnvelopeProperties::Include(std::size_t index, std::stri
         return PropertyEditResult::Gone;
     if (index < envelope.Includes.size() && envelope.Includes[index].Fragment == scene)
         return PropertyEditResult::Unchanged;
-    if (scene.empty() || !Allows(scene))
+    if (scene.empty() || !Allows({ .Extends = envelope.Extends, .Includes = { { .Fragment = std::string(scene) } } }))
         return PropertyEditResult::Refused;
     if (index == envelope.Includes.size())
         envelope.Includes.emplace_back();
@@ -174,17 +149,17 @@ PropertyEditResult SceneEnvelopeProperties::PutOnto(std::size_t index, std::stri
 PropertyEditResult SceneEnvelopeProperties::Act(std::string_view key, std::string_view verb, std::string_view)
 {
     SceneEnvelope envelope = Workspace.World.FocusDocument().GetEnvelope();
-    if (key == kExtends && verb == kOpen)
+    if (key == kExtends && verb == kOpenSourceVerb)
         return OpenScene(envelope.Extends);
-    const std::optional<IncludeKey> include = ParseIncludeKey(key);
+    const std::optional<SceneIncludeKey> include = ParseIncludeKey(key);
     if (!include.has_value() || include->Index >= envelope.Includes.size())
         return PropertyEditResult::Gone;
     const SceneFragmentInclude& fragment = envelope.Includes[include->Index];
     if (include->Onto)
         return ActOnOnto(include->Index, PersistentEntityIdToString(fragment.Onto), verb);
-    if (verb == kOpen)
+    if (verb == kOpenSourceVerb)
         return OpenScene(fragment.Fragment);
-    if (verb != kDelete)
+    if (verb != kDeleteIncludeVerb)
         return PropertyEditResult::Gone;
     envelope.Includes.erase(envelope.Includes.begin() + static_cast<std::ptrdiff_t>(include->Index));
     return Apply(std::move(envelope));
@@ -208,7 +183,7 @@ PropertyEditResult SceneEnvelopeProperties::OpenScene(const std::string& scene) 
 
 std::vector<std::string> SceneEnvelopeProperties::Candidates(std::string_view key) const
 {
-    const std::optional<IncludeKey> include = ParseIncludeKey(key);
+    const std::optional<SceneIncludeKey> include = ParseIncludeKey(key);
     if (key != kExtends && (!include.has_value() || include->Onto))
         return {};
     const EditorDocument& document = Workspace.World.FocusDocument();
@@ -222,7 +197,7 @@ std::vector<std::string> SceneEnvelopeProperties::Candidates(std::string_view ke
 
 std::vector<EntityReferenceChoice> SceneEnvelopeProperties::ReferenceChoices(std::string_view key) const
 {
-    const std::optional<IncludeKey> include = ParseIncludeKey(key);
+    const std::optional<SceneIncludeKey> include = ParseIncludeKey(key);
     if (!include.has_value() || !include->Onto)
         return {};
     return EntityReferenceCandidates(Workspace.World, InheritedIn(Workspace.World.FocusDocument()));

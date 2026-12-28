@@ -277,12 +277,7 @@ private:
         {
             RigidBody after = *body;
             after.Motion = motion;
-            context.Commands.Execute(std::make_unique<ValueCommand<RigidBody>>(
-                *body, after,
-                [&scene = context.Scene, entity = context.Entity](const RigidBody& set) {
-                    scene.SetComponent(entity, set);
-                },
-                context.Document));
+            context.Commands.Execute(MakeSetComponentCommand(context.Entity, *body, after, context.Document));
         }
         return PropertyEditResult::Applied;
     }
@@ -309,12 +304,7 @@ private:
         if (after.Shape == before.Shape && after.IsTrigger == before.IsTrigger && after.Friction == before.Friction
             && after.Restitution == before.Restitution && after.Profile == before.Profile)
             return PropertyEditResult::Unchanged;
-        context.Commands.Execute(std::make_unique<ValueCommand<Collider>>(
-            before, after,
-            [&scene = context.Scene, entity = context.Entity](const Collider& collider) {
-                scene.SetComponent(entity, collider);
-            },
-            context.Document));
+        context.Commands.Execute(MakeSetComponentCommand(context.Entity, before, after, context.Document));
         return PropertyEditResult::Applied;
     }
 

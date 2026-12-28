@@ -82,6 +82,8 @@ std::string FieldKey(std::string_view component, const RuntimeField& field)
 constexpr char kAdapterSeparator = ':';
 // A component the source has and the entity does not, keyed apart from those it has.
 constexpr std::string_view kRemovedPrefix = "removed/";
+// A component changed here whose values another part of the card shows.
+constexpr std::string_view kChangedPrefix = "changed/";
 
 // What a prefab calls what it extends is not what a placement calls the prefab it places.
 struct SourceWords
@@ -100,8 +102,8 @@ constexpr SourceWords kPlaced{ "Reset to Source", "Reset Component to Source",
 
 const SourceWords& WordsFor(const EditorDocument& document, std::span<const EntityId> holders)
 {
-    return std::ranges::all_of(holders, [&](EntityId holder) { return document.IsInherited(holder); }) ? kInherited
-                                                                                                      : kPlaced;
+    const auto placed = [&](EntityId holder) { return document.IsSourced(holder) && !document.IsInherited(holder); };
+    return std::ranges::any_of(holders, placed) ? kPlaced : kInherited;
 }
 
 std::string InheritedFrom(const EditorDocument& document, EntityId entity, std::string_view path)
@@ -348,8 +350,7 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
                 holders.push_back(entity);
         if (Adapters.IsPresented(serializer->TypeId()))
             continue;
-        const bool elsewhere = std::ranges::find(ShownElsewhere, serializer->TypeId()) != ShownElsewhere.end();
-        if (elsewhere && !holders.empty())
+        if (IsShownElsewhere(serializer->TypeId()) && !holders.empty())
             continue;
         if (holders.empty())
         {
@@ -536,13 +537,7 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
     }
 
     if (entities.size() == 1)
-        for (const IComponentSerializer* removed : Baselines.RemovedFrom(entities.front()))
-            nodes.push_back({ .Key = std::string(kRemovedPrefix) + std::string(removed->JsonKey()),
-                              .Descriptor = { .Kind = PropertyKind::Group,
-                                              .Label = HumanizeSchemaName(removed->JsonKey()) + " \xC2\xB7 removed here",
-                                              .Tooltip = std::string(WordsFor(document, entities).Removed),
-                                              .ReadOnly = true,
-                                              .Verbs = { { .Id = "restore", .Label = "Restore" } } } });
+        AppendUnshownChanges(nodes, entities.front());
 
     PropertyNode components{ .Key = "components", .Descriptor = { .Kind = PropertyKind::Group, .Label = "Components" } };
     if (!addable.empty())
@@ -598,16 +593,42 @@ void ComponentPropertySource::MarkSource(PropertyNode& group, IComponentSerializ
                                          std::span<const EntityId> holders) const
 {
     const EditorDocument& document = WorldDoc.FocusDocument();
-    // Comparing whole components writes each one out, so it is done for one object at a time.
-    if (holders.size() != 1 || !document.IsSourced(holders.front()))
+    if (!ComponentBaselines::Compares(serializer))
         return;
     const SourceWords& words = WordsFor(document, holders);
-    const EntityId holder = holders.front();
-    if (!Baselines.Has(holder, serializer))
-        return LeadTooltip(group, words.Added);
-    LeadTooltip(group, InheritedFrom(document, holder, serializer.JsonKey()));
-    if (Baselines.Differs(holder, serializer))
+    if (std::ranges::any_of(holders, [&](EntityId holder) { return Baselines.Differs(holder, serializer); }))
         group.Descriptor.Verbs.push_back({ .Id = "reset", .Label = std::string(words.ResetComponent) });
+    if (holders.size() != 1 || !document.IsSourced(holders.front()))
+        return;
+    LeadTooltip(group, Baselines.Has(holders.front(), serializer)
+                           ? InheritedFrom(document, holders.front(), serializer.JsonKey())
+                           : std::string(words.Added));
+}
+
+void ComponentPropertySource::AppendUnshownChanges(std::vector<PropertyNode>& nodes, EntityId entity) const
+{
+    const EditorDocument& document = WorldDoc.FocusDocument();
+    const SourceWords& words = WordsFor(document, { &entity, 1 });
+    const auto append = [&](std::string_view prefix, const IComponentSerializer& serializer, std::string_view what,
+                            std::string_view why, PropertyVerb back) {
+        nodes.push_back({ .Key = std::string(prefix) + std::string(serializer.JsonKey()),
+                          .Descriptor = { .Kind = PropertyKind::Group,
+                                          .Label = std::format("{} \xC2\xB7 {}", HumanizeSchemaName(serializer.JsonKey()), what),
+                                          .Tooltip = std::string(why),
+                                          .ReadOnly = true,
+                                          .Verbs = { std::move(back) } } });
+    };
+    for (const auto& serializer : EditorSceneSerializers().Entries())
+        if (IsShownElsewhere(serializer->TypeId()) && Baselines.Differs(entity, *serializer))
+            append(kChangedPrefix, *serializer, "changed here", {},
+                   { .Id = "reset", .Label = std::string(words.ResetComponent) });
+    for (const IComponentSerializer* removed : Baselines.RemovedFrom(entity))
+        append(kRemovedPrefix, *removed, "removed here", words.Removed, { .Id = "restore", .Label = "Restore" });
+}
+
+bool ComponentPropertySource::IsShownElsewhere(ComponentTypeId type) const
+{
+    return Adapters.IsPresented(type) || std::ranges::find(ShownElsewhere, type) != ShownElsewhere.end();
 }
 
 void ComponentPropertySource::MarkSource(PropertyNode& shown, IComponentSerializer& serializer, const RuntimeField& field,
@@ -1112,8 +1133,8 @@ PropertyEditResult ComponentPropertySource::ActOnComponents(const std::vector<En
         return PropertyEditResult::Refused;
     }
 
-    if (key.starts_with(kRemovedPrefix) && verb == "restore")
-        return RestoreRemoved(entities, key.substr(kRemovedPrefix.size()));
+    if (key.starts_with(kRemovedPrefix) || key.starts_with(kChangedPrefix))
+        return UndoUnshownChange(entities, key);
 
     const std::size_t slash = key.find('/');
     IComponentSerializer* serializer = EditorSceneSerializers().FindByJsonKey(key.substr(0, slash));
@@ -1146,11 +1167,15 @@ PropertyEditResult ComponentPropertySource::ActOnComponents(const std::vector<En
     return ResetToSource(holders, *serializer, field.has_value() ? field->Leaf : nullptr);
 }
 
-PropertyEditResult ComponentPropertySource::RestoreRemoved(std::span<const EntityId> entities, std::string_view component)
+PropertyEditResult ComponentPropertySource::UndoUnshownChange(std::span<const EntityId> entities, std::string_view key)
 {
-    IComponentSerializer* serializer = EditorSceneSerializers().FindByJsonKey(component);
+    const bool removed = key.starts_with(kRemovedPrefix);
+    key.remove_prefix(removed ? kRemovedPrefix.size() : kChangedPrefix.size());
+    IComponentSerializer* serializer = EditorSceneSerializers().FindByJsonKey(key);
     if (serializer == nullptr)
         return PropertyEditResult::Gone;
+    if (!removed)
+        return ResetToSource(entities, *serializer, nullptr);
     std::vector<std::unique_ptr<ICommand>> commands;
     for (const EntityId entity : entities)
         if (std::unique_ptr<ICommand> restore = Baselines.Restore(entity, *serializer))

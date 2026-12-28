@@ -191,19 +191,22 @@ remain.
 - **Structure.** Deleting an inherited entity deletes only what the document
   authored beneath it. Reparenting one is refused. Both cases are
   `EditorDocument::IsSourced`.
-- **Hung entities.** An entity the document authored beneath an inherited one
-  keeps that parent and its place on it when the base is composed again
-  (`SceneInstanceProjection::RehangEntities`). While the base no longer has the
-  parent it waits, at the root, and is hung again when the parent is back,
-  unless it was moved or given another parent since.
+- **Waiting for a parent.** An entity the document authored beneath an inherited
+  one, or a prefab it placed there, keeps that parent and its place on it when
+  the base is composed again. While the base does not have the parent it stands
+  at the root and waits (`SceneInstanceProjection::WaitingEntity`): Problems says
+  so, a save still writes the parent, and it is hung there again when the parent
+  is back, unless it was moved or given another since. A scene that no longer
+  extends anything is saved without such parents.
 - **Abstract.** An abstract scene is not offered for placing, and placing one
   is refused with the reason.
 
 With nothing selected, the scene's own card says what it is built from
 (`SceneEnvelopeProperties`): the scene it extends, the fragments it includes and
 the entity each is put onto, and whether it is abstract. A choice that would make
-a cycle, or that does not compose, is refused with the reason and nothing
-changes. Each edit is one undo step (`MakeSetEnvelopeCommand`). A save settles
+a cycle, that cannot be read, that has an entity of the same identity as one
+authored here, or that is no fragment when included, is refused with the reason
+and nothing changes. Each edit is one undo step (`MakeSetEnvelopeCommand`). A save settles
 these references by id, as it does placements. What does not compose later,
 because a source was edited or removed, is listed in Problems
 (`SceneCompositionProblems`).
@@ -212,8 +215,15 @@ An inherited entity's card says which scene it is from. A value that differs fro
 the inherited one is marked and has **Revert to inherited**, a component has
 **Revert component to inherited**, and an inherited component this scene removed
 has a row to restore it (`ComponentBaselines`). The tooltip of a value names the
-file that set it. A placed prefab's values have the same verbs, worded "Reset to
-Source".
+file that set it. A component that draws rows of its own (tags, attributes, a
+collider) is reverted whole, and one shown elsewhere on the card (the name) has a
+row once it is changed. Brush geometry is not compared: each document numbers its
+own. A placed prefab's values have the same verbs, worded "Reset to Source".
+
+Composing again builds these entities under new handles, as undoing a delete
+does. A step in the undo history therefore finds its entity by identity each time
+it runs (`EntityByIdentity`), and a new command that changes an entity does too,
+most simply through `MakeEntityValueCommand`.
 
 ## New from a prefab
 

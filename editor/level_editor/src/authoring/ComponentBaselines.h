@@ -6,11 +6,13 @@
 #include <ecs/EntityId.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <memory>
 #include <optional>
 #include <span>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 class AssetSystem;
@@ -39,13 +41,15 @@ public:
     [[nodiscard]] const ComponentBaseline& Of(EntityId entity, IComponentSerializer& serializer);
 
     [[nodiscard]] bool Has(EntityId entity, const IComponentSerializer& serializer) const;
+    // Brush geometry cannot be compared: each document numbers its own.
+    [[nodiscard]] static bool Compares(const IComponentSerializer& serializer);
     // Whether one field, or the component as a scene file would state it, is other than the source has it.
     [[nodiscard]] bool Differs(EntityId entity, IComponentSerializer& serializer, const RuntimeField& field);
-    [[nodiscard]] bool Differs(EntityId entity, IComponentSerializer& serializer) const;
+    [[nodiscard]] bool Differs(EntityId entity, IComponentSerializer& serializer);
     // What makes it as the source has it; null when it is already.
     [[nodiscard]] std::unique_ptr<ICommand> Reset(EntityId entity, IComponentSerializer& serializer,
                                                   const RuntimeField& field);
-    [[nodiscard]] std::unique_ptr<ICommand> Reset(EntityId entity, IComponentSerializer& serializer) const;
+    [[nodiscard]] std::unique_ptr<ICommand> Reset(EntityId entity, IComponentSerializer& serializer);
 
     // The components the source has and the entity no longer does.
     [[nodiscard]] std::vector<IComponentSerializer*> RemovedFrom(EntityId entity) const;
@@ -58,13 +62,17 @@ private:
         EntityId Entity;
         const IComponentSerializer* Serializer = nullptr;
         ComponentBaseline Baseline;
+        // Whether the whole component differed, at one revision of the document: telling writes it out.
+        std::optional<std::pair<std::uint64_t, bool>> Differed;
     };
+
+    [[nodiscard]] Kept& KeptOf(EntityId entity, IComponentSerializer& serializer);
 
     [[nodiscard]] std::optional<JsonValue> ValuesOf(EntityId entity, const IComponentSerializer& serializer) const;
     [[nodiscard]] const std::byte* LiveBytes(EntityId entity, const IComponentSerializer& serializer) const;
 
     WorldDocument& World;
     std::vector<EntityId> LookedAt;
-    // Stable addresses: Of hands out references.
+    // Stable addresses: references into it are handed out.
     std::deque<Kept> Baselines;
 };

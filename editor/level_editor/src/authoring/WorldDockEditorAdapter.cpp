@@ -238,10 +238,9 @@ public:
             const DockEntityState before{ *dock, local->Value };
             DockEntityState after = before;
             SwapWorldDockSides(after.Dock, after.Transform);
-            context.Commands.Execute(std::make_unique<ValueCommand<DockEntityState>>(
-                before, after,
-                [&scene = context.Scene, &world = context.World, entity = context.Entity](const DockEntityState& value)
-                {
+            context.Commands.Execute(MakeEntityValueCommand(
+                context.Entity, before, after,
+                [&world = context.World](EditorScene& scene, EntityId entity, const DockEntityState& value) {
                     scene.SetComponent(entity, value.Dock);
                     scene.SetTransform(entity, value.Transform);
                     world.Revalidate();
@@ -279,10 +278,9 @@ private:
 
     static void ApplyDock(EditorComponentInspectorContext& context, const WorldDock& before, const WorldDock& after)
     {
-        context.Commands.Execute(std::make_unique<ValueCommand<WorldDock>>(
-            before, after,
-            [&scene = context.Scene, &world = context.World, entity = context.Entity](const WorldDock& value)
-            {
+        context.Commands.Execute(MakeEntityValueCommand(
+            context.Entity, before, after,
+            [&world = context.World](EditorScene& scene, EntityId entity, const WorldDock& value) {
                 scene.SetComponent(entity, value);
                 world.Revalidate();
             },

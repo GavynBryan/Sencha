@@ -273,6 +273,12 @@ SceneSourceDocument EditorDocument::BuildSceneSource() const
     out.InheritedPatches = Retained_.InheritedPatches;
     out.Instances = Retained_.Instances;
     SettleSources(out);
+    // Without a base, a parent that is not here can never come back.
+    const auto lasting = [this](PersistentEntityId parent) {
+        return !Retained_.Extends.empty() || Scene.EntityWithPersistentId(parent).IsValid() ? parent : PersistentEntityId{};
+    };
+    for (SceneInstanceRecord& instance : out.Instances)
+        instance.Parent = lasting(instance.Parent);
     out.UnknownRoot = Retained_.UnknownRoot;
     out.LeadingComments = Retained_.LeadingComments;
     out.TrailingComments = Retained_.TrailingComments;
@@ -316,9 +322,7 @@ SceneSourceDocument EditorDocument::BuildSceneSource() const
 
         SceneSourceEntity record;
         record.Id = id->Id;
-        if (const EntityId parent = Scene.GetParent(entity); parent.IsValid())
-            if (const auto* parentId = world.TryGet<PersistentIdComponent>(parent))
-                record.Parent = parentId->Id;
+        record.Parent = lasting(Projection.ParentIdOf(entity));
         record.Hidden = !Scene.IsEntityVisible(entity);
         record.Locked = Scene.IsEntityLocked(entity);
         if (const BrushComponent* brush = Scene.TryGetBrush(entity))
@@ -340,25 +344,24 @@ SceneSourceDocument EditorDocument::BuildSceneSource() const
         record.Components = std::move(fresh);
         out.Entities.push_back(std::move(record));
     }
-    if (!savedMeshes.empty())
-    {
-        // Two entities may share one mesh (RestoreEntity keeps a restored
-        // brush on its shared id); the file gets each mesh once.
-        std::sort(savedMeshes.begin(), savedMeshes.end(),
-                  [](BrushId a, BrushId b) { return a.Value < b.Value; });
-        savedMeshes.erase(std::unique(savedMeshes.begin(), savedMeshes.end(),
-                                      [](BrushId a, BrushId b)
-                                      { return a.Value == b.Value; }),
-                          savedMeshes.end());
-        Json5Value meshes = Json5Value::MakeObject();
-        for (const BrushId id : savedMeshes)
-            if (const BrushRecord* record = Scene.GetBrushMeshStore().FindRecord(id))
-                meshes.Members.emplace_back(
-                    std::to_string(id.Value),
-                    Json5FromJson(BrushRecordToJson(CurrentMaterials(*record))));
-        out.BrushMeshes = std::move(meshes);
-    }
+    out.BrushMeshes = WriteBrushMeshes(std::move(savedMeshes));
     return out;
+}
+
+Json5Value EditorDocument::WriteBrushMeshes(std::vector<BrushId> ids) const
+{
+    if (ids.empty())
+        return {};
+    // Two entities may share one mesh (RestoreEntity keeps a restored brush on
+    // its shared id); the file gets each mesh once.
+    std::ranges::sort(ids, {}, &BrushId::Value);
+    const auto repeated = std::ranges::unique(ids, {}, &BrushId::Value);
+    ids.erase(repeated.begin(), repeated.end());
+    Json5Value meshes = Json5Value::MakeObject();
+    for (const BrushId id : ids)
+        if (const BrushRecord* record = Scene.GetBrushMeshStore().FindRecord(id))
+            meshes.Members.emplace_back(std::to_string(id.Value), Json5FromJson(BrushRecordToJson(CurrentMaterials(*record))));
+    return meshes;
 }
 
 CleanupGroupId EditorDocument::LevelCleanupGroupFor(CleanupGroupId id) const
@@ -702,6 +705,8 @@ bool EditorDocument::RestoreComponent(EntityId entity,
                                      IComponentSerializer& serializer,
                                      const JsonValue& snapshot)
 {
+    if (!Registry_.Components.IsAlive(entity))
+        return false;
     SceneSerializationContext context(Logging, Assets);
     serializer.RegisterStorage(Registry_);
     JsonReadArchive archive(snapshot);

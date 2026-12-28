@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/ICommand.h"
+#include "document/EntityByIdentity.h"
 #include "document/EntitySnapshot.h"
 #include "document/EditorDocument.h"
 
@@ -24,11 +25,10 @@ public:
     void Undo() override;
 
 private:
-    EntityId       Current; // the live id to delete; retargeted by Undo to the restored id
+    EntityByIdentity Doomed;
     EditorScene&    Scene;
     EditorDocument& Document;
     EntitySnapshot Snapshot;
-    PersistentEntityId Identity;
     bool           Captured = false;
 };
 

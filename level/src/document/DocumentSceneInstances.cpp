@@ -8,7 +8,6 @@
 #include "scene_source/SceneSourcePaths.h"
 
 #include <algorithm>
-#include <format>
 #include <string>
 #include <utility>
 #include <vector>
@@ -42,23 +41,9 @@ void EditorDocument::SetEnvelope(const SceneEnvelope& envelope)
     MarkDirty();
 }
 
-bool EditorDocument::CanBuildFrom(std::string_view source, std::string& error)
+bool EditorDocument::CanBuildFrom(const SceneEnvelope& candidate, std::string& error)
 {
-    const std::string own = SourceAssetPath();
-    SceneSourceCache& sources = Projection.Sources();
-    const SceneSourceDocument* document = sources.Find(source);
-    if (document == nullptr)
-    {
-        error = sources.LastError();
-        return false;
-    }
-    const std::optional<SceneCompositionResult> composed = ResolveSceneComposition(*document, sources, &error);
-    if (!composed.has_value())
-        return false;
-    if (own.empty() || (own != source && std::ranges::find(composed->Sources, own) == composed->Sources.end()))
-        return true;
-    error = std::format("'{}' is itself built from this scene", source);
-    return false;
+    return Projection.CanBuildFrom(candidate, SourceAssetPath(), error);
 }
 
 bool EditorDocument::CanPlaceSceneSource(std::string_view source, std::string* error)

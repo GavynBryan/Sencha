@@ -101,7 +101,7 @@ struct SceneEnvelope
 {
     std::string Extends;
     AssetId ExtendsId{};
-    std::vector<SceneFragmentInclude> Includes;
+    std::vector<SceneFragmentInclude> Includes{};
     bool Abstract = false;
 
     friend bool operator==(const SceneEnvelope&, const SceneEnvelope&) = default;

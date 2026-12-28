@@ -139,6 +139,12 @@ public:
     // document's own changes; null for anything else.
     [[nodiscard]] const CompositionProvenance* InheritedProvenanceOf(EntityId entity) const;
 
+    // The parent the document records for an entity: the one it has, or the one it waits for while no source has it.
+    [[nodiscard]] PersistentEntityId ParentIdOf(EntityId entity) const;
+
+    // Whether the document could be built from `candidate`'s scenes; when not, `error` says why.
+    [[nodiscard]] bool CanBuildFrom(const SceneEnvelope& candidate, std::string_view ownPath, std::string& error);
+
     // The entities a placement contributed stop being derived and become plain
     // locals; the live entities are untouched.
     void Forget(SceneInstanceId instance);
@@ -175,14 +181,13 @@ private:
         CompositionProvenance BaselineProvenance;
     };
 
-    // An entity the document authored beneath an inherited one, and so without a parent while there is none.
-    struct HungEntity
+    // An entity whose parent is not there to hang from: a source has it, or had it. It keeps its place under that
+    // parent, and waits for it until it is moved or given another.
+    struct WaitingEntity
     {
         PersistentEntityId Child;
         PersistentEntityId Parent;
         Transform3f Local = Transform3f::Identity();
-        // Where losing its parent left it.
-        Transform3f Dropped = Transform3f::Identity();
     };
 
     // The harvest's working state for one instance record, filled by the three
@@ -216,10 +221,19 @@ private:
     // Rebuild wraps it so the announcement has one home.
     void Expand();
     void DestroyProjected();
-    [[nodiscard]] std::vector<HungEntity> EntitiesUnderInherited() const;
-    [[nodiscard]] Transform3f LocalOf(EntityId entity) const;
-    // Puts each back beneath its parent, unless it was moved or parented since. One whose parent is gone waits for it.
+    // What there is to resolve: the records, with the document's own entities as they stand.
+    [[nodiscard]] SceneSourceDocument ToCompose() const;
+    // The document's own entities whose parent goes when the projection does: beneath an inherited entity, or
+    // recorded with a placement.
+    [[nodiscard]] std::vector<WaitingEntity> EntitiesUnderSources() const;
+    void CopyBrush(EntityId entity, std::string_view component, const Json5Value& value, const Json5Value* sidecar);
+    void Instantiate(const ResolvedSceneEntity& element, std::optional<CleanupGroupId> imported,
+                     SceneSerializationContext& context);
+    void ParentProjected(std::span<const ResolvedSceneEntity> elements);
+    // Puts each beneath its parent once the parent is there.
     void RehangEntities();
+    [[nodiscard]] const WaitingEntity* WaitingEntryOf(EntityId entity) const;
+    [[nodiscard]] Transform3f LocalOf(EntityId entity) const;
     [[nodiscard]] const ProjectedElement* ElementOf(EntityId entity) const;
     [[nodiscard]] Json5Value SerializeSourceBaseline(
         const Json5Value& components, SceneSerializationContext& context);
@@ -245,7 +259,7 @@ private:
     std::unique_ptr<SceneSourceCache> Sources_;
     std::unordered_map<std::uint64_t, ProjectedElement> Elements;
     std::unordered_set<std::uint64_t> AbsorbedIds_;
-    std::vector<HungEntity> Hung;
+    std::vector<WaitingEntity> Waiting;
     std::vector<ImportedGroup> ImportedGroups;
     SceneProjectionDiagnostics Diagnostics_;
     std::vector<std::string> ComposedFrom_;

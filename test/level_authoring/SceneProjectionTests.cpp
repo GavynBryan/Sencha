@@ -454,6 +454,21 @@ namespace
         EXPECT_TRUE(FindById(third, triggerId).IsValid());
     }
 
+    TEST_F(SceneProjectionTest, AnEntityAddedBeneathAMemberIsStillOneAfterAnotherPrefabIsPlaced)
+    {
+        EditorDocument host = LoadHost(HostText());
+        const EntityId trigger = host.GetScene().CreateEntity(Vec3d{ 0, 0, 1 });
+        ASSERT_TRUE(host.GetScene().SetParent(trigger, FindById(host, PersistentEntityId{ 0x201 })));
+        const PersistentEntityId triggerId = IdOf(host, trigger);
+        const std::uint32_t before = host.GetScene().GetEntityCount();
+
+        ASSERT_TRUE(host.PlaceSceneInstance("asset://props/door.sscene", Transform3f::Identity(), {}).IsValid());
+        EXPECT_EQ(host.GetScene().GetEntityCount(), before + 3u) << "a root, a body and a light";
+        const EntityId again = FindById(host, triggerId);
+        EXPECT_EQ(host.GetScene().GetParent(again), FindById(host, PersistentEntityId{ 0x201 }));
+        EXPECT_EQ(host.GetScene().TryGetLocalTransform(again)->Position, Vec3d(0, 0, 1));
+    }
+
     TEST_F(SceneProjectionTest, DeletingTheRootDeletesThePlacement)
     {
         EditorDocument host = LoadHost(HostText());

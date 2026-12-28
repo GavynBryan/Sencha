@@ -232,8 +232,8 @@ public:
     [[nodiscard]] const SceneEnvelope& GetEnvelope() const { return Retained_; }
     // Another base or fragment destroys and makes again every entity the document inherits or places.
     void SetEnvelope(const SceneEnvelope& envelope);
-    // Whether this document may extend or include `source`: it can be read, and is not itself built from this one.
-    [[nodiscard]] bool CanBuildFrom(std::string_view source, std::string& error);
+    // Whether this document's entities and `candidate`'s scenes compose, and none of those is built from this one.
+    [[nodiscard]] bool CanBuildFrom(const SceneEnvelope& candidate, std::string& error);
     [[nodiscard]] const std::vector<std::string>& ComposedFrom() const { return Projection.ComposedFrom(); }
 
     // Records fresh ids for every instance path resolution reported missing
@@ -331,6 +331,7 @@ private:
     // retained source's trivia and unknowns. ToSceneText renders it; Save also
     // scans it for unresolved asset references before writing.
     [[nodiscard]] SceneSourceDocument BuildSceneSource() const;
+    [[nodiscard]] Json5Value WriteBrushMeshes(std::vector<BrushId> ids) const;
     // A reference as the catalog knows its asset now (AssetRegistry::Current):
     // saved with its id, loaded at the asset's current path.
     [[nodiscard]] AssetRef Current(AssetRef ref) const;

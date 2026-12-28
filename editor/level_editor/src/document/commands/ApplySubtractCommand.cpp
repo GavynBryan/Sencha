@@ -28,7 +28,7 @@ namespace
         if (std::unique_ptr<ICommand> detach = MakeDetachSharedBrushCommand(scene, document, entity))
             commands.push_back(std::move(detach));
         commands.push_back(MakeSetBrushRecordCommand(entity, *scene.TryGetBrushRecord(entity),
-                                                     BrushRecord{ std::move(flat), {} }, scene, document));
+                                                     BrushRecord{ std::move(flat), {} }, document));
     }
 
     // Deletes `doomed`, keeping every child that is not doomed itself: it moves

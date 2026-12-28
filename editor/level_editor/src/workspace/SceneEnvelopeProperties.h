@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+class EditorDocument;
 class EditorWorkspace;
 struct SceneEnvelope;
 
@@ -37,12 +38,13 @@ private:
     PropertyEditResult PutOnto(std::size_t index, std::string_view entity);
     PropertyEditResult ActOnOnto(std::size_t index, std::string_view entity, std::string_view verb);
     [[nodiscard]] PropertyEditResult OpenScene(const std::string& scene) const;
-    // The scene may be built from `scene`; otherwise says why not, and keeps it to show.
-    [[nodiscard]] bool Allows(std::string_view scene);
+    // The scene may be built from these; otherwise says why not, and keeps it to show.
+    [[nodiscard]] bool Allows(const SceneEnvelope& candidate);
 
     EditorWorkspace& Workspace;
     OpenFn Open;
     // Why the last choice was refused, shown until the scene next changes.
     std::string Refusal;
+    const EditorDocument* Refused = nullptr;
     std::uint64_t RefusedAt = 0;
 };

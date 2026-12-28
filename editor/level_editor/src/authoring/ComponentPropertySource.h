@@ -143,7 +143,10 @@ private:
                     std::span<const EntityId> holders) const;
     [[nodiscard]] PropertyEditResult ActOnComponents(const std::vector<EntityId>& entities, std::string_view key,
                                                      std::string_view verb, std::string_view choice);
-    [[nodiscard]] PropertyEditResult RestoreRemoved(std::span<const EntityId> entities, std::string_view component);
+    // What this scene did to the components no row shows: changed one shown elsewhere, or removed it.
+    void AppendUnshownChanges(std::vector<PropertyNode>& nodes, EntityId entity) const;
+    [[nodiscard]] bool IsShownElsewhere(ComponentTypeId type) const;
+    [[nodiscard]] PropertyEditResult UndoUnshownChange(std::span<const EntityId> entities, std::string_view key);
     // One field, or the whole component when there is none.
     [[nodiscard]] PropertyEditResult ResetToSource(std::span<const EntityId> holders, IComponentSerializer& serializer,
                                                    const RuntimeField* field);

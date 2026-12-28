@@ -5,6 +5,8 @@
 #include "WorkspaceFixture.h"
 
 #include "authoring/ComponentPropertySource.h"
+#include "document/BrushComponents.h"
+#include "document/EntityNameComponent.h"
 #include "properties/PropertyTree.h"
 #include "workspace/SceneCompositionProblems.h"
 #include "workspace/SceneEnvelopeProperties.h"
@@ -290,4 +292,81 @@ TEST_F(PrefabInheritanceTest, WhatCouldNotBeUsedIsAProblem)
     EXPECT_EQ(SceneCompositionProblems(Document(), {}).size(), 1u);
     ASSERT_TRUE(Document().LoadFromSceneText("{ format_version: 3, extends: 'asset://prefabs/gone.sscene', entities: [] }"));
     EXPECT_EQ(SceneCompositionProblems(Document(), {}).size(), 1u);
+}
+
+TEST_F(PrefabInheritanceTest, UndoGoesOnPastAChangeToWhatItExtends)
+{
+    ASSERT_EQ(Rows.Act("PointLight", "remove", {}), PropertyEditResult::Applied);
+    ASSERT_EQ(Commit(Rows, "MindedProbe/patience", "2"), PropertyEditResult::Applied);
+    ASSERT_EQ(Rows.Act("MindedProbe", "reset", {}), PropertyEditResult::Applied);
+    ASSERT_EQ(Commit(Card, "extends", ""), PropertyEditResult::Applied);
+
+    Commands.Undo();
+    EXPECT_EQ(Held<MindedProbe>()->Patience, 5.0f);
+    Commands.Undo();
+    EXPECT_EQ(Held<MindedProbe>()->Patience, 2.0f);
+    Commands.Undo();
+    EXPECT_EQ(Held<MindedProbe>()->Patience, 5.0f);
+    EXPECT_EQ(Held<PointLightComponent>(), nullptr);
+    Commands.Undo();
+    EXPECT_NE(Held<PointLightComponent>(), nullptr);
+    Commands.Redo();
+    EXPECT_EQ(Held<PointLightComponent>(), nullptr);
+}
+
+TEST_F(PrefabInheritanceTest, AnInheritedBrushIsNotSaidToBeAddedHere)
+{
+    EditorDocument block(AssetLogging);
+    (void)block.GetScene().CreateBrush(Vec3d{}, Vec3d{ 1, 1, 1 });
+    ASSERT_TRUE(block.SaveAs((Root / "prefabs/block.sscene").generic_string()));
+    Open("{ format_version: 3, extends: 'asset://prefabs/block.sscene', entities: [] }");
+    ASSERT_NE(Held<BrushComponent>(), nullptr);
+    const std::vector<PropertyNode> rows = Rows.Nodes();
+    for (const PropertyNode& row : rows)
+        EXPECT_FALSE(row.Descriptor.Tooltip.starts_with("Added here")) << row.Key;
+}
+
+TEST_F(PrefabInheritanceTest, WhatDoesNotComposeWithThisSceneIsRefusedAndNothingIsLost)
+{
+    Open("{ format_version: 3, entities: [ { id: '00000000000000a1', components: { PointLight: { intensity: 7 } } } ] }");
+    EXPECT_EQ(Commit(Card, "extends", kGuard), PropertyEditResult::Refused) << "both have an object of that identity";
+    EXPECT_NE(FindProperty(Card.Nodes(), "refusal"), nullptr);
+    ASSERT_NE(Held<PointLightComponent>(), nullptr);
+    EXPECT_EQ(Held<PointLightComponent>()->Intensity, 7.0f);
+
+    Open("{ format_version: 3, extends: 'asset://prefabs/guard.sscene', entities: [] }");
+    Write("prefabs/two.sscene", "{ format_version: 3, entities: [ { id: '00000000000000e1', components: {} }, "
+                                "{ id: '00000000000000e2', components: {} } ] }");
+    EXPECT_EQ(Commit(Card, "includes[0]", "asset://prefabs/two.sscene"), PropertyEditResult::Refused);
+    EXPECT_TRUE(Document().GetEnvelope().Includes.empty());
+}
+
+TEST_F(PrefabInheritanceTest, AComponentIsPutBackOnEachSelectedObjectThatChangedIt)
+{
+    Write("prefabs/pair.sscene", "{ format_version: 3, entities: [ { id: '00000000000000b1', components: { PointLight: { "
+                                 "intensity: 5 } } }, { id: '00000000000000b2', components: { PointLight: { intensity: 6 } } } ] }");
+    ASSERT_TRUE(Document().LoadFromSceneText("{ format_version: 3, extends: 'asset://prefabs/pair.sscene', patch: { "
+                                             "'00000000000000b2': { PointLight: { intensity: 40 } } }, entities: [] }"));
+    std::vector<SelectableRef> both;
+    for (const EntityId entity : Document().GetScene().GetAllEntities())
+        both.push_back(SelectableRef::EntitySelection(Document().GetRegistry().Id, entity));
+    ASSERT_EQ(both.size(), 2u);
+    Select(both);
+    EXPECT_EQ(Offer(Row(Rows, "PointLight"), "reset"), "Revert component to inherited");
+    ASSERT_EQ(Rows.Act("PointLight", "reset", {}), PropertyEditResult::Applied);
+    EXPECT_EQ(Offer(Row(Rows, "PointLight"), "reset"), "");
+    EXPECT_EQ(Document().ToSceneText().find("patch"), std::string::npos);
+}
+
+TEST_F(PrefabInheritanceTest, AChangedNameShownInTheTitleIsPutBackFromItsOwnRow)
+{
+    Write("prefabs/named.sscene", "{ format_version: 3, entities: [ { id: '00000000000000d1', components: { name: { value: "
+                                  "'Guard' } } } ] }");
+    Open("{ format_version: 3, extends: 'asset://prefabs/named.sscene', patch: { '00000000000000d1': { name: { value: "
+         "'Captain' } } }, entities: [] }");
+    Rows.ShowElsewhere({ ResolveComponentTypeId<EntityNameComponent>() });
+    EXPECT_EQ(Offer(Row(Rows, "changed/name"), "reset"), "Revert component to inherited");
+    ASSERT_EQ(Rows.Act("changed/name", "reset", {}), PropertyEditResult::Applied);
+    EXPECT_EQ(Held<EntityNameComponent>()->Value.View(), "Guard");
+    EXPECT_EQ(FindProperty(Rows.Nodes(), "changed/name"), nullptr);
 }

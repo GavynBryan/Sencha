@@ -353,9 +353,9 @@ namespace
             const PropertyEditResult result = Refusal.Report(context.Ref(), edit);
             if (result != PropertyEditResult::Applied)
                 return result;
-            context.Commands.Execute(std::make_unique<ValueCommand<AbilityGrantList>>(
-                before, working,
-                [&scene = context.Scene, entity = context.Entity](const AbilityGrantList& grants) {
+            context.Commands.Execute(MakeEntityValueCommand(
+                context.Entity, before, working,
+                [](EditorScene& scene, EntityId entity, const AbilityGrantList& grants) {
                     SetAbilityGrants(scene.GetRegistry().Components, entity, grants);
                 },
                 context.Document));
