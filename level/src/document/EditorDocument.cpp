@@ -274,8 +274,10 @@ void EditorDocument::ReportUndeclaredTags() const
     // Without assets it has not been told what content declares.
     if (Catalog == nullptr || tags == nullptr)
         return;
+    // One with an undeclared tag below it is there for that one, whose declaration covers both.
+    const auto undeclared = [tags](GameplayTagId tag) { return !tags->IsDeclared(tag); };
     for (GameplayTagId tag{ 1 }; tag.Value <= tags->Size(); ++tag.Value)
-        if (!tags->IsDeclared(tag))
+        if (undeclared(tag) && std::ranges::none_of(tags->GetChildren(tag), undeclared))
             Logging.GetLogger<EditorDocument>().Warn("gameplay tag '{}' is declared nowhere, so the game drops it",
                                                      tags->GetName(tag));
 }

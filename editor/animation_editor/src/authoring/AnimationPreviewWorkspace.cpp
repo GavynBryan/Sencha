@@ -6,6 +6,7 @@
 #include "data/DataAssetFiles.h"
 #include "prompts/DocumentPrompts.h"
 #include "text/PathLeaf.h"
+#include "vocabulary/TagDeclarations.h"
 
 #include <anatomy/AnatomyData.h>
 #include <anim/AnimBehaviorSet.h>
@@ -55,8 +56,9 @@ AnimationPreviewWorkspace::AnimationPreviewWorkspace(RuntimeAssets& assets, Docu
     , Assets(assets)
     , AuthoringRoot(std::move(authoringRoot))
 {
-    Documents.OnChanged([this](DataDocument& document, bool residentChanged) {
-        DataDocumentChanged(document, residentChanged);
+    Documents.OnChanged([this](DataDocument&, bool residentChanged) {
+        if (residentChanged)
+            Rig.Simulation.Rebind();
     });
     ClipEvents.OnChanged([this](AnimationClipEventsDocument&, bool clipChanged) {
         if (clipChanged)
@@ -67,7 +69,7 @@ AnimationPreviewWorkspace::AnimationPreviewWorkspace(RuntimeAssets& assets, Docu
 
 void AnimationPreviewWorkspace::RefreshBrowser()
 {
-    Tags.Refresh(Assets, Documents);
+    Tags.Refresh(Assets);
     Content.Refresh(Assets.Registry);
 }
 
@@ -81,15 +83,14 @@ std::span<const std::string_view> AnimationDocumentSubtypes()
     return kSubtypes;
 }
 
-void AnimationPreviewWorkspace::DataDocumentChanged(DataDocument& document, bool residentChanged)
+void AnimationPreviewWorkspace::FollowDeclaredTags()
 {
-    if (document.Subtype() == kGameplayTagDeclarationsType)
-    {
-        Tags.Refresh(Assets, Documents);
+    const TagDeclarations* declared = Documents.Store().Tags();
+    if (declared == nullptr || FollowedTags == declared->Revision())
+        return;
+    FollowedTags = declared->Revision();
+    if (Tags.Refresh(Assets))
         Rig.Simulation.VocabularyChanged();
-    }
-    if (residentChanged)
-        Rig.Simulation.Rebind();
 }
 
 bool AnimationPreviewWorkspace::OpenRig(const std::string& path, DirtyDisposition disposition)
@@ -242,6 +243,7 @@ bool AnimationPreviewWorkspace::AuditionClip(const std::string& path)
 
 void AnimationPreviewWorkspace::Advance(double wallSeconds)
 {
+    FollowDeclaredTags();
     if (Documents.Store().PushWaiting() | ClipEvents.PushWaiting())
         Rig.Simulation.Rebind();
     Audition.Session.Advance(wallSeconds);

@@ -15,25 +15,28 @@
 #include <algorithm>
 #include <cstring>
 #include <format>
+#include <span>
 #include <utility>
 
 namespace
 {
 using TagVisitor = std::function<void(EntityId, GameplayTagId)>;
+using Entities = std::span<const EntityId>;
 
-void VisitCarriedTags(const World& world, const TagVisitor& visit)
+void VisitCarriedTags(const World& world, Entities entities, const TagVisitor& visit)
 {
     if (!world.IsRegistered<GameplayTagContainer>())
         return;
-    for (const EntityId entity : world.GetAliveEntities())
+    for (const EntityId entity : entities)
         if (const auto* held = world.TryGet<GameplayTagContainer>(entity))
             for (std::uint8_t i = 0; i < held->Count; ++i)
                 visit(entity, held->Tags[i]);
 }
 
-void VisitTagField(const World& world, ComponentId component, const RuntimeField& field, const TagVisitor& visit)
+void VisitTagField(const World& world, Entities entities, ComponentId component, const RuntimeField& field,
+                   const TagVisitor& visit)
 {
-    for (const EntityId entity : world.GetAliveEntities())
+    for (const EntityId entity : entities)
         if (const auto* bytes = static_cast<const std::byte*>(world.GetComponentRaw(entity, component)))
         {
             GameplayTagId tag;
@@ -42,7 +45,7 @@ void VisitTagField(const World& world, ComponentId component, const RuntimeField
         }
 }
 
-void VisitTagFields(const World& world, const TagVisitor& visit)
+void VisitTagFields(const World& world, Entities entities, const TagVisitor& visit)
 {
     for (const auto& serializer : EditorSceneSerializers().Entries())
     {
@@ -51,7 +54,7 @@ void VisitTagFields(const World& world, const TagVisitor& visit)
             continue;
         for (const RuntimeField& field : serializer->RuntimeFields())
             if (field.Names != nullptr && field.Names->Kind == NamedIdKind::GameplayTag)
-                VisitTagField(world, component, field, visit);
+                VisitTagField(world, entities, component, field, visit);
     }
 }
 } // namespace
@@ -116,8 +119,9 @@ UndeclaredEntityTags::TagsByEntity UndeclaredEntityTags::Find(const EditorDocume
         if (std::ranges::find(named, tags->GetName(tag)) == named.end())
             named.emplace_back(tags->GetName(tag));
     };
-    VisitCarriedTags(world, take);
-    VisitTagFields(world, take);
+    const std::vector<EntityId> entities = world.GetAliveEntities();
+    VisitCarriedTags(world, entities, take);
+    VisitTagFields(world, entities, take);
     return found;
 }
 

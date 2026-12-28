@@ -31,9 +31,14 @@ A scene open in Kyusu keeps such a tag, so that saving the scene does not lose i
 
 Kyusu says which names are undeclared beside whatever names them, under **Undeclared tags**: on a data document's
 sheet, and on the card of the object selected in a level or a prefab. Each has **Declare in**, which offers the project's
-declaration files, or a new `data/tags.sdata` when there are none. Declaring is one step that undo takes back. A
-declaration file that is open is edited as the document it is, and saved when it is. Each undeclared name is a problem
-too, at the place that names it. A tag declared while a level is open is offered in it at once.
+declaration files, or a new `data/tags.sdata` when there are none. Declaring is an edit of that file's document, as if
+the tag were typed into it: it counts at once, undo takes it back, and Save All and Play save it. The animation
+editor's **Declare Names Beside the Rig** does the same for every name a rig's content is missing. A tag declared while a
+level is open is offered in it at once.
+
+Each undeclared name is a problem too, at the place that names it. Only what is known to be a tag is looked at: a field
+that holds one, and `tag`, `all`, `any` and `none` among a rule's arguments. A tag kept as plain text, such as the
+profile of a `NavAgent` or an argument under another key, is not.
 
 `TagDeclarations` (`editor/common/src/vocabulary/`) answers what is declared and writes the declaration;
 `UndeclaredTagRows` is the section both cards show. `UndeclaredDataTags` finds the names in a data document by its schema,

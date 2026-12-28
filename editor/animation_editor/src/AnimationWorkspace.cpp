@@ -28,6 +28,7 @@
 #include "documents/DocumentSourceSet.h"
 #include "project/Project.h"
 #include "vocabulary/GameVocabulary.h"
+#include "vocabulary/TagDeclarations.h"
 #include "prompts/DocumentPrompts.h"
 #include "workspaces/TimelineTransport.h"
 #include "workspaces/WorkspaceWindow.h"
@@ -58,6 +59,15 @@ namespace
 constexpr std::string_view kCommandOwner = "editor.animation";
 constexpr std::string_view kProblemSource = "animation";
 constexpr std::string_view kDeclareAction = "animation.declare_names";
+
+// The sheet warns of a tag nothing declares; the rig that uses it says so at the same place.
+bool IsUnknownNameSaidByTheRig(const Problem& problem, std::span<const AnimDiagnostic> diagnostics)
+{
+    return problem.Severity == ProblemSeverity::Warning && problem.Document.has_value()
+           && std::ranges::any_of(diagnostics, [&](const AnimDiagnostic& diagnostic) {
+                  return diagnostic.AssetPath == problem.Document->Key && diagnostic.FieldPath == problem.Location;
+              });
+}
 } // namespace
 
 ActionDefinition NewRigAction()
@@ -350,8 +360,9 @@ void AnimationWorkspace::PublishProblems()
 {
     std::vector<AnimDiagnostic> diagnostics = Workspace->Rig.Simulation.Problems();
     diagnostics.insert(diagnostics.end(), Workspace->Rig.LoadProblems.begin(), Workspace->Rig.LoadProblems.end());
-    // A working document the preview refused runs on its last valid version.
     std::vector<Problem> kept = Sheet->Problems();
+    std::erase_if(kept, [&](const Problem& problem) { return IsUnknownNameSaidByTheRig(problem, diagnostics); });
+    // A working document the preview refused runs on its last valid version.
     for (const DataDocument* document : Workspace->Documents.Documents())
         if (const DataResidentState* state = Workspace->Documents.Store().ResidentStateOf(*document);
             state != nullptr && state->Status == DataResidentStatus::KeptLastValid)
@@ -430,12 +441,10 @@ void AnimationWorkspace::DefineNameDeclaration(ActionCatalog& catalog)
     OfferAction(catalog, ActionHandlers,
                 { .Id = std::string(kDeclareAction), .Label = "Declare Names Beside the Rig", .Category = "Resource" },
                 { .Invoke = [this] {
-                      DeclareError.clear();
-                      (void)DeclareUndeclaredAnimationNames(Workspace->Documents, Workspace->Rig.Simulation,
-                                                            Workspace->Rig.Path, DeclareError);
+                      DeclareError = Store.Tags()->Declare(Undeclared, AssetBesideRig(Workspace->Rig.Path, "tags"));
                       ProblemSignature.clear();
                   },
-                  .Enabled = [this] { return !Undeclared.empty(); } });
+                  .Enabled = [this] { return !Undeclared.empty() && Store.Tags() != nullptr; } });
 }
 
 void AnimationWorkspace::DefineLenses(ActionCatalog& catalog)

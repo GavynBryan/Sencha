@@ -35,18 +35,28 @@ public:
 
     // The project's own, by asset path; one still to be made when it has none.
     [[nodiscard]] const std::vector<std::string>& Files() const;
-    // One undoable step: in the open document of `file` when there is one, otherwise in the file. Why not, or empty.
-    [[nodiscard]] std::string Declare(std::string_view tag, std::string_view file);
+    // One undoable step: an unsaved edit of the document of `file`, or the file made when there is none. Why not, or
+    // empty.
+    [[nodiscard]] std::string Declare(std::span<const std::string> tags, std::string_view file);
 
 private:
-    [[nodiscard]] std::string DeclareInFile(const std::string& tag, std::string_view file);
-    [[nodiscard]] std::string MakeFile(const std::string& tag, std::string_view file);
+    struct FilesListed
+    {
+        std::uint64_t Documents = 0;
+        std::uint64_t Vocabulary = 0;
+        bool operator==(const FilesListed&) const = default;
+    };
+
+    [[nodiscard]] std::string EditFile(std::span<const std::string> tags, std::string_view file);
+    [[nodiscard]] std::string MakeFile(std::span<const std::string> tags, std::string_view file);
+    // Why one of `tags` is still not declared by `file`, or empty.
+    [[nodiscard]] std::string StillUndeclared(std::span<const std::string> tags, std::string_view file) const;
 
     ProjectVocabulary& Vocabulary;
     DataDocumentStore& Documents;
     ProjectFileSteps* Steps = nullptr;
     std::array<std::size_t, 2> Observing{};
-    // Listed again only when some data asset changed.
+    // Listed again only when some data asset, or which files there are, changed.
     mutable std::vector<std::string> Listed;
-    mutable std::optional<std::uint64_t> ListedAt;
+    mutable std::optional<FilesListed> ListedAt;
 };

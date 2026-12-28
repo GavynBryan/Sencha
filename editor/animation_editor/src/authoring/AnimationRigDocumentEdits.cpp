@@ -5,13 +5,11 @@
 #include "authoring/AnimationPreviewSession.h"
 #include "authoring/AnimationRigEdits.h"
 #include "data/DataDocumentSet.h"
-#include "vocabulary/TagDeclarations.h"
 
 #include <core/assets/AssetPath.h>
 #include <anim/AnimRigData.h>
 #include <assets/data/DataAssetCache.h>
 #include <authored/VerbRegistry.h>
-#include <gameplay_tags/GameplayTagDeclarations.h>
 
 #include <deque>
 #include <format>
@@ -84,28 +82,6 @@ std::vector<std::string> UndeclaredAnimationNamesOf(const AnimationPreviewSessio
         const DataSchema* schema = type != nullptr && type->IsString() ? documents.Store().SchemaOf(type->AsString()) : nullptr;
         return { root, schema != nullptr ? &schema->Root : nullptr };
     });
-}
-
-bool DeclareUndeclaredAnimationNames(DataDocumentSet& documents, const AnimationPreviewSession& simulation,
-                                     const std::string& rigPath, std::string& error)
-{
-    const std::vector<std::string> names = UndeclaredAnimationNamesOf(simulation, documents);
-    if (names.empty() || rigPath.empty())
-        return true;
-    const std::string path = AssetBesideRig(rigPath, "tags");
-
-    const std::size_t active = documents.ActiveIndex();
-    DataDocument* document = documents.Find(path);
-    if (document == nullptr)
-        document = documents.Store().IsRegistered(path) ? documents.OpenOrFocus(path, error)
-                                                : documents.Create(kGameplayTagDeclarationsType, ContentRelativePath(path), error);
-    if (document == nullptr)
-        return false;
-    JsonValue root = document->CopyRoot();
-    if (AddTagDeclarations(root, names))
-        documents.ApplyEdit(*document, std::move(root), DataEdit::Step);
-    documents.SetActive(active);
-    return true;
 }
 
 std::vector<AnimMaskOp> AnimationMaskSteps(DataDocumentSet& documents, const DataAssetCache& data,

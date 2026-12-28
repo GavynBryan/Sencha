@@ -4,6 +4,7 @@
 #include "text/PathLeaf.h"
 #include "vocabulary/TagDeclarations.h"
 
+#include <span>
 #include <utility>
 
 namespace
@@ -46,7 +47,8 @@ PropertyEditResult UndeclaredTagRows::Act(std::string_view key, std::string_view
 {
     if (verb != kDeclare)
         return PropertyEditResult::Gone;
-    std::string refusal = Declarations.Declare(key, choice);
+    const std::string tag(key);
+    std::string refusal = Declarations.Declare(std::span(&tag, 1), choice);
     const bool declared = refusal.empty();
     Refused(std::move(refusal));
     return declared ? PropertyEditResult::Applied : PropertyEditResult::Refused;

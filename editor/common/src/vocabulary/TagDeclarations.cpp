@@ -7,7 +7,6 @@
 #include "vocabulary/ProjectVocabulary.h"
 
 #include <core/json/JsonFormat.h>
-#include <core/json/JsonParser.h>
 #include <gameplay_tags/GameplayTagDeclarations.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 
@@ -19,15 +18,6 @@ namespace
 {
 constexpr std::string_view kFirstFile = "asset://data/tags.sdata";
 
-std::string StepLabel(std::string_view tag)
-{
-    return std::format("Declare {}", tag);
-}
-
-std::string NotDeclarations(std::string_view file)
-{
-    return std::format("{} does not list tags.", PathLeaf(file));
-}
 } // namespace
 
 bool AddTagDeclarations(JsonValue& root, std::span<const std::string> names)
@@ -95,9 +85,10 @@ std::uint64_t TagDeclarations::Revision() const
 
 const std::vector<std::string>& TagDeclarations::Files() const
 {
-    if (ListedAt == Documents.Revision())
+    const FilesListed now{ .Documents = Documents.Revision(), .Vocabulary = Vocabulary.Revision() };
+    if (ListedAt == now)
         return Listed;
-    ListedAt = Documents.Revision();
+    ListedAt = now;
     Listed.clear();
     if (Steps == nullptr)
         return Listed;
@@ -111,40 +102,40 @@ const std::vector<std::string>& TagDeclarations::Files() const
     return Listed;
 }
 
-std::string TagDeclarations::Declare(std::string_view tag, std::string_view file)
+std::string TagDeclarations::Declare(std::span<const std::string> tags, std::string_view file)
 {
-    const std::string name(tag);
-    if (GameplayTagError error; !GameplayTagRegistry{}.RegisterTag(name, &error))
-        return error.Message;
-    if (std::ranges::find(Files(), file) == Files().end())
-        return std::format("{} is not one of the project's tag files.", file);
-    if (DataDocument* document = Documents.Find(file))
-    {
-        JsonValue root = document->CopyRoot();
-        if (!AddTagDeclarations(root, std::span(&name, 1)))
-            return IsDeclared(name) ? std::string() : NotDeclarations(file);
-        document->BeginEdit();
-        document->PreviewRoot(std::move(root));
-        Documents.CommitEdit(*document);
+    if (Steps == nullptr)
+        return "No project is open to declare a tag in.";
+    for (const std::string& tag : tags)
+        if (GameplayTagError error; !GameplayTagRegistry{}.RegisterTag(tag, &error))
+            return error.Message;
+    std::string refusal = Documents.IsRegistered(file) ? EditFile(tags, file) : MakeFile(tags, file);
+    return refusal.empty() ? StillUndeclared(tags, file) : refusal;
+}
+
+std::string TagDeclarations::EditFile(std::span<const std::string> tags, std::string_view file)
+{
+    if (Documents.SubtypeOf(file) != kGameplayTagDeclarationsType)
+        return std::format("{} does not list tags.", PathLeaf(file));
+    if (!FindProjectFile(Steps->ContentRoots(), file).has_value())
+        return std::format("{} is not one of the project's files.", file);
+    std::string error;
+    DataDocument* document = Documents.Open(file, error);
+    if (document == nullptr)
+        return error;
+    JsonValue root = document->CopyRoot();
+    if (!AddTagDeclarations(root, tags))
         return {};
-    }
-    return FindProjectFile(Steps->ContentRoots(), file).has_value() ? DeclareInFile(name, file) : MakeFile(name, file);
+    document->BeginEdit();
+    document->PreviewRoot(std::move(root));
+    Documents.CommitEdit(*document);
+    return {};
 }
 
-std::string TagDeclarations::DeclareInFile(const std::string& tag, std::string_view file)
-{
-    std::optional<JsonValue> root = Documents.CurrentRoot(file);
-    if (!root.has_value())
-        return std::format("{} could not be read.", PathLeaf(file));
-    if (!AddTagDeclarations(*root, std::span(&tag, 1)))
-        return IsDeclared(tag) ? std::string() : NotDeclarations(file);
-    return Steps->Rewrite(StepLabel(tag), file, JsonFormat(*root));
-}
-
-std::string TagDeclarations::MakeFile(const std::string& tag, std::string_view file)
+std::string TagDeclarations::MakeFile(std::span<const std::string> tags, std::string_view file)
 {
     JsonValue::Object data;
-    data.emplace_back("tags", JsonValue(JsonValue::Array{ JsonValue(tag) }));
+    data.emplace_back("tags", JsonValue(JsonValue::Array(tags.begin(), tags.end())));
     JsonValue::Object root;
     root.emplace_back("type", JsonValue(std::string(kGameplayTagDeclarationsType)));
     root.emplace_back("version", JsonValue(1.0));
@@ -152,5 +143,12 @@ std::string TagDeclarations::MakeFile(const std::string& tag, std::string_view f
     const NewAssetFile made{ .AssetPath = std::string(file),
                              .Id = Steps->FreeIdAt(file),
                              .Text = JsonFormat(JsonValue(std::move(root))) };
-    return Steps->Make(StepLabel(tag), std::span(&made, 1));
+    return Steps->Make(std::format("Make {}", PathLeaf(file)), std::span(&made, 1));
+}
+
+std::string TagDeclarations::StillUndeclared(std::span<const std::string> tags, std::string_view file) const
+{
+    const auto left = std::ranges::find_if(tags, [this](const std::string& tag) { return !IsDeclared(tag); });
+    return left != tags.end() ? std::format("{} is still not declared: {} has a problem.", *left, PathLeaf(file))
+                              : std::string();
 }

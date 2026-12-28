@@ -146,9 +146,9 @@ public:
     bool DropAsset(const ProjectFile& file, Vec2d point) override;
     [[nodiscard]] bool TakesCarry(const ProjectFile& file) const override;
     void TakeCarry(const ProjectFile& file, Vec2d point) override;
-    // The world's validation, republished only when it changed.
     // What is asked of the scene's entities, once there is a card to say it on.
     void BuildEntityChecks();
+    // The world's validation, republished only when it changed.
     void PublishProblems();
     // What the window's UI wants of the pointer and keys now.
     [[nodiscard]] UiInputCapture WindowUiCapture() const;
