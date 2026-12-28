@@ -11,7 +11,9 @@ namespace
     // Two records made from one file hold different content objects, so the file and its hash decide.
     bool DescribeTheSameContent(const AssetRecord& a, const AssetRecord& b)
     {
-        const bool sameBytes = a.Content == b.Content || (a.ContentHash != 0 && LooseFileOf(a) == LooseFileOf(b));
+        const std::filesystem::path file = LooseFileOf(a);
+        const bool sameFile = a.ContentHash != 0 && !file.empty() && file == LooseFileOf(b);
+        const bool sameBytes = a.Content == b.Content || sameFile;
         return sameBytes && a.ContentHash == b.ContentHash && a.SourceKind == b.SourceKind && a.Data == b.Data;
     }
 
@@ -123,12 +125,29 @@ bool AssetRegistry::RegisterOrUpdate(const AssetRecord& record)
     return !placed.Id.IsValid() || AssignIdFromMount(placed.Path, placed.Id, placed.Mount);
 }
 
+bool AssetRegistry::RegisterListed(AssetRecord record)
+{
+    if (!IsRegistrable(record))
+        return false;
+    if (!record.Id.IsValid())
+        record.Id = AssetIdOfPath(record.Path);
+    Catalog.OnlyListedPaths.insert_or_assign(record.Id, record.Path);
+    const std::string path = record.Path;
+    Catalog.OnlyListed.insert_or_assign(path, std::move(record));
+    Changed();
+    return true;
+}
+
 bool AssetRegistry::Place(AssetRecord record)
 {
     record.StatedId = record.Id;
     if (const auto held = Catalog.RecordsByPath.find(record.Path); held != Catalog.RecordsByPath.end())
         return PlaceAmongHolders(held->second, std::move(record));
 
+    // As if the package it is listed from were mounted, so that an asset goes by one id wherever it is known.
+    if (const auto listed = Catalog.OnlyListed.find(record.Path);
+        listed != Catalog.OnlyListed.end() && listed->second.Mount < record.Mount)
+        record.Id = listed->second.Id;
     if (!ChooseId(record))
         return false;
     const std::string path = record.Path;

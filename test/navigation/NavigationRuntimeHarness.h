@@ -113,6 +113,11 @@ struct NavRuntimeHarness
         Runtime.Entities().TryGet<WorldTransform>(entity)->Value.Position = center;
     }
 
+    void Turn(EntityId entity, float yaw)
+    {
+        Runtime.Entities().TryGet<WorldTransform>(entity)->Value.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), yaw);
+    }
+
     // Detects changes, then rebuilds until no dirty tile remains.
     void Settle()
     {

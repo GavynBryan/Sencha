@@ -56,7 +56,7 @@ namespace
 
             RegisterEngineSceneSerializers(Serializers);
             Assets.emplace(Logging, Serializers);
-            (void)MountContentRoot(ResolveContentRoot(root), *Assets);
+            (void)MountContentRoot(root, *Assets);
 
             // The ids both machines share, which is the whole reason an id can
             // be what a spawn carries: the cooked index names every artifact's.

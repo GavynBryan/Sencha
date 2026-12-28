@@ -1,6 +1,6 @@
 # Deployment and packaging
 
-Date: 2026-12-21. Status: approved 2026-12-21. P01 to P07 and P18 built.
+Date: 2026-12-21. Status: approved 2026-12-21. P01 to P09 and P18 built.
 Scope: shipping builds for Linux and Windows, packaged content, mod mounting, the
 headless `sencha` tool and its Kyusu surface. Mobile and web are not built here but
 shape the contracts. "Deployment" here ends at a finished folder on disk: uploading or
@@ -451,6 +451,36 @@ What later tickets should know:
   files; a server mounts `shared` only and loads a level.
 - **Guidance:** reads of one package happen from several task threads at once. Use
   positional reads with no shared cursor; do not add a mutex around a seek.
+
+**Built.** `docs/assets/architecture.md`, "Content roots", has the mount; `docs/assets/pipeline.md`
+has the groups, the layout and the `sencha` tool; `docs/building.md`, "Sencha's own content", has
+the build step.
+
+What this ticket said that did not hold:
+
+- A server that mounts `shared` alone cannot tell a texture it was not given from one that does
+  not exist, because a cooked scene names what it needs without a kind. So the shared package lists what
+  the other groups hold, and the table of contents is at version 2.
+- `engine.spak` is made by the build and only copied by the install, so what is tested in the tree
+  is what ships. The editor's UI is packaged the same way.
+- `sencha_cook` alone decides the layout, but not the groups: those are in the project file, which
+  `sencha_level` reads. The tool that packages links that library.
+- `sencha cook` and `sencha package` exist now, because the build step needs a program to run. They take
+  folders, not a project's target; that is P12.
+
+What later tickets should know:
+
+- **P10:** a content root is a path, and one that ends in `.spak` is a package. The launch
+  descriptor names a game's packages in mount order where a project names folders. `ReadContentRoot`
+  opens a loose root's files where its manifest says, without asking whether they are inside the root: a root
+  that did not come from this machine's cook needs that asked first.
+- **P11:** the engine finds `engine.spak` at `../share/sencha` from the folder its library is in.
+  A shipped folder that puts the library beside the program has no such place, so either keep the
+  library in a folder of its own or have the launch descriptor name the package.
+- **P12:** packaging asks each asset's stager what it uses, and the tool knows only the
+  engine's data types. A data asset of a type the game module declares is placed with the boot
+  set, so load the module as `kyusu_batch` does before laying out a game. The release's
+  `engine.spak` is the SDK's.
 
 ### P10. Launch descriptor and the shared host function
 

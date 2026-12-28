@@ -37,7 +37,8 @@ public:
 	// 20: marks (decal_mark_pieces_count, decal_marks_waiting_count, decal_marks_refused_count, and their CPU scope).
 	// 21: marks particles left and were refused (particle_contact_marks_count, particle_contact_marks_refused_count).
 	// 22: what surfaces mirror of the screen (the PhaseMirrored GPU scope, and its scratch columns).
-	static constexpr std::uint32_t kSchemaVersion = 22;
+	// 23: what polished surfaces mirror of it (the Forward/Polished GPU scope).
+	static constexpr std::uint32_t kSchemaVersion = 23;
 
 	struct FrameRecord
 	{

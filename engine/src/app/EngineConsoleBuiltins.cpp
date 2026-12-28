@@ -14,6 +14,7 @@
 #include <render/MeshTints.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleService.h>
+#include <core/console/CVarRead.h>
 #include <core/logging/LoggingProvider.h>
 #include <debug/DebugService.h>
 #include <debug/DebugUiScale.h>
@@ -28,6 +29,7 @@
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <span>
 #include <string_view>
 #include <variant>
@@ -227,7 +229,7 @@ namespace EngineConsoleBuiltins
             .CurrentValue = true,
             .Flags = CVarFlags::Archive,
             .Help = "Whether a surface such as a fluid's bends what is seen through it. A frame with one in view "
-                    "copies its scene once for it.",
+                    "copies its scene once for it, which what mirrors the screen reads too: off, nothing does.",
             .Source = { "renderer defaults" },
         });
 
@@ -266,6 +268,17 @@ namespace EngineConsoleBuiltins
             .Flags = CVarFlags::Archive,
             .Help = "Whether a fluid mirrors what is on screen, moving things included, before the picture of the "
                     "room. Needs render.refraction, whose copy of the scene it reads.",
+            .Source = { "renderer defaults" },
+        });
+        registry.RegisterCVar({
+            .Name = "render.reflections.polished_on_screen",
+            .Owner = "engine",
+            .Type = CVarType::Bool,
+            .DefaultValue = true,
+            .CurrentValue = true,
+            .Flags = CVarFlags::Archive,
+            .Help = "Whether polished floors, tiles and metal mirror what is on screen, moving things included, before "
+                    "the picture of the room. Needs render.refraction, whose copy of the scene it reads.",
             .Source = { "renderer defaults" },
         });
         registerRenderDouble("render.light_images.max", static_cast<double>(kMaxLightImages),
@@ -1048,6 +1061,12 @@ namespace EngineConsoleBuiltins
         });
     }
 #endif
+
+    std::uint32_t ReadReflectionFacesPerFrame(const ConsoleRegistry* registry)
+    {
+        const double value = ReadCVarDouble(registry, "render.reflections.faces_per_frame", 1.0);
+        return std::isnan(value) ? 1u : static_cast<std::uint32_t>(std::clamp(value, 0.0, double{ kReflectionCubeFaces }));
+    }
 
     ShadowResidencyBudgets ReadShadowResidencyBudgets(const ConsoleRegistry* registry)
     {

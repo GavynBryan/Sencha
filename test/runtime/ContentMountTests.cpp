@@ -3,6 +3,7 @@
 #include <assets/runtime/ContentVocabulary.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
+#include <core/assets/ContentFolder.h>
 #include <core/assets/LooseFile.h>
 #include <core/io/FileBytes.h>
 #include <core/logging/LoggingProvider.h>
@@ -63,10 +64,9 @@ namespace
             std::filesystem::remove_all(Root, ec);
         }
 
-        [[nodiscard]] ContentRootPaths Paths() const { return ResolveContentRoot(Root); }
-        [[nodiscard]] std::filesystem::path Manifest() const { return Paths().Cooked / kContentManifestFileName; }
+        [[nodiscard]] std::filesystem::path Cooked() const { return Root / kCookedCacheDirName; }
+        [[nodiscard]] std::filesystem::path Manifest() const { return Cooked() / kContentManifestFileName; }
 
-    private:
         std::filesystem::path Root;
     };
 
@@ -82,11 +82,11 @@ namespace
 
         ContentMountResult Mount(const ContentRoot& root)
         {
-            return MountContentRoot(root.Paths(), Assets);
+            return MountContentRoot(root.Root, Assets);
         }
         void ListAndMount(const ContentRoot& root)
         {
-            EXPECT_TRUE(RefreshContentManifest(root.Paths().Authored, Logging.GetLogger<HeadlessStack>()));
+            EXPECT_TRUE(RefreshContentManifest(root.Root, Logging.GetLogger<HeadlessStack>()));
             EXPECT_EQ(Mount(root).Error, "");
         }
 
@@ -99,20 +99,13 @@ namespace
     class CountedContent final : public IAssetContent
     {
     public:
-        [[nodiscard]] bool Read(std::vector<std::byte>&) const override
+        [[nodiscard]] bool Read(std::vector<std::byte>&, std::string&) const override
         {
             ++Reads;
             return false;
         }
         mutable int Reads = 0;
     };
-}
-
-TEST(ContentMount, ResolveNamesTheCookCacheBesideTheAuthoredRoot)
-{
-    const ContentRootPaths paths = ResolveContentRoot("content");
-    EXPECT_EQ(paths.Authored, std::filesystem::path("content"));
-    EXPECT_EQ(paths.Cooked, std::filesystem::path("content") / ".cooked");
 }
 
 TEST(ContentMount, RegistersEachAssetUnderItsPathAndItsId)
@@ -128,7 +121,7 @@ TEST(ContentMount, RegistersEachAssetUnderItsPathAndItsId)
     EXPECT_EQ(registry.FindByPath(kSourcelessPath)->Id, AssetIdOfPath(kSourcelessPath));
     ASSERT_NE(registry.FindByPath(kImportedPath), nullptr);
     EXPECT_EQ(registry.FindByPath(kImportedPath)->Id, AssetId{ 0xc1 });
-    EXPECT_EQ(LooseFileOf(*registry.FindByPath(kImportedPath)), root.Paths().Cooked / "textures/wall.png.stex");
+    EXPECT_EQ(LooseFileOf(*registry.FindByPath(kImportedPath)), root.Cooked() / "textures/wall.png.stex");
     ASSERT_NE(registry.FindByPath(kAbstractPath), nullptr);
     EXPECT_EQ(registry.FindByPath(kAbstractPath)->Data,
               (DataAssetHeader{ .Subtype = "effect.definition", .Abstract = true }));
@@ -148,9 +141,9 @@ TEST(ContentMount, ReadsTheManifestAndNothingElse)
         EXPECT_TRUE(ReadFileBytes(root.Manifest(), bytes));
         return bytes;
     }();
-    std::filesystem::remove_all(root.Paths().Authored);
+    std::filesystem::remove_all(root.Root);
     WriteFile(root.Manifest(), std::string_view(reinterpret_cast<const char*>(manifest.data()), manifest.size()));
-    WriteFile(root.Paths().Authored / "materials/unlisted.smat", "{}");
+    WriteFile(root.Root / "materials/unlisted.smat", "{}");
 
     HeadlessStack cold;
     EXPECT_EQ(cold.Mount(root).Error, "");
@@ -193,7 +186,7 @@ TEST(ContentMount, ARootWithNoManifestSaysToCookIt)
     EXPECT_NE(mounted.Error.find("cook the project"), std::string::npos) << mounted.Error;
     EXPECT_TRUE(stack.Assets.Registry.Records().empty());
     ASSERT_EQ(stack.Log.Errors().size(), 1u);
-    EXPECT_NE(stack.Log.Errors().front().find(root.Paths().Authored.generic_string()), std::string::npos);
+    EXPECT_NE(stack.Log.Errors().front().find(root.Root.generic_string()), std::string::npos);
 }
 
 TEST(ContentMount, ADamagedManifestMountsNothingAndIsReported)
@@ -213,7 +206,7 @@ TEST(ContentMount, ARootPastTheLastMountIsReportedAndMountsNothing)
     while (stack.Assets.Registry.Mounts().size() <= kMaxContentMounts)
         (void)stack.Assets.Registry.AddMount("root" + std::to_string(stack.Assets.Registry.Mounts().size()));
     LoggingProvider logging;
-    ASSERT_TRUE(RefreshContentManifest(root.Paths().Authored, logging.GetLogger<ContentManifestEntry>()));
+    ASSERT_TRUE(RefreshContentManifest(root.Root, logging.GetLogger<ContentManifestEntry>()));
     EXPECT_NE(stack.Mount(root).Error.find("256 content roots are mounted"), std::string::npos);
     EXPECT_TRUE(stack.Assets.Registry.Records().empty());
 }
@@ -222,16 +215,16 @@ TEST(ContentMount, ARootPastTheLastMountIsReportedAndMountsNothing)
 TEST(ContentMount, AssetsInAnotherFormatAreCountedAndStillMounted)
 {
     const ContentRoot root("formats");
-    WriteFile(root.Paths().Authored / "materials/dev.smat", R"({"id": "00000000000000aa", "version": 1})");
+    WriteFile(root.Root / "materials/dev.smat", R"({"id": "00000000000000aa", "version": 1})");
     constexpr std::byte kShape{ 0x5a };
     std::vector<std::byte> collision = EncodeCollisionFile(std::span(&kShape, 1));
-    std::filesystem::create_directories(root.Paths().Cooked / "levels");
-    ASSERT_TRUE(WriteFileBytes(root.Paths().Cooked / "levels/same.scol", collision));
+    std::filesystem::create_directories(root.Cooked() / "levels");
+    ASSERT_TRUE(WriteFileBytes(root.Cooked() / "levels/same.scol", collision));
     collision[kCollisionBackendBytes - 1] ^= std::byte{ 1 };
-    ASSERT_TRUE(WriteFileBytes(root.Paths().Cooked / "levels/other.scol", collision));
+    ASSERT_TRUE(WriteFileBytes(root.Cooked() / "levels/other.scol", collision));
 
     HeadlessStack stack;
-    ASSERT_TRUE(RefreshContentManifest(root.Paths().Authored, stack.Logging.GetLogger<HeadlessStack>()));
+    ASSERT_TRUE(RefreshContentManifest(root.Root, stack.Logging.GetLogger<HeadlessStack>()));
     const ContentMountResult mounted = stack.Mount(root);
     EXPECT_EQ(mounted.Unreadable, (std::vector<std::string>{ "asset://levels/other.scol", std::string(kAuthoredPath) }));
     EXPECT_EQ(mounted.Assets, 6u);
@@ -265,7 +258,7 @@ TEST(ContentMount, ALaterRootReplacesAnEarlierOnes)
     {
         const AssetRecord* read = registry.FindByPath(path);
         ASSERT_NE(read, nullptr) << path;
-        EXPECT_EQ(read->Mount, registry.MountHolding(game.Paths().Authored)) << path;
+        EXPECT_EQ(read->Mount, registry.MountHolding(game.Root)) << path;
         EXPECT_EQ(registry.HoldersOf(path).size(), 2u) << path;
     }
 }
@@ -284,7 +277,7 @@ TEST(ContentMount, AnEntryTakesThePlaceOfTheAssetItOverrides)
 
     const AssetRecord* read = stack.Assets.Registry.FindByPath(kImportedPath);
     ASSERT_NE(read, nullptr);
-    EXPECT_EQ(LooseFileOf(*read), mod.Paths().Authored / "mine/wall.stex");
+    EXPECT_EQ(LooseFileOf(*read), mod.Root / "mine/wall.stex");
     EXPECT_FALSE(stack.Assets.Registry.Contains("asset://mine/wall.png"));
 }
 
@@ -293,8 +286,8 @@ TEST(ContentMount, MountingAgainTakesUpWhatTheNextCookListed)
     const ContentRoot root("again");
     HeadlessStack stack;
     stack.ListAndMount(root);
-    WriteFile(root.Paths().Authored / "effects/base.sdata", R"({"type": "item.definition", "version": 1})");
-    WriteFile(root.Paths().Authored / "materials/new.smat", R"({"version": 2})");
+    WriteFile(root.Root / "effects/base.sdata", R"({"type": "item.definition", "version": 1})");
+    WriteFile(root.Root / "materials/new.smat", R"({"version": 2})");
     stack.ListAndMount(root);
 
     EXPECT_EQ(stack.Assets.Registry.FindByPath(kAbstractPath)->Data, (DataAssetHeader{ .Subtype = "item.definition" }));

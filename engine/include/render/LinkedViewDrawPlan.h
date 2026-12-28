@@ -23,6 +23,8 @@ struct LinkedViewScratchNeeds
 {
     ScratchNeed Essential{};
     ScratchNeed Optional{};
+
+    [[nodiscard]] constexpr ScratchNeed Whole() const { return CombinedNeed(Essential, Optional); }
 };
 
 enum class LinkedViewAdmission : std::uint8_t

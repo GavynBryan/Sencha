@@ -1,5 +1,7 @@
 #pragma once
 
+#include <assets/runtime/ContentMount.h>
+#include <assets/runtime/EngineContentRoot.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
@@ -19,8 +21,8 @@ struct AnimationExampleContent
 
     AnimationExampleContent()
     {
-        for (const std::filesystem::path& root : { Repo / "engine/assets", Repo / "engine/assets/.cooked",
-                                                  Repo / "test/fixtures/content/assets",
+        (void)MountContentRoot(EngineContentRoot(), Assets);
+        for (const std::filesystem::path& root : { Repo / "test/fixtures/content/assets",
                                                   Repo / "test/fixtures/content/assets/.cooked" })
             (void)ScanAssetsDirectory(root.generic_string(), Assets.Registry, Assets.Assets.Kinds());
     }

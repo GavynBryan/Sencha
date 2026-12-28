@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <memory>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -20,7 +21,7 @@
         {
         }
 
-        [[nodiscard]] bool Read(std::vector<std::byte>& out) const override
+        [[nodiscard]] bool Read(std::vector<std::byte>& out, std::string&) const override
         {
             out = Bytes;
             return true;

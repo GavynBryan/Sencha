@@ -215,6 +215,18 @@ bool ParseMaterialJson(const JsonValue& root, MaterialDescription& out, Material
     return true;
 }
 
+bool DecodeMaterial(std::span<const std::byte> bytes, MaterialDescription& out, MaterialParseError* error)
+{
+    JsonParseError parseError;
+    const std::string_view text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    const std::optional<JsonValue> root = JsonParse(text, &parseError);
+    if (!root.has_value())
+        return Fail(error, std::format("material JSON parse error at {}: {}",
+                                       parseError.Position, parseError.Message));
+
+    return ParseMaterialJson(*root, out, error);
+}
+
 bool LoadMaterialFromFile(std::string_view path, MaterialDescription& out, MaterialParseError* error)
 {
     std::ifstream file{ std::string(path) };
@@ -224,11 +236,6 @@ bool LoadMaterialFromFile(std::string_view path, MaterialDescription& out, Mater
     std::ostringstream buffer;
     buffer << file.rdbuf();
 
-    JsonParseError parseError;
-    const std::optional<JsonValue> root = JsonParse(buffer.str(), &parseError);
-    if (!root.has_value())
-        return Fail(error, std::format("material JSON parse error at {}: {}",
-                                       parseError.Position, parseError.Message));
-
-    return ParseMaterialJson(*root, out, error);
+    const std::string text = buffer.str();
+    return DecodeMaterial(std::as_bytes(std::span(text)), out, error);
 }

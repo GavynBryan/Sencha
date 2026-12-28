@@ -19,6 +19,7 @@
 #include <app/EngineSchedule.h>
 #include <core/logging/LoggingProvider.h>
 #include <app/RuntimeContent.h>
+#include <assets/runtime/EngineContentRoot.h>
 #include <assets/texture/Image.h>
 #include <assets/texture/ImageLoader.h>
 #include <core/console/ConsoleRegistry.h>
@@ -293,7 +294,16 @@ void KyusuApp::CloseRequestedWindows()
 std::vector<std::filesystem::path> KyusuApp::ContentRoots() const
 {
     const ProjectDescriptor* project = Session != nullptr ? Session->Project() : nullptr;
-    return project != nullptr ? project->ContentRootPaths() : std::vector<std::filesystem::path>{};
+    return project != nullptr ? project->ContentFolders() : std::vector<std::filesystem::path>{};
+}
+
+std::vector<std::filesystem::path> KyusuApp::OtherRoots() const
+{
+    const ProjectDescriptor* project = Session != nullptr ? Session->Project() : nullptr;
+    std::vector<std::filesystem::path> roots =
+        project != nullptr ? project->ContentPackages() : std::vector<std::filesystem::path>{};
+    roots.push_back(EngineContentRoot());
+    return roots;
 }
 
 void KyusuApp::PublishAdoptionProblems()
@@ -315,21 +325,6 @@ void KyusuApp::PublishAdoptionProblems()
                                                   + failure } });
         Notices.Post("The game module did not load; see Problems", NoticeTone::Failed, NoticeClockNow());
     }
-}
-
-std::vector<std::filesystem::path> KyusuApp::OtherContentRoots() const
-{
-    const std::vector<std::filesystem::path> project = ContentRoots();
-    std::vector<std::filesystem::path> others;
-    for (const ContentRootPaths& root : GetEngine().Content().Roots())
-    {
-        std::error_code ec;
-        if (std::ranges::none_of(project, [&](const std::filesystem::path& own) {
-                return std::filesystem::equivalent(root.Authored, own, ec);
-            }))
-            others.push_back(root.Authored);
-    }
-    return others;
 }
 
 ShellWindow* KyusuApp::WindowShellFor(PresentationId window) const
@@ -781,7 +776,7 @@ std::unique_ptr<ShellWindow> KyusuApp::MakeShell(SdlWindow& window, Presentation
         .CloseWindow = std::move(close),
         .Title = "Kyusu",
         .Content = { .ContentRoots = ContentRoots(),
-                     .OtherRoots = OtherContentRoots(),
+                     .OtherRoots = OtherRoots(),
                      .Pictures = Session != nullptr ? &Session->Pictures() : nullptr,
                      .References = Session != nullptr ? &Session->References() : nullptr,
                      .Files = Session != nullptr ? Session->Files() : nullptr },

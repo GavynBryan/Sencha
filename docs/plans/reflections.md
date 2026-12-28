@@ -174,13 +174,31 @@ is not reflected at all.
 - **Cost**, Intel integrated, 1920x1080, a view half full of water: the water takes 41% more seen low along it and 31% more
   looked down on, about 0.5 and 0.3 ms at full clock. Of the pass 70% is the search, a fifth the room's picture, and the
   rest fixed. With it off, or in a view that has none, the water costs 1 to 2.5% less than before.
-- **Then decided from what it costs:** the same for floors and metal. They draw before those copies are made, so they would need
-  the last frame's, or a pass of their own.
+- **Then decided from what it costs:** the same for floors and metal, which is R7.
 
-### R7. In Kyusu's viewports
+### R7. Polished surfaces look in the frame too (built)
+
+Asked for by the owner on seeing what a rough version showed and cost, 2026-12-26, with a setting of its own so that a slower
+machine can do without.
+
+- Smooth opaque surfaces are drawn again once the copy of the scene is made, and only what the search changes is added.
+  Brushed metal keeps the room's picture: the screen has no blurred one.
+- The search looks twice, 12 coarse steps and then the one that met something in five finer ones. It places a crossing as
+  finely as 60 steps would, and only a ray that meets something pays for the five. The water gains it too.
+- **Removes:** the mirrored stage's own pipeline builder and draw, now shared by both second stages, and the reading of a
+  material's roughness and metal in the mesh shader, now `SurfaceOfMaterial`.
+- **Measured** on the Intel GPU at 1080p: 0.58 and 0.49 ms in the views of `polished_floor_on_screen` and
+  `polished_metal_on_screen`, against opaque passes of 1.96 and 2.00 ms; 1.19 ms of 3.86 with nothing but polished
+  surfaces in view, the copy of the scene included. Recording it takes the processor about 0.01 ms.
+
+### R8. In Kyusu's viewports (built)
 
 - The same feature over the editor's own scene, so the designer sees it without pressing Play. An edit to a brush
   or a material in reach puts a volume out of date.
+- What decides and fills the faces is now `ReflectionCapturePlanner`, which knows no ECS; the game and Kyusu each list what
+  it needs. The picture's hash takes parts with bounds, zones for the one and blocks of surfaces for the other.
+- **Removes:** the walk of a world inside `StillLights`, the main view inside `ReflectionCaptureFeature` and
+  `FitsBesideMainView`, the pipeline's own log of volumes without a cube, and the copy of a placed mesh's draw that `LiveDecals` was handed field by field.
 
 ## Review
 

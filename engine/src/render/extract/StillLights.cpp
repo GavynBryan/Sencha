@@ -2,7 +2,6 @@
 
 #include <math/geometry/3d/Sphere.h>
 #include <render/ShadowResidency.h>
-#include <world/transform/PresentationPose.h>
 
 #include <algorithm>
 #include <optional>
@@ -30,22 +29,13 @@ namespace
 }
 } // namespace
 
-void StillLights::Gather(const World& world, const StoragePartitionSet& partitions, const ShadowResidency& shadows,
-                         float shadowSoftness)
+void StillLights::Gather(std::span<const ForwardLightCandidate> still, const ShadowResidency& shadows)
 {
     Lights.clear();
     std::swap(HaveHadShadows, HadShadowsLastGather);
     HaveHadShadows.clear();
-    Walk.ForEachUsableLight(
-        world, partitions,
-        [&](EntityId entity, const Transform3f& transform, const PointLightComponent& light) {
-            if (StandsStill(world, entity))
-                Add(MakePointLightCandidate({ .Entity = entity }, transform.Position, light, shadowSoftness), shadows);
-        },
-        [&](EntityId entity, const Transform3f& transform, const SpotLightComponent& light) {
-            if (StandsStill(world, entity))
-                Add(MakeSpotLightCandidate({ .Entity = entity }, transform, light, shadowSoftness), shadows);
-        });
+    for (const ForwardLightCandidate& light : still)
+        Add(light, shadows);
     std::ranges::sort(HaveHadShadows);
 }
 

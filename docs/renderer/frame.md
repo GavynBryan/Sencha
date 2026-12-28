@@ -183,9 +183,10 @@ scene's depth, for the same reason.
 Depth stores at the end of the scene scope and loads in the swapchain scope.
 
 Blended surfaces and particles record in `Blended`, after everything that writes depth. The two
-phases share one scope unless a blended shader reads the scene (`IRenderFeature::ReadsOfScene`),
-which costs the second one. The depth is read where it is; the colour is the target being drawn to, so
-it is copied first (`GpuScope::SceneCopy`). A frame with no such surface in view does neither.
+phases share one scope unless something drawn in `Blended` reads the scene (`IRenderFeature::ReadsOfScene`),
+as water and polished surfaces do, which costs the second one. The depth is read where it is; the colour
+is the target being drawn to, so it is copied first (`GpuScope::SceneCopy`). A frame with no such surface
+in view does neither.
 
 ### Screen effects
 

@@ -1,5 +1,5 @@
-// The editor finds what it ships beside its code wherever it runs from: named by
-// the environment, else in an install, else in the source tree it was built from.
+// The editor finds what it ships in the folder the environment names, else beside the
+// engine's library.
 
 #include "ScopedEnv.h"
 #include "resources/EditorResources.h"
@@ -10,36 +10,22 @@
 
 #include <filesystem>
 
-namespace
+TEST(EditorResources, ATestRunFindsWhatTheBuildShips)
 {
-    const std::filesystem::path kNowhere = std::filesystem::temp_directory_path() / "sencha_shipped_nowhere";
-}
-
-TEST(EditorResources, ATestRunFindsTheSourceTreesResources)
-{
-    EXPECT_EQ(EditorUiDirectory(), std::filesystem::path(SENCHA_REPO_ROOT) / "editor" / "ui");
+    const ScopedEnv unset("SENCHA_EDITOR_RESOURCES", nullptr);
+    EXPECT_EQ(EditorUiRoot(), ShippedFolder() / "editor/ui.spak");
+    EXPECT_TRUE(std::filesystem::is_regular_file(EditorUiRoot()));
+    EXPECT_TRUE(std::filesystem::is_regular_file(EditorUiSources() / "shell.rml"));
+    EXPECT_TRUE(std::filesystem::is_regular_file(EditorThemeDirectory() / "workstation.json"));
     EXPECT_TRUE(std::filesystem::is_regular_file(EditorBrandingDirectory() / "kyusu-icon.png"));
     EXPECT_TRUE(std::filesystem::is_regular_file(EditorMeshDirectory() / "camera.glb"));
 }
 
-TEST(EditorResources, TheEnvironmentNamesAnotherCopy)
+// Taken as given, so a wrong name shows as missing files and not as another copy's.
+TEST(EditorResources, TheEnvironmentNamesSourcesToMountInstead)
 {
-    const std::filesystem::path copy = std::filesystem::temp_directory_path() / "sencha_editor_resources";
-    std::filesystem::create_directories(copy);
-    const ScopedEnv named("SENCHA_EDITOR_RESOURCES", copy.string().c_str());
-    EXPECT_EQ(EditorThemeDirectory(), copy / "themes");
-    std::filesystem::remove_all(copy);
-}
-
-TEST(ShippedDirectory, IsEmptyWhenNothingIsThere)
-{
-    const ScopedEnv unset("SENCHA_SHIPPED_NOWHERE", kNowhere.string().c_str());
-    EXPECT_TRUE(ShippedDirectory("SENCHA_SHIPPED_NOWHERE", "nowhere", kNowhere).empty());
-}
-
-TEST(ShippedDirectory, AnOverrideThatIsNotThereFallsThrough)
-{
-    const ScopedEnv missing("SENCHA_SHIPPED_NOWHERE", kNowhere.string().c_str());
-    const std::filesystem::path source = std::filesystem::path(SENCHA_REPO_ROOT) / "editor";
-    EXPECT_EQ(ShippedDirectory("SENCHA_SHIPPED_NOWHERE", "nowhere", source), source);
+    const ScopedEnv named("SENCHA_EDITOR_RESOURCES", "/no/such/folder");
+    EXPECT_EQ(EditorThemeDirectory(), "/no/such/folder/themes");
+    EXPECT_EQ(EditorUiRoot(), "/no/such/folder/ui");
+    EXPECT_EQ(EditorUiSources(), EditorUiRoot());
 }

@@ -8,6 +8,7 @@
 #include "document/RecordedMesh.h"
 #include "render/EditorLightGather.h"
 
+#include <physics/MovedByPhysics.h>
 #include <render/skinned_mesh/SkinnedMeshCache.h>
 #include <assets/runtime/AssetSystem.h>
 #include <assets/static_mesh/MeshGeometry.h>
@@ -114,7 +115,7 @@ void SceneRenderQueueBuilder::Build(const EditorDocument& document, OutlineFrame
     {
         BuildMeshQueue(document, outlines);
         NextDecal.AddTo(decals, pending, document);
-        const bool brushDecalsChanged = Decals.Refresh(document, decals, Draws, ShownMeshes);
+        const bool brushDecalsChanged = Decals.Refresh(decals, Draws, ShownMeshes);
         Decals.EmitOnPlacedMeshes(PlacedMeshes);
         PlacedMeshes.Sort();
         if (brushesChanged || brushDecalsChanged)
@@ -152,25 +153,71 @@ void SceneRenderQueueBuilder::EmitBrushQueue()
 {
     // Runs only when the retained draws changed; an unchanged frame keeps the sorted queue as is.
     Brushes.Reset();
-    for (const BrushDrawEntity& entity : Draws.Entities())
+    StillBrushesAreCurrent = false;
+    VisitBrushDraws([&](bool, const auto&... draw) { EmitMeshSections(draw..., Materials, Brushes); });
+    Decals.EmitOnBrushes(Brushes);
+    Brushes.Sort();
+}
+
+SceneRenderQueueBuilder::StillView SceneRenderQueueBuilder::StillOnes()
+{
+    if (!StillBrushesAreCurrent)
+        GatherStillBrushes();
+    GatherStillMeshes();
+    return StillView{ .Brushes = StillBrushes, .Placed = StillMeshes };
+}
+
+void SceneRenderQueueBuilder::GatherStillBrushes()
+{
+    StillBrushes.Clear();
+    StillBrushesAreCurrent = true;
+    if (CompiledViewShowing()) // whose brushes are cooked meshes
+        return;
+    VisitBrushDraws([&](bool visibleInGame, const auto&... draw) {
+        if (visibleInGame)
+            StillBrushes.Add(draw..., Materials);
+    });
+    Decals.AddOnBrushes(StillBrushes);
+}
+
+void SceneRenderQueueBuilder::GatherStillMeshes()
+{
+    StillMeshes.Clear();
+    for (const ShownMesh& shown : ShownMeshes)
+        if (const GpuStaticMesh* mesh = Meshes.Get(shown.Instance.Mesh);
+            mesh != nullptr && shown.AffectsBakedLighting && !shown.MovedByPhysics)
+            StillMeshes.Add(shown.Instance, *mesh, shown.SlotMaterials, Materials);
+    if (!CompiledViewShowing()) // whose decals are cooked meshes
+        Decals.AddOnStillMeshes(StillMeshes);
+}
+
+template <typename OnPiece>
+void SceneRenderQueueBuilder::VisitSolidPieces(const BrushDrawEntity& entity, OnPiece&& onPiece) const
+{
+    for (const BrushMeshRun& run : entity.Runs)
     {
-        for (const BrushMeshRun& run : entity.Runs)
-        {
-            const BrushDrawMesh& drawMesh = entity.Meshes[run.MeshIndex];
-            const GpuStaticMesh* mesh = Meshes.Get(drawMesh.Handle);
-            if (mesh == nullptr || drawMesh.Role == BrushRole::Volume)
-                continue;
-            for (std::uint32_t i = 0; i < run.PlacementCount; ++i)
-            {
-                const BrushPlacement& placement = entity.Placements[run.FirstPlacement + i];
-                MeshDrawInstance instance;
-                instance.Mesh = drawMesh.Handle;
-                instance.WorldMatrix = placement.World;
-                instance.WorldBounds = placement.WorldBounds;
-                EmitMeshSections(instance, *mesh, drawMesh.SlotMaterials, Materials, Brushes);
-            }
-        }
+        const BrushDrawMesh& drawMesh = entity.Meshes[run.MeshIndex];
+        const GpuStaticMesh* mesh = Meshes.Get(drawMesh.Handle);
+        if (mesh == nullptr || drawMesh.Role == BrushRole::Volume)
+            continue;
+        for (const BrushPlacement& placement :
+             std::span(entity.Placements).subspan(run.FirstPlacement, run.PlacementCount))
+            onPiece(drawMesh, *mesh, placement);
     }
+}
+
+template <typename OnDraw>
+void SceneRenderQueueBuilder::VisitBrushDraws(OnDraw&& onDraw) const
+{
+    for (const BrushDrawEntity& entity : Draws.Entities())
+        VisitSolidPieces(entity, [&](const BrushDrawMesh& drawMesh, const GpuStaticMesh& mesh,
+                                     const BrushPlacement& placement) {
+            MeshDrawInstance instance;
+            instance.Mesh = drawMesh.Handle;
+            instance.WorldMatrix = placement.World;
+            instance.WorldBounds = placement.WorldBounds;
+            onDraw(entity.VisibleInGame, instance, mesh, drawMesh.SlotMaterials);
+        });
     for (const FluidSurfaceDraws::Surface& surface : FluidSurfaces.Surfaces())
     {
         const GpuStaticMesh* mesh = Meshes.Get(surface.Baked.Handle);
@@ -180,10 +227,8 @@ void SceneRenderQueueBuilder::EmitBrushQueue()
         instance.Mesh = surface.Baked.Handle;
         instance.WorldMatrix = surface.World;
         instance.WorldBounds = surface.WorldBounds;
-        EmitMeshSections(instance, *mesh, surface.Baked.SlotMaterials, Materials, Brushes);
+        onDraw(true, instance, *mesh, surface.Baked.SlotMaterials);
     }
-    Decals.EmitOnBrushes(Brushes);
-    Brushes.Sort();
 }
 
 void SceneRenderQueueBuilder::RebuildBrushCasters(const EditorDocument& document)
@@ -200,28 +245,20 @@ void SceneRenderQueueBuilder::RebuildBrushCasters(const EditorDocument& document
     {
         ShadowCasterGatherResult folded;
         StaticMeshHandle firstMesh;
-        for (const BrushMeshRun& run : entity.Runs)
-        {
-            const BrushDrawMesh& drawMesh = entity.Meshes[run.MeshIndex];
-            const GpuStaticMesh* mesh = Meshes.Get(drawMesh.Handle);
-            if (mesh == nullptr || drawMesh.Role == BrushRole::Volume)
-                continue;
-            for (std::uint32_t i = 0; i < run.PlacementCount; ++i)
-            {
-                const BrushPlacement& placement = entity.Placements[run.FirstPlacement + i];
-                const ShadowCasterGatherResult gathered = AppendShadowCasterSections(
-                    drawMesh.Handle, *mesh, drawMesh.SlotMaterials, Materials,
-                    ~0u, placement.World, placement.WorldBounds, BrushCasters);
-                if (gathered.EffectiveSectionMask == 0)
-                    continue;
-                if (!firstMesh.IsValid())
-                    firstMesh = drawMesh.Handle;
-                folded.EffectiveSectionMask |= gathered.EffectiveSectionMask;
-                HashFnv1aValue(folded.MaterialStateHash, gathered.MaterialStateHash);
-                HashFnv1aValue(folded.MaterialStateHash, drawMesh.Handle.ToToken());
-                folded.WorldBounds.ExpandToInclude(gathered.WorldBounds);
-            }
-        }
+        VisitSolidPieces(entity, [&](const BrushDrawMesh& drawMesh, const GpuStaticMesh& mesh,
+                                     const BrushPlacement& placement) {
+            const ShadowCasterGatherResult gathered = AppendShadowCasterSections(
+                drawMesh.Handle, mesh, drawMesh.SlotMaterials, Materials,
+                ~0u, placement.World, placement.WorldBounds, BrushCasters);
+            if (gathered.EffectiveSectionMask == 0)
+                return;
+            if (!firstMesh.IsValid())
+                firstMesh = drawMesh.Handle;
+            folded.EffectiveSectionMask |= gathered.EffectiveSectionMask;
+            HashFnv1aValue(folded.MaterialStateHash, gathered.MaterialStateHash);
+            HashFnv1aValue(folded.MaterialStateHash, drawMesh.Handle.ToToken());
+            folded.WorldBounds.ExpandToInclude(gathered.WorldBounds);
+        });
         if (folded.EffectiveSectionMask == 0)
             continue;
         // Cooked brush cells carry their materials in the mesh, not a set.
@@ -261,6 +298,17 @@ std::optional<SceneRenderQueueBuilder::ResolvedMesh> SceneRenderQueueBuilder::Pl
     return ResolvedMesh{ .Instance = instance, .Mesh = mesh, .SlotMaterials = *slotMaterials };
 }
 
+ShownMesh SceneRenderQueueBuilder::ShownAs(const World& world, EntityId entity, const StaticMeshComponent& renderer,
+                                           const Transform3f& toWorld, const ResolvedMesh& drawn)
+{
+    return ShownMesh{ .Entity = entity,
+                      .Instance = drawn.Instance,
+                      .SlotMaterials = drawn.SlotMaterials,
+                      .ToWorld = toWorld,
+                      .MovedByPhysics = IsMovedByPhysics(world, entity),
+                      .AffectsBakedLighting = renderer.AffectsBakedLighting };
+}
+
 void SceneRenderQueueBuilder::BuildMeshQueue(const EditorDocument& document, OutlineFrame* outlines)
 {
     PlacedMeshes.Reset();
@@ -282,12 +330,7 @@ void SceneRenderQueueBuilder::BuildMeshQueue(const EditorDocument& document, Out
             if (const std::optional<ResolvedMesh> drawn = Resolve(*renderer, *toWorld))
             {
                 emit(entity, *drawn);
-                ShownMeshes.push_back({ .Entity = entity,
-                                        .Mesh = renderer->Mesh,
-                                        .SlotMaterials = drawn->SlotMaterials,
-                                        .SectionMask = drawn->Instance.SectionMask,
-                                        .ToWorld = *toWorld,
-                                        .WorldBounds = drawn->Instance.WorldBounds });
+                ShownMeshes.push_back(ShownAs(world, entity, *renderer, *toWorld, *drawn));
             }
         if (const SkinnedMeshComponent* renderer = world.TryGet<SkinnedMeshComponent>(entity))
             if (const std::optional<ResolvedMesh> drawn = Resolve(*renderer, *toWorld))
@@ -408,6 +451,8 @@ void SceneRenderQueueBuilder::SetLightmapPreview(const LightmapPreviewSource& so
 void SceneRenderQueueBuilder::EmitPreviewQueue()
 {
     Brushes.Reset();
+    StillBrushesAreCurrent = false;
+    ShownMeshes.clear();
     const World& world = PreviewRegistry->Components;
 
     // Per partition, through the same resolution the runtime uses. Collapsing
@@ -448,6 +493,7 @@ void SceneRenderQueueBuilder::EmitPreviewQueue()
             drawn->Instance.AoTextureIndex = lightmap.Ao;
             drawn->Instance.LightmapScaleBias = renderer.LightmapScaleBias;
             EmitMeshSections(drawn->Instance, *drawn->Mesh, drawn->SlotMaterials, Materials, Brushes);
+            ShownMeshes.push_back(ShownAs(world, entity, renderer, transform->Value, *drawn));
         });
 
     // Skinned placements appear in the preview too: the cooked scene carries

@@ -26,7 +26,7 @@ TEST(AnimationLayerProperties, LayersAreListedInspectedMutedAndUnmasked)
                                              "asset://meshes/man.blend#anim:Left_claw" };
     for (const std::string& clip : clips)
         project.Clip(clip.c_str(), kSkeleton);
-    project.ScanEngineAssets();
+    project.MountEngineAssets();
     EditorDocuments documents(*project.Assets);
     AnimationPreviewWorkspace workspace(*project.Assets, documents.Sources, documents.Store, {}, project.Root);
     std::string error;

@@ -204,8 +204,9 @@ bridge deck) or remove one (a crate in a corridor). `NavigationSystem`, in
 
 1. compares the tagged colliders with the last tick's, and dirties the tiles in
    every resident zone that an added, removed, reshaped, or moved collider
-   touches (movement below `nav.rebuild.move_threshold` accumulates rather than
-   being forgotten);
+   touches. A collider has moved once any point of it, by a shift, a turn or a
+   change of scale, has gone `nav.rebuild.move_threshold` from where it last
+   counted; less than that accumulates rather than being forgotten;
 2. rebuilds up to `nav.rebuild.tiles_per_tick` dirty tiles from the tile's cooked
    triangles plus the contributors overlapping it, in parallel with one output
    slot per tile;

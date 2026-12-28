@@ -91,7 +91,7 @@ TEST(AnimationLongSession, RepeatedWorkHoldsSteady)
     for (const char* clip : { "asset://meshes/man.blend#anim:Idle", "asset://meshes/man.blend#anim:Walk",
                               "asset://meshes/man.blend#anim:Left_claw" })
         project.Clip(clip, kSkeleton);
-    project.ScanEngineAssets();
+    project.MountEngineAssets();
     EditorDocuments documents(*project.Assets);
     AnimationPreviewWorkspace workspace(*project.Assets, documents.Sources, documents.Store, {}, project.Root);
     std::string error;

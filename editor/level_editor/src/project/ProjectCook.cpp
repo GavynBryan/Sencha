@@ -1,31 +1,23 @@
 #include "ProjectCook.h"
 
 #include "cook/CookedLeftovers.h"
-#include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
-#include "document/LevelConventions.h"
 #include "document/WorldDocument.h"
 #include "project/CookSession.h"
 #include "project/LoadableScenes.h"
-#include "project/ModuleComponents.h"
 #include "project/Project.h"
-#include "project/ProjectContentMount.h"
 #include "project/ProjectFiles.h"
+#include "project/ProjectToolContent.h"
 
-#include <app/Game.h>
-#include <app/GameDataAssets.h>
-#include <app/GameModuleLoader.h>
-#include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetPath.h>
 #include <core/json/JsonParser.h>
 #include <jobs/AsyncTaskQueue.h>
-#include <render/EngineMaterialShaders.h>
-#include <render/MaterialShaderCatalog.h>
 #include <zone/WorldPartitionManifest.h>
 
 #include <algorithm>
 #include <filesystem>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <ostream>
 #include <vector>
@@ -38,7 +30,7 @@ namespace
     std::vector<std::string> ScenesAGameCanAskFor(const ProjectDescriptor& project)
     {
         LoadableScenes scenes;
-        (void)scenes.Refresh(project.AssetsRoot(), project.ContentRootPaths());
+        (void)scenes.Refresh(project.AssetsRoot(), project.ContentFolders());
         return { scenes.Paths().begin(), scenes.Paths().end() };
     }
 
@@ -152,40 +144,22 @@ ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::s
         return ProjectCookResult::CouldNotStart;
     }
 
-    // Stays loaded until the process ends: everything below holds its types.
-    LoadedModule game;
-    if (!project.GameModulePath.empty())
+    std::string error;
+    const std::unique_ptr<ProjectToolContent> content = ProjectToolContent::Load(project, logging, error);
+    if (content == nullptr)
     {
-        std::string error;
-        game = GameModuleLoader{}.Load(project.GameModulePath, &error);
-        if (!game.IsValid())
-        {
-            out << "could not load the game module '" << project.GameModulePath << "': " << error << '\n';
-            return ProjectCookResult::CouldNotStart;
-        }
-    }
-
-    // Lends the module's components to every scene loaded below, while held.
-    const ModuleComponents components(game.Instance);
-    MaterialShaderCatalog materialShaders;
-    RegisterEngineMaterialShaders(materialShaders);
-    RuntimeAssets assets(logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
-    assets.Materials.UseShaders(materialShaders);
-    RegisterLevelConventionsData(assets.DataTypes, assets.DataSchemas);
-    if (game.IsValid())
-    {
-        RegisterGameDataAssets(*game.Instance, assets);
-        game.Instance->OnRegisterMaterialShaders(materialShaders);
+        out << error << '\n';
+        return ProjectCookResult::CouldNotStart;
     }
     std::vector<FileLock> cookedFoldersInUse =
-        ClearAndHoldCookedFolders(project.ContentRootPaths(), logging.GetLogger<CookSession>());
-    const bool imported = MountEngineAndProjectContent(project, assets, logging);
+        ClearAndHoldCookedFolders(project.ContentFolders(), logging.GetLogger<CookSession>());
+    const bool imported = content->Mount();
     if (!imported)
         out << "failed: the project's content did not all import and mount; the log says what\n";
 
     AsyncTaskQueue tasks(0);
     WorldDocument nothingOpen(logging, WorldDocument::UserState::Ignored);
-    CookSession cook(logging, tasks, nothingOpen, &project, &assets);
+    CookSession cook(logging, tasks, nothingOpen, &project, &content->Assets());
 
     cook.SetSceneObserver([&out, root = project.AssetsRoot()](const EditorDocument& scene) {
         const std::filesystem::path file(std::string(scene.GetDisplayName()));
@@ -196,7 +170,7 @@ ProjectCookResult CookProject(ProjectDescriptor& project, std::span<const std::s
     if (cooked) // so that what is packaged next holds nothing this cook replaced
     {
         cookedFoldersInUse.clear();
-        cookedFoldersInUse = ClearAndHoldCookedFolders(project.ContentRootPaths(), logging.GetLogger<CookSession>());
+        cookedFoldersInUse = ClearAndHoldCookedFolders(project.ContentFolders(), logging.GetLogger<CookSession>());
     }
     return cooked && imported ? ProjectCookResult::Cooked : ProjectCookResult::SceneFailed;
 }

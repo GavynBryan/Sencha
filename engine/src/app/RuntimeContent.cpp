@@ -6,7 +6,10 @@
 #include <app/Engine.h>
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
+#include <assets/runtime/ContentMount.h>
+#include <assets/runtime/ContentRoot.h>
 #include <assets/runtime/ContentVocabulary.h>
+#include <assets/runtime/EngineContentRoot.h>
 #include <audio/AudioSourceRuntime.h>
 #include <audio/MixFader.h>
 #include <audio/MusicPlayer.h>
@@ -131,11 +134,11 @@ RuntimeContent::~RuntimeContent()
 
 void RuntimeContent::Mount()
 {
-    for (const std::string& root : Host.Config().Runtime.ContentRoots)
+    for (const std::filesystem::path& root : RootsAGameMounts(Host.Config().Runtime.ContentRoots))
     {
-        const ContentRootPaths paths = ResolveContentRoot(root);
-        (void)MountContentRoot(paths, *Assets_);
-        MountedRoots.push_back(paths);
+        (void)MountContentRoot(root, *Assets_);
+        if (!IsPackageFile(root))
+            MountedFolders.push_back(root);
     }
 }
 
@@ -250,7 +253,7 @@ SceneSerializationContext& RuntimeContent::SceneContext()
     return *SceneContextState;
 }
 
-std::span<const ContentRootPaths> RuntimeContent::Roots() const
+std::span<const std::filesystem::path> RuntimeContent::LooseRoots() const
 {
-    return MountedRoots;
+    return MountedFolders;
 }

@@ -10,6 +10,7 @@
 #include <render/MeshTints.h>
 #include <zone/ResolvedLinks.h>
 #include <render/RenderLightCVars.h>
+#include <render/ViewScratchNeeds.h>
 #include <profiling/CpuScopeTimings.h>
 #include <profiling/RenderStats.h>
 #include <world/transform/TransformComponents.h>
@@ -25,6 +26,7 @@
 #include <render/feature/FluidRippleRenderFeature.h>
 #include <render/feature/MeshRenderFeature.h>
 #include <render/feature/MirroredMeshRenderFeature.h>
+#include <render/feature/PolishedMeshRenderFeature.h>
 #include <render/feature/OutlineRenderFeature.h>
 #include <render/feature/OutputRenderFeature.h>
 #include <render/feature/ParticleMeshRenderFeature.h>
@@ -81,12 +83,6 @@ namespace
     [[nodiscard]] std::uint32_t ReadMaxShadowedLightImages(const ConsoleRegistry* console)
     {
         return ReadLightImageCount(console, "render.light_images.max_shadowed", kDefaultShadowedLightImages);
-    }
-
-    [[nodiscard]] std::uint32_t ReadReflectionFacesPerFrame(const ConsoleRegistry* console)
-    {
-        const double value = ReadCVarDouble(console, "render.reflections.faces_per_frame", 1.0);
-        return std::isnan(value) ? 1u : static_cast<std::uint32_t>(std::clamp(value, 0.0, double{ kReflectionCubeFaces }));
     }
 
     [[nodiscard]] LinkedViewSurfaceLook ReadLinkedViewLook(const ConsoleRegistry* console)
@@ -195,13 +191,19 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
         FeatureRegistration{ .Id = kMesh, .DependsOn = kMeshDeps });
 
     static constexpr std::string_view kBlendedMeshes = "runtime_blended_meshes";
-    static constexpr std::array<std::string_view, 1> kBlendedMeshDeps{ kMesh };
+    static constexpr std::string_view kPolishedMeshes = "runtime_polished_meshes";
+    static constexpr std::array<std::string_view, 1> kDrawnThroughMeshDeps{ kMesh };
+    // What is seen through glass or water has its reflections first.
+    static constexpr std::array<std::string_view, 2> kBlendedMeshDeps{ kMesh, kPolishedMeshes };
+    graphics.MainRenderer.StageFeature(
+        std::make_unique<PolishedMeshRenderFeature>(main, *mesh),
+        FeatureRegistration{ .Id = kPolishedMeshes, .DependsOn = kDrawnThroughMeshDeps });
     BlendedMeshRenderFeature* blendedMeshes = graphics.MainRenderer.StageFeature(
         std::make_unique<BlendedMeshRenderFeature>(main, *mesh),
         FeatureRegistration{ .Id = kBlendedMeshes, .DependsOn = kBlendedMeshDeps });
     graphics.MainRenderer.StageFeature(
         std::make_unique<MirroredMeshRenderFeature>(main, *mesh),
-        FeatureRegistration{ .Id = "runtime_mirrored_meshes", .DependsOn = kBlendedMeshDeps });
+        FeatureRegistration{ .Id = "runtime_mirrored_meshes", .DependsOn = kDrawnThroughMeshDeps });
 
     // Takes the mesh feature's pass by reference, and writes its mask before the
     // post feature so the frame it leaves behind is the one the chain sees.
@@ -279,7 +281,13 @@ bool DefaultRenderPipeline::AddMeshRenderFeature(GraphicsServices& graphics)
     // Optional work, so after every view that takes frame scratch before the scene.
     static constexpr std::array<std::string_view, 2> kReflectionDeps{ kShadow, kLinkedViewScenes };
     ReflectionCaptureFeature* reflections = graphics.MainRenderer.StageFeature(
-        std::make_unique<ReflectionCaptureFeature>(Reflections, main, bindings),
+        std::make_unique<ReflectionCaptureFeature>(
+            Reflections,
+            [&main](std::uint64_t uniformAlignment) {
+                const std::size_t mostSurfaces = main.FlatApertures.size() + kMaxLinkedViews;
+                return ScratchNeedsOf(main, mostSurfaces, uniformAlignment).Whole();
+            },
+            bindings),
         FeatureRegistration{ .Id = "runtime_reflections", .DependsOn = kReflectionDeps });
     reflections->SetContent({ sky, mesh });
 
@@ -524,32 +532,17 @@ void DefaultRenderPipeline::ExtractReflections(const World& world, const Storage
             .Main = main,
             .Shadows = Residency,
             .Probes = &ProbeVolumes,
-            .FacesPerFrame = ReadReflectionFacesPerFrame(Console),
+            .FacesPerFrame = EngineConsoleBuiltins::ReadReflectionFacesPerFrame(Console),
             .Seconds = seconds,
         },
         Reflections);
 
-    ReflectionExtraction.AppendPictured(visible, Reflections.Schedule, ViewDrawn::AfterTheJob, main.Lights);
+    const ReflectionCapturePlanner& pictures = ReflectionExtraction.Planner();
+    pictures.AppendPictured(visible, Reflections.Schedule, ViewDrawn::AfterTheJob, main.Lights);
     const std::span<RenderViewFrame> linked = Views.Linked();
     for (std::size_t slot = 0; slot < linked.size(); ++slot)
-        ReflectionExtraction.AppendPictured(Extraction.PartitionsOf(slot), Reflections.Schedule,
-                                            ViewDrawn::BeforeTheJob, linked[slot].Lights);
-
-    ReportVolumesWithoutCube(Reflections.Schedule.VolumesWithoutSlot());
-}
-
-void DefaultRenderPipeline::ReportVolumesWithoutCube(std::uint32_t volumes)
-{
-    if (Instrumentation != nullptr && Instrumentation->Stats != nullptr)
-        Instrumentation->Stats->ReflectionVolumesWithoutCube = volumes;
-    const RepeatedFailureLog::Report report = VolumesWithoutCubeLog.EndPeriod(volumes);
-    if (Log == nullptr)
-        return;
-    if (report.Started)
-        Log->Warn("Reflection volumes without a picture: {} past the {} nearest the camera; counting until none are",
-                  volumes, kMaxReflectionCubes);
-    if (report.Ended.has_value())
-        Log->Info("Every reflection volume has a picture again after {} frames", report.Ended->Periods);
+        pictures.AppendPictured(Extraction.PartitionsOf(slot), Reflections.Schedule, ViewDrawn::BeforeTheJob,
+                                linked[slot].Lights);
 }
 
 void DefaultRenderPipeline::PublishEmptyFrameOutputs()
@@ -618,6 +611,7 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
         ApplyRendererTunables(Console, main.Lights);
         main.CopiesSceneColor = ReadCVarBool(Console, "render.refraction", true);
         main.MirrorsSceneOnScreen = ReadCVarBool(Console, "render.reflections.on_screen", true);
+        main.PolishedMirrorsSceneOnScreen = ReadCVarBool(Console, "render.reflections.polished_on_screen", true);
         Extraction.ExtractLights(world, ctx.Partitions, main, &ProbeVolumes);
         OutputTransformParams authored;
         ApplyOutputTransformCVars(Console, authored);

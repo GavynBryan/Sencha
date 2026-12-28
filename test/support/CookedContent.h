@@ -15,14 +15,14 @@
 inline void ListAndMount(const std::filesystem::path& root, RuntimeAssets& assets, LoggingProvider& logging)
 {
     (void)RefreshContentManifest(root, logging.GetLogger<RuntimeAssets>());
-    (void)MountContentRoot(ResolveContentRoot(root), assets);
+    (void)MountContentRoot(root, assets);
 }
 
 // What a game started now would find in a root, which is what its manifest lists.
 [[nodiscard]] inline AssetRegistry MountedByAGame(const std::filesystem::path& root, LoggingProvider& logging)
 {
     AssetRegistry game(logging);
-    (void)MountContentRoot(ResolveContentRoot(root), game, BuiltinAssetKindRegistry(), logging);
+    (void)MountContentRoot(root, game, BuiltinAssetKindRegistry(), logging);
     return game;
 }
 
@@ -31,6 +31,6 @@ inline bool ImportAndMount(const std::string& root, const AssetImporterRegistry&
                            LoggingProvider& logging, ImportOnDemandStats* stats = nullptr)
 {
     const bool imported = ImportAssetsOnDemand(root, importers, logging, stats);
-    (void)MountContentRoot(ResolveContentRoot(root), registry, BuiltinAssetKindRegistry(), logging);
+    (void)MountContentRoot(root, registry, BuiltinAssetKindRegistry(), logging);
     return imported;
 }

@@ -49,7 +49,7 @@ public:
     OptionsScreenHost()
     {
         Packages.Write("list", kListMarkup, kListStyle);
-        Content = std::make_unique<ShippedUiContent>(std::vector{ Packages.PathString() });
+        Content = std::make_unique<ShippedUiContent>(std::vector<std::filesystem::path>{ Packages.PathString() });
         Surface = Ui().CreateSurface("shell", RenderExtent{ 1280, 720 });
         Menu = std::make_unique<PauseMenu>(Ui(), Surface, Pause, Router);
 

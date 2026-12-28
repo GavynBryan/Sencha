@@ -155,7 +155,7 @@ TEST_F(WorldCookTest, CooksTwoZoneWorldToCookedManifest)
 
         // What a game finds of it, which looks nowhere but in the content manifest.
         AssetRegistry game(Logging);
-        ASSERT_EQ(MountContentRoot(ResolveContentRoot(Root), game, BuiltinAssetKindRegistry(), Logging).Error, "");
+        ASSERT_EQ(MountContentRoot(Root, game, BuiltinAssetKindRegistry(), Logging).Error, "");
         EXPECT_NE(game.FindByPath("asset://worlds/test.swmap"), nullptr);
         for (const ZoneHeader& zone : manifest.Zones)
             EXPECT_NE(game.FindByPath(zone.CookedSceneRef.Path), nullptr) << zone.CookedSceneRef.Path;

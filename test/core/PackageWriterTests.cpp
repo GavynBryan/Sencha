@@ -19,7 +19,7 @@ namespace
     {
         MemoryPackage package;
         std::string error;
-        EXPECT_FALSE(WritePackage(runs, kDefaultPackageVolumeBytes, package, error));
+        EXPECT_FALSE(WritePackage({ .Runs = runs }, kDefaultPackageVolumeBytes, package, error));
         return error;
     }
 
@@ -54,7 +54,7 @@ TEST(PackageWriter, BlobsStandInTheOrderOfTheRuns)
 {
     std::vector<std::uint64_t> hashes;
     for (const PackagedRun& run : ThreeRuns())
-        for (const PackagedAsset& asset : run)
+        for (const ContentRootAsset& asset : run)
             hashes.push_back(asset.Entry.ContentHash);
     std::vector<std::uint64_t> packaged;
     for (const PackageBlob& blob : Packaged(ThreeRuns()).Table().Blobs)
@@ -69,7 +69,7 @@ TEST(PackageWriter, SameBytesUnderTwoPathsAreStoredOnce)
                                          { AssetOf("asset://two", same), AssetOf("asset://three", NoiseBytes(2000, 4)) } };
     MemoryPackage package;
     std::string error;
-    const std::optional<PackageReport> report = WritePackage(runs, kDefaultPackageVolumeBytes, package, error);
+    const std::optional<PackageReport> report = WritePackage({ .Runs = runs }, kDefaultPackageVolumeBytes, package, error);
     ASSERT_TRUE(report) << error;
     EXPECT_EQ(report->Assets, 3u);
     EXPECT_EQ(report->Blobs, 2u);
@@ -166,7 +166,7 @@ TEST(PackageWriter, ReportsTheSizeOfEachVolume)
 {
     MemoryPackage package;
     std::string error;
-    const std::optional<PackageReport> report = WritePackage(ThreeRuns(), 4000, package, error);
+    const std::optional<PackageReport> report = WritePackage({ .Runs = ThreeRuns() }, 4000, package, error);
     ASSERT_TRUE(report) << error;
     ASSERT_EQ(report->VolumeSizes.size(), package.Volumes.size());
     for (std::size_t volume = 0; volume < package.Volumes.size(); ++volume)
@@ -178,26 +178,26 @@ TEST(PackageWriter, NamesTheAssetItCannotPackage)
     EXPECT_NE(ErrorOf({ { AssetOf("asset://a", {}) }, { AssetOf("asset://a", {}) } }).find("'asset://a' is listed twice"),
               std::string::npos);
 
-    PackagedAsset stale = AssetOf("asset://stale", NoiseBytes(10, 11));
+    ContentRootAsset stale = AssetOf("asset://stale", NoiseBytes(10, 11));
     stale.Content = MemoryContent(NoiseBytes(10, 12));
     EXPECT_NE(ErrorOf({ { stale } }).find("'asset://stale' is not what the content manifest says"), std::string::npos);
 
-    PackagedAsset missing = AssetOf("asset://missing", {});
+    ContentRootAsset missing = AssetOf("asset://missing", {});
     missing.Content = nullptr;
     EXPECT_NE(ErrorOf({ { missing } }).find("'asset://missing' could not be read"), std::string::npos);
 }
 
 TEST(PackageWriter, FinishesAPackageOnceAndAFailedOneNever)
 {
-    PackagedAsset missing = AssetOf("asset://missing", {});
+    ContentRootAsset missing = AssetOf("asset://missing", {});
     missing.Content = nullptr;
-    const PackagedAsset good = AssetOf("asset://good", NoiseBytes(10, 13));
+    const ContentRootAsset good = AssetOf("asset://good", NoiseBytes(10, 13));
     EXPECT_EQ(Packaged({ { good } }).TimesFinished, 1);
     for (const PackagedRun& run : { PackagedRun{ missing }, PackagedRun{ good, missing } })
     {
         MemoryPackage package;
         std::string error;
-        EXPECT_FALSE(WritePackage(std::span(&run, 1), 1, package, error));
+        EXPECT_FALSE(WritePackage({ .Runs = { run } }, 1, package, error));
         EXPECT_EQ(package.TimesFinished, 0);
     }
 }
@@ -217,13 +217,13 @@ TEST(PackageWriter, AnOutputThatFailsFailsThePackage)
     };
     MemoryPackage whole;
     std::string error;
-    ASSERT_TRUE(WritePackage(ThreeRuns(), 4000, whole, error));
+    ASSERT_TRUE(WritePackage({ .Runs = ThreeRuns() }, 4000, whole, error));
     for (int writes = 0; writes < 12; ++writes)
     {
         FullDisk disk;
         disk.Left = writes;
         error.clear();
-        EXPECT_FALSE(WritePackage(ThreeRuns(), 4000, disk, error)) << writes;
+        EXPECT_FALSE(WritePackage({ .Runs = ThreeRuns() }, 4000, disk, error)) << writes;
         EXPECT_NE(error.find("could not be written"), std::string::npos) << writes;
     }
 }
@@ -234,7 +234,7 @@ TEST(PackageWriter, AnAssetMayBeAsLargeAsTheLimitAndNoLarger)
     {
     public:
         explicit Zeros(std::size_t size) : Size(size) {}
-        [[nodiscard]] bool Read(std::vector<std::byte>& out) const override
+        [[nodiscard]] bool Read(std::vector<std::byte>& out, std::string&) const override
         {
             out.assign(Size, std::byte{});
             return true;
@@ -242,7 +242,7 @@ TEST(PackageWriter, AnAssetMayBeAsLargeAsTheLimitAndNoLarger)
         std::size_t Size;
     };
     const auto zeros = [](std::size_t size) {
-        return PackagedAsset{ .Entry = { .Path = "asset://large",
+        return ContentRootAsset{ .Entry = { .Path = "asset://large",
                                          .Type = AssetType::Data,
                                          .ContentHash = HashBytes64(std::vector<std::byte>(size)),
                                          .Blob = {} },

@@ -151,7 +151,7 @@ public:
         // writing this slot where the surface passes the scene's depth.
         std::uint8_t OutlineStyleSlot = 0;
     };
-    // The totals of one DrawOpaqueThenDecals, DrawMirrored or DrawBlended, counted by run.
+    // The totals of one of the draws below, counted by run.
     struct DrawStats
     {
         uint32_t QueueItems = 0;
@@ -176,13 +176,19 @@ public:
     // What the blended items mirror, by their shaders' mirrored stages, into a scope with no depth. Comes between the
     // other two, on scratch DrawBlended can spare: without it nothing draws, which only the scratch counts.
     DrawStats DrawMirrored(const FrameContext& frame, const DrawContext& ctx);
-    // Both, for a host that draws its whole scene in one scope.
+    // What the polished opaque items mirror on screen, by their shaders' polished stages, added over them. Comes
+    // before DrawBlended, on scratch that can spare. Without the scene's depth and copy to read nothing draws.
+    DrawStats DrawPolished(const FrameContext& frame, const DrawContext& ctx);
+    // Opaque, decals and blended, for a host that draws its whole scene in one scope.
     void Draw(const FrameContext& frame, std::span<const DrawContext> queues);
 
     // What the blended items' material shaders read of the scene. Nothing while a debug view is
     // up: those draw no material shader, and write depth.
     [[nodiscard]] static SceneReads BlendedReadsOfScene(const RenderQueue& queue, const MaterialCache& materials,
                                                         const RenderLightSet& lights);
+    // What DrawPolished would read of it: nothing where no item is polished, or no room is there to reflect.
+    [[nodiscard]] static SceneReads PolishedReadsOfScene(const RenderQueue& queue, const MaterialCache& materials,
+                                                         const RenderLightSet& lights);
 
     // A frame's outline queues, lowest priority first, inside the mask's scope that
     // RecordOutlineMask opens. The runtime feature and an editor view share it.
@@ -278,11 +284,10 @@ private:
                                             const Material& material, const RenderQueueItem& item, MeshLayer layer);
     [[nodiscard]] VkPipeline MaterialShaderPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
                                                     MaterialShaderId id, const RenderQueueItem& item, MeshLayer layer);
-    // One that clips itself is needed for an item cut by a plane, unless the pass cuts without the shader's help.
+    // Whether a fragment stage that does not discard behind the item's plane still draws only what is before it.
+    [[nodiscard]] bool CutsWithoutFragmentStage(const RenderQueueItem& item) const;
     [[nodiscard]] bool DrawsWithMaterialShader(const Material& material, const RenderQueueItem& item) const;
     [[nodiscard]] bool HasMirroredStage(const DrawContext& ctx, const RenderQueueItem& item) const;
-    [[nodiscard]] VkPipeline MirroredStagePipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
-                                                   MaterialShaderId id, const RenderQueueItem& item);
     void ReleaseMaterialShaderFamilies();
 
     VulkanBufferService* Buffers = nullptr;
@@ -399,6 +404,37 @@ private:
     };
     // [LightImages][Reflections] of a MeshDrawVariant.
     std::array<LayerPipelinesByReflections, kLightImageVariantCount> ShadedPipelines;
+    // A fragment stage that draws surfaces a second time, for something of its own, where another stage shades them.
+    struct SecondStage
+    {
+        ShaderHandle Fragment;
+        LayerPipelines Pipelines;
+        bool Failed = false;
+    };
+    // What one is built from.
+    struct SecondStageSource
+    {
+        std::string_view Name;
+        std::span<const std::uint32_t> FragmentSpirv;
+        ShaderHandle Vertex;
+        MeshLayer Layer = MeshLayer::Opaque;
+        // How its pipelines differ from those that shade the layer.
+        void (*AdjustState)(GraphicsPipelineDesc& desc) = nullptr;
+        std::string_view FailureConsequence;
+    };
+    [[nodiscard]] VkPipeline SecondStagePipeline(const FrameContext& frame, SecondStage& stage,
+                                                 const SecondStageSource& source, const RenderQueueItem& item);
+    [[nodiscard]] VkPipeline MirroredPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
+                                              const Material& material, const RenderQueueItem& item);
+    [[nodiscard]] VkPipeline PolishedPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
+                                              const Material& material, const RenderQueueItem& item);
+    using PipelineOfMaterial = VkPipeline (MeshForwardPass::*)(const FrameContext&, const MaterialShaderCatalog&,
+                                                               const Material&, const RenderQueueItem&);
+    // SecondStageOrder over `items`, a draw for each of SecondStageRuns, on scratch DrawBlended can spare.
+    DrawStats DrawSecondStage(const FrameContext& frame, const DrawContext& ctx, std::span<const RenderQueueItem> items,
+                              PipelineOfMaterial pipelineOf);
+    // Of materials without a shader of their own.
+    SecondStage BuiltInPolished;
     // Cull and mask axes, the same two the debug families vary over.
     ByClip<kDebugPipelineCount> OutlineMaskPipelines;
     // Discarding behind a plane needs the fragment code, so without clip distances a
@@ -410,17 +446,15 @@ private:
         std::array<ShaderHandle, kClipVariantCount> Vertex;
         LayerPipelinesByReflections Pipelines;
         bool Failed = false;
-        // Of a shader with a mirrored stage. If it fails, the surface mirrors only the ambient light.
-        ShaderHandle MirroredFragment;
-        ByClip<kOverOpaquePipelineCount> MirroredPipelines;
-        bool MirroredFailed = false;
+        SecondStage Mirrored;
+        SecondStage Polished;
     };
     std::vector<MaterialShaderFamily> MaterialShaderFamilies;
-    // Null for an id the catalog does not have.
+    // Null where the built-in shading draws instead: the catalog does not have the shader, or it did not build.
     [[nodiscard]] MaterialShaderFamily* MaterialFamilyOf(const MaterialShaderCatalog& shaders, MaterialShaderId id);
     // Makes the module on first use. False when it could not be made.
-    [[nodiscard]] bool EnsureStage(ShaderHandle& stage, const std::vector<std::uint32_t>& spirv,
-                                   const std::string& name) const;
+    [[nodiscard]] bool EnsureStage(ShaderHandle& stage, std::span<const std::uint32_t> spirv,
+                                   std::string_view name) const;
     // The shader's own vertex stage, or the mesh's where it has none.
     [[nodiscard]] ShaderHandle MaterialVertexStage(MaterialShaderFamily& family, const MaterialShaderType& type,
                                                    std::size_t inPart);
@@ -429,6 +463,9 @@ private:
     // the per-view sort does not reallocate.
     std::vector<std::uint32_t> TransparentOrder;
     std::vector<std::uint64_t> TransparentKeys;
+    // What a DrawSecondStage draws, kept for the same reason.
+    std::vector<std::uint32_t> SecondStageOrder;
+    std::vector<RenderQueueRun> SecondStageRuns;
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     // The debug families carry the cull and alpha-mask axes and drop the
     // lit/unlit one -- the channel itself is a frame-uniform value, not a
@@ -448,8 +485,8 @@ private:
     std::vector<SortedMeshLayer> DecalsByQueue;
     std::vector<DecalStretch> DecalStretches;
     std::vector<uint32_t> DecalsTaken;
-    // Frame scratch those queues' decals and what is mirrored leave free, for the blended items drawn after them.
+    // Frame scratch those queues' decals and the second stages leave free, for the blended items drawn after them.
     ScratchNeed RoomKeptForBlended{};
-    // The DrawOpaqueThenDecals, DrawMirrored or DrawBlended being recorded.
+    // Of the draw being recorded.
     DrawStats Stats;
 };

@@ -24,11 +24,13 @@
 // The FPS module run headless on one of its levels, through the real module
 // path, with `Probe` registered on the engine. `prepare` sets the probe up
 // before the run and `read` takes what it saw while the engine still exists.
+// `adjust` has the last word on the configuration.
 //=============================================================================
 #if defined(TEST_FPS_MODULE_PATH)
 template <typename Probe>
 void RunFpsLevel(LevelReference level, double framesPerSecond, const std::function<void(Probe&)>& prepare,
-                 const std::function<void(const Probe&)>& read, int jobWorkers = -1)
+                 const std::function<void(const Probe&)>& read, int jobWorkers = -1,
+                 const std::function<void(EngineRuntimeConfig&)>& adjust = {})
 {
     SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
     GameModuleLoader loader;
@@ -50,6 +52,9 @@ void RunFpsLevel(LevelReference level, double framesPerSecond, const std::functi
     // What a probe decides after one tick reaches the next, even at a frame rate no higher than the tick rate.
     config.Runtime.MaxFixedTicksPerFrame = 1;
     TasksOnTheFrame::Configure(config.Runtime);
+    if (adjust)
+        adjust(config.Runtime);
+    const bool tasksHaveThreads = config.Runtime.AsyncTaskThreadCount > 0;
     config.Console.UiEnabled = false;
     config.Debug.ConsoleLogging = false;
 
@@ -59,7 +64,8 @@ void RunFpsLevel(LevelReference level, double framesPerSecond, const std::functi
     engine.emplace(std::move(config));
     engine->SetStartupScript(std::move(startup));
     StepFramesAtTheTargetRate(*engine);
-    TasksOnTheFrame::Register(*engine);
+    if (!tasksHaveThreads)
+        TasksOnTheFrame::Register(*engine);
     Probe& probe = engine->Schedule().Register<Probe>();
     probe.Host = &*engine;
     prepare(probe);

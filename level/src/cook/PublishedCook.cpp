@@ -23,9 +23,9 @@
 
 namespace
 {
-std::filesystem::path CookedFile(const ContentRootPaths& root, std::string_view assetPath)
+std::filesystem::path CookedFile(const std::filesystem::path& root, std::string_view assetPath)
 {
-    return root.Cooked / ContentRelativePath(assetPath);
+    return root / kCookedCacheDirName / ContentRelativePath(assetPath);
 }
 
 // Absent when no cook published it, and, once logged, when its file cannot be read.
@@ -57,50 +57,41 @@ std::vector<std::string> ScenesLoadedBy(const WorldPartitionManifest& world)
     return scenes;
 }
 
-// Every asset a published scene names, cooked with it or authored. Absent when its file cannot be read.
-std::optional<std::vector<std::string>> AssetsNamedBy(const std::filesystem::path& scene)
+// What a published scene names, cooked with it or authored. Absent when its file cannot be read.
+std::optional<std::vector<AssetRef>> AssetsNamedIn(const std::filesystem::path& scene)
 {
     std::vector<std::byte> bytes;
-    SmapContents named;
-    if (!ReadFileBytes(scene, bytes) || !ReadSmapMetadata(bytes, named))
+    SmapContents contents;
+    if (!ReadFileBytes(scene, bytes) || !ReadSmapMetadata(bytes, contents))
         return std::nullopt;
-    std::vector<std::string> assets;
-    for (const SmapDependency& dependency : named.Dependencies)
-        assets.push_back(dependency.Path);
-    if (named.Sidecars.Collision)
-        assets.push_back(named.Sidecars.Collision->Shape.Path);
-    for (const std::optional<AssetRef>& sidecar :
-         { named.Sidecars.Probes, named.Sidecars.Navigation, named.Sidecars.Acoustics })
-        if (sidecar)
-            assets.push_back(sidecar->Path);
-    return assets;
+    return AssetsNamedBy(contents);
 }
 
 // The id the index gives a published file, which it will go by once the root is mounted again.
-void AssignRecordedId(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& file)
+void AssignRecordedId(const std::filesystem::path& root, RuntimeAssets& assets, const std::filesystem::path& file)
 {
     CookedCacheIndex index;
-    if (!CookedCacheIndex::LoadFromFile((root.Cooked / kCookedCacheIndexFileName).generic_string(), index))
+    if (!CookedCacheIndex::LoadFromFile((root / kCookedCacheDirName / kCookedCacheIndexFileName).generic_string(), index))
         return;
-    const std::string path = AssetPathOf(file.lexically_relative(root.Cooked).generic_string());
+    const std::string path = AssetPathOf(file.lexically_relative(root / kCookedCacheDirName).generic_string());
     for (const auto& [key, entry] : index.Entries())
         for (const CookedArtifact& artifact : entry.Artifacts)
             if (artifact.Path == path)
-                (void)assets.Registry.AssignIdFromMount(path, artifact.Id, assets.Registry.MountHolding(root.Authored));
+                (void)assets.Registry.AssignIdFromMount(path, artifact.Id, assets.Registry.MountHolding(root));
 }
 
 // A file a cook wrote, as the stack reads it from now on: registered by its
 // location when it is new, and replaced in place where the stack holds it already.
-void MountCookedFile(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& file)
+void MountCookedFile(const std::filesystem::path& root, RuntimeAssets& assets, const std::filesystem::path& file)
 {
     std::error_code ec;
-    const std::filesystem::path relative = std::filesystem::relative(file, root.Cooked, ec);
+    const std::filesystem::path relative = std::filesystem::relative(file, root / kCookedCacheDirName, ec);
     if (ec || relative.empty())
         return; // the cache went away under the cook: nothing to resolve
     const std::string path = AssetPathOf(relative.generic_string());
     (void)RegisterAssetFile(path, file, assets.Registry, assets.Assets.Kinds());
     const AssetRecord* record = assets.Registry.FindByPath(path);
-    if (record == nullptr || record->Mount != assets.Registry.MountHolding(root.Authored)
+    if (record == nullptr || record->Mount != assets.Registry.MountHolding(root)
         || !assets.Assets.IsResident(path, record->Type))
         return; // nothing holds what this file says
     if (IAssetStager* stager = assets.Assets.LoaderFor(record->Type); stager != nullptr)
@@ -133,7 +124,7 @@ std::filesystem::path StandaloneCookScenePath(const std::filesystem::path& asset
 
 std::filesystem::path CookedWorldPath(const std::filesystem::path& assetsRoot, std::string_view worldStem)
 {
-    return CookedFile(ResolveContentRoot(assetsRoot),
+    return CookedFile(assetsRoot,
                       CookedAssetOf({ .Kind = LevelKind::World, .Name = std::string(worldStem) }).Path);
 }
 
@@ -150,7 +141,7 @@ std::filesystem::path WorldCookScenePath(const std::filesystem::path& assetsRoot
         const ZoneHeader* header = FindZoneHeader(*world, *zone);
         scene = header != nullptr ? header->CookedSceneRef : AssetRef{};
     }
-    return scene.IsValid() ? CookedFile(ResolveContentRoot(assetsRoot), scene.Path) : std::filesystem::path();
+    return scene.IsValid() ? CookedFile(assetsRoot, scene.Path) : std::filesystem::path();
 }
 
 std::optional<std::set<std::filesystem::path>> FilesAPublishedWorldLoads(const std::filesystem::path& assetsRoot,
@@ -164,16 +155,15 @@ std::optional<std::set<std::filesystem::path>> FilesAPublishedWorldLoads(const s
     const std::optional<WorldPartitionManifest> world = ReadPublishedWorld(assetsRoot, worldStem, log);
     if (!world)
         return std::nullopt;
-    const ContentRootPaths root = ResolveContentRoot(assetsRoot);
     for (const std::string& scene : ScenesLoadedBy(*world))
     {
-        std::optional<std::vector<std::string>> assets = AssetsNamedBy(CookedFile(root, scene));
+        std::optional<std::vector<AssetRef>> assets = AssetsNamedIn(CookedFile(assetsRoot, scene));
         if (!assets)
             return std::nullopt;
-        assets->push_back(scene);
-        for (const std::string& asset : *assets)
+        assets->push_back({ .Path = scene });
+        for (const AssetRef& asset : *assets)
         {
-            loaded.insert(std::filesystem::weakly_canonical(CookedFile(root, asset), ec));
+            loaded.insert(std::filesystem::weakly_canonical(CookedFile(assetsRoot, asset.Path), ec));
             if (ec)
                 return std::nullopt;
         }
@@ -181,11 +171,11 @@ std::optional<std::set<std::filesystem::path>> FilesAPublishedWorldLoads(const s
     return loaded;
 }
 
-void MountCookedScene(const ContentRootPaths& root, RuntimeAssets& assets, const std::filesystem::path& scene)
+void MountCookedScene(const std::filesystem::path& root, RuntimeAssets& assets, const std::filesystem::path& scene)
 {
-    for (const std::string& asset : AssetsNamedBy(scene).value_or(std::vector<std::string>{}))
+    for (const AssetRef& asset : AssetsNamedIn(scene).value_or(std::vector<AssetRef>{}))
     {
-        const std::filesystem::path file = CookedFile(root, asset);
+        const std::filesystem::path file = CookedFile(root, asset.Path);
         std::error_code ec;
         if (std::filesystem::is_regular_file(file, ec))
             MountCookedFile(root, assets, file);
@@ -200,16 +190,15 @@ void MountCookedWorld(const std::filesystem::path& assetsRoot, RuntimeAssets& as
         assetsRoot, worldStem, logging.GetLogger<WorldPartitionManifest>());
     if (!world)
         return;
-    const ContentRootPaths root = ResolveContentRoot(assetsRoot);
     for (const std::string& scene : ScenesLoadedBy(*world))
-        MountCookedScene(root, assets, CookedFile(root, scene));
-    MountCookedFile(root, assets, CookedWorldPath(assetsRoot, worldStem));
-    AssignRecordedId(root, assets, CookedWorldPath(assetsRoot, worldStem));
+        MountCookedScene(assetsRoot, assets, CookedFile(assetsRoot, scene));
+    MountCookedFile(assetsRoot, assets, CookedWorldPath(assetsRoot, worldStem));
+    AssignRecordedId(assetsRoot, assets, CookedWorldPath(assetsRoot, worldStem));
 }
 
-void MountStandaloneCook(const ContentRootPaths& root, RuntimeAssets& assets, const DocumentCookResult& cook)
+void MountStandaloneCook(const std::filesystem::path& root, RuntimeAssets& assets, const DocumentCookResult& cook)
 {
-    const ContentMountId mount = assets.Registry.MountHolding(root.Authored);
+    const ContentMountId mount = assets.Registry.MountHolding(root);
     for (const std::string& path : cook.WithdrawnPaths)
         (void)assets.Registry.Unregister(path, mount);
     MountCookedScene(root, assets, cook.CookedScenePath);

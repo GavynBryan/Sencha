@@ -91,7 +91,7 @@ void LevelDocumentSource::DiscardDocument(std::string_view)
 std::string LevelDocumentSource::DocumentLabel(std::string_view) const
 {
     const WorldDocument& world = Workspace.World;
-    return world.IsWorld() ? std::string(world.WorldPath()) : std::string(world.FocusDocument().GetDisplayName());
+    return world.IsWorld() ? std::string(world.WorldPath()) : world.FocusDocument().PlaceInProject();
 }
 
 bool LevelDocumentSource::HoldsFile(const std::filesystem::path& file) const

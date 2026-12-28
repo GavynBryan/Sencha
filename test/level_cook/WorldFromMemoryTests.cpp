@@ -1,16 +1,12 @@
 // A cooked world loads and streams through whichever mount holds it. Its files are read into memory and
 // deleted first, so nothing here can be found by a path on disk.
 
+#include "CookedHalls.h"
 #include "ScriptedGame.h"
 
 #include "document/DocumentSerialization.h"
-#include "document/EditorDocument.h"
-#include "cook/WorldCook.h"
-#include "document/WorldDocument.h"
 
 #include "../support/CapturedLog.h"
-#include "../support/NavigationSettingsFixture.h"
-#include "../support/CookedContent.h"
 
 #include <app/Engine.h>
 #include <app/LevelChange.h>
@@ -23,10 +19,6 @@
 #include <core/assets/AssetRef.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/logging/LoggingProvider.h>
-#include <jobs/AsyncTaskQueue.h>
-#include <navigation/ZoneNavigation.h>
-#include <render/IrradianceVolumeComponent.h>
-#include <world/RuntimeWorld.h>
 #include <zone/CookedWorldFile.h>
 #include <zone/WorldPartitionManifest.h>
 
@@ -34,12 +26,9 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <filesystem>
-#include <fstream>
 #include <functional>
 #include <memory>
 #include <mutex>
-#include <random>
 #include <set>
 #include <string>
 #include <string_view>
@@ -48,8 +37,6 @@
 
 namespace
 {
-namespace fs = std::filesystem;
-
 constexpr std::string_view kWorldPath = "asset://worlds/test.swmap";
 
 // The path of every asset whose bytes were asked for, by any thread.
@@ -83,7 +70,7 @@ public:
     {
     }
 
-    [[nodiscard]] bool Read(std::vector<std::byte>& out) const override
+    [[nodiscard]] bool Read(std::vector<std::byte>& out, std::string&) const override
     {
         Reads->Add(Path);
         out = Bytes;
@@ -133,52 +120,24 @@ void Register(AssetRegistry& registry, const HeldContent& content, ContentMountI
         })) << asset.Path;
 }
 
-// A floor to stand on and light probes over it.
-void AddLitFloor(EditorDocument& document, float x)
+// What one cook of the halls published, and nothing of it left on disk.
+struct HeldHalls
 {
-    EditorScene& scene = document.GetScene();
-    scene.CreateBrush(Vec3d{ x, -0.5f, 5 }, Vec3d{ 5, 0.5f, 5 });
-    IrradianceVolumeComponent volume;
-    volume.HalfExtents = Vec3d(1.0f, 1.0f, 1.0f);
-    volume.CellSize = 1.0f;
-    scene.GetRegistry().Components.AddComponent(scene.CreateEntity(Vec3d{ x, 2, 5 }), volume);
-    document.MarkDirty();
-}
-
-// What one cook of a world with a world scene and two zones, 100 m apart, published.
-struct CookedHalls
-{
-    CookedHalls()
+    HeldHalls()
     {
-        RegisterDocumentSerializers();
-        const fs::path root = fs::temp_directory_path()
-            / ("sencha_world_from_memory_" + std::to_string(std::random_device{}()));
-        fs::remove_all(root);
-        fs::create_directories(root / "materials/dev");
-        std::ofstream(root / "materials/dev/gray.smat") << R"({"version": 2})";
-        WriteTestNavigationSettings(root);
-
+        const CookedHalls halls;
+        First = halls.First;
+        Second = halls.Second;
         LoggingProvider logging;
-        WorldDocument world(logging);
-        world.NewWorld("Halls");
-        AddLitFloor(world.WorldSceneDocument(), 50);
-        First = world.FocusZone();
-        AddLitFloor(world.FocusDocument(), 5);
-        Second = world.AddZone(world.Manifest().Graphs[0].Id, "Second");
-        EXPECT_TRUE(world.SetZoneBounds(First, Aabb3d::FromMinMax(Vec3d{ 0, -1, 0 }, Vec3d{ 10, 4, 10 })));
-        EXPECT_TRUE(world.SetZoneBounds(Second, Aabb3d::FromMinMax(Vec3d{ 100, -1, 0 }, Vec3d{ 110, 4, 10 })));
-        EXPECT_TRUE(world.SetFocusZone(Second));
-        AddLitFloor(world.FocusDocument(), 105);
-        EXPECT_TRUE(world.SaveWorldAs((root / "test.sworld").string()));
-        const WorldCookResult cooked = CookWorld(world, root, logging, nullptr);
-        EXPECT_TRUE(cooked.Success) << cooked.Error;
-
         RuntimeAssets assets(logging, EditorSceneSerializers(), RuntimeAssets::ReferenceOnly{});
-        ListAndMount(root, assets, logging);
+        EXPECT_EQ(MountContentRoot(halls.Root, assets).Error, "");
         for (const auto& [path, record] : assets.Registry.Records())
-            if (std::vector<std::byte> bytes; record.SourceKind == AssetSourceKind::File && ReadAssetBytes(record, bytes))
+        {
+            std::vector<std::byte> bytes;
+            std::string why;
+            if (record.SourceKind == AssetSourceKind::File && ReadAssetBytes(record, bytes, why))
                 Content.push_back({ record.Type, record.Id, path, std::move(bytes) });
-        fs::remove_all(root);
+        }
     }
 
     ZoneId First;
@@ -186,9 +145,9 @@ struct CookedHalls
     HeldContent Content;
 };
 
-const CookedHalls& Halls()
+const HeldHalls& Halls()
 {
-    static const CookedHalls halls;
+    static const HeldHalls halls;
     return halls;
 }
 
@@ -196,15 +155,9 @@ using MountInto = std::function<void(AssetRegistry&)>;
 
 CollisionCount RunOver(const MountInto& mount, ScriptedGame::Script script, int taskThreads = 1)
 {
-    return ScriptedGame::Run(
-        [taskThreads](EngineRuntimeConfig& config) {
-            config.ContentRoots.clear();
-            config.AsyncTaskThreadCount = taskThreads;
-            // Only the focus zone is wanted, and one that is not goes at once.
-            config.StreamingHopCount = 0;
-            config.StreamingLingerSeconds = 0.0;
-        },
-        std::move(script), [&](ScriptedGame& game) { mount(game.GetEngine().Content().Assets().Registry); });
+    return ScriptedGame::Run([taskThreads](EngineRuntimeConfig& config) { ConfigureHalls(config, {}, taskThreads); },
+                             std::move(script),
+                             [&](ScriptedGame& game) { mount(game.GetEngine().Content().Assets().Registry); });
 }
 
 // Registers `content` as its one mount's.
@@ -213,17 +166,6 @@ MountInto Alone(HeldContent content, std::shared_ptr<ReadPaths> reads = std::mak
     return [content = std::move(content), reads = std::move(reads)](AssetRegistry& registry) {
         Register(registry, content, registry.AddMount("memory/game").value(), reads);
     };
-}
-
-bool IsThere(ScriptedGame& game, ZoneId zone) { return game.GetEngine().World().FindZone(zone) != nullptr; }
-
-// One frame of a load, until `zone` is the only one there.
-bool HasSettledOn(ScriptedGame& game, ZoneId zone, ZoneId other)
-{
-    // With no task thread to do the work, this one does.
-    if (AsyncTaskQueue& tasks = game.GetEngine().Tasks(); tasks.WorkerCount() == 0)
-        (void)tasks.PumpWork();
-    return game.Level().PlayZone() == zone && game.Level().Residency() == LevelResidency::Resident && !IsThere(game, other);
 }
 
 class WorldFromMemoryOnTaskThreads : public ::testing::TestWithParam<int>
@@ -239,41 +181,15 @@ INSTANTIATE_TEST_SUITE_P(Mounts, WorldFromMemoryInMount, ::testing::Values(0u, 1
 
 TEST_P(WorldFromMemoryOnTaskThreads, ItsZonesStreamAsTheFocusMoves)
 {
-    const CookedHalls& halls = Halls();
+    const HeldHalls& halls = Halls();
     const auto reads = std::make_shared<ReadPaths>();
-    CapturedLog* log = nullptr;
-    std::vector<std::string> errors;
-    const std::vector<ZoneId> route{ halls.First, halls.Second, halls.First };
-    std::size_t reached = 0;
+    HallsWalk walk(halls.First, halls.Second);
+    const CollisionCount left =
+        RunOver(Alone(halls.Content, reads), [&](ScriptedGame& game) { return walk.Frame(game); }, GetParam());
 
-    const CollisionCount left = RunOver(
-        Alone(halls.Content, reads),
-        [&](ScriptedGame& game) {
-            LoadedLevel& level = game.Level();
-            if (!level.IsLoaded())
-            {
-                log = &game.GetEngine().Logging().AddSink<CapturedLog>();
-                EXPECT_TRUE(level.LoadWorld("test", halls.First).Succeeded());
-                EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 1, .Shapes = 1 })) << "its world scene's";
-            }
-            const ZoneId zone = route[reached];
-            if (!HasSettledOn(game, zone, zone == halls.First ? halls.Second : halls.First))
-                return ScriptedGame::Step::Again;
-            EXPECT_EQ(game.CountCollision(), (CollisionCount{ .Colliders = 2, .Shapes = 2 })) << "stop " << reached;
-            EXPECT_NE(FindZoneNavigation(game.GetEngine().World(), zone), nullptr) << "stop " << reached;
-            if (++reached < route.size())
-            {
-                EXPECT_TRUE(level.FocusZone(route[reached]).Succeeded());
-                return ScriptedGame::Step::Again;
-            }
-            errors = log->Errors();
-            return ScriptedGame::Step::Done;
-        },
-        GetParam());
-
-    EXPECT_EQ(reached, route.size());
+    EXPECT_TRUE(walk.Finished());
     EXPECT_EQ(left, CollisionCount{});
-    EXPECT_EQ(errors, std::vector<std::string>{});
+    EXPECT_EQ(walk.Complaints, std::vector<std::string>{});
     EXPECT_TRUE(std::ranges::any_of(halls.Content, [](const HeldAsset& a) { return a.Path.ends_with(".sprobe"); }));
     EXPECT_FALSE(reads->HasOneEndingWith(".sprobe")) << "nothing here draws with them";
     EXPECT_TRUE(reads->HasOneEndingWith(".scol"));

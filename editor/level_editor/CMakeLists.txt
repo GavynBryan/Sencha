@@ -43,6 +43,7 @@ list(APPEND LEVEL_AUTHORING_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/PendingDecal.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/BrushFaceHighlight.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/SceneRenderQueueBuilder.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/render/StillSurfaces.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/DocumentStage.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/DraftPreview.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/render/SceneSourceStage.cpp"

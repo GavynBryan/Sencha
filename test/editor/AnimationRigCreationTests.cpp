@@ -27,7 +27,7 @@ namespace
             Clip("asset://meshes/man.blend#anim:Idle", "asset://meshes/man.blend#skel:Man");
             Clip("asset://meshes/man.blend#anim:Walk", "asset://meshes/man.blend#skel:Man");
             Clip("asset://meshes/man.blend#anim:Left_claw", "asset://meshes/man.blend#skel:Man");
-            ScanEngineAssets();
+            MountEngineAssets();
             Clip("asset://meshes/dog.blend#anim:Sit", "asset://meshes/dog.blend#skel:Dog");
         }
     };

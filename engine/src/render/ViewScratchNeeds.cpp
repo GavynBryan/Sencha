@@ -59,21 +59,29 @@ ScratchNeed MirroredScratchNeed(std::size_t items, std::uint64_t uniformAlignmen
                                  uniformAlignment);
 }
 
-LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t surfaces, std::uint64_t uniformAlignment)
+LinkedViewScratchNeeds ScratchNeedsOf(const RenderQueue& queue, std::uint64_t uniformAlignment)
 {
     LinkedViewScratchNeeds needs;
     // The opaque items and the decals over them draw with one block.
     needs.Essential[PoolIndex(ScratchTag::ForwardViewUniforms)] = ViewBlockBytes(uniformAlignment);
-    needs.Essential[PoolIndex(ScratchTag::ForwardInstanceData)] = InstanceBytes(view.Queue.Opaque().size());
+    needs.Essential[PoolIndex(ScratchTag::ForwardInstanceData)] = InstanceBytes(queue.Opaque().size());
+    needs.Essential =
+        CombinedNeed(needs.Essential, BlendedScratchNeed(queue.Transparent().size(), uniformAlignment));
+    needs.Optional = DecalScratchNeed(queue.Decals().size());
+    return needs;
+}
+
+LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t surfaces, std::uint64_t uniformAlignment)
+{
+    LinkedViewScratchNeeds needs = ScratchNeedsOf(view.Queue, uniformAlignment);
     needs.Essential[PoolIndex(ScratchTag::LinkedViewSurfaces)] +=
         AlignedScratchBytes(surfaces * sizeof(LinkedViewSurfaceInstance), kStreamAlignment);
-    needs.Essential =
-        CombinedNeed(needs.Essential, BlendedScratchNeed(view.Queue.Transparent().size(), uniformAlignment));
-
-    needs.Optional = DecalScratchNeed(view.Queue.Decals().size());
     if (view.MirrorsSceneOnScreen)
         needs.Optional =
             CombinedNeed(needs.Optional, MirroredScratchNeed(view.Queue.Transparent().size(), uniformAlignment));
+    if (view.PolishedMirrorsSceneOnScreen && view.Lights.NeedsReflectionPipelines)
+        needs.Optional =
+            CombinedNeed(needs.Optional, MirroredScratchNeed(view.Queue.MayBePolishedCount(), uniformAlignment));
     // The last billboard reads a record past it as its next. The pass's view block shares the Optional pool.
     const std::size_t particles = view.Particles.Instances.empty() ? 0 : view.Particles.Instances.size() + 1;
     needs.Optional[PoolIndex(ScratchTag::ParticleInstances)] +=
@@ -83,15 +91,12 @@ LinkedViewScratchNeeds ScratchNeedsOf(const RenderViewFrame& view, std::size_t s
     return needs;
 }
 
-bool FitsBesideMainView(const ScratchRoom& room, const LinkedViewScratchNeeds& main,
-                        std::span<const RenderViewFrame> views, std::uint64_t uniformAlignment)
+bool FitsBeside(const ScratchRoom& room, const ScratchNeed& keptFree, std::span<const RenderViewFrame> views,
+                std::uint64_t uniformAlignment)
 {
-    ScratchNeed all = CombinedNeed(main.Essential, main.Optional);
+    ScratchNeed all = keptFree;
     for (const RenderViewFrame& view : views)
-    {
-        const LinkedViewScratchNeeds needs = ScratchNeedsOf(view, 0, uniformAlignment);
-        all = CombinedNeed(all, CombinedNeed(needs.Essential, needs.Optional));
-    }
+        all = CombinedNeed(all, ScratchNeedsOf(view, 0, uniformAlignment).Whole());
     return FitsScratch(room, all);
 }
 

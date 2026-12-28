@@ -12,6 +12,8 @@ bool DataResidentSync::Push(const DataDocument& document)
     std::erase_if(Waiting, [&](const WaitingPush& push) { return push.Document == &document; });
     if (!IsResident(document))
     {
+        // What it reached before was at the path it had then.
+        Reached.erase(&document);
         Waiting.push_back({ &document, document.CommittedGeneration() });
         States[&document] = { DataResidentStatus::Pending, {} };
         return false;
@@ -55,6 +57,7 @@ void DataResidentSync::Forget(const DataDocument& document)
 {
     std::erase_if(Waiting, [&](const WaitingPush& push) { return push.Document == &document; });
     States.erase(&document);
+    Reached.erase(&document);
 }
 
 void DataResidentSync::RestoreFromFile(const DataDocument& document)
@@ -96,5 +99,6 @@ bool DataResidentSync::Apply(const DataDocument& document)
         return false;
     }
     state = { DataResidentStatus::Current, {} };
+    Reached[&document] = Assets.Assets.TryAcquireLease(document.VirtualPath(), AssetType::Data);
     return true;
 }

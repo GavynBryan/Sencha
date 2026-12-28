@@ -274,7 +274,7 @@ TEST_F(LevelCookTest, ACookedSceneGoesByTheIdItsSourceStates)
     ASSERT_TRUE(CookDocument(levelPath, Root).Success);
     LoggingProvider logging;
     AssetRegistry registry(logging);
-    (void)MountContentRoot(ResolveContentRoot(Root), registry, BuiltinAssetKindRegistry(), logging);
+    (void)MountContentRoot(Root, registry, BuiltinAssetKindRegistry(), logging);
 
     const AssetRecord* scene = registry.FindByPath("asset://levels/test.smap");
     ASSERT_NE(scene, nullptr);
@@ -292,7 +292,7 @@ TEST_F(LevelCookTest, EverythingACookedSceneNamesIsMounted)
 
     LoggingProvider logging;
     AssetRegistry registry(logging);
-    (void)MountContentRoot(ResolveContentRoot(Root), registry, BuiltinAssetKindRegistry(), logging);
+    (void)MountContentRoot(Root, registry, BuiltinAssetKindRegistry(), logging);
 
     // Every asset the cooked scene depends on must resolve to a registered record
     // going by the id the scene names it by. This is the headless proof that a
