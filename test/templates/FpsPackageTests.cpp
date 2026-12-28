@@ -67,7 +67,9 @@ namespace
                 ++Visited;
             // Every frame, so that it does not fall before the zone's floor is there.
             if (Visited < Zones)
+            {
                 EXPECT_EQ(PlaceEntity(world, player, zones[Visited].Bounds.Center()), PlacementOutcome::Placed);
+            }
         }
     };
 
