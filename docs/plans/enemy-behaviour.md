@@ -476,8 +476,9 @@ already extend another. Nothing in Kyusu could ask for it. So this is one genera
   file. All the files are one step, undone together. Working out what the files say is separate from writing
   them, and `ProjectFileSteps` writes them.
 - **6.4b What came from where.** A component of a variant says which values are its own and which it
-  inherits, with a way back, as data sheets do. Its card says what it extends. This is due under "Kyusu
-  authoring for prefab extends" in `docs/deferred.md`.
+  inherits, with a way back, as data sheets do. The scene's own card says what it extends and includes, and
+  changes it. What the variant adds under an inherited object keeps its place when the original changes
+  (`docs/editor/scene-composition.md`, "A derived prefab in Kyusu").
 - **6.4c Blank, and new tags.** A blank enemy is New from this on a prefab marked `abstract`, which can only
   be built on: a body, senses, health, and an idle and an engage state. The game owns that prefab, because
   what a body or health is belongs to the game. The new-content wheel offers every abstract prefab. A tag

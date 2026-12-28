@@ -16,28 +16,14 @@ ReparentEntitiesCommand::ReparentEntitiesCommand(std::span<const EntityId> entit
                                                  bool reorder, EntityId insertBefore)
     : Scene(scene)
     , Document(document)
-    , NewParent(newParent)
+    , NewParent(scene, newParent)
     , Rule(rule)
     , Reorder(reorder)
-    , InsertBefore(insertBefore)
+    , InsertBefore(scene.PersistentIdOf(insertBefore))
 {
     Entries.reserve(entities.size());
     for (EntityId entity : entities)
-        Entries.emplace_back().Entity = entity;
-}
-
-void ReparentEntitiesCommand::Reacquire()
-{
-    const auto find = [this](EntityId& entity, PersistentEntityId identity) {
-        if (identity.IsValid())
-            entity = Scene.EntityWithPersistentId(identity);
-    };
-    find(NewParent, NewParentIdentity);
-    for (Entry& entry : Entries)
-    {
-        find(entry.Entity, entry.Identity);
-        find(entry.PreviousParent, entry.PreviousParentIdentity);
-    }
+        Entries.push_back({ .Edited = { scene, entity }, .PreviousParent = { scene, scene.GetParent(entity) } });
 }
 
 void ReparentEntitiesCommand::Execute()
@@ -48,89 +34,78 @@ void ReparentEntitiesCommand::Execute()
     {
         for (Entry& entry : Entries)
         {
-            entry.PreviousParent = Scene.GetParent(entry.Entity);
-            entry.Identity = Scene.PersistentIdOf(entry.Entity);
-            entry.PreviousParentIdentity = Scene.PersistentIdOf(entry.PreviousParent);
-            if (const Transform3f* local = Scene.TryGetLocalTransform(entry.Entity))
+            const EntityId entity = entry.Edited.Live();
+            entry.PreviousParent = { Scene, Scene.GetParent(entity) };
+            if (const Transform3f* local = Scene.TryGetLocalTransform(entity))
                 entry.PreviousLocal = *local;
             // Composed live, like the conversion that will consume it: the
             // derived component can be a refresh behind an edit made this frame.
-            entry.World = ComposeWorldTransform(Scene.GetRegistry().Components, entry.Entity);
+            entry.World = ComposeWorldTransform(Scene.GetRegistry().Components, entity);
         }
         if (Reorder)
-        {
-            const std::span<const EntityId> order = Scene.GetAllEntities();
-            PreviousOrder.assign(order.begin(), order.end());
-        }
-        NewParentIdentity = Scene.PersistentIdOf(NewParent);
+            for (const EntityId entity : Scene.GetAllEntities())
+                PreviousOrder.push_back(Scene.PersistentIdOf(entity));
         Captured = true;
     }
-    else
-        Reacquire();
 
-    for (Entry& entry : Entries)
+    const EntityId parent = NewParent.Live();
+    for (const Entry& entry : Entries)
     {
         // A same-parent entity is here only for its order; touching its
         // transform would replace an authored local with a recomputation.
-        if (entry.PreviousParent == NewParent)
-            continue;
-        if (!Scene.SetParent(entry.Entity, NewParent))
+        const EntityId entity = entry.Edited.Live();
+        if (entry.PreviousParent.Live() == parent || !Scene.SetParent(entity, parent))
             continue;
         // The world value was captured against the old parentage; placing it
         // again under the new parent is exactly the no-visual-move contract.
         if (Rule == ReparentTransformRule::KeepWorld)
-            Scene.SetWorldTransform(entry.Entity, entry.World);
+            Scene.SetWorldTransform(entity, entry.World);
     }
 
     if (Reorder)
-    {
-        const auto isMoved = [this](EntityId entity)
-        {
-            return std::any_of(Entries.begin(), Entries.end(),
-                [&](const Entry& e) { return e.Entity == entity; });
-        };
-        // The moved block keeps its previous relative order; the rest of the
-        // list keeps its order around the insertion point.
-        std::vector<EntityId> moved;
-        std::vector<EntityId> next;
-        moved.reserve(Entries.size());
-        next.reserve(PreviousOrder.size());
-        for (EntityId entity : PreviousOrder)
-            if (isMoved(entity))
-                moved.push_back(entity);
-        bool inserted = false;
-        for (EntityId entity : PreviousOrder)
-        {
-            if (isMoved(entity))
-                continue;
-            if (entity == InsertBefore)
-            {
-                next.insert(next.end(), moved.begin(), moved.end());
-                inserted = true;
-            }
-            next.push_back(entity);
-        }
-        // No anchor (or an anchor inside the moved block): the block lands last.
-        if (!inserted)
-            next.insert(next.end(), moved.begin(), moved.end());
-        (void)Scene.SetEntityOrder(next);
-    }
+        MoveBlock();
     Document.MarkDirty();
+}
+
+// The moved entities keep their previous relative order; the rest of the list
+// keeps its order around the insertion point.
+void ReparentEntitiesCommand::MoveBlock()
+{
+    std::vector<PersistentEntityId> moved;
+    std::vector<PersistentEntityId> next;
+    for (const PersistentEntityId id : PreviousOrder)
+    {
+        const bool moves = std::ranges::any_of(Entries, [&](const Entry& entry) {
+            return Scene.PersistentIdOf(entry.Edited.Live()) == id;
+        });
+        (moves ? moved : next).push_back(id);
+    }
+    // No anchor (or an anchor inside the moved block): the block lands last.
+    next.insert(std::ranges::find(next, InsertBefore), moved.begin(), moved.end());
+    RestoreOrder(next);
+}
+
+void ReparentEntitiesCommand::RestoreOrder(std::span<const PersistentEntityId> order)
+{
+    std::vector<EntityId> live;
+    live.reserve(order.size());
+    for (const PersistentEntityId id : order)
+        live.push_back(Scene.EntityWithPersistentId(id));
+    (void)Scene.SetEntityOrder(live);
 }
 
 void ReparentEntitiesCommand::Undo()
 {
-    Reacquire();
+    const EntityId parent = NewParent.Live();
     for (auto it = Entries.rbegin(); it != Entries.rend(); ++it)
     {
-        if (it->PreviousParent == NewParent)
-            continue;
-        if (!Scene.SetParent(it->Entity, it->PreviousParent))
-            continue;
-        Scene.SetTransform(it->Entity, it->PreviousLocal);
+        const EntityId entity = it->Edited.Live();
+        const EntityId previous = it->PreviousParent.Live();
+        if (previous != parent && Scene.SetParent(entity, previous))
+            Scene.SetTransform(entity, it->PreviousLocal);
     }
     if (Reorder)
-        (void)Scene.SetEntityOrder(PreviousOrder);
+        RestoreOrder(PreviousOrder);
     Document.MarkDirty();
 }
 

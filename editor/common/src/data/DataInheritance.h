@@ -49,3 +49,5 @@ private:
 
 // "set here", "inherited from asset://...".
 [[nodiscard]] std::string DataOriginText(const CompositionOrigin& origin);
+// The same for everything at `path`: each place any of it comes from, once.
+[[nodiscard]] std::string DataOriginsText(const CompositionProvenance& provenance, std::string_view path);

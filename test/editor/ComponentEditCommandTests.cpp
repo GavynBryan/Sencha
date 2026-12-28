@@ -19,6 +19,7 @@
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/WorldDocument.h"
+#include "document/commands/DeleteEntityCommand.h"
 #include "document/commands/RawComponentEditCommand.h"
 #include "document/commands/ValueCommand.h"
 #include "selection/SelectionContext.h"
@@ -124,6 +125,52 @@ TEST_F(ComponentEditCommandTest, RawComponentEditCommandRoundTripsBytes)
     EXPECT_EQ(world.TryGet<LocalTransform>(entity)->Value.Position, Vec3d::Zero());
     Commands.Redo();
     EXPECT_EQ(world.TryGet<LocalTransform>(entity)->Value.Position, Vec3d(3.0f, 4.0f, 5.0f));
+}
+
+TEST_F(ComponentEditCommandTest, UndoingAnEditLeavesTheRestOfTheComponentAsItIsNow)
+{
+    World& world = Components();
+    const EntityId entity = Document.GetScene().CreateEntity(Vec3d::Zero());
+    const ComponentId id = world.GetComponentIdByType(ResolveComponentTypeId<LocalTransform>());
+    const std::size_t size = world.GetMeta(id)->Size;
+    std::vector<std::byte> before(size);
+    std::memcpy(before.data(), world.GetComponentRaw(entity, id), size);
+    LocalTransform moved = *world.TryGet<LocalTransform>(entity);
+    moved.Value.Position.X = 3.0f;
+    std::vector<std::byte> after(size);
+    std::memcpy(after.data(), &moved, size);
+    Commands.Execute(std::make_unique<RawComponentEditCommand>(entity, id, before, after, Document.GetScene(), Document));
+
+    // As an asset field's handle does when the asset is loaded again.
+    world.TryGet<LocalTransform>(entity)->Value.Position.Y = 7.0f;
+    Commands.Undo();
+    EXPECT_EQ(world.TryGet<LocalTransform>(entity)->Value.Position, Vec3d(0.0f, 7.0f, 0.0f));
+    Commands.Redo();
+    EXPECT_EQ(world.TryGet<LocalTransform>(entity)->Value.Position, Vec3d(3.0f, 7.0f, 0.0f));
+}
+
+// An undone delete brings the entity back under another handle.
+TEST_F(ComponentEditCommandTest, UndoGoesOnPastAnUndoneDelete)
+{
+    World& world = Components();
+    EditorScene& scene = Document.GetScene();
+    const EntityId entity = scene.CreateEntity(Vec3d::Zero());
+    const PersistentEntityId identity = scene.PersistentIdOf(entity);
+    const ComponentId id = world.GetComponentIdByType(ResolveComponentTypeId<LocalTransform>());
+    LocalTransform moved = *world.TryGet<LocalTransform>(entity);
+    std::vector<std::byte> before(sizeof(LocalTransform));
+    std::memcpy(before.data(), &moved, sizeof(LocalTransform));
+    moved.Value.Position.X = 3.0f;
+    std::vector<std::byte> after(sizeof(LocalTransform));
+    std::memcpy(after.data(), &moved, sizeof(LocalTransform));
+    Commands.Execute(std::make_unique<RawComponentEditCommand>(entity, id, before, after, scene, Document));
+    Commands.Execute(std::make_unique<DeleteEntityCommand>(entity, scene, Document));
+
+    Commands.Undo();
+    Commands.Undo();
+    EXPECT_EQ(scene.TryGetLocalTransform(scene.EntityWithPersistentId(identity))->Position, Vec3d::Zero());
+    Commands.Redo();
+    EXPECT_EQ(scene.TryGetLocalTransform(scene.EntityWithPersistentId(identity))->Position, Vec3d(3.0f, 0.0f, 0.0f));
 }
 
 // Each adapter must resolve to a component the serializer registry also knows:

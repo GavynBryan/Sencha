@@ -82,6 +82,11 @@ bool IsEditorOnlyComponent(std::string_view jsonKey)
     return EditorOnlyComponentKeys().contains(jsonKey);
 }
 
+bool IsDocumentLocalComponent(std::string_view jsonKey)
+{
+    return jsonKey == "brush" || jsonKey == "baked_brush";
+}
+
 bool IsRetiredComponent(std::string_view jsonKey)
 {
     // The spatial model's components (docs/plans/brush-subtract-and-cook-cleanup.md,

@@ -2,7 +2,7 @@
 
 #include "authoring/EditorComponentAdapter.h"
 #include "commands/CommandStack.h"
-#include "document/EditorScene.h"
+#include "document/EntityByIdentity.h"
 #include "document/commands/ValueCommand.h"
 
 #include <concepts>
@@ -13,7 +13,6 @@
 
 // A drag of one entity's handles. Each dragged Value makes a State of the entity out of the one the drag began with;
 // letting go writes that as one command. Cancelling, or an undo while the drag shows, writes back the first.
-// The entity is found by its identity, which a redo of its placement keeps and its EntityId does not.
 template <typename Value, std::equality_comparable State>
 class EntityValueTransaction final : public IValueEditTransaction<Value>
 {
@@ -27,11 +26,8 @@ public:
         , Before(std::move(before))
         , StateFrom(std::move(stateFrom))
         , Scene(context.Scene)
-        , Edited(context.Scene.PersistentIdOf(context.Entity))
-        , Write([&scene = context.Scene, id = Edited, write](const State& state) {
-            if (const EntityId entity = scene.EntityWithPersistentId(id); entity.IsValid())
-                write(scene, entity, state);
-        })
+        , Edited(context.Scene, context.Entity)
+        , Write(write)
     {
     }
     ~EntityValueTransaction() override { Cancel(); }
@@ -45,7 +41,7 @@ public:
         if (Now == Phase::Unshown)
             Commands.OpenPendingEdit([this] { PutBack(Phase::Undone); });
         Now = Phase::Shown;
-        Write(StateFrom(Before, dragged));
+        Show(StateFrom(Before, dragged));
     }
 
     void Commit(const Value& dragged) override
@@ -54,8 +50,8 @@ public:
             return;
         Cancel(); // the command starts from where the drag did
         State after = StateFrom(Before, dragged);
-        if (after != Before && Scene.EntityWithPersistentId(Edited).IsValid())
-            Commands.Execute(std::make_unique<ValueCommand<State>>(Before, std::move(after), Write, Document));
+        if (const EntityId entity = Edited.Live(); after != Before && entity.IsValid())
+            Commands.Execute(MakeEntityValueCommand(entity, Before, std::move(after), Write, Document));
     }
 
     void Cancel() override
@@ -74,9 +70,15 @@ private:
         Undone,
     };
 
+    void Show(const State& state)
+    {
+        if (const EntityId entity = Edited.Live(); entity.IsValid())
+            Write(Scene, entity, state);
+    }
+
     void PutBack(Phase now)
     {
-        Write(Before);
+        Show(Before);
         Now = now;
     }
 
@@ -85,7 +87,7 @@ private:
     State Before;
     StateFromFn StateFrom;
     EditorScene& Scene;
-    PersistentEntityId Edited;
-    std::function<void(const State&)> Write;
+    EntityByIdentity Edited;
+    WriteFn Write;
     Phase Now = Phase::Unshown;
 };

@@ -420,7 +420,7 @@ namespace
                                          BrushModifierStack after)
         {
             context.Commands.Execute(MakeEditBrushModifiersCommand(
-                context.Entity, std::move(before), std::move(after), context.Scene, context.Document));
+                context.Entity, std::move(before), std::move(after), context.Document));
             return PropertyEditResult::Applied;
         }
     };

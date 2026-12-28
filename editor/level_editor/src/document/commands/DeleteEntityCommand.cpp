@@ -11,7 +11,7 @@
 DeleteEntityCommand::DeleteEntityCommand(EntityId entity,
                                          EditorScene& scene,
                                          EditorDocument& document)
-    : Current(entity)
+    : Doomed(scene, entity)
     , Scene(scene)
     , Document(document)
 {
@@ -23,20 +23,17 @@ void DeleteEntityCommand::Execute()
     // undo/redo even though the entity is recreated under a fresh id.
     if (!Captured)
     {
-        Snapshot = Document.CaptureEntity(Current);
-        Identity = Scene.PersistentIdOf(Current);
+        Snapshot = Document.CaptureEntity(Doomed.Live());
         Captured = true;
     }
-    else if (Identity.IsValid())
-        Current = Scene.EntityWithPersistentId(Identity);
 
-    Scene.DestroyEntity(Current);
+    Scene.DestroyEntity(Doomed.Live());
     Document.MarkDirty();
 }
 
 void DeleteEntityCommand::Undo()
 {
-    Current = Document.RestoreEntity(Snapshot);
+    (void)Document.RestoreEntity(Snapshot);
     Document.MarkDirty();
 }
 

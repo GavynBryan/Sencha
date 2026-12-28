@@ -297,9 +297,9 @@ void SelectionActions::AddComponentsToBrushes(std::span<const std::string_view> 
 
 bool SelectionActions::HasBakedSelection() const
 {
-    const EditorScene& scene = World.FocusDocument().GetScene();
+    const EditorDocument& document = World.FocusDocument();
     for (const SelectableRef& ref : Selection.GetSelection())
-        if (ref.IsEntity() && scene.TryGetBakedBrush(ref.Entity) != nullptr)
+        if (ref.IsEntity() && document.GetScene().TryGetBakedBrush(ref.Entity) != nullptr && !document.IsSourced(ref.Entity))
             return true;
     return false;
 }

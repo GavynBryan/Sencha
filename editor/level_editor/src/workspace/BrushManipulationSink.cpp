@@ -243,5 +243,5 @@ std::unique_ptr<ICommand> BrushManipulationSink::MakeEditCommand(EntityId entity
                                                                 BrushMesh before,
                                                                 BrushMesh after)
 {
-    return MakeEditBrushMeshCommand(entity, std::move(before), std::move(after), Scene, Document);
+    return MakeEditBrushMeshCommand(entity, std::move(before), std::move(after), Document);
 }

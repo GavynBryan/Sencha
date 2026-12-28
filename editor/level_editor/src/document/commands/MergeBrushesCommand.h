@@ -2,6 +2,7 @@
 
 #include "commands/ICommand.h"
 #include "brush/BrushRecord.h"
+#include "document/EntityByIdentity.h"
 #include "document/EntitySnapshot.h"
 
 #include "selection/ISelectionContext.h"
@@ -40,8 +41,8 @@ private:
     EditorScene& Scene;
     EditorDocument& Document;
     SelectionService& Selection;
-    EntityId Target;
-    std::vector<EntityId> Sources;
+    EntityByIdentity Target;
+    std::vector<EntityByIdentity> Sources;
     std::vector<EntitySnapshot> SourceSnapshots;
     BrushRecord TargetBefore;
     BrushMesh Merged;
