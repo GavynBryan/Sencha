@@ -2,6 +2,7 @@
 
 #include <app/Engine.h>
 #include <app/GameContexts.h>
+#include <app/LevelChange.h>
 #include <app/LoadedLevel.h>
 #include <graphics/vulkan/GraphicsServices.h>
 #include <graphics/vulkan/Renderer.h>
@@ -15,19 +16,18 @@ constexpr std::uint64_t kPictureFrame = 150;
 constexpr std::uint64_t kExitFrame = 300;
 } // namespace
 
-StillShotSystem::StillShotSystem(Engine& engine, StillShot& shot, std::function<bool()> figuresHaveArrived)
+StillShotSystem::StillShotSystem(Engine& engine, StillShot& shot, std::function<bool()> additionsHaveArrived)
     : EnginePtr(&engine)
     , Shot(shot)
-    , FiguresHaveArrived(std::move(figuresHaveArrived))
+    , AdditionsHaveArrived(std::move(additionsHaveArrived))
 {
 }
 
 void StillShotSystem::FrameUpdate(FrameUpdateContext&)
 {
-    const LevelResidency level = EnginePtr->Level().Residency();
-    if (level == LevelResidency::Failed && !Shot.Path.empty())
+    if (!Shot.Path.empty() && LevelIsNotComing())
         EnginePtr->RequestExit();
-    if (level != LevelResidency::Resident || !FiguresHaveArrived())
+    if (EnginePtr->Level().Residency() != LevelResidency::Resident || !AdditionsHaveArrived())
         return;
 
     ++Shot.FramesSinceArrival;
@@ -37,6 +37,13 @@ void StillShotSystem::FrameUpdate(FrameUpdateContext&)
         TakePicture();
     if (Shot.FramesSinceArrival == kExitFrame)
         EnginePtr->RequestExit();
+}
+
+bool StillShotSystem::LevelIsNotComing() const
+{
+    const LevelResidency level = EnginePtr->Level().Residency();
+    return level == LevelResidency::Failed
+        || (level == LevelResidency::Unloaded && !EnginePtr->LevelChanges().UnderWay());
 }
 
 void StillShotSystem::TakePicture()

@@ -118,9 +118,16 @@ darkening comparisons at each distance. Why the twins exist:
 `StillShotSystem` (`test/fixtures/render_host/StillShot.cpp`) counts frames from when the level is
 resident and everything the host adds to it (links, decals, marks, particles, the UI's picture) has
 arrived. It takes the picture at frame 150 of that count and ends the run at frame 300. The particle
-figure is emitted at frame 30 of the same count, so its age is the same in every picture. A slow disk
-therefore delays the picture and does not change it. A level that fails to load ends the run without a
-picture, and the test gives a run 120 seconds before it stops it.
+figure is emitted at frame 30 of the same count, so the two are always as many frames apart; a frame's
+length still varies, so its particles must hold still. A slow disk therefore delays the picture and does
+not change it.
+
+A level that does not exist or fails to load ends the run without a picture. Something else that never
+arrives, such as a missing particle effect, leaves the run waiting: the test stops it after 120 seconds,
+and a run by hand can be bounded with `app.exit_after_frames`. In a partitioned world only the zone in
+focus is waited for.
+
+The pictures of Kyusu (`CheckEditorCapture`) are taken at a frame counted from the start of the process.
 
 ## Capturing a frame by hand
 

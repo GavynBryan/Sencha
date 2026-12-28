@@ -19,14 +19,15 @@ struct StillShot
 
 struct StillShotSystem
 {
-    StillShotSystem(Engine& engine, StillShot& shot, std::function<bool()> figuresHaveArrived);
+    StillShotSystem(Engine& engine, StillShot& shot, std::function<bool()> additionsHaveArrived);
 
     void FrameUpdate(FrameUpdateContext& ctx);
 
 private:
+    [[nodiscard]] bool LevelIsNotComing() const;
     void TakePicture();
 
     Engine* EnginePtr;
     StillShot& Shot;
-    std::function<bool()> FiguresHaveArrived;
+    std::function<bool()> AdditionsHaveArrived;
 };

@@ -440,7 +440,7 @@ struct ParticleFigure
     [[nodiscard]] bool HasArrived() const { return Path.empty() || Loaded; }
 };
 
-// Counted from the scene's arrival, as the picture's frame is, so the effect is as old in every picture.
+// Counted from the scene's arrival, as the picture's frame is, so the two are always as many frames apart.
 constexpr std::uint64_t kParticleFigureFrame = 30;
 
 struct ParticleFigureSystem
@@ -1260,7 +1260,7 @@ public:
             .DefaultValue = std::string{},
             .CurrentValue = std::string{},
             .Flags = CVarFlags::Transient,
-            .Help = "PNG to write of the scene once all of it has arrived and settled; the run exits after it. "
+            .Help = "Set at start-up: PNG to write of the scene once all of it has arrived and settled; the run exits after it. "
                     "Empty writes none.",
             .Source = { "render_host" },
             .OnChange = [this](const CVarChangeContext& ctx) { Still.Path = std::get<std::string>(ctx.NewValue); },
