@@ -97,7 +97,7 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
         // The name designers know logic graphs by.
         .DisplayName = "Kairo",
         .Create = [&engine, &session, &prompts, &actions, &problems, authorings, graphs] {
-            return std::make_unique<KairoWorkspace>(engine, *session.Project(), *graphs,
+            return std::make_unique<KairoWorkspace>(engine, *session.Project(), session.Module(), *graphs,
                                                     session.Documents(), session.DataDocuments(), session.Files(),
                                                     prompts, actions, problems, authorings);
         },

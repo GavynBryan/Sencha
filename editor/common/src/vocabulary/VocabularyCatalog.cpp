@@ -1,10 +1,11 @@
 #include "vocabulary/VocabularyCatalog.h"
 
+#include "vocabulary/GameVocabulary.h"
+
 #include <abilities/AbilityKit.h>
 #include <anim/AnimationRegistration.h>
 #include <app/EngineVocabulary.h>
 #include <assets/runtime/ContentVocabulary.h>
-#include <app/Game.h>
 #include <authored/VerbBindingCompiler.h>
 #include <authored/WorldVocabulary.h>
 #include <movement/MovementRegistration.h>
@@ -31,9 +32,7 @@ VocabularyCatalog::VocabularyCatalog()
 
 void VocabularyCatalog::InstallModuleVocabulary(Game& game)
 {
-    ComponentRegistrar components(Metadata);
-    game.OnRegisterComponents(components);
-    game.OnRegisterVocabulary(Metadata);
+    GameVocabularyOf(&game)(Metadata);
     TakeInstallationErrors();
 }
 

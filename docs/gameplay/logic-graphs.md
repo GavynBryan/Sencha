@@ -327,6 +327,10 @@ A step or a hold that failed is logged once for each entity, step and answer
 The history is also written into a recording of play, which Kairo plays back on the graph's
 map (`play-recordings.md`). Every session Kyusu starts is recorded.
 
+`LogicGraphSystem::EventsListenedForBy` answers which events would bring a graph on if they
+happened now, where, and with what. Kairo offers those in a rehearsal
+(`docs/editor/kairo-workspace.md`, "Rehearsing").
+
 `AuthoredEventDispatcher::Availability` counts a graph as it counts responses
 (`docs/gameplay/responses.md`, "Availability"): *available* when something in it
 would act on the event now, *blocked* when something in it listens for that event

@@ -3,6 +3,7 @@
 #include "data/DataAssetFiles.h"
 #include "documents/DocumentSourceSet.h"
 #include "project/ProjectFileSteps.h"
+#include "properties/PropertyTree.h"
 #include "properties/AssetCandidates.h"
 
 #include <assets/cook/AssetFiles.h>
@@ -132,7 +133,8 @@ bool DataDocumentStore::CloseDocument(std::size_t index, DirtyDisposition dispos
         }
     }
     document.CancelEdit();
-    if (document.IsDirty())
+    const bool isDropped = document.IsDirty();
+    if (isDropped)
         Resident.RestoreFromFile(document);
     else
         Resident.Forget(document);
@@ -140,8 +142,11 @@ bool DataDocumentStore::CloseDocument(std::size_t index, DirtyDisposition dispos
     // Every view drops its tab before the document goes.
     for (const auto& [token, observer] : CloseObservers)
         observer(document);
+    const std::filesystem::path file = document.FilePath();
     Open_.erase(Open_.begin() + static_cast<std::ptrdiff_t>(index));
     ++Changes;
+    if (isDropped)
+        RecomposeDependentsOf(file);
     return true;
 }
 
@@ -291,6 +296,15 @@ std::vector<std::string> DataDocumentStore::AssetPaths(AssetType type, std::stri
     for (AssetCandidate& candidate : FindAssetCandidates(Assets.Registry, type, dataSubtype))
         paths.push_back(std::move(candidate.Path));
     return paths;
+}
+
+std::vector<std::string> DataDocumentStore::AssetPathsFor(const std::vector<PropertyNode>& rows,
+                                                          std::string_view key) const
+{
+    const PropertyNode* row = FindProperty(rows, key);
+    return row != nullptr && row->Descriptor.Kind == PropertyKind::Asset
+        ? AssetPaths(row->Descriptor.Asset, row->Descriptor.DataSubtype)
+        : std::vector<std::string>{};
 }
 
 void DataDocumentStore::CommitEdit(DataDocument& document)

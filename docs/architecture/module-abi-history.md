@@ -4917,6 +4917,13 @@ surface, whatever its material's alpha, and a decal lowers it. What is shown on 
 
 ## v282
 
+**What a running graph listens for can be asked.** `LogicGraphSystem::EventsListenedForBy(entity)` answers a
+`LogicGraphListening` for each event that would bring its graph on if it happened now: where, and with what in its
+payload. `EventsLogicGraphListensFor` (`logic/graph/LogicGraphWaiting.h`) does so for a run. No save, wire or cooked
+format changes.
+
+## v283
+
 **Kyusu's perspective viewports show the reflections of rooms.** What decides which rooms are pictured and fills the faces is
 `ReflectionCapturePlanner`, apart from the ECS walk that is left in `ReflectionCaptureExtraction`, whose `Planner()` now has
 `AppendPictured`. `StillLights::Gather` takes the still lights found rather than a World, and `ReflectedZone` is `ReflectedPart`:

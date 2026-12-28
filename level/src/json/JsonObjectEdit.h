@@ -43,6 +43,12 @@ template <typename Entries>
     return list != nullptr && list->IsArray() ? list->AsArray() : kNone;
 }
 
+// Whether a flag is there and set.
+[[nodiscard]] inline bool IsJsonTrue(const JsonValue* flag)
+{
+    return flag != nullptr && flag->IsBool() && flag->AsBool();
+}
+
 // The names in the list under `key`, separated by commas.
 [[nodiscard]] inline std::string ReadMemberNames(const JsonValue& object, std::string_view key)
 {

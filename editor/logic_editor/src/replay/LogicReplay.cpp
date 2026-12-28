@@ -1,5 +1,7 @@
 #include "replay/LogicReplay.h"
 
+#include "recording/PlayRecordingFile.h"
+
 #include <logic/graph/LogicGraphRecording.h>
 
 #include <algorithm>
@@ -7,15 +9,27 @@
 #include <utility>
 #include <vector>
 
+namespace
+{
+// How many ticks one frame asks for: past a stall they are dropped rather than caught up.
+constexpr std::uint64_t kMostTicksAskedFor = 8;
+} // namespace
+
 bool LogicReplay::Open(const std::filesystem::path& file, std::string& error)
 {
-    PlayRecordingFile opened;
-    if (!opened.Open(file, error))
+    auto opened = std::make_shared<PlayRecordingFile>();
+    if (!opened->Open(file, error))
         return false;
-    Close();
-    File = std::move(opened);
-    GoLive();
+    Watch(std::move(opened));
+    Path = file;
     return true;
+}
+
+void LogicReplay::Watch(std::shared_ptr<PlayRecordingFeed> feed)
+{
+    Close();
+    Feed = std::move(feed);
+    GoLive();
 }
 
 void LogicReplay::Close()
@@ -44,9 +58,11 @@ void LogicReplay::Advance(double wallSeconds)
 {
     if (!IsOpen())
         return;
-    const PlayRecordingFile::Added added = File.ReadOn();
-    SinceAdded = added == PlayRecordingFile::Added::Nothing ? SinceAdded + wallSeconds : 0.0;
-    if (added == PlayRecordingFile::Added::Another)
+    if (Live && IsPlaying())
+        Feed->GoOn(Pace.Due(wallSeconds, TicksPerSecond(), kMostTicksAskedFor));
+    const PlayRecordingFeed::Added added = Feed->ReadOn();
+    SinceAdded = added == PlayRecordingFeed::Added::Nothing ? SinceAdded + wallSeconds : 0.0;
+    if (added == PlayRecordingFeed::Added::Another)
     {
         ++Openings;
         LanesSeen = 0;
@@ -57,12 +73,12 @@ void LogicReplay::Advance(double wallSeconds)
     if (Played)
         OfLane.Read(Recording(), *Played);
     Show(Live ? Recording().LastTick() : At);
-    if (Live)
-        return;
-    if (!IsPlaying() || Recording().TickSeconds() <= 0.0)
+    if (Live && !Feed->CanGoOn())
+        Pace.Pause();
+    if (Live || !IsPlaying())
         return;
     const std::uint64_t left = Recording().LastTick() - At;
-    Show(At + Pace.Due(wallSeconds, 1.0 / Recording().TickSeconds(), left));
+    Show(At + Pace.Due(wallSeconds, TicksPerSecond(), left));
     if (At >= Recording().LastTick())
         GoLive();
 }
@@ -137,8 +153,19 @@ void LogicReplay::GoTo(std::uint64_t tick)
     Show(tick);
 }
 
+double LogicReplay::TicksPerSecond() const
+{
+    return Recording().TickSeconds() > 0.0 ? 1.0 / Recording().TickSeconds() : 0.0;
+}
+
 void LogicReplay::StepForward()
 {
+    if (IsOpen() && Live && Feed->CanGoOn())
+    {
+        Pace.Pause();
+        (void)Feed->GoOnToNext();
+        return;
+    }
     const std::vector<LogicPlayback::Happening>& all = OfLane.Happenings();
     GoTo(OfLane.HappenedByNow() < all.size() ? all[OfLane.HappenedByNow()].Tick : Recording().LastTick());
 }
@@ -171,7 +198,8 @@ void LogicReplay::GoBackTo(const Whereabouts& where)
 
 void LogicReplay::Play()
 {
-    // From the start again where there is nothing further on.
+    if (IsOpen() && Live && Feed->CanGoOn())
+        return Pace.Play();
     if (At >= Recording().LastTick())
         Show(Recording().FirstTick());
     Live = false;
