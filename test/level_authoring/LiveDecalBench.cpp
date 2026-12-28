@@ -6,8 +6,12 @@
 
 #include "../support/BenchRecorder.h"
 
+#include <render/ShadowResidency.h>
+#include <render/extract/ReflectionCapturePlanner.h>
+
 #include <cstdio>
 #include <cstdlib>
+#include <format>
 #include <string>
 #include <vector>
 
@@ -77,6 +81,40 @@ protected:
         Measure(recorder, level + ".wall_with_one", { Walls[0] });
     }
 
+    // What the pictures of `volumes` rooms spread over the level take of a frame in which nothing is edited.
+    void MeasurePictures(Bench::Recorder& recorder, int volumes)
+    {
+        ReflectionCapturePlanner planner;
+        ReflectionCaptureFrame captures;
+        const ShadowResidency shadows;
+        std::vector<double> samples;
+        for (int frame = 0; frame < Bench::RepsFromEnvironment("SENCHA_LIVE_DECAL_BENCH_REPS", 240); ++frame)
+        {
+            Document.GetScene().RefreshDerivedTransforms();
+            View.Build(Document);
+            const auto start = Bench::Clock::now();
+            const SceneRenderQueueBuilder::StillView still = View.StillOnes();
+            std::vector<ReflectedPart> parts(still.Brushes.Parts().begin(), still.Brushes.Parts().end());
+            parts.insert(parts.end(), still.Placed.Parts().begin(), still.Placed.Parts().end());
+            planner.ClearVolumes();
+            for (int i = 0; i < volumes; ++i)
+                planner.AddVolume({ .Entity = { static_cast<EntityIndex>(i + 1), 1 } },
+                                  WallAt(i * kAcross * kAcross / volumes), ReflectionVolumeComponent{});
+            captures.BeginFrame();
+            planner.Plan({ .Lights = {}, .Parts = parts, .Settings = View.Lights(), .Shadows = shadows,
+                           .AddStill = [&](RenderViewFrame& face) {
+                               still.Brushes.AppendInView(face.Camera, face.Queue);
+                               still.Placed.AppendInView(face.Camera, face.Queue);
+                           } },
+                         { .FacesPerFrame = 1, .Seconds = 0.016f }, captures);
+            samples.push_back(Bench::MillisecondsSince(start));
+            captures.Schedule.ConfirmJobDone();
+        }
+        const std::string name = std::format("pictures.{}_volumes", volumes);
+        recorder.Record(name + ".median", "ms", Bench::Median(samples));
+        recorder.Record(name + ".p99", "ms", Bench::Percentile(samples, 0.99));
+    }
+
     std::vector<EntityId> Walls;
     std::vector<EntityId> Decals;
 };
@@ -99,6 +137,8 @@ TEST_F(LiveDecalBench, Generate)
     MeasureEach(recorder, "live_decals.200");
     Measure(recorder, "live_decals.200.one_decal", { Decals[0] });
     Measure(recorder, "live_decals.200.every_decal", Decals);
+    for (const int volumes : { 1, 8, 100 })
+        MeasurePictures(recorder, volumes);
     for (const Bench::Metric& metric : recorder.Metrics())
         std::printf("%-48s %10.4f %s\n", metric.Name.c_str(), metric.Value, metric.Unit.c_str());
     ASSERT_TRUE(recorder.WriteJson(out));

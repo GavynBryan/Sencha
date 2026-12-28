@@ -72,6 +72,24 @@ TEST_F(StillSurfaceTest, MovingABrushOrAMeshChangesItAndMovingItBackRestoresIt)
     }
 }
 
+TEST_F(StillSurfaceTest, RepaintingOrReshapingABrushChangesIt)
+{
+    const EntityId wall = Wall();
+    const Contents plain = StillAfterAFrame();
+    WriteText("materials/red.smat", R"({ "version": 2, "base_color_factor": [1, 0, 0, 1] })");
+    ScanContent();
+    BrushMesh painted = BrushOps::MakeBox({ 4, 4, 1 });
+    painted.Faces[0].Material.Material = AssetRef{ AssetType::Material, "asset://materials/red.smat" };
+    Document.GetScene().SetBrushMesh(wall, painted);
+    const Contents red = StillAfterAFrame();
+    EXPECT_NE(red[kBrushes], plain[kBrushes]);
+
+    BrushMesh narrower = BrushOps::MakeBox({ 3, 4, 1 });
+    narrower.Faces[0].Material = painted.Faces[0].Material;
+    Document.GetScene().SetBrushMesh(wall, narrower);
+    EXPECT_NE(StillAfterAFrame()[kBrushes], red[kBrushes]);
+}
+
 TEST_F(StillSurfaceTest, ABrushTheGameDoesNotShowIsLeftOut)
 {
     const EntityId wall = Wall();

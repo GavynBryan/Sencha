@@ -225,5 +225,5 @@ viewports with them, before the level is ever cooked. An orthographic one shows 
   room and is not in its picture until it is placed. Zones shown around the open one are not in it and do not reflect.
 - **Mirrors show the picture alone.** The frame is not searched, so what stands in the middle of a room is as far out of
   place in a polished floor as [the picture has it](#what-a-surface-shows-of-it). Press Play to see it in its place.
-- **Cost.** A level without a volume gathers nothing. With one, the meshes are gathered every frame and the brushes only when they
+- **Cost.** A level without a volume gathers nothing, nor does a frame without a perspective viewport. With one, the meshes are gathered every frame and the brushes only when they
   change.

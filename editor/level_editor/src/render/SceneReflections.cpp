@@ -36,6 +36,7 @@ void SceneReflections::Teardown()
 
 void SceneReflections::Draw(const RenderFrame& frame, const SceneShown& scene, const ReflectionCapturePace& pace)
 {
+    StartOverForAnotherDocument(scene.Document);
     if (std::exchange(SeenReloads, scene.AssetReloads) != scene.AssetReloads)
         Captures.Schedule.InvalidateAll();
     Captures.BeginFrame();
@@ -47,6 +48,14 @@ void SceneReflections::Draw(const RenderFrame& frame, const SceneShown& scene, c
     Planner.AppendPictured(everywhere, Captures.Schedule, ViewDrawn::AfterTheJob, LitWithPictures);
 
     Feature.OnDraw(frame);
+}
+
+void SceneReflections::StartOverForAnotherDocument(const EditorDocument& document)
+{
+    if (std::exchange(Shown, &document) == &document)
+        return;
+    Captures = {};
+    Planner = {};
 }
 
 void SceneReflections::Plan(const SceneShown& scene, const ReflectionCapturePace& pace)

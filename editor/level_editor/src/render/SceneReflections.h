@@ -54,6 +54,8 @@ public:
     [[nodiscard]] const RenderLightSet& Lights() const { return LitWithPictures; }
 
 private:
+    // Forgets every picture when another document is shown: two may give a volume of each the same key.
+    void StartOverForAnotherDocument(const EditorDocument& document);
     void ListVolumes(const EditorDocument& document);
     void GatherStillLights(const SceneShown& scene);
     void Plan(const SceneShown& scene, const ReflectionCapturePace& pace);
@@ -67,5 +69,6 @@ private:
     std::vector<ForwardLightCandidate> StillLamps;
     std::vector<ReflectedPart> Parts;
     RenderLightSet LitWithPictures;
+    const EditorDocument* Shown = nullptr; // compared, never read
     std::uint64_t SeenReloads = 0;
 };
