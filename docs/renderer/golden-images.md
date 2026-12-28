@@ -122,10 +122,10 @@ figure is emitted at frame 30 of the same count, so the two are always as many f
 length still varies, so its particles must hold still. A slow disk therefore delays the picture and does
 not change it.
 
-A level that does not exist or fails to load ends the run without a picture. Something else that never
-arrives, such as a missing particle effect, leaves the run waiting: the test stops it after 120 seconds,
-and a run by hand can be bounded with `app.exit_after_frames`. In a partitioned world only the zone in
-focus is waited for.
+A level that does not exist, or a scene that fails to load, ends the run without a picture. Anything else
+that never arrives, such as a missing particle effect or a world's zone that fails to load, leaves the
+run waiting: the test stops it after 120 seconds, and a run by hand can be bounded with
+`app.exit_after_frames`. In a partitioned world only the zone in focus is waited for.
 
 The pictures of Kyusu (`CheckEditorCapture`) are taken at a frame counted from the start of the process.
 

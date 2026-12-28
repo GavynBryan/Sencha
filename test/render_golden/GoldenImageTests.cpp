@@ -135,9 +135,8 @@ struct GoldenScene
     return std::filesystem::exists(cooked);
 }
 
-// Renders `scene` and writes the capture to `output`. False when the run crashed, on
-// the way out included, or left no file: a failed render rather than a changed image.
-[[nodiscard]] bool RenderScene(const GoldenScene& scene, const std::filesystem::path& output)
+// Runs the render host on `scene` until it has written `output` and exited; its exit status.
+[[nodiscard]] int RunRenderHost(const GoldenScene& scene, const std::filesystem::path& output)
 {
     std::error_code ignored;
     std::filesystem::remove(output, ignored);
@@ -146,7 +145,7 @@ struct GoldenScene
     // frame is counted from the scene's arrival, so timing does not affect what it is.
     const std::string command =
         std::string("cd ") + SENCHA_GOLDEN_CONTENT_ROOT
-        + " && SENCHA_PRESENT_MODE=IMMEDIATE " + scene.Environment + " timeout " + std::to_string(kGiveUpSeconds)
+        + " && SENCHA_PRESENT_MODE=IMMEDIATE " + scene.Environment + " timeout -k 10 " + std::to_string(kGiveUpSeconds)
         + " " + SENCHA_GOLDEN_APP
         // A reference image is of the scene, not of whatever window mode or
         // frame cap the developer running the suite last saved.
@@ -155,7 +154,14 @@ struct GoldenScene
         + " +set render_host.still " + output.string()
         + " " + scene.ExtraArgs
         + " >/dev/null 2>&1";
-    return std::system(command.c_str()) == 0 && std::filesystem::exists(output);
+    return std::system(command.c_str());
+}
+
+// Renders `scene` and writes the capture to `output`. False when the run crashed, on
+// the way out included, or left no file: a failed render rather than a changed image.
+[[nodiscard]] bool RenderScene(const GoldenScene& scene, const std::filesystem::path& output)
+{
+    return RunRenderHost(scene, output) == 0 && std::filesystem::exists(output);
 }
 
 struct Comparison
@@ -595,6 +601,15 @@ TEST(MaterialShader, ARegisteredShaderDrawsWithTheMaterialsParams)
 TEST(MaterialShader, AnUnregisteredNameDrawsTheBuiltInShading)
 {
     CheckEmittedLevel(0.75f, 1.0f, 1.0f, R"("shader": "nobody.registered", )");
+}
+
+TEST(StillShot, ALevelThatDoesNotExistEndsTheRunWithoutAPicture)
+{
+    if (!DisplayAvailable())
+        GTEST_SKIP() << "no display; the render host needs a GPU";
+    const std::filesystem::path picture = std::filesystem::temp_directory_path() / "sencha_no_such_level.png";
+    EXPECT_EQ(RunRenderHost({ .Name = "no_such_level", .Map = "levels/no_such_level" }, picture), 0);
+    EXPECT_FALSE(std::filesystem::exists(picture));
 }
 
 // One scene covering as much of the renderer as a single frame can: cooked

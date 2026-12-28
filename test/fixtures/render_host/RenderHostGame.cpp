@@ -1314,8 +1314,8 @@ public:
         ctx.Schedule.Register<DecalFigureSystem>(GetEngine(), Decals);
         ctx.Schedule.Register<MarkFigureSystem>(GetEngine(), Marks, Links.Entities);
         ctx.Schedule.Register<StillShotSystem>(GetEngine(), Still, [this] {
-            return Picture.HasArrived() && Particles.HasArrived() && Links.HasArrived() && Decals.HasArrived()
-                && Marks.HasArrived();
+            return (UiPackagePath.empty() || Picture.HasArrived()) && Particles.HasArrived() && Links.HasArrived()
+                && Decals.HasArrived() && Marks.HasArrived();
         });
     }
 
