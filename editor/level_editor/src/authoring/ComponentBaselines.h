@@ -7,7 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <deque>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -59,8 +59,6 @@ public:
 private:
     struct Kept
     {
-        EntityId Entity;
-        const IComponentSerializer* Serializer = nullptr;
         ComponentBaseline Baseline;
         // Whether the whole component differed, at one revision of the document: telling writes it out.
         std::optional<std::pair<std::uint64_t, bool>> Differed;
@@ -74,5 +72,5 @@ private:
     WorldDocument& World;
     std::vector<EntityId> LookedAt;
     // Stable addresses: references into it are handed out.
-    std::deque<Kept> Baselines;
+    std::map<std::pair<EntityId, const IComponentSerializer*>, Kept> Baselines;
 };

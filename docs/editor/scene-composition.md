@@ -141,7 +141,9 @@ with `include_extends`, since what it inherits would land as what it wrote. A
 fragment goes only onto an inherited entity (`fragment_target`,
 `docs/deferred.md`): its values would be saved into a local as the local's own.
 A local whose inherited parent the base no longer has is `dangling_parent` and
-composes as a root, so the document still opens to be fixed.
+composes as a root, so the document still opens to be fixed. A fragment that names
+no entity goes onto the one inherited root; the document's own top-level objects do
+not count. With several inherited roots it is `fragment_target_unstated`.
 
 The resolver returns nothing on a structural failure: a source reference that
 does not resolve (named with the document and field that asked for it), a
@@ -198,6 +200,10 @@ remain.
   so, a save still writes the parent, and it is hung there again when the parent
   is back, unless it was moved or given another since. A scene that no longer
   extends anything is saved without such parents.
+- **Added to a placement.** An entity authored beneath a placement's member is
+  written with the placement, directly under that member and at the same place,
+  however deep it was authored. While the placed scene cannot be read it stays in
+  its record and is not written again as the document's own.
 - **Abstract.** An abstract scene is not offered for placing, and placing one
   is refused with the reason.
 
@@ -205,8 +211,10 @@ With nothing selected, the scene's own card says what it is built from
 (`SceneEnvelopeProperties`): the scene it extends, the fragments it includes and
 the entity each is put onto, and whether it is abstract. A choice that would make
 a cycle, that cannot be read, that has an entity of the same identity as one
-authored here, or that is no fragment when included, is refused with the reason
-and nothing changes. Each edit is one undo step (`MakeSetEnvelopeCommand`). A save settles
+authored here, that is no fragment when included, or that sets a value otherwise
+than another fragment does, is refused with the reason and nothing changes. What
+was already wrong is not held against the choice, and a fragment that could go onto
+several roots is let in, since the entity it goes onto is chosen next. Each edit is one undo step (`MakeSetEnvelopeCommand`). A save settles
 these references by id, as it does placements. What does not compose later,
 because a source was edited or removed, is listed in Problems
 (`SceneCompositionProblems`).
@@ -218,7 +226,8 @@ has a row to restore it (`ComponentBaselines`). The tooltip of a value names the
 file that set it. A component that draws rows of its own (tags, attributes, a
 collider) is reverted whole, and one shown elsewhere on the card (the name) has a
 row once it is changed. Brush geometry is not compared: each document numbers its
-own. A placed prefab's values have the same verbs, worded "Reset to Source".
+own. For the same reason a brush that comes from another scene cannot be baked or
+unbaked here. A placed prefab's values have the same verbs, worded "Reset to Source".
 
 Composing again builds these entities under new handles, as undoing a delete
 does. A step in the undo history therefore finds its entity by identity each time

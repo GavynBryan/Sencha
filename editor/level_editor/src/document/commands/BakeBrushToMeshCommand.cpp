@@ -77,7 +77,7 @@ private:
     void MakeMesh()
     {
         const EntityId entity = Edited.Live();
-        if (!Scene.HasEntity(entity) || !AttachStaticMeshComponent(Scene, Assets, entity, MeshPath, Materials))
+        if (Scene.TryGetBrush(entity) == nullptr || !AttachStaticMeshComponent(Scene, Assets, entity, MeshPath, Materials))
             return;
         World& world = Scene.GetRegistry().Components;
         world.RemoveComponent<BrushComponent>(entity);
@@ -88,7 +88,7 @@ private:
     void MakeBrush()
     {
         const EntityId entity = Edited.Live();
-        if (!Scene.HasEntity(entity))
+        if (Scene.TryGetBakedBrush(entity) == nullptr)
             return;
         World& world = Scene.GetRegistry().Components;
         world.RemoveComponent<StaticMeshComponent>(entity);
@@ -122,6 +122,11 @@ std::unique_ptr<ICommand> MakeBakeBrushToMeshCommand(EditorScene& scene,
     const BrushEvaluated* evaluated = scene.TryGetBrushPieces(entity, BrushEvaluationPolicy::Cook());
     if (brush == nullptr || evaluated == nullptr)
         return nullptr;
+    if (document.IsSourced(entity))
+    {
+        log.Warn("bake: this brush comes from another scene; bake it there");
+        return nullptr;
+    }
     if (evaluated->Status != BrushEvaluationStatus::Ok)
     {
         log.Warn("bake: brush modifier {} exceeds the piece limit; nothing baked",
@@ -190,7 +195,7 @@ std::unique_ptr<ICommand> MakeRevertBakedBrushCommand(EditorScene& scene,
                                                       EntityId entity)
 {
     const BakedBrushComponent* baked = scene.TryGetBakedBrush(entity);
-    if (baked == nullptr || scene.TryGetDormantBrushMesh(entity) == nullptr)
+    if (baked == nullptr || document.IsSourced(entity) || scene.TryGetDormantBrushMesh(entity) == nullptr)
         return nullptr;
 
     // Capture the component's asset paths so redo can re-attach them.

@@ -34,12 +34,12 @@ public:
 
 private:
     PropertyEditResult Apply(SceneEnvelope edited);
+    // Applies a choice of `scene` when this one can still be built with it; otherwise says why not, and keeps it to show.
+    PropertyEditResult ApplyChoice(SceneEnvelope edited, std::string_view scene);
     PropertyEditResult Include(std::size_t index, std::string_view scene);
     PropertyEditResult PutOnto(std::size_t index, std::string_view entity);
     PropertyEditResult ActOnOnto(std::size_t index, std::string_view entity, std::string_view verb);
     [[nodiscard]] PropertyEditResult OpenScene(const std::string& scene) const;
-    // The scene may be built from these; otherwise says why not, and keeps it to show.
-    [[nodiscard]] bool Allows(const SceneEnvelope& candidate);
 
     EditorWorkspace& Workspace;
     OpenFn Open;

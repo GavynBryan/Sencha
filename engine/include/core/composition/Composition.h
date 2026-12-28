@@ -36,6 +36,8 @@ struct CompositionDiagnostic
     std::string Path;
     std::string Asset;
     std::string Message;
+
+    bool operator==(const CompositionDiagnostic&) const = default;
 };
 
 struct CompositionReport

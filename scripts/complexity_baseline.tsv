@@ -494,7 +494,7 @@
 17	level/src/scene_source/Json5Parser.cpp	Parser::ParseObject
 33	level/src/scene_source/Json5Parser.cpp	Parser::ParseString
 16	level/src/scene_source/Json5Parser.cpp	Parser::SkipTrivia
-26	level/src/scene_source/SceneComposition.cpp	Resolver::ComposeLayers
+19	level/src/scene_source/SceneComposition.cpp	Resolver::ComposeLayers
 17	level/src/scene_source/SceneComposition.cpp	Resolver::EmitSourceEntities
 52	level/src/scene_source/SceneSourceDocument.cpp	ParseSceneSource
 42	level/src/scene_source/SceneSourceDocument.cpp	ReadInstance

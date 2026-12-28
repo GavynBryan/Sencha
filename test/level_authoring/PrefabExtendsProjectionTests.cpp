@@ -392,6 +392,24 @@ TEST_F(PrefabExtendsProjectionTest, APrefabPlacedBeneathAnInheritedEntityWaitsFo
     EXPECT_EQ(derived.GetScene().TryGetLocalTransform(FindById(derived, root))->Position, Vec3d(0, 0, 2));
 }
 
+TEST_F(PrefabExtendsProjectionTest, WhatIsGivenAnotherParentWhileItWaitsStaysThere)
+{
+    EditorDocument derived = Load(kDerived);
+    const EntityId sign = derived.GetScene().CreateEntity(Vec3d{ 1, 0, 0 });
+    ASSERT_TRUE(derived.GetScene().SetParent(sign, FindById(derived, LightId)));
+    std::ofstream(Root / "props/lamp_post.sscene", std::ios::trunc)
+        << "{ format_version: 3, entities: [ { id: '" << PersistentEntityIdToString(PostId) << "', components: {} } ] }";
+    const std::vector<std::string> base{ "asset://props/lamp_post.sscene" };
+    ASSERT_TRUE(derived.ReloadDependentSources(base));
+    ASSERT_FALSE(derived.GetScene().GetParent(sign).IsValid());
+
+    ASSERT_TRUE(derived.GetScene().SetParent(sign, FindById(derived, PostId)));
+    *derived.GetScene().GetRegistry().Components.TryGet<LocalTransform>(sign) = { Transform3f::Translation(Vec3d(0, 3, 0)) };
+    ASSERT_TRUE(derived.ReloadDependentSources(base));
+    EXPECT_EQ(derived.GetScene().GetParent(sign), FindById(derived, PostId));
+    EXPECT_EQ(derived.GetScene().TryGetLocalTransform(sign)->Position, Vec3d(0, 3, 0));
+}
+
 TEST_F(PrefabExtendsProjectionTest, SavingWhileTheParentIsGoneKeepsWhatHangsFromIt)
 {
     std::ofstream(Root / "props/crate.sscene")

@@ -74,6 +74,13 @@ namespace
         return cook != nullptr && cook->Find("group") != nullptr;
     }
 
+    // One with nothing said about where it goes is let in: that is said next.
+    bool RefusesAnInclude(const CompositionDiagnostic& diagnostic)
+    {
+        return diagnostic.Code == "include_conflict"
+            || (diagnostic.Path.starts_with("$.includes[") && diagnostic.Code != "fragment_target_unstated");
+    }
+
     [[nodiscard]] SceneElementPath InnerPath(const SceneElementPath& outer)
     {
         SceneElementPath inner;
@@ -142,7 +149,7 @@ void SceneInstanceProjection::Reset()
     for (const SceneSourceEntity& entity : Records.Entities)
         if (const EntityId child = index->TryResolve(entity.Id);
             child.IsValid() && entity.Parent.IsValid() && !Scene.GetParent(child).IsValid())
-            Waiting.push_back({ entity.Id, entity.Parent, LocalOf(child) });
+            Wait({ entity.Id, entity.Parent, LocalOf(child) });
 }
 
 void SceneInstanceProjection::Forget(SceneInstanceId instance)
@@ -229,6 +236,15 @@ Transform3f SceneInstanceProjection::LocalOf(EntityId entity) const
     return local != nullptr ? *local : Transform3f::Identity();
 }
 
+Transform3f SceneInstanceProjection::PlaceUnderSource(EntityId entity) const
+{
+    Transform3f place = LocalOf(entity);
+    for (EntityId parent = Scene.GetParent(entity); parent.IsValid() && ElementOf(parent) == nullptr;
+         parent = Scene.GetParent(parent))
+        place = LocalOf(parent) * place;
+    return place;
+}
+
 std::vector<SceneInstanceProjection::WaitingEntity> SceneInstanceProjection::EntitiesUnderSources() const
 {
     std::vector<WaitingEntity> beneath;
@@ -238,9 +254,18 @@ std::vector<SceneInstanceProjection::WaitingEntity> SceneInstanceProjection::Ent
         const EntityId parent = Scene.GetParent(entity);
         const bool placed = AbsorbedIds_.contains(id.Value);
         if (id.IsValid() && !Elements.contains(id.Value) && (placed || IsInherited(parent)))
-            beneath.push_back({ .Child = id, .Parent = Scene.PersistentIdOf(parent), .Local = LocalOf(entity) });
+            beneath.push_back({ .Child = id, .Parent = Scene.PersistentIdOf(parent), .Local = PlaceUnderSource(entity) });
     }
     return beneath;
+}
+
+void SceneInstanceProjection::Wait(WaitingEntity entity)
+{
+    const auto waiting = std::ranges::find(Waiting, entity.Child, &WaitingEntity::Child);
+    if (waiting != Waiting.end())
+        *waiting = entity;
+    else
+        Waiting.push_back(entity);
 }
 
 const SceneInstanceProjection::WaitingEntity* SceneInstanceProjection::WaitingEntryOf(EntityId entity) const
@@ -276,31 +301,39 @@ SceneSourceDocument SceneInstanceProjection::ToCompose() const
     return composed;
 }
 
-bool SceneInstanceProjection::CanBuildFrom(const SceneEnvelope& candidate, std::string_view ownPath, std::string& error)
+std::optional<SceneCompositionResult> SceneInstanceProjection::ResolveWith(const SceneEnvelope& envelope,
+                                                                          std::string& error)
 {
     SceneSourceDocument composed = ToCompose();
-    static_cast<SceneEnvelope&>(composed) = candidate;
+    static_cast<SceneEnvelope&>(composed) = envelope;
     composed.Instances.clear();
     SceneSourceCache& sources = Sources();
-    const std::optional<SceneCompositionResult> resolved = ResolveSceneComposition(composed, sources, &error, &Rules);
+    std::optional<SceneCompositionResult> resolved = ResolveSceneComposition(composed, sources, &error, &Rules);
+    if (!resolved.has_value() && !sources.LastError().empty())
+        error += " (" + sources.LastError() + ")";
+    return resolved;
+}
+
+bool SceneInstanceProjection::CanBuildFrom(const SceneEnvelope& candidate, std::string_view ownPath, std::string& error)
+{
+    Harvest();
+    const std::optional<SceneCompositionResult> resolved = ResolveWith(candidate, error);
     if (!resolved.has_value())
-    {
-        if (!sources.LastError().empty())
-            error += " (" + sources.LastError() + ")";
         return false;
-    }
     if (!ownPath.empty() && std::ranges::find(resolved->Sources, ownPath) != resolved->Sources.end())
     {
-        const std::string& chosen = candidate.Includes.empty() ? candidate.Extends : candidate.Includes.back().Fragment;
-        error = "'" + chosen + "' is itself built from this scene";
+        error = "it is itself built from this scene";
         return false;
     }
-    const auto unusable = std::ranges::find_if(resolved->Diagnostics, [](const CompositionDiagnostic& diagnostic) {
-        return diagnostic.Path.starts_with("$.includes[");
+    std::string ignored;
+    const std::optional<SceneCompositionResult> now = ResolveWith(Records, ignored);
+    const auto added = std::ranges::find_if(resolved->Diagnostics, [&](const CompositionDiagnostic& diagnostic) {
+        return RefusesAnInclude(diagnostic)
+            && (!now.has_value() || std::ranges::find(now->Diagnostics, diagnostic) == now->Diagnostics.end());
     });
-    if (unusable == resolved->Diagnostics.end())
+    if (added == resolved->Diagnostics.end())
         return true;
-    error = unusable->Message;
+    error = added->Message;
     return false;
 }
 
@@ -345,7 +378,7 @@ void SceneInstanceProjection::DestroyProjected()
             if (auto* local = Registry_.Components.TryGet<LocalTransform>(index->TryResolve(entity.Child)))
                 local->Value = entity.Local;
             if (!AbsorbedIds_.contains(entity.Child.Value))
-                Waiting.push_back(entity);
+                Wait(entity);
         }
 }
 
@@ -361,7 +394,7 @@ void SceneInstanceProjection::ParentProjected(std::span<const ResolvedSceneEntit
         if (child.IsValid() && parent.IsValid())
             (void)Scene.SetParent(child, parent);
         else if (child.IsValid() && projected->second.Root)
-            Waiting.push_back({ .Child = element.Id, .Parent = element.Parent, .Local = LocalOf(child) });
+            Wait({ .Child = element.Id, .Parent = element.Parent, .Local = LocalOf(child) });
     }
 }
 
@@ -620,7 +653,13 @@ void SceneInstanceProjection::Harvest()
 {
     AbsorbedIds_.clear();
     if (Elements.empty())
+    {
+        // After an expansion that failed, what a placement added may still be live; its record has it.
+        for (const SceneInstanceRecord& record : Records.Instances)
+            for (const SceneAddedEntity& added : record.AddedEntities)
+                AbsorbedIds_.insert(added.Id.Value);
         return;
+    }
 
     const auto* index = Registry_.Components.TryGetResource<PersistentEntityIndex>();
     if (index == nullptr)
@@ -740,6 +779,17 @@ void SceneInstanceProjection::HarvestProjectedElements(
     }
 }
 
+void SceneInstanceProjection::PlaceDirectlyUnderSource(Json5Value& components, EntityId entity,
+                                                       SceneSerializationContext& context)
+{
+    const EntityId scratch = Registry_.Components.CreateEntity();
+    Registry_.Components.AddComponent(scratch, LocalTransform{ PlaceUnderSource(entity) });
+    for (Json5Value::Member& placed : SerializeEntityComponents(scratch, Registry_, context).Members)
+        if (Json5Value* stated = components.FindMutable(placed.first))
+            *stated = std::move(placed.second);
+    Registry_.Components.DestroyEntity(scratch);
+}
+
 // Phase two: entities authored beneath the projection. A live local whose
 // ancestry reaches a projected entity belongs to the placement as an added
 // entity, not to the document's local list -- a local record cannot legally
@@ -791,6 +841,8 @@ void SceneInstanceProjection::AbsorbAuthoredChildren(
         record.ParentPath = anchor->Root ? SceneElementPath{}
                                          : InnerPath(anchor->Path);
         record.Components = SerializeEntityComponents(entity, Registry_, context);
+        if (crossedLocal)
+            PlaceDirectlyUnderSource(record.Components, entity, context);
         StripDocumentLocal(record.Components, log, record.Id);
         harvest->second.AddedEntities.push_back(std::move(record));
         AbsorbedIds_.insert(id->Id.Value);

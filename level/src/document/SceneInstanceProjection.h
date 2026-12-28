@@ -217,6 +217,13 @@ private:
     // zero, which cleans as Main, when the source does not list it.
     [[nodiscard]] std::optional<CleanupGroupId> ImportedGroupOf(const ResolvedSceneEntity& element);
 
+    // Where an entity stands in the nearest entity above it that a source made.
+    [[nodiscard]] Transform3f PlaceUnderSource(EntityId entity) const;
+    void PlaceDirectlyUnderSource(Json5Value& components, EntityId entity, SceneSerializationContext& context);
+    void Wait(WaitingEntity entity);
+    // Without the placements, which do not bear on what the scene may be built from.
+    [[nodiscard]] std::optional<SceneCompositionResult> ResolveWith(const SceneEnvelope& envelope, std::string& error);
+
     // The rebuild itself, with the many early exits its diagnostics need.
     // Rebuild wraps it so the announcement has one home.
     void Expand();

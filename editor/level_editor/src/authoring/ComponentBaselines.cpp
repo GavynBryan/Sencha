@@ -55,11 +55,9 @@ const ComponentBaseline& ComponentBaselines::Of(EntityId entity, IComponentSeria
 
 ComponentBaselines::Kept& ComponentBaselines::KeptOf(EntityId entity, IComponentSerializer& serializer)
 {
-    const auto kept = std::ranges::find_if(Baselines, [&](const Kept& one) {
-        return one.Entity == entity && one.Serializer == &serializer;
-    });
-    if (kept != Baselines.end())
-        return *kept;
+    const std::pair key{ entity, static_cast<const IComponentSerializer*>(&serializer) };
+    if (const auto kept = Baselines.find(key); kept != Baselines.end())
+        return kept->second;
     EditorDocument& document = World.FocusDocument();
     AssetSystem* assets = document.GetAssetSystem();
     ComponentBaseline read;
@@ -72,7 +70,7 @@ ComponentBaselines::Kept& ComponentBaselines::KeptOf(EntityId entity, IComponent
                                                                        bytes.data() + field.Offset)
                                                       : AssetFieldValue{});
     });
-    return Baselines.emplace_back(Kept{ entity, &serializer, std::move(read), std::nullopt });
+    return Baselines.emplace(key, Kept{ std::move(read), std::nullopt }).first->second;
 }
 
 std::optional<JsonValue> ComponentBaselines::ValuesOf(EntityId entity, const IComponentSerializer& serializer) const

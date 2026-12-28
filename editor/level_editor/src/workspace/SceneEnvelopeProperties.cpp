@@ -9,6 +9,7 @@
 
 #include <commands/CommandStack.h>
 
+#include <format>
 #include <optional>
 
 namespace
@@ -75,13 +76,17 @@ std::vector<PropertyNode> SceneEnvelopeProperties::Nodes() const
     return nodes;
 }
 
-bool SceneEnvelopeProperties::Allows(const SceneEnvelope& candidate)
+PropertyEditResult SceneEnvelopeProperties::ApplyChoice(SceneEnvelope edited, std::string_view scene)
 {
     EditorDocument& document = Workspace.World.FocusDocument();
     Refusal.clear();
+    std::string reason;
+    if (document.CanBuildFrom(edited, reason))
+        return Apply(std::move(edited));
+    Refusal = std::format("'{}' cannot be used: {}", scene, reason);
     Refused = &document;
     RefusedAt = document.Revision();
-    return document.CanBuildFrom(candidate, Refusal);
+    return PropertyEditResult::Refused;
 }
 
 PropertyEditResult SceneEnvelopeProperties::Apply(SceneEnvelope edited)
@@ -110,11 +115,9 @@ PropertyEditResult SceneEnvelopeProperties::CommitEdit(std::string_view key, std
         return PropertyEditResult::Gone;
     if (value == envelope.Extends)
         return PropertyEditResult::Unchanged;
-    if (!value.empty() && !Allows({ .Extends = std::string(value) }))
-        return PropertyEditResult::Refused;
     envelope.Extends = value;
     envelope.ExtendsId = {};
-    return Apply(std::move(envelope));
+    return value.empty() ? Apply(std::move(envelope)) : ApplyChoice(std::move(envelope), value);
 }
 
 PropertyEditResult SceneEnvelopeProperties::Include(std::size_t index, std::string_view scene)
@@ -124,13 +127,13 @@ PropertyEditResult SceneEnvelopeProperties::Include(std::size_t index, std::stri
         return PropertyEditResult::Gone;
     if (index < envelope.Includes.size() && envelope.Includes[index].Fragment == scene)
         return PropertyEditResult::Unchanged;
-    if (scene.empty() || !Allows({ .Extends = envelope.Extends, .Includes = { { .Fragment = std::string(scene) } } }))
+    if (scene.empty())
         return PropertyEditResult::Refused;
     if (index == envelope.Includes.size())
         envelope.Includes.emplace_back();
     envelope.Includes[index].Fragment = scene;
     envelope.Includes[index].FragmentId = {};
-    return Apply(std::move(envelope));
+    return ApplyChoice(std::move(envelope), scene);
 }
 
 PropertyEditResult SceneEnvelopeProperties::PutOnto(std::size_t index, std::string_view entity)
@@ -142,8 +145,10 @@ PropertyEditResult SceneEnvelopeProperties::PutOnto(std::size_t index, std::stri
         entity.empty() ? PersistentEntityId{} : PersistentEntityIdFromString(entity);
     if (!onto.has_value())
         return PropertyEditResult::Refused;
-    envelope.Includes[index].Onto = *onto;
-    return Apply(std::move(envelope));
+    SceneFragmentInclude& include = envelope.Includes[index];
+    include.Onto = *onto;
+    const std::string fragment = include.Fragment;
+    return ApplyChoice(std::move(envelope), fragment);
 }
 
 PropertyEditResult SceneEnvelopeProperties::Act(std::string_view key, std::string_view verb, std::string_view)

@@ -7,6 +7,7 @@
 #include "authoring/ComponentPropertySource.h"
 #include "document/BrushComponents.h"
 #include "document/EntityNameComponent.h"
+#include "document/commands/BakeBrushToMeshCommand.h"
 #include "properties/PropertyTree.h"
 #include "workspace/SceneCompositionProblems.h"
 #include "workspace/SceneEnvelopeProperties.h"
@@ -339,6 +340,51 @@ TEST_F(PrefabInheritanceTest, WhatDoesNotComposeWithThisSceneIsRefusedAndNothing
                                 "{ id: '00000000000000e2', components: {} } ] }");
     EXPECT_EQ(Commit(Card, "includes[0]", "asset://prefabs/two.sscene"), PropertyEditResult::Refused);
     EXPECT_TRUE(Document().GetEnvelope().Includes.empty());
+}
+
+TEST_F(PrefabInheritanceTest, AFragmentIsAddedBesideObjectsOfTheScenesOwn)
+{
+    ASSERT_TRUE(Document().LoadFromSceneText("{ format_version: 3, extends: 'asset://prefabs/guard.sscene', entities: [ { "
+                                             "id: '00000000000000c9', components: {} } ] }"));
+    ASSERT_EQ(Commit(Card, "includes[0]", "asset://prefabs/lit.sscene"), PropertyEditResult::Applied);
+    EXPECT_TRUE(SceneCompositionProblems(Document(), {}).empty()) << "it goes onto the one inherited root";
+}
+
+TEST_F(PrefabInheritanceTest, AFragmentForOneOfTwoRootsIsAddedAndThenPointed)
+{
+    Write("prefabs/pair.sscene", "{ format_version: 3, entities: [ { id: '00000000000000b1', components: {} }, { id: "
+                                 "'00000000000000b2', components: {} } ] }");
+    ASSERT_TRUE(Document().LoadFromSceneText("{ format_version: 3, extends: 'asset://prefabs/pair.sscene', entities: [] }"));
+    ASSERT_EQ(Commit(Card, "includes[0]", "asset://prefabs/lit.sscene"), PropertyEditResult::Applied);
+    EXPECT_EQ(SceneCompositionProblems(Document(), {}).size(), 1u) << "which one is not said yet";
+    ASSERT_EQ(Commit(Card, "includes[0].onto", "00000000000000b2"), PropertyEditResult::Applied);
+    EXPECT_TRUE(SceneCompositionProblems(Document(), {}).empty());
+}
+
+TEST_F(PrefabInheritanceTest, AFragmentThatDisagreesWithAnotherIsRefusedUntilTheSceneSaysTheValue)
+{
+    Write("prefabs/dim.sscene", "{ format_version: 3, abstract: true, entities: [ { id: '00000000000000f2', components: { "
+                                "PointLight: { range: 1 } } } ] }");
+    ASSERT_EQ(Commit(Card, "includes[0]", "asset://prefabs/lit.sscene"), PropertyEditResult::Applied);
+    EXPECT_EQ(Commit(Card, "includes[1]", "asset://prefabs/dim.sscene"), PropertyEditResult::Refused);
+    EXPECT_NE(Row(Card, "refusal").Value.find("different values"), std::string::npos);
+
+    SelectTheGuard();
+    ASSERT_EQ(Commit(Rows, "PointLight/range", "4"), PropertyEditResult::Applied);
+    EXPECT_EQ(Commit(Card, "includes[1]", "asset://prefabs/dim.sscene"), PropertyEditResult::Applied);
+    EXPECT_EQ(Held<PointLightComponent>()->Range, 4.0f);
+}
+
+TEST_F(PrefabInheritanceTest, AnInheritedBrushIsNotBakedHere)
+{
+    EditorDocument block(AssetLogging);
+    (void)block.GetScene().CreateBrush(Vec3d{}, Vec3d{ 1, 1, 1 });
+    ASSERT_TRUE(block.SaveAs((Root / "prefabs/block.sscene").generic_string()));
+    Open("{ format_version: 3, extends: 'asset://prefabs/block.sscene', entities: [] }");
+    const EntityId brush = Document().GetScene().GetAllEntities().front();
+    EXPECT_EQ(MakeBakeBrushToMeshCommand(Document().GetScene(), Document(), Assets.Assets, Assets.Registry, AssetLogging,
+                                         brush, Root),
+              nullptr) << "a patch cannot say the brush is gone";
 }
 
 TEST_F(PrefabInheritanceTest, AComponentIsPutBackOnEachSelectedObjectThatChangedIt)
