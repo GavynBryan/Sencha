@@ -4850,3 +4850,13 @@ and save formats are unchanged; scenes gain one optional field.
 
 A static or kinematic solid made at run time wakes the sleeping bodies it meets
 ([rigid-bodies.md](../physics/rigid-bodies.md)).
+
+## v281
+
+**A particle effect can play once on an entity.** `vfx.emit_on` (`ParticleOperations::EmitOn`) plays a finite effect
+on a target, or one of its sockets, until it ends by itself; it is a transient instance with an anchor. What is placed each
+frame is now a held or placed instance, as before, or a transient one whose `ParticleAnchor::Entity` is set
+(`ParticleRuntime::IsPlacedEachFrame`).
+`ParticleAnchor` gains `WithoutSocket`, and `vfx.attach` takes `without_socket` after `rotation`: where on the target to
+play while its rig lacks the socket. `vfx.emit_on` takes `color` last, as the other two do. No save, wire, scene or cooked
+format changes.

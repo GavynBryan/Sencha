@@ -18,7 +18,7 @@ Code: `engine/include/particles/`, `engine/src/particles/`.
 | `ParticleEnvironment` (per update, read and never kept) | what the step reads of the world: a `PhysicsQueries` view to collide against, the active links and the local collision sets at their apertures (Through a link), the World's gravity, of which a particle takes the strength and its own way down (Which way they fall), and the wind, and the `ParticleViewer`s (each camera the frame may draw particles for: the presented one first, then the one carried through each aperture the renderer's selection asks a view for, at every depth) |
 | `ParticleBounds.h` | what an emitter draws covers (`ParticleDrawnBounds`, shared by extraction, the level of detail and Hoshi's marks; a ribbon's head included) and how far its particles can travel (`ParticleTravelBound`) |
 | `ParticleAnchoring` (owned by the system) | keeping anchored instances in step with the World each frame: starting placed emitters, placing, hiding and ending |
-| `ParticleOperations` (`vfx.emit`, `vfx.attach`) | turning a cosmetic verb or lease into a spawn request or a release; nothing else |
+| `ParticleOperations` (`vfx.emit`, `vfx.emit_on`, `vfx.attach`) | turning a cosmetic verb or lease into a spawn request or a release; nothing else |
 | `ParticleEmitterComponent` (authored) | which effect an entity places, whether it emits, its space and what its particles do when it is destroyed |
 | `ParticleExtractor` (render) | the frame's render-form particles; see the rendering doc |
 
@@ -45,13 +45,17 @@ not branches through the step.
 
 | Kind | Started by | Follows | Ends |
 |---|---|---|---|
-| `Transient` | `vfx.emit` | nothing: a point and a normal | when its emission has finished and its last particle expired |
+| `Transient` | `vfx.emit`; `vfx.emit_on` | nothing: a point and a normal; or, from `vfx.emit_on`, a target as a held one does | when its emission has finished and its last particle expired. One on a target stops following it and spawns nothing more, as `expire` does, when the target is destroyed or cannot be placed |
 | `Held` | `vfx.attach`, while the lease lasts | an entity's drawn pose, or a socket of its rig, with an offset | its release policy when the lease is let go, which a dead holder's is; its loss policy when the entity is destroyed, also when the lease is let go because of that |
 | `Placed` | `ParticleEmitterComponent` on an entity drawn this frame | that entity's drawn pose | its loss policy when the entity is destroyed or the component removed; retired once hidden and empty |
 
-An anchored instance (held or placed) is *presented* in a frame when
+An anchored instance (one with an entity to follow: held, placed, or a
+one-shot from `vfx.emit_on`) is *presented* in a frame when
 `ParticleAnchoring` places it: its entity is alive, in a partition of the
-frame's `Visible` set, and, for a socket, its rig still has the socket. A placed
+frame's `Visible` set, and, for a socket, its rig still has the socket. An
+anchor's `WithoutSocket` names where on the entity, from its origin, to play
+while its rig lacks the socket, as a body with no view model does; without
+one it is hidden then. A placed
 instance is presented only through the placement sweep, which runs a cached
 `Query<Read<ParticleEmitterComponent>>` over the `Visible` partitions. Whether
 an instance was placed is one serial on the instance (`PlacedIn`) compared with
@@ -143,7 +147,7 @@ could spawn may be in view (`ParticleUnseenPolicy`):
 
 | Kind | Left out (`ByKind`) | Authored `simulate` / `pause` |
 |---|---|---|
-| Transient (`vfx.emit`, contact effects) | simulates | always simulates: it must run to its end, and a paused transient would hold its slot and blocks for as long as it was unseen |
+| Transient (`vfx.emit`, `vfx.emit_on`, contact effects) | simulates | always simulates: it must run to its end, and a paused transient would hold its slot and blocks for as long as it was unseen |
 | Held (`vfx.attach`) | simulates: its timing is the game's (a three-second burn should last three seconds) | as authored |
 | Placed (`ParticleEmitterComponent`) | pauses while its anchor stands still: level ambience is many emitters, mostly steady; one whose anchor moved since its last step simulates that update | as authored |
 

@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <span>
@@ -115,7 +116,8 @@ struct ParticleMovedBounds
 // "Instance kinds").
 enum class ParticleInstanceKind : std::uint8_t
 {
-    // Started at a point; ends when its emission has finished and its last particle expired.
+    // Ends when its emission has finished and its last particle expired. Started at
+    // a point, or following an anchor when it has one.
     Transient,
     // Follows an entity while a lease holds it.
     Held,
@@ -148,6 +150,9 @@ struct ParticleAnchor
     EntityId Entity{};
     std::string Socket{};
     Transform3f Offset{};
+    // Where on the entity, from its origin, it plays while the entity has no such
+    // socket; with none, it is hidden then.
+    std::optional<Vec3d> WithoutSocket{};
 
     friend bool operator==(const ParticleAnchor&, const ParticleAnchor&) = default;
 };
@@ -443,10 +448,16 @@ public:
     {
         return Effects[instance.EffectSlot].Asset;
     }
-    // Placed in this frame; a transient instance always is.
+    // Moved each frame by whoever places it: a held or placed instance, and a one-shot
+    // that follows an entity. A one-shot at a point stays where it started.
+    [[nodiscard]] static bool IsPlacedEachFrame(const ParticleEffectInstance& instance)
+    {
+        return instance.Kind != ParticleInstanceKind::Transient || instance.Anchor.Entity.IsValid();
+    }
+    // Placed in this frame; a one-shot at a point always is.
     [[nodiscard]] bool IsPresented(const ParticleEffectInstance& instance) const
     {
-        return instance.Kind == ParticleInstanceKind::Transient || instance.PlacedIn == FrameSerial;
+        return !IsPlacedEachFrame(instance) || instance.PlacedIn == FrameSerial;
     }
     // Placed in this frame or the one before.
     [[nodiscard]] bool WasPresented(const ParticleEffectInstance& instance) const
@@ -468,7 +479,7 @@ public:
     void ForEachAnchored(Fn&& visit) const
     {
         Instances.ForEach([&](ParticleEffectHandle handle, const ParticleEffectInstance& instance) {
-            if (instance.Kind != ParticleInstanceKind::Transient)
+            if (IsPlacedEachFrame(instance))
                 visit(handle, instance);
         });
     }
