@@ -162,7 +162,7 @@ TEST_F(PrefabDerivationTest, ACopyNamesItsOwnWhereTheOriginalOnlyInheritsIt)
     const std::string base = "{ format_version: 3, abstract: true, extends: 'asset://prefabs/base.sscene', patch: {"
                              " '00000000000000c1': { Health: { base: 70 }, Brain: { mood: 'calm' } } } }";
     const std::string fragment = "{ format_version: 3, extends: 'asset://prefabs/bare.sscene',"
-                                 " includes: [ 'asset://prefabs/thinking.sscene' ],"
+                                 " includes: [ { fragment: 'asset://prefabs/thinking.sscene' } ],"
                                  " patch: { '00000000000000c1': { Health: { base: 70 }, Brain: { mood: 'calm' } } } }";
     for (const std::string& original : { base, fragment })
     {
