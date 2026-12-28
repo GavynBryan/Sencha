@@ -74,6 +74,8 @@ public:
     [[nodiscard]] virtual std::string DocumentLabel(std::string_view key) const { return std::string(key); }
     // Whether an open document lives in `file`, or is kept beside it.
     [[nodiscard]] virtual bool HoldsFile(const std::filesystem::path&) const { return false; }
+    // Closes the document open in `file` when no view shows it and it has nothing unsaved.
+    virtual void LetGoOfUnshown(const std::filesystem::path&) {}
     // The file an open document lives in, or is kept beside, moved: the
     // document follows it, and its steps with it (DocumentSourceSet::Rekey).
     virtual void FileMoved(const MovedFile&) {}

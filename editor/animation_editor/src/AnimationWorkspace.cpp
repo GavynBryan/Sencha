@@ -59,15 +59,6 @@ namespace
 constexpr std::string_view kCommandOwner = "editor.animation";
 constexpr std::string_view kProblemSource = "animation";
 constexpr std::string_view kDeclareAction = "animation.declare_names";
-
-// The sheet warns of a tag nothing declares; the rig that uses it says so at the same place.
-bool IsUnknownNameSaidByTheRig(const Problem& problem, std::span<const AnimDiagnostic> diagnostics)
-{
-    return problem.Severity == ProblemSeverity::Warning && problem.Document.has_value()
-           && std::ranges::any_of(diagnostics, [&](const AnimDiagnostic& diagnostic) {
-                  return diagnostic.AssetPath == problem.Document->Key && diagnostic.FieldPath == problem.Location;
-              });
-}
 } // namespace
 
 ActionDefinition NewRigAction()
@@ -361,7 +352,7 @@ void AnimationWorkspace::PublishProblems()
     std::vector<AnimDiagnostic> diagnostics = Workspace->Rig.Simulation.Problems();
     diagnostics.insert(diagnostics.end(), Workspace->Rig.LoadProblems.begin(), Workspace->Rig.LoadProblems.end());
     std::vector<Problem> kept = Sheet->Problems();
-    std::erase_if(kept, [&](const Problem& problem) { return IsUnknownNameSaidByTheRig(problem, diagnostics); });
+    std::erase_if(kept, [&](const Problem& problem) { return IsWarningTheRigGives(problem, diagnostics); });
     // A working document the preview refused runs on its last valid version.
     for (const DataDocument* document : Workspace->Documents.Documents())
         if (const DataResidentState* state = Workspace->Documents.Store().ResidentStateOf(*document);

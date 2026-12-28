@@ -184,6 +184,15 @@ const DataDocument* DataDocumentStore::Find(std::string_view virtualPath) const
     return index ? Open_[*index].Document.get() : nullptr;
 }
 
+std::optional<std::size_t> DataDocumentStore::IndexOfFile(const std::filesystem::path& file) const
+{
+    std::error_code ec;
+    for (std::size_t index = 0; index < Open_.size(); ++index)
+        if (std::filesystem::equivalent(Open_[index].Document->FilePath(), file, ec))
+            return index;
+    return std::nullopt;
+}
+
 const DataSchema* DataDocumentStore::SchemaOf(const DataDocument& document) const
 {
     return Assets.DataSchemas.Find(document.Subtype());
@@ -496,10 +505,15 @@ void DataDocumentStore::RecomposeDependentsOf(const std::filesystem::path& file)
 
 bool DataDocumentStore::HoldsFile(const std::filesystem::path& file) const
 {
-    std::error_code ec;
-    return std::ranges::any_of(Open_, [&](const Entry& entry) {
-        return std::filesystem::equivalent(entry.Document->FilePath(), file, ec);
-    });
+    return IndexOfFile(file).has_value();
+}
+
+void DataDocumentStore::LetGoOfUnshown(const std::filesystem::path& file)
+{
+    const std::optional<std::size_t> index = IndexOfFile(file);
+    std::string unsaved;
+    if (index && Open_[*index].Holders == 0)
+        (void)CloseDocument(*index, DirtyDisposition::Refuse, unsaved);
 }
 
 void DataDocumentStore::FileMoved(const MovedFile& moved)

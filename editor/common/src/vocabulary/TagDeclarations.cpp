@@ -56,7 +56,9 @@ TagDeclarations::TagDeclarations(ProjectVocabulary& vocabulary, DataDocumentStor
     Observing[0] = Documents.OnChanged([this](const DataDocument& document, bool) {
         if (document.Subtype() != kGameplayTagDeclarationsType)
             return;
-        Documents.Reach(document);
+        // One in the trash declares nothing.
+        if (Documents.IsRegistered(document.VirtualPath()))
+            Documents.Reach(document);
         Vocabulary.Forget();
     });
     // Its unsaved names go with it.

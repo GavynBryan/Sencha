@@ -168,6 +168,12 @@ bool DocumentSourceSet::HoldsFile(const std::filesystem::path& file) const
     return std::ranges::any_of(Sources, [&](const DocumentSource* source) { return source->HoldsFile(file); });
 }
 
+void DocumentSourceSet::LetGoOfUnshown(const std::filesystem::path& file)
+{
+    for (DocumentSource* source : Sources)
+        source->LetGoOfUnshown(file);
+}
+
 bool DocumentSourceSet::KeepsNamesAsRead(const std::filesystem::path& file) const
 {
     return std::ranges::any_of(Sources, [&](const DocumentSource* source) { return source->KeepsNamesAsRead(file); });
@@ -185,7 +191,7 @@ void DocumentSourceSet::Step(DocumentStep step)
     // runs may hold a reference into the journal.
     const DocumentRef document = Steps[Cursor].Document;
     if (StepObserver)
-        StepObserver(document);
+        StepObserver(document, step);
     Stepping = true;
     document.Source->StepDocument(document.Key, step);
     Stepping = false;

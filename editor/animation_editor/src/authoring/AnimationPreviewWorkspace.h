@@ -93,6 +93,7 @@ public:
 private:
     // A tag declared anywhere in the project is known here too.
     void FollowDeclaredTags();
+    void RefreshTags();
 
     RuntimeAssets& Assets;
     std::filesystem::path AuthoringRoot;

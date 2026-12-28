@@ -32,7 +32,7 @@ A scene open in Kyusu keeps such a tag, so that saving the scene does not lose i
 Kyusu says which names are undeclared beside whatever names them, under **Undeclared tags**: on a data document's
 sheet, and on the card of the object selected in a level or a prefab. Each has **Declare in**, which offers the project's
 declaration files, or a new `data/tags.sdata` when there are none. Declaring is an edit of that file's document, as if
-the tag were typed into it: it counts at once, undo takes it back, and Save All and Play save it. The animation
+the tag were typed into it: it counts at once, undo takes it back, and Save All and Play save it, whether or not a tab shows the file. The animation
 editor's **Declare Names Beside the Rig** does the same for every name a rig's content is missing. A tag declared while a
 level is open is offered in it at once.
 

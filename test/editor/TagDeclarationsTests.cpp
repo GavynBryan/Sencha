@@ -284,6 +284,36 @@ TEST_F(TagDeclarationsTest, ATagFileInTheTrashIsNotOffered)
     EXPECT_EQ(Tags.Files(), Strings{ "asset://data/second.sdata" });
 }
 
+TEST_F(TagDeclarationsTest, ASavedTagFileNothingShowsCanBeTrashed)
+{
+    WriteTags();
+    Scan();
+    ASSERT_EQ(Declare("test.new"), "");
+    EXPECT_NE(Project.Steps.Trash(kTags), "") << "its new tag is not saved yet";
+    (void)Journal.SaveAll();
+    EXPECT_EQ(Project.Steps.Trash(kTags), "");
+    EXPECT_FALSE(Tags.IsDeclared("test.known"));
+    Journal.Undo();
+    EXPECT_TRUE(Tags.IsDeclared("test.new"));
+}
+
+TEST_F(TagDeclarationsTest, AFileMadeForOneTagAndGivenAnotherIsUndoneToNothing)
+{
+    constexpr std::string_view made = "asset://data/tags.sdata";
+    ASSERT_EQ(Declare("test.new", made), "");
+    ASSERT_EQ(Declare("test.other", made), "");
+    Journal.Undo();
+    EXPECT_FALSE(Tags.IsDeclared("test.other"));
+    EXPECT_TRUE(Tags.IsDeclared("test.new"));
+    Journal.Undo();
+    EXPECT_FALSE(Tags.IsDeclared("test.new"));
+    EXPECT_FALSE(std::filesystem::exists(Root / "data/tags.sdata"));
+    Journal.Redo();
+    Journal.Redo();
+    EXPECT_TRUE(Tags.IsDeclared("test.new"));
+    EXPECT_TRUE(Tags.IsDeclared("test.other"));
+}
+
 TEST_F(TagDeclarationsTest, ANameThatIsNoTagAndAFileThatListsNoneAreRefused)
 {
     WriteTags();

@@ -47,7 +47,8 @@ public:
     DataDocumentStore(const DataDocumentStore&) = delete;
     DataDocumentStore& operator=(const DataDocumentStore&) = delete;
 
-    // The document for a registered data asset, loaded on first request.
+    // The document for a registered data asset, loaded on first request. One that no view then holds stays open, its
+    // steps with it.
     DataDocument* Open(std::string_view virtualPath, std::string& error);
     // Writes `data`, or the subtype's required members, to a new file under
     // `contentRoot`, registers it, and opens it.
@@ -124,6 +125,7 @@ public:
     void DiscardDocument(std::string_view key) override;
     [[nodiscard]] ExternalChange FileChangedOnDisk(const std::filesystem::path& file) override;
     [[nodiscard]] bool HoldsFile(const std::filesystem::path& file) const override;
+    void LetGoOfUnshown(const std::filesystem::path& file) override;
     void FileMoved(const MovedFile& moved) override;
 
 private:
@@ -135,6 +137,7 @@ private:
 
     [[nodiscard]] std::optional<std::size_t> IndexOf(std::string_view virtualPath) const;
     [[nodiscard]] std::optional<std::size_t> IndexOf(const DataDocument& document) const;
+    [[nodiscard]] std::optional<std::size_t> IndexOfFile(const std::filesystem::path& file) const;
     [[nodiscard]] bool CloseDocument(std::size_t index, DirtyDisposition disposition, std::string& error);
     DataDocument* Adopt(std::unique_ptr<DataDocument> document);
     // The registry's record of a document whose file was just written or read.

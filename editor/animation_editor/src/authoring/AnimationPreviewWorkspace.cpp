@@ -69,7 +69,7 @@ AnimationPreviewWorkspace::AnimationPreviewWorkspace(RuntimeAssets& assets, Docu
 
 void AnimationPreviewWorkspace::RefreshBrowser()
 {
-    Tags.Refresh(Assets);
+    RefreshTags();
     Content.Refresh(Assets.Registry);
 }
 
@@ -83,14 +83,19 @@ std::span<const std::string_view> AnimationDocumentSubtypes()
     return kSubtypes;
 }
 
+void AnimationPreviewWorkspace::RefreshTags()
+{
+    if (Tags.Refresh(Assets))
+        Rig.Simulation.VocabularyChanged();
+}
+
 void AnimationPreviewWorkspace::FollowDeclaredTags()
 {
     const TagDeclarations* declared = Documents.Store().Tags();
     if (declared == nullptr || FollowedTags == declared->Revision())
         return;
     FollowedTags = declared->Revision();
-    if (Tags.Refresh(Assets))
-        Rig.Simulation.VocabularyChanged();
+    RefreshTags();
 }
 
 bool AnimationPreviewWorkspace::OpenRig(const std::string& path, DirtyDisposition disposition)
