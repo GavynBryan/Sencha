@@ -4,6 +4,7 @@
 #include <render/MaterialShaderCatalog.h>
 #include <shaders/kMeshForwardFragSpv.h>
 #include <shaders/kMeshForwardVertSpv.h>
+#include <shaders/kMeshPolishedFragSpv.h>
 #include <shaders/kSenchaFluidMirroredFragSpv.h>
 #include <shaders/kSenchaFluidSurfaceFragSpv.h>
 #include <shaders/kSenchaFluidSurfaceVertSpv.h>
@@ -146,5 +147,23 @@ TEST(MaterialShaderCatalog, RefusesAMirroredStageThatCouldNotDraw)
     EXPECT_EQ(catalog.Refusals()[0], "material shader 'blind' refused: it has a mirrored stage, and does not read "
                                      "the scene's depth and colour");
     EXPECT_EQ(catalog.Refusals()[1],
+              "material shader 'unfed' refused: it reads an input its vertex stage does not write");
+}
+
+TEST(MaterialShaderCatalog, KeepsAPolishedStageItCanFeedAndRefusesOneItCannot)
+{
+    MaterialShaderCatalog catalog;
+    MaterialShaderDesc desc{ .Name = "tiles",
+                             .FragmentSpirv = { kMeshForwardFragSpv, kMeshForwardFragSpvWordCount },
+                             .PolishedFragmentSpirv = { kMeshPolishedFragSpv, kMeshPolishedFragSpvWordCount } };
+    const MaterialShaderType* tiles = catalog.Get(catalog.Register(desc));
+    ASSERT_NE(tiles, nullptr);
+    EXPECT_EQ(tiles->PolishedFragmentSpirv.size(), kMeshPolishedFragSpvWordCount);
+
+    desc.Name = "unfed";
+    desc.PolishedFragmentSpirv = { kSenchaFluidSurfaceFragSpv, kSenchaFluidSurfaceFragSpvWordCount };
+    EXPECT_FALSE(catalog.Register(desc).IsValid());
+    ASSERT_EQ(catalog.Refusals().size(), 1u);
+    EXPECT_EQ(catalog.Refusals()[0],
               "material shader 'unfed' refused: it reads an input its vertex stage does not write");
 }

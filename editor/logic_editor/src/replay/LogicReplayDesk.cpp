@@ -47,7 +47,10 @@ void LogicReplayDesk::OfferFiles(ActionCatalog& catalog, ActionContext& context)
                   .DefaultChords = { { SDLK_R, {} } } },
                 { .Invoke = [this] {
                     const std::optional<std::filesystem::path> latest = LatestRecordingIn(Around.Folder);
-                    latest ? OpenOrSayWhy(*latest) : SayWhyNot("No play session has been recorded yet: press Play first.");
+                    if (latest)
+                        OpenOrSayWhy(*latest);
+                    else
+                        Asks.Tell("No recording was opened", "No play session has been recorded yet: press Play first.");
                 } });
     OfferAction(catalog, context,
                 { .Id = std::string(kOpen), .Label = "Open a Recording...", .Category = "Recording" },
@@ -95,7 +98,7 @@ void LogicReplayDesk::OfferExplorers(ActionCatalog& catalog, ActionContext& cont
                               const LogicRecordingChosen chosen = LogicRecordingOfNode(key);
                               if (chosen.Lane)
                                   ShowLane(*chosen.Lane);
-                              else if (chosen.File != Replay.Source().File())
+                              else if (chosen.File != Replay.File())
                                   OpenOrSayWhy(chosen.File);
                           } });
     explorers.Offer(catalog, context,
@@ -129,13 +132,7 @@ void LogicReplayDesk::AskForFile()
 void LogicReplayDesk::OpenOrSayWhy(const std::filesystem::path& file)
 {
     if (std::string error; !Open(file, error))
-        SayWhyNot(std::move(error));
-}
-
-void LogicReplayDesk::SayWhyNot(std::string why)
-{
-    Asks.Ask({ .Title = "No recording was opened", .Message = std::move(why),
-               .Choices = { { .Key = "cancel", .Label = "Close" } } });
+        Asks.Tell("No recording was opened", std::move(error));
 }
 
 bool LogicReplayDesk::Open(const std::filesystem::path& file, std::string& error)
@@ -190,8 +187,9 @@ void LogicReplayDesk::FollowTheGraphOnShow()
 
 void LogicReplayDesk::Advance(double wallSeconds)
 {
-    FollowTheGraphOnShow();
     Replay.Advance(wallSeconds);
+    // After it, for a recording that has begun anew.
+    FollowTheGraphOnShow();
     KeepInside();
 }
 

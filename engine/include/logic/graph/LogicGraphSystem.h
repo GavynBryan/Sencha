@@ -11,6 +11,7 @@
 #include <logic/graph/LogicGraphProgress.h>
 #include <logic/graph/LogicGraphRunner.h>
 #include <logic/graph/LogicGraphStore.h>
+#include <logic/graph/LogicGraphWaiting.h>
 #include <net/NetLastingFacts.h>
 #include <time/SimClock.h>
 
@@ -94,6 +95,8 @@ public:
     [[nodiscard]] const LogicGraphRun* RunOf(EntityId entity) const;
     // What each graph is in the middle of and what it waits for, of `entity` or of all.
     [[nodiscard]] std::vector<std::string> DescribeWaiting(EntityId entity = {});
+    // Nothing for an entity that runs none.
+    [[nodiscard]] std::vector<LogicGraphListening> EventsListenedForBy(EntityId entity);
 
 private:
     static constexpr std::uint64_t kNotPutOff = std::numeric_limits<std::uint64_t>::max();

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <assets/data/DataSourceScope.h>
+#include <core/assets/AssetLease.h>
 
 #include <cstdint>
 #include <string>
@@ -24,7 +25,8 @@ struct DataResidentState
 };
 
 // Keeps each resident data asset on its document's committed working version,
-// on the owner thread, without ever waiting for an asset to load.
+// on the owner thread, without ever waiting for an asset to load. One that a
+// document reached stays loaded until Forget: loaded afresh, it would be the file.
 class DataResidentSync
 {
 public:
@@ -46,6 +48,8 @@ public:
     // Before a document closes, reloads or takes the file's version.
     void Forget(const DataDocument& document);
     void RestoreFromFile(const DataDocument& document);
+    // Keeps nothing loaded any more, before the module that some of it is of unloads.
+    void LetGo() { Reached.clear(); }
 
     [[nodiscard]] const DataResidentState* StateOf(const DataDocument& document) const;
 
@@ -63,4 +67,5 @@ private:
     DataRootProvider Roots;
     std::vector<WaitingPush> Waiting;
     std::unordered_map<const DataDocument*, DataResidentState> States;
+    std::unordered_map<const DataDocument*, AssetLease> Reached;
 };

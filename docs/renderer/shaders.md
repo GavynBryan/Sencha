@@ -41,7 +41,9 @@ directory: engine shaders are compiled at build time and baked into the binary.
 | `specular_lobe.glsli` | include | how sharp a surface's highlight is for its roughness, for the lights and the reflections |
 | `scene_depth.glsli` | include | how far behind a blended fragment the opaque scene lies |
 | `scene_behind.glsli` | include | that along the eye's ray, and the scene's colour, for a material shader |
-| `scene_reflection.glsli` | include | the scene on screen along a mirrored ray, for a material shader's mirrored stage, and what that stage drew |
+| `scene_reflection.glsli` | include | the scene on screen along a mirrored ray, for a material shader's mirrored or polished stage, and what the mirrored one drew |
+| `polished_surface.glsli` | include | what a polished stage adds to a smooth opaque surface |
+| `mesh_polished.frag.glsl` | frag | that stage, for a material without a shader of its own |
 | `shadow_sampling.glsli` | include | spot and point shadow filters |
 | `probe_sampling.glsli` | include | probe volume selection and SH evaluation |
 | `reflection_sampling.glsli` | include | which reflection volume holds a point, and what a surface there shows of its picture |

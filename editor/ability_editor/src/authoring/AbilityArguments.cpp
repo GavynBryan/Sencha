@@ -114,11 +114,7 @@ PropertyEditResult AbilityArgumentProperties::CommitEdit(std::string_view key, s
 
 std::vector<std::string> AbilityArgumentProperties::Candidates(std::string_view key) const
 {
-    const std::vector<PropertyNode> nodes = Nodes();
-    const PropertyNode* row = FindProperty(nodes, key);
-    return row != nullptr && row->Descriptor.Kind == PropertyKind::Asset
-        ? Workbench.Documents.Store().AssetPaths(row->Descriptor.Asset, row->Descriptor.DataSubtype)
-        : std::vector<std::string>{};
+    return Workbench.Documents.Store().AssetPathsFor(Nodes(), key);
 }
 
 PropertyEditResult AbilityArgumentProperties::Act(std::string_view key, std::string_view verb, std::string_view)

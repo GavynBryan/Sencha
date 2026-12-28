@@ -899,6 +899,30 @@ TEST(LogicGraphSystem, SaysWhatAnEventIsToBeAskedAndThatAGraphRunsAnother)
     EXPECT_TRUE(has("  leaves shut/inner/one by 'told' on 'logic.signalled'")) << testing::PrintToString(lines);
 }
 
+TEST(LogicGraphSystem, TellsWhichEventsWouldBringAGraphOnNow)
+{
+    RunningLogicGraphs world;
+    const EntityId button = world.Named(0x20);
+    const EntityId gate = world.Place(R"({"slots": [{"key": "button"}], "states": [
+        {"key": "shut", "exits": [
+            {"key": "called", "on_event": "logic.signalled", "with": {"signal": {"tag": "Storm.Calm"}}, "to": "open"}],
+         "steps": [{"key": "pressed", "on_event": "sensor.interact", "at": {"slot": "button"}, "next": "pause"},
+                   {"key": "pause", "wait": 9}]},
+        {"key": "open", "steps": [{"key": "anywhere", "on_event": "sensor.interact", "anywhere": true}]}]})",
+                                      { SlotNamed("button", { 0x20 }) });
+    world.Tick();
+    const AuthoredEventRegistry& events = world.Events->Registry();
+    const std::vector<LogicGraphListening> shut = world.System->EventsListenedForBy(gate);
+    ASSERT_EQ(shut.size(), 2u) << "and nothing of the state it is not in";
+    EXPECT_EQ(shut[0].Event, events.Find("logic.signalled"));
+    EXPECT_EQ(shut[0].At, gate) << "its own entity, where it names no other";
+    EXPECT_NE(std::ranges::find(shut[0].With, AuthoredValue::Tag(world.Tags.FindTag("Storm.Calm"))), shut[0].With.end());
+    EXPECT_EQ(shut[1].Event, events.Find("sensor.interact"));
+    EXPECT_EQ(shut[1].At, button);
+    EXPECT_FALSE(shut[1].Anywhere);
+    EXPECT_TRUE(world.System->EventsListenedForBy(button).empty()) << "it runs no graph";
+}
+
 TEST(LogicGraphSystem, ASteadyTickAllocatesNothing)
 {
     RunningLogicGraphs world;

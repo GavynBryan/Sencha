@@ -1,5 +1,6 @@
 #include <logic/graph/LogicGraphWaiting.h>
 
+#include "HeardNow.h"
 #include "LogicGraphMemory.h"
 
 #include <authored/AuthoredEventDispatcher.h>
@@ -11,6 +12,7 @@
 #include <format>
 #include <span>
 #include <string_view>
+#include <utility>
 
 namespace
 {
@@ -55,6 +57,20 @@ public:
         return std::format("  {} waits until{}", step.Key, Conditions(wait.Until, place));
     }
 
+    LogicGraphListening Listening(const CompiledHeardEvent& heard, LogicPlace place)
+    {
+        LogicGraphListening listening{ .Event = heard.Event.Slot, .Anywhere = heard.Anywhere };
+        if (!heard.Anywhere)
+            listening.At = EntityAt(heard, place);
+        const AuthoredEventDefinition* event = Host.Events.Registry().Get(heard.Event.Slot);
+        if (event == nullptr)
+            return listening;
+        listening.With.resize(event->Payload.Children.size());
+        for (const std::uint16_t field : std::span(heard.When).first(heard.Fields))
+            listening.With[MemberOf(field)] = AskedOf(field, place);
+        return listening;
+    }
+
     std::string Hold(const LogicHold& hold) const
     {
         const CompiledLogicStep& step = Run.StepOf(hold.Step);
@@ -79,19 +95,35 @@ private:
     // What it says to be the one listened for: " with signal Storm.Calm".
     std::string Fields(const CompiledHeardEvent& heard, const AuthoredEventDefinition& event, LogicPlace place)
     {
-        const LogicGraphMemory memory(Run, Host.Entities, place);
-        const AuthoredReadContext context = LogicReadContext(Host, memory);
         std::string text;
         for (const std::uint16_t field : std::span(heard.When).first(heard.Fields))
         {
-            const CompiledAuthoredCondition& asked = Run.Graph->Table.Conditions[field];
-            AuthoredValue value;
-            const bool known = Scratch.Evaluator.Read(asked.Comparisons.front().With, context, value);
-            text += std::format("{} {} {}", text.empty() ? " with" : ",",
-                                event.Payload.Children[static_cast<std::size_t>(asked.Subject.Member)].Key,
-                                known ? AuthoredValueText(value, context.Tags) : "not known");
+            const AuthoredValue asked = AskedOf(field, place);
+            text += std::format("{} {} {}", text.empty() ? " with" : ",", event.Payload.Children[MemberOf(field)].Key,
+                                asked.IsNone() ? "not known" : AuthoredValueText(asked, Host.Tags));
         }
         return text;
+    }
+
+    // The member of the payload the condition at `field` is about, and what that has to be; none while it is not known.
+    [[nodiscard]] std::size_t MemberOf(std::uint16_t field) const
+    {
+        return static_cast<std::size_t>(Run.Graph->Table.Conditions[field].Subject.Member);
+    }
+    AuthoredValue AskedOf(std::uint16_t field, LogicPlace place)
+    {
+        const LogicGraphMemory memory(Run, Host.Entities, place);
+        AuthoredValue value;
+        const CompiledAuthoredValue& with = Run.Graph->Table.Conditions[field].Comparisons.front().With;
+        return Scratch.Evaluator.Read(with, LogicReadContext(Host, memory), value) ? value : AuthoredValue{};
+    }
+    EntityId EntityAt(const CompiledHeardEvent& heard, LogicPlace place)
+    {
+        const LogicGraphMemory memory(Run, Host.Entities, place);
+        AuthoredValue at;
+        EntityId entity;
+        (void)Scratch.Evaluator.Read(heard.At, LogicReadContext(Host, memory), at);
+        return at.TryGetEntity(entity) ? entity : EntityId{};
     }
 
     // What is asked of `unheard`, an event yet to come, is not known.
@@ -139,4 +171,18 @@ void DescribeWhatLogicGraphWaitsFor(LogicGraphRun& run, const LogicGraphHost& ho
     for (const LogicHold& hold : run.Holds)
         if (hold.Is != LogicHold::Status::Free && hold.Is != LogicHold::Status::Held)
             lines.push_back(report.Hold(hold));
+}
+
+std::vector<LogicGraphListening> EventsLogicGraphListensFor(LogicGraphRun& run, const LogicGraphHost& host,
+                                                            LogicGraphScratch& scratch)
+{
+    std::vector<LogicGraphListening> all;
+    WaitingReport report(run, host, scratch);
+    (void)AnyEventHeardNow(run, [&](const CompiledHeardEvent& heard, LogicPlace place) {
+        LogicGraphListening listening = report.Listening(heard, place);
+        if (std::ranges::find(all, listening) == all.end())
+            all.push_back(std::move(listening));
+        return false;
+    });
+    return all;
 }

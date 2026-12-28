@@ -4900,6 +4900,30 @@ from its point, `AbilityHitLayout` gains `Up`, and `AbilityHitField` too, author
 
 ## v281
 
+**A polished floor mirrors what is on screen, as water does.** `PolishedMeshRenderFeature` draws the smooth opaque
+meshes again before anything blends over them, and adds what they mirror on screen in place of their room's picture.
+`MayBePolished` (`render/Material.h`) says which materials are, up to `kRoughestPolished`; `RenderQueueItem` carries it
+and `RenderQueue::MayBePolishedCount` counts them. `RenderViewFrame` gains `PolishedMirrorsSceneOnScreen`, from
+`render.reflections.polished_on_screen`, and `ScreenCanBeSearched`. `MeshForwardPass` gains `DrawPolished` and
+`PolishedReadsOfScene`. A material shader of a game's own that shades an opaque surface goes on showing the picture
+alone until it brings the new `MaterialShaderDesc::PolishedFragmentSpirv`, written with `polished_surface.glsli`; its
+first stage may start from `SurfaceOfMaterial`, now in `standard_lighting.glsli`.
+
+**The scene's alpha says how much of an opaque surface its decals leave to be seen**: `MeshOutput` writes 1 for an opaque
+surface, whatever its material's alpha, and a decal lowers it. What is shown on a display is opaque.
+
+`scene_reflection.glsli` looks again more finely where a ray meets something, for water too, and gains `PlainnessOf`.
+`GpuScope::ForwardPolished` is new, and render captures are schema 23. No save, wire or cooked format changes.
+
+## v282
+
+**What a running graph listens for can be asked.** `LogicGraphSystem::EventsListenedForBy(entity)` answers a
+`LogicGraphListening` for each event that would bring its graph on if it happened now: where, and with what in its
+payload. `EventsLogicGraphListensFor` (`logic/graph/LogicGraphWaiting.h`) does so for a run. No save, wire or cooked
+format changes.
+
+## v284
+
 **A turn the authority makes reaches the owner.** `FaceYaw` (`controller/Aim.h`) is a relocation in place and answers
 its `RelocationOutcome`, so the turn advances the serial and is recorded in `RelocationTurns`
 ([relocation.md](../gameplay/relocation.md), "A turn in place"). `ReplicationStageDefaults` takes the runs to stage

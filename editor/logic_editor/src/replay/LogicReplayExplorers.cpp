@@ -70,7 +70,7 @@ void AppendLanes(const LogicReplay& replay, std::vector<OutlineNode>& nodes)
 std::vector<OutlineNode> LogicRecordingNodes(const std::filesystem::path& folder, const LogicReplay& replay)
 {
     std::vector<std::filesystem::path> files = RecordingsIn(folder);
-    const std::filesystem::path& open = replay.Source().File();
+    const std::filesystem::path& open = replay.File();
     if (replay.IsOpen() && std::ranges::find(files, open) == files.end())
         files.insert(files.begin(), open);
 
@@ -78,7 +78,7 @@ std::vector<OutlineNode> LogicRecordingNodes(const std::filesystem::path& folder
     for (const std::filesystem::path& file : files)
     {
         const bool isOpen = replay.IsOpen() && file == open;
-        nodes.push_back({ .Key = std::format("{}{}", kFile, file.string()), .Label = file.stem().string(),
+        nodes.push_back({ .Key = std::format("{}{}", kFile, file.string()), .Label = file.empty() ? "Rehearsal" : file.stem().string(),
                           .Current = isOpen && !replay.Lane() });
         if (isOpen)
             AppendLanes(replay, nodes);
@@ -112,7 +112,7 @@ ExplorerPage LogicHappenedList::Explore(const LogicReplay& replay, const Explore
     };
     const auto ranBy = [&](const PlayRecord& record) {
         const PlayLane& lane = replay.Recording().Lanes()[record.Lane];
-        return std::format("{} on {}", LaneTitle(lane), lane.Entity);
+        return lane.Asset.empty() ? lane.Entity : std::format("{} on {}", LaneTitle(lane), lane.Entity);
     };
     for (; Looked < records.size(); ++Looked)
         if (Filter.empty() || TextFilterMatch(titleOf(records[Looked]), Filter)

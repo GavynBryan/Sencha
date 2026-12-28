@@ -39,6 +39,7 @@ void RenderQueue::Reset()
     OpaqueRunList.clear();
     ClearDecals();
     Cuts.clear();
+    MayBePolishedItems = 0;
     ItemsDrawnInPart = false;
     LinksActiveThisFrame = false;
 }
@@ -58,6 +59,7 @@ void RenderQueue::Add(const RenderQueueItem& item)
         case ShaderPassId::ForwardOpaque:
             OpaqueItems.push_back(item);
             OpaqueItems.back().SortKey = BuildOpaqueSortKey(OpaqueItems.back());
+            MayBePolishedItems += item.MayBePolished ? 1u : 0u;
             break;
         // No sort key for either: the opaque key exists to group state, and grouping is
         // exactly what a draw over others must never do at the cost of order.

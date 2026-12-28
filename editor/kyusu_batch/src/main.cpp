@@ -12,6 +12,9 @@
 #include "project/ProjectCook.h"
 #include "ProjectSceneUpgrade.h"
 #include "project/Project.h"
+#include "project/ProjectToolContent.h"
+#include "rehearsal/RehearsalCheck.h"
+#include "vocabulary/GameVocabulary.h"
 #include "workspace/EditorWorkspace.h"
 
 #include <core/logging/ConsoleLogSink.h>
@@ -25,6 +28,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -42,6 +46,7 @@ namespace
         "       kyusu_batch --reference\n"
         "       kyusu_batch --project <file.senchaproj> --cook [--profile <id>] [<scene or world>...]\n"
         "       kyusu_batch --project <directory> (--upgrade-scenes | --check-scenes)\n"
+        "       kyusu_batch --project <file.senchaproj> --check-rehearsals\n"
         "Runs one editor operation per line of the script (stdin without --script) and "
         "writes one line of JSON per answer to stdout. --reference prints every operation "
         "as markdown instead. --cook cooks what is out of date: the scenes a running game "
@@ -49,7 +54,8 @@ namespace
         "every scene no world holds when none is. --profile names the cook profile to use "
         "instead of the project's default. --upgrade-scenes rewrites every scene source beneath the "
         "directory at the current format; --check-scenes lists those that are not and "
-        "fails if there is one.\n";
+        "fails if there is one. --check-rehearsals runs every logic graph rehearsal the "
+        "project keeps and fails if one no longer goes as it was kept.\n";
 
     struct Options
     {
@@ -63,6 +69,7 @@ namespace
         bool        Cook = false;
         bool        UpgradeScenes = false;
         bool        CheckScenes = false;
+        bool        CheckRehearsals = false;
         std::vector<std::string> CookTargets;
     };
 
@@ -87,6 +94,7 @@ namespace
         { "--cook", &Options::Cook },
         { "--upgrade-scenes", &Options::UpgradeScenes },
         { "--check-scenes", &Options::CheckScenes },
+        { "--check-rehearsals", &Options::CheckRehearsals },
     };
 
     bool ReadOptions(std::span<char* const> arguments, Options& options)
@@ -160,6 +168,27 @@ namespace
         return kCouldNotStart;
     }
 
+    int RunRehearsalCheck(const Options& options, LoggingProvider& logging)
+    {
+        ProjectDescriptor project;
+        if (!LoadProjectIfNamed(options, project))
+            return kCouldNotStart;
+        std::string error;
+        const std::unique_ptr<ProjectToolContent> content = ProjectToolContent::Load(project, logging, error);
+        if (content == nullptr)
+        {
+            std::fprintf(stderr, "kyusu_batch: %s\n", error.c_str());
+            return kCouldNotStart;
+        }
+        // What is missing says so in the rehearsals that need it.
+        (void)content->Mount();
+        const auto [checked, failed] =
+            CheckRehearsalsIn(RehearsalFolder(project.Directory), content->Assets(),
+                              GameVocabularyOf(content->Module()), std::cout);
+        std::cout << checked << " checked, " << failed << " failed\n";
+        return failed == 0 ? 0 : kAnswersHadErrors;
+    }
+
     bool RegisterOperations(WorldDocument& world, LevelTarget& level, EditorOperations& operations)
     {
         std::vector<std::string> errors;
@@ -169,6 +198,20 @@ namespace
         for (const std::string& error : errors)
             std::fprintf(stderr, "kyusu_batch: %s\n", error.c_str());
         return false;
+    }
+
+    int PrintReference(LoggingProvider& logging)
+    {
+        // A workspace, so the reference also lists what only a running editor answers.
+        CommandStack commands;
+        EditorWorkspace workspace(logging, commands);
+        EditorOperations operations;
+        std::vector<std::string> errors;
+        if (!RegisterOperations(workspace.World, workspace.Level, operations)
+            || !operations.Register("view", ViewOperations({ workspace.World, workspace.Layout, workspace.Selection, workspace.Commands }), errors))
+            return kCouldNotStart;
+        std::cout << OperationReference(operations.Catalog());
+        return 0;
     }
 }
 
@@ -191,24 +234,13 @@ int main(int argc, char** argv)
     logging.SetMinLevel(LogLevel::Warning);
     if (options.Cook)
         return RunCook(options, logging);
+    if (options.CheckRehearsals)
+        return RunRehearsalCheck(options, logging);
+    if (options.Reference)
+        return PrintReference(logging);
 
     // Answers must not depend on, or disturb, anyone's view of a world.
     WorldDocument world(logging, WorldDocument::UserState::Ignored);
-
-    if (options.Reference)
-    {
-        // A workspace, so the reference also lists what only a running editor answers.
-        CommandStack commands;
-        EditorWorkspace workspace(logging, commands);
-        EditorOperations operations;
-        std::vector<std::string> errors;
-        if (!RegisterOperations(workspace.World, workspace.Level, operations)
-            || !operations.Register("view", ViewOperations({ workspace.World, workspace.Layout, workspace.Selection, workspace.Commands }), errors))
-            return kCouldNotStart;
-        std::cout << OperationReference(operations.Catalog());
-        return 0;
-    }
-
     ProjectDescriptor project;
     if (!LoadProjectIfNamed(options, project))
         return kCouldNotStart;

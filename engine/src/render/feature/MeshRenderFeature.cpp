@@ -106,6 +106,16 @@ SceneReads MeshRenderFeature::BlendedReadsOfScene(const RenderViewFrame& view) c
     return MeshForwardPass::BlendedReadsOfScene(view.Queue, *Materials, view.Lights);
 }
 
+MeshForwardPass::DrawStats MeshRenderFeature::DrawPolished(const RenderFrame& frame, const RenderViewFrame& view)
+{
+    return Pass.DrawPolished(*frame.Backend, ContextOf(view));
+}
+
+SceneReads MeshRenderFeature::PolishedReadsOfScene(const RenderViewFrame& view) const
+{
+    return MeshForwardPass::PolishedReadsOfScene(view.Queue, *Materials, view.Lights);
+}
+
 void MeshRenderFeature::Teardown()
 {
     Pass.Teardown();
