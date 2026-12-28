@@ -99,7 +99,7 @@ int main()
         (void)ImportAssetsOnDemand("assets", importers, logging);
     }
 
-    (void)MountContentRoot(ResolveContentRoot("assets"), registry, assets.Kinds(), logging);
+    (void)MountContentRoot("assets", registry, assets.Kinds(), logging);
 
     // -- Load clip -----------------------------------------------------
     const AssetLease clipLease = assets.LoadLease(kSoundPath, AssetType::Audio);

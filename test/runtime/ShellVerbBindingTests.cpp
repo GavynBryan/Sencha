@@ -91,7 +91,7 @@ public:
         Packages.Write("shell", kMarkup, kStyle);
         // The test's own document, and the engine's real content beside it so the shipped
         // binding asset is the one under test.
-        Content = std::make_unique<ShippedUiContent>(std::vector{ Packages.PathString() });
+        Content = std::make_unique<ShippedUiContent>(std::vector<std::filesystem::path>{ Packages.PathString() });
         Ui = &Content->Service();
         Surface = Ui->CreateSurface("shell", RenderExtent{ 800, 600 });
 

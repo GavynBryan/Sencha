@@ -66,7 +66,6 @@
 #include <logic/CounterVocabulary.h>
 #include <save/SavedGameVocabulary.h>
 
-#include <assets/runtime/EngineContentRoot.h>
 #include <app/SessionParticipantDiagnostics.h>
 #include <app/EngineConsoleBuiltins.h>
 #include <app/PauseInputSystem.h>
@@ -1437,11 +1436,7 @@ int Engine::Run(Game& game)
     }
 
     // The content stack, before the game exists as far as content is concerned:
-    // OnStart sees a mounted, published stack rather than assembling one. The
-    // engine's root is first, so every root mounted after it may replace what it holds.
-    if (const std::filesystem::path engineContent = EngineContentRoot(); !engineContent.empty())
-        Configuration.Runtime.ContentRoots.insert(Configuration.Runtime.ContentRoots.begin(), engineContent.string());
-
+    // OnStart sees a mounted, published stack rather than assembling one.
     ContentState.emplace(*this, LoggingState.GetLogger<Engine>());
     ContentState->Assets().Materials.UseShaders(MaterialShaderTypes);
     RegisterGameDataAssets(game, ContentState->Assets());

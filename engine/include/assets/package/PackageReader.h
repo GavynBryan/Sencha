@@ -26,6 +26,7 @@ public:
                                                                         std::string& error);
 
     [[nodiscard]] std::span<const ContentManifestEntry> Entries() const { return Table.Entries; }
+    [[nodiscard]] std::span<const PackageGroupListing> OtherGroups() const { return Table.OtherGroups; }
 
     // Called on any thread, and by several at once. False, with why in `error`, when the
     // bytes are not those that were packaged; `out` is then unspecified.

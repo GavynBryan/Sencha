@@ -76,10 +76,7 @@ AbilityWorkspace::AbilityWorkspace(Engine& engine, const ProjectDescriptor& proj
     , Problems(problems)
     , Prompts(prompts.MakeAsker())
 {
-    std::vector<std::filesystem::path> roots;
-    for (const std::string& root : project.ContentRoots)
-        roots.emplace_back(root);
-    Workbench = std::make_unique<AbilityWorkbench>(engine.Content().Assets(), store, std::move(roots),
+    Workbench = std::make_unique<AbilityWorkbench>(engine.Content().Assets(), store, project.ContentFolders(),
                                                    vocabulary);
     Sheet = std::make_unique<DataDocumentSheet>(Workbench->Documents, prompts, authorings, files);
     ElementFields = Sheet->FieldsWithin(

@@ -867,23 +867,6 @@ sencha_generate_component_metadata(sencha_engine
     API_HEADERS ${SENCHA_ENGINE_API_HEADERS}
 )
 
-# The application shell's own content -- the default pause document and the
-# face it draws with -- as this source tree has it. An installed build finds the
-# same content beside its executable, and a SENCHA_ENGINE_CONTENT override beats
-# both. In a header with one reader: a definition on the target would give every
-# engine file a different command in each source tree.
-file(CONFIGURE
-    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/assets/runtime/EngineContentDir.h"
-    CONTENT "#pragma once
-#define SENCHA_ENGINE_CONTENT_DIR \"@CMAKE_CURRENT_SOURCE_DIR@/assets\"
-"
-    @ONLY)
-
-# Cooked ahead of time and committed, because a shipping build has no cooker in
-# it: re-cook with `ctest -R CookEngineContent` after editing the sources.
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/"
-        DESTINATION share/sencha/content)
-
 if(WIN32)
     # winmm for timeBeginPeriod/timeEndPeriod used by FramePacer to achieve
     # 1ms sleep granularity on Windows.

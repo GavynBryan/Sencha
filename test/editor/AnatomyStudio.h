@@ -71,7 +71,7 @@ struct AnatomyStudio
         (void)Project.Assets->Skeletons.Register(kSkeleton, PlainBody::Skeleton());
         Project.Leases.push_back(Project.Assets->Assets.TryAcquireLease(kSkeleton, AssetType::Skeleton));
         AddClip("asset://kneel.sanim", PlainBody::Bending("shin_l", Vec3d::Right(), ToRadians(60.0f)));
-        Project.ScanEngineAssets();
+        Project.MountEngineAssets();
 
         Workspace = std::make_unique<AnimationPreviewWorkspace>(*Project.Assets, Documents.Sources, Documents.Store,
                                                                 std::function<void(World&)>{}, Project.Root);

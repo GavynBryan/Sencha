@@ -30,11 +30,8 @@ AssetStaging TextureAssetLoader::LoadStagedAs(const AssetRecord& record,
     staging.Record = record;
 
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(record, bytes))
-    {
-        staging.Error = std::format("could not read texture source for '{}'", record.Path);
+    if (!staging.ReadBytes(bytes))
         return staging;
-    }
 
     // Sniff the container magic rather than trusting the extension: a cooked
     // artifact keeps its source's virtual path (Decision B), so the path may

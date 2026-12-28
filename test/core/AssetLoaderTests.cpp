@@ -65,17 +65,18 @@ TEST(AssetContent, ALooseFileReadsWhatItSaysNow)
     AssetRecord record = MakeFileRecord(AssetType::Texture, "asset://loose.png", LooseFile(path));
 
     std::vector<std::byte> bytes;
+    std::string why;
     write("sencha");
-    ASSERT_TRUE(ReadAssetBytes(record, bytes));
+    ASSERT_TRUE(ReadAssetBytes(record, bytes, why));
     EXPECT_EQ(bytes.size(), 6u);
     write("tea");
-    ASSERT_TRUE(ReadAssetBytes(record, bytes));
+    ASSERT_TRUE(ReadAssetBytes(record, bytes, why));
     EXPECT_EQ(bytes.size(), 3u);
     EXPECT_EQ(LooseFileOf(record), path);
 
     std::error_code ec;
     std::filesystem::remove(path, ec);
-    EXPECT_FALSE(ReadAssetBytes(record, bytes));
+    EXPECT_FALSE(ReadAssetBytes(record, bytes, why));
 }
 
 TEST(AssetContent, OnlyALooseFileHasAFile)
@@ -84,9 +85,10 @@ TEST(AssetContent, OnlyALooseFileHasAFile)
     const AssetRecord nothing = MakeFileRecord(AssetType::Texture, "asset://nothing.png");
 
     std::vector<std::byte> bytes;
-    EXPECT_TRUE(ReadAssetBytes(held, bytes));
+    std::string why;
+    EXPECT_TRUE(ReadAssetBytes(held, bytes, why));
     EXPECT_TRUE(LooseFileOf(held).empty());
-    EXPECT_FALSE(ReadAssetBytes(nothing, bytes));
+    EXPECT_FALSE(ReadAssetBytes(nothing, bytes, why));
     EXPECT_TRUE(LooseFileOf(nothing).empty());
 }
 

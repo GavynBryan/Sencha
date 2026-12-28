@@ -2,7 +2,6 @@
 
 #include <assets/material/MaterialLoader.h>
 #include <assets/runtime/AssetSystem.h>
-#include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
 #include <assets/texture/TextureCache.h>
 #include <render/MaterialCache.h>
@@ -29,25 +28,12 @@ AssetStaging MaterialAssetLoader::LoadStaged(const AssetRecord& record, const As
     staging.Record = record;
 
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(record, bytes))
-    {
-        staging.Error = std::format("could not read material source for '{}'", record.Path);
+    if (!staging.ReadBytes(bytes))
         return staging;
-    }
-
-    JsonParseError jsonError;
-    const std::string text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-    const std::optional<JsonValue> root = JsonParse(text, &jsonError);
-    if (!root.has_value())
-    {
-        staging.Error = std::format("material JSON parse error at {}: {}",
-                                    jsonError.Position, jsonError.Message);
-        return staging;
-    }
 
     MaterialDescription desc;
     MaterialParseError parseError;
-    if (!ParseMaterialJson(*root, desc, &parseError))
+    if (!DecodeMaterial(bytes, desc, &parseError))
     {
         staging.Error = parseError.Message;
         return staging;

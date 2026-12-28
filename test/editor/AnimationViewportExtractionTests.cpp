@@ -17,7 +17,7 @@ TEST(AnimationViewportExtraction, ExtractingNeverMovesAClock)
     project.Skeleton(kSkeleton);
     project.Clip("asset://meshes/man.blend#anim:Idle", kSkeleton);
     project.Clip(kWalk, kSkeleton);
-    project.ScanEngineAssets();
+    project.MountEngineAssets();
     EditorDocuments documents(*project.Assets);
     AnimationPreviewWorkspace workspace(*project.Assets, documents.Sources, documents.Store, {}, project.Root);
     std::string error;
@@ -56,7 +56,7 @@ TEST(AnimationViewportExtraction, ASkeletonAloneIsPosedAndBounded)
     constexpr const char* kSkeleton = "asset://meshes/man.blend#skel:Man";
     AnimationTestProject project{ "sencha_viewport_skeleton_alone" };
     project.Skeleton(kSkeleton, { { "root", -1 }, { "spine", 0 }, { "arm", 1 } });
-    project.ScanEngineAssets();
+    project.MountEngineAssets();
     EditorDocuments documents(*project.Assets);
     AnimationPreviewWorkspace workspace(*project.Assets, documents.Sources, documents.Store, {}, project.Root);
     workspace.ExtractViewport();

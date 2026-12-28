@@ -860,6 +860,20 @@ std::size_t CountRootRecords(const SmapContents& contents)
     return roots;
 }
 
+std::vector<AssetRef> AssetsNamedBy(const SmapContents& scene)
+{
+    std::vector<AssetRef> named;
+    const SmapSidecars& sidecars = scene.Sidecars;
+    if (sidecars.Collision)
+        named.push_back(sidecars.Collision->Shape);
+    for (const std::optional<AssetRef>& sidecar : { sidecars.Probes, sidecars.Navigation, sidecars.Acoustics })
+        if (sidecar)
+            named.push_back(*sidecar);
+    for (const SmapDependency& dependency : scene.Dependencies)
+        named.push_back({ .Path = dependency.Path, .Id = dependency.Id });
+    return named;
+}
+
 std::vector<std::string> ResolveSmapDependencyPaths(
     std::span<const SmapDependency> dependencies, const AssetRegistry& registry)
 {

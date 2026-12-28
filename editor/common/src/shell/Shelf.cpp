@@ -14,6 +14,7 @@
 #include "ui/DocumentLengths.h"
 #include "workspaces/WorkspaceHost.h"
 
+#include <assets/runtime/ContentRoot.h>
 #include <core/assets/AssetPath.h>
 #include <ui/UiKeys.h>
 #include <ui/UiService.h>
@@ -339,8 +340,19 @@ void Shelf::Rescan()
     Files = ScanProjectFiles(Sources.ContentRoots);
     FilesVersion = Sources.Files != nullptr ? Sources.Files->Version() : 0;
     ++Offering;
-    if (Sources.References != nullptr)
-        Sources.References->Refresh(Files, ScanProjectFiles(Sources.OtherRoots), ReadProjectFileText);
+    if (Sources.References == nullptr)
+        return;
+    std::vector<ContentManifestEntry> elsewhere;
+    for (const std::filesystem::path& root : Sources.OtherRoots)
+    {
+        std::string unmounted; // reported when it was mounted
+        ContentRootAssets assets = ReadContentRoot(root, unmounted);
+        for (ContentRootAsset& asset : assets.Held)
+            elsewhere.push_back(std::move(asset.Entry));
+        for (PackageGroupListing& group : assets.OtherGroups)
+            std::ranges::move(group.Entries, std::back_inserter(elsewhere));
+    }
+    Sources.References->Refresh(Files, elsewhere, ReadProjectFileText);
 }
 
 const ProjectFile* Shelf::FileAt(const std::string& assetPath) const

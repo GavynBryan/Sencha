@@ -2,7 +2,6 @@
 
 #include <assets/data/DataSourceScope.h>
 #include <assets/runtime/AssetSystem.h>
-#include <core/assets/AssetContent.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
 
@@ -28,11 +27,8 @@ AssetStaging DataAssetLoader::LoadStaged(const AssetRecord& record, const AssetC
     staging.Record = record;
 
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(record, bytes))
-    {
-        staging.Error = std::format("could not read data asset source for '{}'", record.Path);
+    if (!staging.ReadBytes(bytes))
         return staging;
-    }
 
     JsonParseError jsonError;
     const std::string text(reinterpret_cast<const char*>(bytes.data()), bytes.size());

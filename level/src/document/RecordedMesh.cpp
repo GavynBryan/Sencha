@@ -15,10 +15,5 @@ bool ReadRecordedMesh(const AssetRecord* record, MeshGeometry& out, std::string&
         return false;
     }
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(*record, bytes))
-    {
-        error = "its file could not be read";
-        return false;
-    }
-    return LoadMeshFromBytes(bytes, out, &error);
+    return ReadAssetBytes(*record, bytes, error) && LoadMeshFromBytes(bytes, out, &error);
 }

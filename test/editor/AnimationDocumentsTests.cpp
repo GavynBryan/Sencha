@@ -36,7 +36,7 @@ struct AnimationDocuments : testing::Test
         Project.Skeleton(kSkeleton, { { "root", -1 }, { "spine", 0 } });
         CookedClip(kIdle, "man.blend.anim:Idle.sanim");
         CookedClip(kWalk, "man.blend.anim:Walk.sanim");
-        Project.ScanEngineAssets();
+        Project.MountEngineAssets();
         Documents = std::make_unique<EditorDocuments>(*Project.Assets);
         Workspace = std::make_unique<AnimationPreviewWorkspace>(*Project.Assets, Documents->Sources,
                                                                 Documents->Store, std::function<void(World&)>{},

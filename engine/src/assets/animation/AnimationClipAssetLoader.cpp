@@ -24,11 +24,8 @@ AssetStaging AnimationClipAssetLoader::LoadStaged(const AssetRecord& record, con
     staging.Record = record;
 
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(record, bytes))
-    {
-        staging.Error = std::format("could not read animation clip source for '{}'", record.Path);
+    if (!staging.ReadBytes(bytes))
         return staging;
-    }
 
     AnimationClipData data;
     std::string error;
