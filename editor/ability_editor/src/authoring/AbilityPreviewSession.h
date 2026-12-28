@@ -1,17 +1,17 @@
 #pragma once
 
 #include "preview/FixedTickPreview.h"
+#include "preview/PreviewWorld.h"
 
 #include <abilities/AbilityId.h>
 #include <abilities/AbilityTrace.h>
+#include <abilities/AbilityTraceWords.h>
 #include <abilities/ActiveAbilities.h>
 #include <core/json/JsonValue.h>
 #include <ecs/EntityId.h>
-#include <ecs/StoragePartitionSet.h>
 #include <input/InputActionRegistry.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <time/ActorTime.h>
-#include <time/SimClock.h>
 
 #include <cstdint>
 #include <deque>
@@ -20,11 +20,7 @@
 #include <string>
 #include <vector>
 
-class AuthoredQueryDispatcher;
-class EngineVocabularyBindings;
 struct CharacterController;
-class VerbDispatcher;
-class World;
 struct AbilityDefinition;
 struct RuntimeAssets;
 
@@ -136,13 +132,13 @@ public:
     [[nodiscard]] const std::vector<std::string>& Problems() const { return Issues; }
     // The input actions the ability's binding names, which the controls press.
     [[nodiscard]] const std::vector<std::string>& InputActions() const { return ActionNames; }
-    [[nodiscard]] World* SimulationWorld() { return Preview.get(); }
-    [[nodiscard]] const World* SimulationWorld() const { return Preview.get(); }
+    [[nodiscard]] World* SimulationWorld() { return Preview != nullptr ? &Preview->Entities() : nullptr; }
+    [[nodiscard]] const World* SimulationWorld() const { return Preview != nullptr ? &Preview->Entities() : nullptr; }
     [[nodiscard]] EntityId Fixture() const { return FixtureEntity; }
     [[nodiscard]] AbilityId Ability() const { return Shown; }
     [[nodiscard]] const AbilityDefinition* Definition() const;
-    // What an operated or skipped op answered, with its reason named by its verb's catalog entry.
-    [[nodiscard]] std::string DescribeAnswer(const AbilityTraceRecord& record) const;
+    // What its trace is told with, `called` answering an element's label by its key.
+    [[nodiscard]] AbilityTraceNames TraceNames(std::function<std::string(std::string_view key)> called) const;
     [[nodiscard]] const CharacterController* FixtureCapsule() const;
 
     static constexpr std::uint32_t kTickRate = 60;
@@ -162,21 +158,11 @@ private:
     std::vector<std::string> Issues;
     std::vector<std::string> ActionNames;
 
-    // Member order is teardown order: the bindings go before the physics the
-    // schedule owns, the schedule before the dispatchers it holds, and all of
-    // them before the World.
-    std::unique_ptr<World> Preview;
-    FixedSimulationLoop SimulationClock{ 1.0 / kTickRate };
-    std::unique_ptr<VerbDispatcher> Verbs;
-    std::unique_ptr<AuthoredQueryDispatcher> Queries;
-    struct Systems;
-    std::unique_ptr<Systems> Schedule;
-    std::unique_ptr<EngineVocabularyBindings> Bindings;
+    std::unique_ptr<PreviewWorld> Preview;
     InputActionRegistry ActionSet;
     std::vector<bool> Held;
     EntityId FixtureEntity;
     AbilityId Shown;
-    StoragePartitionSet AllPartitions;
 
     FixedTickPreview<AbilityPreviewTickRecord> Clock{ { .Rebuild = [this] { return Rebuild(); },
                                                         .CanRun = [this] { return Preview != nullptr && Shown.IsValid(); },

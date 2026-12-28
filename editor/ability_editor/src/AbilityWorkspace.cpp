@@ -30,8 +30,10 @@
 #include "presenters/ContentPicture.h"
 #include "problems/ProblemList.h"
 #include "project/Project.h"
+#include "vocabulary/GameVocabulary.h"
 #include "render/RenderFeatureDetach.h"
 #include "workspaces/ProjectFileNodes.h"
+#include "workspaces/TimelineTransport.h"
 #include "workspaces/WorkspaceWindow.h"
 
 #include <abilities/AbilityDefinitionData.h>
@@ -108,10 +110,7 @@ AbilityWorkspace::AbilityWorkspace(Engine& engine, const ProjectDescriptor& proj
         *Workbench, [this](std::string argument) { CreateEffect(std::move(argument)); });
     ElementProblems = std::make_unique<AbilityProblemProperties>(*Workbench);
     Overview = std::make_unique<AbilityOverviewProperties>(*Workbench);
-    std::function<void(World&)> previewVocabulary;
-    if (module != nullptr)
-        previewVocabulary = [module](World& world) { module->OnRegisterVocabulary(world); };
-    Preview = std::make_unique<AbilityPreviewSession>(engine.Content().Assets(), std::move(previewVocabulary));
+    Preview = std::make_unique<AbilityPreviewSession>(engine.Content().Assets(), GameVocabularyOf(module));
     PreviewControls = std::make_unique<AbilityPreviewControls>(*Preview);
     PreviewInspector = std::make_unique<AbilityPreviewInspector>(*Preview, [this] { return Workbench->AbilityData(); },
                                                                  [this] { return Workbench->Names().Declared(); });
@@ -189,32 +188,20 @@ void AbilityWorkspace::DefineActions(ActionCatalog& catalog)
 
 void AbilityWorkspace::DefineTransport(ActionCatalog& catalog)
 {
-    const auto offer = [&](std::string id, std::string label, std::vector<KeyChord> chords, ActionBinding handler) {
-        OfferAction(catalog, ActionHandlers,
-                    { .Id = std::move(id), .Label = std::move(label), .Category = "Timeline",
-                      .DefaultChords = std::move(chords) },
-                    std::move(handler));
-    };
-    const auto open = [this] { return Preview->IsOpen(); };
-    offer("timeline.play", "Play", { { SDLK_SPACE, {} } },
-          { .Invoke = [this] { Preview->IsPlaying() ? Preview->Pause() : Preview->Play(); },
-            .Enabled = open,
-            .Checked = [this] { return Preview->IsPlaying(); } });
-    offer("timeline.restart", "Restart", { { SDLK_HOME, {} } }, { .Invoke = [this] { Preview->RunTo(0); }, .Enabled = open });
-    offer("timeline.step_back", "Step Back", { { SDLK_COMMA, {} } },
-          { .Invoke = [this] { Preview->RunTo(Preview->Tick() > 0 ? Preview->Tick() - 1 : 0); }, .Enabled = open });
-    offer("timeline.step_forward", "Step Forward", { { SDLK_PERIOD, {} } },
-          { .Invoke = [this] { Preview->Step(); }, .Enabled = open });
-    offer("timeline.slower", "Slower", { { SDLK_LEFTBRACKET, {} } },
-          { .Invoke = [this] { (void)Preview->SetSpeed(Preview->Speed() * 0.5); }, .Enabled = open });
-    offer("timeline.faster", "Faster", { { SDLK_RIGHTBRACKET, {} } },
-          { .Invoke = [this] { (void)Preview->SetSpeed(Preview->Speed() * 2.0); }, .Enabled = open });
-    offer("timeline.live", "Back to Live", { { SDLK_END, {} } },
-          { .Invoke = [this] {
-                if (!Preview->History().empty())
-                    Preview->RunTo(Preview->History().back().Tick);
-            },
-            .Enabled = open });
+    OfferTimelineTransport(
+        catalog, ActionHandlers,
+        { .HasClock = [this] { return Preview->IsOpen(); },
+          .Play = { .Invoke = [this] { Preview->IsPlaying() ? Preview->Pause() : Preview->Play(); },
+                    .Checked = [this] { return Preview->IsPlaying(); } },
+          .Restart = { .Invoke = [this] { Preview->RunTo(0); } },
+          .StepBack = { .Invoke = [this] { Preview->RunTo(Preview->Tick() > 0 ? Preview->Tick() - 1 : 0); } },
+          .StepForward = { .Invoke = [this] { Preview->Step(); } },
+          .Slower = { .Invoke = [this] { (void)Preview->SetSpeed(Preview->Speed() * 0.5); } },
+          .Faster = { .Invoke = [this] { (void)Preview->SetSpeed(Preview->Speed() * 2.0); } },
+          .GoLive = { .Invoke = [this] {
+              if (!Preview->History().empty())
+                  Preview->RunTo(Preview->History().back().Tick);
+          } } });
 }
 
 void AbilityWorkspace::SyncPreview()

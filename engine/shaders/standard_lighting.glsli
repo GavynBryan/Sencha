@@ -12,6 +12,29 @@ struct LitSurface
     float Metallic;
 };
 
+// What the material here makes of a surface, `baseColor` being what SampleBaseColor gave.
+LitSurface SurfaceOfMaterial(vec3 baseColor)
+{
+    vec3 orm = SampleOrm();
+    LitSurface surface;
+    surface.BaseColor = baseColor;
+    surface.GeometricNormal = normalize(inWorldNormal);
+    surface.Normal = ResolveWorldNormal(surface.GeometricNormal);
+    surface.Occlusion = clamp(orm.r, 0.0, 1.0);
+    surface.Roughness = clamp(pushData.RoughnessFactor * orm.g, 0.0, 1.0);
+    surface.Metallic = clamp(pushData.MetallicFactor * orm.b, 0.0, 1.0);
+    return surface;
+}
+
+// How much of what it mirrors a surface shows the eye, before it is occluded.
+vec3 ReflectanceToward(LitSurface surface, vec3 viewDirection)
+{
+    // A double-sided surface seen from behind keeps its front's normal, so the cosine may be negative.
+    float facing = abs(dot(surface.Normal, viewDirection));
+    return pushData.SpecularIntensity
+        * RoomReflectance(surface.BaseColor, surface.Metallic, surface.Roughness, facing);
+}
+
 // All the light `surface` sends to the eye from this fragment: ambient, reflected, direct, through links and baked.
 vec3 StandardLighting(LitSurface surface)
 {
@@ -33,11 +56,7 @@ vec3 StandardLighting(LitSurface surface)
     // Baked AO joins the material's own occlusion channel on the light of the
     // surroundings only; direct light, baked direct, and emission stay untouched.
     float bakedAo = SampleBakedAo();
-    float roomStrength = room.Weight * pushData.SpecularIntensity;
-    // A double-sided surface seen from behind keeps its front's normal, so the cosine may be negative.
-    float facing = abs(dot(surface.Normal, viewDirection));
-    vec3 lit = diffuseColor * ambientColor + room.Radiance * roomStrength
-        * RoomReflectance(surface.BaseColor, surface.Metallic, surface.Roughness, facing);
+    vec3 lit = diffuseColor * ambientColor + room.Radiance * room.Weight * ReflectanceToward(surface, viewDirection);
     lit = lit * surface.Occlusion * bakedAo;
 
     bool chartedReceiver = pushData.LightmapTextureIndex != 0xFFFFFFFFu;

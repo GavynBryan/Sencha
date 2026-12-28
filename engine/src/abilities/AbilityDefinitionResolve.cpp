@@ -1,5 +1,6 @@
 #include <abilities/AbilityDefinitionResolve.h>
 
+#include <abilities/AbilityCapacity.h>
 #include <abilities/AbilityDefinitionData.h>
 #include <abilities/AbilityGrantEntries.h>
 #include <attributes/AttributeRegistry.h>
@@ -87,7 +88,8 @@ namespace
             if (!struck || !entity || !point || !normal)
                 return std::nullopt;
             if (hit != nullptr)
-                *hit = AbilityHitLayout{ .Hit = *struck, .Entity = *entity, .Point = *point, .Normal = *normal };
+                *hit = AbilityHitLayout{ .Hit = *struck, .Entity = *entity, .Point = *point, .Normal = *normal,
+                                         .Up = member("up", DataFieldKind::Vector) };
             return AbilityLocalType::Hit;
         }
         default: return std::nullopt;
@@ -706,6 +708,32 @@ namespace
             return static_cast<std::uint16_t>(Out.Conditions.size() - 1);
         }
 
+        [[nodiscard]] bool ReadsActor(const CompiledAuthoredValue& value) const
+        {
+            if (value.Source != AuthoredValueSource::Input)
+                return false;
+            const AbilityInput& input = Out.Inputs[value.Input];
+            return input.Kind == AbilityInputKind::Port && input.Port == AbilityPort::Actor;
+        }
+
+        // A component the operation needs on the entity it is given: the actor's to have, or another's to be guarded for.
+        void AskOfRecipient(const AbilityOpDecl& declared, const AbilityArgumentDecl& argument,
+                            const DataFieldSchema& expected, const std::string& path, const CompiledAuthoredValue& value)
+        {
+            const DataFieldSchema& field = UnwrapDataField(expected);
+            const std::string& component = field.Reference.ComponentIdentity;
+            if (component.empty() || Guarded(declared, argument.Value, component))
+                return;
+            const bool fromLocal = argument.Value.Source == AbilityValueSource::Local
+                || argument.Value.Port == AbilityPort::Target || argument.Value.Port == AbilityPort::Source;
+            if (fromLocal && field.Kind == DataFieldKind::Entity)
+                Error("unguarded_recipient", declared.Key, path,
+                      std::format("'{}' must have {}; add an 'entity' guard on it with has: [\"{}\"]", argument.Name,
+                                  component, component));
+            if (ReadsActor(value) && std::ranges::find(Out.ActorComponents, component) == Out.ActorComponents.end())
+                Out.ActorComponents.push_back(component);
+        }
+
         void BindOperation(const AbilityOpDecl& declared, AbilityOp& op)
         {
             const VerbRegistry* verbs = Env.Verbs.Verbs;
@@ -748,17 +776,20 @@ namespace
                 {
                     const std::string path = declared.Path + ".arguments." + input.Name;
                     (void)Value(argument->Value, destination.Expected, declared.Key, path, value);
-                    const std::string& identity = UnwrapDataField(destination.Expected).Reference.ComponentIdentity;
-                    const bool fromLocal = argument->Value.Source == AbilityValueSource::Local
-                        || argument->Value.Port == AbilityPort::Target || argument->Value.Port == AbilityPort::Source;
-                    if (!identity.empty() && fromLocal && UnwrapDataField(destination.Expected).Kind == DataFieldKind::Entity
-                        && !Guarded(declared, argument->Value, identity))
-                        Error("unguarded_recipient", declared.Key, path,
-                              std::format("'{}' must have {}; add an 'entity' guard on it with has: [\"{}\"]",
-                                          input.Name, identity, identity));
+                    AskOfRecipient(declared, *argument, destination.Expected, path, value);
                 }
                 op.Inputs.push_back(std::move(value));
             }
+        }
+
+        void PlaceCue(const AbilityValueDecl& at, const AbilityOpDecl& declared, AbilityOp& op)
+        {
+            op.At = Reads(InputFor(at, DataFieldKind::Vector));
+            const std::optional<Shape> shape = ShapeOf(at);
+            if (shape == Shape::Hit)
+                op.AtHit = LocalSlot(at.Local);
+            else if (shape != Shape::Vector)
+                Error("local_type", declared.Key, declared.Path + ".at", "a cue is placed at a point or a hit");
         }
 
         std::uint16_t Op(const AbilityOpDecl& declared)
@@ -808,12 +839,7 @@ namespace
             case AbilityOpKind::Cue:
                 op.Cue = Tag(declared.Cue, declared.Key, declared.Path);
                 if (declared.At)
-                {
-                    op.At = Reads(InputFor(*declared.At, DataFieldKind::Vector));
-                    const std::optional<Shape> shape = ShapeOf(*declared.At);
-                    if (!shape || (*shape != Shape::Vector && *shape != Shape::Hit))
-                        Error("local_type", declared.Key, declared.Path + ".at", "a cue is placed at a point or a hit");
-                }
+                    PlaceCue(*declared.At, declared, op);
                 break;
             }
             Out.Ops.push_back(std::move(op));
@@ -837,6 +863,19 @@ namespace
             });
         }
 
+        void NumberPulseCues(const AbilityPhaseDecl& declared, const AbilityPhase& phase)
+        {
+            std::size_t cues = 0;
+            for (const std::uint16_t op : phase.PulseOps)
+                if (Out.Ops[op].Kind == AbilityOpKind::Cue)
+                    Out.Ops[op].PulseCue = static_cast<std::uint8_t>(cues++);
+            if (cues > kAbilityPulseCueCapacity)
+                Error("capacity", phase.Key, declared.Path + ".while.ops",
+                      std::format("'{}' gives {} cues in a pulse; limit {}. One cue can show any number of things at its "
+                                  "place",
+                                  phase.Name, cues, kAbilityPulseCueCapacity));
+        }
+
         void Phases()
         {
             std::unordered_map<std::string, std::uint8_t> index;
@@ -857,8 +896,7 @@ namespace
                     phase.PulseEvery = declared.While->Every;
                     phase.PulseFirstOnEntry = declared.While->FirstOnEntry;
                     phase.PulseOps = Ops(declared.While->Ops);
-                    for (const std::uint16_t op : phase.PulseOps)
-                        Out.Ops[op].Pulsed = true;
+                    NumberPulseCues(declared, phase);
                 }
                 phase.Exit = Ops(declared.Exit);
                 for (const AbilityPresentDecl& present : declared.Present)

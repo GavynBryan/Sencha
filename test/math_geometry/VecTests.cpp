@@ -34,6 +34,12 @@ TEST(Vec, OneFactory)
 		EXPECT_FLOAT_EQ(v[i], 1.0f);
 }
 
+TEST(Vec, ScaledByMultipliesEachComponentByItsOwn)
+{
+	EXPECT_EQ(Vec3d(1.0f, -2.0f, 3.0f).ScaledBy(Vec3d(2.0f, 0.5f, 0.0f)), Vec3d(2.0f, -1.0f, 0.0f));
+	EXPECT_EQ(Vec2d(4.0f, 5.0f).ScaledBy(Vec2d::One()), Vec2d(4.0f, 5.0f));
+}
+
 // --- Direction Factories ---
 
 TEST(Vec, DirectionFactories2D)

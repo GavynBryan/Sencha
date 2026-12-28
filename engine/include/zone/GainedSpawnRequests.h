@@ -29,6 +29,8 @@ struct GainedSpawnRequest
     bool New = false;
     PersistableRef AskedAtEntity{};
     bool Replicated = false;
+    // Made or failed, and whoever asked has yet to hear of it.
+    bool Ended = false;
 };
 
 // World resource a zone's import fills and the engine's GainedMemberSpawns empties, so a capture
@@ -38,6 +40,7 @@ class GainedSpawnRequests
 public:
     void Add(GainedSpawnRequest request);
     void Remove(ZoneStateScope scope, PersistentEntityId id);
+    void MarkEnded(ZoneStateScope scope, PersistentEntityId id);
     // At its zone's detach: the store keeps what was not made yet.
     void ForgetZone(ZoneStateScope scope);
     // At a level change, after which nothing asked for before it is wanted or missed.

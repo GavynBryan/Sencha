@@ -1,61 +1,18 @@
 #include <core/logging/FileLogSink.h>
 
 #include <core/logging/LogText.h>
-#include <core/text/LocalTimeText.h>
 
-#include <algorithm>
 #include <cstdio>
 #include <format>
-#include <string_view>
-#include <system_error>
-#include <tuple>
+#include <optional>
 #include <utility>
-#include <vector>
-
-#ifdef _WIN32
-#include <process.h>
-#else
-#include <unistd.h>
-#endif
 
 namespace fs = std::filesystem;
 
-namespace
-{
-	constexpr std::string_view kExtension = ".log";
-
-	long ProcessNumber()
-	{
-#ifdef _WIN32
-		return _getpid();
-#else
-		return static_cast<long>(::getpid());
-#endif
-	}
-
-	// Only the stamp may follow the name: a "game" series leaves "game-server-..." alone.
-	bool BelongsTo(const LogFileSeries& series, const fs::path& file)
-	{
-		const std::string stem = file.stem().string();
-		const std::string prefix = series.Name + "-";
-		return file.extension() == kExtension && stem.starts_with(prefix)
-			&& stem.find_first_not_of("0123456789-", prefix.size()) == std::string::npos;
-	}
-
-	// Server logs name the addresses players joined from, so the folder is its owner's alone.
-	bool CreatePrivateDirectory(const fs::path& directory, std::string& error)
-	{
-		std::error_code failure;
-		if (fs::create_directories(directory, failure))
-			fs::permissions(directory, fs::perms::owner_all, failure);
-		if (failure)
-			error = std::format("could not create '{}': {}", directory.string(), failure.message());
-		return !failure;
-	}
-}
-
 FileLogSink::FileLogSink(LogFileSeries series)
-	: Series(std::move(series))
+	: Files{ .Directory = std::move(series.Directory), .Name = std::move(series.Name), .Extension = ".log",
+	         .MaxFiles = series.MaxFiles }
+	, MaxFileBytes(series.MaxFileBytes)
 {
 }
 
@@ -91,7 +48,7 @@ void FileLogSink::Write(const LogRecord& record)
 
 bool FileLogSink::Append(const std::string& line, std::string& error)
 {
-	const bool full = Bytes > 0 && Bytes + line.size() > Series.MaxFileBytes;
+	const bool full = Bytes > 0 && Bytes + line.size() > MaxFileBytes;
 	if ((full || !Stream.is_open()) && !OpenNextPart(error))
 		return false;
 
@@ -108,42 +65,20 @@ bool FileLogSink::Append(const std::string& line, std::string& error)
 
 bool FileLogSink::OpenNextPart(std::string& error)
 {
-	if (!CreatePrivateDirectory(Series.Directory, error))
+	std::optional<fs::path> next = NextFileOf(Files, Part + 1, error);
+	if (!next)
 		return false;
-
-	const std::string stamp = LocalTimeText(std::chrono::system_clock::now(), "%Y%m%d-%H%M%S");
-	fs::path next = Series.Directory
-		/ std::format("{}-{}-{}-{}{}", Series.Name, stamp, ProcessNumber(), Part + 1, kExtension);
-	std::ofstream opened(next, std::ios::out | std::ios::trunc | std::ios::binary);
+	std::ofstream opened(*next, std::ios::out | std::ios::trunc | std::ios::binary);
 	if (!opened)
 	{
-		error = std::format("could not open '{}'", next.string());
+		error = std::format("could not open '{}'", next->string());
 		return false;
 	}
 
 	Stream = std::move(opened);
-	Path = std::move(next);
+	Path = std::move(*next);
 	Bytes = 0;
 	++Part;
-	DeleteOldest();
+	DeleteOldestOf(Files, Path);
 	return true;
-}
-
-void FileLogSink::DeleteOldest() const
-{
-	std::vector<std::tuple<fs::file_time_type, fs::path>> others;
-	std::error_code failure;
-	for (fs::directory_iterator entry(Series.Directory, failure), end; !failure && entry != end; entry.increment(failure))
-	{
-		std::error_code unreadable;
-		if (entry->path() != Path && entry->is_regular_file(unreadable) && BelongsTo(Series, entry->path()))
-			others.emplace_back(entry->last_write_time(unreadable), entry->path());
-	}
-
-	if (others.size() < Series.MaxFiles)
-		return;
-	std::ranges::sort(others);
-	others.resize(others.size() + 1 - Series.MaxFiles);
-	for (const auto& [written, file] : others)
-		fs::remove(file, failure);
 }

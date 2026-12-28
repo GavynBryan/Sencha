@@ -70,18 +70,16 @@ CollisionShape ScaledCollisionShape(const CollisionShape& shape, const Vec3d& sc
         return shape;
 
     CollisionShape scaled = shape;
-    scaled.Center = Vec3d(shape.Center.X * scale.X, shape.Center.Y * scale.Y, shape.Center.Z * scale.Z);
+    scaled.Center = shape.Center.ScaledBy(scale);
     const auto stretchAlong = [&](const Vec3d& axis) {
-        const Vec3d along = shape.Orientation.RotateVector(axis);
-        return Vec3d(along.X * scale.X, along.Y * scale.Y, along.Z * scale.Z).Magnitude();
+        return shape.Orientation.RotateVector(axis).ScaledBy(scale).Magnitude();
     };
     const Vec3d own(stretchAlong(Vec3d(1.0f, 0.0f, 0.0f)), stretchAlong(Vec3d(0.0f, 1.0f, 0.0f)),
                     stretchAlong(Vec3d(0.0f, 0.0f, 1.0f)));
     switch (shape.Type)
     {
     case CollisionShapeType::Box:
-        scaled.HalfExtents = Vec3d(shape.HalfExtents.X * own.X, shape.HalfExtents.Y * own.Y,
-                                   shape.HalfExtents.Z * own.Z);
+        scaled.HalfExtents = shape.HalfExtents.ScaledBy(own);
         break;
     case CollisionShapeType::Sphere:
         scaled.Radius = shape.Radius * std::max({ magnitude.X, magnitude.Y, magnitude.Z });

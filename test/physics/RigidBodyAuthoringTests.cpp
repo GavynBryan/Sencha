@@ -112,7 +112,7 @@ TEST_F(RigidBodyAuthoring, TheMotionIsWrittenByNameAndABodyIsSaved)
     ASSERT_NE(record.Find("motion"), nullptr);
     EXPECT_EQ(record.Find("motion")->AsString(), "kinematic");
     for (const char* field : { "mass", "gravity_scale", "linear_damping", "angular_damping", "linear_velocity",
-                               "angular_velocity", "asleep", "motion_quality", "max_speed", "buoyancy" })
+                               "angular_velocity", "asleep", "motion_quality", "max_speed", "buoyancy", "simulated_by" })
         EXPECT_NE(record.Find(field), nullptr) << field;
 }
 
@@ -189,6 +189,35 @@ TEST_F(RigidBodyAuthoring, ABodyAuthoredAsleepDoesNotMoveUntilTouched)
                        "RigidBody": {"motion": "dynamic"}})");
     Tick(240);
     EXPECT_LT(Local(crate).Position.Y, 1.0f) << "the touched body did not wake and fall";
+}
+
+TEST_F(RigidBodyAuthoring, ASolidMadeInsideASleepingCratePushesItOutOnTheNearerSide)
+{
+    constexpr std::string_view kWall = R"({"Transform": {"local": {"position": [0, 1, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]}},
+                                           "collider": {"shape": {"type": "box", "half_extents": [2, 1, 0.06]}}})";
+    (void)Floor();
+    const EntityId crate = Authored(R"({"Transform": {"local": {"position": [0, 0.15, 0.03], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]}},
+                                        "collider": {"shape": {"type": "box", "half_extents": [0.15, 0.15, 0.15]}},
+                                        "RigidBody": {"motion": "dynamic", "asleep": true}})");
+    Tick(60);
+    ASSERT_TRUE(Body(crate).Asleep);
+    (void)Authored(kWall);
+    Tick(120);
+    EXPECT_GT(Local(crate).Position.Z, 0.18f);
+    EXPECT_LT(Local(crate).Position.Z, 1.0f);
+}
+
+TEST_F(RigidBodyAuthoring, APropMadeWithTheSolidItRestsOnStaysAsleepAmongOtherBodies)
+{
+    (void)Authored(R"({"Transform": {"local": {"position": [20, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]}},
+                       "collider": {"shape": {"type": "sphere", "radius": 0.25}}})");
+    Tick();
+    const EntityId crate = Authored(R"({"Transform": {"local": {"position": [0, 0.5, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]}},
+                                        "collider": {"shape": {"type": "box", "half_extents": [0.5, 0.5, 0.5]}},
+                                        "RigidBody": {"motion": "dynamic", "asleep": true}})");
+    (void)Floor();
+    Tick();
+    EXPECT_FALSE(Physics.IsBodyActive(Simulated(crate)));
 }
 
 TEST_F(RigidBodyAuthoring, ASleepingBodysTransformAndBodyBytesAreUnchangedAfterAStep)

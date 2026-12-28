@@ -20,11 +20,6 @@
 
 layout(location = 0) out vec4 outColor;
 
-// A fluid looked down on mirrors too little for anyone to tell where it shows a thing. Under the first reflectance the
-// screen is not searched, and what is found fades in fully by the second.
-const float TOO_FAINT_TO_PLACE = 0.03;
-const float PLAIN_TO_SEE = 0.05;
-
 void main()
 {
     // From below it mirrors its own depths, and needs no picture of the room.
@@ -35,13 +30,12 @@ void main()
 
     FluidFacing facing = FluidFacingHere();
     vec3 mirrorward = reflect(-facing.ToEye, facing.Rippled);
-    float reflectance = SchlickReflectance(dot(facing.Rippled, facing.ToEye));
+    float plainness = PlainnessOf(SchlickReflectance(dot(facing.Rippled, facing.ToEye)));
     vec3 mirrored = RoomToward(mirrorward);
-    if (reflectance > TOO_FAINT_TO_PLACE)
+    if (plainness > 0.0)
     {
         SceneReflection scene = ReflectScene(inWorldPos, mirrorward);
-        float weight = scene.Weight * smoothstep(TOO_FAINT_TO_PLACE, PLAIN_TO_SEE, reflectance);
-        mirrored = mix(mirrored, scene.Radiance, weight);
+        mirrored = mix(mirrored, scene.Radiance, scene.Weight * plainness);
     }
     outColor = MirroredOutput(mirrored);
 }

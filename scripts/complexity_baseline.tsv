@@ -21,9 +21,9 @@
 20	cook/src/assets/cook/UiPackageCook.cpp	UiPackageImporter::Import
 28	cook/src/zone/WorldLinkValidation.cpp	ValidateAuthoredLinks
 33	cook/src/zone/WorldTopologyCook.cpp	CookWorldTopology
-31	editor/ability_editor/src/authoring/AbilityPreviewLanes.cpp	AbilityPreviewTimeline
+27	editor/ability_editor/src/authoring/AbilityPreviewLanes.cpp	AbilityPreviewTimeline
 19	editor/ability_editor/src/authoring/AbilityPreviewSession.cpp	AbilityPreviewSession::Apply
-17	editor/ability_editor/src/authoring/AbilityPreviewSession.cpp	AbilityPreviewSession::RunTick
+16	editor/ability_editor/src/authoring/AbilityPreviewSession.cpp	AbilityPreviewSession::RunTick
 18	editor/ability_editor/src/authoring/AbilityStrip.cpp	DropAbilityElement
 19	editor/animation_editor/src/AnimationWorkspace.cpp	AnimationWorkspace::DefineExplorers
 16	editor/animation_editor/src/AnimationWorkspace.cpp	AnimationWorkspace::Selection
@@ -53,7 +53,6 @@
 64	editor/animation_editor/src/authoring/AnimationScenario.cpp	ReadAnimationScenario
 28	editor/animation_editor/src/authoring/AnimationScenario.cpp	Reader::Action
 19	editor/animation_editor/src/authoring/AnimationScenario.cpp	WriteAnimationScenario
-20	editor/animation_editor/src/authoring/AnimationTraceImport.cpp	ReadAnimationTrace
 16	editor/animation_editor/src/authoring/AnimationViewportExtraction.cpp	AnimationViewportExtraction::Extract
 18	editor/animation_editor/src/authoring/AnimationViewportExtraction.cpp	AnimationViewportExtraction::Palette
 38	editor/common/src/actions/ContextMenuModel.cpp	ContextMenuModel::Build
@@ -92,9 +91,9 @@
 22	editor/kyusu/src/app/KyusuApp.cpp	KyusuApp::OnPlatformEvent
 16	editor/kyusu/src/app/KyusuApp.cpp	KyusuApp::RegisterWorkspaceCommands
 26	editor/kyusu/src/app/SynthesizedInput.cpp	SynthesizedInput::Register
-21	editor/kyusu_batch/src/main.cpp	main
+20	editor/kyusu_batch/src/main.cpp	main
 17	editor/kyusu_client/src/main.cpp	main
-19	editor/level_editor/src/app/LevelWorkspace.cpp	LevelWorkspace::BuildUi
+16	editor/level_editor/src/app/LevelWorkspace.cpp	LevelWorkspace::BuildUi
 17	editor/level_editor/src/app/LevelWorkspace.cpp	LevelWorkspace::ProcessFrame
 17	editor/level_editor/src/authoring/BrushModifierEditorAdapter.cpp	AppendCutNotes
 19	editor/level_editor/src/authoring/BrushModifierEditorAdapter.cpp	BrushModifierEditorAdapter::EditSharedInspector
@@ -150,7 +149,7 @@
 16	editor/level_editor/src/workspace/PartitionOutline.cpp	PartitionOutline::OutlineNodes
 20	editor/level_editor/src/workspace/PartitionOutline.cpp	PartitionOutline::ZoneNodes
 32	editor/level_editor/src/workspace/PendingBridgeEdit.cpp	MakeSelectedEdgePath
-21	editor/level_editor/src/workspace/SelectionSummary.cpp	SelectionOf
+18	editor/level_editor/src/workspace/SelectionSummary.cpp	SelectionOf
 21	editor/particle_editor/src/ParticleWorkspace.cpp	ParticleWorkspace::HandlePlatformEvent
 21	editor/particle_editor/src/authoring/ParticleLifeCurves.cpp	ParticleLifeCurves::Refresh
 25	editor/particle_editor/src/authoring/ParticlePreviewControls.cpp	ParticlePreviewControls::CommitEdit
@@ -180,9 +179,8 @@
 16	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Phase
 31	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Root
 20	engine/src/abilities/AbilityDefinitionResolve.cpp	LocalTypeFor
-21	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::BindOperation
 16	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Condition
-25	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Op
+22	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Op
 19	engine/src/abilities/AbilityGrantEntries.cpp	AbilityGrantEntries::Refresh
 16	engine/src/abilities/AbilityGrantsSerializer.cpp	AbilityGrantsSerializer::LoadIntoWorld
 16	engine/src/abilities/AbilityPass.cpp	AbilityPass::CanActivate
@@ -190,7 +188,7 @@
 18	engine/src/abilities/AbilityPass.cpp	AbilityPass::Run
 24	engine/src/abilities/AbilityPass.cpp	AbilityPass::Sweep
 28	engine/src/abilities/AbilityPass.cpp	AbilityPass::TryStart
-17	engine/src/abilities/AbilityPass.cpp	AbilityPass::Write
+16	engine/src/abilities/AbilityPass.cpp	AbilityPass::Write
 25	engine/src/abilities/AbilitySystem.cpp	Press
 36	engine/src/abilities/AbilitySystem.cpp	RunAbilityPass
 26	engine/src/abilities/AbilitySystem.cpp	SyncEffectGrants
@@ -238,10 +236,9 @@
 32	engine/src/anim/AnimSelectorData.cpp	Compile
 32	engine/src/anim/AnimSlotMapBinding.cpp	AnimRigBinder::BindSlotMaps
 17	engine/src/anim/AnimSlotMapData.cpp	Compile
-29	engine/src/anim/AnimTrace.cpp	WriteAnimTrace
 42	engine/src/anim/AnimationClip.cpp	ValidateAnimationClipData
 22	engine/src/anim/AnimationClip.cpp	ValidateAnimationClipEvent
-21	engine/src/anim/AnimationRegistration.cpp	RegisterAnimationConsole
+16	engine/src/anim/AnimationRegistration.cpp	RegisterAnimationConsole
 19	engine/src/app/DefaultRenderPipeline.cpp	DefaultRenderPipeline::ExtractRender
 25	engine/src/app/Engine.cpp	Engine::Initialize
 78	engine/src/app/Engine.cpp	Engine::Run

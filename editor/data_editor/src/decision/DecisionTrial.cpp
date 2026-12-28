@@ -213,8 +213,8 @@ TrialStep DecisionTrial::DecideOnce(const DecisionSituation& situation, Decision
     step.From = agent.State;
     step.Bars = std::move(bars);
     SelectionRun run(ByHand->Queries(), Table(),
-                     SelectionContext{ .Entities = Entities, .Current = current, .CurrentSeconds = agent.OptionSeconds,
-                                       .Unavailable = RuledOutBy(step.Bars), .Seed = situation.Draw },
+                     SelectionRunInput{ .Entities = Entities, .Current = current, .CurrentSeconds = agent.OptionSeconds,
+                                        .Unavailable = RuledOutBy(step.Bars), .Seed = situation.Draw },
                      Scratch, &step.Trace);
     step.Outcome = ChooseTactic(Graph_, agent, progress, run, step.Exits);
     step.State = agent.State;

@@ -90,6 +90,22 @@ TEST_F(ComposedDocuments, AnOpenChildRecomposesWhenItsOpenBaseChanges)
     EXPECT_EQ(effect->Modifiers[0].Magnitude, 25.0f) << "the resident child composes the base's working version";
 }
 
+TEST_F(ComposedDocuments, AnOpenChildRecomposesWhenItsBasesEditsAreDropped)
+{
+    DataDocument& base = Open(kBase);
+    (void)Open(kTunic);
+    const AssetLease resident = Assets.Assets.LoadLease(kTunic, AssetType::Data);
+    const auto magnitude = [&] {
+        const EffectDeclaration* effect = Assets.DataAssets.TryGet<EffectDeclaration>(
+            DataAssetHandle::FromToken(resident.OpaqueToken()), kEffectDefinitionType);
+        return effect != nullptr ? effect->Modifiers[0].Magnitude : 0.0f;
+    };
+    Commit(base, Base("25"));
+    ASSERT_EQ(magnitude(), 25.0f);
+    Store.DiscardDocument(kBase);
+    EXPECT_EQ(magnitude(), 10.0f);
+}
+
 TEST_F(ComposedDocuments, AnOpenChildRecomposesWhenItsClosedBaseChangesOnDisk)
 {
     DataDocument& tunic = Open(kTunic);

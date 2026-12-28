@@ -5,11 +5,12 @@
 #include <cstdint>
 #include <string_view>
 
-// Why PhysicsWorld would refuse to make a joint.
+// Why a joint is not made. PhysicsWorld refuses for all but Debris, which is JointBinding's.
 enum class JointFault : uint8_t
 {
     None,
     Ends,
+    Debris,
     Frame,
     LimitsReversed,
     LimitsMissZero,

@@ -1,4 +1,5 @@
 #include "project/ModuleSerializers.h"
+#include "vocabulary/GameVocabulary.h"
 
 #include "../runtime/SmapSceneFixture.h"
 
@@ -10,6 +11,7 @@
 #include <core/assets/AssetLease.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/serialization/FourCC.h>
+#include <ecs/World.h>
 #include <world/ComponentRegistrar.h>
 
 #include <gtest/gtest.h>
@@ -57,4 +59,13 @@ TEST(ModuleSerializers, AModulesPrefabLoadsForAsLongAsItsSerializersAreLent)
 
     lent.TakeBack();
     EXPECT_FALSE(assets.LoadLease(prefab.Path, AssetType::Scene).IsValid());
+}
+
+TEST(GameVocabulary, GivesAWorldTheModulesComponentsToo)
+{
+    ModuleWithAComponent module;
+    World world;
+    GameVocabularyOf(&module)(world);
+    EXPECT_TRUE(world.IsRegistered<ModuleOnlyComponent>());
+    EXPECT_FALSE(GameVocabularyOf(nullptr));
 }

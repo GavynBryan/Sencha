@@ -6,9 +6,11 @@
 #include <ecs/EntityId.h>
 #include <logic/decision/TacticClocks.h>
 #include <math/Vec.h>
+#include <perception/ObservationMemory.h>
 
 #include <cstdint>
 #include <limits>
+#include <tuple>
 #include <type_traits>
 
 inline constexpr std::uint32_t kNoDecisionOption = std::numeric_limits<std::uint32_t>::max();
@@ -74,10 +76,12 @@ static_assert(std::is_trivially_copyable_v<DecisionAgent>);
 // Whether it stands at its destination, height aside.
 [[nodiscard]] bool HasArrived(const DecisionAgent& agent, const Vec3d& position, float within);
 
-// Its place in a claim goes with it.
+// It decides from what it remembers. Its place in a claim goes with it.
 template <>
 struct ComponentTraits<DecisionAgent>
 {
+    using DerivedComponents = std::tuple<ObservationMemory>;
+
     static void OnRemove(const DecisionAgent& agent, World& world, EntityId entity);
 };
 

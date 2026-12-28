@@ -4,7 +4,8 @@
 # identity and replication; creating, moving and destroying them; an authority
 # publish over them and over actors holding grants; and seeding a peer. Also
 # prints the largest owner seed an AbilityKit pawn can produce, a moving pawn's
-# delta to an observer, and a tag or attribute change's delta to its owner
+# delta to an observer, what the records of an automatic weapon cost one, and a
+# tag or attribute change's delta to its owner
 # (AbilityReplication.*IsMeasured*).
 #
 # Built through the profile preset, as bench_animation.sh is and for the same
@@ -56,6 +57,6 @@ SENCHA_REPLICATION_BENCH_OUT="$out" \
     "${pin[@]}" "$binary" --gtest_filter='EntityReplicationBench.Generate'
 SENCHA_REPLICATION_BENCH_OUT="$out" \
     "${pin[@]}" "$binary" --gtest_filter='AbilityReplication.*IsMeasured*' \
-    | grep -E 'full pawn owner seed|moving actor delta|to the owner:' | tee "${out%.json}.pawn.txt"
+    | grep -E 'full pawn owner seed|moving actor delta|to the owner:|ability records' | tee "${out%.json}.pawn.txt"
 echo
 cat "${out%.json}.csv"

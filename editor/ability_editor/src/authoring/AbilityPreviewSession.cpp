@@ -8,18 +8,11 @@
 #include <abilities/AbilityActivations.h>
 #include <anim/AnimRequestSet.h>
 #include <app/EngineSchedule.h>
-#include <app/EngineVocabulary.h>
 #include <app/EngineVocabularyBindings.h>
-#include <app/GameContexts.h>
 #include <assets/runtime/RuntimeAssets.h>
-#include <assets/runtime/ContentVocabulary.h>
-#include <authored/AuthoredQueryDispatcher.h>
-#include <authored/VerbDispatcher.h>
 #include <authored/WorldVocabulary.h>
 #include <controller/Aim.h>
 #include <controller/LookOrientation.h>
-#include <core/config/EngineConfig.h>
-#include <ecs/World.h>
 #include <input/InputActionSource.h>
 #include <input/InputActionState.h>
 #include <input/InputActionVocabulary.h>
@@ -32,10 +25,7 @@
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
 #include <physics/components/CharacterController.h>
-#include <runtime/RuntimeFrameLoop.h>
 #include <time/ActorTimeLeases.h>
-#include <world/ComponentRegistrar.h>
-#include <world/RuntimeComponentSchema.h>
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
@@ -48,24 +38,13 @@ namespace
 constexpr std::uint64_t kControlLeaseKey = ~std::uint64_t{ 0 };
 }
 
-struct AbilityPreviewSession::Systems
-{
-    EngineConfig Config;
-    RuntimeFrameLoop Runtime;
-    EngineSchedule Kit;
-};
-
 AbilityPreviewSession::AbilityPreviewSession(RuntimeAssets& assets, std::function<void(World&)> vocabulary)
     : Assets(assets)
     , Vocabulary(std::move(vocabulary))
 {
-    AllPartitions.Add(StoragePartitionId::Default());
 }
 
-AbilityPreviewSession::~AbilityPreviewSession()
-{
-    DropWorld();
-}
+AbilityPreviewSession::~AbilityPreviewSession() = default;
 
 void AbilityPreviewSession::Show(std::string path, JsonValue data)
 {
@@ -89,10 +68,6 @@ void AbilityPreviewSession::Close()
 
 void AbilityPreviewSession::DropWorld()
 {
-    Bindings.reset();
-    Schedule.reset();
-    Queries.reset();
-    Verbs.reset();
     Preview.reset();
     FixtureEntity = {};
     Shown = {};
@@ -100,21 +75,23 @@ void AbilityPreviewSession::DropWorld()
 
 const AbilityDefinition* AbilityPreviewSession::Definition() const
 {
-    return Preview != nullptr && Shown.IsValid() ? Preview->GetResource<AbilityRegistry>().Get(Shown) : nullptr;
+    return Preview != nullptr && Shown.IsValid() ? Preview->Entities().GetResource<AbilityRegistry>().Get(Shown) : nullptr;
 }
 
-std::string AbilityPreviewSession::DescribeAnswer(const AbilityTraceRecord& record) const
+AbilityTraceNames AbilityPreviewSession::TraceNames(std::function<std::string(std::string_view key)> called) const
 {
-    const AbilityDefinition* definition = Definition();
-    const VerbRegistry* verbs = Preview != nullptr ? FindVerbRegistry(std::as_const(*Preview)) : nullptr;
-    if (verbs == nullptr || definition == nullptr || record.Element >= definition->Ops.size())
-        return VerbAdmissionName(record.Answer.Status);
-    return DescribeVerbAnswer(*verbs, definition->Ops[record.Element].Binding.Verb, record.Answer);
+    AbilityTraceNames names{ .Definition = Definition(), .Called = std::move(called) };
+    if (Preview != nullptr)
+    {
+        names.Tags = SimulationWorld()->TryGetResource<GameplayTagRegistry>();
+        names.Verbs = FindVerbRegistry(*SimulationWorld());
+    }
+    return names;
 }
 
 const CharacterController* AbilityPreviewSession::FixtureCapsule() const
 {
-    return Preview != nullptr ? static_cast<const World&>(*Preview).TryGet<CharacterController>(FixtureEntity) : nullptr;
+    return Preview != nullptr ? SimulationWorld()->TryGet<CharacterController>(FixtureEntity) : nullptr;
 }
 
 void AbilityPreviewSession::Control(AbilityPreviewAction action)
@@ -129,22 +106,8 @@ bool AbilityPreviewSession::Rebuild()
 {
     DropWorld();
     Issues.clear();
-    SimulationClock = FixedSimulationLoop(1.0 / kTickRate);
-    Preview = std::make_unique<World>();
-    World& world = *Preview;
-    RegisterAbilityKit(world);
-    {
-        ComponentRegistrar registrar(world);
-        RegisterEngineComponents(registrar);
-    }
-    RegisterMovement(world);
-    InstallEveryKitVocabulary(world);
-    InstallAuthoredVocabulary(world);
-    (void)InstallEngineVocabulary(world);
-    if (Vocabulary)
-        Vocabulary(world);
-    DeclareContentVocabulary(Assets, world, ContentVocabularyReload::Once, Issues);
-    Issues.clear();
+    Preview = std::make_unique<PreviewWorld>(Assets, Vocabulary, kTickRate);
+    World& world = Preview->Entities();
 
     // The working data over whatever its saved file declared.
     AbilityDeclaration declaration;
@@ -175,17 +138,14 @@ bool AbilityPreviewSession::Rebuild()
     world.AddResource<InputActionState>().Configure(actions.size());
     Held.assign(actions.size(), false);
 
-    Verbs = std::make_unique<VerbDispatcher>(*FindVerbRegistry(world));
-    Queries = std::make_unique<AuthoredQueryDispatcher>(*FindAuthoredQueryRegistry(world));
     // The systems a game registers for a character that acts and moves.
-    Schedule = std::make_unique<Systems>();
-    RegisterPhysics(Schedule->Kit);
-    RegisterAbilityKitSystems(Schedule->Kit, AbilityHost{ .Verbs = Verbs.get(), .Queries = Queries.get() });
-    RegisterMovementSystems(Schedule->Kit, Assets.DataAssets);
-    Schedule->Kit.Init();
-    PhysicsWorld& physics = Schedule->Kit.Get<PhysicsStepSystem>()->GetSimulation();
-    Bindings = std::make_unique<EngineVocabularyBindings>(world, SimulationClock, *Verbs);
-    Bindings->BindPhysics(physics, *Queries);
+    EngineSchedule& systems = Preview->Systems();
+    RegisterPhysics(systems);
+    RegisterAbilityKitSystems(systems, AbilityHost{ .Verbs = &Preview->Verbs(), .Queries = &Preview->Queries() });
+    RegisterMovementSystems(systems, Assets.DataAssets);
+    systems.Init();
+    PhysicsWorld& physics = systems.Get<PhysicsStepSystem>()->GetSimulation();
+    Preview->BindEngineOperations().BindPhysics(physics, Preview->Queries());
 
     BodyDesc floor;
     floor.Shape = CollisionShape::MakeBox(Vec3d(50.0f, 0.5f, 50.0f));
@@ -220,7 +180,7 @@ bool AbilityPreviewSession::Rebuild()
 void AbilityPreviewSession::Apply(const AbilityPreviewAction& action, std::uint64_t tick,
                                   AbilityPreviewTickRecord& record)
 {
-    World& world = *Preview;
+    World& world = Preview->Entities();
     const auto edge = [&](InputEdgeKind kind) {
         const InputActionId id = ActionSet.Find(action.Name);
         if (!id.IsValid())
@@ -282,7 +242,7 @@ void AbilityPreviewSession::Apply(const AbilityPreviewAction& action, std::uint6
         box.Motion = BodyMotion::Static;
         box.Layer = CollisionLayer::Static;
         box.UserData = PackEntity(target);
-        (void)Schedule->Kit.Get<PhysicsStepSystem>()->GetSimulation().AddBody(box);
+        (void)Preview->Systems().Get<PhysicsStepSystem>()->GetSimulation().AddBody(box);
         record.Placed.push_back(box.Position);
         break;
     }
@@ -291,7 +251,7 @@ void AbilityPreviewSession::Apply(const AbilityPreviewAction& action, std::uint6
 
 AbilityPreviewTickRecord AbilityPreviewSession::RunTick(std::uint64_t tick)
 {
-    World& world = *Preview;
+    World& world = Preview->Entities();
     AbilityPreviewTickRecord record;
     record.Tick = tick;
     std::span<InputActionValue> values = world.GetResource<InputActionState>().BeginTick(tick);
@@ -304,30 +264,18 @@ AbilityPreviewTickRecord AbilityPreviewSession::RunTick(std::uint64_t tick)
     for (std::size_t a = 0; a < values.size(); ++a)
         values[a].Flags = Held[a] ? InputActionFlags::Held : InputActionFlags::None;
 
-    while (SimulationClock.GetTickIndex() < tick)
-        SimulationClock.EndFixedTick();
-    FixedLogicContext logic{ .Config = Schedule->Config,
-                             .Runtime = Schedule->Runtime,
-                             .Time = SimulationClock.BeginFixedTick(),
-                             .Entities = world,
-                             .Partitions = AllPartitions };
-    Verbs->ReleaseAbandoned(world, tick);
-    Schedule->Kit.RunFixedLogic(logic);
-    PhysicsContext stepped{ .Config = Schedule->Config,
-                            .Runtime = Schedule->Runtime,
-                            .Time = logic.Time,
-                            .Entities = world,
-                            .Partitions = AllPartitions };
-    Schedule->Kit.RunPhysics(stepped);
+    Preview->RunLogic(tick);
+    Preview->RunPhysics();
 
     world.GetResource<AbilityTrace>().Records().ForEach([&](const AbilityTraceRecord& traced) {
         if (traced.Tick == tick && traced.Actor == FixtureEntity)
             record.Trace.push_back(traced);
     });
+    const VerbDispatcher& verbs = Preview->Verbs();
     for (const AbilityRecord& held : AbilityRecordsOf(world, FixtureEntity))
         if (held.State != AbilityRecordState::Free)
             record.Activations.push_back(
-                { .Record = held, .LeasesHeld = Verbs->LeasesUnder(AbilityLeaseKeys(FixtureEntity, held)).size() });
+                { .Record = held, .LeasesHeld = verbs.LeasesUnder(AbilityLeaseKeys(FixtureEntity, held)).size() });
     const AttributeRegistry& attributes = world.GetResource<AttributeRegistry>();
     const AttributeSet& set = *static_cast<const World&>(world).TryGet<AttributeSet>(FixtureEntity);
     for (std::uint32_t id = 1; id <= attributes.Size(); ++id)

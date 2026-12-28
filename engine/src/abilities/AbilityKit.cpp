@@ -5,6 +5,7 @@
 #include <abilities/AbilityEffectGrants.h>
 #include <abilities/AbilityPredictionJournal.h>
 #include <abilities/AbilityRequestRefusals.h>
+#include <abilities/AbilityTraceWords.h>
 
 #include <abilities/AbilityGrantsSerializer.h>
 #include <abilities/AbilityPresentationSystem.h>
@@ -18,6 +19,7 @@
 #include <effects/EffectRestoreSystem.h>
 #include <gameplay_tags/GameplayTagContainerSerializer.h>
 #include <input/InputActionResolveSystem.h>
+#include <recording/PlayRecordingSources.h>
 #include <time/ActorTimeSystem.h>
 #include <time/TimeComponentRegistration.h>
 #include <world/ComponentRegistrar.h>
@@ -60,6 +62,7 @@ void RegisterAbilityKit(World& world)
     world.EnsureResource<AbilityRequestRefusals>();
     InstallAbilityGrantAdmission(world);
     world.EnsureResource<AbilityTrace>();
+    PlayRecordingSourcesOf(world).Set({ .Kind = std::string(kAbilityLane), .Write = WriteAbilityTrace });
     world.EnsureResource<AbilityPredictionJournal>();
     world.EnsureResource<AbilityActivations>();
 }

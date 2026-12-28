@@ -363,8 +363,9 @@ public:
     // against a peer that will never receive anything again, and a peer id can
     // be reused.
     void ForgetPeer(PeerId peer);
-    // Session over. Identity and baselines are session-transient by definition.
-    void Reset();
+    // Session over. Identity and baselines are session-transient by definition. What a client named in `world`, where
+    // there is one, is marked replicated no longer, so that hosting from it does not send it.
+    void Reset(World* world);
 
     [[nodiscard]] std::size_t TrackedPeers() const { return Peers.size(); }
     [[nodiscard]] const ReplicationClientIdentity& ClientEntities() const
@@ -399,6 +400,7 @@ public:
 private:
     void ReleaseRevokedZone(RuntimeWorld& world, ZoneId zone, INetPrefabSpawner* prefabs,
                             ReplicationInterpolation* interpolation);
+    void UnmarkClientEntities(World& world) const;
 
     ReplicationAuthorityIdentity Identity;
     ReplicationChangeStore Changes;

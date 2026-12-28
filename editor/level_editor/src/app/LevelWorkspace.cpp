@@ -10,6 +10,7 @@
 
 #include "actions/ActionCatalog.h"
 #include "notices/NoticeQueue.h"
+#include "project/GameConfiguration.h"
 #include "project/MaterialLibraryActions.h"
 #include "project/ProjectFiles.h"
 
@@ -53,6 +54,7 @@
 #include "workspace/MaterialExplorer.h"
 #include "workspace/PrefabExplorer.h"
 #include "workspace/EntityVerbs.h"
+#include "workspace/DecisionAgentChecklist.h"
 #include "workspace/LightingDiagnostics.h"
 #include "workspace/HierarchyOutline.h"
 #include "workspace/PartitionOutline.h"
@@ -121,11 +123,12 @@ LevelWorkspace::LevelWorkspace(Engine& engine,
                                ProjectDescriptor* project,
                                Game* module,
                                MaterialLibrary& materials,
-                               DocumentSourceSet& documents,
+                               DocumentSourceSet& documents, const DataDocumentStore& dataDocuments,
                                ActionCatalog& actions, PromptQueue& prompts, ProblemList& problems,
                                NoticeQueue& notices, AssetPictures& pictures,
                                EditorOperations& operations)
     : Documents(documents)
+    , DataDocuments(dataDocuments)
     , Operations(operations)
     , Prompts(prompts.MakeAsker())
     , Problems(problems)
@@ -133,7 +136,7 @@ LevelWorkspace::LevelWorkspace(Engine& engine,
     , Catalog(actions)
     , Materials(&materials)
     , Project(project)
-    , GameAudio(AudioConfigOf(module))
+    , GameAudio(GameConfigurationOf(module).Audio)
     , Pictures(pictures)
 {
     EnginePtr = &engine;
@@ -184,11 +187,13 @@ LevelWorkspace::~LevelWorkspace()
     Problems.Clear("decals");
     Problems.Clear("play");
     Problems.Clear("prefab spawns");
+    Problems.Clear("decisions");
 
     // An edit still open ends while what it edits is alive; then everything
     // bound to the workspace goes before the workspace does.
     if (Workspace != nullptr)
         Workspace->CancelOpenEdits();
+    Decisions.reset();
     Lighting.reset();
     MapMode.reset();
     Hierarchy.reset();
@@ -549,13 +554,13 @@ void LevelWorkspace::BuildUi()
     // a dead renderer means anyway.
     if (RenderFeature != nullptr)
     {
-        if (UiService* ui = EnginePtr->TryUi(); ui != nullptr && ui->IsReady())
+        if (UiService* ui = engine.TryUi(); ui != nullptr && ui->IsReady())
+        {
             ViewSurface = std::make_unique<LevelViewSurface>(*ui, Workspace->Layout, Workspace->Interaction.Overlay,
                                                              Workspace->Interaction.Marquee, RenderFeature);
-        if (UiService* ui = EnginePtr->TryUi(); ui != nullptr && ui->IsReady())
             WheelScreen = std::make_unique<RadialMenuScreen>(*ui);
-        if (UiService* ui = EnginePtr->TryUi(); ui != nullptr && ui->IsReady())
             MapScreen = std::make_unique<MapSurface>(*ui);
+        }
     }
     else
     {
@@ -597,7 +602,8 @@ void LevelWorkspace::BuildUi()
     Lighting = std::make_unique<LightingDiagnostics>(*Workspace, *Commands,
                                                      LightingReportsFrom(RenderFeature, *CookRuntime));
     Lighting->Offer(Catalog, ActionHandlers);
-
+    if (Assets != nullptr)
+        Decisions = std::make_unique<DecisionAgentChecklist>(*Workspace, *Components, *Assets, DataDocuments);
 }
 
 bool LevelWorkspace::OwnsDocument(const DocumentRef& document) const
@@ -843,7 +849,14 @@ WorkspaceSelectionFacet LevelWorkspace::Selection()
     if (Verbs == nullptr || Entities == nullptr || Uv == nullptr || Components == nullptr || Partition == nullptr || SceneSettings == nullptr
         || Lighting == nullptr)
         return {};
-    WorkspaceSelectionFacet selection = SelectionOf(*Workspace, *Verbs, *Entities, *Uv, *Components, *Partition, *SceneSettings, *Lighting);
+    WorkspaceSelectionFacet selection = SelectionOf(*Workspace, { .Verbs = *Verbs,
+                                                                  .Entities = *Entities,
+                                                                  .Uv = *Uv,
+                                                                  .Components = *Components,
+                                                                  .Partition = *Partition,
+                                                                  .Scene = *SceneSettings,
+                                                                  .Lighting = *Lighting,
+                                                                  .Decisions = Decisions.get() });
     // With objects and elements held together, the mode decides which of them it is about.
     if (selection.Revision != 0)
         selection.Revision = Subjects.Of(std::format("{}#{}", selection.Revision,
@@ -873,6 +886,8 @@ void LevelWorkspace::PublishProblems()
     if (Assets != nullptr)
         Problems.Publish(
             "decals", DecalCrowding.Problems(Workspace->World.FocusDocument(), document, Assets->Materials));
+    if (Decisions != nullptr)
+        Problems.Publish("decisions", Decisions->Problems(document));
     Problems.Publish("prefab spawns", SpawnChecks.Problems(Workspace->World.FocusDocument(), document));
     if (CookRuntime != nullptr)
     {

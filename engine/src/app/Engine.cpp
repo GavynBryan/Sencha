@@ -3,6 +3,7 @@
 #ifdef SENCHA_ENABLE_UI
 #include <render/feature/UiRenderFeature.h>
 #include <render/feature/UiTextureRenderFeature.h>
+#include <app/AbilityHeldPoints.h>
 #include <app/EngineVocabulary.h>
 #include <perception/PerceptionSystem.h>
 #include <app/PauseMenu.h>
@@ -42,6 +43,8 @@
 #include <render/MeshOverrideSystem.h>
 #include <render/PresentationLifetimeSystem.h>
 #include <particles/ParticleSystem.h>
+#include <app/PlayRecorder.h>
+#include <app/PlayRecordingCommands.h>
 #include <app/PresentationSettingsSystem.h>
 #include <render/EngineMaterialShaders.h>
 #include <render/decal_marks/DecalMarkCVars.h>
@@ -122,7 +125,6 @@
 #include <movement/DilatedCharacterStepSystem.h>
 #include <physics/CharacterControllerSystem.h>
 #include <physics/SensorOverlapSystem.h>
-#include <zone/OwnedRay.h>
 #include <zone/ResolvedLinksSystem.h>
 #include <zone_rules/EngineZoneRules.h>
 
@@ -197,9 +199,7 @@ namespace
     void LetAbilitiesHoldThroughOpenings(EngineSchedule& systems, const LocalCollisionSets* sets)
     {
         if (AbilitySystem* abilities = systems.Get<AbilitySystem>())
-            abilities->SetFindHeldPoint([sets](const World& world, EntityId actor, const Vec3d& point) {
-                return HeldPointFromOwner(world, actor, point, sets).Point;
-            });
+            abilities->SetFindHeldPoint(FindHeldPointsPastOpenings(sets));
     }
 
     // Where the game registered navigation agents.
@@ -251,19 +251,24 @@ namespace
 
 namespace
 {
-    // <root>/<application>/logs/<application>[-server]-<stamp>.log
-    void AddLogFile(LoggingProvider& logging, const EngineConfig& config)
+    // <root>/<application>/<folder>/<application>[-server]-<stamp>. Its folder is empty where no root is set.
+    FileSeries FilesOfApplication(const EngineConfig& config, const char* folder)
     {
         const std::string slug = SlugOf(config.App.Name);
         const std::string application = slug.empty() ? "sencha-application" : slug;
+        FileSeries files{ .Name = config.Runtime.HasLocalPlayer ? application : application + "-server" };
+        if (!config.Debug.LogRoot.empty())
+            files.Directory = std::filesystem::path(config.Debug.LogRoot) / application / folder;
+        return files;
+    }
+
+    void AddLogFile(LoggingProvider& logging, const EngineConfig& config)
+    {
+        FileSeries files = FilesOfApplication(config, "logs");
         const Logger& log = logging.GetLogger<Engine>();
         std::string error;
         std::unique_ptr<FileLogSink> file = FileLogSink::Open(
-            {
-                .Directory = std::filesystem::path(config.Debug.LogRoot) / application / "logs",
-                .Name = config.Runtime.HasLocalPlayer ? application : application + "-server",
-            },
-            error);
+            { .Directory = std::move(files.Directory), .Name = std::move(files.Name) }, error);
         if (file == nullptr)
         {
             log.Warn("no log file this run: {}", error);
@@ -1206,7 +1211,7 @@ SessionParticipantRetirement Engine::RetireLocalParticipant()
 
 void Engine::ResetNetSessionState()
 {
-    ReplicationState.Reset();
+    ReplicationState.Reset(RuntimeWorldState != nullptr ? &RuntimeWorldState->Entities() : nullptr);
     CVarPublisherState.Reset();
     CosmeticRelayState.Reset();
     ForgetToldContent(*this, LoggingState.GetLogger<Engine>());
@@ -1485,6 +1490,7 @@ int Engine::Run(Game& game)
     RegisterVocabularyCommands(console, *this);
     RegisterActorReadoutCommands(console, *this);
     RegisterLogicGraphCommands(console, *this);
+    RegisterPlayRecordingCommands(console.Registry(), [this] { return EngineSystems.Get<PlayRecorder>(); });
 
     console.AdvancePhase(ConsolePhase::EngineReady);
 
@@ -1804,8 +1810,17 @@ int Engine::Run(Game& game)
         physics->SetDataAssets(&ContentState->Assets().DataAssets);
     }
     LetAgentsSayTheyArrived(EngineSystems, *EventDispatcherState);
+    // Last, so that it closes before any system whose history it writes.
+    EngineSystems.Register<PlayRecorder>(
+        PlayRecorder::Services{ .Entities = RuntimeWorldState->Entities(),
+                                .Clock = RuntimeLoop.GetSimulationClock(),
+                                .Files = FilesOfApplication(Configuration, "recordings") },
+        LoggingState.GetLogger<PlayRecorder>())
+        .RegisterLimit(console.Registry());
     EngineSystems.Init();
-    console.AdvancePhase(ConsolePhase::SystemsRegistered);
+    // What the startup script asked of systems that were not there yet, reported as the rest of it was.
+    LogConsoleExchange(LoggingState.GetLogger(kConsoleLogCategory), {},
+                       console.AdvancePhase(ConsolePhase::SystemsRegistered));
 
 #ifdef SENCHA_ENABLE_UI
     // Over the scene, under the debug overlay, and after whatever the game added

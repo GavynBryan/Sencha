@@ -4816,6 +4816,114 @@ wire, scene or cooked format changes.
 
 ## v276
 
+**What an agent lacks can be asked before it decides.** `FindDecisionAgentLacks` (`logic/decision/DecisionAgentLacks.h`)
+holds an entity against its decision profile and names each thing missing. `AbilityDefinition` gains `ActorComponents`,
+the components its operations act on in whoever runs it.
+
+**A claim's share is of the agents in the group.** `DecisionAgents` counts them by `ObservationSharing`
+(`DecisionAllies::MembersOf`) and no longer by gameplay tag, so `GroupRoster` and `DecisionRunStats::GroupCounts` are
+gone. An enemy that carried a tag only to be counted needs it no more; `claims.hold` still counts by tag.
+
+`DecisionAgent` brings `ObservationMemory`, and `TargetAim` has it through the agent it brings. `SelectionContext` is now
+`SelectionRunInput`. No save, wire or cooked format changes.
+
+## v277
+
+**What ran in play is recorded in one format.** `PlayRecordingSourcesOf(world)` lists what keeps a history, and `PlayRecorder` writes
+them all to a `.playrec` file (`docs/gameplay/play-recordings.md`): graphs, abilities and traced rigs. `WriteAnimTrace` and the
+`anim.trace.export` command are gone for `WriteAnimDecisions` and `recording.start`. `AbilityTraceWords.h` puts an ability's
+records into words, which its preview did for itself.
+
+A compiled graph's part names its asset. `LogicGraphRecord` says when it was so already, and `LogicGraphDid` gains what happens
+to a hold, a branch and a wait. `CompiledLogicStep` keeps the names of its exits. `BoundedRing::ForEachSince` visits what a
+reader has not seen. `FileSeries` names and prunes the files of a series, for logs and recordings.
+`ConsoleService::AdvancePhase` answers what came of what was deferred, and `JsonParse` refuses what nests deeper than 256. No save, wire or
+cooked format changes.
+
+## v278
+
+**An effect can be asked for in a colour.** `vfx.emit` and `vfx.attach` gain `color`, last and optional, and
+`ParticleEmitterComponent` gains `Color`, white when a scene leaves it out. `ParticleSpawnRequest`,
+`ParticleEffectInstance` and `ParticleEmitterView` carry it, and `ParticleRuntime::SetColor` changes it while an effect
+plays ([particles.md](../gameplay/particles.md)). `VecOps::ScaledBy` multiplies two vectors component by component. Wire
+and save formats are unchanged; scenes gain one optional field.
+
+A static or kinematic solid made at run time wakes the sleeping bodies it meets
+([rigid-bodies.md](../physics/rigid-bodies.md)).
+
+## v279
+
+**Debris is each machine's own.** `RigidBody` gains `simulated_by` (`BodySimulator`), `server` by default. A dynamic body
+that says `each_machine` is simulated by every machine for itself and is never sent (`IsDebris`, `physics/BodyFollowing.h`).
+It is on the engine's sixth channel and profile, Debris, and meets World and Debris alone, so it moves and stops nothing that
+machines have to agree about.
+
+A kinematic body that names no profile is on World as well as Prop (`kPlatformCollision`), so debris lies on a lift. A game's own
+profile that meets World and not Prop now meets one too. A sensor that is no fluid does not meet Debris
+(`DefaultSensorFilter`), nor does `kAnyQuery`. A game whose content declares a channel or a profile named "Debris" of its own has
+to rename it.
+
+`CarryRefusal` gains `IsDebris` and `JointFault` `Debris`, both before values that were there. Scenes and saves without the
+field read as before. No wire or cooked format changes.
+
+## v280
+
+**Each cue of a pulse has a place of its own.** `AbilityRecord` loses `LastPoint`, `LastNormal`, `LastTarget` and
+`LastGravityFrame`, and gains `PulseCues` (`AbilityPulseCues`): for each of up to `kAbilityPulseCueCapacity` cues of a
+phase's pulse its `AbilityCuePlace` and in how many pulses it was given, with which of them was given last. A pulse with more cues
+than that is refused (`capacity`). A cue whose `when` failed is no longer shown. `AbilityOp::Pulsed` is now `PulseCue`, the
+cue's number, and `AtHit` is new. A cue at a whole hit is given its normal, which was
+zero, so `by_surface` rows answer for it, and one of a pulse the entity struck as well.
+`AbilityPresentationState::Shown` counts each cue in place of the pulses.
+A record received from the authority no longer says how often it pulsed: `AbilityRecord::Pulse` is 0 there. A discrete cue
+over a target list names each target that is replicated in its entry, which was empty.
+
+`AbilityHeldPointFn` answers an `AbilityHeldPoint`, the point with which way something falls there, so a host that sets
+`AbilityHost::FindHeldPoint` gives both, as the engine does (`FindHeldPointsPastOpenings`, `app/AbilityHeldPoints.h`), and what
+a cue at `aim.start` shows falls the way of the side it is on. `HeldPoint` and `RayStart` gain that `GravityFrame`, and
+`GravityFrameOfOwnerPast` is gone. `RaycastFromOwner` answers an `OwnedRaycastHit`: the `LinkedRaycastHit` it answered before as
+`Ray`, and the one or two straight stretches it ran along, each with the opening it is past and which way something falls there. `LinkPath::MaxHops` is 5, and a held point is taken through
+`kMostOpeningsToAHeldPoint`. `GravityFrameWithUp` (`world/GravityFrame.h`) is new.
+
+`PhysicsTraceAnswer` gains `Up`, and `physics.trace` answers it as `up`: which way is up at its point, struck or not. A trace that starts past an opening and comes back out by it
+ends on its owner's side. On a miss, or in a search for a fluid, it used to run on behind the wall. A query of a game's own that
+fills a hit local may answer it too. `AbilityLocalValue` keeps it as `GravityFrame`, for a cue at the hit or at a local set
+from its point, `AbilityHitLayout` gains `Up`, and `AbilityHitField` too, authored `field: up`.
+`strike.trace` starts on the side of an opening the aim's origin is on, and its `impact_cue` falls the way things do where it struck.
+
+`IsReplicated` answers alike on a client: a snapshot marks what it makes or recognises there with `NetReplicated`, and
+`UnmarkReplicated` takes the mark off what the client keeps and has no name for any longer.
+`ReplicationRuntime::Reset` takes the World, to do the same for all of them when a session ends.
+
+`AbilityCueAfter` is now `AbilityCountAfter` (`abilities/AbilityWrappingCount.h`).
+`kNetProtocolVersion` is 27 and the replication table hash moves. No save, scene or cooked format changes.
+
+## v281
+
+**A polished floor mirrors what is on screen, as water does.** `PolishedMeshRenderFeature` draws the smooth opaque
+meshes again before anything blends over them, and adds what they mirror on screen in place of their room's picture.
+`MayBePolished` (`render/Material.h`) says which materials are, up to `kRoughestPolished`; `RenderQueueItem` carries it
+and `RenderQueue::MayBePolishedCount` counts them. `RenderViewFrame` gains `PolishedMirrorsSceneOnScreen`, from
+`render.reflections.polished_on_screen`, and `ScreenCanBeSearched`. `MeshForwardPass` gains `DrawPolished` and
+`PolishedReadsOfScene`. A material shader of a game's own that shades an opaque surface goes on showing the picture
+alone until it brings the new `MaterialShaderDesc::PolishedFragmentSpirv`, written with `polished_surface.glsli`; its
+first stage may start from `SurfaceOfMaterial`, now in `standard_lighting.glsli`.
+
+**The scene's alpha says how much of an opaque surface its decals leave to be seen**: `MeshOutput` writes 1 for an opaque
+surface, whatever its material's alpha, and a decal lowers it. What is shown on a display is opaque.
+
+`scene_reflection.glsli` looks again more finely where a ray meets something, for water too, and gains `PlainnessOf`.
+`GpuScope::ForwardPolished` is new, and render captures are schema 23. No save, wire or cooked format changes.
+
+## v282
+
+**What a running graph listens for can be asked.** `LogicGraphSystem::EventsListenedForBy(entity)` answers a
+`LogicGraphListening` for each event that would bring its graph on if it happened now: where, and with what in its
+payload. `EventsLogicGraphListensFor` (`logic/graph/LogicGraphWaiting.h`) does so for a run. No save, wire or cooked
+format changes.
+
+## v283
+
 **A joint can grip, and a cone can be wider one way than the other.** `HingeConstraintDesc`, `BallConstraintDesc` and
 `SwingTwistConstraintDesc` gain `Friction` in newton metres and `SliderConstraintDesc` in newtons, `PhysicsJoint` gains `friction`,
 and `JointFault::Friction` is the last of its kind. It is nothing unless it is asked for. `SwingTwistConstraintDesc` and
