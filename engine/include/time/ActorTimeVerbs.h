@@ -30,8 +30,9 @@ public:
     VerbAdmission Scale(const VerbInvocation& invocation,
                         SENCHA_TARGET("target", ActorTime) SENCHA_LABEL("Target")
                             SENCHA_DESCRIPTION("The actor whose time runs differently.") EntityId target,
-                        SENCHA_ARG("scale") SENCHA_LABEL("Scale") SENCHA_DESCRIPTION("One is unchanged; a half is half speed.")
-                            SENCHA_RANGE(0.01, kActorScaleHardMaximumQ16 / kActorTimeOne) float scale);
+                        SENCHA_ARG("scale") SENCHA_LABEL("Scale")
+                            SENCHA_DESCRIPTION("One is unchanged, a half is half speed and zero stops it.")
+                            SENCHA_RANGE(0, kActorScaleHardMaximumQ16 / kActorTimeOne) float scale);
     SENCHA_LEASE_RELEASE("time.scale")
     VerbAdmission EndScale(const VerbInvocation& invocation);
 

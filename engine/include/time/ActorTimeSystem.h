@@ -49,3 +49,6 @@ void AdvanceActorTime(World& world, std::uint64_t tick, const ActorScaleLimits& 
 
 // The scale `actor`'s time runs at this tick, as its clock was last advanced; one for an entity with no clock.
 [[nodiscard]] double ActorScaleNow(const World& world, EntityId actor);
+
+// Whether `actor`'s time stands still this tick: something holds it at a scale of zero.
+[[nodiscard]] bool IsActorStopped(const World& world, EntityId actor);

@@ -592,11 +592,12 @@ namespace
             switch (out.Kind)
             {
             case AbilityOpKind::Invoke:
-                CheckFields(value, { "key", "op", "when", "verb", "arguments", "targets", "on_fail" }, out.Key, path);
+                CheckFields(value, { "key", "op", "when", "verb", "arguments", "targets", "on_fail", "every_pulses" }, out.Key, path);
                 out.Operation = Text(value, "verb", out.Key, path, true);
                 out.Arguments = Arguments(value, out.Key, path);
                 out.Targets = Text(value, "targets", out.Key, path, false);
                 out.OnFail = OnFail(value, out.Key, path);
+                out.EveryPulses = Count(value, "every_pulses", out.Key, path, 1, 1);
                 break;
             case AbilityOpKind::Query:
                 CheckFields(value, { "key", "op", "when", "query", "arguments", "into" }, out.Key, path);
@@ -1280,10 +1281,41 @@ namespace
                 CheckCondition(child, op);
         }
 
+        void CheckCommit(const AbilityOpDecl& op, bool inPulse)
+        {
+            for (const std::string& name : op.Groups)
+            {
+                const auto found = Groups.find(name);
+                if (found == Groups.end())
+                {
+                    Report.Error("group_unknown", op.Key, op.Path, std::format("no cost group '{}'", name));
+                    continue;
+                }
+                const AbilityCostGroupDecl& group = *found->second;
+                if (group.Timing == AbilityCostTiming::Start)
+                    Report.Error("cost_shape", op.Key, op.Path,
+                                 std::format("'{}' is paid at start, not by a commit", name));
+                else if (inPulse && group.Repeat != AbilityCostRepeat::PerPulse)
+                    Report.Error("commit_repeat", op.Key, op.Path,
+                                 std::format("a commit inside 'while' pays '{}' every pulse, so it needs "
+                                             "repeat: per_pulse",
+                                             name));
+                else if (!inPulse && group.Repeat == AbilityCostRepeat::PerPulse)
+                    Report.Error("commit_repeat", op.Key, op.Path,
+                                 std::format("'{}' is per_pulse, so only a commit inside 'while' pays it", name));
+                else if (group.Repeat == AbilityCostRepeat::Once && !OnceCommitters.emplace(name, op.Key).second
+                         && OnceCommitters[name] != op.Key)
+                    Report.Warn("commit_twice", op.Key, op.Path,
+                                std::format("'{}' is paid once, but more than one commit names it", name));
+            }
+        }
+
         void CheckOp(const AbilityOpDecl& op, std::string_view list, bool inPulse)
         {
             if (op.When)
                 CheckCondition(*op.When, &op);
+            if (op.EveryPulses != 1 && !inPulse)
+                Report.Error("schema", op.Key, op.Path + ".every_pulses", "only an op in 'while' runs on some of its pulses");
             const bool inHold = list == "hold";
             if (inHold != (op.Kind == AbilityOpKind::Lease))
                 Report.Error("schema", op.Key, op.Path,
@@ -1314,31 +1346,7 @@ namespace
                 }
                 break;
             case AbilityOpKind::Commit:
-                for (const std::string& name : op.Groups)
-                {
-                    const auto found = Groups.find(name);
-                    if (found == Groups.end())
-                    {
-                        Report.Error("group_unknown", op.Key, op.Path, std::format("no cost group '{}'", name));
-                        continue;
-                    }
-                    const AbilityCostGroupDecl& group = *found->second;
-                    if (group.Timing == AbilityCostTiming::Start)
-                        Report.Error("cost_shape", op.Key, op.Path,
-                                     std::format("'{}' is paid at start, not by a commit", name));
-                    else if (inPulse && group.Repeat != AbilityCostRepeat::PerPulse)
-                        Report.Error("commit_repeat", op.Key, op.Path,
-                                     std::format("a commit inside 'while' pays '{}' every pulse, so it needs "
-                                                 "repeat: per_pulse",
-                                                 name));
-                    else if (!inPulse && group.Repeat == AbilityCostRepeat::PerPulse)
-                        Report.Error("commit_repeat", op.Key, op.Path,
-                                     std::format("'{}' is per_pulse, so only a commit inside 'while' pays it", name));
-                    else if (group.Repeat == AbilityCostRepeat::Once && !OnceCommitters.emplace(name, op.Key).second
-                             && OnceCommitters[name] != op.Key)
-                        Report.Warn("commit_twice", op.Key, op.Path,
-                                    std::format("'{}' is paid once, but more than one commit names it", name));
-                }
+                CheckCommit(op, inPulse);
                 break;
             case AbilityOpKind::Cue:
                 if (op.At)
@@ -1554,6 +1562,10 @@ namespace
         op.Children.push_back(Field(DataFieldKind::String, "scope", "Scope",
                                     "A hold's lifetime: 'phase' (default) or 'activation'."));
         op.Children.push_back(Field(DataFieldKind::GameplayTag, "cue", "Cue"));
+        DataFieldSchema everyPulses = Field(DataFieldKind::Int, "every_pulses", "Every pulses",
+                                            "In 'while': a verb runs on the first pulse and on each so many after it.");
+        everyPulses.Numeric.Minimum = 1.0;
+        op.Children.push_back(std::move(everyPulses));
 
         DataFieldSchema transition = KeyedRecord("transition", "Transition");
         transition.Children.push_back(Choices("on", "On", kTriggers));

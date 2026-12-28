@@ -36,12 +36,13 @@ VerbAdmission AbilityOperations::Activate(const VerbInvocation& invocation, Enti
     return VerbAdmission::Accepted;
 }
 
-VerbAdmission AbilityOperations::Cancel(const VerbInvocation& invocation, EntityId target, AbilityId ability)
+VerbAdmission AbilityOperations::Cancel(const VerbInvocation& invocation, EntityId target,
+                                        std::optional<AbilityId> ability)
 {
     AbilityRequestQueue* queue = Entities->TryGetResource<AbilityRequestQueue>();
     if (queue == nullptr)
         return VerbAdmission::Unavailable;
-    queue->Push({ .Kind = AbilityRequestKind::Cancel, .Actor = target, .Ability = ability,
+    queue->Push({ .Kind = AbilityRequestKind::Cancel, .Actor = target, .Ability = ability.value_or(AbilityId{}),
                   .Instigator = invocation.Instigator, .Cause = invocation.Id });
     return VerbAdmission::Accepted;
 }

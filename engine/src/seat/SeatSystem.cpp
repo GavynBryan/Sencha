@@ -20,6 +20,7 @@
 #include <seat/SeatDriving.h>
 #include <seat/SeatRelations.h>
 #include <seat/SeatsThroughLinks.h>
+#include <time/ActorTimeSystem.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
@@ -169,7 +170,8 @@ void SeatSystem::Drive(World& world)
         {
             const Seat* seat = reader.TryGet<Seat>(sitting.Seat);
             // One that no input steers drives by writing the controls itself.
-            if (seat == nullptr || !seat->Drives || !reader.HasComponent<InputActionSourceRef>(sitting.Occupant))
+            if (seat == nullptr || !seat->Drives || !reader.HasComponent<InputActionSourceRef>(sitting.Occupant)
+                || IsActorStopped(reader, sitting.Occupant))
                 continue;
             const EntityId vehicle = HostOf(reader, sitting.Seat);
             if (VehicleControls* controls = world.TryGet<VehicleControls>(vehicle))

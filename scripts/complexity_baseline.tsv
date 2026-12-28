@@ -172,7 +172,7 @@
 16	engine/src/abilities/AbilityCommit.cpp	AbilityPass::CheckCosts
 21	engine/src/abilities/AbilityCommit.cpp	AbilityPass::CheckResources
 19	engine/src/abilities/AbilityCommit.cpp	AbilityPass::Commit
-28	engine/src/abilities/AbilityDefinitionData.cpp	Checker::CheckOp
+20	engine/src/abilities/AbilityDefinitionData.cpp	Checker::CheckOp
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Condition
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Op
 16	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Phase
@@ -182,7 +182,6 @@
 22	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Op
 19	engine/src/abilities/AbilityGrantEntries.cpp	AbilityGrantEntries::Refresh
 16	engine/src/abilities/AbilityGrantsSerializer.cpp	AbilityGrantsSerializer::LoadIntoWorld
-16	engine/src/abilities/AbilityPass.cpp	AbilityPass::CanActivate
 17	engine/src/abilities/AbilityPass.cpp	AbilityPass::Operate
 18	engine/src/abilities/AbilityPass.cpp	AbilityPass::Run
 24	engine/src/abilities/AbilityPass.cpp	AbilityPass::Sweep
@@ -292,7 +291,7 @@
 43	engine/src/ecs/CommandBuffer.cpp	CommandBuffer::Flush
 16	engine/src/effects/AppliedEffects.cpp	AppliedEffectsSerializer::LoadIntoWorld
 19	engine/src/effects/EffectCost.cpp	CheckTarget
-33	engine/src/effects/EffectDefinitionData.cpp	Compile
+28	engine/src/effects/EffectDefinitionData.cpp	Compile
 17	engine/src/effects/EffectSystem.cpp	ApplyEffect
 27	engine/src/effects/EffectSystem.cpp	FoldActiveEffectsWhere
 22	engine/src/equipment/Equipment.cpp	Derive
