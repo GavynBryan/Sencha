@@ -58,9 +58,11 @@ exactly that; place it from the shelf. A level with none spawns at (0, 2, 0)
 with a warning. A level with several uses the one with the lowest persistent
 id, also with a warning. Peers after the first stand 2 m apart along the start's own x. The
 player faces the way the start is turned about its own up, aim and body both; a
-start tilted any other way still stands the player along that up. A peer's own
-machine does not learn the facing yet: its aim is owner-local, so it starts at
-the prefab's and its first command turns the authority's copy back.
+start tilted any other way still stands the player along that up. It is turned
+with `FaceYaw`, a turn in place (`docs/gameplay/relocation.md`), on every machine
+alike: a peer's own machine starts its pawn from the aim the authority gave it
+(`docs/plans/networking.md`, section 6.3), and a turn the authority makes later
+reaches it through the pawn's relocation turns (section 7.5).
 
 A start that carries a `GravityFrame` gives it to the body, which is created standing along
 that up. One without gives the World's, and so does a level with no
