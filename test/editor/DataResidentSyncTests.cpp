@@ -233,6 +233,30 @@ TEST_F(ResidentFacts, AnAppliedVersionReleasesAPushWaitingOnWhatItLoads)
     Sync.Forget(*rig);
 }
 
+TEST_F(ResidentFacts, AVersionThatWasAppliedOutlivesWhoeverLoadedIt)
+{
+    AssetLease game = Load(kGame);
+    Commit(*Game, "Sliding");
+    ASSERT_TRUE(Sync.Push(*Game));
+    game = {};
+    game = Load(kGame);
+    EXPECT_EQ(ResidentSlot(kGame), "Sliding") << "loaded again, it is not the file's";
+    game = {};
+    Sync.Forget(*Game);
+    EXPECT_FALSE(Assets.Assets.IsResident(kGame, AssetType::Data)) << "nothing keeps it for a document that closed";
+}
+
+TEST_F(ResidentFacts, NothingIsKeptLoadedOnceItLetsGo)
+{
+    AssetLease game = Load(kGame);
+    Commit(*Game, "Sliding");
+    ASSERT_TRUE(Sync.Push(*Game));
+    game = {};
+    ASSERT_TRUE(Assets.Assets.IsResident(kGame, AssetType::Data));
+    Sync.LetGo();
+    EXPECT_FALSE(Assets.Assets.IsResident(kGame, AssetType::Data)) << "its type may be of a module about to unload";
+}
+
 TEST_F(ResidentFacts, RestoringFromFileDropsTheWorkingVersion)
 {
     AssetLease game = Load(kGame);

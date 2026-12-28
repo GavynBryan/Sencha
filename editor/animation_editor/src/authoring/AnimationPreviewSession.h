@@ -13,7 +13,6 @@
 #include <anim/AnimRigBinding.h>
 #include <assets/data/DataAssetCache.h>
 #include <authored/VerbDispatcher.h>
-#include <ecs/StoragePartitionSet.h>
 
 #include <cstdint>
 #include <deque>
@@ -206,7 +205,6 @@ private:
     // Torn down before the World, whose movers they hold.
     std::unique_ptr<PhysicsWorld> Physics;
     std::unique_ptr<CharacterMoverPool> Movers;
-    StoragePartitionSet AllPartitions;
 
     FixedTickPreview<AnimationPreviewTickRecord> Clock{ { .Rebuild = [this] { return Rebuild(); },
                                                           .CanRun = [this] { return Preview != nullptr && Bound != nullptr; },

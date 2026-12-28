@@ -4914,3 +4914,10 @@ surface, whatever its material's alpha, and a decal lowers it. What is shown on 
 
 `scene_reflection.glsli` looks again more finely where a ray meets something, for water too, and gains `PlainnessOf`.
 `GpuScope::ForwardPolished` is new, and render captures are schema 23. No save, wire or cooked format changes.
+
+## v282
+
+**What a running graph listens for can be asked.** `LogicGraphSystem::EventsListenedForBy(entity)` answers a
+`LogicGraphListening` for each event that would bring its graph on if it happened now: where, and with what in its
+payload. `EventsLogicGraphListensFor` (`logic/graph/LogicGraphWaiting.h`) does so for a run. No save, wire or cooked
+format changes.

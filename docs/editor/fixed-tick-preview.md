@@ -1,7 +1,7 @@
 # Fixed-tick previews
 
 A workspace that previews runtime behaviour -- the Animation workspace's rig
-scenarios, the Ability Workbench's fixture pawn -- runs the production systems in a
+scenarios, the Ability Workbench's fixture pawn, a rehearsed logic graph -- runs the production systems in a
 private `World` it owns, on a fixed tick, never the frame clock. The clock half of
 that is one mechanism, `FixedTickPreview<Record>`
 (`editor/common/src/preview/FixedTickPreview.h`); the World, its systems and what a
@@ -27,8 +27,16 @@ tick records stay with the workspace's session.
   tick cuts the script after that tick and lands on the next one; several edits made
   while paused on one tick share one branch (`Branch` is true only for the first).
 
+## The World
+
+`PreviewWorld` (`editor/common/src/preview/PreviewWorld.h`) is the World an ability and a
+logic graph are previewed in: the engine's and the game's vocabulary declared, the engine's
+own verbs bound when asked, and a schedule of systems that each tick runs in the
+order a level would. `PreviewSchedule` is that schedule alone, for the Animation
+workspace, whose World is its own.
+
 ## What a session owns
 
-Its World and teardown order, its systems and how a tick runs them, its script and
-how an action applies, and its tick record. A session keeps the clock's step,
+What it puts in the World and its teardown order, its script and how an action applies,
+and its tick record. A session keeps the clock's step,
 play and speed operations as its own public surface, so panels address one object.
