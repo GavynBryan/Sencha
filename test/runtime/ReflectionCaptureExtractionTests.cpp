@@ -341,7 +341,7 @@ TEST(ReflectionCaptureExtraction, AViewGetsThePicturedVolumesOfItsPartitionsInOr
     room.PlaceVolume(Vec3d(2.0f, 0.0f, 0.0f), 3, kHall);
     const auto seenIn = [&](const StoragePartitionSet& partitions) {
         RenderLightSet lights;
-        room.Extraction.AppendPictured(partitions, room.Frame.Schedule, ViewDrawn::AfterTheJob, lights);
+        room.Extraction.Planner().AppendPictured(partitions, room.Frame.Schedule, ViewDrawn::AfterTheJob, lights);
         std::vector<float> centres;
         for (std::uint32_t index = 0; index < lights.ReflectionVolumeCount; ++index)
             centres.push_back(lights.ReflectionVolumes[index].CapturePoint.X);
@@ -364,7 +364,7 @@ TEST(ReflectionCaptureExtraction, OnlyAViewWithAVolumeThatIsOrWillBePicturedMayR
     room.PlaceVolume(Vec3d(0.0f, 0.0f, 0.0f), 1, kHall);
     const auto mayReflect = [&](const StoragePartitionSet& partitions) {
         RenderLightSet lights;
-        room.Extraction.AppendPictured(partitions, room.Frame.Schedule, ViewDrawn::AfterTheJob, lights);
+        room.Extraction.Planner().AppendPictured(partitions, room.Frame.Schedule, ViewDrawn::AfterTheJob, lights);
         return lights.NeedsReflectionPipelines;
     };
     StoragePartitionSet onlyTheRoom;
@@ -380,7 +380,7 @@ TEST(ReflectionCaptureExtraction, OnlyAViewWithAVolumeThatIsOrWillBePicturedMayR
     EXPECT_TRUE(mayReflect(room.Visible)) << "a picture taken before is still shown";
 }
 
-TEST(ReflectionCaptureExtraction, TheRoomIsPicturedAgainWhenAZoneInReachArrives)
+TEST(ReflectionCaptureExtraction, TheRoomIsPicturedAgainWhenAZoneInReachArrivesOrGrows)
 {
     PicturedRoom room;
     std::map<std::uint32_t, ZoneHeader> zones;
@@ -395,5 +395,10 @@ TEST(ReflectionCaptureExtraction, TheRoomIsPicturedAgainWhenAZoneInReachArrives)
     EXPECT_TRUE(room.NothingIsOutOfDate());
 
     zones[kHall.Value] = ZoneHeader{ .Id = ZoneId{ 8 }, .Bounds = Aabb3d(Vec3d(4, -4, -4), Vec3d(12, 4, 4)) };
+    EXPECT_FALSE(room.NothingIsOutOfDate());
+    room.FinishPicture();
+    EXPECT_TRUE(room.NothingIsOutOfDate());
+
+    zones[kHall.Value].Bounds.Max.X += 1.0f;
     EXPECT_FALSE(room.NothingIsOutOfDate());
 }

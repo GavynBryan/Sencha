@@ -4941,6 +4941,16 @@ No save, wire, scene or cooked format changes.
 
 ## v284
 
+**Kyusu's perspective viewports show the reflections of rooms.** What decides which rooms are pictured and fills the faces is
+`ReflectionCapturePlanner`, apart from the ECS walk that is left in `ReflectionCaptureExtraction`, whose `Planner()` now has
+`AppendPictured`. `StillLights::Gather` takes the still lights found rather than a World, and `ReflectedZone` is `ReflectedPart`:
+what a host hashed, and its bounds. `ReflectionCaptureFeature` takes the scratch to keep free as a function in place of the
+main view, and logs the volumes without a cube, as `DefaultRenderPipeline` did, which changes size.
+`FitsBesideMainView` is `FitsBeside`, `ScratchNeedsOf` takes a `RenderQueue` too, and `LinkedViewScratchNeeds` gains `Whole`.
+`EngineConsoleBuiltins` gains `ReadReflectionFacesPerFrame`, and `SkyRenderFeature.h` `SkyGradientOf`. No save, wire, scene or cooked format changes.
+
+## v285
+
 **A joint can grip, and a cone can be wider one way than the other.** `HingeConstraintDesc`, `BallConstraintDesc` and
 `SwingTwistConstraintDesc` gain `Friction` in newton metres and `SliderConstraintDesc` in newtons, `PhysicsJoint` gains `friction`,
 and `JointFault::Friction` is the last of its kind. It is nothing unless it is asked for. `SwingTwistConstraintDesc` and
@@ -4954,9 +4964,10 @@ and `SwingLimit`, which say how far a turn leans an axis, which way, and how far
 `WireCone` in `WireShapes.h` says where one is drawn. `math/geometry/2d/ConvexOutline.h` is new.
 
 A scene and a save now write both `max_swing` and `max_swing_across`. One that has the first and not the second loads with 45 degrees
-across, whatever its `max_swing`; no level or save in Sencha or Loss Function has such a joint. No wire or cooked format changes.
+across, whatever its `max_swing`; no level or save in Sencha or Loss Function has such a joint. A scene that holds
+a joint is cooked again. No wire format changes.
 
-## v285
+## v286
 
 **An actor's time can be stopped from content.** An effect's `time_scale` and the `time.scale` lease take zero, and an
 effect that stops its target and ends by itself must count in the simulation's time. `IsActorStopped`

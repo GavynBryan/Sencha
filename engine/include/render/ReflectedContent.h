@@ -2,7 +2,6 @@
 
 #include <math/geometry/3d/Aabb3d.h>
 #include <render/LightSelection.h>
-#include <zone/ZoneId.h>
 
 #include <cstdint>
 #include <span>
@@ -19,9 +18,11 @@ struct ReflectedLight
     bool ShadowIsOutOfDate = false;
 };
 
-struct ReflectedZone
+// Anything but a light that a picture may show, as finely as its host tells changes apart: a whole zone, or a block of meshes.
+struct ReflectedPart
 {
-    ZoneId Id{};
+    // Another number once it would look otherwise or stand elsewhere.
+    std::uint64_t Content = 0;
     Aabb3d Bounds;
 };
 
@@ -29,12 +30,12 @@ struct ReflectedZone
 struct ReflectedSurroundings
 {
     std::span<const ReflectedLight> Lights;
-    std::span<const ReflectedZone> Zones;
+    std::span<const ReflectedPart> Parts;
     // The main view's. Only its settings and its probe volumes are read.
     const RenderLightSet& Settings;
 };
 
 // Changes when a picture of the room in `box` taken from `capturePoint` would, apart from what
-// docs/renderer/reflections.md, "Out of date", leaves out. The order of the lights and the zones does not count.
+// docs/renderer/reflections.md, "Out of date", leaves out. The order of the lights and the parts does not count.
 [[nodiscard]] std::uint64_t HashReflectedContent(const Aabb3d& box, const Vec3d& capturePoint,
                                                  const ReflectedSurroundings& surroundings);

@@ -466,6 +466,23 @@ that fixes it where one can. The checks are step 1's, asked before play.
 idle and engage); a variant that extends another and keeps following it; a copy that does not. A
 new tag is declared from where it is named, as the animation workspace does.
 
+*How it is built (6.4).* An enemy is a prefab and the definitions it names, and both kinds of file can
+already extend another. Nothing in Kyusu could ask for it. So this is one general action on any prefab,
+**New from this**, in three parts, each merged before the next:
+
+- **6.4a Variant or copy.** The new prefab extends the one it came from, or is a copy that names it nowhere.
+  A list of the definitions the prefab names says which come along; one that holds a decision profile is
+  ticked. A variant's definition extends the old one, a copy's is a copy, and the new prefab names the new
+  file. All the files are one step, undone together. Working out what the files say is separate from writing
+  them, and `ProjectFileSteps` writes them.
+- **6.4b What came from where.** A component of a variant says which values are its own and which it
+  inherits, with a way back, as data sheets do. Its card says what it extends. This is due under "Kyusu
+  authoring for prefab extends" in `docs/deferred.md`.
+- **6.4c Blank, and new tags.** A blank enemy is New from this on a prefab marked `abstract`, which can only
+  be built on: a body, senses, health, and an idle and an engage state. The game owns that prefab, because
+  what a body or health is belongs to the game. The new-content wheel offers every abstract prefab. A tag
+  that does not exist yet can be declared where it is named.
+
 **6.5 The state map.** States as boxes, exits as arrows labelled with their conditions, and "from
 any state" as a list above, not as an arrow from every box. Choosing a state shows its tactics
 and a list of what takes it out. Same documents, undo and problems as the rest of Kyusu.

@@ -1255,6 +1255,15 @@ TEST(GoldenImage, KyusuShowsPlacedDecalsAsTheyAreEdited)
     CheckEditorCapture({ .Name = "editor_live_decals", .Level = "golden_editor_live_decals.sscene" });
 }
 
+// The room of golden_reflecting_surfaces around the camera a level opens with, never cooked.
+TEST(GoldenImage, KyusuShowsTheReflectionsOfARoomAsItIsEdited)
+{
+    if (!DisplayAvailable())
+        GTEST_SKIP() << "no display; the golden images need a GPU to render against";
+    CheckEditorCapture({ .Name = "editor_reflections", .Level = "golden_editor_reflections.sscene",
+                         .Commands = "+set r.target_fps 60" });
+}
+
 TEST(GoldenImage, AMeshFromALaterQueueDoesNotCoverADecalInALevelsPicture)
 {
     if (!DisplayAvailable())
