@@ -51,6 +51,9 @@ public:
     // And what they mirror, for MirroredMeshRenderFeature.
     MeshForwardPass::DrawStats DrawMirrored(const RenderFrame& frame, const RenderViewFrame& view);
     [[nodiscard]] SceneReads BlendedReadsOfScene(const RenderViewFrame& view) const;
+    // What the view's polished meshes mirror on screen, for PolishedMeshRenderFeature.
+    MeshForwardPass::DrawStats DrawPolished(const RenderFrame& frame, const RenderViewFrame& view);
+    [[nodiscard]] SceneReads PolishedReadsOfScene(const RenderViewFrame& view) const;
 
     // For the outline feature, which draws through the same pass and pipeline
     // layout. Good once this feature is set up.

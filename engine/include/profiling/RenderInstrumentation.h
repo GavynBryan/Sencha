@@ -55,10 +55,12 @@ enum class GpuScope : std::uint8_t
     LinkedViews,
     // The waves on fluids, moved and drawn into their map (FluidRippleRenderFeature).
     FluidRipples,
-    // The opaque scene, copied for blended surfaces to read (Renderer::CopySceneColor).
+    // The opaque scene, copied for blended and polished surfaces to read (Renderer::CopySceneColor).
     SceneCopy,
     // The faces of a room's picture (ReflectionCaptureFeature).
     Reflections,
+    // What polished surfaces mirror on screen, added over them (PolishedMeshRenderFeature).
+    ForwardPolished,
     Count
 };
 

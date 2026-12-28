@@ -220,6 +220,16 @@ sencha_embed_spirv(
     VAR_NAME kMeshForwardFragSpv
     OUT_HEADER _mesh_forward_frag_header
 )
+sencha_compile_shader(
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_polished.frag.glsl"
+    STAGE frag
+    OUTPUT_SPV _mesh_polished_frag_spv
+)
+sencha_embed_spirv(
+    SOURCE_SPV "${_mesh_polished_frag_spv}"
+    VAR_NAME kMeshPolishedFragSpv
+    OUT_HEADER _mesh_polished_frag_header
+)
 if(SENCHA_ENABLE_RENDER_PROFILING)
     sencha_compile_shader(
         SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/shaders/mesh_debug_view.frag.glsl"
@@ -678,6 +688,7 @@ list(APPEND SENCHA_ENGINE_GENERATED_HEADERS
     "${_colored_frag_header}"
     "${_mesh_forward_vert_header}"
     "${_mesh_forward_frag_header}"
+    "${_mesh_polished_frag_header}"
     "${_shadow_depth_vert_header}"
     "${_shadow_depth_frag_header}"
     "${_sky_gradient_vert_header}"
@@ -1307,6 +1318,7 @@ set(_engine_module_shaders
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/reflection_sampling.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_behind.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_reflection.glsli"
+    "${CMAKE_CURRENT_SOURCE_DIR}/shaders/polished_surface.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/scene_depth.glsli"
     "${CMAKE_CURRENT_SOURCE_DIR}/shaders/clip_depth.glsli")
 

@@ -85,6 +85,18 @@ DecalFigureLayout FarOutFigure()
     return layout;
 }
 
+// golden_reflecting_surfaces: flat on the polished floor, over what that reflects of the wall and the block.
+DecalFigureLayout PolishedFloorFigure()
+{
+    DecalFigureLayout layout;
+    layout.Walls = { WallBetween(Vec3d{ -5.5f, -3.5f, -4.5f }, Vec3d{ 0.0f, -2.0f, 4.5f }) };
+    const DecalBox sign{ .Center = Vec3d{ -1.2f, -2.0f, 0.2f },
+                         .Rotation = Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(-90.0f)),
+                         .Size = Vec3d{ 1.8f, 0.9f, 0.2f } };
+    layout.Decals = { { kSign, sign } };
+    return layout;
+}
+
 std::optional<DecalFigureLayout> LayoutOfFigure(std::string_view name)
 {
     if (name == "across_opening")
@@ -93,6 +105,8 @@ std::optional<DecalFigureLayout> LayoutOfFigure(std::string_view name)
         return FarRoomFigure();
     if (name == "far_out")
         return FarOutFigure();
+    if (name == "polished_floor")
+        return PolishedFloorFigure();
     return std::nullopt;
 }
 

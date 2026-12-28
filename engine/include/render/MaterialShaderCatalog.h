@@ -35,6 +35,9 @@ struct MaterialShaderDesc
     // A second fragment stage for a blended surface, which draws what it mirrors beforehand, at half the size:
     // the first reads it by scene_reflection.glsli. It needs the scene's depth and colour in Reads.
     std::span<const std::uint32_t> MirroredFragmentSpirv{};
+    // A second fragment stage for an opaque surface, whose colour is added to it: what it mirrors on screen, less the
+    // room's picture that the first shows. Written with polished_surface.glsli.
+    std::span<const std::uint32_t> PolishedFragmentSpirv{};
     // MeshSweep() has the sweep of the mesh, in place of the material's second row: docs/renderer/mesh-sweeps.md.
     bool ReadsSweep = false;
 };
@@ -47,8 +50,9 @@ struct MaterialShaderType
     // Empty where the mesh's own vertex stage draws it.
     std::vector<std::uint32_t> VertexSpirv;
     std::vector<std::uint32_t> VertexClipDistanceSpirv;
-    // Empty where it has none.
+    // Each empty where it has none.
     std::vector<std::uint32_t> MirroredFragmentSpirv;
+    std::vector<std::uint32_t> PolishedFragmentSpirv;
     bool ReadsSweep = false;
 };
 

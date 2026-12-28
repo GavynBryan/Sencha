@@ -57,11 +57,12 @@ std::string InterfaceMismatch(const MaterialShaderDesc& desc)
         desc.VertexSpirv.empty() ? MeshVertexStage().Outputs : ReadSpirvInterface(desc.VertexSpirv).Outputs;
     if (std::string mismatch = FragmentMismatch(desc.FragmentSpirv, written); !mismatch.empty())
         return mismatch;
-    if (desc.MirroredFragmentSpirv.empty())
-        return {};
-    if (!desc.Reads.Depth || !desc.Reads.Color)
+    if (!desc.MirroredFragmentSpirv.empty() && (!desc.Reads.Depth || !desc.Reads.Color))
         return "it has a mirrored stage, and does not read the scene's depth and colour";
-    return FragmentMismatch(desc.MirroredFragmentSpirv, written);
+    for (const std::span<const std::uint32_t> second : { desc.MirroredFragmentSpirv, desc.PolishedFragmentSpirv })
+        if (std::string mismatch = second.empty() ? std::string{} : FragmentMismatch(second, written); !mismatch.empty())
+            return mismatch;
+    return {};
 }
 } // namespace
 
@@ -83,6 +84,8 @@ MaterialShaderId MaterialShaderCatalog::Register(const MaterialShaderDesc& desc)
                                                                 desc.VertexClipDistanceSpirv.end() },
                                    .MirroredFragmentSpirv = { desc.MirroredFragmentSpirv.begin(),
                                                               desc.MirroredFragmentSpirv.end() },
+                                   .PolishedFragmentSpirv = { desc.PolishedFragmentSpirv.begin(),
+                                                              desc.PolishedFragmentSpirv.end() },
                                    .ReadsSweep = desc.ReadsSweep },
                InterfaceMismatch(desc));
 }
