@@ -1,15 +1,13 @@
 #include "authoring/DocumentLibrary.h"
 
+#include <core/assets/ContentFolder.h>
+
 #include <algorithm>
 #include <fstream>
+#include <ranges>
 #include <sstream>
 
 #include "authoring/UiPreviewModel.h"
-
-namespace
-{
-    constexpr std::string_view kCookedDir = ".cooked";
-}
 
 std::filesystem::path DocumentEntry::SourcePath() const
 {
@@ -34,7 +32,12 @@ std::string ScanDataModelName(std::string_view markup)
 
 void DocumentLibrary::AddRoot(std::string library, std::string root)
 {
-    Roots.push_back({ std::move(library), std::move(root) });
+    Roots.push_back({ .Library = std::move(library), .Path = std::move(root) });
+}
+
+void DocumentLibrary::AddPackageSources(std::string library, std::string root)
+{
+    Roots.push_back({ .Library = std::move(library), .Path = std::move(root), .Packaged = true });
 }
 
 void DocumentLibrary::Rescan()
@@ -55,7 +58,7 @@ void DocumentLibrary::Rescan()
             }
             if (it->is_directory(ec))
             {
-                if (it->path().filename() == kCookedDir)
+                if (it->path().filename() == kCookedCacheDirName)
                     it.disable_recursion_pending();
                 continue;
             }
@@ -73,7 +76,8 @@ void DocumentLibrary::Rescan()
                 text << in.rdbuf();
                 entry.ModelName = ScanDataModelName(text.str());
             }
-            entry.Cooked = std::filesystem::exists(base / kCookedDir / (entry.RelPath + ".sui"), ec);
+            entry.FromPackage = root.Packaged;
+            entry.Cooked = root.Packaged || std::filesystem::exists(base / kCookedCacheDirName / (entry.RelPath + ".sui"), ec);
             entry.HasPreviewModel = std::filesystem::exists(UiPreviewModel::SidecarFor(it->path()), ec);
             Entries.push_back(std::move(entry));
         }
@@ -87,8 +91,9 @@ void DocumentLibrary::Rescan()
 
 const DocumentEntry* DocumentLibrary::Find(std::string_view packagePath) const
 {
-    for (const DocumentEntry& entry : Entries)
-        if (entry.PackagePath == packagePath)
-            return &entry;
+    for (const LibraryRoot& root : Roots | std::views::reverse)
+        for (const DocumentEntry& entry : Entries)
+            if (entry.PackagePath == packagePath && entry.Root == root.Path)
+                return &entry;
     return nullptr;
 }

@@ -43,7 +43,8 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
         .Create = [&engine, &window, &session, &actions, &prompts, &problems, &notices, &operations] {
             return std::make_unique<LevelWorkspace>(engine, window, session.Project(), session.Module(),
                                                     session.Materials(), session.Documents(), session.DataDocuments(),
-                                                    actions, prompts, problems, notices, session.Pictures(), operations);
+                                                    session.Files(), actions, prompts, problems, notices,
+                                                    session.Pictures(), operations);
         },
         .Opens = { { ".sscene" }, { ".sworld" } },
         .Creates = { NewLevelAction(), NewWorldAction() },
@@ -97,7 +98,7 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
         // The name designers know logic graphs by.
         .DisplayName = "Kairo",
         .Create = [&engine, &session, &prompts, &actions, &problems, authorings, graphs] {
-            return std::make_unique<KairoWorkspace>(engine, *session.Project(), *graphs,
+            return std::make_unique<KairoWorkspace>(engine, *session.Project(), session.Module(), *graphs,
                                                     session.Documents(), session.DataDocuments(), session.Files(),
                                                     prompts, actions, problems, authorings);
         },

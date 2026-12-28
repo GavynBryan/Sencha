@@ -16,6 +16,7 @@ public:
     AssetCatalog(const AssetCatalog& other);
     AssetCatalog& operator=(const AssetCatalog&) = delete;
 
+    // What a mount holds, else what a package only lists.
     [[nodiscard]] const AssetRecord* FindByPath(std::string_view path) const;
     [[nodiscard]] const AssetRecord* FindById(AssetId id) const;
     // The record `ref` names: by its id when the id is known, else by its path,
@@ -33,6 +34,9 @@ private:
     std::unordered_map<std::string, AssetRecord> RecordsByPath;
     // What later mounts replaced, earliest first; only paths that have any.
     std::unordered_map<std::string, std::vector<AssetRecord>> Replaced;
+    // Assets of a package that is not mounted, by path, and the paths by id.
+    std::unordered_map<std::string, AssetRecord> OnlyListed;
+    std::unordered_map<AssetId, std::string> OnlyListedPaths;
     // Into RecordsByPath, whose elements never move.
     std::unordered_map<AssetId, const AssetRecord*> RecordsById;
     // Paths unregistered this session, and the ids they went by.

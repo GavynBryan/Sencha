@@ -1,6 +1,7 @@
 #include "authoring/AnimationPreviewSession.h"
 
 #include "authoring/AnimationScenarioValues.h"
+#include "preview/PreviewSchedule.h"
 
 #include <abilities/AbilityKit.h>
 #include <anim/AnimFactEvaluation.h>
@@ -8,11 +9,8 @@
 #include <anim/AnimFactProviders.h>
 #include <anim/AnimationRegistration.h>
 #include <anim/AnimRigCompositionSystem.h>
-#include <app/EngineSchedule.h>
 #include <app/EngineVocabulary.h>
-#include <app/GameContexts.h>
 #include <authored/WorldVocabulary.h>
-#include <core/config/EngineConfig.h>
 #include <core/json/JsonStringify.h>
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
@@ -27,7 +25,6 @@
 #include <physics/CharacterMoverPool.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/components/CharacterController.h>
-#include <runtime/RuntimeFrameLoop.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/transform/TransformComponents.h>
 #include <authored/AuthoredValueText.h>
@@ -44,9 +41,7 @@
 // game's movement runs after content resolves and before posing.
 struct AnimationPreviewSession::WorldSystems
 {
-    EngineConfig Config;
-    RuntimeFrameLoop Runtime;
-    EngineSchedule Animation;
+    PreviewSchedule Animation;
     LocomotionSystem Locomotion;
     JumpExecutionSystem Jump;
     RootMotionSystem Root;
@@ -61,7 +56,6 @@ AnimationPreviewSession::AnimationPreviewSession(const DataAssetCache& data, con
     , Skeletons(skeletons)
     , Vocabulary(std::move(vocabulary))
 {
-    AllPartitions.Add(StoragePartitionId::Default());
 }
 
 AnimationPreviewSession::~AnimationPreviewSession() = default;
@@ -218,9 +212,9 @@ void AnimationPreviewSession::BuildWorld()
     }
     Systems = std::make_unique<WorldSystems>();
     // Posing runs inline: the preview is the serial reference.
-    RegisterAnimationSystems(Systems->Animation, nullptr,
+    RegisterAnimationSystems(Systems->Animation.Systems, nullptr,
                              AnimationHost{ .Verbs = Dispatcher.get(), .MachineDraws = true });
-    Systems->Animation.Init();
+    Systems->Animation.Systems.Init();
     GameplayTagRegistry& tags = Preview->GetResource<GameplayTagRegistry>();
     for (std::size_t i = 0; i < Working.DeclaredTags.size(); ++i)
     {
@@ -260,7 +254,7 @@ void AnimationPreviewSession::BuildWorld()
     Preview->AddComponent(SubjectEntity, AnimDrawnPoseConsumer{});
     Preview->AddComponent(SubjectEntity, AnimDecisionLog{});
     Preview->SetResource(AnimSelectionExplanation{ .Entity = SubjectEntity, .Verdicts = {} });
-    Systems->Animation.Get<AnimRigCompositionSystem>()->Compose(*Preview);
+    Systems->Animation.Systems.Get<AnimRigCompositionSystem>()->Compose(*Preview);
     if (Movers != nullptr)
     {
         const CharacterController capsule;
@@ -270,7 +264,7 @@ void AnimationPreviewSession::BuildWorld()
         Preview->AddComponent<CharacterController>(SubjectEntity, capsule);
         Preview->AddComponent<CharacterMovement>(
             SubjectEntity, CharacterMovement{ .Mode = Preview->GetResource<LocomotionModeRegistry>().FreeMode() });
-        Movers->Reconcile(*Preview, AllPartitions);
+        Movers->Reconcile(*Preview, Systems->Animation.Partitions());
     }
     Bound = bound;
 }
@@ -375,8 +369,8 @@ AnimationPreviewMovementRecord AnimationPreviewSession::StepMovement(AnimTick ti
     Systems->Jump.Step(world, dt);
     Systems->Root.Step(world, tick, TickSeconds());
     Systems->Composition.Step(world);
-    Movers->Reconcile(world, AllPartitions);
-    Movers->Drive(world, AllPartitions, dt);
+    Movers->Reconcile(world, Systems->Animation.Partitions());
+    Movers->Drive(world, Systems->Animation.Partitions(), dt);
 
     const Transform3f& after = world.TryGet<LocalTransform>(SubjectEntity)->Value;
     record.Position = after.Position;
@@ -647,10 +641,8 @@ AnimationPreviewTickRecord AnimationPreviewSession::RunTick(AnimTick tick)
     const FixedSimTime time{ .DeltaSeconds = TickSeconds(), .TickIndex = tick };
     AnimSelectionExplanation& explained = Preview->GetResource<AnimSelectionExplanation>();
     explained.Verdicts.clear();
-    FixedLogicContext logic{ .Config = Systems->Config, .Runtime = Systems->Runtime, .Time = time,
-                             .Entities = *Preview, .Partitions = AllPartitions };
     InvocationSink = &record.Invocations;
-    Systems->Animation.RunFixedLogic(logic);
+    Systems->Animation.RunLogic(*Preview, time);
     InvocationSink = nullptr;
     std::vector<std::vector<AnimRuleVerdict>> verdicts = std::move(explained.Verdicts);
     Bound = Preview->GetResource<AnimRigBindings>().Resolve(Preview->TryGet<AnimRig>(SubjectEntity)->Rig, *Preview);
@@ -659,9 +651,7 @@ AnimationPreviewTickRecord AnimationPreviewSession::RunTick(AnimTick tick)
     {
         if (Movers != nullptr)
             record.Movement = StepMovement(tick);
-        PostFixedContext post{ .Config = Systems->Config, .Runtime = Systems->Runtime, .Time = time,
-                               .Entities = *Preview, .Partitions = AllPartitions };
-        Systems->Animation.RunPostFixed(post);
+        Systems->Animation.RunPostFixed(*Preview, time);
         const AnimSelectorState* selection = Selection();
         const AnimContentState* content = Content();
         if (const AnimPosePool::Slot* pose = SubjectPose(); pose != nullptr && pose->Simulated.HasCurrent)

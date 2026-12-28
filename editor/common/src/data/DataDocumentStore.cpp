@@ -3,6 +3,7 @@
 #include "data/DataAssetFiles.h"
 #include "documents/DocumentSourceSet.h"
 #include "project/ProjectFileSteps.h"
+#include "properties/PropertyTree.h"
 #include "properties/AssetCandidates.h"
 
 #include <assets/cook/AssetFiles.h>
@@ -44,8 +45,14 @@ DataDocument* DataDocumentStore::Open(std::string_view virtualPath, std::string&
         error = std::format("'{}' is not a data asset registered in this project.", virtualPath);
         return nullptr;
     }
+    const std::filesystem::path file = LooseFileOf(*record);
+    if (file.empty())
+    {
+        error = std::format("'{}' is in a package, so it has no file to edit.", virtualPath);
+        return nullptr;
+    }
     std::unique_ptr<DataDocument> document =
-        DataDocument::Open(LooseFileOf(*record).string(), record->Path, Assets.DataTypes, Assets.DataSchemas, &error);
+        DataDocument::Open(file.string(), record->Path, Assets.DataTypes, Assets.DataSchemas, &error);
     if (document == nullptr)
         return nullptr;
     document->SetSourceRoots(RootProvider());
@@ -132,7 +139,8 @@ bool DataDocumentStore::CloseDocument(std::size_t index, DirtyDisposition dispos
         }
     }
     document.CancelEdit();
-    if (document.IsDirty())
+    const bool isDropped = document.IsDirty();
+    if (isDropped)
         Resident.RestoreFromFile(document);
     else
         Resident.Forget(document);
@@ -140,8 +148,11 @@ bool DataDocumentStore::CloseDocument(std::size_t index, DirtyDisposition dispos
     // Every view drops its tab before the document goes.
     for (const auto& [token, observer] : CloseObservers)
         observer(document);
+    const std::filesystem::path file = document.FilePath();
     Open_.erase(Open_.begin() + static_cast<std::ptrdiff_t>(index));
     ++Changes;
+    if (isDropped)
+        RecomposeDependentsOf(file);
     return true;
 }
 
@@ -291,6 +302,15 @@ std::vector<std::string> DataDocumentStore::AssetPaths(AssetType type, std::stri
     for (AssetCandidate& candidate : FindAssetCandidates(Assets.Registry, type, dataSubtype))
         paths.push_back(std::move(candidate.Path));
     return paths;
+}
+
+std::vector<std::string> DataDocumentStore::AssetPathsFor(const std::vector<PropertyNode>& rows,
+                                                          std::string_view key) const
+{
+    const PropertyNode* row = FindProperty(rows, key);
+    return row != nullptr && row->Descriptor.Kind == PropertyKind::Asset
+        ? AssetPaths(row->Descriptor.Asset, row->Descriptor.DataSubtype)
+        : std::vector<std::string>{};
 }
 
 void DataDocumentStore::CommitEdit(DataDocument& document)

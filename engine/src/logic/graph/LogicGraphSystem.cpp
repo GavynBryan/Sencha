@@ -576,3 +576,12 @@ std::vector<std::string> LogicGraphSystem::DescribeWaiting(EntityId entity)
     }
     return lines;
 }
+
+std::vector<LogicGraphListening> LogicGraphSystem::EventsListenedForBy(EntityId entity)
+{
+    const auto found = ByEntity.find(entity);
+    if (found == ByEntity.end() || found->second->Run.Graph == nullptr)
+        return {};
+    return EventsLogicGraphListensFor(found->second->Run, HostAt(Host.Clock.GetTickIndex(), Host.Clock.GetFixedDt()),
+                                      Judging);
+}

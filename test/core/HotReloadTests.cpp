@@ -186,7 +186,7 @@ TEST(AssetHotReloader, ARecookedArtifactIsKnownToHaveChanged)
 
     ComponentSerializerRegistry serializers;
     RuntimeAssets assets(logging, serializers);
-    ASSERT_EQ(MountContentRoot(ResolveContentRoot(root.Path()), assets).Assets, 1u);
+    ASSERT_EQ(MountContentRoot(root.Path(), assets).Assets, 1u);
     const std::uint64_t before = assets.Registry.FindByPath("asset://tex/x.fake")->ContentRevision;
 
     root.Write("tex/x.fake", "world");

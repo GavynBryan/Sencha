@@ -4900,6 +4900,57 @@ from its point, `AbilityHitLayout` gains `Up`, and `AbilityHitField` too, author
 
 ## v281
 
+**A polished floor mirrors what is on screen, as water does.** `PolishedMeshRenderFeature` draws the smooth opaque
+meshes again before anything blends over them, and adds what they mirror on screen in place of their room's picture.
+`MayBePolished` (`render/Material.h`) says which materials are, up to `kRoughestPolished`; `RenderQueueItem` carries it
+and `RenderQueue::MayBePolishedCount` counts them. `RenderViewFrame` gains `PolishedMirrorsSceneOnScreen`, from
+`render.reflections.polished_on_screen`, and `ScreenCanBeSearched`. `MeshForwardPass` gains `DrawPolished` and
+`PolishedReadsOfScene`. A material shader of a game's own that shades an opaque surface goes on showing the picture
+alone until it brings the new `MaterialShaderDesc::PolishedFragmentSpirv`, written with `polished_surface.glsli`; its
+first stage may start from `SurfaceOfMaterial`, now in `standard_lighting.glsli`.
+
+**The scene's alpha says how much of an opaque surface its decals leave to be seen**: `MeshOutput` writes 1 for an opaque
+surface, whatever its material's alpha, and a decal lowers it. What is shown on a display is opaque.
+
+`scene_reflection.glsli` looks again more finely where a ray meets something, for water too, and gains `PlainnessOf`.
+`GpuScope::ForwardPolished` is new, and render captures are schema 23. No save, wire or cooked format changes.
+
+## v282
+
+**What a running graph listens for can be asked.** `LogicGraphSystem::EventsListenedForBy(entity)` answers a
+`LogicGraphListening` for each event that would bring its graph on if it happened now: where, and with what in its
+payload. `EventsLogicGraphListensFor` (`logic/graph/LogicGraphWaiting.h`) does so for a run. No save, wire or cooked
+format changes.
+
+## v283
+
+**A content root is a folder or a package.** `MountContentRoot` takes one path, and `ReadContentRoot`
+(`assets/runtime/ContentRoot.h`) lists what is there; `ContentRootPaths` and `ResolveContentRoot` are gone.
+`RuntimeContent::Roots` is `LooseRoots`, the mounted folders. `AssetRegistry::RegisterListed` notes an asset that a
+package lists and another holds, and `PackageReader::OtherGroups` gives them. The package table is version 2, so a
+package written before has to be written again.
+
+**A failed read says why.** `IAssetContent::Read` and `ReadAssetBytes` take the string the reason goes in.
+`AssetStaging::ReadBytes` reads a stage's record and words its error.
+
+**The engine's content is `share/sencha/engine.spak`** beside the folder the engine's library is in (`ShippedFolder`),
+or what `SENCHA_ENGINE_CONTENT` names, which is no longer passed over when nothing is there. `RootsAGameMounts` is the
+order a game mounts in. `DecodeMaterial` reads a material from bytes, and `AssetsNamedBy` lists what a cooked scene names.
+
+No save, wire, scene or cooked format changes.
+
+## v284
+
+**Kyusu's perspective viewports show the reflections of rooms.** What decides which rooms are pictured and fills the faces is
+`ReflectionCapturePlanner`, apart from the ECS walk that is left in `ReflectionCaptureExtraction`, whose `Planner()` now has
+`AppendPictured`. `StillLights::Gather` takes the still lights found rather than a World, and `ReflectedZone` is `ReflectedPart`:
+what a host hashed, and its bounds. `ReflectionCaptureFeature` takes the scratch to keep free as a function in place of the
+main view, and logs the volumes without a cube, as `DefaultRenderPipeline` did, which changes size.
+`FitsBesideMainView` is `FitsBeside`, `ScratchNeedsOf` takes a `RenderQueue` too, and `LinkedViewScratchNeeds` gains `Whole`.
+`EngineConsoleBuiltins` gains `ReadReflectionFacesPerFrame`, and `SkyRenderFeature.h` `SkyGradientOf`. No save, wire, scene or cooked format changes.
+
+## v285
+
 **A rigid body falls by its own gravity frame.** `BodyDesc` gains `Up`, before `GravityScale`.
 `PhysicsWorld::SetBodyGravity(id, scale, up)` replaces `SetGravityScale`, and `GetUp`, `GetFallAcceleration` and
 `OwnUpCount` are new. A body with a `GravityFrame`, or whose root has one, falls along that frame's up

@@ -60,7 +60,7 @@ enum class RenderPhase : uint8_t
 | `Offscreen` | none is opened. The feature owns its own passes, targets, and image barriers | `ShadowRenderFeature`, `SkinnedPoseRenderFeature`, `UiTextureRenderFeature`, `FluidRippleRenderFeature`, `LinkedViewRenderFeature`, `EditorRenderFeature` |
 | `MainColor` | the scene target plus depth scope is already open | `SkyRenderFeature`, `ParticleMeshRenderFeature`, `MeshRenderFeature`, `LinkedViewCompositeFeature` |
 | `Mirrored` | an image of its own is open, half as wide and high as the scene, clear and with no depth. Recorded only when a `Blended` feature's `ReadsOfScene` asks for it, with the scene's depth and copy to read | `MirroredMeshRenderFeature` |
-| `Blended` | the scene target is open, over every opaque surface. The depth is tested and not written; when a feature here answers `ReadsOfScene`, the scope is one of its own, `FrameContext::SceneDepthBindless` names the depth and, if its colour was asked for, `SceneColorBindless` a copy of the opaque scene. `MirroredBindless` names what `Mirrored` drew | `BlendedMeshRenderFeature`, `ParticleRenderFeature` |
+| `Blended` | the scene target is open, over every opaque surface. The depth is tested and not written; when a feature here answers `ReadsOfScene`, the scope is one of its own, `FrameContext::SceneDepthBindless` names the depth and, if its colour was asked for, `SceneColorBindless` a copy of the opaque scene. `MirroredBindless` names what `Mirrored` drew | `PolishedMeshRenderFeature`, `BlendedMeshRenderFeature`, `ParticleRenderFeature` |
 | `Post` | none is opened. The feature owns its own passes, reading the scene through `FrameContext` | `PostRenderFeature` |
 | `Output` | the swapchain scope is already open, and this is its first draw | `OutputRenderFeature` |
 | `ApplicationUi` | the same swapchain scope | `UiRenderFeature` |
@@ -135,6 +135,13 @@ the phase.
 A thin wrapper that holds the queue, caches, camera, and light set, and drives
 `MeshForwardPass::DrawOpaqueThenDecals`: the opaque items, then the decals on them. The draw itself lives in the pass so the
 editor can reuse it.
+
+### `PolishedMeshRenderFeature` (Blended)
+
+Draws the queue's smooth opaque items a second time, over themselves, by a stage that adds what they mirror on screen
+(`MeshForwardPass::DrawPolished`; [reflections.md](reflections.md#polished-surfaces)). It asks for the scene's depth and
+colour only while such an item is in view with a reflection volume, and draws before `BlendedMeshRenderFeature`, which
+declares a dependency on it.
 
 ### `BlendedMeshRenderFeature` (Blended)
 
@@ -222,7 +229,8 @@ driver for `MeshForwardPass`.
 
 Draws the faces extraction chose of one room's picture, after the shadows and the linked views, and in the frame after the
 last of them blurs the picture into its slot ([reflections.md](reflections.md)). It draws the sky and then
-`MeshRenderFeature`'s opaque and decal meshes, through `ISceneViewContent`.
+`MeshRenderFeature`'s opaque and decal meshes, through `ISceneViewContent`. Kyusu runs one inside its own frame, through
+`SceneReflections`.
 
 ## `RenderQueue`
 

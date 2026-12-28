@@ -133,6 +133,25 @@ TEST(NavigationRebuild, SmallMovesAccumulateUntilTheyCrossTheThreshold)
     EXPECT_GT(h.System.PendingDirtyTiles(), 0u);
 }
 
+TEST(NavigationRebuild, SmallTurnsAccumulateUntilTheyCrossTheThreshold)
+{
+    NavRuntimeHarness h;
+    h.Attach(kZone, LongHall());
+    const EntityId beam = h.AddBox(Vec3d(20.0f, 0.5f, 5.0f), Vec3d(2.0f, 0.5f, 0.1f));
+    h.Settle();
+
+    // An end of the beam moves 2 cm for each hundredth of a radian.
+    h.Turn(beam, 0.01f);
+    h.System.DetectGeometryChanges();
+    EXPECT_EQ(h.System.PendingDirtyTiles(), 0u);
+    h.Turn(beam, 0.02f);
+    h.System.DetectGeometryChanges();
+    EXPECT_EQ(h.System.PendingDirtyTiles(), 0u);
+    h.Turn(beam, 0.03f);
+    h.System.DetectGeometryChanges();
+    EXPECT_GT(h.System.PendingDirtyTiles(), 0u);
+}
+
 TEST(NavigationRebuild, MeshCollidersAreReportedNotIgnored)
 {
     NavRuntimeHarness h;

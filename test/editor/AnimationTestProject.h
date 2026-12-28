@@ -6,6 +6,8 @@
 
 #include <anim/AnimationClipCache.h>
 #include <anim/SkeletonCache.h>
+#include <assets/runtime/ContentMount.h>
+#include <assets/runtime/EngineContentRoot.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <core/json/JsonParser.h>
@@ -81,10 +83,9 @@ struct AnimationTestProject
     }
 
     // The engine's own content: the fact schema the selector tiers read.
-    void ScanEngineAssets()
+    void MountEngineAssets()
     {
-        (void)ScanAssetsDirectory((std::filesystem::path(SENCHA_REPO_ROOT) / "engine/assets").generic_string(),
-                                  Assets->Registry, Assets->Assets.Kinds());
+        (void)MountContentRoot(EngineContentRoot(), *Assets);
     }
 
     void Write(const std::string& relative, std::string_view text) const

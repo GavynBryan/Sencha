@@ -85,6 +85,9 @@ bool PackageFileOutput::Volume::StandsNext(std::span<const std::byte> bytes) con
 
 bool PackageFileOutput::Volume::StageWhatMatched()
 {
+    std::error_code ec;
+    if (File.has_parent_path())
+        std::filesystem::create_directories(File.parent_path(), ec);
     std::optional<StagedFile> staged = StagedFile::Beside(File);
     std::vector<std::byte> copied;
     for (std::uint64_t at = 0; staged && at < Matched; at += copied.size())

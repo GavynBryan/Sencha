@@ -13,10 +13,7 @@
 #include <string>
 #include <vector>
 
-// The document the engine actually ships, opened from the artifacts it actually
-// installs. A shipping build has no cooker in it, so engine/assets/.cooked is
-// committed -- and a committed artifact that has drifted from its source is the
-// kind of failure that looks like nothing is wrong until a player sees it.
+// The document the engine actually ships, opened from the package it actually installs.
 
 TEST(ShellDocument, TheShippedPauseDocumentOpensAndBindsWhatTheShellDeclares)
 {
@@ -30,9 +27,7 @@ TEST(ShellDocument, TheShippedPauseDocumentOpensAndBindsWhatTheShellDeclares)
     const UiSurfaceId surface = ui.CreateSurface("shell", RenderExtent{ 1280, 720 });
     const UiScreenHandle screen = ui.OpenScreen(surface, model.Describe());
     ASSERT_TRUE(screen.IsValid())
-        << "the engine's own pause document did not open: either the committed "
-           "artifact is stale (re-run ctest -R CookEngineContent) or the "
-           "document declares something the shell does not";
+        << "the engine's own pause document declares something the shell does not";
 
     EXPECT_TRUE(ui.SetArray(screen, UiArrayIdAt(0), model.Labels()));
     // Publishing the value it already holds marks nothing -- the layer compares

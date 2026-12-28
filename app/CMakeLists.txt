@@ -19,6 +19,7 @@ if(TARGET sencha::cook)
 endif()
 sencha_warnings(app)
 sencha_utf8_code_page(app)
+add_dependencies(app sencha_shipped_content)
 
 # Install the runtime host into the SDK (engine-roadmap.md: SDK boundary, shipped). RPATH
 # $ORIGIN/../lib so the installed app finds libsencha_engine.so beside it without

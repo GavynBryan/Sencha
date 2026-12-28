@@ -717,7 +717,7 @@ TEST(ForgetImportedSource, ForgetsWhatEveryTargetPublished)
     const std::string indexPath = (root.Path() / ".cooked/index.json").generic_string();
     ASSERT_TRUE(index.SaveToFile(indexPath));
     ASSERT_TRUE(RefreshContentManifest(root.Path(), logging.GetLogger<AssetRegistry>()));
-    ASSERT_EQ(MountContentRoot(ResolveContentRoot(root.Path()), registry, BuiltinAssetKindRegistry(), logging).Assets, 2u);
+    ASSERT_EQ(MountContentRoot(root.Path(), registry, BuiltinAssetKindRegistry(), logging).Assets, 2u);
 
     EXPECT_TRUE(ForgetImportedSource(root.Path().generic_string(), "levels/hub.sscene", registry));
     for (const std::string& scene : scenes)

@@ -27,6 +27,7 @@
 #include "data/DataDocumentStore.h"
 #include "documents/DocumentSourceSet.h"
 #include "project/Project.h"
+#include "vocabulary/GameVocabulary.h"
 #include "prompts/DocumentPrompts.h"
 #include "workspaces/TimelineTransport.h"
 #include "workspaces/WorkspaceWindow.h"
@@ -74,13 +75,8 @@ AnimationWorkspace::AnimationWorkspace(Engine& engine, const ProjectDescriptor& 
     , Problems(problems)
     , Prompts(prompts.MakeAsker())
 {
-    std::function<void(World&)> vocabulary;
-    if (module != nullptr)
-        vocabulary = [module](World& world) { module->OnRegisterVocabulary(world); };
-    const std::filesystem::path authoringRoot =
-        project.ContentRoots.empty() ? std::filesystem::path{} : std::filesystem::path(project.ContentRoots.front());
     Workspace = std::make_unique<AnimationPreviewWorkspace>(engine.Content().Assets(), sources, store,
-                                                            std::move(vocabulary), authoringRoot);
+                                                            GameVocabularyOf(module), project.FirstContentFolder());
     const auto openDocument = [this](const std::string& path) { (void)OpenDocument(path); };
     const auto openRig = [this](const std::string& path) { OpenRig(path); };
     Bone = std::make_unique<AnimationBoneProperties>(*Workspace);

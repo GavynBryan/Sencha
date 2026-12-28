@@ -20,11 +20,8 @@ AssetStaging StaticMeshAssetLoader::LoadStaged(const AssetRecord& record, const 
     staging.Record = record;
 
     std::vector<std::byte> bytes;
-    if (!ReadAssetBytes(record, bytes))
-    {
-        staging.Error = std::format("could not read static mesh source for '{}'", record.Path);
+    if (!staging.ReadBytes(bytes))
         return staging;
-    }
 
     StagedStaticMesh mesh;
     std::string error;

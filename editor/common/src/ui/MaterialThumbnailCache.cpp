@@ -6,8 +6,8 @@
 #include <assets/material/MaterialLoader.h>
 #include <assets/runtime/AssetSystem.h>
 #include <assets/texture/TextureCache.h>
+#include <core/assets/AssetContent.h>
 #include <core/assets/AssetRegistry.h>
-#include <core/assets/LooseFile.h>
 #include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/console/ConsoleService.h>
@@ -93,8 +93,10 @@ void MaterialThumbnailCache::Retire(Entry& entry)
 void MaterialThumbnailCache::ResolveBaseColor(const std::string& materialPath, Entry& entry) const
 {
     const AssetRecord* record = Registry.FindByPath(materialPath);
+    std::vector<std::byte> bytes;
+    std::string error;
     MaterialDescription description;
-    if (record == nullptr || !LoadMaterialFromFile(LooseFileOf(*record).string(), description))
+    if (record == nullptr || !ReadAssetBytes(*record, bytes, error) || !DecodeMaterial(bytes, description))
         return;
     entry.TexturePath = description.BaseColorTexture.Path;
     const Vec4& color = description.BaseColorFactor;

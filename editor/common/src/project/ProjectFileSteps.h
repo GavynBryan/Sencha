@@ -28,6 +28,10 @@ class DocumentSourceSet;
 // "move copy.profile.sdata".
 [[nodiscard]] std::string CopyPath(std::string_view from, const std::function<bool(const std::string&)>& taken);
 
+// Where `written` -- a place in the project without its scheme or extension,
+// as a rename asks for it -- puts the file at `from`; empty for nowhere.
+[[nodiscard]] std::string RenamedPath(std::string_view from, std::string_view written);
+
 // Whether the path is of a file a step put away.
 [[nodiscard]] bool IsTrashedAsset(std::string_view assetPath);
 
@@ -59,6 +63,14 @@ struct ProjectFileHooks
     std::function<void(const ProjectFileChange&)> Changed = {};
 };
 
+// A content document not yet in the project: where it goes, the id it is to state (FreeIdAt) and what else it says.
+struct NewAssetFile
+{
+    std::string AssetPath;
+    AssetId Id;
+    std::string Text;
+};
+
 //=============================================================================
 // ProjectFileSteps
 // Making, moving, renaming, duplicating and trashing content files, each one
@@ -86,6 +98,13 @@ public:
     // A file from outside the project copied in as a new asset, its sidecar
     // (import settings) with it, into the first content root.
     [[nodiscard]] std::string Import(const std::filesystem::path& external, std::string_view toAssetPath);
+
+    // The id a new asset at `assetPath` is born with: its path's, unless a file that has moved since took it along.
+    // Reads the whole project.
+    [[nodiscard]] AssetId FreeIdAt(std::string_view assetPath) const;
+    // New assets with the texts given, as one step called `label`: all of them are made, or none. Undone, they go to
+    // the trash as RecordMade's do.
+    [[nodiscard]] std::string Make(std::string label, std::span<const NewAssetFile> made);
 
     // A file just written, on its first save, as a step: undone, it goes to the trash as it then is, and a document open
     // on it follows it there and back.
@@ -122,8 +141,8 @@ private:
         std::vector<Rename> Renames;
         std::vector<Rewrite> After;
         std::vector<ProjectFileChange> Changes;
-        // A move: what open documents follow, after the changes are known.
-        std::optional<MovedFile> Moved;
+        // What open documents follow, once the files are renamed.
+        std::vector<MovedFile> Moved;
     };
 
     enum class OpenFiles : std::uint8_t
@@ -136,13 +155,17 @@ private:
     // One folder a step, so two files of one name in it never meet.
     [[nodiscard]] std::filesystem::path TrashFolder() const;
     [[nodiscard]] std::filesystem::path RootOf(const std::filesystem::path& file) const;
-    [[nodiscard]] std::filesystem::path FileAt(const ProjectFile& source, std::string_view assetPath) const;
-    // Adds to `step` the writes that put a copy of `from` at `target` as a new
-    // asset stating the id it is born with; why it cannot, or empty.
+    // Adds to `step` a copy of the file at `from`, as a new asset with its sidecar if it has one; why it cannot, or
+    // empty.
     [[nodiscard]] std::string ArriveAsNew(Step& step, const std::filesystem::path& from,
                                           const std::filesystem::path& target, std::string_view toAssetPath,
                                           bool asset) const;
-    void Take(const Step& step, DocumentStep direction);
+    // Takes a step that makes files, or takes away again those that could be written and says so.
+    [[nodiscard]] std::string TakeOrPutBack(const Step& step);
+    // The step of files that are there already: undone, each goes to the trash as it then is.
+    [[nodiscard]] Step MadeStep(std::string label, std::vector<ProjectFileChange> made) const;
+    // False when a file could not be written.
+    bool Take(const Step& step, DocumentStep direction);
     // Whoever keeps a view of the files that this step was done or undone.
     void Tell(const Step& step, DocumentStep direction);
     void Record(Step step);

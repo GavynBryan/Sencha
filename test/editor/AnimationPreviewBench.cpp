@@ -8,6 +8,8 @@
 
 #include "BenchRecorder.h"
 
+#include <assets/runtime/ContentMount.h>
+#include <assets/runtime/EngineContentRoot.h>
 #include <assets/runtime/RuntimeAssets.h>
 #include <core/assets/AssetRegistry.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
@@ -29,8 +31,8 @@ TEST(AnimationPreviewBench, Generate)
     LoggingProvider logging;
     ComponentSerializerRegistry serializers;
     RuntimeAssets assets(logging, serializers);
-    for (const std::filesystem::path& root : { repo / "engine/assets", repo / "engine/assets/.cooked", content,
-                                              content / ".cooked" })
+    (void)MountContentRoot(EngineContentRoot(), assets);
+    for (const std::filesystem::path& root : { content, content / ".cooked" })
         (void)ScanAssetsDirectory(root.generic_string(), assets.Registry, assets.Assets.Kinds());
     const AssetLease rig = assets.Assets.LoadLease("asset://animation/hero.rig.sdata", AssetType::Data);
     ASSERT_TRUE(rig);

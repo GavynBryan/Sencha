@@ -3,6 +3,9 @@
 #include <filesystem>
 #include <string_view>
 
+// The files the engine's own content is cooked from.
+[[nodiscard]] std::filesystem::path EngineContentSources();
+
 // Where an authored file a cook names is: under the content root being cooked, else in
 // the content the engine ships, the order the runtime mounts them in. Cook-only.
 class SourceRoots

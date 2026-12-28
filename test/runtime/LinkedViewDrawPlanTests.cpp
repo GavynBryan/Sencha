@@ -302,19 +302,16 @@ TEST(ViewScratch, ViewsBesideTheMainViewFitWholeOrNotAtAll)
     constexpr std::uint64_t uniformAlignment = 256;
     std::array<RenderViewFrame, 2> faces;
     faces[1].Queue.Add(ItemOfPass(ShaderPassId::ForwardDecal));
-    const LinkedViewScratchNeeds main{ .Essential = Need(kBlock, 1000, 0), .Optional = Need(0, 0, 100) };
+    const ScratchNeed keptFree = Need(kBlock, 1000, 100);
 
-    ScratchNeed all = CombinedNeed(main.Essential, main.Optional);
+    ScratchNeed all = keptFree;
     for (const RenderViewFrame& face : faces)
-    {
-        const LinkedViewScratchNeeds needs = ScratchNeedsOf(face, 0, uniformAlignment);
-        all = CombinedNeed(all, CombinedNeed(needs.Essential, needs.Optional));
-    }
+        all = CombinedNeed(all, ScratchNeedsOf(face, 0, uniformAlignment).Whole());
     ScratchRoom room;
     room.SharedLeft = std::accumulate(all.begin(), all.end(), std::uint64_t{ 0 });
-    EXPECT_TRUE(FitsBesideMainView(room, main, faces, uniformAlignment));
+    EXPECT_TRUE(FitsBeside(room, keptFree, faces, uniformAlignment));
     --room.SharedLeft;
-    EXPECT_FALSE(FitsBesideMainView(room, main, faces, uniformAlignment));
+    EXPECT_FALSE(FitsBeside(room, keptFree, faces, uniformAlignment));
 }
 
 // The floor is a number of views: growing the view block without raising it would take a
@@ -383,6 +380,23 @@ TEST(LinkedViewScratch, TheMainViewReservesWhatItMirrorsAsOptional)
     view.Queue.Add(ItemOfPass(ShaderPassId::ForwardTransparent));
     const LinkedViewScratchNeeds linked = ScratchNeedsOf(view, 0, uniformAlignment);
     view.MirrorsSceneOnScreen = true;
+    const LinkedViewScratchNeeds main = ScratchNeedsOf(view, 0, uniformAlignment);
+    EXPECT_EQ(main.Essential, linked.Essential);
+    EXPECT_EQ(main.Optional, CombinedNeed(linked.Optional, MirroredScratchNeed(1, uniformAlignment)));
+}
+
+TEST(LinkedViewScratch, TheMainViewReservesItsPolishedItemsAsOptional)
+{
+    constexpr std::uint64_t uniformAlignment = 256;
+    RenderViewFrame view;
+    RenderQueueItem polished = ItemOfPass(ShaderPassId::ForwardOpaque);
+    polished.MayBePolished = true;
+    view.Queue.Add(polished);
+    view.Queue.Add(ItemOfPass(ShaderPassId::ForwardOpaque));
+    const LinkedViewScratchNeeds linked = ScratchNeedsOf(view, 0, uniformAlignment);
+    view.PolishedMirrorsSceneOnScreen = true;
+    EXPECT_EQ(ScratchNeedsOf(view, 0, uniformAlignment).Optional, linked.Optional) << "no room has a picture";
+    view.Lights.NeedsReflectionPipelines = true;
     const LinkedViewScratchNeeds main = ScratchNeedsOf(view, 0, uniformAlignment);
     EXPECT_EQ(main.Essential, linked.Essential);
     EXPECT_EQ(main.Optional, CombinedNeed(linked.Optional, MirroredScratchNeed(1, uniformAlignment)));

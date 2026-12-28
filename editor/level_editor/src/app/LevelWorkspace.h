@@ -81,6 +81,9 @@ class EditorOperations;
 class FaceUvSource;
 class EditorCookRuntime;
 class DocumentFileActions;
+class PrefabCreation;
+struct PrefabOrder;
+class ProjectFileSteps;
 
 // Ctrl+N: a new level; and a new world of zones.
 [[nodiscard]] ActionDefinition NewLevelAction();
@@ -103,6 +106,7 @@ public:
                    MaterialLibrary& materials,
                    DocumentSourceSet& documents,
                    const DataDocumentStore& dataDocuments,
+                   ProjectFileSteps* projectFiles,
                    ActionCatalog& actions,
                    PromptQueue& prompts,
                    ProblemList& problems,
@@ -157,6 +161,12 @@ private:
     void UpdateHearing(double seconds);
     void BuildFileActions();
     void OfferDocumentActions();
+    // A new prefab from the one that is open; not without a project to make it in.
+    void OfferPrefabCreation();
+    void AskForPrefabFromThis();
+    // The card says what the open prefab's file says, so it goes once another is open or this one is edited.
+    void CloseOutdatedPrefabCard();
+    [[nodiscard]] std::string MakePrefabAndOpen(const PrefabOrder& order);
     // The selection's verbs and properties, its handles, and the explorers.
     void BuildSelectionSources();
     // How the views are worked: navigation, manipulation, arrangement, tools, the map.
@@ -171,6 +181,10 @@ private:
     // Runs `proceed` once the open level's changes are saved or discarded, as
     // the author chooses; at once when it has none.
     void AfterSettlingChanges(std::function<void()> proceed);
+    // For what reads the saved file: asks to save it, with no way to go on without.
+    void AfterSaving(std::function<void()> proceed);
+    [[nodiscard]] bool LevelHasChanges() const;
+    [[nodiscard]] bool SaveLevel();
 
     void BuildAuthoredWorkflows();
 
@@ -202,6 +216,7 @@ private:
 
     DocumentSourceSet& Documents;
     const DataDocumentStore& DataDocuments;
+    ProjectFileSteps* ProjectFiles = nullptr;
     std::unique_ptr<CommandStack> Commands;
     std::unique_ptr<EditorWorkspace> Workspace;
     // The level's and the world's operations, retired before the documents
@@ -240,6 +255,7 @@ private:
     std::unique_ptr<PropertyHandles> Handles;
     std::unique_ptr<MaterialExplorer> MaterialsExplorer;
     std::unique_ptr<PrefabExplorer> PrefabsExplorer;
+    std::unique_ptr<PrefabCreation> NewPrefab;
     std::unique_ptr<ProposalTray> Proposals;
     std::unique_ptr<EntityVerbs> Entities;
     std::unique_ptr<WorldExplorer> WorldOutline;

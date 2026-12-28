@@ -2,21 +2,17 @@
 
 #include "BrushBakeCache.h"
 #include "BrushDrawSet.h"
-#include "document/BrushComponents.h"
-#include "cook/BrushCookInput.h"
-#include "document/EditorDocument.h"
+#include "StillSurfaces.h"
 #include "document/SceneBrushWalk.h"
 
 #include <assets/static_mesh/MeshTriangles.h>
 #include <math/geometry/3d/AabbTransform.h>
 #include <math/spatial/BoundsTree.h>
-#include <physics/MovedByPhysics.h>
 #include <render/MaterialCache.h>
 #include <render/MeshDrawInstance.h>
 #include <render/RenderQueue.h>
 #include <render/TakesDecals.h>
 #include <render/static_mesh/StaticMeshCache.h>
-#include <world/registry/Registry.h>
 
 #include <algorithm>
 #include <utility>
@@ -34,8 +30,8 @@ LiveDecals::~LiveDecals()
         DestroyLayers(drawn);
 }
 
-bool LiveDecals::Refresh(const EditorDocument& document, std::span<const DecalPlacement> decals,
-                         const BrushDrawSet& brushes, std::span<const ShownMesh> placed)
+bool LiveDecals::Refresh(std::span<const DecalPlacement> decals, const BrushDrawSet& brushes,
+                         std::span<const ShownMesh> placed)
 {
     if (decals.empty() && Laid.empty())
         return false;
@@ -49,7 +45,7 @@ bool LiveDecals::Refresh(const EditorDocument& document, std::span<const DecalPl
         const DecalPlacement& decal = decals[i];
         const DecalFault fault = FaultInView(decal, Materials);
         const std::vector<Receiver> receivers = fault == DecalFault::None
-            ? ReceiversAmong(SurfacesNear[i], decal, document, brushes, placed)
+            ? ReceiversAmong(SurfacesNear[i], decal, brushes, placed)
             : std::vector<Receiver>{};
         // The search skips decals that were deleted or now come later in the document; the latter are cut again.
         const auto kept = std::find_if(next, before.end(), [&](const LaidDecal& laid) {
@@ -75,9 +71,10 @@ void LiveDecals::FindSurfacesNear(std::span<const DecalPlacement> decals, const 
         const Aabb3d bounds = BoundsInSurfaceSpace(decal.Box, Transform3f::Identity());
         boxes.push_back({ .Bounds = bounds, .Centre = decal.Box.Center });
     }
+    const auto boundsOf = [](const ShownMesh& mesh) { return mesh.Instance.WorldBounds; };
     if (SearchedBrushVersion == brushes.Version()
         && std::ranges::equal(boxes, SearchedDecalBounds, {}, &BoundsTreeItem::Bounds)
-        && std::ranges::equal(placed, SearchedMeshBounds, {}, &ShownMesh::WorldBounds))
+        && std::ranges::equal(placed, SearchedMeshBounds, {}, boundsOf))
         return;
     SearchedBrushVersion = brushes.Version();
     SearchedDecalBounds.clear();
@@ -85,7 +82,7 @@ void LiveDecals::FindSurfacesNear(std::span<const DecalPlacement> decals, const 
         SearchedDecalBounds.push_back(box.Bounds);
     SearchedMeshBounds.clear();
     for (const ShownMesh& mesh : placed)
-        SearchedMeshBounds.push_back(mesh.WorldBounds);
+        SearchedMeshBounds.push_back(boundsOf(mesh));
 
     BoundsTree byPlace;
     byPlace.Build(boxes);
@@ -102,12 +99,11 @@ void LiveDecals::FindSurfacesNear(std::span<const DecalPlacement> decals, const 
                 addToThoseItMeets(brushes.Entities()[entity].Placements[i].WorldBounds,
                                   BrushPieceAt{ .Entity = entity, .Mesh = run.MeshIndex, .Placement = i });
     for (std::size_t i = 0; i < placed.size(); ++i)
-        addToThoseItMeets(placed[i].WorldBounds, i);
+        addToThoseItMeets(boundsOf(placed[i]), i);
 }
 
 std::vector<LiveDecals::Receiver> LiveDecals::ReceiversAmong(std::span<const SurfaceAt> near,
                                                              const DecalPlacement& decal,
-                                                             const EditorDocument& document,
                                                              const BrushDrawSet& brushes,
                                                              std::span<const ShownMesh> placed) const
 {
@@ -115,8 +111,8 @@ std::vector<LiveDecals::Receiver> LiveDecals::ReceiversAmong(std::span<const Sur
     for (const SurfaceAt& at : near)
     {
         const BrushPieceAt* piece = std::get_if<BrushPieceAt>(&at);
-        Receiver receiver = piece != nullptr ? ReceiverOf(*piece, document, brushes)
-                                             : ReceiverOf(placed[std::get<std::size_t>(at)], document);
+        Receiver receiver = piece != nullptr ? ReceiverOf(*piece, brushes)
+                                             : ReceiverOf(placed[std::get<std::size_t>(at)]);
         if (receiver.Triangles != nullptr && receiver.State.Surface.Sections != 0
             && MayLieOn(decal, receiver.State.Surface))
             receivers.push_back(std::move(receiver));
@@ -125,13 +121,11 @@ std::vector<LiveDecals::Receiver> LiveDecals::ReceiversAmong(std::span<const Sur
     return receivers;
 }
 
-LiveDecals::Receiver LiveDecals::ReceiverOf(const BrushPieceAt& piece, const EditorDocument& document,
-                                            const BrushDrawSet& brushes) const
+LiveDecals::Receiver LiveDecals::ReceiverOf(const BrushPieceAt& piece, const BrushDrawSet& brushes) const
 {
     const BrushDrawEntity& brush = brushes.Entities()[piece.Entity];
     const BrushDrawMesh& mesh = brush.Meshes[piece.Mesh];
-    const bool isDrawnInGame = Admits(BrushRoleFilter::Solids, mesh.Role)
-        && CookSettingsOf(document.GetRegistry().Components, brush.Key.Entity).VisibleInGame;
+    const bool isDrawnInGame = Admits(BrushRoleFilter::Solids, mesh.Role) && brush.VisibleInGame;
     return { .State = { .Id = { .Kind = ReceiverKind::Brush, .Entity = brush.Key.Entity, .Piece = piece.Placement },
                         .Surface = { .LocalBounds = mesh.LocalBounds,
                                       .ToWorld = brush.Placements[piece.Placement].ToWorld,
@@ -144,19 +138,20 @@ LiveDecals::Receiver LiveDecals::ReceiverOf(const BrushPieceAt& piece, const Edi
              .Triangles = mesh.Triangles.get() };
 }
 
-LiveDecals::Receiver LiveDecals::ReceiverOf(const ShownMesh& mesh, const EditorDocument& document) const
+LiveDecals::Receiver LiveDecals::ReceiverOf(const ShownMesh& mesh) const
 {
-    const GpuStaticMesh* resident = Meshes.Get(mesh.Mesh);
+    const StaticMeshHandle drawn = mesh.Instance.Mesh;
+    const GpuStaticMesh* resident = Meshes.Get(drawn);
     return { .State = { .Id = { .Kind = ReceiverKind::PlacedMesh, .Entity = mesh.Entity, .Piece = 0 },
                         .Surface = { .LocalBounds = resident != nullptr ? resident->LocalBounds : Aabb3d::Empty(),
                                       .ToWorld = mesh.ToWorld,
                                       .Sections =
-                                          mesh.SectionMask & DecalSectionsOf(mesh.Mesh, mesh.SlotMaterials),
+                                          mesh.Instance.SectionMask & DecalSectionsOf(drawn, mesh.SlotMaterials),
                                       .PlacedMesh = mesh.Entity,
-                                      .MovedByPhysics = IsMovedByPhysics(document.GetRegistry().Components, mesh.Entity) },
-                        .TrianglesKey = mesh.Mesh.ToToken(),
-                        .Reloads = Meshes.ReloadCount(mesh.Mesh) },
-             .Triangles = Meshes.Triangles(mesh.Mesh) };
+                                      .MovedByPhysics = mesh.MovedByPhysics },
+                        .TrianglesKey = drawn.ToToken(),
+                        .Reloads = Meshes.ReloadCount(drawn) },
+             .Triangles = Meshes.Triangles(drawn) };
 }
 
 std::uint32_t LiveDecals::DecalSectionsOf(StaticMeshHandle mesh, std::span<const MaterialHandle> slotMaterials) const
@@ -193,6 +188,7 @@ std::map<LiveDecals::ReceiverId, LiveDecals::ReceiverCuts> LiveDecals::CutsByRec
             const SurfaceState& on = laid.Surfaces[piece.On];
             ReceiverCuts& cuts = byReceiver[on.Id];
             cuts.ToWorld = on.Surface.ToWorld;
+            cuts.MovedByPhysics = on.Surface.MovedByPhysics;
             cuts.Cuts.push_back({ .Decal = &laid.Placement, .Geometry = &piece.Geometry });
             cuts.CutNumbers.push_back(laid.CutNumber);
         }
@@ -224,7 +220,9 @@ bool LiveDecals::RebuildLayers()
 
 LiveDecals::DrawnReceiver LiveDecals::BuildLayers(const ReceiverCuts& cuts)
 {
-    DrawnReceiver drawn{ .CutNumbers = cuts.CutNumbers, .ToWorld = cuts.ToWorld, .Layers = {} };
+    DrawnReceiver drawn{
+        .CutNumbers = cuts.CutNumbers, .ToWorld = cuts.ToWorld, .MovedByPhysics = cuts.MovedByPhysics, .Layers = {}
+    };
     for (const DecalMeshPart& part : MeshesOfDecals(cuts.Cuts))
     {
         Layer& layer = drawn.Layers.emplace_back();
@@ -243,17 +241,8 @@ void LiveDecals::DestroyLayers(const DrawnReceiver& drawn)
         Bakes.DestroyMesh(layer.Mesh);
 }
 
-void LiveDecals::EmitOnBrushes(RenderQueue& queue) const
-{
-    Emit(ReceiverKind::Brush, queue);
-}
-
-void LiveDecals::EmitOnPlacedMeshes(RenderQueue& queue) const
-{
-    Emit(ReceiverKind::PlacedMesh, queue);
-}
-
-void LiveDecals::Emit(ReceiverKind kind, RenderQueue& queue) const
+template <typename OnLayer>
+void LiveDecals::VisitLayersOn(ReceiverKind kind, OnLayer&& onLayer) const
 {
     for (const auto& [id, drawn] : Drawn)
         for (const Layer& layer : drawn.Layers)
@@ -266,6 +255,34 @@ void LiveDecals::Emit(ReceiverKind kind, RenderQueue& queue) const
             instance.WorldMatrix = drawn.ToWorld.ToMat4();
             instance.WorldBounds = layer.WorldBounds;
             instance.DecalOrder = layer.Order;
-            EmitMeshSections(instance, *mesh, layer.SlotMaterials, Materials, queue);
+            onLayer(drawn, instance, *mesh, layer.SlotMaterials);
         }
+}
+
+void LiveDecals::EmitOnBrushes(RenderQueue& queue) const
+{
+    VisitLayersOn(ReceiverKind::Brush, [&](const DrawnReceiver&, const auto&... layer) {
+        EmitMeshSections(layer..., Materials, queue);
+    });
+}
+
+void LiveDecals::EmitOnPlacedMeshes(RenderQueue& queue) const
+{
+    VisitLayersOn(ReceiverKind::PlacedMesh, [&](const DrawnReceiver&, const auto&... layer) {
+        EmitMeshSections(layer..., Materials, queue);
+    });
+}
+
+void LiveDecals::AddOnBrushes(StillSurfaces& still) const
+{
+    VisitLayersOn(ReceiverKind::Brush,
+                  [&](const DrawnReceiver&, const auto&... layer) { still.Add(layer..., Materials); });
+}
+
+void LiveDecals::AddOnStillMeshes(StillSurfaces& still) const
+{
+    VisitLayersOn(ReceiverKind::PlacedMesh, [&](const DrawnReceiver& on, const auto&... layer) {
+        if (!on.MovedByPhysics)
+            still.Add(layer..., Materials);
+    });
 }

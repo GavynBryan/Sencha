@@ -457,7 +457,7 @@ TEST_F(BrushCollisionCookTest, MaterialTextureCooksAndRegistersUnderSourcePath)
     // A COOK=OFF player finds the texture under its source's virtual path.
     LoggingProvider logging;
     AssetRegistry registry(logging);
-    (void)MountContentRoot(ResolveContentRoot(Root), registry, BuiltinAssetKindRegistry(), logging);
+    (void)MountContentRoot(Root, registry, BuiltinAssetKindRegistry(), logging);
 
     const AssetRecord* texture = registry.FindByPath("asset://textures/dev/checker.png");
     ASSERT_NE(texture, nullptr);
