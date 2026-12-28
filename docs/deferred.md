@@ -1272,7 +1272,7 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first ability variant authored as content, or the
   AbilityKit work that brings variants to the workbench.
 
-## A brush added beneath a placed prefab
+## What an object added beneath a placed prefab cannot keep
 
 - **What:** a brush authored under a placement's member is kept while the scene
   is open, but a save writes the entity without it and the log says so. A
@@ -1286,7 +1286,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   `level/src/document/SceneInstanceProjection.cpp`; the
   resolver's `EmitAddedEntities` in `level/src/scene_source/SceneComposition.cpp`.
 - **Trigger:** the first prefab or level that builds onto a placed prefab with
-  brushes.
+  brushes, or that needs an object added there hidden or locked.
 
 ## A fragment included onto a prefab's own entity
 
