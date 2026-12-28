@@ -32,14 +32,6 @@ void AppendArc(std::vector<EditorLineSegment>& segments, const WireCircle& circl
     EmitArc(circle, from, to, segmentsPerTurn, AppendTo(segments, color, widthPx));
 }
 
-void AppendConeEdges(std::vector<EditorLineSegment>& segments, const WireCone& cone, const Vec4& color, float widthPx)
-{
-    EmitConeRim(cone, AppendTo(segments, color, widthPx));
-    for (const float quarter : { 0.0f, 1.0f, 2.0f, 3.0f })
-        segments.push_back({ cone.Apex, cone.At(LeanOnRim(cone.Limit, quarter * 0.5f * std::numbers::pi_v<float>)), color,
-                             widthPx });
-}
-
 void AppendCapsuleEdges(std::vector<EditorLineSegment>& segments, const Vec3d& centre, const Quatf& turn, float radius,
                         float halfHeight, const Vec4& color, float widthPx)
 {

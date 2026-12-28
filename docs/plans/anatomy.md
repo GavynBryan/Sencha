@@ -235,14 +235,15 @@ A ninth lens beside Rules and Layers. The stage is the tool, and the card shows 
 
 Parts and joints are built (`docs/editor/animation-workspace.md`, "The Body lens"). Limbs come with B10 and *Go limp* with
 B8. Two things differ from the text below. A part's shape and its joint are dragged at the same time, with no switch
-between them. A cone has a knob on its rim for each of its two widths, and an oval one a third that turns it. What the clips use
-of a cone is an outline on the dome over its rim rather than a band.
+between them. A cone is drawn as two flat fans crossing at the joint, one for each of its widths, since a dome over a cone that
+leans past a right angle folds back over itself and cannot be read. Pointing at a width's knob draws the limb where it would
+stop. An oval is turned by a number on the card and not by hand.
 
 - **Parts.** Ghosts show the guess, with one slider from *few* to *many*. Click a ghost to keep it, or
   keep all. Drag a capsule's ends or its side. Click a bare limb to add a part there. With **Mirror**
   on, the other side follows. A shape changed by hand is marked, and the slider leaves it alone.
 - **Joints.** Click a knee: a fan with two edges to drag. Click a shoulder: a cone, wider or taller by
-  its rim. A pale band shows how far the character's own clips bend it, so a limit that would fight
+  the edge of each fan. A pale band shows how far the character's own clips bend it, so a limit that would fight
   an animation is visible. A line runs from each part to what it hangs from; drag its end to another
   part to change that. Where the guess disagrees with the skeleton, as at his feet, the line says so.
 - **Limbs.** Click a foot, a hand or a head and choose *plants*, *drags*, *reaches*, *looks* or nothing. Drag a

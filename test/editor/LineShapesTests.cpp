@@ -1,3 +1,4 @@
+#include "render/ConeFans.h"
 #include "render/LineShapes.h"
 #include "render/ShapeFills.h"
 
@@ -79,21 +80,25 @@ TEST(LineShapes, ABoxsEdgesEndExactlyOnItsCorners)
         }
 }
 
-TEST(ShapeFills, AConesDomeIsAllThatItAllows)
+TEST(ConeFans, AFanIsFlatAndReachesItsOwnWidthEitherWay)
 {
     const WireCone cone{ .Apex = Vec3d(1.0f, 2.0f, 3.0f), .Axis = Vec3d::Up(), .Toward = Vec3d::Right(),
                          .Limit = { .Toward = 1.9f, .Across = 0.4f }, .Length = 2.0f };
-    std::vector<ColoredVertex> triangles;
-    AppendConeMouthFill(triangles, cone, Vec4(1.0f, 1.0f, 1.0f, 0.5f));
-    float furthest = 0.0f;
-    for (const ColoredVertex& corner : triangles)
+    for (const ConeWidth width : { ConeWidth::Toward, ConeWidth::Across })
     {
-        const Vec3d out = corner.Position - cone.Apex;
-        EXPECT_NEAR(out.Magnitude(), cone.Length, 1e-4f);
-        const float angle = std::acos(std::clamp(out.Y / cone.Length, -1.0f, 1.0f));
-        const float way = std::atan2(out.Dot(cone.Axis.Cross(cone.Toward)), out.X);
-        EXPECT_LE(angle, MostLean(cone.Limit, way) + 0.01f);
-        furthest = std::max(furthest, angle);
+        std::vector<EditorLineSegment> strokes;
+        std::vector<ColoredVertex> fills;
+        AppendConeFan(strokes, fills, cone, width, true, Vec4(1.0f, 1.0f, 1.0f, 1.0f), 1.0f);
+        const Vec3d way = LeanWayOf(cone, width);
+        float furthest = 0.0f;
+        for (const ColoredVertex& corner : fills)
+        {
+            const Vec3d out = corner.Position - cone.Apex;
+            EXPECT_NEAR(out.Dot(cone.Axis.Cross(way)), 0.0f, 1e-4f);
+            if (out.Magnitude() > 0.5f * cone.Length)
+                furthest = std::max(furthest, std::atan2(std::abs(out.Dot(way)), out.Dot(cone.Axis)));
+        }
+        EXPECT_NEAR(furthest, WidthOf(cone.Limit, width), 1e-3f);
+        EXPECT_FALSE(strokes.empty());
     }
-    EXPECT_NEAR(furthest, cone.Limit.Toward, 1e-3f);
 }

@@ -8,7 +8,6 @@ namespace
 {
 constexpr int kAround = 20;
 constexpr int kCapRings = 4;
-constexpr int kMouthRings = 16;
 constexpr float kFullTurn = 2.0f * std::numbers::pi_v<float>;
 // What is left of the colour where a surface faces the eye squarely.
 constexpr float kFacing = 0.45f;
@@ -92,28 +91,4 @@ void AppendSectorFill(std::vector<ColoredVertex>& triangles, const WireCircle& c
         for (const Vec3d& corner : { circle.Centre, a, b })
             triangles.push_back({ corner, colour });
     });
-}
-
-void AppendConeMouthFill(std::vector<ColoredVertex>& triangles, const WireCone& cone, const Vec4& colour)
-{
-    using Ring = std::array<ColoredVertex, kWireConeSegments + 1>;
-    const auto ringAt = [&](int ring) {
-        const float share = static_cast<float>(ring) / static_cast<float>(kMouthRings);
-        Ring corners;
-        for (int around = 0; around <= kWireConeSegments; ++around)
-        {
-            const float round = kFullTurn * static_cast<float>(around) / static_cast<float>(kWireConeSegments);
-            const Vec2d rim = HalfSinesOf(LeanOnRim(cone.Limit, round));
-            corners[static_cast<std::size_t>(around)] = { cone.At(LeanAtHalfSines(rim * share)), colour };
-        }
-        return corners;
-    };
-    Ring inner = ringAt(0);
-    for (int ring = 1; ring <= kMouthRings; ++ring)
-    {
-        const Ring outer = ringAt(ring);
-        for (std::size_t at = 0; at + 1 < outer.size(); ++at)
-            triangles.insert(triangles.end(), { inner[at], outer[at], outer[at + 1], inner[at], outer[at + 1], inner[at + 1] });
-        inner = outer;
-    }
 }

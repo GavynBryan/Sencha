@@ -19,7 +19,7 @@ inline constexpr Vec4 AxisZ{ 0.4f, 0.55f, 1.0f, 1.0f };
 // The part under the cursor brightens to this before a click.
 inline constexpr Vec4 Hover{ 1.0f, 0.9f, 0.25f, 1.0f };
 
-inline constexpr Vec4 Selection{ 1.0f, 0.6f, 0.1f, 1.0f };      // object outline (amber)
+inline constexpr Vec4 Selection{ 1.0f, 0.6f, 0.1f, 1.0f };      // object see-through shape (amber)
 inline constexpr Vec4 Handle{ 1.0f, 1.0f, 1.0f, 1.0f };         // bounds resize squares
 inline constexpr Vec4 BoundsBox{ 0.55f, 0.6f, 0.7f, 1.0f };     // bounds box edges
 inline constexpr Vec4 FaceHighlight{ 1.0f, 0.85f, 0.1f, 1.0f };  // selected-face outline (yellow)
@@ -75,12 +75,15 @@ inline constexpr Vec4 AnatomyGhost{ 0.2f, 0.12f, 0.6f, 0.28f };
 inline constexpr Vec4 AnatomyGhostEdge{ 0.28f, 0.16f, 0.85f, 0.9f };
 inline constexpr Vec4 AnatomyPart{ 0.1f, 0.55f, 0.6f, 0.42f };
 inline constexpr Vec4 AnatomyPartEdge{ 0.25f, 0.85f, 0.9f, 0.9f };
-inline constexpr Vec4 AnatomyPicked{ 1.0f, 0.6f, 0.1f, 0.45f };
+inline constexpr Vec4 AnatomyPicked{ 1.0f, 0.6f, 0.1f, 0.65f };
 inline constexpr Vec4 AnatomyPickedEdge = Selection;
 // What a joint allows, the band of it the clips use, and where it is now.
 inline constexpr Vec4 AnatomyAllowed{ 0.2f, 0.5f, 0.95f, 0.28f };
 inline constexpr Vec4 AnatomyUsed{ 0.95f, 0.97f, 1.0f, 0.45f };
 inline constexpr Vec4 AnatomyPastLimit{ 1.0f, 0.32f, 0.28f, 0.6f };
+// The part as it would stand at the limit a pointed knob sets: its own colour, as an outline.
+inline constexpr Vec4 AnatomyAtLimit{ 1.0f, 0.6f, 0.1f, 0.8f };
+inline constexpr Vec4 AnatomyAtLimitFill{ 1.0f, 0.6f, 0.1f, 0.32f };
 inline constexpr Vec4 AnatomyNow{ 1.0f, 1.0f, 1.0f, 1.0f };
 // An ability's stage: the floor, the pawn, where it went and aims, the targets
 // placed for it, and what its hits struck.

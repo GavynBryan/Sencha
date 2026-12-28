@@ -4,6 +4,7 @@
 #include "authoring/AnatomyReading.h"
 
 #include <anatomy/PosedAnatomyShapes.h>
+#include <math/geometry/3d/OrthonormalBasis.h>
 #include <math/geometry/3d/SwingTwist.h>
 #include <math/geometry/3d/UnitOr.h>
 
@@ -54,6 +55,14 @@ struct NearestHit
         }
     }
 };
+
+void MeasureLimb(const CollisionShape& shape, const Vec3d& along, PlacedJoint& placed)
+{
+    placed.Reach = CollisionShapeReach(shape, along);
+    const auto [one, other] = OrthonormalBasisOf(along);
+    for (const Vec3d& side : { one, other })
+        placed.Girth = std::max(placed.Girth, CollisionShapeReach(shape, side) - shape.Center.Dot(side));
+}
 
 std::optional<AnatomyHit> FleshNear(const PosedCharacter& posed, const Ray3d& ray)
 {
@@ -121,6 +130,9 @@ std::optional<PlacedJoint> PlaceJoint(const PosedCharacter& posed, const Anatomy
     const Quatf turn = TurnFromBound(now.Rotation, holding, bound[bone].Rotation, bound[above].Rotation);
     placed.Turn = TwistAbout(turn, at.Joint.Axis);
     placed.Lies = now.Rotation.RotateVector(cone ? at.Joint.Axis : zero);
+    placed.Scale = now.Scale;
+    if (!at.Shapes.empty())
+        MeasureLimb(ScaledCollisionShape(at.Shapes.front().Shape, now.Scale), along, placed);
     return placed;
 }
 

@@ -67,6 +67,8 @@ struct AngleFan
     float Value = 0.0f;
     float Smallest = 1.0f;
     float Largest = 89.0f;
+    // Whether its edges are drawn with its knob; else whoever offers it draws them.
+    bool Outlined = true;
 
     [[nodiscard]] std::optional<Vec3d> Knob(const PixelProjection& view) const;
     void AppendStrokes(const PixelProjection& view, const Vec4& colour, std::vector<EditorLineSegment>& out) const;
@@ -81,24 +83,13 @@ struct TurnLimit
     Vec3d Zero;
     float Side = 1.0f;
     float Value = 0.0f;
-    // How far along the axis from `Centre` it is drawn, and how far out, in design pixels.
-    float AlongAxisDp = 0.0f;
-    float EdgeDp = kAngleEdgeDp;
-
-    [[nodiscard]] std::optional<Vec3d> Knob(const PixelProjection& view) const;
-    void AppendStrokes(const PixelProjection& view, const Vec4& colour, std::vector<EditorLineSegment>& out) const;
-    [[nodiscard]] std::optional<float> ValueAt(const PixelProjection& view, Vec2d pointer) const;
-};
-
-// A turn about `Axis` from `Zero`, any way, laid out as a TurnLimit is.
-struct AxisTurn
-{
-    Vec3d Centre;
-    Vec3d Axis;
-    Vec3d Zero;
-    float Value = 0.0f;
-    float AlongAxisDp = 0.0f;
-    float EdgeDp = kAngleEdgeDp;
+    // How far along the axis from `Centre` it is, in metres, and how far out; zero is a fixed size on screen.
+    float AlongAxis = 0.0f;
+    float Radius = 0.0f;
+    // How far out the lower limit's knob stands, as a share of the radius, so that two at zero are both in reach.
+    float LowerReach = 0.75f;
+    // Whether a line to its knob is drawn with it.
+    bool Outlined = true;
 
     [[nodiscard]] std::optional<Vec3d> Knob(const PixelProjection& view) const;
     void AppendStrokes(const PixelProjection& view, const Vec4& colour, std::vector<EditorLineSegment>& out) const;
@@ -128,8 +119,7 @@ struct WheeledNumber
     float Value = 0.0f;
 };
 
-using HandleShape = std::variant<RadiusRing, AxisRadius, AngleFan, TurnLimit, AxisTurn, AxisDistance,
-                                 WheeledNumber>;
+using HandleShape = std::variant<RadiusRing, AxisRadius, AngleFan, TurnLimit, AxisDistance, WheeledNumber>;
 
 [[nodiscard]] bool MeasuresAngle(const HandleShape& shape);
 [[nodiscard]] std::optional<Vec3d> HandleKnobPoint(const HandleShape& shape, const PixelProjection& view);

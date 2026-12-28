@@ -127,13 +127,13 @@ PhysicsJoint
     float MaxPosition = 1.0f;
 
     SENCHA_FIELD("max_swing")
-    SENCHA_LABEL("Lean left and right")
+    SENCHA_LABEL("Leans side to side")
     SENCHA_DEGREES
     SENCHA_TOOLTIP("How far a swing and twist joint leans from its axis toward the joint's own right or left. It is the width of the drawn cone on those sides. Turn the joint about its axis to turn the cone.")
     float MaxSwing = std::numbers::pi_v<float> / 4.0f;
 
     SENCHA_FIELD("max_swing_across")
-    SENCHA_LABEL("Lean forward and back")
+    SENCHA_LABEL("Leans forward and back")
     SENCHA_DEGREES
     SENCHA_TOOLTIP("How far it leans toward the joint's own front or back. Between the two the cone is an oval. Set both the same for a round one.")
     float MaxSwingAcross = std::numbers::pi_v<float> / 4.0f;

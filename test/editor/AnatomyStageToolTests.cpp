@@ -32,13 +32,13 @@ struct AnatomyStageToolTest : ::testing::Test, AnatomyStudio
         std::string Key;
         float More; // metres or degrees
     };
-    // Every kind of knob there is: a capsule's three, a hinge's two and a cone's five.
+    // Every kind of knob there is: a capsule's three, a hinge's two and a cone's four.
     static std::vector<DraggedKnob> EveryKnob()
     {
         return { { "shin_l", "shape0:upper_end", 0.05f },   { "shin_l", "shape0:lower_end", 0.05f },
                  { "shin_l", "shape0:radius", 0.03f }, { "shin_l", "joint:max", 25.0f },
                  { "shin_l", "joint:min", -25.0f },    { "upper_arm_l", "joint:lean", 20.0f },
-                 { "upper_arm_l", "joint:lean_across", 20.0f }, { "upper_arm_l", "joint:oval", 40.0f },
+                 { "upper_arm_l", "joint:lean_across", 20.0f },
                  { "upper_arm_l", "joint:max", 25.0f }, { "upper_arm_l", "joint:min", -25.0f } };
     }
 };
@@ -73,33 +73,119 @@ TEST_F(AnatomyStageToolTest, EveryKnobsDragIsOneUndo)
     }
 }
 
-TEST_F(AnatomyStageToolTest, EachOfAConesKnobsSetsItsOwnNumberAndOnlyAnOvalCanBeTurned)
+TEST_F(AnatomyStageToolTest, EachOfAConesWidthKnobsSetsItsOwnWidth)
 {
-    Pick("upper_arm_l");
-    Show();
-    ASSERT_TRUE(IsRound(Part("upper_arm_l").Joint));
-    for (const ValueHandle& handle : HandlesOfPart(*Body->Posed(), Body->Reading(), *Body->PickedPart(), 0, {}))
-        EXPECT_NE(handle.Key, "joint:oval") << "a round one is the same however it is turned";
     MakeOval("upper_arm_l");
     const AnatomyJoint before = Part("upper_arm_l").Joint;
-    const auto dragged = [&](const char* key, float more) {
+    const auto dragged = [&](const char* key) {
         Pick("upper_arm_l");
         Show();
-        Drag(*Knob(key), *Knob(key, more));
+        Drag(*Knob(key), *Knob(key, 20.0f));
         const AnatomyJoint after = Part("upper_arm_l").Joint;
         Undo();
         return after;
     };
-    const AnatomyJoint wider = dragged("joint:lean", 20.0f);
+    const AnatomyJoint wider = dragged("joint:lean");
     EXPECT_NEAR(ToDegrees(wider.Swing), ToDegrees(before.Swing) + 20.0f, 1.0f);
     EXPECT_EQ(wider.SwingAcross, before.SwingAcross);
-    const AnatomyJoint crosswise = dragged("joint:lean_across", 20.0f);
+    const AnatomyJoint crosswise = dragged("joint:lean_across");
     EXPECT_NEAR(ToDegrees(crosswise.SwingAcross), ToDegrees(before.SwingAcross) + 20.0f, 1.0f);
     EXPECT_EQ(crosswise.Swing, before.Swing);
-    const AnatomyJoint turned = dragged("joint:oval", 40.0f);
-    EXPECT_NEAR(ToDegrees(OvalTurnOf(turned)), ToDegrees(OvalTurnOf(before)) + 40.0f, 1.0f);
-    EXPECT_EQ(turned.Swing, before.Swing);
-    EXPECT_EQ(turned.SwingAcross, before.SwingAcross);
+}
+
+TEST_F(AnatomyStageToolTest, APointedWidthShowsTheLimbWhereItWouldStopBothWaysAndFillsThatFanAlone)
+{
+    MakeOval("upper_arm_l");
+    const auto ghosts = [](const AnimationStageMarks& marks) {
+        return std::ranges::count(marks.Strokes, EditorTheme::AnatomyAtLimit, &EditorLineSegment::Color);
+    };
+    const auto strongestFill = [](const AnimationStageMarks& marks) {
+        float strongest = 0.0f;
+        for (const ColoredVertex& corner : marks.Fills)
+            if (corner.Color.X == EditorTheme::Readout.X && corner.Color.Y == EditorTheme::Readout.Y)
+                strongest = std::max(strongest, corner.Color.W);
+        return strongest;
+    };
+    // Of the limb's own colour: the limb, and where it would stop.
+    const auto orange = [](const AnimationStageMarks& marks) {
+        return std::ranges::count_if(marks.Fills, [](const ColoredVertex& corner) {
+            return corner.Color.X == EditorTheme::AnatomyPicked.X && corner.Color.Y == EditorTheme::AnatomyPicked.Y;
+        });
+    };
+    Router.Route(PointerMoveEvent{ .Position = { 1.0f, 1.0f }, .Delta = {}, .Modifiers = {} });
+    const AnimationStageMarks quiet = Show();
+    EXPECT_EQ(ghosts(quiet), 0);
+    for (const char* key : { "joint:lean", "joint:lean_across" })
+    {
+        SCOPED_TRACE(key);
+        MoveTo(*Knob(key));
+        const AnimationStageMarks pointed = Show();
+        EXPECT_GT(ghosts(pointed), 0);
+        EXPECT_GT(strongestFill(pointed), 0.0f);
+        EXPECT_EQ(strongestFill(quiet), 0.0f) << "at rest the fans are edges";
+        const auto filled = [](const AnimationStageMarks& marks) {
+            return std::ranges::count_if(marks.Fills, [](const ColoredVertex& corner) {
+                return corner.Color.X == EditorTheme::AnatomyPart.X && corner.Color.Y == EditorTheme::AnatomyPart.Y
+                    && corner.Color.W > 0.0f;
+            });
+        };
+        // The picked part is the one filled thing, and pointing at a knob leaves it, where it would stop and that knob.
+        EXPECT_EQ(filled(quiet), 0);
+        EXPECT_EQ(filled(pointed), 0);
+        EXPECT_GT(orange(pointed), 2 * orange(quiet));
+        EXPECT_EQ(std::ranges::count(pointed.Strokes, EditorTheme::AnatomyPartEdge, &EditorLineSegment::Color), 0);
+        EXPECT_EQ(pointed.Dots.size(), 1u);
+        // Whatever lies under a knob is left alone, or it reads as part of what the knob does.
+        EXPECT_TRUE(pointed.Labels.size() == 1 && pointed.Labels[0].Text.starts_with("Leans "));
+    }
+    // And while it is dragged, wherever the pointer has got to.
+    Press(*Knob("joint:lean"));
+    MoveTo({ 1.0f, 1.0f });
+    EXPECT_GT(ghosts(Show()), 0);
+    LetGo({ 1.0f, 1.0f });
+    MoveTo(*Knob("joint:max"));
+    EXPECT_EQ(ghosts(Show()), 0) << "a twist leans it nowhere";
+}
+
+TEST_F(AnatomyStageToolTest, APointedBendShowsTheLimbAtBothItsLimits)
+{
+    Pick("shin_l");
+    Show();
+    MoveTo(*Knob("joint:max"));
+    const AnimationStageMarks marks = Show();
+    EXPECT_GT(std::ranges::count(marks.Strokes, EditorTheme::AnatomyAtLimit, &EditorLineSegment::Color), 0);
+    EXPECT_EQ(marks.Dots.size(), 1u);
+}
+
+TEST_F(AnatomyStageToolTest, ALeanBetweenTheTwoFansIsDrawnAsOneLineInTheWarningColour)
+{
+    Pick("shin_l");
+    ASSERT_TRUE(Body->Editing.Begin());
+    Body->CommitPart(*Body->PickedPart(), [](AnatomyPart& shin) {
+        shin.Joint = RoundCone(Vec3d::Up(), 0.0f, 0.0f, ToRadians(30.0f));
+    });
+    const AnimationStageMarks marks = Show();
+    EXPECT_GT(std::ranges::count(marks.Strokes, EditorTheme::AnatomyPastLimit, &EditorLineSegment::Color), 1)
+        << "the band's end and the line to the worst moment";
+}
+
+TEST_F(AnatomyStageToolTest, WithAPartPickedTheOthersStepBackButWhatItHangsFromAndTheOneAcross)
+{
+    Body->Pick(std::nullopt);
+    Show();
+    const auto plain = [this] {
+        const AnimationStageMarks marks = Show();
+        return std::ranges::count(marks.Strokes, EditorTheme::AnatomyPartEdge, &EditorLineSegment::Color);
+    };
+    const auto all = plain();
+    Pick("shin_l");
+    Body->Sides = AnatomySides::Both;
+    const auto withAcross = plain();
+    Body->Sides = AnatomySides::One;
+    const auto alone = plain();
+    EXPECT_GT(alone, 0) << "what it hangs from";
+    EXPECT_GT(withAcross, alone);
+    EXPECT_LT(withAcross, all / 2);
 }
 
 TEST_F(AnatomyStageToolTest, WhatTheClipsLeanIsInsideTheRimWhereTheConeAllowsItAndRedOutsideIt)
@@ -282,7 +368,7 @@ TEST_F(AnatomyStageToolTest, ShapesThatAllButCoincideArePickedAndDraggedOneByOne
     }
     EXPECT_TRUE(Tool->Click(at));
     Show();
-    for (const ValueHandle& handle : HandlesOfPart(*Body->Posed(), Body->Reading(), *Body->PickedPart(), 1, {}))
+    for (const ValueHandle& handle : HandlesOfPart(*Body->Posed(), Body->Reading(), *Body->PickedPart(), 1, View(), {}))
         EXPECT_FALSE(handle.Key.starts_with("shape0")) << "a knob of one would lie on the other's";
     const std::string before = Written();
     Drag(*Knob("shape1:radius"), *Knob("shape1:radius", 0.05f));
@@ -299,9 +385,8 @@ TEST_F(AnatomyStageToolTest, EveryKnobAndEveryBandSaysWhatItIsWhenPointedAt)
         { { "shin_l", "shape0:radius", 0.0f }, "Thicker or thinner" },
         { { "shin_l", "joint:max", 0.0f }, "Bends this far" },
         { { "shin_l", "joint:min", 0.0f }, "Bends back this far" },
-        { { "upper_arm_l", "joint:lean", 0.0f }, "Leans this far" },
-        { { "upper_arm_l", "joint:lean_across", 0.0f }, "Leans this far crosswise" },
-        { { "upper_arm_l", "joint:oval", 0.0f }, "Oval turned" },
+        { { "upper_arm_l", "joint:lean", 0.0f }, "Leans " },
+        { { "upper_arm_l", "joint:lean_across", 0.0f }, "Leans " },
         { { "upper_arm_l", "joint:max", 0.0f }, "Twists this far" },
     };
     MakeOval("upper_arm_l");
@@ -330,7 +415,11 @@ TEST_F(AnatomyStageToolTest, EveryKnobAndEveryBandSaysWhatItIsWhenPointedAt)
         EXPECT_FALSE(middles.empty());
         return middles.empty() ? Vec2d{} : middles[middles.size() / 2];
     };
-    EXPECT_TRUE(IsSaidAt(middleOf(EditorTheme::AnatomyUsed), "Its clips bend it from 0\xC2\xB0 to 60\xC2\xB0"));
+    // Somewhere along it: near an end the knob there speaks instead.
+    EXPECT_TRUE(std::ranges::any_of(marks.Strokes, [&](const EditorLineSegment& stroke) {
+        return stroke.Color == EditorTheme::AnatomyUsed
+            && IsSaidAt(PixelOf((stroke.A + stroke.B) * 0.5f), "Its clips bend it from 0\xC2\xB0 to 60\xC2\xB0");
+    }));
     EXPECT_TRUE(IsSaidAt(middleOf(EditorTheme::AnatomyPastLimit), "40\xC2\xB0 past its limit, furthest in kneel"));
     EXPECT_TRUE(IsSaidAt(middleOf(EditorTheme::AnatomyNow), "Where it is now"));
 }

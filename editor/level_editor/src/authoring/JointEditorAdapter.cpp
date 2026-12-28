@@ -9,6 +9,7 @@
 #include "document/JointAuthoring.h"
 #include "document/WorldDocument.h"
 #include "properties/SettingProperties.h"
+#include "render/ConeFans.h"
 #include "render/LineShapes.h"
 
 #include <math/Angle.h>
@@ -126,7 +127,15 @@ void DrawFrame(ViewportAffordanceOutput& output, const Transform3f& pose, JointK
         AppendArrow(output, at - pose.Up() * kAxisHalfLength, at + pose.Up() * kAxisHalfLength, pose.Right(), colour);
 }
 
-void DrawLimits(ViewportAffordanceOutput& output, const Transform3f& pose, const PhysicsJoint& joint, Vec4 colour)
+std::optional<ConeWidth> WidthOfField(std::string_view field)
+{
+    if (field == "max_swing")
+        return ConeWidth::Toward;
+    return field == "max_swing_across" ? std::optional(ConeWidth::Across) : std::nullopt;
+}
+
+void DrawLimits(ViewportAffordanceOutput& output, const Transform3f& pose, const PhysicsJoint& joint,
+                std::string_view pointed, Vec4 colour)
 {
     const Vec3d at = pose.Position;
     const Vec3d up = pose.Up();
@@ -147,11 +156,17 @@ void DrawLimits(ViewportAffordanceOutput& output, const Transform3f& pose, const
             AppendLine(output, at + up * position - right * kTrackTick, at + up * position + right * kTrackTick, colour);
     }
     if (joint.Kind == JointKind::SwingTwist)
-        AppendConeEdges(output.Lines,
-                        { .Apex = at, .Axis = up, .Toward = right,
-                          .Limit = { .Toward = joint.MaxSwing, .Across = joint.MaxSwingAcross },
-                          .Length = kJointLimitRadius },
-                        colour, EditorTheme::OverlayLinePixels);
+    {
+        const WireCone cone{ .Apex = at, .Axis = up, .Toward = right,
+                             .Limit = { .Toward = joint.MaxSwing, .Across = joint.MaxSwingAcross },
+                             .Length = kJointLimitRadius };
+        // Both as edges, or with a knob pointed that one's alone, filled.
+        const std::optional<ConeWidth> only = WidthOfField(pointed);
+        for (const ConeWidth width : { ConeWidth::Toward, ConeWidth::Across })
+            if (!only || only == width)
+                AppendConeFan(output.Lines, output.FillTriangles, cone, width, only.has_value(), colour,
+                              EditorTheme::OverlayLinePixels);
+    }
 }
 
 Vec3d TiePoint(const Transform3f& joint, const PlacedJointEnd& end, const Vec3d& offset)
@@ -199,7 +214,7 @@ public:
             return;
         const Vec4 colour = context.Selected ? EditorTheme::Selection : EditorTheme::ColliderEdge;
         DrawFrame(output, context.Transform, joint->Kind, colour);
-        DrawLimits(output, context.Transform, *joint, colour);
+        DrawLimits(output, context.Transform, *joint, context.PointedField, colour);
         DrawEnds(output, context.Transform, *joint, LookUpJointEnd(context.World, joint->A).End,
                  LookUpJointEnd(context.World, joint->B).End, colour);
     }

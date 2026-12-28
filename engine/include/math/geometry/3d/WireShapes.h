@@ -43,7 +43,7 @@ void EmitArc(const WireCircle& circle, float from, float to, int segmentsPerTurn
     }
 }
 
-// How far an axis may lean, each lean as far from the apex as the next. `Toward` is square to `Axis`, both unit length.
+// A cone to draw: how far an axis may lean from `Apex`, `Length` long. `Toward` is square to `Axis`, both unit length.
 struct WireCone
 {
     Vec3d Apex;
@@ -51,23 +51,18 @@ struct WireCone
     Vec3d Toward;
     SwingLimit Limit;
     float Length = 0.0f;
-
-    [[nodiscard]] Vec3d At(const AxisLean& lean) const { return Apex + Leant(Axis, Toward, lean) * Length; }
 };
 
-inline constexpr int kWireConeSegments = 64;
-
-template <typename Emit>
-void EmitConeRim(const WireCone& cone, const Emit& emit)
+// The way one of its widths leans.
+[[nodiscard]] inline Vec3d LeanWayOf(const WireCone& cone, ConeWidth width)
 {
-    constexpr float step = 2.0f * std::numbers::pi_v<float> / static_cast<float>(kWireConeSegments);
-    Vec3d last = cone.At(LeanOnRim(cone.Limit, 0.0f));
-    for (int i = 1; i <= kWireConeSegments; ++i)
-    {
-        const Vec3d next = cone.At(LeanOnRim(cone.Limit, step * static_cast<float>(i)));
-        emit(last, next);
-        last = next;
-    }
+    return width == ConeWidth::Toward ? cone.Toward : cone.Axis.Cross(cone.Toward);
+}
+
+// The flat circle one of its widths leans in, zero along the axis.
+[[nodiscard]] inline WireCircle FanOf(const WireCone& cone, ConeWidth width)
+{
+    return { .Centre = cone.Apex, .Zero = cone.Axis, .Quarter = LeanWayOf(cone, width), .Radius = cone.Length };
 }
 
 // The twelve edges between corners in the order CornersOf gives them.

@@ -1,6 +1,8 @@
 #include "authoring/AnatomyHandles.h"
 
+#include "authoring/AnatomyCharacter.h"
 #include "authoring/AnatomyJointDrawing.h"
+#include "authoring/AnatomyNames.h"
 #include "authoring/AnatomyPlacement.h"
 #include "authoring/AnatomyReading.h"
 #include "handles/CollisionShapeHandles.h"
@@ -16,9 +18,12 @@
 namespace
 {
 constexpr float kWidestLean = 180.0f; // degrees
-// From the middle of the twist's dial to a knob of it, in design pixels, the oval's outside the twist's.
-constexpr float kTwistKnobDp = 48.0f;
-constexpr float kOvalKnobDp = 68.0f;
+constexpr std::string_view kLeanKey = "joint:lean";
+constexpr std::string_view kLeanAcrossKey = "joint:lean_across";
+constexpr std::string_view kMostTurnKey = "joint:max";
+constexpr std::string_view kLeastTurnKey = "joint:min";
+// Of the twist's knobs, the lower one stands out on the band, clear of the upper.
+constexpr float kLowerTwistReach = 1.2f;
 
 ValueHandle Handle(std::string key, std::string label, HandleShape shape, const BeginPartChange& begin,
                    std::function<void(AnatomyPart&, float)> set)
@@ -53,57 +58,46 @@ std::function<void(AnatomyPart&, float)> SettingLimit(float AnatomyJoint::* limi
     return [limit](AnatomyPart& changed, float degrees) { SetJointLimit(changed.Joint, limit, ToRadians(degrees)); };
 }
 
-// Where the two edges of a turn about the joint's axis are drawn, in design pixels.
-struct TurnLayout
-{
-    float AlongAxisDp = 0.0f;
-    float EdgeDp = kAngleEdgeDp;
-};
-
-void AppendTurnHandles(const PlacedJoint& joint, const AnatomyJoint& allowed, std::string_view does,
-                       const TurnLayout& layout, const BeginPartChange& begin, std::vector<ValueHandle>& handles)
+// The knobs of the two limits of a turn about the joint's axis, laid out as `edges` but for the value and its side.
+void AppendTurnHandles(const AnatomyJoint& allowed, std::string_view does, const TurnLimit& edges,
+                       const BeginPartChange& begin, std::vector<ValueHandle>& handles)
 {
     const auto edge = [&](float side, float AnatomyJoint::* limit) {
-        return TurnLimit{ .Centre = joint.Centre, .Axis = joint.Axis, .Zero = joint.Zero, .Side = side,
-                          .Value = ToDegrees(allowed.*limit), .AlongAxisDp = layout.AlongAxisDp,
-                          .EdgeDp = layout.EdgeDp };
+        TurnLimit shape = edges;
+        shape.Side = side;
+        shape.Value = ToDegrees(allowed.*limit);
+        return shape;
     };
-    handles.push_back(Handle("joint:max", std::format("{} this far", does), edge(1.0f, &AnatomyJoint::MaxTurn), begin,
+    handles.push_back(Handle(std::string(kMostTurnKey), std::format("{} this far", does), edge(1.0f, &AnatomyJoint::MaxTurn), begin,
                              SettingLimit(&AnatomyJoint::MaxTurn)));
-    handles.push_back(Handle("joint:min", std::format("{} back this far", does), edge(-1.0f, &AnatomyJoint::MinTurn),
+    handles.push_back(Handle(std::string(kLeastTurnKey), std::format("{} back this far", does), edge(-1.0f, &AnatomyJoint::MinTurn),
                              begin, SettingLimit(&AnatomyJoint::MinTurn)));
 }
 
-// A cone's two widths, and which way an oval one is turned.
-void AppendConeHandles(const PlacedJoint& joint, const AnatomyJoint& allowed, const BeginPartChange& begin,
-                       std::vector<ValueHandle>& handles)
+// A cone's two widths, and how far it twists.
+void AppendConeHandles(const PlacedJoint& joint, const AnatomyJoint& allowed, const LeanNames& leans,
+                       const PixelProjection& view, const BeginPartChange& begin, std::vector<ValueHandle>& handles)
 {
-    const auto width = [&](const Vec3d& across, float AnatomyJoint::* limit) {
-        return AngleFan{ .Apex = joint.Centre, .Axis = joint.Axis, .Across = across, .Value = ToDegrees(allowed.*limit),
-                         .Largest = kWidestLean };
+    const float length = ShownLimbLength(joint, view);
+    const auto width = [&](std::string_view key, std::string_view way, const Vec3d& across,
+                           float AnatomyJoint::* limit) {
+        return Handle(std::string(key), std::format("Leans {}", way),
+                      AngleFan{ .Apex = joint.Centre, .Axis = joint.Axis, .Across = across, .EdgeLength = length,
+                                .Value = ToDegrees(allowed.*limit), .Largest = kWidestLean, .Outlined = false },
+                      begin, SettingLimit(limit));
     };
-    handles.push_back(Handle("joint:lean", "Leans this far", width(joint.Zero, &AnatomyJoint::Swing), begin,
-                             SettingLimit(&AnatomyJoint::Swing)));
-    handles.push_back(Handle("joint:lean_across", "Leans this far crosswise",
-                             width(joint.Axis.Cross(joint.Zero), &AnatomyJoint::SwingAcross), begin,
-                             SettingLimit(&AnatomyJoint::SwingAcross)));
-    AppendTurnHandles(joint, allowed, "Twists", { .AlongAxisDp = kTwistDialAlongDp, .EdgeDp = kTwistKnobDp }, begin,
-                      handles);
-    if (IsRound(allowed))
-        return;
-    const Quatf unturned = Quatf::FromAxisAngle(joint.Axis, -OvalTurnOf(allowed));
-    handles.push_back(Handle("joint:oval", "Oval turned",
-                             AxisTurn{ .Centre = joint.Centre, .Axis = joint.Axis,
-                                       .Zero = unturned.RotateVector(joint.Zero), .Value = ToDegrees(OvalTurnOf(allowed)),
-                                       .AlongAxisDp = kTwistDialAlongDp, .EdgeDp = kOvalKnobDp },
-                             begin, [](AnatomyPart& changed, float degrees) {
-                                 SetOvalTurn(changed.Joint, ToRadians(degrees));
-                             }));
+    handles.push_back(width(kLeanKey, leans.Toward, joint.Zero, &AnatomyJoint::Swing));
+    handles.push_back(width(kLeanAcrossKey, leans.Across, joint.Axis.Cross(joint.Zero), &AnatomyJoint::SwingAcross));
+    const WireCircle twist = TwistCircleOf(joint, view);
+    AppendTurnHandles(allowed, "Twists",
+                      { .Centre = twist.Centre, .Axis = joint.Axis, .Zero = joint.Zero, .Radius = twist.Radius,
+                        .LowerReach = kLowerTwistReach, .Outlined = false },
+                      begin, handles);
 }
 } // namespace
 
 std::vector<ValueHandle> HandlesOfPart(const PosedCharacter& posed, const AnatomyReading& reading, std::size_t part,
-                                       std::size_t shape, const BeginPartChange& begin)
+                                       std::size_t shape, const PixelProjection& view, const BeginPartChange& begin)
 {
     std::vector<ValueHandle> handles;
     const AnatomyPart& at = reading.Body.Parts[part];
@@ -115,8 +109,22 @@ std::vector<ValueHandle> HandlesOfPart(const PosedCharacter& posed, const Anatom
     if (!joint || at.Joint.Kind == AnatomyJointKind::Stiff)
         return handles;
     if (at.Joint.Kind == AnatomyJointKind::Hinge)
-        AppendTurnHandles(*joint, at.Joint, "Bends", {}, begin, handles);
+        AppendTurnHandles(at.Joint, "Bends",
+                          { .Centre = joint->Centre, .Axis = joint->Axis, .Zero = joint->Zero,
+                            .Radius = ShownLimbLength(*joint, view), .Outlined = false },
+                          begin, handles);
     else
-        AppendConeHandles(*joint, at.Joint, begin, handles);
+        AppendConeHandles(*joint, at.Joint,
+                          LeanNamesOf(posed.Character.Bound[*reading.Bones[part]].Rotation, at.Joint), view, begin,
+                          handles);
     return handles;
+}
+
+std::optional<JointKnob> JointKnobOfKey(std::string_view key)
+{
+    if (key == kLeanKey)
+        return JointKnob::Lean;
+    if (key == kLeanAcrossKey)
+        return JointKnob::LeanAcross;
+    return key == kMostTurnKey || key == kLeastTurnKey ? std::optional(JointKnob::Turn) : std::nullopt;
 }

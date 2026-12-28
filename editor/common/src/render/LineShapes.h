@@ -22,9 +22,6 @@ void AppendBoxEdges(std::vector<EditorLineSegment>& segments, const Vec3d& centr
 void AppendArc(std::vector<EditorLineSegment>& segments, const WireCircle& circle, float from, float to,
                const Vec4& color, float widthPx, int segmentsPerTurn = kWireCircleSegments);
 
-// Its rim, and the four lines from its point to where it is widest and narrowest.
-void AppendConeEdges(std::vector<EditorLineSegment>& segments, const WireCone& cone, const Vec4& color, float widthPx);
-
 // A capsule along the up of `turn`, its caps' centres `halfHeight` from
 // `centre`; with no height, a sphere as three great circles.
 void AppendCapsuleEdges(std::vector<EditorLineSegment>& segments, const Vec3d& centre, const Quatf& turn, float radius,

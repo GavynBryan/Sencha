@@ -3,6 +3,10 @@
 
 #include "AnatomyStudio.h"
 
+#include "authoring/AnatomyMirror.h"
+
+#include "authoring/AnatomyCharacter.h"
+
 #include "authoring/AnatomyLens.h"
 #include "authoring/AnatomyProblems.h"
 #include "authoring/AnatomyRegions.h"
@@ -573,6 +577,61 @@ TEST_F(AnatomyLensTest, WideningTakesWhatEitherSideUsesAndNarrowsNeither)
     Show();
     EXPECT_NEAR(ToDegrees(Part("shin_l").Joint.MaxTurn), 120.0f, 0.1f);
     EXPECT_NEAR(ToDegrees(Part("shin_r").Joint.MaxTurn), 120.0f, 0.1f) << "it had more room, and keeps it";
+}
+
+TEST_F(AnatomyLensTest, ConesThatTurnAboutOneAxisAreWidenedToOneWhateverTheirOvals)
+{
+    const Vec3d crosswise = Vec3d::Forward();
+    AddClip("asset://left.sanim", PlainBody::Bending("thigh_l", crosswise, ToRadians(40.0f)));
+    AddClip("asset://right.sanim", PlainBody::Bending("thigh_r", Vec3d::Right(), ToRadians(70.0f)));
+    OpenRigPlaying({ "asset://left.sanim", "asset://right.sanim" });
+    KeepAll();
+    const Transform3f left = Body->Character().Bound[PlainBody::IndexOf("thigh_l")];
+    const Transform3f right = Body->Character().Bound[PlainBody::IndexOf("thigh_r")];
+    const auto set = [&](const char* name, const AnatomyJoint& joint) {
+        Pick(name);
+        Body->Sides = AnatomySides::One;
+        ASSERT_TRUE(Body->Editing.Begin());
+        Body->CommitPart(*Body->PickedPart(), [&](AnatomyPart& part) { part.Joint = joint; });
+        Body->Sides = AnatomySides::Both;
+        Show();
+    };
+    AnatomyJoint oval = Part("thigh_l").Joint;
+    oval = RoundCone(oval.Kind == AnatomyJointKind::Cone ? oval.Axis : LiesAlong(Part("thigh_l")), 0.0f, 0.0f,
+                     ToRadians(30.0f));
+    oval.SwingAcross = ToRadians(15.0f);
+
+    // Ten degrees apart, then one of them round.
+    for (const bool round : { false, true })
+    {
+        SCOPED_TRACE(round);
+        AnatomyJoint other = MirroredJoint(oval, left, right);
+        SetOvalTurn(other, OvalTurnOf(other) + ToRadians(10.0f));
+        if (round)
+            other.SwingAcross = other.Swing;
+        set("thigh_l", oval);
+        set("thigh_r", other);
+        Pick("thigh_l");
+        Show();
+        ASSERT_EQ(On->Part.Act("widen", "widen", {}), PropertyEditResult::Applied);
+        Show();
+        EXPECT_TRUE(TurnsAlike(MirroredJoint(Part("thigh_r").Joint, right, left), Part("thigh_l").Joint));
+        EXPECT_EQ(Part("thigh_r").Joint.Swing, Part("thigh_l").Joint.Swing);
+        EXPECT_EQ(Part("thigh_r").Joint.SwingAcross, Part("thigh_l").Joint.SwingAcross);
+        EXPECT_TRUE(Body->Reading().Problems.empty()) << "each side's clips are allowed";
+    }
+
+    // About another axis there is no width of the one that is a width of the other.
+    AnatomyJoint apart = MirroredJoint(oval, left, right);
+    apart.Axis = Quatf::FromAxisAngle(apart.Toward, ToRadians(20.0f)).RotateVector(apart.Axis);
+    set("thigh_l", oval);
+    set("thigh_r", apart);
+    Pick("thigh_l");
+    Show();
+    ASSERT_EQ(On->Part.Act("widen", "widen", {}), PropertyEditResult::Applied);
+    Show();
+    EXPECT_NE(Part("thigh_r").Joint.Swing, Part("thigh_l").Joint.Swing);
+    EXPECT_FALSE(TurnsAlike(MirroredJoint(Part("thigh_r").Joint, right, left), Part("thigh_l").Joint));
 }
 
 TEST_F(AnatomyLensTest, AChangeMirroredPastTheMostShapesIsRefusedWholeAndSaid)

@@ -36,6 +36,10 @@ struct PlacedJoint
     Vec3d Zero;
     Vec3d Lies;        // where it lies now
     float Turn = 0.0f; // now, about the axis
+    Vec3d Scale = Vec3d::One(); // of the bone's frame
+    // Of the part's first shape, in metres: how far it goes from the joint along itself, and how thick it is.
+    float Reach = 0.0f;
+    float Girth = 0.0f;
 };
 // None for a part that is held by nothing, or by one the skeleton has no bone for.
 [[nodiscard]] std::optional<PlacedJoint> PlaceJoint(const PosedCharacter& posed, const AnatomyReading& reading,

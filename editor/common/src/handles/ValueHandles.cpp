@@ -77,18 +77,28 @@ std::vector<HandleMarks> ValueHandles::Publish()
     if (IsChanging() && HandleKeyed(handles, Changing.Key) == nullptr)
         Cancel();
     std::vector<HandleMarks> marks;
+    Pointed = IsChanging() ? Changing.Key : std::string{};
     if (handles.empty())
         return marks;
     for (const HandleView& view : Views())
+    {
+        if (const ValueHandle* hot = HotIn(view, handles))
+            Pointed = hot->Key;
         marks.push_back(MarksIn(view, handles));
+    }
     return marks;
+}
+
+const ValueHandle* ValueHandles::HotIn(const HandleView& view, std::span<const ValueHandle> handles) const
+{
+    const bool hovers = Now == Phase::Resting && PointerView == view.Id;
+    return hovers ? KnobUnder(handles, view.Projection, Pointer) : HandleKeyed(handles, Changing.Key);
 }
 
 HandleMarks ValueHandles::MarksIn(const HandleView& view, std::span<const ValueHandle> handles) const
 {
     HandleMarks marks{ .Viewport = view.Id, .Strokes = {}, .Knobs = {}, .Readouts = {} };
-    const bool hovers = Now == Phase::Resting && PointerView == view.Id;
-    const ValueHandle* hot = hovers ? KnobUnder(handles, view.Projection, Pointer) : HandleKeyed(handles, Changing.Key);
+    const ValueHandle* hot = HotIn(view, handles);
     for (const ValueHandle& handle : handles)
     {
         const std::optional<Vec3d> knob = HandleKnobPoint(handle.Shape, view.Projection);

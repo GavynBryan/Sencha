@@ -43,7 +43,7 @@ struct AnatomySoundnessTest : ::testing::Test, AnatomyStudio
         if (!part)
             return;
         const std::vector<ValueHandle> handles =
-            HandlesOfPart(*Body->Posed(), Body->Reading(), *part, Body->PickedShape(), {});
+            HandlesOfPart(*Body->Posed(), Body->Reading(), *part, Body->PickedShape(), View(), {});
         if (handles.empty() || !Body->Editing.Begin())
             return;
         AnatomyJoint shut = Parts().Parts[*part].Joint;

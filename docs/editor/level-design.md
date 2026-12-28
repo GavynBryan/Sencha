@@ -426,12 +426,12 @@ the hinge edge of a door, and turn it so that its arrow (its up) is the axis. Th
   hangs from it swings for a minute. Start with half its kilograms times the metres it hangs below the joint: a 5 kg
   lamp half a metre down takes 1.25 and is still in about 4 seconds. Too much holds it off straight.
 - **Drawn**: a cross where it stands, the axis, a line to each end, a hinge's limits as an arc
-  from where zero is, a slider's as a track, a swing and twist joint's lean as a cone, round or oval, and a
-  distance joint's or a pulley's rope.
+  from where zero is, a slider's as a track, a swing and twist joint's lean as two flat fans crossing at it, one
+  for each width of the cone, and a distance joint's or a pulley's rope.
 - **Handles**: a hinge's two limits turn and a slider's two slide, each on its own side of zero. A
-  swing and twist joint's cone has a knob on its rim for each width: the one to the joint's right sets
-  **Lean left and right**, the one ahead of it **Lean forward and back**. Turn the joint to turn the
-  oval. Its twist limits are rows.
+  swing and twist joint's cone has a knob on each fan: the one to the joint's right sets **Leans side to
+  side**, the one ahead of it **Leans forward and back**, in the joint's own directions. The fans are edges until a
+  knob is pointed at: its fan is filled and the other is not drawn. Turn the joint to turn the cone. Its twist limits are rows.
 - **Validation** warns when no joint would be made: both ends the same thing, neither able to
   move, an end that is a brush or has no collider, or limits no joint can have. It also warns when
   a portal stands between the joint and an end of the same document, and when an end names something

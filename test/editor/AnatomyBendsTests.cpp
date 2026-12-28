@@ -4,6 +4,7 @@
 
 #include "authoring/AnatomyBends.h"
 #include "authoring/AnatomyFit.h"
+#include "authoring/AnatomyNames.h"
 #include "authoring/AnatomyProblems.h"
 
 #include <math/Angle.h>
@@ -215,6 +216,44 @@ TEST(AnatomyProblems, AWidenedConeStaysRoundIfItWasAndAnOvalMovesTheWidthThatCos
     EXPECT_LT(ToDegrees(widened.Swing + widened.SwingAcross), 70.0f + 60.0f);
     EXPECT_EQ(WideningTexts(oval, widened).size(), 2u);
     EXPECT_EQ(WidenedTo(widened, everyWay), widened) << "once is enough";
+}
+
+TEST(AnatomyProblems, AnOvalIsWidenedAsFarAsHalfATurnWhereThatCostsTheLeast)
+{
+    constexpr float kQuarter = 0.5f * std::numbers::pi_v<float>;
+    const auto leaning = [](std::vector<AxisLean> leans) { return UsedBend{ .Leans = OutermostOf(leans) }; };
+    AnatomyJoint wide = RoundCone(Vec3d::Up(), 0.0f, 0.0f, ToRadians(180.0f));
+    wide.SwingAcross = ToRadians(40.0f);
+    const AnatomyJoint crosswise = WidenedTo(wide, leaning({ { .Angle = ToRadians(60.0f), .Way = kQuarter } }));
+    EXPECT_NEAR(ToDegrees(crosswise.Swing), 180.0f, 0.1f);
+    EXPECT_NEAR(ToDegrees(crosswise.SwingAcross), 60.0f, 0.1f);
+
+    // All but end over end, where each degree short of half a turn costs several the other way.
+    wide.Swing = ToRadians(170.0f);
+    const UsedBend over = leaning({ { .Angle = ToRadians(178.0f), .Way = ToRadians(1.0f) } });
+    const AnatomyJoint widened = WidenedTo(wide, over);
+    EXPECT_NEAR(ToDegrees(widened.Swing), 180.0f, 0.1f);
+    EXPECT_LT(ToDegrees(widened.SwingAcross), 100.0f);
+    EXPECT_FALSE(PastLimitsOf(widened, over).Lean);
+}
+
+TEST(AnatomyNames, AConesWidthsAreCalledByTheWayTheCharacterLeansInThem)
+{
+    const auto named = [](const Vec3d& axis, const Vec3d& toward) {
+        const LeanNames names = LeanNamesOf(Quatf::Identity(), { .Axis = axis, .Toward = toward });
+        return std::pair{ std::string(names.Toward), std::string(names.Across) };
+    };
+    using Names = std::pair<std::string, std::string>;
+    EXPECT_EQ(named(Vec3d::Right(), Vec3d::Up()), (Names{ "up and down", "forward and back" })) << "an arm held out";
+    EXPECT_EQ(named(Vec3d::Down(), Vec3d::Right()), (Names{ "side to side", "forward and back" })) << "a thigh";
+    EXPECT_EQ(named(Vec3d::Down(), Vec3d(1.0f, 0.0f, 1.0f).Normalized()),
+              (Names{ "forward and back", "side to side" }))
+        << "turned half way between, and still two names";
+
+    // The joint is written in its bone, and the words are the character's.
+    const Quatf bone = Quatf::FromAxisAngle(Vec3d::Up(), 0.5f * std::numbers::pi_v<float>);
+    EXPECT_EQ(std::string(LeanNamesOf(bone, { .Axis = Vec3d::Down(), .Toward = Vec3d::Right() }).Toward),
+              "forward and back");
 }
 
 TEST(AnatomyBends, AnOvalIsTurnedByHowFarItIsFromThePlainWay)

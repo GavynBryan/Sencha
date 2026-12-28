@@ -53,7 +53,7 @@ HandleShape LeanFromUp(const Transform3f& object, const Vec3d& toward, const Rea
 {
     return AngleFan{ .Apex = object.Position, .Axis = object.Up(), .Across = toward,
                      .EdgeLength = kJointLimitRadius, .Side = reading.Side, .Value = reading.Value,
-                     .Smallest = 0.0f, .Largest = 180.0f };
+                     .Smallest = 0.0f, .Largest = 180.0f, .Outlined = false };
 }
 
 HandleShape LeanToTheRight(const Transform3f& object, const Reading& reading)
@@ -173,6 +173,10 @@ PropertyHandles::PropertyHandles(EditorWorkspace& workspace, ComponentPropertySo
 void PropertyHandles::Publish()
 {
     Workspace.Interaction.Overlay.Handles = Edits.Publish();
+    // What the pointed knob changes is shown by the component that draws it.
+    const std::string& key = Edits.PointedKey();
+    const auto rule = std::ranges::find_if(Rules, [&](const ResolvedRule& one) { return key.ends_with("/" + one.Key); });
+    Workspace.Affordances->PointAt(rule != Rules.end() ? rule->Field->Name : std::string_view{});
 }
 
 std::vector<HandleView> PropertyHandles::Views() const

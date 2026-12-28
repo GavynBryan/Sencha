@@ -1,5 +1,6 @@
 #include "authoring/AnatomyStageTool.h"
 
+#include "authoring/AnatomyActs.h"
 #include "authoring/AnatomyAuthoring.h"
 #include "authoring/AnatomyChanges.h"
 #include "authoring/AnatomyDrawing.h"
@@ -97,9 +98,9 @@ std::vector<ValueHandle> AnatomyStageTool::PartHandles()
 {
     const std::optional<PosedCharacter> posed = Body.Posed();
     const std::optional<std::size_t> part = Body.PickedPart();
-    if (!posed || !part)
+    if (!posed || !part || !View)
         return {};
-    return HandlesOfPart(*posed, Body.Reading(), *part, Body.PickedShape(),
+    return HandlesOfPart(*posed, Body.Reading(), *part, Body.PickedShape(), *View,
                          [this, part = *part](std::function<void(AnatomyPart&, float)> set)
                              -> std::unique_ptr<IValueEditTransaction<float>> {
                              if (!Body.Editing.Begin())
@@ -118,18 +119,22 @@ void AnatomyStageTool::Show(const PixelProjection& view, AnimationStageMarks& ma
         (void)Cancel();
         return;
     }
+    // Asked first: what a pointed knob changes is shown, and nothing under it is lit or offered.
+    const std::vector<HandleMarks> handles = Handles.Publish();
     ShowBody(*posed, view, marks);
     if (const std::optional<std::size_t> picked = Body.PickedPart())
         ShowJoint(*posed, *picked, view, marks);
-    ShowHandles(view, marks);
-    Hanging.Show(*posed, view, marks);
+    const bool onJoint = JointKnobOfKey(Handles.PointedKey()).has_value();
+    ShowHandles(handles, onJoint, view, marks);
+    if (!onJoint)
+        Hanging.Show(*posed, view, marks);
 }
 
 std::optional<AnatomyHit> AnatomyStageTool::PointedAt(const PosedCharacter& posed, const PixelProjection& view)
 {
     if (Hanging.Onto())
         return AnatomyHit{ .What = AnatomyHit::Kind::Part, .Index = *Hanging.Onto() };
-    if (!Pointer || Handles.IsChanging() || Hanging.IsHeld())
+    if (!Pointer || !Handles.PointedKey().empty() || Handles.IsChanging() || Hanging.IsHeld())
         return std::nullopt;
     return Body.HitUnder(posed, view.RayThroughPixel(*Pointer));
 }
@@ -138,10 +143,15 @@ void AnatomyStageTool::ShowBody(const PosedCharacter& posed, const PixelProjecti
 {
     const std::optional<AnatomyHit> pointed = PointedAt(posed, view);
     const AnatomyKeeping* offer = pointed ? Body.OfferAt(*pointed) : nullptr;
-    DrawnBody{ .Posed = posed, .Reading = Body.Reading(), .Picked = Body.PickedPart(),
+    const std::optional<std::size_t> picked = Body.PickedPart();
+    DrawnBody{ .Posed = posed, .Reading = Body.Reading(), .Picked = picked,
                .PickedShape = Body.PickedShape(), .Pointed = pointed,
                .Offered = offer != nullptr && offer->HasRoom ? GhostsAmong(*offer, Body.Reading(), Body.Character())
-                                                             : std::vector<std::size_t>{} }
+                                                             : std::vector<std::size_t>{},
+               .Across = picked ? PartDoneWith(Body.Character(), Body.Reading().Body, *picked, Body.Sides)
+                                : std::nullopt,
+               // So that the part and where it would stop are all there is to see.
+               .Alone = JointKnobOfKey(Handles.PointedKey()).has_value() }
         .Draw(view, marks);
     if (pointed && Pointer)
         ShowOffer(posed, view, *pointed, marks);
@@ -167,25 +177,32 @@ void AnatomyStageTool::ShowJoint(const PosedCharacter& posed, std::size_t part, 
     const std::optional<PlacedJoint> joint = PlaceJoint(posed, Body.Reading(), part);
     if (!joint)
         return;
+    const AnatomyReading& reading = Body.Reading();
+    const AnatomyPart& at = reading.Body.Parts[part];
     const std::vector<NamedStrokes> named =
-        DrawJoint(*joint, Body.Reading().Body.Parts[part].Joint, Body.Reading().Used[part], Body.Character().Moments, view,
-                  marks);
-    if (!Pointer || Handles.IsChanging() || Hanging.IsHeld())
+        DrawJoint({ .Joint = *joint, .Part = at, .Used = reading.Used[part], .Moments = Body.Character().Moments,
+                    .Leans = LeanNamesOf(Body.Character().Bound[*reading.Bones[part]].Rotation, at.Joint),
+                    .Pointed = JointKnobOfKey(Handles.PointedKey()) },
+                  view, marks);
+    // A pointed knob says what it does, and that is enough.
+    if (!Pointer || !Handles.PointedKey().empty() || Hanging.IsHeld())
         return;
     if (const NamedStrokes* under = StrokesUnder(named, view, marks, *Pointer))
         marks.Labels.push_back({ .At = *Pointer, .Text = under->Says, .Warns = under->Warns });
 }
 
-void AnatomyStageTool::ShowHandles(const PixelProjection& view, AnimationStageMarks& marks)
+void AnatomyStageTool::ShowHandles(std::span<const HandleMarks> handles, bool hotAlone, const PixelProjection& view,
+                                   AnimationStageMarks& marks)
 {
-    for (const HandleMarks& handles : Handles.Publish())
+    for (const HandleMarks& shown : handles)
     {
-        marks.Strokes.insert(marks.Strokes.end(), handles.Strokes.begin(), handles.Strokes.end());
-        for (const HandleMarks::Knob& knob : handles.Knobs)
-            if (const std::optional<ProjectedPoint> at = view.WorldToPixel(knob.World))
+        if (!hotAlone)
+            marks.Strokes.insert(marks.Strokes.end(), shown.Strokes.begin(), shown.Strokes.end());
+        for (const HandleMarks::Knob& knob : shown.Knobs)
+            if (const std::optional<ProjectedPoint> at = view.WorldToPixel(knob.World); at && (knob.Hot || !hotAlone))
                 marks.Dots.push_back({ .Centre = at->Pixel, .Radius = EditorUi::Px(kKnobDp), .Selected = knob.Hot,
                                        .OfAngle = knob.OfAngle });
-        for (const HandleMarks::Readout& readout : handles.Readouts)
+        for (const HandleMarks::Readout& readout : shown.Readouts)
             if (const std::optional<ProjectedPoint> at = view.WorldToPixel(readout.World))
                 marks.Labels.push_back({ .At = at->Pixel, .Text = readout.Text });
     }

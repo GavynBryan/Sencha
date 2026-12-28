@@ -53,6 +53,18 @@ struct SwingLimit
     float Across = 0.0f;
 };
 
+// One of a cone's two widths.
+enum class ConeWidth
+{
+    Toward,
+    Across,
+};
+
+[[nodiscard]] inline float WidthOf(const SwingLimit& limit, ConeWidth width)
+{
+    return width == ConeWidth::Toward ? limit.Toward : limit.Across;
+}
+
 // A lean as a point of the plane a SwingLimit is an ellipse in: half a turn any way is on the unit circle.
 [[nodiscard]] inline Vec2d HalfSinesOf(const AxisLean& lean)
 {

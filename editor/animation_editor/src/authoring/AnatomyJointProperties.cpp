@@ -2,6 +2,7 @@
 
 #include "authoring/AnatomyAuthoring.h"
 #include "authoring/AnatomyChanges.h"
+#include "authoring/AnatomyCharacter.h"
 #include "authoring/AnatomyNames.h"
 #include "authoring/AnatomyNumberEdits.h"
 
@@ -19,6 +20,8 @@ namespace
 {
 constexpr std::string_view kTurn = "turn.";
 constexpr double kMostDegrees = 180.0;
+constexpr std::string_view kLean = "lean";
+constexpr std::string_view kLeanAcross = "lean_across";
 
 struct BendChoice
 {
@@ -79,8 +82,9 @@ constexpr JointAngle LimitAngle(std::string_view key, std::string_view label, bo
 }
 
 constexpr std::array<JointAngle, 5> kAngles{ {
-    LimitAngle<&AnatomyJoint::Swing>("lean", "Leans, degrees", IsCone, 0.0, kMostDegrees),
-    LimitAngle<&AnatomyJoint::SwingAcross>("lean_across", "Leans crosswise, degrees", IsCone, 0.0, kMostDegrees),
+    // A cone's two widths are called by the way they lean.
+    LimitAngle<&AnatomyJoint::Swing>(kLean, "", IsCone, 0.0, kMostDegrees),
+    LimitAngle<&AnatomyJoint::SwingAcross>(kLeanAcross, "", IsCone, 0.0, kMostDegrees),
     { "oval", "Oval turned, degrees", IsOval, OvalTurnOf, SetOvalTurn, -kMostDegrees, kMostDegrees },
     LimitAngle<&AnatomyJoint::MinTurn>("min", "Turns back to, degrees", Turns, -kMostDegrees, 0.0),
     LimitAngle<&AnatomyJoint::MaxTurn>("max", "Turns on to, degrees", Turns, 0.0, kMostDegrees),
@@ -101,14 +105,21 @@ AnatomyNumberChange AngleNumber(std::string_view key, std::string_view value)
     };
 }
 
-PropertyNode AngleNumbers(const AnatomyJoint& joint)
+std::string LabelOf(const JointAngle& angle, const LeanNames& leans)
+{
+    if (angle.Key == kLean || angle.Key == kLeanAcross)
+        return std::format("Leans {}, degrees", angle.Key == kLean ? leans.Toward : leans.Across);
+    return std::string(angle.Label);
+}
+
+PropertyNode AngleNumbers(const AnatomyJoint& joint, const LeanNames& leans)
 {
     PropertyNode numbers = GroupProperty("numbers.joint", "Numbers");
     numbers.Descriptor.Folded = true;
     for (const JointAngle& angle : kAngles)
         if (angle.Means(joint))
             numbers.Children.push_back(NumberProperty(std::string(kTurn) + std::string(angle.Key),
-                                                      std::string(angle.Label), ToDegrees(angle.Read(joint)),
+                                                      LabelOf(angle, leans), ToDegrees(angle.Read(joint)),
                                                       angle.Least, angle.Most, 1.0));
     return numbers;
 }
@@ -180,7 +191,11 @@ std::vector<PropertyNode> AnatomyJointProperties::Nodes() const
                                                                   SpokenPartName(part.Name))));
     nodes.push_back(Bending(part.Joint.Kind));
     if (part.Joint.Kind != AnatomyJointKind::Stiff)
-        nodes.push_back(AngleNumbers(part.Joint));
+    {
+        const std::optional<std::uint16_t> bone = reading.Bones[*picked];
+        nodes.push_back(AngleNumbers(part.Joint, bone ? LeanNamesOf(Body.Character().Bound[*bone].Rotation, part.Joint)
+                                                      : LeanNames{}));
+    }
     return nodes;
 }
 

@@ -22,6 +22,8 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <type_traits>
 #include <unordered_map>
 #include <vector>
@@ -88,6 +90,8 @@ struct EditorComponentContext
     EntityId Entity;
     Transform3f Transform;
     bool Selected = false;
+    // The selected entity's field whose knob the pointer is on or drags, else empty.
+    std::string_view PointedField{};
 };
 
 // What an edit of a shared inspector row makes of every holder at once.
@@ -265,6 +269,7 @@ public:
 
     [[nodiscard]] EditorComponentAdapterRegistry& Registry() { return Adapters; }
     void Build(ViewportAffordanceOutput& output) const;
+    void PointAt(std::string_view field) { PointedField = field; }
     // What the pointer at `point` in `viewport` picks among the proxies and
     // markers, with its distance along `ray` (the ray through `point`).
     [[nodiscard]] std::optional<std::pair<SelectableRef, float>> Pick(
@@ -281,6 +286,7 @@ private:
     void AppendZoneBoundsTarget(ViewportAffordanceOutput& output) const;
 
     mutable std::uint64_t Builds = 0;
+    std::string PointedField;
 
     WorldDocument& World;
     SelectionService& Selection;
