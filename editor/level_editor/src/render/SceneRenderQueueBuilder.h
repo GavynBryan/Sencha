@@ -161,8 +161,8 @@ public:
     [[nodiscard]] const LiveDecals& ShownDecals() const { return Decals; }
     [[nodiscard]] const RenderQueue& MeshQueue() const { return PlacedMeshes; }
 
-    // What the game would show standing still of what is shown since the last Build, which is what pictures of its
-    // rooms are taken of. Gathered when asked for, the brushes only when they changed.
+    // The surfaces of the last Build that the game would draw and that do not move. Pictures of rooms are drawn from
+    // these. Gathered when asked for, the brushes only when they changed.
     struct StillView
     {
         const StillSurfaces& Brushes;
@@ -180,6 +180,9 @@ private:
     void EmitBrushQueue();
     void GatherStillBrushes();
     void GatherStillMeshes();
+    // Calls `onPiece(drawMesh, mesh, placement)` for each solid piece whose mesh is there.
+    template <typename OnPiece>
+    void VisitSolidPieces(const BrushDrawEntity& entity, OnPiece&& onPiece) const;
     // Calls `onDraw(visibleInGame, instance, mesh, slotMaterials)` for each solid piece of a brush and each fluid's surface.
     template <typename OnDraw>
     void VisitBrushDraws(OnDraw&& onDraw) const;
@@ -226,7 +229,7 @@ private:
     FluidSurfaceDraws FluidSurfaces;
     LiveDecals Decals;
     PendingDecal NextDecal;
-    std::vector<ShownMesh> ShownMeshes; // this frame's static ones, the compiled view's among them
+    std::vector<ShownMesh> ShownMeshes; // this frame's static ones, or the compiled view's cooked ones
     std::optional<std::uint64_t> EmittedVersion; // of Draws; none when the brush queue holds something else
     StillSurfaces StillBrushes;
     StillSurfaces StillMeshes;

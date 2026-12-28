@@ -38,6 +38,7 @@
 #include <core/console/ConsoleTypes.h>
 #include <render/CameraProjection.h>
 #include <render/RenderLightCVars.h>
+#include <render/feature/SkyRenderFeature.h>
 #include <render/ViewScratchNeeds.h>
 #include <world/registry/Registry.h>
 
@@ -722,13 +723,13 @@ void EditorRenderFeature::RenderViewportOffscreen(const FrameContext& frame, Edi
     const bool outlining = mask.has_value() && styleImage != UINT32_MAX;
     if (!outlining)
         Targets.NoteOutlineMaskQuiet(viewport.Id);
-    // Nor does a debug channel.
-    const bool gameLook = PreviewPost && ShowsGameLook(viewport)
+    // A debug channel is shown as it is drawn.
+    const bool previewsPost = PreviewPost && ShowsGameLook(viewport)
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
                           && WorldView.DebugViewMode == RenderDebugView::None
 #endif
         ;
-    const PresentationSettings preview = gameLook ? PreviewSettings : PresentationSettings{};
+    const PresentationSettings preview = previewsPost ? PreviewSettings : PresentationSettings{};
     const std::vector<SceneDraw> scene = SceneDrawsFor(viewport, camera);
     const bool depthSampled = target.Display.DepthBindlessIndex != UINT32_MAX
         && std::ranges::any_of(scene, [](const SceneDraw& draw) {
@@ -852,7 +853,7 @@ void EditorRenderFeature::DrawSceneBackground(const FrameContext& local, EditorV
     if (ShowsGameLook(viewport) && viewLights.SkyEnabled)
     {
         Sky.Draw(local, MakeInverseSkyViewProjection(camera.View, camera.Projection),
-                 SkyGradientParams{ .Top = viewLights.AmbientSky, .Bottom = viewLights.AmbientGround });
+                 SkyGradientOf(viewLights));
         return;
     }
     Backdrop.DrawViewport(local, viewport, ViewOutput);

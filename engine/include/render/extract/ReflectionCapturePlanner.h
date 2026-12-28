@@ -62,8 +62,7 @@ private:
         StoragePartitionId Partition;
     };
 
-    // The faces are lit by the lights gathered here.
-    void HashContents(const ReflectedScene& scene);
+    void GatherLightsAndHash(const ReflectedScene& scene);
     void FillFace(const ReflectedScene& scene, const PlacedReflectionVolume& volume, std::uint32_t face,
                   RenderViewFrame& view);
 

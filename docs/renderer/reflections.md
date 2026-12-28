@@ -219,9 +219,10 @@ viewports with them, before the level is ever cooked. An orthographic one shows 
   is loaded anew, which puts every room out of date. While something is dragged about, the room follows a few
   frames behind.
 - **What is in it** is what the game would show standing still of what the viewport shows
-  (`SceneRenderQueueBuilder::StillOnes`): no brush that is not visible in game, nothing hidden in the
-  editor, and, in the compiled view, the cooked meshes with their baked light. What an animation or a script moves is in it, where it
-  stands in the level. Zones shown around the open one are not, nor is anything about to be placed, and neither reflects.
+  (`SceneRenderQueueBuilder::StillOnes`): no brush that is not visible in game, nothing the viewport hides,
+  and, in the compiled view, the cooked meshes with their baked light. What an animation or a script moves is in it, where it
+  stands in the level, and so is a decal about to be placed. A mesh, brush or prefab about to be placed reflects the
+  room and is not in its picture until it is placed. Zones shown around the open one are not in it and do not reflect.
 - **Mirrors show the picture alone.** The frame is not searched, so what stands in the middle of a room is as far out of
   place in a polished floor as [the picture has it](#what-a-surface-shows-of-it). Press Play to see it in its place.
 - **Cost.** A level without a volume gathers nothing. With one, the meshes are gathered every frame and the brushes only when they

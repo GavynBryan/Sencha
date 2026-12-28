@@ -81,9 +81,9 @@ bool BrushDrawSet::Refresh(const EditorScene& scene, BrushBakeCache& bakes, cons
             changed = true;
 
         const BrushBakedRecord& baked = bakes.Ensure(*bakeKey, *evaluated, levelDefault);
-        changed = RebuildIfStale(record, *key, *evaluated, baked, facts) || changed;
+        const bool rebuilt = RebuildIfStale(record, *key, *evaluated, baked, facts);
         const bool visibleInGame = CookSettingsOf(scene.GetRegistry().Components, entity).VisibleInGame;
-        changed = changed || record.VisibleInGame != visibleInGame;
+        changed = changed || rebuilt || record.VisibleInGame != visibleInGame;
         record.VisibleInGame = visibleInGame;
         Scratch.push_back(std::move(record));
         ++position;

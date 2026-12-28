@@ -191,28 +191,33 @@ void SceneRenderQueueBuilder::GatherStillMeshes()
         Decals.AddOnStillMeshes(StillMeshes);
 }
 
+template <typename OnPiece>
+void SceneRenderQueueBuilder::VisitSolidPieces(const BrushDrawEntity& entity, OnPiece&& onPiece) const
+{
+    for (const BrushMeshRun& run : entity.Runs)
+    {
+        const BrushDrawMesh& drawMesh = entity.Meshes[run.MeshIndex];
+        const GpuStaticMesh* mesh = Meshes.Get(drawMesh.Handle);
+        if (mesh == nullptr || drawMesh.Role == BrushRole::Volume)
+            continue;
+        for (const BrushPlacement& placement :
+             std::span(entity.Placements).subspan(run.FirstPlacement, run.PlacementCount))
+            onPiece(drawMesh, *mesh, placement);
+    }
+}
+
 template <typename OnDraw>
 void SceneRenderQueueBuilder::VisitBrushDraws(OnDraw&& onDraw) const
 {
     for (const BrushDrawEntity& entity : Draws.Entities())
-    {
-        for (const BrushMeshRun& run : entity.Runs)
-        {
-            const BrushDrawMesh& drawMesh = entity.Meshes[run.MeshIndex];
-            const GpuStaticMesh* mesh = Meshes.Get(drawMesh.Handle);
-            if (mesh == nullptr || drawMesh.Role == BrushRole::Volume)
-                continue;
-            for (std::uint32_t i = 0; i < run.PlacementCount; ++i)
-            {
-                const BrushPlacement& placement = entity.Placements[run.FirstPlacement + i];
-                MeshDrawInstance instance;
-                instance.Mesh = drawMesh.Handle;
-                instance.WorldMatrix = placement.World;
-                instance.WorldBounds = placement.WorldBounds;
-                onDraw(entity.VisibleInGame, instance, *mesh, drawMesh.SlotMaterials);
-            }
-        }
-    }
+        VisitSolidPieces(entity, [&](const BrushDrawMesh& drawMesh, const GpuStaticMesh& mesh,
+                                     const BrushPlacement& placement) {
+            MeshDrawInstance instance;
+            instance.Mesh = drawMesh.Handle;
+            instance.WorldMatrix = placement.World;
+            instance.WorldBounds = placement.WorldBounds;
+            onDraw(entity.VisibleInGame, instance, mesh, drawMesh.SlotMaterials);
+        });
     for (const FluidSurfaceDraws::Surface& surface : FluidSurfaces.Surfaces())
     {
         const GpuStaticMesh* mesh = Meshes.Get(surface.Baked.Handle);
@@ -240,28 +245,20 @@ void SceneRenderQueueBuilder::RebuildBrushCasters(const EditorDocument& document
     {
         ShadowCasterGatherResult folded;
         StaticMeshHandle firstMesh;
-        for (const BrushMeshRun& run : entity.Runs)
-        {
-            const BrushDrawMesh& drawMesh = entity.Meshes[run.MeshIndex];
-            const GpuStaticMesh* mesh = Meshes.Get(drawMesh.Handle);
-            if (mesh == nullptr || drawMesh.Role == BrushRole::Volume)
-                continue;
-            for (std::uint32_t i = 0; i < run.PlacementCount; ++i)
-            {
-                const BrushPlacement& placement = entity.Placements[run.FirstPlacement + i];
-                const ShadowCasterGatherResult gathered = AppendShadowCasterSections(
-                    drawMesh.Handle, *mesh, drawMesh.SlotMaterials, Materials,
-                    ~0u, placement.World, placement.WorldBounds, BrushCasters);
-                if (gathered.EffectiveSectionMask == 0)
-                    continue;
-                if (!firstMesh.IsValid())
-                    firstMesh = drawMesh.Handle;
-                folded.EffectiveSectionMask |= gathered.EffectiveSectionMask;
-                HashFnv1aValue(folded.MaterialStateHash, gathered.MaterialStateHash);
-                HashFnv1aValue(folded.MaterialStateHash, drawMesh.Handle.ToToken());
-                folded.WorldBounds.ExpandToInclude(gathered.WorldBounds);
-            }
-        }
+        VisitSolidPieces(entity, [&](const BrushDrawMesh& drawMesh, const GpuStaticMesh& mesh,
+                                     const BrushPlacement& placement) {
+            const ShadowCasterGatherResult gathered = AppendShadowCasterSections(
+                drawMesh.Handle, mesh, drawMesh.SlotMaterials, Materials,
+                ~0u, placement.World, placement.WorldBounds, BrushCasters);
+            if (gathered.EffectiveSectionMask == 0)
+                return;
+            if (!firstMesh.IsValid())
+                firstMesh = drawMesh.Handle;
+            folded.EffectiveSectionMask |= gathered.EffectiveSectionMask;
+            HashFnv1aValue(folded.MaterialStateHash, gathered.MaterialStateHash);
+            HashFnv1aValue(folded.MaterialStateHash, drawMesh.Handle.ToToken());
+            folded.WorldBounds.ExpandToInclude(gathered.WorldBounds);
+        });
         if (folded.EffectiveSectionMask == 0)
             continue;
         // Cooked brush cells carry their materials in the mesh, not a set.

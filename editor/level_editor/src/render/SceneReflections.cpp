@@ -9,6 +9,7 @@
 #include <physics/MovedByPhysics.h>
 #include <render/CameraProjection.h>
 #include <render/ReflectionVolumeComponent.h>
+#include <render/feature/SkyRenderFeature.h>
 #include <render/pass/MeshForwardPass.h>
 #include <world/registry/Registry.h>
 
@@ -50,7 +51,7 @@ void SceneReflections::Draw(const RenderFrame& frame, const SceneShown& scene, c
 
 void SceneReflections::Plan(const SceneShown& scene, const ReflectionCapturePace& pace)
 {
-    StillOnes.clear();
+    StillLamps.clear();
     Parts.clear();
     ListVolumes(scene.Document);
     std::vector<const StillSurfaces*> surfaces;
@@ -67,7 +68,7 @@ void SceneReflections::Plan(const SceneShown& scene, const ReflectionCapturePace
         for (const StillSurfaces* some : surfaces)
             some->AppendInView(face.Camera, face.Queue);
     };
-    Planner.Plan({ .Lights = StillOnes,
+    Planner.Plan({ .Lights = StillLamps,
                    .Parts = Parts,
                    .Settings = scene.Queues.Lights(),
                    .Shadows = scene.Shadows,
@@ -95,7 +96,7 @@ void SceneReflections::GatherStillLights(const SceneShown& scene)
     const World& world = scene.Document.GetScene().GetRegistry().Components;
     for (const ForwardLightCandidate& light : scene.Queues.ShownLights())
         if (!IsMovedByPhysics(world, light.Key.Entity))
-            StillOnes.push_back(light);
+            StillLamps.push_back(light);
 }
 
 void SceneReflections::RecordView(const RenderFrame& frame, std::size_t, const RenderViewFrame& view,
@@ -103,7 +104,7 @@ void SceneReflections::RecordView(const RenderFrame& frame, std::size_t, const R
 {
     if (view.Lights.SkyEnabled)
         Passes.Sky.Draw(*frame.Backend, MakeInverseSkyViewProjection(view.Camera.View, view.DirectionProjection),
-                        SkyGradientParams{ .Top = view.Lights.AmbientSky, .Bottom = view.Lights.AmbientGround });
+                        SkyGradientOf(view.Lights));
     const MeshForwardPass::DrawContext surfaces{ .Camera = view.Camera,
                                                  .Lights = view.Lights,
                                                  .Queue = view.Queue,

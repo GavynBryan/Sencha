@@ -85,7 +85,7 @@ namespace EngineConsoleBuiltins
     [[nodiscard]] ShadowResidencyBudgets ReadShadowResidencyBudgets(
         const ConsoleRegistry* registry);
 
-    // render.reflections.faces_per_frame, for both hosts too.
+    // render.reflections.faces_per_frame, for the game and for Kyusu.
     [[nodiscard]] std::uint32_t ReadReflectionFacesPerFrame(const ConsoleRegistry* registry);
 
     // render.profile.mode: writes the parsed mode into `pendingMode`; the

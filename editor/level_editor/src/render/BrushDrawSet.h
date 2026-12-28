@@ -100,7 +100,7 @@ public:
     [[nodiscard]] std::size_t EntityRebuildCount() const { return Rebuilds; }
 
 private:
-    // Whether it was.
+    // Returns whether it rebuilt the record.
     bool RebuildIfStale(BrushDrawEntity& record, const BrushPlacementKey& key, const BrushEvaluated& evaluated,
                         const BrushBakedRecord& baked, const BrushPlacementFacts& facts);
     void RebuildPlacements(BrushDrawEntity& record, const BrushEvaluated& evaluated,

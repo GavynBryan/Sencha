@@ -4930,4 +4930,4 @@ format changes.
 what a host hashed, and its bounds. `ReflectionCaptureFeature` takes the scratch to keep free as a function in place of the
 main view, and logs the volumes without a cube, as `DefaultRenderPipeline` did, which changes size.
 `FitsBesideMainView` is `FitsBeside`, `ScratchNeedsOf` takes a `RenderQueue` too, and `LinkedViewScratchNeeds` gains `Whole`.
-`EngineConsoleBuiltins` gains `ReadReflectionFacesPerFrame`. No save, wire, scene or cooked format changes.
+`EngineConsoleBuiltins` gains `ReadReflectionFacesPerFrame`, and `SkyRenderFeature.h` `SkyGradientOf`. No save, wire, scene or cooked format changes.

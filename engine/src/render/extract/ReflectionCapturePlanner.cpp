@@ -29,7 +29,7 @@ void ReflectionCapturePlanner::Plan(const ReflectedScene& scene, const Reflectio
         return a.Precedence.GoesBefore(b.Precedence);
     });
     if (HasVolumes())
-        HashContents(scene);
+        GatherLightsAndHash(scene);
 
     Placed.clear();
     for (const ListedVolume& volume : Listed)
@@ -46,7 +46,7 @@ void ReflectionCapturePlanner::Plan(const ReflectedScene& scene, const Reflectio
         FillFace(scene, job->Volume, job->FirstFace + index, frame.AddFace());
 }
 
-void ReflectionCapturePlanner::HashContents(const ReflectedScene& scene)
+void ReflectionCapturePlanner::GatherLightsAndHash(const ReflectedScene& scene)
 {
     Lights.Gather(scene.Lights, scene.Shadows);
     const ReflectedSurroundings surroundings{ .Lights = Lights.Gathered(),
@@ -62,7 +62,7 @@ void ReflectionCapturePlanner::FillFace(const ReflectedScene& scene, const Place
     view.Camera = ReflectionFaceCamera(volume.CapturePoint, face);
     view.DirectionProjection = view.Camera.Projection;
 
-    // The view's settings. Select empties it of the view's lights and volumes.
+    // The view's settings. Select empties it of the view's lights and volumes, so AddStill comes after.
     view.Lights = scene.Settings;
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     view.Lights.DebugView = RenderDebugView::None;

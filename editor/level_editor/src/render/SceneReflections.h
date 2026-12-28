@@ -64,7 +64,7 @@ private:
     ReflectionCaptureFrame Captures;
     ReflectionCapturePlanner Planner;
     ReflectionCaptureFeature Feature;
-    std::vector<ForwardLightCandidate> StillOnes;
+    std::vector<ForwardLightCandidate> StillLamps;
     std::vector<ReflectedPart> Parts;
     RenderLightSet LitWithPictures;
     std::uint64_t SeenReloads = 0;
