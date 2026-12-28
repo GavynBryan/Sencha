@@ -24,6 +24,7 @@
 #include <shaders/kMeshForwardVertClipDiscardSpv.h>
 #include <shaders/kMeshForwardVertClipDistanceSpv.h>
 #include <shaders/kMeshForwardVertSpv.h>
+#include <shaders/kMeshPolishedFragSpv.h>
 #include <shaders/kOutlineMaskFragClipDiscardSpv.h>
 #include <shaders/kOutlineMaskFragSpv.h>
 #include <shaders/kOutlineMaskVertClipDiscardSpv.h>
@@ -115,15 +116,33 @@ namespace
     }
 
     // The items come farthest first and each covers what it is drawn over, so the nearest is what stays.
-    GraphicsPipelineDesc MakeMirroredPipeline(ShaderHandle vertexShader, ShaderHandle fragmentShader,
-                                              VkPipelineLayout layout, const FrameContext& frame,
-                                              std::size_t pipelineId, MeshDrawVariant variant)
+    void CoverWithoutDepth(GraphicsPipelineDesc& desc)
     {
-        GraphicsPipelineDesc desc = MakeShadedPipeline(vertexShader, fragmentShader, layout, frame, pipelineId, variant,
-                                                       MeshLayer::Blended);
         desc.DepthTest = false;
         desc.ColorBlend = { ColorBlendAttachmentDesc{} };
-        return desc;
+    }
+
+    // The layer's depth test passes where the depth is equal, so this draws over the same surface; and only as much of
+    // the colour as the decals on it leave to be seen.
+    void AddToUncoveredSurface(GraphicsPipelineDesc& desc)
+    {
+        desc.DepthWrite = false;
+        ColorBlendAttachmentDesc blend{};
+        blend.BlendEnable = true;
+        blend.SrcColor = VK_BLEND_FACTOR_DST_ALPHA;
+        blend.DstColor = VK_BLEND_FACTOR_ONE;
+        blend.SrcAlpha = VK_BLEND_FACTOR_ZERO;
+        blend.DstAlpha = VK_BLEND_FACTOR_ONE;
+        desc.ColorBlend = { blend };
+    }
+
+    [[nodiscard]] bool HasPolishedStage(const RenderQueueItem& item, const MaterialCache& materials)
+    {
+        const Material* material = item.MayBePolished ? materials.Get(item.Material) : nullptr;
+        if (material == nullptr)
+            return false;
+        const MaterialShaderType* shader = materials.Shaders().Get(material->Shader);
+        return shader == nullptr || !shader->PolishedFragmentSpirv.empty();
     }
 
     const char* ShadedPipelineName(MeshLayer layer, std::size_t pipelineId)
@@ -209,13 +228,15 @@ GraphicsPipelineDesc MeshLayerPipelineState(MeshLayer layer, std::size_t pipelin
     GraphicsPipelineDesc desc = MakeMeshPipelineBase({}, VK_NULL_HANDLE);
     desc.DepthTest = true;
     desc.DepthWrite = !drawsOver;
+    desc.ColorBlend = { drawsOver ? PremultipliedOver() : ColorBlendAttachmentDesc{} };
     if (decal)
     {
+        // The alpha goes on saying how much of the surface under it still shows.
+        desc.ColorBlend[0].SrcAlpha = VK_BLEND_FACTOR_ZERO;
         desc.DepthBiasEnable = true;
         desc.DepthBiasConstantAwayFromEye = -OverlayDepthBias::StepsTowardEye;
         desc.DepthBiasSlopeAwayFromEye = -OverlayDepthBias::DecalSlopeTowardEye;
     }
-    desc.ColorBlend = { drawsOver ? PremultipliedOver() : ColorBlendAttachmentDesc{} };
     desc.FragmentSpecializationConstants = {
         ShaderSpecializationConstant{ .Id = 0, .Value = has(kOpaquePipelineUnlitBit) },
         ShaderSpecializationConstant{ .Id = 1, .Value = has(kOpaquePipelineMaskedBit) },
@@ -727,9 +748,14 @@ VkPipeline MeshForwardPass::SelectPipeline(const FrameContext& frame, const Mate
     return pipelines.Get(layer, variant.DrawnInPart, item.Pipeline);
 }
 
+bool MeshForwardPass::CutsWithoutFragmentStage(const RenderQueueItem& item) const
+{
+    return !DrawnClipPlane(item) || ClipMethod == MeshClipMethod::ClipDistance;
+}
+
 bool MeshForwardPass::DrawsWithMaterialShader(const Material& material, const RenderQueueItem& item) const
 {
-    return material.Shader.IsValid() && (!DrawnClipPlane(item) || ClipMethod == MeshClipMethod::ClipDistance);
+    return material.Shader.IsValid() && CutsWithoutFragmentStage(item);
 }
 
 bool MeshForwardPass::HasMirroredStage(const DrawContext& ctx, const RenderQueueItem& item) const
@@ -753,14 +779,15 @@ MeshForwardPass::MaterialShaderFamily* MeshForwardPass::MaterialFamilyOf(const M
         return nullptr;
     if (MaterialShaderFamilies.size() < shaders.Count())
         MaterialShaderFamilies.resize(shaders.Count());
-    return &MaterialShaderFamilies[id.Value - 1];
+    MaterialShaderFamily& family = MaterialShaderFamilies[id.Value - 1];
+    return family.Failed ? nullptr : &family;
 }
 
 VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
                                                    MaterialShaderId id, const RenderQueueItem& item, MeshLayer layer)
 {
     MaterialShaderFamily* const known = MaterialFamilyOf(shaders, id);
-    if (known == nullptr || known->Failed)
+    if (known == nullptr)
         return VK_NULL_HANDLE;
     MaterialShaderFamily& family = *known;
     const MaterialShaderType* const type = shaders.Get(id);
@@ -787,35 +814,65 @@ VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, co
     return pipelines.Get(layer, variant.DrawnInPart, item.Pipeline);
 }
 
-VkPipeline MeshForwardPass::MirroredStagePipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
-                                                  MaterialShaderId id, const RenderQueueItem& item)
+VkPipeline MeshForwardPass::SecondStagePipeline(const FrameContext& frame, SecondStage& stage,
+                                                const SecondStageSource& source, const RenderQueueItem& item)
 {
-    MaterialShaderFamily* const family = MaterialFamilyOf(shaders, id);
-    if (family == nullptr || family->MirroredFailed)
+    if (stage.Failed)
         return VK_NULL_HANDLE;
-    const MaterialShaderType& type = *shaders.Get(id);
-    MeshDrawVariant variant = VariantOf(item);
-    variant.Reflections = ReflectionSource::Rooms;
-    const ShaderHandle vertex = MaterialVertexStage(*family, type, variant.DrawnInPart);
+    const MeshDrawVariant variant{ .DrawnInPart = VariantOf(item).DrawnInPart, .Reflections = ReflectionSource::Rooms };
     const auto build = [&](std::size_t pipelineId) {
-        return BuildNamed(*Pipelines, Device,
-                          MakeMirroredPipeline(vertex, family->MirroredFragment, PipelineLayout, frame, pipelineId,
-                                               variant),
-                          type.Name.c_str());
+        GraphicsPipelineDesc desc = MakeShadedPipeline(source.Vertex, stage.Fragment, PipelineLayout, frame, pipelineId,
+                                                       variant, source.Layer);
+        source.AdjustState(desc);
+        return BuildNamed(*Pipelines, Device, desc, std::string(source.Name).c_str());
     };
-    PipelineVariantSet<kOverOpaquePipelineCount, AttachmentFormatKey>& pipelines =
-        family->MirroredPipelines[variant.DrawnInPart];
-    const bool built = EnsureStage(family->MirroredFragment, type.MirroredFragmentSpirv, type.Name) && vertex.IsValid()
-        && pipelines.Ensure(frame.AttachmentFormats(), build);
+    const bool built = EnsureStage(stage.Fragment, source.FragmentSpirv, source.Name) && source.Vertex.IsValid()
+        && stage.Pipelines.Ensure(source.Layer, variant.DrawnInPart, frame.AttachmentFormats(), build);
     if (!built)
     {
-        family->MirroredFailed = true;
+        stage.Failed = true;
         if (Log != nullptr)
-            Log->Error("The mirrored stage of material shader '{}' did not build; its surfaces mirror nothing but the "
-                       "ambient light", type.Name);
+            Log->Error("A second stage of '{}' did not build; {}", source.Name, source.FailureConsequence);
         return VK_NULL_HANDLE;
     }
-    return pipelines.Get(OverOpaquePipelineIndex(item.Pipeline));
+    return stage.Pipelines.Get(source.Layer, variant.DrawnInPart, item.Pipeline);
+}
+
+VkPipeline MeshForwardPass::MirroredPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
+                                             const Material& material, const RenderQueueItem& item)
+{
+    MaterialShaderFamily* const family = MaterialFamilyOf(shaders, material.Shader);
+    if (family == nullptr)
+        return VK_NULL_HANDLE;
+    const MaterialShaderType& type = *shaders.Get(material.Shader);
+    return SecondStagePipeline(frame, family->Mirrored,
+                               { .Name = type.Name,
+                                 .FragmentSpirv = type.MirroredFragmentSpirv,
+                                 .Vertex = MaterialVertexStage(*family, type, VariantOf(item).DrawnInPart),
+                                 .Layer = MeshLayer::Blended,
+                                 .AdjustState = CoverWithoutDepth,
+                                 .FailureConsequence = "its surfaces mirror nothing but the ambient light" },
+                               item);
+}
+
+VkPipeline MeshForwardPass::PolishedPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
+                                             const Material& material, const RenderQueueItem& item)
+{
+    const std::size_t inPart = VariantOf(item).DrawnInPart;
+    SecondStageSource source{ .Name = "Forward/Polished",
+                              .FragmentSpirv = { kMeshPolishedFragSpv, kMeshPolishedFragSpvWordCount },
+                              .Vertex = ShaderSets[inPart].Vertex,
+                              .Layer = MeshLayer::Opaque,
+                              .AdjustState = AddToUncoveredSurface,
+                              .FailureConsequence = "its surfaces mirror only the pictures of their rooms" };
+    MaterialShaderFamily* const family = MaterialFamilyOf(shaders, material.Shader);
+    if (family == nullptr)
+        return SecondStagePipeline(frame, BuiltInPolished, source, item);
+    const MaterialShaderType& type = *shaders.Get(material.Shader);
+    source.Name = type.Name;
+    source.FragmentSpirv = type.PolishedFragmentSpirv;
+    source.Vertex = MaterialVertexStage(*family, type, inPart);
+    return SecondStagePipeline(frame, family->Polished, source, item);
 }
 
 ShaderHandle MeshForwardPass::MaterialVertexStage(MaterialShaderFamily& family, const MaterialShaderType& type,
@@ -829,11 +886,12 @@ ShaderHandle MeshForwardPass::MaterialVertexStage(MaterialShaderFamily& family, 
     return vertex;
 }
 
-bool MeshForwardPass::EnsureStage(ShaderHandle& stage, const std::vector<std::uint32_t>& spirv,
-                                  const std::string& name) const
+bool MeshForwardPass::EnsureStage(ShaderHandle& stage, std::span<const std::uint32_t> spirv,
+                                  std::string_view name) const
 {
     if (!stage.IsValid())
-        stage = Shaders->CreateModuleFromSpirv(spirv.data(), static_cast<uint32_t>(spirv.size()), name.c_str());
+        stage = Shaders->CreateModuleFromSpirv(spirv.data(), static_cast<uint32_t>(spirv.size()),
+                                               std::string(name).c_str());
     return stage.IsValid();
 }
 
@@ -842,7 +900,8 @@ void MeshForwardPass::ReleaseMaterialShaderFamilies()
     for (const MaterialShaderFamily& family : MaterialShaderFamilies)
     {
         Shaders->Destroy(family.Fragment);
-        Shaders->Destroy(family.MirroredFragment);
+        Shaders->Destroy(family.Mirrored.Fragment);
+        Shaders->Destroy(family.Polished.Fragment);
         for (const ShaderHandle vertex : family.Vertex)
             Shaders->Destroy(vertex);
     }
@@ -1085,14 +1144,50 @@ MeshForwardPass::DrawStats MeshForwardPass::DrawBlended(const FrameContext& fram
 
 MeshForwardPass::DrawStats MeshForwardPass::DrawMirrored(const FrameContext& frame, const DrawContext& ctx)
 {
-    ForgetLastRecording();
     const std::vector<RenderQueueItem>& items = ctx.Queue.Transparent();
     BuildTransparentOrder(items, ctx.Camera.Position, TransparentOrder, TransparentKeys);
-    std::erase_if(TransparentOrder, [&](uint32_t index) { return !HasMirroredStage(ctx, items[index]); });
-    if (PipelineLayout == VK_NULL_HANDLE || TransparentOrder.empty())
+    SecondStageOrder.clear();
+    SecondStageRuns.clear();
+    for (const uint32_t index : TransparentOrder)
+    {
+        if (!HasMirroredStage(ctx, items[index]))
+            continue;
+        SecondStageRuns.push_back({ .First = static_cast<uint32_t>(SecondStageOrder.size()), .Count = 1 });
+        SecondStageOrder.push_back(index);
+    }
+    return DrawSecondStage(frame, ctx, items, &MeshForwardPass::MirroredPipeline);
+}
+
+MeshForwardPass::DrawStats MeshForwardPass::DrawPolished(const FrameContext& frame, const DrawContext& ctx)
+{
+    const SortedMeshLayer opaque = ctx.Queue.SortedOpaque();
+    const bool readable = frame.SceneColorBindless != UINT32_MAX && frame.SceneDepthBindless != UINT32_MAX;
+    const bool showsRooms = RoomReflectionFamily == OnDemandFamilyState::Ready;
+    if (!readable || !showsRooms)
+        return {};
+    SecondStageOrder.clear();
+    SecondStageRuns.clear();
+    for (const RenderQueueRun& run : opaque.Runs)
+    {
+        const std::span<const uint32_t> drawn = opaque.Order.subspan(run.First, run.Count);
+        const RenderQueueItem& first = opaque.Items[drawn.front()];
+        if (!HasPolishedStage(first, ctx.Materials) || !CutsWithoutFragmentStage(first))
+            continue;
+        SecondStageRuns.push_back({ .First = static_cast<uint32_t>(SecondStageOrder.size()), .Count = run.Count });
+        SecondStageOrder.insert(SecondStageOrder.end(), drawn.begin(), drawn.end());
+    }
+    return DrawSecondStage(frame, ctx, opaque.Items, &MeshForwardPass::PolishedPipeline);
+}
+
+MeshForwardPass::DrawStats MeshForwardPass::DrawSecondStage(const FrameContext& frame, const DrawContext& ctx,
+                                                            std::span<const RenderQueueItem> items,
+                                                            PipelineOfMaterial pipelineOf)
+{
+    ForgetLastRecording();
+    if (PipelineLayout == VK_NULL_HANDLE || SecondStageOrder.empty())
         return Stats;
 
-    if (!MirroredFits(Scratch->Room(), RoomKeptForBlended, TransparentOrder.size(), Scratch->GetUniformAlignment()))
+    if (!MirroredFits(Scratch->Room(), RoomKeptForBlended, SecondStageOrder.size(), Scratch->GetUniformAlignment()))
     {
         Scratch->CountPartialGrantAsFailure(ScratchTag::MirroredInstanceData);
         return Stats;
@@ -1101,14 +1196,16 @@ MeshForwardPass::DrawStats MeshForwardPass::DrawMirrored(const FrameContext& fra
     const auto viewUniforms = UploadViewUniforms(frame, ctx, ScratchTag::MirroredViewUniforms);
     if (!viewUniforms.has_value())
         return Stats;
-    const uint32_t streamed = BindInstanceStream(frame, ScratchTag::MirroredInstanceData, items, TransparentOrder);
+    const uint32_t streamed = BindInstanceStream(frame, ScratchTag::MirroredInstanceData, items, SecondStageOrder);
     BindFrameState(frame, *viewUniforms);
-    for (uint32_t position = 0; position < streamed; ++position)
+    for (const RenderQueueRun& run : SecondStageRuns)
     {
-        const RenderQueueItem& item = items[TransparentOrder[position]];
+        if (run.First + run.Count > streamed)
+            break;
+        const RenderQueueItem& item = items[SecondStageOrder[run.First]];
         const Material& material = *ctx.Materials.Get(item.Material);
-        SubmitItem(frame, ctx, item, material,
-                   MirroredStagePipeline(frame, ctx.Materials.Shaders(), material.Shader, item), position, 1);
+        const VkPipeline pipeline = (this->*pipelineOf)(frame, ctx.Materials.Shaders(), material, item);
+        SubmitItem(frame, ctx, item, material, pipeline, run.First, run.Count);
     }
     return FinishRecording();
 }
@@ -1128,6 +1225,16 @@ SceneReads MeshForwardPass::BlendedReadsOfScene(const RenderQueue& queue, const 
     return reads;
 }
 
+SceneReads MeshForwardPass::PolishedReadsOfScene(const RenderQueue& queue, const MaterialCache& materials,
+                                                 const RenderLightSet& lights)
+{
+    if (queue.MayBePolishedCount() == 0 || !lights.NeedsReflectionPipelines || DrawsDebugView(lights))
+        return {};
+    const bool any = std::ranges::any_of(
+        queue.Opaque(), [&](const RenderQueueItem& item) { return HasPolishedStage(item, materials); });
+    return { .Depth = any, .Color = any };
+}
+
 void MeshForwardPass::Teardown()
 {
     if (Shaders != nullptr)
@@ -1136,7 +1243,9 @@ void MeshForwardPass::Teardown()
         for (std::size_t inPart = 0; inPart < kClipVariantCount; ++inPart)
             DestroyShaders(inPart);
         DestroyLightImageShaders();
+        Shaders->Destroy(BuiltInPolished.Fragment);
     }
+    BuiltInPolished = {};
     ShaderSets = {};
     LightImageShaderSets = {};
     DrawnInPartFamily = OnDemandFamilyState::NotBuilt;

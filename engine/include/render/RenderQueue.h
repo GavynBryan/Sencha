@@ -84,6 +84,7 @@ struct RenderQueueItem
     float CameraDepth = 0.0f;
     ShaderPassId Pass = ShaderPassId::ForwardOpaque;
     OpaquePipelineId Pipeline = OpaquePipelineId::StandardLitBack;
+    bool MayBePolished = false; // follows from the material, as the two above do
     // Bindless slot of the zone's baked-lighting atlas, or UINT32_MAX when the
     // item has none. Uniform per draw, so it joins the run-merge equality test
     // (the same mesh resident in two zones must not share one run).
@@ -126,6 +127,7 @@ struct RenderQueueItem
         Material = handle;
         Pass = ResolveMaterialPass(material);
         Pipeline = SelectOpaquePipeline(material);
+        MayBePolished = ::MayBePolished(material);
     }
 };
 
@@ -217,6 +219,9 @@ public:
     [[nodiscard]] bool CutAtOpening(const ApertureFrame& opening);
     [[nodiscard]] std::span<const OpeningCut> OpeningCuts() const { return Cuts; }
 
+    // How many opaque items since Reset may mirror what is on screen.
+    [[nodiscard]] std::size_t MayBePolishedCount() const { return MayBePolishedItems; }
+
     // Whether an item since Reset is drawn in part, and so needs the pipelines that discard.
     [[nodiscard]] bool HasItemsDrawnInPart() const { return ItemsDrawnInPart; }
 
@@ -244,6 +249,7 @@ private:
     std::vector<uint32_t> TouchedOpaque;
     std::vector<uint32_t> TouchedDecals;
     std::vector<uint32_t> TouchedTransparent;
+    std::size_t MayBePolishedItems = 0;
     bool ItemsDrawnInPart = false;
     bool LinksActiveThisFrame = false;
 };

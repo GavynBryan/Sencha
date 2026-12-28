@@ -327,7 +327,7 @@ names the mesh, and the log says when no refused mesh is left and how many there
 ## Golden figures
 
 `test/render_golden/GoldenImageTests.cpp` draws these. The first five and `decal_overdraw` are decals placed in the level
-`golden_decals`, under its baked light. The three on links are laid by the test's host
+`golden_decals`, under its baked light. Those on links and on the polished floor are laid by the test's host
 (`test/fixtures/render_host/DecalFigure.cpp`), for it lays their links and walls too. The marks are left by it as well
 (`MarkFigure.cpp`).
 
@@ -349,6 +349,8 @@ names the mesh, and the log says when no refused mesh is left and how many there
 - `decal_far_out`: a sign across the side of an opening in a tilted wall 2 km from the origin. Stripes in it mean
   the depth bias does not cover the rounding of positions that far out.
 - `decal_through_link`: `linked_head_on` with a sign on the far room's back wall.
+- `decal_on_polished_floor`: a sign flat on a floor that mirrors the block and the wall behind it. Reflections across
+  its paint, brighter or darker, mean what is added to the floor does not heed what the decal covers.
 - `marks_wall`: dents left by play beside a link's opening: a pile of three with the newest and smallest on top, one half faded
   and one nearly gone, one that ends at the wall's edge. A pile in another order means marks sort by something other than
   their age; five as dark as one another, that opacity does not reach the shader.

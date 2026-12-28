@@ -227,7 +227,7 @@ namespace EngineConsoleBuiltins
             .CurrentValue = true,
             .Flags = CVarFlags::Archive,
             .Help = "Whether a surface such as a fluid's bends what is seen through it. A frame with one in view "
-                    "copies its scene once for it.",
+                    "copies its scene once for it, which what mirrors the screen reads too: off, nothing does.",
             .Source = { "renderer defaults" },
         });
 
@@ -266,6 +266,17 @@ namespace EngineConsoleBuiltins
             .Flags = CVarFlags::Archive,
             .Help = "Whether a fluid mirrors what is on screen, moving things included, before the picture of the "
                     "room. Needs render.refraction, whose copy of the scene it reads.",
+            .Source = { "renderer defaults" },
+        });
+        registry.RegisterCVar({
+            .Name = "render.reflections.polished_on_screen",
+            .Owner = "engine",
+            .Type = CVarType::Bool,
+            .DefaultValue = true,
+            .CurrentValue = true,
+            .Flags = CVarFlags::Archive,
+            .Help = "Whether polished floors, tiles and metal mirror what is on screen, moving things included, before "
+                    "the picture of the room. Needs render.refraction, whose copy of the scene it reads.",
             .Source = { "renderer defaults" },
         });
         registerRenderDouble("render.light_images.max", static_cast<double>(kMaxLightImages),

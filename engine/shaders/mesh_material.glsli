@@ -152,7 +152,8 @@ void DiscardInsideOpenings()
 }
 
 // Every mesh colour goes through here: nothing is drawn inside an opening, and a blended colour is
-// premultiplied. Glass glows whatever its coverage; a decal's alpha covers its glow too.
+// premultiplied. Glass glows whatever its coverage; a decal's alpha covers its glow too. The alpha an opaque surface
+// leaves says how much of it shows, which its decals then lower.
 vec4 MeshOutput(vec3 surface, vec3 emission, float alpha)
 {
     DiscardInsideOpenings();
@@ -160,5 +161,5 @@ vec4 MeshOutput(vec3 surface, vec3 emission, float alpha)
         return vec4((surface + emission) * alpha, alpha);
     if (MATERIAL_COMPOSITE == kCompositeBlended)
         return vec4(surface * alpha + emission, alpha);
-    return vec4(surface + emission, alpha);
+    return vec4(surface + emission, 1.0);
 }
