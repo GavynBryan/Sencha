@@ -187,7 +187,7 @@ A run whose recording is not whole is neither kept nor passed: nothing can be he
 | `rehearsal/RehearsalStage` | One run of a rehearsal: a World of stand-ins (`PreviewWorld`), the game's graph system, and a recorder |
 | `rehearsal/RehearsedVerbs`, `RehearsedQueries` | What is behind every verb and query there |
 | `rehearsal/RehearsalScript`, `LogicRehearsal` | What was done to the graph, and the clock that runs it. It is a `PlayRecordingFeed`, so the replay shows it as it shows a game's |
-| `rehearsal/RehearsalOverviewSection`, `RehearsalHappeningsSection`, `RehearsalDecisionsSection` | The card's three sections |
+| `rehearsal/RehearsalOverviewSection`, `RehearsalHappeningsSection`, `RehearsalDecisionsSection`, `RehearsalProgressSection`, `RehearsalCastSection` | The card's sections, in their order |
 | `rehearsal/KeptRehearsal`, `RehearsalCheck` | A rehearsal as a file, and whether it still goes that way |
 | `rehearsal/LogicRehearsalDesk` | Those behind the workspace's actions. It needs no window |
 | `KairoWorkspace` | Those on a window |
