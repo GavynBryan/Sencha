@@ -431,6 +431,7 @@ section 9. Older saves load as they are.
 *Debt removed:* responses keep their cooldowns as absolute ticks that no save holds, so quitting and loading
 clears them. Time left is written one way, for both. Settles that part of "System memory with no saved form".
 *Test:* for each fixture, save and load **at every tick**. Nothing is skipped and nothing is given twice.
+*Done.* `docs/gameplay/logic-graphs.md`, "Remembering".
 
 **7. The missing words.**
 
@@ -446,6 +447,7 @@ Asking a provider about a hold answers yes or no today (`VerbDispatcher::LeaseHo
 go. It becomes held, completed or failed, for every provider.
 *Debt removed:* each provider's own way of ending a dead holder's holds becomes one. Settles "One holder-death
 rule for lease providers" and the navigation events entry.
+*Done.* `docs/gameplay/authored-api.md` and `docs/navigation/runtime.md`.
 
 ### Content
 
@@ -456,6 +458,8 @@ engine is wrong and is fixed before the editor starts.
 `docs/plans/physics-overhaul.md`; if that has not landed, this part waits for it in `docs/deferred.md`, and the ticket names the
 game's own C++ that its graphs replace before it starts.
 *Tests:* played through headless; dying, leaving by a portal, and loading in every state.
+*Done.* Loss Function's graph playground, `scripts/graph-playground.sh` there. The gate in `use_playground` waits in
+`docs/deferred.md`.
 
 ### The engine again
 
@@ -468,6 +472,7 @@ from ticket 5.
 from the baseline.
 *Depends on:* a gate moved by a joint shows on clients only after Stage 4 of
 `docs/plans/physics-overhaul.md`, which replicates bodies.
+*Done.* `docs/gameplay/logic-graphs.md`, "On other machines".
 
 ### Kyusu
 
@@ -476,16 +481,19 @@ from the baseline.
 `SetVerbSequenceValue` is 43, `ArgumentValue` 30) and `AbilityArguments.cpp` (`CommitEdit` is 34). One editor
 serves responses, abilities and graphs. Settles "Response inspector: query sources and picking entities in
 the view" and "Component fields holding an entity reference".
+*Done.* `docs/gameplay/logic-graphs.md`, "Editing a graph".
 
 **11. Boxes and arrows, once.** A shared map: boxes, labelled arrows, pan, zoom, select, drag, undo. It knows
 nothing of graphs or enemies. The enemy state map (`docs/plans/enemy-behaviour.md`, 6.5) uses it too. Lines
 become an element Shoji draws, as it draws sectors.
 *Debt removed:* the animation workspace draws its plots as bars because Shoji has no line; they become plots.
+*Done.* `docs/editor/boxes-and-arrows.md`; the line is in `docs/ui/architecture.md`, "Vector shapes".
 
 **12. The Kairo workspace.** States as boxes, exits as arrows, and inside a state its
 flows: steps joined by wires, on ticket 11's map. A step reads as a sentence ("Hold *Gate* shut").
 *Debt removed:* `AbilityConditionText` (21) puts conditions into words for abilities alone. One writer puts
 any step or condition into words, for all three.
+*Done.* `docs/editor/kairo-workspace.md`.
 
 **13. Replay, then rehearse.** *Replay* opens a play session's history on the map. *Rehearse* runs a graph with
 no level: fire its events, answer its questions, step time. It is the real runtime driven as the fixtures
@@ -493,6 +501,8 @@ drive it, so a rehearsal can be kept as a test. It shows order and cancelling. I
 fight feels right, and says so.
 *Debt removed:* `AbilityPreviewSession` hosts a World and steps it for abilities alone (`Apply` is 19,
 `RunTick` 17). Rehearsing shares that host. Abilities, enemies (6.8) and graphs record in one format.
+*Done.* `docs/editor/kairo-workspace.md`, "What it did in play" and "Rehearsing", and `docs/gameplay/play-recordings.md`.
+Enemies do not record yet: that is 6.8 of `docs/plans/enemy-behaviour.md`.
 
 ## The review
 
