@@ -4964,4 +4964,5 @@ and `SwingLimit`, which say how far a turn leans an axis, which way, and how far
 `WireCone` in `WireShapes.h` says where one is drawn. `math/geometry/2d/ConvexOutline.h` is new.
 
 A scene and a save now write both `max_swing` and `max_swing_across`. One that has the first and not the second loads with 45 degrees
-across, whatever its `max_swing`; no level or save in Sencha or Loss Function has such a joint. No wire or cooked format changes.
+across, whatever its `max_swing`; no level or save in Sencha or Loss Function has such a joint. A scene that holds
+a joint is cooked again. No wire format changes.
