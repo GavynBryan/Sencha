@@ -27,7 +27,9 @@ struct SENCHA_COMPONENT("sencha.ability_presentation_state") AbilityPresentation
     {
         // The record's identity (AbilityActivationIdentity); zero for an empty slot.
         std::uint64_t Activation = 0;
-        std::uint32_t Pulses = 0;
+        // AbilityPulseCues::PhaseChanges, and how often each of its cues had been given, when it was last looked at.
+        std::uint16_t PulsePhaseChanges = 0;
+        std::uint16_t PulseCuesGiven[kAbilityPulseCueCapacity] = {};
         std::uint8_t PresentedPhase = kAbilityNoPhasePresented;
     };
 

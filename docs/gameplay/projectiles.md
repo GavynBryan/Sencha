@@ -127,7 +127,7 @@ come out of. `Launch` starts the shot on the side the muzzle really is (`RayStar
 
 `ProjectileLaunch::Origin` and `Direction` are always given in the space the instigator stands in. An origin farther
 than `kHeldOriginReach` (2.5 m) from its instigator, or of a shot with none, is where it was put and stays. The flash and the
-sound of a shot belong at `aim.start`, which a launch is not given (`docs/gameplay/abilitykit.md`, "Authoring").
+sound of a shot belong at `aim.start`, which a launch is not given (`docs/gameplay/abilitykit.md`, "Ability definitions").
 
 A projectile flies on the tick it is launched: the system runs after the ability
 pass, where most launches come from, and before attributes resolve, so what it

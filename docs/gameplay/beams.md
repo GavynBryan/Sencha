@@ -23,7 +23,7 @@ A held beam's end follows `point`, the entity `end_target` where it is drawn,
 or `aim`: `range` metres along the aim of `from`. `end_effect` is a particle
 effect held at the end, following it. `vfx.beam_hold` declares an update step
 (`SENCHA_UPDATES`): a cue presentation that holds it hands it new arguments when
-what it reads of the ability's record changes, such as the last hit, and the
+what it reads of the ability's record changes, such as where the latest cue of its pulse was given, and the
 beam moves its end, start, mesh or effect in place, with no restart of the beam
 or of its end effect. Acquired again for the same holder, as a late joiner's or
 a replay's first sight is, it changes in place too, so there is never a second

@@ -180,7 +180,7 @@
 31	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Root
 20	engine/src/abilities/AbilityDefinitionResolve.cpp	LocalTypeFor
 16	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Condition
-25	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Op
+22	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Op
 19	engine/src/abilities/AbilityGrantEntries.cpp	AbilityGrantEntries::Refresh
 16	engine/src/abilities/AbilityGrantsSerializer.cpp	AbilityGrantsSerializer::LoadIntoWorld
 16	engine/src/abilities/AbilityPass.cpp	AbilityPass::CanActivate
@@ -188,7 +188,7 @@
 18	engine/src/abilities/AbilityPass.cpp	AbilityPass::Run
 24	engine/src/abilities/AbilityPass.cpp	AbilityPass::Sweep
 28	engine/src/abilities/AbilityPass.cpp	AbilityPass::TryStart
-17	engine/src/abilities/AbilityPass.cpp	AbilityPass::Write
+16	engine/src/abilities/AbilityPass.cpp	AbilityPass::Write
 25	engine/src/abilities/AbilitySystem.cpp	Press
 36	engine/src/abilities/AbilitySystem.cpp	RunAbilityPass
 26	engine/src/abilities/AbilitySystem.cpp	SyncEffectGrants

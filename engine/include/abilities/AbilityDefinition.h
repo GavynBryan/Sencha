@@ -22,6 +22,7 @@ inline constexpr std::uint16_t kAbilityNoCondition = 0xFFFF;
 inline constexpr std::uint8_t kAbilityEndPhase = 0xFF;
 inline constexpr std::uint8_t kAbilityNoLocal = 0xFF;
 inline constexpr std::uint8_t kAbilityNoParameter = 0xFF;
+inline constexpr std::uint8_t kAbilityNoPulseCue = 0xFF;
 
 enum class AbilityInputKind : std::uint8_t
 {
@@ -63,6 +64,8 @@ struct AbilityHitLayout
     std::uint8_t Entity = 1;
     std::uint8_t Point = 2;
     std::uint8_t Normal = 3;
+    // None for a query that does not say which way is up there.
+    std::optional<std::uint8_t> Up;
 };
 
 struct AbilityOp
@@ -86,9 +89,11 @@ struct AbilityOp
     bool EndsOnFail = false;
     GameplayTagId Cue;
     std::optional<CompiledAuthoredValue> At;
-    // A cue run by a phase's pulse, which the pulse count carries, rather than a
-    // discrete one the cue log does.
-    bool Pulsed = false;
+    // The local when `At` is a whole hit, whose normal and entity the cue has with its point.
+    std::uint8_t AtHit = kAbilityNoLocal;
+    // Its number among the cues of its phase's pulse, which AbilityRecord::PulseCues carries. None for a discrete cue,
+    // which the cue log does.
+    std::uint8_t PulseCue = kAbilityNoPulseCue;
 };
 
 struct AbilityTransition

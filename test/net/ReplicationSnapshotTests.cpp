@@ -295,6 +295,22 @@ TEST(ReplicationSnapshot, AnEntityMarkedForReplicationAppearsOnTheClient)
     EXPECT_NEAR(transform->Value.Position.Z, 3.0f, kWirePosition);
 }
 
+TEST(ReplicationSnapshot, AnEntityIsReplicatedToItsClientForAsLongAsItHasANameThere)
+{
+    Pair pair;
+    const EntityId authority = pair.SpawnReplicated(PoseAt(1.0f, 2.0f, 3.0f));
+    pair.Replicate();
+    const EntityId mirror = pair.Mirror(authority);
+    EXPECT_TRUE(IsReplicated(pair.Client, mirror));
+    EXPECT_FALSE(IsReplicated(pair.Client, pair.Client.CreateEntity()));
+
+    constexpr bool kDestroy = false;
+    (void)ReplicationReleaseClientEntity(pair.ClientIdentity, pair.Identity.TryFind(authority), pair.Client, nullptr,
+                                         nullptr, kDestroy);
+    ASSERT_TRUE(pair.Client.IsAlive(mirror));
+    EXPECT_FALSE(IsReplicated(pair.Client, mirror));
+}
+
 // The whole point of the marker: a level's worth of authored geometry has
 // transforms and must not cost a byte.
 TEST(ReplicationSnapshot, UnmarkedEntitiesAreNotReplicated)

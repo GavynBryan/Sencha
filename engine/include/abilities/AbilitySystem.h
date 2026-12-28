@@ -3,6 +3,7 @@
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
 #include <time/FrameClock.h>
+#include <world/GravityFrame.h>
 
 #include <cstdint>
 #include <functional>
@@ -17,7 +18,14 @@ class VerbDispatcher;
 class World;
 struct FixedLogicContext;
 
-using AbilityHeldPointFn = std::function<Vec3d(const World&, EntityId actor, const Vec3d& point)>;
+// Where a point really is that an actor holds, and which way something falls that they let go of there.
+struct AbilityHeldPoint
+{
+    Vec3d Point = Vec3d::Zero();
+    ::GravityFrame GravityFrame{};
+};
+
+using AbilityHeldPointFn = std::function<AbilityHeldPoint(const World&, EntityId actor, const Vec3d& point)>;
 
 // What an ability's operations reach. A null dispatcher answers every invoke, lease
 // or query Unavailable, which the trace records.
@@ -33,8 +41,8 @@ struct AbilityHost
     // Where a grant whose binding names something this World does not know is
     // reported, once each time the bindings are resolved; null reports nothing.
     LoggingProvider* Logging = nullptr;
-    // Where a point really is that an actor holds, which may be through a link's opening. With none it is where it was
-    // given.
+    // Finds a point that may be through a link's opening. With none it is where it was given, and things fall there as
+    // the actor does.
     AbilityHeldPointFn FindHeldPoint{};
 };
 
