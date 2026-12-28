@@ -120,9 +120,10 @@ resident and everything the host adds to it (links, decals, marks, particles, th
 arrived. It takes the picture at frame 150 of that count and ends the run at frame 300. The particle
 figure is emitted at frame 30 of the same count, so the two are always as many frames apart; a frame's
 length still varies, so its particles must hold still. A slow disk therefore delays the picture and does
-not change it.
+not change it. `render_host.camera.scripted` is the exception: its orbit counts from the start of the
+process, for benches, so its view of the scene moves with the delay.
 
-A level that does not exist, or a scene that fails to load, ends the run without a picture. Anything else
+No level named, a level that does not exist or a scene that fails to load ends the run without a picture. Anything else
 that never arrives, such as a missing particle effect or a world's zone that fails to load, leaves the
 run waiting: the test stops it after 120 seconds, and a run by hand can be bounded with
 `app.exit_after_frames`. In a partitioned world only the zone in focus is waited for.
