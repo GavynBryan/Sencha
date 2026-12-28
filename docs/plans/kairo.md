@@ -447,7 +447,8 @@ Asking a provider about a hold answers yes or no today (`VerbDispatcher::LeaseHo
 go. It becomes held, completed or failed, for every provider.
 *Debt removed:* each provider's own way of ending a dead holder's holds becomes one. Settles "One holder-death
 rule for lease providers" and the navigation events entry.
-*Done.* `docs/gameplay/authored-api.md` and `docs/navigation/runtime.md`.
+*Done.* `docs/gameplay/authored-api.md`, `docs/navigation/runtime.md`, `docs/physics/rigid-bodies.md` for the motor and
+`docs/physics/sensor-overlaps.md` for the occupants.
 
 ### Content
 
@@ -459,7 +460,7 @@ engine is wrong and is fixed before the editor starts.
 game's own C++ that its graphs replace before it starts.
 *Tests:* played through headless; dying, leaving by a portal, and loading in every state.
 *Done.* Loss Function's graph playground, `scripts/graph-playground.sh` there. The gate in `use_playground` waits in
-`docs/deferred.md`.
+`docs/deferred.md`. The game had no sequence written in C++ for a graph to replace.
 
 ### The engine again
 
@@ -487,7 +488,8 @@ the view" and "Component fields holding an entity reference".
 nothing of graphs or enemies. The enemy state map (`docs/plans/enemy-behaviour.md`, 6.5) uses it too. Lines
 become an element Shoji draws, as it draws sectors.
 *Debt removed:* the animation workspace draws its plots as bars because Shoji has no line; they become plots.
-*Done.* `docs/editor/boxes-and-arrows.md`; the line is in `docs/ui/architecture.md`, "Vector shapes".
+*Done.* `docs/editor/boxes-and-arrows.md`; the line is in `docs/ui/architecture.md`, "Vector shapes". The enemy state map
+is not built yet.
 
 **12. The Kairo workspace.** States as boxes, exits as arrows, and inside a state its
 flows: steps joined by wires, on ticket 11's map. A step reads as a sentence ("Hold *Gate* shut").
