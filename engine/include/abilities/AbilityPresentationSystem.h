@@ -18,14 +18,14 @@ class World;
 // How old a discrete cue may be when an actor is first seen and still be presented.
 inline constexpr std::uint64_t kAbilityCueWindowTicks = 30;
 
-// At most this many pulses are presented as one occurrence a tick, however many ran.
+// At most this many pulses that gave a cue are presented as one occurrence of it a tick, however many ran.
 inline constexpr std::uint32_t kAbilityPulsesPerOccurrence = 8;
 
 //=============================================================================
 // AbilityPresentationSystem
 // Where presentation runs, turns what the abilities did into their cues'
 // presentations (CuePresentationLibrary): each discrete cue in an actor's log
-// once, each record's new pulses as one occurrence, and each live phase's
+// once, each cue of a record's new pulses as one occurrence, and each live phase's
 // present entries as leases held while the phase lasts. Reads only replicated
 // state, so every presenting machine shows the same occurrences
 // (docs/gameplay/abilitykit.md, "Presentation").

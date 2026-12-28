@@ -10,6 +10,7 @@
 #include <authored/VerbDispatcher.h>
 #include <gameplay_tags/GameplayTagOverflow.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
+#include <net/NetReplicationComponents.h>
 #include <world/GravityFrame.h>
 
 #include <algorithm>
@@ -21,6 +22,28 @@ bool AsksIfTargetIsLost(const AbilityDefinition& definition, std::uint16_t condi
 {
     const std::uint16_t input = definition.Conditions[condition].Subject.Input;
     return input < definition.Inputs.size() && definition.Inputs[input].Kind == AbilityInputKind::TargetLost;
+}
+
+// Which way something falls where a query says `up` is up: as the actor does, to the bit, where their up is the same.
+std::optional<GravityFrame> GravityFrameWhereUpIs(const AuthoredValue& up, const GravityFrame& ofActor)
+{
+    Vec3d direction;
+    if (!AuthoredValueTraits<Vec3d>::Decode(up, direction) || direction.SqrMagnitude() == 0.0f)
+        return std::nullopt;
+    return direction == UpOf(ofActor) ? ofActor : GravityFrameWithUp(direction.Normalized());
+}
+
+void WriteHit(AbilityLocalValue& local, std::span<const AuthoredValue> answer, const AbilityHitLayout& hit,
+              const GravityFrame& ofActor)
+{
+    if (answer.size() <= std::max({ hit.Hit, hit.Entity, hit.Point, hit.Normal, hit.Up.value_or(0) }))
+        return;
+    local.Set = answer[hit.Hit].TryGetBool(local.Hit);
+    (void)answer[hit.Entity].TryGetEntity(local.Entity);
+    (void)AuthoredValueTraits<Vec3d>::Decode(answer[hit.Point], local.Point);
+    (void)AuthoredValueTraits<Vec3d>::Decode(answer[hit.Normal], local.Normal);
+    if (hit.Up)
+        local.GravityFrame = GravityFrameWhereUpIs(answer[*hit.Up], ofActor);
 }
 } // namespace
 
@@ -329,6 +352,7 @@ void AbilityPass::ReleaseLeases(const AbilityActor& actor, std::size_t slot)
 void AbilityPass::Pulse(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition)
 {
     const AbilityPhase& phase = definition.Phases[actor.Record(slot).Phase];
+    GivenInThisPulse = 0;
     if (!RunOps(actor, slot, definition, phase.PulseOps))
         return;
     AbilityRecord& record = actor.Record(slot);
@@ -438,17 +462,21 @@ void AbilityPass::End(const AbilityActor& actor, std::size_t slot, AbilityEndRea
             .Phase = record.Phase, .Element = element });
 }
 
-AbilityPass::CuePlace AbilityPass::PlaceOf(const AuthoredValue& at)
+AbilityCuePlace AbilityPass::PlaceOf(const AbilityActor& actor, std::size_t slot, const AbilityOp& op,
+                                     const AbilityInputs& inputs)
 {
-    const auto vector = [](const AuthoredValue& value) {
-        Vec3d read = Vec3d::Zero();
-        (void)AuthoredValueTraits<Vec3d>::Decode(value, read);
-        return read;
-    };
-    CuePlace place;
-    // A hit local is handed on as its entity, point or normal, never as its record.
-    if (!at.TryGetEntity(place.Target))
-        place.Point = vector(at);
+    AbilityCuePlace place;
+    const std::optional<GravityFrame> there = op.At ? inputs.GravityFrameOfPlace(*op.At) : std::nullopt;
+    place.GravityFrame = GravityFrameForEffect(there ? *there : GravityFrameOfRoot(Entities, actor.Entity));
+    if (op.AtHit != kAbilityNoLocal)
+    {
+        const AbilityLocalValue& hit = actor.Locals(slot).Values[op.AtHit];
+        place.Point = hit.Point;
+        place.Normal = hit.Normal;
+        place.Target = hit.Entity;
+    }
+    else if (op.At && Evaluator.Read(*op.At, Reading(inputs), Scratch))
+        (void)AuthoredValueTraits<Vec3d>::Decode(Scratch, place.Point);
     return place;
 }
 
@@ -525,27 +553,43 @@ VerbAnswer AbilityPass::AcquireHold(const AbilityActor& actor, std::size_t slot,
 }
 
 Vec3d AbilityPass::GiveCue(const AbilityActor& actor, std::size_t slot, const AbilityOp& op,
-                           const AuthoredReadContext& reading, std::uint16_t index)
+                           const AbilityInputs& inputs, std::uint16_t index)
 {
-    CuePlace place;
-    if (op.At && Evaluator.Read(*op.At, reading, Scratch))
-        place = PlaceOf(Scratch);
+    const AbilityCuePlace place = PlaceOf(actor, slot, op, inputs);
     AbilityRecord& running = actor.Record(slot);
-    const GravityFrame gravityFrame = GravityFrameOfRoot(Entities, actor.Entity);
-    if (op.Pulsed)
-    {
-        running.LastPoint = place.Point;
-        running.LastNormal = place.Normal;
-        running.LastTarget = place.Target;
-        running.LastGravityFrame = GravityFrameForEffect(gravityFrame);
-    }
+    if (op.PulseCue != kAbilityNoPulseCue)
+        GivePulseCue(running, op, place);
     else if (AbilityCueLog* log = Predicting ? &Entities.TryGet<AbilityPredictedCues>(actor.Entity)->Log
                                              : Entities.TryGet<AbilityCueLog>(actor.Entity))
-        (void)AppendAbilityCue(*log, gravityFrame,
+    {
+        // A guess is matched with the authority's entry by its target, which arrives only if it has a name on the wire.
+        const EntityId target = IsReplicated(Entities, Target) ? Target : EntityId{};
+        (void)AppendAbilityCue(*log, place.GravityFrame,
                                { .Cue = op.Cue, .Activation = running.Identity, .Op = index, .Tick = Now.TickIndex,
-                                 .Point = place.Point, .Normal = place.Normal, .Target = place.Target,
-                                 .Ordinal = NextCueOrdinal(actor.Entity, running.Identity, index, place.Target) });
+                                 .Point = place.Point, .Normal = place.Normal, .Target = target,
+                                 .Ordinal = NextCueOrdinal(actor.Entity, running.Identity, index, target) });
+    }
     return place.Point;
+}
+
+void AbilityPass::GivePulseCue(AbilityRecord& record, const AbilityOp& op, const AbilityCuePlace& place)
+{
+    AbilityPulseCues& given = record.PulseCues;
+    if (given.Phase != record.Phase)
+    {
+        given.Phase = record.Phase;
+        ++given.PhaseChanges;
+        for (AbilityPulseCue& cue : given.Cues)
+            cue.Given = 0;
+    }
+    given.LatestCue = op.PulseCue;
+    AbilityPulseCue& cue = given.Cues[op.PulseCue];
+    cue.Place = place;
+    // Once for a pulse, though an op that runs over targets comes here for each.
+    const auto bit = static_cast<std::uint8_t>(1u << op.PulseCue);
+    if ((GivenInThisPulse & bit) == 0)
+        ++cue.Given;
+    GivenInThisPulse |= bit;
 }
 
 bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
@@ -585,13 +629,14 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
     case AbilityOpKind::Query:
     {
         const bool answered = Evaluator.Read(op.From, reading, Scratch);
-        Write(actor, slot, definition, op.Local, answered ? &Scratch : nullptr, op.HitFields);
+        Write(actor, slot, definition, op, answered ? &Scratch : nullptr, std::nullopt);
         traced.Answer = answered ? VerbAdmission::Accepted : VerbAdmission::Unavailable;
         Trace(traced);
         return Live(actor, slot);
     }
     case AbilityOpKind::Set:
-        Write(actor, slot, definition, op.Local, Evaluator.Read(op.From, reading, Scratch) ? &Scratch : nullptr);
+        Write(actor, slot, definition, op, Evaluator.Read(op.From, reading, Scratch) ? &Scratch : nullptr,
+              inputs.GravityFrameOfPlace(op.From));
         return true;
     case AbilityOpKind::Commit:
         if (Commit(actor, slot, definition, op.Groups).Paid || !op.EndsOnFail)
@@ -601,7 +646,7 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
     case AbilityOpKind::Cue:
         traced.Event = AbilityTraceEvent::Cue;
         traced.Cue = op.Cue;
-        traced.At = GiveCue(actor, slot, op, reading, index);
+        traced.At = GiveCue(actor, slot, op, inputs, index);
         Trace(traced);
         return true;
     }
@@ -609,21 +654,20 @@ bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const Abi
 }
 
 void AbilityPass::Write(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
-                        std::uint8_t local, const AuthoredValue* found, const AbilityHitLayout& hit)
+                        const AbilityOp& op, const AuthoredValue* found, const std::optional<GravityFrame>& atPlace)
 {
-    if (local == kAbilityNoLocal)
+    if (op.Local == kAbilityNoLocal)
         return;
     AbilityRecordLocals& locals = actor.Locals(slot);
-    AbilityLocalValue& value = locals.Values[local];
+    AbilityLocalValue& value = locals.Values[op.Local];
     value = AbilityLocalValue{};
-    const AbilityLocalType type = definition.Locals[local].Type;
+    const AbilityLocalType type = definition.Locals[op.Local].Type;
     if (type == AbilityLocalType::Entities)
         locals.EntityCount = 0;
     if (found == nullptr)
         return;
     const AuthoredValue& answer = *found;
 
-    const auto vector = [](const AuthoredValue& from, Vec3d& to) { return AuthoredValueTraits<Vec3d>::Decode(from, to); };
     bool truth = false;
     std::int64_t whole = 0;
     switch (type)
@@ -643,22 +687,15 @@ void AbilityPass::Write(const AbilityActor& actor, std::size_t slot, const Abili
             value.Set = answer.TryGetFloat(value.Number);
         break;
     case AbilityLocalType::Vec3:
-        value.Set = vector(answer, value.Point);
+        value.Set = AuthoredValueTraits<Vec3d>::Decode(answer, value.Point);
+        value.GravityFrame = atPlace;
         break;
     case AbilityLocalType::Entity:
         value.Set = answer.TryGetEntity(value.Entity);
         break;
     case AbilityLocalType::Hit:
-    {
-        const std::span<const AuthoredValue> fields = answer.Children();
-        if (fields.size() <= std::max({ hit.Hit, hit.Entity, hit.Point, hit.Normal }))
-            break;
-        value.Set = fields[hit.Hit].TryGetBool(value.Hit);
-        (void)fields[hit.Entity].TryGetEntity(value.Entity);
-        (void)vector(fields[hit.Point], value.Point);
-        (void)vector(fields[hit.Normal], value.Normal);
+        WriteHit(value, answer.Children(), op.HitFields, GravityFrameOfRoot(Entities, actor.Entity));
         break;
-    }
     case AbilityLocalType::Entities:
         for (const AuthoredValue& element : answer.Children())
         {

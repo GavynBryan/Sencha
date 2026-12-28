@@ -1,5 +1,5 @@
 // `aim.start`: where a shot of the actor's sets out, for the flash and the sound of it (docs/gameplay/abilitykit.md,
-// "Authoring"). `aim.origin` stays in the space the actor stands in.
+// "Ability definitions"). `aim.origin` stays in the space the actor stands in.
 
 #include "OpeningsInWalls.h"
 
@@ -12,6 +12,8 @@
 #include <abilities/AbilityPredictionJournal.h>
 #include <abilities/AbilityRequestQueue.h>
 #include <abilities/AbilityRequestRefusals.h>
+#include <abilities/AbilityWrappingCount.h>
+#include <app/AbilityHeldPoints.h>
 #include <app/EngineVocabulary.h>
 #include <authored/AuthoredApi.h>
 #include <authored/AuthoredQueryDispatcher.h>
@@ -32,6 +34,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -45,15 +48,25 @@ namespace
 constexpr std::string_view kShot = R"({
     "input_default": { "action": "Input.PrimaryFire" },
     "prediction": "simulation",
-    "locals": [ { "key": "l_hit", "type": "hit" } ],
-    "phases": [ { "key": "p_fire", "enter": [
+    "locals": [ { "key": "l_hit", "type": "hit" }, { "key": "l_muzzle", "type": "vec3" },
+                { "key": "l_struck", "type": "vec3" } ],
+    "phases": [ { "key": "p_fire", "while": { "every": 1, "ops": [
+        { "key": "o_muzzle", "op": "set", "local": "l_muzzle", "from": { "port": "aim.start" } },
+        { "key": "o_pulse_flash", "op": "cue", "cue": "cue.flash", "at": { "local": "l_muzzle" } },
+        { "key": "o_pulse_eye", "op": "cue", "cue": "cue.eye", "at": { "port": "aim.origin" } },
+        { "key": "o_pulse_impact", "op": "cue", "cue": "cue.impact", "when": { "key": "w_pulse_struck", "hit": "l_hit" },
+          "at": { "local": "l_hit" } } ] },
+      "enter": [
         { "key": "o_flash", "op": "cue", "cue": "cue.flash", "at": { "port": "aim.start" } },
         { "key": "o_eye", "op": "cue", "cue": "cue.eye", "at": { "port": "aim.origin" } },
         { "key": "o_trace", "op": "query", "query": "physics.trace", "into": "l_hit",
           "arguments": { "origin": { "port": "aim.origin" }, "direction": { "port": "aim.direction" },
                          "range": { "const": 30.0 }, "ignore": { "port": "actor" } } },
         { "key": "o_impact", "op": "cue", "cue": "cue.impact", "when": { "key": "w_struck", "hit": "l_hit" },
-          "at": { "local": "l_hit" } } ],
+          "at": { "local": "l_hit" } },
+        { "key": "o_struck", "op": "set", "local": "l_struck", "when": { "key": "w_copied", "hit": "l_hit" },
+          "from": { "local": "l_hit", "field": "point" } },
+        { "key": "o_at_copy", "op": "cue", "cue": "cue.at_copy", "at": { "local": "l_struck" } } ],
       "then": [ { "key": "t_end", "to": "end" } ] } ] })";
 
 enum class Runs : std::uint8_t
@@ -67,8 +80,8 @@ enum class Runs : std::uint8_t
 // middle, or behind it where that is negative.
 struct Shooting : OpeningsInWalls
 {
-    Shooting(Runs runs, float eyeAhead, std::uint32_t directions = DockDirectionBoth)
-        : OpeningsInWalls({}, WallMadeOf::ABox, directions)
+    Shooting(Runs runs, float eyeAhead, std::uint32_t directions = DockDirectionBoth, const OpeningPair& door = {})
+        : OpeningsInWalls(door, WallMadeOf::ABox, directions)
         , RunsHere(runs)
     {
         World& world = Entities();
@@ -79,7 +92,7 @@ struct Shooting : OpeningsInWalls
         world.EnsureResource<AbilityPredictionJournal>();
         world.EnsureResource<AbilityActivations>();
         InstallAuthoredVocabulary(world);
-        for (const char* cue : { "cue.flash", "cue.eye", "cue.impact" })
+        for (const char* cue : { "cue.flash", "cue.eye", "cue.impact", "cue.at_copy" })
             (void)world.GetResource<GameplayTagRegistry>().RegisterTag(cue);
         EXPECT_TRUE(InstallEngineVocabulary(world));
         Actions.Rebuild(std::vector<InputActionDefinition>{ { .Name = "Input.PrimaryFire" } });
@@ -90,9 +103,7 @@ struct Shooting : OpeningsInWalls
         Bound = BindAuthoredApi(nullptr, Queries.get(), Traces);
         Host = AbilityHost{ .Verbs = Verbs.get(),
                             .Queries = Queries.get(),
-                            .FindHeldPoint = [this](const World& entities, EntityId actor, const Vec3d& point) {
-                                return HeldPointFromOwner(entities, actor, point, &Sets).Point;
-                            } };
+                            .FindHeldPoint = FindHeldPointsPastOpenings(&Sets) };
 
         world.AddComponent<AimOrigin>(Shooter, AimOrigin{ Vec3d::Forward() * eyeAhead });
         world.AddComponent<InputActionSourceRef>(Shooter, InputActionSourceRef{});
@@ -156,6 +167,15 @@ struct Shooting : OpeningsInWalls
         ++Now;
     }
 
+    // What the pulse of the shot made last gave: a flash at a copy of the muzzle's place, a cue at the eye, an impact.
+    AbilityPulseCues LastPulse()
+    {
+        const auto records = AbilityRecordsOf(Entities(), Shooter);
+        const auto shot = std::ranges::max_element(records, {}, &AbilityRecord::Sequence);
+        EXPECT_NE(shot->State, AbilityRecordState::Free);
+        return shot->PulseCues;
+    }
+
     // The newest this machine made of `cue`.
     std::optional<AbilityCueEntry> LastCue(std::string_view cue)
     {
@@ -169,7 +189,7 @@ struct Shooting : OpeningsInWalls
         std::optional<AbilityCueEntry> newest;
         const GameplayTagId tag = world.TryGetResource<GameplayTagRegistry>()->FindTag(cue);
         for (const AbilityCueEntry& entry : log != nullptr ? std::span(log->Entries) : std::span<const AbilityCueEntry>{})
-            if (entry.Seq != 0 && entry.Cue == tag && (!newest || AbilityCueAfter(entry.Seq, newest->Seq)))
+            if (entry.Seq != 0 && entry.Cue == tag && (!newest || AbilityCountAfter(entry.Seq, newest->Seq)))
                 newest = entry;
         return newest;
     }
@@ -359,6 +379,118 @@ TEST(AbilityAimStart, TheOwnersGuessAndTheAuthoritysCueAreOneOccurrenceAtOnePlac
                 EXPECT_EQ(std::memcmp(&made[0][index].Point, &made[1][index].Point, sizeof(Vec3d)), 0);
             }
         }
+}
+
+// The entity it struck may have no name on the wire, so an entry that held it would not match the owner's guess.
+TEST(AbilityAimStart, AnImpactHasTheNormalOfWhatItStruckAndNamesNoTarget)
+{
+    for (const Runs runs : { Runs::AsTheAuthority, Runs::AsTheOwner })
+    {
+        SCOPED_TRACE(runs == Runs::AsTheOwner ? "as the owner" : "as the authority");
+        Shooting scene(runs, kGunLength);
+        scene.FaceTheDoorFrom(0.5f);
+        scene.Shoot();
+        const std::optional<AbilityCueEntry> impact = scene.LastCue("cue.impact");
+        ASSERT_TRUE(impact.has_value());
+        EXPECT_LT((impact->Normal - scene.HallDoor.Rotation.RotateVector(kIn)).Magnitude(), 1.0e-3f) << impact->Normal;
+        EXPECT_FALSE(impact->Target.IsValid());
+    }
+}
+
+namespace
+{
+// The way the same shooter falls once they have gone through.
+GravityFrame FrameOfOneGoneThrough(const OpeningPair& door)
+{
+    Shooting through(Runs::AsTheAuthority, kGunLength, DockDirectionBoth, door);
+    through.Entities().AddComponent<GravityFrame>(through.Shooter, GravityFrame{});
+    through.FaceTheDoorFrom(0.0f);
+    through.GoThrough(DockSide::A);
+    return GravityFrameOf(through.Entities(), through.Shooter);
+}
+} // namespace
+
+TEST(AbilityAimStart, WhatIsShownThereFallsTheWayOfTheSideItIsOn)
+{
+    int fallsAnotherWayThere = 0;
+    for (const OpeningPair& door : EveryPairOfOpenings())
+        for (const Runs runs : { Runs::AsTheAuthority, Runs::AsTheOwner })
+        {
+            SCOPED_TRACE(door.Name + (runs == Runs::AsTheOwner ? ", as the owner" : ", as the authority"));
+            Shooting scene(runs, kGunLength, DockDirectionBoth, door);
+            scene.Entities().AddComponent<GravityFrame>(scene.Shooter, GravityFrame{});
+            const auto expectFalls = [&](const GravityFrame& atTheMuzzle, const GravityFrame& atTheEye) {
+                scene.AbilityTick(InputEdgeKind::Press);
+                const AbilityPulseCues pulse = scene.LastPulse();
+                const std::optional<AbilityCueEntry> flash = scene.LastCue("cue.flash");
+                const std::optional<AbilityCueEntry> eye = scene.LastCue("cue.eye");
+                ASSERT_TRUE(flash && eye);
+                EXPECT_TRUE(FallAlike(flash->GravityFrame, atTheMuzzle));
+                EXPECT_TRUE(FallAlike(pulse.Cues[0].Place.GravityFrame, atTheMuzzle));
+                EXPECT_TRUE(FallAlike(eye->GravityFrame, atTheEye));
+                EXPECT_TRUE(FallAlike(pulse.Cues[1].Place.GravityFrame, atTheEye));
+                scene.AbilityTick(InputEdgeKind::Release);
+                scene.AbilityTick(std::nullopt);
+                scene.AbilityTick(std::nullopt);
+            };
+            const GravityFrame here = GravityFrameOf(scene.Entities(), scene.Shooter);
+            scene.FaceTheDoorFrom(kGunLength + 0.3f);
+            expectFalls(here, here);
+
+            scene.FaceTheDoorFrom(kGunLength - 0.3f);
+            const GravityFrame there = FrameOfOneGoneThrough(door);
+            fallsAnotherWayThere += FallAlike(here, there) ? 0 : 1;
+            expectFalls(there, here);
+        }
+    EXPECT_GT(fallsAnotherWayThere, 0);
+}
+
+// Each impact, its pulse's and one at a copy of its point.
+void ExpectImpactsFall(Shooting& scene, const std::function<bool(const GravityFrame&)>& asExpected)
+{
+    scene.AbilityTick(InputEdgeKind::Press);
+    const std::optional<AbilityCueEntry> impact = scene.LastCue("cue.impact");
+    const std::optional<AbilityCueEntry> atCopy = scene.LastCue("cue.at_copy");
+    ASSERT_TRUE(impact && atCopy);
+    EXPECT_TRUE(asExpected(impact->GravityFrame)) << impact->GravityFrame.Rotation;
+    EXPECT_TRUE(asExpected(atCopy->GravityFrame)) << atCopy->GravityFrame.Rotation;
+    const AbilityPulseCue pulse = scene.LastPulse().Cues[2];
+    ASSERT_EQ(pulse.Given, 1u);
+    EXPECT_TRUE(asExpected(pulse.Place.GravityFrame)) << pulse.Place.GravityFrame.Rotation;
+}
+
+// The end of the gun is past the opening already, or the ray goes through it.
+TEST(AbilityAimStart, AnImpactPastAnOpeningFallsTheWayOfTheSideItIsOn)
+{
+    for (const OpeningPair& door : EveryPairOfOpenings())
+    {
+        const GravityFrame there = FrameOfOneGoneThrough(door);
+        for (const Runs runs : { Runs::AsTheAuthority, Runs::AsTheOwner })
+            for (const float eyeShortOfTheDoor : { -0.3f, 0.3f })
+            {
+                SCOPED_TRACE(door.Name + (runs == Runs::AsTheOwner ? ", as the owner " : ", as the authority ")
+                             + std::to_string(eyeShortOfTheDoor));
+                Shooting scene(runs, kGunLength, DockDirectionBoth, door);
+                scene.Entities().AddComponent<GravityFrame>(scene.Shooter, GravityFrame{});
+                scene.FaceTheDoorFrom(kGunLength + eyeShortOfTheDoor);
+                ExpectImpactsFall(scene, [&](const GravityFrame& falls) { return FallAlike(falls, there); });
+            }
+    }
+}
+
+TEST(AbilityAimStart, AnImpactOnTheActorsOwnSideFallsAsTheyDoToTheBit)
+{
+    for (const Quatf& ground : { Quatf::Identity(), Turned(180.0f, 0.0f), Turned(37.0f, 71.0f) })
+    {
+        SCOPED_TRACE(ground);
+        Shooting scene(Runs::AsTheAuthority, kGunLength, DockDirectionBoth,
+                       { "", Quatf::Identity(), Turned(90.0f, 0.0f), LinkGravity::Carried });
+        scene.Entities().AddComponent<GravityFrame>(scene.Shooter, GravityFrame{});
+        ASSERT_TRUE(SetGravityFrame(scene.Entities(), scene.Shooter, ground, { "test" }));
+        const GravityFrame held = GravityFrameOf(scene.Entities(), scene.Shooter);
+        scene.Stand(scene.RoomDoor, 1.0f);
+        ExpectImpactsFall(scene, [&](const GravityFrame& falls) { return SameFrameBytes(falls, held); });
+    }
 }
 
 TEST(AbilityAimStart, WithNoOpeningBetweenItIsTheAimsOriginToTheBit)

@@ -282,7 +282,7 @@ TEST_F(ColliderAuthoringTest, AColliderOffersEveryLoadedProfileAndEachEditIsASte
     ASSERT_NE(profile, nullptr);
     EXPECT_EQ(profile->Value, "None");
     EXPECT_EQ(profile->Descriptor.Choices,
-              (std::vector<std::string>{ "None", "World", "Prop", "Character", "Shot", "Sight", "Player Clip" }));
+              (std::vector<std::string>{ "None", "World", "Prop", "Character", "Shot", "Sight", "Debris", "Player Clip" }));
 
     EXPECT_EQ(Inspector->CommitEdit("collider:profile", "Glass"), PropertyEditResult::Refused);
     ASSERT_EQ(Inspector->CommitEdit("collider:profile", "Player Clip"), PropertyEditResult::Applied);
@@ -299,7 +299,8 @@ TEST_F(ColliderAuthoringTest, ACharacterOffersEveryLoadedProfile)
     const std::vector<PropertyNode> rows = Inspector->Nodes();
     const PropertyNode* profile = Find(rows, "CharacterController/profile");
     ASSERT_NE(profile, nullptr);
-    EXPECT_EQ(profile->Descriptor.Choices, (std::vector<std::string>{ "None", "World", "Prop", "Character", "Shot", "Sight" }));
+    EXPECT_EQ(profile->Descriptor.Choices,
+              (std::vector<std::string>{ "None", "World", "Prop", "Character", "Shot", "Sight", "Debris" }));
     ASSERT_EQ(Inspector->CommitEdit("CharacterController/profile", "Prop"), PropertyEditResult::Applied);
     EXPECT_EQ(Entities().TryGet<CharacterController>(body)->Profile, CollisionProfilesOf(Entities()).Find("Prop"));
 }

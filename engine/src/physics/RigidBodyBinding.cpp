@@ -16,6 +16,7 @@
 #include <physics/CollisionProfiles.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/components/Collider.h>
+#include <physics/components/FluidVolume.h>
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/RigidBody.h>
 #include <world/SimulationAuthority.h>
@@ -93,6 +94,16 @@ RigidBody SettingsOf(RigidBody body)
     return body;
 }
 
+// What the body has when its collider names no profile. Fluid is the sensor that debris has to meet, to float.
+CollisionFilter DerivedCollision(const World& world, EntityId entity, const BodySource& source)
+{
+    if (source.Body && IsDebris(*source.Body))
+        return kDebrisCollision;
+    const bool isFluid = world.TryGetIfRegistered<FluidVolume>(entity) != nullptr;
+    return source.Volume.IsTrigger && !isFluid ? DefaultSensorFilter(source.Motion())
+                                               : DefaultCollisionFilter(source.Motion());
+}
+
 BodySource SourceOf(const World& world, EntityId entity)
 {
     BodySource source{ .Volume = *world.TryGet<Collider>(entity), .Scale = PlaceOf(world, entity).Scale };
@@ -102,7 +113,7 @@ BodySource SourceOf(const World& world, EntityId entity)
         source.Followed = IsFollowedHere(world, entity, *body);
     }
     source.Collision =
-        CollisionProfilesOf(world).FilterOr(source.Volume.Profile, DefaultCollisionFilter(source.Motion()));
+        CollisionProfilesOf(world).FilterOr(source.Volume.Profile, DerivedCollision(world, entity, source));
     return source;
 }
 

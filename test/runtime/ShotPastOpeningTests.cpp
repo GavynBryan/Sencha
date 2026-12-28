@@ -4,11 +4,14 @@
 #include "GravityFrameChecks.h"
 #include "OpeningsInWalls.h"
 
+#include <abilities/AbilityCueLog.h>
 #include <controller/AimOrigin.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <jobs/JobSystem.h>
 #include <physics/components/Collider.h>
 #include <physics/components/FluidVolume.h>
 #include <projectile/ProjectileVerbs.h>
+#include <strike/StrikeVerbs.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/PresentationPose.h>
 #include <world/transform/TransformHistory.h>
@@ -255,20 +258,24 @@ TEST(ShotPastOpening, ATraceFindsTheSurfaceOfAFluidPastTheOpening)
 {
     OpeningsInWalls scene({ .Name = "wall to ceiling", .Hall = Turned(-90.0f, 0.0f) });
     World& world = scene.Entities();
-    const Transform3f place{ Vec3d(40.0f, -2.0f, 0.0f), Quatf::Identity(), Vec3d::One() };
-    const EntityId pool = world.CreateEntity(PersistentStoragePartition);
-    const CollisionShape box = CollisionShape::MakeBox(Vec3d(2.0f, 1.0f, 2.0f));
-    world.AddComponent<LocalTransform>(pool, LocalTransform{ place });
-    world.AddComponent<WorldTransform>(pool, WorldTransform{ place });
-    world.AddComponent<Collider>(pool, Collider{ .Shape = box, .IsTrigger = true });
-    world.AddComponent<FluidVolume>(pool, FluidVolume{});
-    BodyDesc body;
-    body.Shape = box;
-    body.Position = place.Position;
-    body.Layer = CollisionLayer::Trigger;
-    body.IsTrigger = true;
-    body.UserData = PackEntity(pool);
-    ASSERT_TRUE(scene.Physics.AddBody(body).IsValid());
+    const auto addPool = [&](const Vec3d& position) {
+        const EntityId pool = world.CreateEntity(PersistentStoragePartition);
+        const CollisionShape box = CollisionShape::MakeBox(Vec3d(2.0f, 1.0f, 2.0f));
+        world.AddComponent<LocalTransform>(pool, LocalTransform{ At(position) });
+        world.AddComponent<WorldTransform>(pool, WorldTransform{ At(position) });
+        world.AddComponent<Collider>(pool, Collider{ .Shape = box, .IsTrigger = true });
+        world.AddComponent<FluidVolume>(pool, FluidVolume{});
+        BodyDesc body;
+        body.Shape = box;
+        body.Position = position;
+        body.Layer = CollisionLayer::Trigger;
+        body.IsTrigger = true;
+        body.UserData = PackEntity(pool);
+        EXPECT_TRUE(scene.Physics.AddBody(body).IsValid());
+        return pool;
+    };
+    const EntityId pool = addPool(Vec3d(40.0f, -2.0f, 0.0f));
+    (void)addPool(Vec3d(40.0f, 2.0f, 0.0f));
 
     for (const float ahead : { 0.5f, 2.0f })
     {
@@ -278,7 +285,13 @@ TEST(ShotPastOpening, ATraceFindsTheSurfaceOfAFluidPastTheOpening)
         EXPECT_EQ(met->Entity, pool);
         EXPECT_EQ(met->Link, scene.Door().Link);
         ExpectAt(met->Point, Vec3d(40.0f, -1.0f, 0.0f), "on the surface past the opening");
+        EXPECT_EQ(met->Up, Vec3d::Up());
     }
+
+    scene.Stand(scene.RoomDoor, 0.5f);
+    const std::optional<PhysicsTraceAnswer> back = scene.Trace(kGunAhead, kOut, TraceTriggers::Fluids);
+    ASSERT_TRUE(back && back->Hit);
+    EXPECT_EQ(back->Entity, scene.RoomTarget) << "it left by the opening, short of the pool above the ceiling";
 }
 
 TEST(ShotPastOpening, AnOverlapHeldPastTheOpeningFindsWhatIsThere)
@@ -410,6 +423,16 @@ TEST(ShotPastOpening, OfTwoOpeningsSideBySideItGoesThroughTheOneTheGunIsIn)
 
 namespace
 {
+// Where the ray ran, stretch by stretch, comes to where it struck.
+void ExpectStretchesLeadToTheHit(const OwnedRaycastHit& ray)
+{
+    ASSERT_TRUE(ray.Ray.Hit.Hit);
+    const OwnedRayStretch& last = ray.Last();
+    ExpectAt(last.End(), ray.Ray.Hit.Point, "the end of its last stretch");
+    EXPECT_NEAR(ray.First.Length + (ray.Beyond ? ray.Beyond->Length : 0.0f), ray.Ray.Hit.Distance, kNear);
+    EXPECT_EQ(last.PastLink, ray.Ray.Through ? ray.Ray.Through->Link : EntityId{});
+}
+
 struct RaysAtOpenings : OpeningsInWalls
 {
     using OpeningsInWalls::OpeningsInWalls;
@@ -417,8 +440,10 @@ struct RaysAtOpenings : OpeningsInWalls
     LinkedRaycastHit Ray(const Vec3d& held, const Vec3d& aim)
     {
         const std::array<EntityId, 1> ignored{ Shooter };
-        return RaycastFromOwner(Entities(), Shooter, PhysicsQueries(Physics), &Sets, Muzzle(held), Toward(aim), 30.0f,
-                                { .IgnoreEntities = ignored });
+        const OwnedRaycastHit ray = RaycastFromOwner(Entities(), Shooter, PhysicsQueries(Physics), &Sets, Muzzle(held),
+                                                     Toward(aim), 30.0f, { .IgnoreEntities = ignored });
+        ExpectStretchesLeadToTheHit(ray);
+        return ray.Ray;
     }
 };
 
@@ -430,7 +455,8 @@ struct WindowFacingTheDoor : RaysAtOpenings
     static constexpr float kDoorToWindow = 0.5f;
     static constexpr float kAnnexFace = 4.0f;
 
-    WindowFacingTheDoor()
+    explicit WindowFacingTheDoor(const OpeningPair& door = {}, LinkGravity windowGravity = LinkGravity::Preserved)
+        : RaysAtOpenings(door)
     {
         constexpr PersistentEntityId kHallWindow{ 0x62 };
         constexpr PersistentEntityId kAnnexWindow{ 0x63 };
@@ -441,7 +467,9 @@ struct WindowFacingTheDoor : RaysAtOpenings
         EXPECT_TRUE(ImportPackageIntoPartition(Entities(), Zones.Schema, ZoneWith({ { kHallWindow, window } }),
                                                Zones.PartitionOf(kHall), ZoneStateScope{}, &error))
             << error.Message;
-        Zones.Author({ Link(kWindow, kHall, kHallWindow, kAnnex, kAnnexWindow) });
+        WorldLink link = Link(kWindow, kHall, kHallWindow, kAnnex, kAnnexWindow);
+        link.Gravity = windowGravity;
+        Zones.Author({ link });
         Zones.Resolve();
         BuildSets();
         const Vec3d half(1.0f, 1.0f, 0.25f);
@@ -543,6 +571,25 @@ TEST(ShotPastOpening, ARayByAnEndThatLetsNobodyInSaysWhichOpeningWasTheLastBefor
     }
 }
 
+TEST(ShotPastOpening, ARayMeetsWhatStandsInTheOpeningOnTheFarSideOfIt)
+{
+    OpeningsInWalls scene;
+    constexpr float kHalf = 0.1f;
+    const EntityId inTheOpening = scene.Box(scene.HallDoor.Position, Vec3d(kHalf, kHalf, kHalf), scene.HallDoor.Rotation);
+    scene.BuildSets();
+    scene.Stand(scene.RoomDoor, 0.5f);
+    const std::array<EntityId, 1> ignored{ scene.Shooter };
+    const OwnedRaycastHit ray =
+        RaycastFromOwner(scene.Entities(), scene.Shooter, PhysicsQueries(scene.Physics), &scene.Sets,
+                         scene.Muzzle(kIn * 0.2f), scene.Toward(kIn), 30.0f, { .IgnoreEntities = ignored });
+    ASSERT_NO_FATAL_FAILURE(ExpectStretchesLeadToTheHit(ray));
+    EXPECT_EQ(ray.Ray.Hit.Entity, inTheOpening);
+    EXPECT_NEAR(ray.First.Length, 0.3f, kNear) << "to the plane, though the box stands on both sides of it";
+    ASSERT_TRUE(ray.Beyond);
+    EXPECT_LT(ray.Beyond->Length, kHalf);
+    EXPECT_EQ(ray.Beyond->PastLink, scene.Door().Link);
+}
+
 // The two ends of one link face each other half a metre apart, so that going in at one comes out of the other and leads
 // in again.
 TEST(ShotPastOpening, ARayThatStartsPastAsManyOpeningsAsArePassedSaysWhichWasTheLastBeforeItsHit)
@@ -561,9 +608,12 @@ TEST(ShotPastOpening, ARayThatStartsPastAsManyOpeningsAsArePassedSaysWhichWasThe
     // A gun that reaches past four of them, and `beyond` metres on.
     const auto rayFrom = [&](float beyond, const Vec3d& direction) {
         const std::array<EntityId, 1> ignored{ scene.Shooter };
-        const float reach = kFromTheDoor + kApart * static_cast<float>(LinkPath::MaxHops - 1) + beyond;
-        return RaycastFromOwner(scene.Entities(), scene.Shooter, PhysicsQueries(scene.Physics), nullptr,
-                                alongTheRow(-kFromTheDoor + reach), direction, 30.0f, { .IgnoreEntities = ignored });
+        const float reach = kFromTheDoor + kApart * static_cast<float>(kMostOpeningsToAHeldPoint - 1) + beyond;
+        const OwnedRaycastHit ray =
+            RaycastFromOwner(scene.Entities(), scene.Shooter, PhysicsQueries(scene.Physics), nullptr,
+                             alongTheRow(-kFromTheDoor + reach), direction, 30.0f, { .IgnoreEntities = ignored });
+        ExpectStretchesLeadToTheHit(ray);
+        return ray.Ray;
     };
     const Vec3d in(0.0f, 0.0f, 1.0f);
     {
@@ -601,6 +651,138 @@ TEST(ShotPastOpening, ARayThatStartsPastAsManyOpeningsAsArePassedSaysWhichWasThe
     }
 }
 
+namespace
+{
+// `scene`'s shooter standing on `ground`, and the frame they fall by.
+GravityFrame StandOn(OpeningsInWalls& scene, const Quatf& ground)
+{
+    World& world = scene.Entities();
+    world.AddComponent<GravityFrame>(scene.Shooter, GravityFrame{});
+    EXPECT_TRUE(SetGravityFrame(world, scene.Shooter, ground, { "test" }));
+    return GravityFrameOf(world, scene.Shooter);
+}
+
+void ExpectUpAtTheHit(const std::optional<PhysicsTraceAnswer>& trace, EntityId struck, const GravityFrame& falls)
+{
+    ASSERT_TRUE(trace && trace->Hit);
+    EXPECT_EQ(trace->Entity, struck);
+    EXPECT_TRUE(SameBytes(trace->Up, UpOf(falls))) << trace->Up << " and not " << UpOf(falls);
+}
+} // namespace
+
+TEST(ShotPastOpening, ATraceSaysWhichWayIsUpForItsOwnerWhereItStruck)
+{
+    for (const OpeningPair& pair : EveryPairOfOpenings())
+        for (const Quatf& ground : { Quatf::Identity(), Turned(180.0f, 0.0f), Turned(37.0f, 71.0f) })
+        {
+            SCOPED_TRACE(pair.Name);
+            OpeningsInWalls scene(pair);
+            const GravityFrame here = StandOn(scene, ground);
+            const GravityFrame there = GravityFramePast(scene.Door(), DockSide::A, here);
+            scene.Stand(scene.RoomDoor, 0.5f);
+            ExpectUpAtTheHit(scene.Trace(kGunAhead, kIn), scene.HallTarget, there);
+            ExpectUpAtTheHit(scene.Trace(kIn * 0.4f, kIn), scene.HallTarget, there);
+            ExpectUpAtTheHit(scene.Trace(kGunAhead, kOut), scene.RoomTarget, here);
+            ExpectUpAtTheHit(scene.Trace(kIn * 0.4f, kOut), scene.RoomTarget, here);
+
+            const std::optional<PhysicsTraceAnswer> missed = scene.Trace(kIn * 0.4f, Vec3d(0.0f, 1.0f, 0.0f));
+            ASSERT_TRUE(missed && !missed->Hit);
+            EXPECT_TRUE(SameBytes(missed->Up, UpOf(here)));
+
+            const PhysicsQueryOperations queries(scene.Physics, scene.Entities(), &scene.Sets);
+            const EntityId gone = scene.Entities().CreateEntity();
+            scene.Entities().DestroyEntity(gone);
+            const std::optional<PhysicsTraceAnswer> ofOneThatIsGone =
+                queries.Trace(scene.Muzzle(kIn * 0.4f), scene.Toward(kIn), 30.0f, gone);
+            ASSERT_TRUE(ofOneThatIsGone && ofOneThatIsGone->Hit);
+            EXPECT_EQ(ofOneThatIsGone->Up, Vec3d::Zero());
+
+            const std::optional<PhysicsTraceAnswer> ofNobody =
+                queries.Trace(scene.Muzzle(kIn * 0.4f), scene.Toward(kIn), 30.0f);
+            ASSERT_TRUE(ofNobody && ofNobody->Hit);
+            EXPECT_EQ(ofNobody->Entity, scene.HallTarget);
+            EXPECT_EQ(ofNobody->Up, Vec3d::Zero()) << "nobody is ignored, so nobody holds the origin";
+        }
+}
+
+TEST(ShotPastOpening, ATraceThatMeetsNothingEndsOnTheSideItCameTo)
+{
+    for (const OpeningPair& pair : EveryPairOfOpenings())
+    {
+        SCOPED_TRACE(pair.Name);
+        OpeningsInWalls scene(pair);
+        const GravityFrame here = StandOn(scene, Turned(37.0f, 71.0f));
+        const GravityFrame there = GravityFramePast(scene.Door(), DockSide::A, here);
+        scene.Stand(scene.RoomDoor, 0.5f);
+        const PhysicsQueryOperations queries(scene.Physics, scene.Entities(), &scene.Sets);
+        const auto endsAt = [&](float ahead, const Vec3d& aim, const Vec3d& end, const GravityFrame& falls) {
+            constexpr float kRange = 2.0f;
+            const std::optional<PhysicsTraceAnswer> missed =
+                queries.Trace(scene.Muzzle(kIn * ahead), scene.Toward(aim), kRange, scene.Shooter);
+            ASSERT_TRUE(missed && !missed->Hit);
+            ExpectAt(missed->Point, end, "where it ended");
+            EXPECT_TRUE(SameBytes(missed->Up, UpOf(falls)));
+        };
+        endsAt(0.4f, kIn, scene.HallDoor.TransformPoint(kOut * 1.9f), there);
+        endsAt(kGunLength, kIn, scene.HallDoor.TransformPoint(kOut * 2.7f), there);
+        endsAt(kGunLength, kOut, scene.RoomDoor.TransformPoint(kOut * 1.3f), here);
+        endsAt(0.4f, kOut, scene.RoomDoor.TransformPoint(kOut * 2.1f), here);
+    }
+}
+
+TEST(ShotPastOpening, ATracePastTwoOpeningsHasTheUpThatBothMake)
+{
+    for (const LinkGravity ofTheDoor : { LinkGravity::Carried, LinkGravity::Preserved })
+        for (const LinkGravity ofTheWindow : { LinkGravity::Carried, LinkGravity::Preserved })
+        {
+            SCOPED_TRACE(ofTheDoor == LinkGravity::Carried ? "the door carries it" : "the door does not");
+            SCOPED_TRACE(ofTheWindow == LinkGravity::Carried ? "the window carries it" : "the window does not");
+            WindowFacingTheDoor scene({ "", Quatf::Identity(), Turned(90.0f, 0.0f), ofTheDoor }, ofTheWindow);
+            const GravityFrame here = StandOn(scene, Turned(0.0f, 90.0f) * Turned(37.0f, 0.0f));
+            const GravityFrame inTheHall = GravityFramePast(scene.Door(), DockSide::A, here);
+            const GravityFrame inTheAnnex =
+                GravityFramePast(*scene.Zones.Links().Find(scene.kWindow), DockSide::A, inTheHall);
+            scene.Stand(scene.RoomDoor, 0.3f);
+            ExpectUpAtTheHit(scene.Trace(kGunAhead, kIn), scene.AnnexTarget, inTheAnnex);
+            ExpectUpAtTheHit(scene.Trace(kIn * 0.6f, kIn), scene.AnnexTarget, inTheAnnex);
+            ExpectUpAtTheHit(scene.Trace(kGunAhead, kOut), scene.HallWall, inTheHall);
+            ExpectUpAtTheHit(scene.Trace(kIn * 0.6f, kOut), scene.RoomTarget, here);
+
+            constexpr float kShortOfTheTarget = 1.0f;
+            const std::optional<PhysicsTraceAnswer> missed =
+                PhysicsQueryOperations(scene.Physics, scene.Entities(), &scene.Sets)
+                    .Trace(scene.Muzzle(kGunAhead), scene.Toward(kIn), kShortOfTheTarget, scene.Shooter);
+            ASSERT_TRUE(missed && !missed->Hit);
+            const float pastTheWindow = GunsReachFrom(0.3f) - scene.kDoorToWindow + kShortOfTheTarget;
+            ExpectAt(missed->Point, kAnnexDoor.TransformPoint(kOut * pastTheWindow), "where it ended");
+            EXPECT_TRUE(SameBytes(missed->Up, UpOf(inTheAnnex)));
+        }
+}
+
+// The row of openings above, with each turning what goes through a quarter about the way it goes.
+TEST(ShotPastOpening, ARayOnPastAsManyOpeningsAsAGunReachesHasTheUpThatAllOfThemMake)
+{
+    constexpr float kApart = 0.5f;
+    constexpr float kFromTheDoor = 0.1f;
+    const Vec3d in(0.0f, 0.0f, 1.0f);
+    const Vec3d middle(0.0f, 1.0f, -kFromTheDoor);
+    const Transform3f end{ Vec3d(0.0f, 1.0f, -kApart), Turned(0.0f, 180.0f) * Quatf::FromPitchYawRollDegrees(Vec3d(0.0f, 0.0f, 90.0f)),
+                           Vec3d::One() };
+    BoltThroughLink scene(At(Vec3d(0.0f, 1.0f, 0.0f)), end, DoorCollision::Ignored, kDt, LinkGravity::Carried);
+    scene.PlaceEntity(scene.Shooter, At(middle));
+    const EntityId ahead = scene.Box(Vec3d(0.0f, 1.0f, 1.0f), Vec3d(0.5f, 0.5f, 0.05f));
+    const ResolvedLink& door = *scene.Zones.Links().Find(kDoor);
+
+    GravityFrame expected{};
+    for (std::size_t passed = 0; passed <= kMostOpeningsToAHeldPoint; ++passed)
+        expected = GravityFramePast(door, DockSide::A, expected);
+    ASSERT_FALSE(FallAlike(expected, GravityFrame{}));
+
+    const float reach = kFromTheDoor + kApart * static_cast<float>(kMostOpeningsToAHeldPoint - 1) + 0.1f;
+    const PhysicsQueryOperations queries(scene.Physics, scene.Entities());
+    ExpectUpAtTheHit(queries.Trace(middle + in * reach, in, 30.0f, scene.Shooter), ahead, expected);
+}
+
 // Two openings back to back in a thin wall, so that a point past them is still near its owner in plain space.
 TEST(ShotPastOpening, AnOverlapWhereATraceStruckLooksThereOnlyWhenItIsNotToldWhoseTheTraceWas)
 {
@@ -624,6 +806,138 @@ TEST(ShotPastOpening, AnOverlapWhereATraceStruckLooksThereOnlyWhenItIsNotToldWho
     EXPECT_EQ(queries.Overlap(struck->Point, kRadius), std::vector<EntityId>{ target });
     EXPECT_TRUE(queries.Overlap(struck->Point, kRadius, scene.Shooter).empty())
         << "it is taken for a place they hold, and through the opening a second time";
+}
+
+namespace
+{
+// `scene`'s shooter strikes along `aim` from a point they hold, both in the axes of the opening they stand at.
+struct StrikeAtOpening
+{
+    StrikeAtOpening(OpeningsInWalls& scene, const Vec3d& held, const Vec3d& aim)
+        : Entities(scene.Entities())
+        , Shooter(scene.Shooter)
+        , Operations(Entities, Loop, { .Physics = &scene.Physics, .LocalCollision = &scene.Sets })
+    {
+        GameplayTagRegistry& tags = Entities.EnsureResource<GameplayTagRegistry>();
+        Shot = *tags.RegisterTag("Cue.Test.Shot");
+        Impact = *tags.RegisterTag("Cue.Test.Impact");
+        const Quatf facing = aim == kOut ? Quatf::Identity() : Turned(0.0f, 180.0f);
+        Transform3f pose = scene.ShooterPose();
+        pose.Rotation = pose.Rotation * facing;
+        scene.PlaceEntity(Shooter, pose);
+        Entities.AddComponent<AimOrigin>(Shooter, AimOrigin{ facing.Conjugate().RotateVector(held) });
+        Entities.AddComponent<AbilityCueLog>(Shooter, AbilityCueLog{});
+    }
+
+    bool Strike(float range = 30.0f)
+    {
+        const AssetRef damage{ .Type = AssetType::Data, .Path = "asset://effects/damage.sdata" };
+        VerbInvocation call;
+        call.Tick = 1;
+        return Operations.Trace(call, Shooter, AuthoredDataRef{ &damage }, range, 0.0f, std::nullopt, Shot, Impact).Status
+            == VerbAdmission::Accepted;
+    }
+
+    std::optional<AbilityCueEntry> Cue(GameplayTagId cue) const
+    {
+        const auto& entries = std::as_const(Entities).TryGet<AbilityCueLog>(Shooter)->Entries;
+        const auto found = std::ranges::find(entries, cue, &AbilityCueEntry::Cue);
+        return found != std::end(entries) ? std::optional(*found) : std::nullopt;
+    }
+
+    World& Entities;
+    EntityId Shooter;
+    FixedSimulationLoop Loop{ kDt };
+    StrikeOperations Operations;
+    GameplayTagId Shot;
+    GameplayTagId Impact;
+};
+
+void ExpectFallsAs(const AbilityCueEntry& cue, const GravityFrame& frame)
+{
+    EXPECT_TRUE(SameFrameBytes(cue.GravityFrame, GravityFrameForEffect(frame)));
+}
+} // namespace
+
+TEST(ShotPastOpening, WhatAStrikeShowsFallsTheWayOfTheSideItIsOn)
+{
+    for (const OpeningPair& pair : EveryPairOfOpenings())
+        for (const float ahead : { 0.4f, kGunLength })
+        {
+            SCOPED_TRACE(pair.Name + (ahead < 0.5f ? ", aimed from short of the opening" : ", aimed from past it"));
+            OpeningsInWalls scene(pair);
+            const GravityFrame here = StandOn(scene, Turned(37.0f, 71.0f));
+            const GravityFrame there = GravityFramePast(scene.Door(), DockSide::A, here);
+            scene.Stand(scene.RoomDoor, 0.5f);
+            StrikeAtOpening striker(scene, kIn * ahead, kIn);
+            ASSERT_TRUE(striker.Strike());
+
+            const std::optional<AbilityCueEntry> impact = striker.Cue(striker.Impact);
+            ASSERT_TRUE(impact);
+            EXPECT_EQ(impact->Target, scene.HallTarget);
+            EXPECT_EQ(scene.TargetWhoseFaceHolds(impact->Point), scene.HallTarget);
+            ExpectFallsAs(*impact, there);
+            const std::optional<AbilityCueEntry> shot = striker.Cue(striker.Shot);
+            ASSERT_TRUE(shot);
+            ExpectFallsAs(*shot, here);
+        }
+}
+
+TEST(ShotPastOpening, AStrikeShowsItsShotOnItsOwnersSideAndItsImpactPastEveryOpeningBetween)
+{
+    struct StrikeCase
+    {
+        std::string Name;
+        // Metres into the door the aim is from, and which way it goes.
+        float Held;
+        Vec3d Aim;
+        float Range;
+        EntityId WindowFacingTheDoor::*Meets;
+        std::size_t OpeningsToItsEnd;
+        // Metres into the door, in the room's own space.
+        float ShotShownAt;
+    };
+    constexpr float kFar = 30.0f;
+    constexpr float kFromTheDoor = 0.3f;
+    constexpr float kWindow = WindowFacingTheDoor::kDoorToWindow;
+    constexpr float kFace = OpeningsInWalls::kTargetFace;
+    const StrikeCase cases[] = {
+        { "past the door, and on through the window", 0.6f, kIn, kFar, &WindowFacingTheDoor::AnnexTarget, 2, kWindow },
+        { "past the door, and back through it", 0.6f, kOut, kFar, &WindowFacingTheDoor::RoomTarget, 0, -kFace },
+        { "past both", kGunLength, kIn, kFar, &WindowFacingTheDoor::AnnexTarget, 2, GunsReachFrom(kFromTheDoor) },
+        { "past both, and back through the window", kGunLength, kOut, kFar, &WindowFacingTheDoor::HallWall, 1, kWindow },
+        { "to nothing, in at the door", 0.2f, kIn, 0.3f, nullptr, 1, 0.0f },
+        { "to nothing, past the door", 0.6f, kIn, 0.1f, nullptr, 1, 0.3f },
+        { "to nothing, back through the door", 0.6f, kOut, 1.0f, nullptr, 0, -0.7f },
+        { "to nothing, away from the door", 0.2f, kOut, 1.0f, nullptr, 0, -1.1f },
+    };
+    for (const StrikeCase& made : cases)
+    {
+        SCOPED_TRACE(made.Name);
+        WindowFacingTheDoor scene({ "", Quatf::Identity(), Turned(90.0f, 0.0f), LinkGravity::Carried },
+                                  LinkGravity::Carried);
+        const GravityFrame here = StandOn(scene, Turned(0.0f, 90.0f) * Turned(37.0f, 0.0f));
+        const GravityFrame inTheHall = GravityFramePast(scene.Door(), DockSide::A, here);
+        const GravityFrame falls[] = { here, inTheHall,
+                                       GravityFramePast(*scene.Zones.Links().Find(scene.kWindow), DockSide::A, inTheHall) };
+        scene.Stand(scene.RoomDoor, kFromTheDoor);
+        StrikeAtOpening striker(scene, kIn * made.Held, made.Aim);
+        ASSERT_TRUE(striker.Strike(made.Range));
+
+        const std::optional<AbilityCueEntry> shot = striker.Cue(striker.Shot);
+        ASSERT_TRUE(shot);
+        ExpectAt(shot->Point, scene.RoomDoor.TransformPoint(kIn * made.ShotShownAt), "the shot");
+        ExpectAt(shot->Normal, scene.RoomDoor.Rotation.RotateVector(made.Aim), "the way it went");
+        ExpectFallsAs(*shot, here);
+
+        const std::optional<AbilityCueEntry> impact = striker.Cue(striker.Impact);
+        ASSERT_EQ(impact.has_value(), made.Meets != nullptr);
+        if (impact)
+        {
+            EXPECT_EQ(impact->Target, scene.*made.Meets);
+            ExpectFallsAs(*impact, falls[made.OpeningsToItsEnd]);
+        }
+    }
 }
 
 TEST(ShotPastOpening, ItFallsTheWayOneThatFlewThroughDoes)

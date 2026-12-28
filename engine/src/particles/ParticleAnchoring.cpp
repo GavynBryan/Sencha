@@ -3,7 +3,6 @@
 #include <attach/Attachment.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
-#include <math/geometry/3d/ShortestTurnFromUp.h>
 #include <world/GravityFrame.h>
 #include <world/relocation/Relocation.h>
 #include <world/transform/PresentationPose.h>
@@ -27,7 +26,7 @@ bool AnyGravityIsTurned(const World& world)
 GravityFrame GravityFrameBeforeRelocation(const World& world, EntityId anchor, EntityId root)
 {
     const std::optional<Vec3d> upBefore = RootUpBeforeCrossing(world, anchor);
-    return upBefore ? CarriedGravityFrame(GravityFrame{}, ShortestTurnFromUp(*upBefore)) : GravityFrameOf(world, root);
+    return upBefore ? GravityFrameWithUp(*upBefore) : GravityFrameOf(world, root);
 }
 
 // Which way what `anchor` emits falls: as the root it hangs from does on the side of a link it is `drawn` on. The
