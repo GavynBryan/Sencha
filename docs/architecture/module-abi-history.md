@@ -5031,7 +5031,7 @@ instead of holding them, so a held beam looks them up only when they change.
 
 No wire, save or cooked format changes.
 
-## v293
+## v292
 
 **A projectile can be seen to leave its launcher's muzzle.** `Projectile` gains `muzzle_socket` and `joins_path_within`,
 both optional in a scene, and `ProjectileMuzzleSystem` draws children that inherit the root's `PresentationOffset` from
