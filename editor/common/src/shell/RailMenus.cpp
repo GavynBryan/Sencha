@@ -58,7 +58,7 @@ void RailMenus::Declare(ScreenModel& model)
     Rises = model.Property("popover_rises", UiValue(false));
     Top = model.Property("popover_top", UiValue(std::string("auto")));
     Filters = model.Property("popover_filters", UiValue(false));
-    FilterText = model.Property("popover_filter", UiValue(std::string{}));
+    FilterText = model.EditableProperty("popover_filter", UiValue(std::string{}));
     FilterHint = model.Property("popover_filter_hint", UiValue(std::string{}));
     Tallest = model.Property("popover_tallest", UiValue(std::string("none")));
     Entries = model.Rows("entries");
