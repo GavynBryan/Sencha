@@ -3,7 +3,6 @@
 #include "AttachmentFixture.h"
 #include "GeneratedVerbCall.h"
 
-#include <attach/LeasedMesh.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/VerbRegistry.h>
 #include <beam/BeamVerbs.h>
@@ -101,14 +100,10 @@ struct Beams : ::testing::Test, AttachFixture
     // through the state: a verb finds its effect in data assets this World has none of.
     BeamResult HoldWithEndEffect(EntityId from, const EffectEnvelope& envelope = {})
     {
-        LeasedMesh drawn;
-        EXPECT_EQ(LeaseMesh(Entities, AssetRef{ AssetType::StaticMesh, "asset://meshes/prop.smesh" },
-                            AssetRef{ AssetType::Material, "asset://materials/prop.smat" }, drawn),
-                  LeasedMeshResult::Leased);
         const BeamSpec spec{ .From = from,
                              .To = { .Anchor = SpanAnchor::Point, .Offset = Vec3d(0.0f, 0.0f, -5.0f) },
-                             .Mesh = drawn.MeshHandle(),
-                             .Materials = drawn.MaterialsHandle(),
+                             .Mesh = { AssetType::StaticMesh, "asset://meshes/prop.smesh" },
+                             .Material = { AssetType::Material, "asset://materials/prop.smat" },
                              .EndEffect = DataAssetHandle{ .Index = 1, .Generation = 1 } };
         return Entities.GetResource<BeamState>().Show(
             Entities, spec, EffectTiming::Held(envelope, Clock.GetTickIndex(), Holder));
@@ -208,6 +203,22 @@ TEST_F(Beams, ABeamFromAStartWithoutTheSocketStartsWhereItIsToldForThatOrIsNotSh
     ASSERT_EQ(Hold(LeaseStep::Acquire, "point", end, {}, 30.0f, bare), VerbAdmission::Accepted);
     Frame();
     EXPECT_NEAR(Local(Drawn()).Scale.Z, 4.0f, 1.0e-4f);
+}
+
+// What stands without the socket is mounted at its origin, and is asked for the socket again each time.
+TEST_F(Beams, AHeldBeamToldWhereToStartWithoutTheSocketGoesToTheSocketOnceAStandInHasIt)
+{
+    const EntityId bare = Entities.CreateEntity(kZone);
+    (void)ComponentStorageTraits<LocalTransform>::Add(Entities, bare, LocalTransform{});
+    WithoutSocket = Point(Vec3d(0.0f, 1.0f, 0.0f));
+    const AuthoredValue end = Point(Hand() + Vec3d(0.0f, 0.0f, -5.0f));
+    ASSERT_EQ(Hold(LeaseStep::Acquire, "point", end, {}, 30.0f, bare), VerbAdmission::Accepted);
+    Frame();
+    Entities.AddComponent<SocketStandIn>(bare, SocketStandIn{ MakeBody(kZone) });
+    ASSERT_EQ(Hold(LeaseStep::Update, "point", end, {}, 30.0f, bare), VerbAdmission::Accepted);
+    Frame();
+    EXPECT_NEAR(Local(Drawn()).Scale.Z, 5.0f, 1.0e-4f) << "from the stand-in's hand";
+    EXPECT_EQ(Shown(), 1u);
 }
 
 TEST_F(Beams, ABeamGoesWhenLetGoWhenItsHolderGoesAndWhenItsTimeIsUp)

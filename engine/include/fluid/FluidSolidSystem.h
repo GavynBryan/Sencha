@@ -63,6 +63,7 @@ public:
 
 private:
     struct Stamp;
+    class SurfaceCells;
     struct CornerValue
     {
         Vec2i Corner; // counted from the world's origin
@@ -84,12 +85,20 @@ private:
 
     void Shrink(const FixedLogicContext& ctx);
     void FindTiles();
-    // The prefab a reference names, if it can be spawned now and has what a solid needs; invalid otherwise.
-    [[nodiscard]] AssetId ReadyPrefab(const AssetRef& solid) const;
-    [[nodiscard]] std::optional<Stamp> StampOf(AssetId prefab, const Vec3d& point, float radius) const;
+    struct SolidPrefab
+    {
+        AssetId Prefab;
+        FluidSolid Solid;
+    };
+
+    // The prefab a reference names, if it can be spawned now and has what a solid needs.
+    [[nodiscard]] std::optional<SolidPrefab> ReadyPrefab(const AssetRef& solid) const;
+    [[nodiscard]] std::optional<Stamp> StampOf(const SolidPrefab& prefab, const Vec3d& point, float radius) const;
     // The highest value tiles of the stamp's prefab, or of any other, hold at a corner.
     [[nodiscard]] std::uint8_t ValueAt(const Stamp& stamp, Vec2i corner, HeldBy holder) const;
-    // What the stamp gives each corner it may turn solid, the solid ones first.
+    // The corners the stamp would raise, by the tiles alone.
+    [[nodiscard]] std::vector<CornerValue> RaisedCorners(const Stamp& stamp) const;
+    // Of those, the ones on the fluid's surface that nobody is in, the solid ones first.
     [[nodiscard]] std::vector<CornerValue> CornersOf(const Stamp& stamp) const;
     void Write(const Stamp& stamp, const CornerValue& corner);
     [[nodiscard]] EntityId TileAt(const Stamp& stamp, Vec2i place) const;

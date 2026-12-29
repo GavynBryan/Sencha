@@ -76,6 +76,14 @@ public:
     // The loaded textures it keeps, in no order that names its slots. Valid until it is reloaded or let go.
     [[nodiscard]] std::span<const TextureCacheHandle> TexturesHeldBy(MaterialHandle handle) const;
 
+    // Goes up when a material comes or is reloaded.
+    [[nodiscard]] std::uint64_t Arrivals() const { return ArrivalCount; }
+    template <typename Fn>
+    void ForEach(Fn&& fn) const
+    {
+        ForEachLive([&](const MaterialEntry& entry) { fn(entry.Value); });
+    }
+
     void UseShaders(const MaterialShaderCatalog& shaders) { ShaderTypes = &shaders; }
     [[nodiscard]] bool ResolvesShaders() const { return ShaderTypes != nullptr; }
     [[nodiscard]] const MaterialShaderCatalog& Shaders() const;
@@ -92,6 +100,7 @@ private:
     void OnFree(MaterialEntry& entry);
     bool IsEntryLive(const MaterialEntry& entry) const;
 
+    std::uint64_t ArrivalCount = 0;
     const MaterialShaderCatalog* ShaderTypes = nullptr;
     TargetTextureTable Targets;
 };

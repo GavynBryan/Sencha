@@ -1,5 +1,6 @@
 #include <app/RuntimeContent.h>
 
+#include <abilities/AbilityRegistry.h>
 #include <anatomy/AnatomyBinding.h>
 #include <anim/AnimRigBinding.h>
 #include <app/DefaultRenderPipeline.h>
@@ -56,6 +57,21 @@ struct StandInRetrySystem
     RuntimeContent& Content;
     AsyncTaskQueue& Tasks;
 };
+
+// So that the first use of an ability waits for no file.
+void PreparePrefabsOfAbilities(RuntimeAssets& assets, const World& world, NetPrefabSpawner& prefabs)
+{
+    const AbilityRegistry* abilities = world.TryGetResource<AbilityRegistry>();
+    if (abilities == nullptr)
+        return;
+    abilities->ForEachName([&](AbilityId, std::string_view path) {
+        for (const AssetLease& named : assets.DataAssets.DependenciesOf(assets.DataAssets.Find(path)))
+            if (named.Type() == AssetType::Scene)
+                prefabs.PrepareAhead(assets.Assets.IdOf(
+                    AssetRef{ .Path = std::string(assets.Scenes.GetName(SceneHandle::FromToken(named.OpaqueToken()))) },
+                    AssetType::Scene));
+    });
+}
 
 // Brings what was made from an asset when it loaded back in step once it reloads:
 // the vocabulary content declared, and the pictures rooms reflect.
@@ -175,6 +191,7 @@ void RuntimeContent::Publish(World& world)
     // unbuildable and every body a client is sent is deferred forever.
     Host.Spawns().ConnectAssets(&assets.Assets, &assets.Scenes);
     Host.NetPrefabs().ConnectAssets(&assets.Assets, &assets.Scenes);
+    PreparePrefabsOfAbilities(assets, world, Host.NetPrefabs());
 
     // The pipeline object exists headless -- it is registered unconditionally
     // and its extract hook is simply never dispatched -- so the guard that

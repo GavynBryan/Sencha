@@ -121,9 +121,7 @@ public:
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
-    // Shows `spec` drawn with `mesh` and `material`, which are leased for the call.
-    VerbAdmission Drawn(const AssetRef& mesh, const AssetRef& material, BeamSpec spec,
-                        const EffectTiming& timing);
+    VerbAdmission Show(const BeamSpec& spec, const EffectTiming& timing);
 
     World* Entities;
     const FixedSimulationLoop* Clock;

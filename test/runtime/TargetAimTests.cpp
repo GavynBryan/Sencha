@@ -45,16 +45,18 @@ namespace
     struct OneProjectile final : INetPrefabSpawner
     {
         double GravityScale = 0.0;
+        JsonValue Root;
 
         NetPrefabReadiness Prepare(AssetId) override { return NetPrefabReadiness::Ready; }
         EntityId Instantiate(AssetId, World&, StoragePartitionId) override { return {}; }
         void Despawn(World&, EntityId) override {}
-        std::optional<JsonValue> RootComponent(AssetId, ComponentTypeId) override
+        const JsonValue* RootComponent(AssetId, ComponentTypeId) override
         {
             JsonValue::Object fields;
             fields.emplace_back("speed", JsonValue(static_cast<double>(kProjectileSpeed)));
             fields.emplace_back("gravity_scale", JsonValue(GravityScale));
-            return JsonValue(std::move(fields));
+            Root = JsonValue(std::move(fields));
+            return &Root;
         }
     };
 
