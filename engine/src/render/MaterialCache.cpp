@@ -15,6 +15,7 @@ MaterialHandle MaterialCache::Create(const Material& material)
     MaterialEntry entry;
     entry.Value = material;
     entry.Alive = true;
+    ++ArrivalCount;
     return AllocHandle(std::move(entry));
 }
 
@@ -29,6 +30,7 @@ MaterialHandle MaterialCache::Register(std::string_view name, const Material& ma
     MaterialEntry entry;
     entry.Value = material;
     entry.Alive = true;
+    ++ArrivalCount;
     return AllocNamedHandle(name, std::move(entry));
 }
 
@@ -48,6 +50,7 @@ MaterialHandle MaterialCache::Register(std::string_view name,
     entry.Value = material;
     entry.OwnedTextures = std::move(ownedTextures);
     entry.Alive = true;
+    ++ArrivalCount;
     return name.empty() ? AllocHandle(std::move(entry)) : AllocNamedHandle(name, std::move(entry));
 }
 
@@ -88,6 +91,7 @@ bool MaterialCache::ReloadInPlace(std::string_view path,
     // refs. Generation, refcount, and the handle are untouched.
     entry->Value = material;
     entry->OwnedTextures = std::move(ownedTextures);
+    ++ArrivalCount;
     return true;
 }
 

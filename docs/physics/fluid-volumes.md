@@ -149,7 +149,8 @@ is under it meets a ceiling, and what stood on it falls when it goes. The volume
 
 `FluidSolidMeshSystem` (`fluid/FluidSolidMeshSystem.h`) gives each tile's `StaticMesh` the same slab to draw, where
 something presents. Every face is lit flat, and its texture coordinates are metres along the face, which go on from
-one tile to the next. Both make theirs again only for a tile whose corners changed (`FluidSolidChanges`).
+one tile to the next. Both make theirs from one `FluidSolidSlab`, and again only for a tile whose slab changed shape:
+a value that moves no edge of it, as one amid the solid ones, changes nothing (`FluidSolidChanges`).
 
 The solid slabs are cut out of the fluid's waves ([below](#what-it-shows-of-what-moves-in-it)), which turn back at them
 as at the edge of the water. The fluid's surface is still drawn under a slab. Its material's own swell is not cut, so keep

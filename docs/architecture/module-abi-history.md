@@ -4988,3 +4988,17 @@ owner's owner-local runs among them, and `ReplicationCopyRuns` copies runs betwe
 
 Protocol 28: an introduction to an entity's owner carries its owner-local runs (networking.md, section 6.3). No save or
 cooked format changes.
+
+## v288
+
+**What a first use waited for is ready before it.** `NetPrefabSpawner::PrepareAhead` makes a prefab resident, and the
+host calls it for every prefab an ability names. A material's own shader builds only the pipelines its surfaces are
+drawn with (`OnDemandPipelines`), when the material comes and not when it is first in view.
+`INetPrefabSpawner::RootComponent` answers a pointer into the prefab's root, which is read once and again after a
+reload.
+
+A solid patch's shape is a `FluidSolidSlab`, whose points are shared; `FluidSolidTriangles` is gone.
+`CollisionShapeCache::BuildMesh` also takes triangles that share points. `BeamSpec` names its mesh and its material
+instead of holding them, so a held beam looks them up only when they change.
+
+No wire, save or cooked format changes.
