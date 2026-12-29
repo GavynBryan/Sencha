@@ -3692,3 +3692,28 @@ described in `docs/navigation/runtime.md`, "Agents".
   content is authored, and none is.
 - **Trigger:** the first localised text or sound, or the first content a player may choose not to install.
 - **Consumer:** that content's packages.
+
+## A peer's commands for the body it had, applied to a new one
+
+- **What:** `PeerCommandRuntime::Feed` gives the aim of a peer's command to every entity that peer owns. A command
+  names no body, so a peer given a new body while connected (released and requested again) has the commands it took
+  for the old one, and the last of them repeated while it sends none, turn the new body until it sends commands of its
+  own. A record taken for another body may name the same relocation serial, so the serial cannot tell them apart.
+- **Where:** `PeerCommandRuntime::Feed` (`engine/src/net/PeerCommandRuntime.cpp`) and `NetPeerCommandBuffer`, which
+  repeats the last record when starved.
+- **Impact:** none at a peer's first spawn: it sends no commands before it has a body. On a second body, the
+  authority's facing of it lasts until stale commands arrive; the owner takes whichever aim the introduction it first
+  applies carries (`docs/plans/networking.md`, section 6.3), so it can start facing the way its old body last looked.
+- **Trigger:** the first game that gives a connected peer a second body. Then let the authority take a peer's aim for a
+  body only once the peer has acknowledged a snapshot that introduced it (`ReplicationPeerState::Knows`), and stop
+  repeating a record across a change of body.
+
+## Owner-local runs inside a replicated list
+
+- **What:** an introduction to an entity's owner shows it the owner-local runs of the component's head
+  (`ReplicationShownFields`), not those of a list's elements, so an owner-local field in a list starts on the owner
+  from what its prefab or level file gave it.
+- **Where:** `ReplicationShownFields` (`engine/src/net/ReplicationCodec.cpp`) and the two decodes that stage
+  defaults in `ReplicationApplySnapshot` (`engine/src/net/ReplicationSnapshot.cpp`).
+- **Trigger:** the first list with an owner-local field; none has one. Show its element runs in the introduction and
+  keep the owner's own elements where it holds the component, as the head's are kept.

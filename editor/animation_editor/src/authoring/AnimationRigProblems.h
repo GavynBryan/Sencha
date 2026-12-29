@@ -20,3 +20,6 @@ inline constexpr std::string_view kUndeclaredAnimationNames = "undeclared names"
 [[nodiscard]] std::vector<Problem> AnimationRigProblems(std::span<const AnimDiagnostic> diagnostics,
                                                         std::span<const std::string> undeclared,
                                                         DataDocumentStore& store);
+
+// Whether the rig has a diagnostic where a data sheet warns, as of a tag nothing declares, so that it is said once.
+[[nodiscard]] bool IsWarningTheRigGives(const Problem& warning, std::span<const AnimDiagnostic> diagnostics);

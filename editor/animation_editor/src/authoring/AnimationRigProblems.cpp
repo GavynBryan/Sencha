@@ -4,6 +4,7 @@
 #include "data/DataPath.h"
 #include "text/PathLeaf.h"
 
+#include <algorithm>
 #include <format>
 #include <map>
 #include <optional>
@@ -66,4 +67,12 @@ std::vector<Problem> AnimationRigProblems(std::span<const AnimDiagnostic> diagno
                              .Location = std::string(kUndeclaredAnimationNames) });
     }
     return problems;
+}
+
+bool IsWarningTheRigGives(const Problem& warning, std::span<const AnimDiagnostic> diagnostics)
+{
+    return warning.Severity == ProblemSeverity::Warning && warning.Document.has_value()
+           && std::ranges::any_of(diagnostics, [&](const AnimDiagnostic& diagnostic) {
+                  return diagnostic.AssetPath == warning.Document->Key && diagnostic.FieldPath == warning.Location;
+              });
 }

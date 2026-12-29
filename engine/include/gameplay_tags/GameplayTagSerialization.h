@@ -23,6 +23,7 @@ enum class GameplayTagDrop : std::uint8_t
 {
     Projected,
     Full,
+    Undeclared,
 };
 
 struct DroppedGameplayTag
@@ -39,5 +40,5 @@ bool WriteGameplayTags(IWriteArchive& archive,
 
 bool ReadGameplayTags(IReadArchive& archive,
                       GameplayTagContainer& tags,
-                      const GameplayTagRegistry& registry,
+                      GameplayTagRegistry& registry,
                       std::vector<DroppedGameplayTag>* dropped = nullptr);

@@ -4,11 +4,10 @@
 #include <string>
 #include <vector>
 
-class DataDocumentSet;
 class World;
 struct RuntimeAssets;
 
-// The gameplay tag names the project's content declares, unsaved declarations included.
+// The gameplay tag names the project's content declares, as its declaration files' open documents have them.
 class AnimationContentTags
 {
 public:
@@ -18,7 +17,8 @@ public:
     AnimationContentTags(AnimationContentTags&&) = delete;
     AnimationContentTags& operator=(AnimationContentTags&&) = delete;
 
-    void Refresh(RuntimeAssets& assets, const DataDocumentSet& documents);
+    // Whether they are others than before.
+    bool Refresh(RuntimeAssets& assets);
     [[nodiscard]] const std::vector<std::string>& Names() const { return Declared; }
     [[nodiscard]] const std::vector<std::string>& Errors() const { return Problems; }
     // `module`, then these names; the names are read as each World is built, so a refresh reaches later Worlds.

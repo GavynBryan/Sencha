@@ -4,6 +4,7 @@
 
 #include "authoring/AnimationPredicateEdits.h"
 #include "EditorDocumentsFixture.h"
+#include "ProjectTagsFixture.h"
 #include "authoring/AnimationPreviewWorkspace.h"
 #include "authoring/AnimationRigDocumentEdits.h"
 #include "authoring/AnimationRigEdits.h"
@@ -55,6 +56,7 @@ TEST(AnimationRigAuthoring, ASimpleRigGainsAnUpperBodyLayerInTheEditor)
     AnimationTestProject project("sencha_rig_authoring");
     RegisterContent(project);
     EditorDocuments documents(*project.Assets);
+    ProjectTags tags(*project.Assets, project.Logging, documents.Sources, documents.Store, project.Root);
     AnimationPreviewWorkspace workspace(*project.Assets, documents.Sources, documents.Store, {}, project.Root);
     std::string error;
     ASSERT_TRUE(workspace.CreateRig({ .Name = "brute",
@@ -124,7 +126,8 @@ TEST(AnimationRigAuthoring, ASimpleRigGainsAnUpperBodyLayerInTheEditor)
     EXPECT_EQ(problems.back().Location, kUndeclaredAnimationNames);
     EXPECT_NE(problems.back().Message.find("Anim.Upper.Rest"), std::string::npos);
     EXPECT_TRUE(std::ranges::any_of(problems, [](const Problem& problem) { return problem.Document.has_value(); }));
-    ASSERT_TRUE(DeclareUndeclaredAnimationNames(workspace.Documents, workspace.Rig.Simulation, workspace.Rig.Path, error)) << error;
+    ASSERT_EQ(tags.Declarations.Declare(undeclared, AssetBesideRig(workspace.Rig.Path, "tags")), "");
+    workspace.Advance(0.0);
     EXPECT_TRUE(UndeclaredAnimationNamesOf(workspace.Rig.Simulation, workspace.Documents).empty());
     const AnimBoundRig* rig = workspace.Rig.Simulation.Rig();
     ASSERT_TRUE(rig != nullptr && rig->Valid) << FirstProblem(workspace);
@@ -145,9 +148,7 @@ TEST(AnimationRigAuthoring, ASimpleRigGainsAnUpperBodyLayerInTheEditor)
     EXPECT_EQ(Playing(workspace, 0), "asset://meshes/man.blend#anim:Idle");
     EXPECT_EQ(Playing(workspace, 1), "asset://meshes/man.blend#anim:Reload");
 
-    for (const auto& document : workspace.Documents.Documents())
-        ASSERT_TRUE(!document->IsDirty() || workspace.Sources.Save(workspace.Documents.RefOf(*document)).Status == DocumentSaveStatus::Saved)
-            << document->VirtualPath() << ": " << workspace.DocumentError;
+    ASSERT_TRUE(workspace.Sources.SaveChanged(error)) << error;
     workspace.Rig.Simulation.Close();
 
     // A fresh editor over what was saved.

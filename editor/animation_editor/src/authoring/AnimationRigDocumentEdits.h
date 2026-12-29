@@ -33,7 +33,3 @@ bool CreateAnimationBinding(DataDocumentSet& documents, const AnimationPreviewSe
 // Gameplay tags the simulated rig's content uses that nothing declares.
 [[nodiscard]] std::vector<std::string> UndeclaredAnimationNamesOf(const AnimationPreviewSession& simulation,
                                                                   const DataDocumentSet& documents);
-
-// One undo step on the tag declarations beside the rig, created if absent.
-bool DeclareUndeclaredAnimationNames(DataDocumentSet& documents, const AnimationPreviewSession& simulation,
-                                     const std::string& rigPath, std::string& error);
