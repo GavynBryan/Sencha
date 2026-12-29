@@ -125,3 +125,12 @@ void BuildPosedModelTransforms(const SkeletonData& skeleton,
         out.push_back(out[static_cast<std::size_t>(parent)] * localMatrix);
     }
 }
+
+Mat4 PosedModelTransform(const SkeletonData& skeleton, std::span<const Transform3f> localPose, std::size_t joint)
+{
+    Mat4 posed = localPose[joint].ToMat4();
+    for (std::int32_t parent = skeleton.Joints[joint].ParentIndex; parent >= 0;
+         parent = skeleton.Joints[static_cast<std::size_t>(parent)].ParentIndex)
+        posed = localPose[static_cast<std::size_t>(parent)].ToMat4() * posed;
+    return posed;
+}

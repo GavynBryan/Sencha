@@ -2,10 +2,8 @@
 
 #include <core/logging/Logger.h>
 
-void AnimDiagnosticLog::Report(Logger& logger, std::uint64_t generation, std::span<const AnimDiagnostic> diagnostics)
+void LogAnimDiagnostics(Logger& logger, std::span<const AnimDiagnostic> diagnostics)
 {
-    if (diagnostics.empty() || !Reported.insert(generation).second)
-        return;
     for (const AnimDiagnostic& diagnostic : diagnostics)
     {
         if (diagnostic.Severity == AnimDiagnosticSeverity::Error)
@@ -13,4 +11,10 @@ void AnimDiagnosticLog::Report(Logger& logger, std::uint64_t generation, std::sp
         else
             logger.Warn(FormatAnimDiagnostic(diagnostic));
     }
+}
+
+void AnimDiagnosticLog::Report(Logger& logger, std::uint64_t generation, std::span<const AnimDiagnostic> diagnostics)
+{
+    if (!diagnostics.empty() && Reported.insert(generation).second)
+        LogAnimDiagnostics(logger, diagnostics);
 }

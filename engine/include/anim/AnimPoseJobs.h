@@ -1,6 +1,7 @@
 #pragma once
 
 #include <anim/AnimPoseEvaluation.h>
+#include <jobs/EntityJobs.h>
 
 #include <span>
 #include <vector>
@@ -20,7 +21,7 @@ public:
     void Run(std::span<const AnimPoseInput> inputs, Evaluate evaluate);
 
 private:
-    JobSystem* Jobs = nullptr;
+    EntityJobs Jobs;
     // One per worker, kept so a steady state allocates nothing.
     std::vector<AnimPoseScratch> Scratch;
 };
