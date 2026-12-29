@@ -203,6 +203,34 @@ TEST(AnimEventBinding, AnInputIsCheckedAgainstEveryArgumentItFills)
     EXPECT_FALSE(bound.Contents.at(0).Events.at(0).Resolved);
 }
 
+TEST(AnimEventBinding, NoEventSuppliesSelfAndOnlyAnEntityArgumentTakesIt)
+{
+    AnimRigFixture fx({ "Anim.Walk" });
+    DeclareVerbs(fx);
+    ASSERT_TRUE(Declare(fx.Verbs(), "test.whose", { VerbField("Who", DataFieldKind::Entity) }));
+    (void)fx.Load("asset://anim/self.bindings.sdata", kVerbBindingsTypeName, R"({ "bindings": [
+        { "key": "anim.whose", "verb": "test.whose", "inputs": [ "self" ], "arguments": { "Who": { "input": "self" } } },
+        { "key": "anim.count_self", "verb": "test.count", "inputs": [ "self" ],
+          "arguments": { "Amount": { "input": "self" }, "Scale": { "input": "self" } } } ] })");
+    (void)fx.Load("asset://anim/ev.behaviors.sdata", kAnimBehaviorSetType, kBehaviors);
+    (void)fx.Load("asset://anim/ev.slots.sdata", kAnimSlotMapType, kSlots);
+    fx.Clip("asset://anim/walk.sanim", 1.0f,
+            { Event(1, 0.1f, "anim.whose"), Event(2, 0.2f, "anim.count_self"),
+              Event(3, 0.3f, "anim.whose", { Const("self", JsonValue(1.0)) }) });
+    const AnimBoundRig& bound = fx.Bound(fx.Load("asset://anim/self.rig.sdata", kAnimRigType, R"({
+        "behaviors": [ "asset://anim/ev.behaviors.sdata" ], "slot_maps": [ "asset://anim/ev.slots.sdata" ],
+        "bindings": [ "asset://anim/self.bindings.sdata" ],
+        "layers": [ { "name": "anim.layer.base", "idle": "Anim.Walk" } ] })"));
+
+    const std::vector<AnimBoundEvent>& events = bound.Contents.at(0).Events;
+    ASSERT_EQ(events.size(), 3u);
+    EXPECT_TRUE(events[0].Resolved) << AnimRigFixture::Describe(bound);
+    EXPECT_FALSE(events[1].Resolved);
+    EXPECT_NE(AnimRigFixture::FindCode(bound, "anim.event.input_invalid"), nullptr);
+    EXPECT_FALSE(events[2].Resolved);
+    EXPECT_NE(AnimRigFixture::FindCode(bound, "anim.event.input_unused"), nullptr);
+}
+
 // Events bound before their verb was declared resolve once it is: the catalog
 // is part of what the rig was bound against.
 TEST(AnimEventBinding, ALaterDeclarationRebindsTheRig)
@@ -772,6 +800,8 @@ namespace
           "arguments": { "Behavior": { "input": "behavior" } } },
         { "key": "anim.exited", "verb": "test.lifecycle", "inputs": [ "behavior" ],
           "arguments": { "Behavior": { "input": "behavior" } } },
+        { "key": "anim.entered_by", "verb": "test.lifecycle_of", "inputs": [ "self", "behavior" ],
+          "arguments": { "Behavior": { "input": "behavior" }, "Who": { "input": "self" } } },
         { "key": "anim.wrong_input", "verb": "test.lifecycle", "inputs": [ "which" ],
           "arguments": { "Behavior": { "input": "which" } } } ] })";
 
@@ -965,4 +995,63 @@ TEST(AnimEvents, ACycleAFactPlacesCrossesItsMarksAsTheFactPassesThem)
     EXPECT_EQ(h.Footsteps.Calls.size(), 2u) << "a step backward plays nothing";
     stride({ 0.3f });
     EXPECT_EQ(h.Footsteps.Calls.size(), 3u);
+}
+
+namespace
+{
+    // The entities one entity argument was given, in order.
+    struct WhoRecorder
+    {
+        std::size_t Slot = 0;
+        std::vector<EntityId> Given{};
+
+        VerbAdmission Invoke(const VerbInvocation& invocation)
+        {
+            EntityId who;
+            (void)invocation.Arguments->TryGetEntity(Slot, who);
+            Given.push_back(who);
+            return VerbAdmission::Accepted;
+        }
+    };
+}
+
+// One rig and one binding, so what fills `self` is found at each crossing.
+TEST(AnimEvents, SelfIsWhicheverEntityPlaysTheAnimation)
+{
+    EventHarness h;
+    ASSERT_TRUE(Declare(h.Fx.Verbs(), "test.whose", { VerbField("Who", DataFieldKind::Entity) }));
+    WhoRecorder who;
+    const VerbBindingToken token = h.Dispatcher.Bind(h.Fx.Verbs().Find("test.whose"), who);
+    h.Fx.Clip("asset://anim/walk.sanim", 1.0f, { Event(1, 0.25f, "anim.whose") });
+    (void)LoadRig(h.Fx);
+    (void)h.Fx.Load("asset://anim/self.bindings.sdata", kVerbBindingsTypeName, R"({ "bindings": [
+        { "key": "anim.whose", "verb": "test.whose", "inputs": [ "self" ], "arguments": { "Who": { "input": "self" } } } ] })");
+    const DataAssetHandle rig = h.Fx.Load("asset://anim/self.rig.sdata", kAnimRigType, R"({
+        "behaviors": [ "asset://anim/ev.behaviors.sdata" ], "slot_maps": [ "asset://anim/ev.slots.sdata" ],
+        "bindings": [ "asset://anim/self.bindings.sdata" ],
+        "layers": [ { "name": "anim.layer.base", "idle": "Anim.Walk" } ] })");
+    const EntityId first = h.Prop(rig);
+    const EntityId second = h.Prop(rig);
+    h.Step(30);
+    ASSERT_EQ(who.Given.size(), 2u);
+    for (const EntityId entity : { first, second })
+        EXPECT_EQ(std::ranges::count(who.Given, entity), 1);
+}
+
+TEST(AnimEvents, ALifecycleEventAlsoSaysWhoPlaysTheAnimation)
+{
+    EventHarness h;
+    ASSERT_TRUE(Declare(h.Fx.Verbs(), "test.lifecycle", { VerbField("Behavior", DataFieldKind::GameplayTag) }));
+    ASSERT_TRUE(Declare(h.Fx.Verbs(), "test.lifecycle_of",
+                        { VerbField("Behavior", DataFieldKind::GameplayTag), VerbField("Who", DataFieldKind::Entity) }));
+    WhoRecorder who{ .Slot = 1 };
+    const VerbBindingToken token = h.Dispatcher.Bind(h.Fx.Verbs().Find("test.lifecycle_of"), who);
+    const EntityId door = h.Prop(LoadLifecycleRig(h.Fx, "anim.entered_by"));
+    h.Step(5);
+    AnimRequestDesc desc;
+    desc.Source = door;
+    desc.Intent = h.Fx.Tag("Anim.Door.Open");
+    ASSERT_TRUE(IssueAnimRequest(h.Fx.Entities, door, desc, h.Fx.Now).Accepted());
+    h.Step();
+    EXPECT_EQ(who.Given, std::vector<EntityId>{ door });
 }

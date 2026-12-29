@@ -135,6 +135,9 @@ Give it a target to follow, or a point to stay at. When a target is destroyed, t
 where the target last was. A sound that fades with distance and has neither is refused, and the log
 says so.
 
+An ability's cue names what it comes from as `target`, and so does an animation, whose binding gives it `self`
+([animation.md](../gameplay/animation.md), "Events").
+
 A sound is out of reach when it is too far away, or so well shut off that less than a thousandth of it is left.
 It is still playing. It costs next to nothing to mix, and is heard from where it would
 have been when the listener comes near. It does hold one of its bus's places, so give a bus of placed
