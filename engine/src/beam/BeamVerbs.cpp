@@ -59,9 +59,9 @@ VerbAdmission BeamOperations::Show(const BeamSpec& spec, const EffectTiming& tim
 VerbAdmission BeamOperations::Beam(const VerbInvocation& invocation, EntityId from, Vec3d point, const AssetRef& mesh,
                                    const AssetRef& material, std::optional<std::string_view> socket,
                                    std::optional<Vec3d> offset, std::optional<Vec3d> withoutSocket, float width,
-                                   float seconds, float fade)
+                                   float seconds, float fade, bool startStays, float drawIn)
 {
-    if (!IsFinite(point) || fade > seconds)
+    if (!IsFinite(point) || fade > seconds || drawIn > seconds)
         return VerbAdmission::InvalidArguments;
     const BeamSpec spec{ .From = from,
                          .Socket = socket.value_or(""),
@@ -70,7 +70,9 @@ VerbAdmission BeamOperations::Beam(const VerbInvocation& invocation, EntityId fr
                          .To = { .Anchor = SpanAnchor::Point, .Offset = point },
                          .Mesh = mesh,
                          .Material = material,
-                         .Width = width };
+                         .Width = width,
+                         .StartStays = startStays,
+                         .DrawIn = drawIn };
     const EffectEnvelope shown{ .Hold = seconds - fade, .Release = fade };
     return Show(spec, EffectTiming::Once(shown, EffectTickOf(invocation, *Clock)));
 }

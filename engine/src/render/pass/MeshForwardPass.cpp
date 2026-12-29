@@ -493,9 +493,7 @@ bool MeshForwardPass::EnsureOutlineMaskPipelines(const FrameContext& frame, std:
         frame.AttachmentFormats(),
         [&](std::size_t index) {
             GraphicsPipelineDesc desc = MakeMeshPipelineBase(shaders.OutlineMaskVertex, PipelineLayout);
-            std::erase_if(desc.VertexAttributes, [](const auto& attribute) {
-                return attribute.Location == 1 || attribute.Location >= 7;
-            });
+            std::erase_if(desc.VertexAttributes, [](const auto& attribute) { return attribute.Location >= 7; });
             desc.FragmentShader = shaders.OutlineMaskFragment;
             // Only the front-most surface writes: tested against the scene's depth,
             // with the scene's writes left as they are.

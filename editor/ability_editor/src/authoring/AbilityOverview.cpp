@@ -27,11 +27,13 @@ std::string Binding(const AbilityDeclaration& declaration)
     const AbilityBindingDecl binding = EffectiveAbilityBinding({}, declaration.InputDefault);
     if (!binding.Action)
         return "by request only";
-    return std::format("{} \xC2\xB7 {} \xC2\xB7 priority {} \xC2\xB7 {} \xC2\xB7 {} when blocked \xC2\xB7 {} on interrupt",
+    const std::string buffer =
+        *binding.BufferTicks > 0 ? std::format(" \xC2\xB7 a press waits {} ticks", *binding.BufferTicks) : std::string{};
+    return std::format("{} \xC2\xB7 {} \xC2\xB7 priority {} \xC2\xB7 {} \xC2\xB7 {} when blocked \xC2\xB7 {} on interrupt{}",
                        *binding.Action, AbilityNameOf(kAbilityInputPolicyNames, *binding.Policy), *binding.Priority,
                        AbilityNameOf(kAbilityConsumeNames, *binding.Consume),
                        AbilityNameOf(kAbilityWhenBlockedNames, *binding.WhenBlocked),
-                       AbilityNameOf(kAbilityInterruptNames, *binding.OnInterrupt));
+                       AbilityNameOf(kAbilityInterruptNames, *binding.OnInterrupt), buffer);
 }
 
 std::string EffectsOf(const JsonValue& holder)

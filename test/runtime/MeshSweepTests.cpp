@@ -130,6 +130,16 @@ TEST(MeshSweeps, OfTwoHoldersTheOneThatCameLastShows)
     EXPECT_FLOAT_EQ(scene.At(0.1).Amount, 0.25f);
 }
 
+TEST(MeshSweeps, OneHeldAtNothingShowsNothingAlsoOverAnother)
+{
+    SweepScene scene;
+    const LeaseOwner other{ .Entity = scene.Entities.CreateEntity(), .Key = 1 };
+    scene.Hold(0.25f, 0.0f, kStart);
+    scene.Sweeps.Hold({ .Entity = scene.Wall, .Sweep = { .Amount = 0.0f } }, kStart, kTick, other);
+    EXPECT_FLOAT_EQ(scene.At(0.0).Amount, 0.0f);
+    EXPECT_EQ(scene.Sweeps.HeldCount(), 2u);
+}
+
 TEST(MeshSweepDraws, ItStartsWhereItStruckTheMeshWhereverThatHasMoved)
 {
     SweepScene scene;

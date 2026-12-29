@@ -53,6 +53,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <format>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -81,12 +82,15 @@ struct RecordingVerb
 {
     std::vector<double> Values;
     bool Refuse = false;
+    std::function<void()> Then;
     VerbAdmission Invoke(const VerbInvocation& invocation)
     {
         double value = 0.0;
         if (invocation.Arguments != nullptr)
             (void)invocation.Arguments->TryGetFloat(0, value);
         Values.push_back(value);
+        if (Then)
+            Then();
         return Refuse ? VerbAdmission::Refused : VerbAdmission::Accepted;
     }
 };
@@ -357,6 +361,7 @@ protected:
     {
         InputActionState& state = Entities.GetResource<InputActionState>();
         std::span<InputActionValue> values = state.BeginTick(Now);
+        HeldActions.resize(values.size());
         for (const InputActionEdge& edge : edges)
         {
             HeldActions[edge.Action] = edge.Kind == InputEdgeKind::Press;
@@ -465,7 +470,7 @@ protected:
     AttributeId Ammo;
     AttributeId Energy;
     InputActionRegistry Actions;
-    bool HeldActions[2] = {};
+    std::vector<bool> HeldActions;
     std::uint64_t Now = 0;
     AbilitySettings Settings;
 
@@ -1643,6 +1648,252 @@ TEST_F(AbilityRuntime, EqualPriorityExclusivesStartNothingAndTrace)
     EXPECT_EQ(Traced(AbilityTraceEvent::BindingAmbiguous).size(), 1u);
 }
 
+// A shot, then five ticks of cooldown: pressed on tick N, it can be fired again on N + 5.
+constexpr std::string_view kBufferedShot = R"({
+    "input_default": { "action": "Input.PrimaryFire", "buffer_ticks": 3 },
+    "activation": [ { "key": "act_ready", "tags": { "none": ["Cooldown.Shot"] } } ],
+    "cooldown": { "effect": { "data": "asset://effects/shot_cooldown.sdata" }, "start": "on_start" },
+    "phases": [ { "key": "p_fire", "enter": [ { "key": "o_mark", "op": "invoke", "verb": "test.mark" } ],
+                  "then": [ { "key": "t_end", "to": "end" } ] } ] })";
+
+TEST_F(AbilityRuntime, APressNearTheEndOfACooldownStartsAsItEnds)
+{
+    const EntityId actor = Actor();
+    Grant(actor, Define("asset://abilities/shot.sdata", kBufferedShot));
+    Step({ Press(kFire), Release(kFire) });
+    Steps(2);
+    Step({ Press(kFire), Release(kFire) });
+    EXPECT_EQ(Marks.Values.size(), 1u) << "two ticks before the cooldown ends";
+    Step();
+    EXPECT_EQ(Marks.Values.size(), 1u);
+    Step();
+    EXPECT_EQ(Marks.Values.size(), 2u) << "on the tick it ends";
+    Steps(20);
+    EXPECT_EQ(Marks.Values.size(), 2u) << "a press starts one thing";
+}
+
+TEST_F(AbilityRuntime, APressIsHeardForItsBufferAndNotATickLonger)
+{
+    const AbilityId shot = Define("asset://abilities/shot.sdata", kBufferedShot);
+    for (const auto& [ticksEarly, shots] : { std::pair{ 3, 2u }, std::pair{ 4, 1u } })
+    {
+        SCOPED_TRACE(ticksEarly);
+        const EntityId actor = Actor();
+        Grant(actor, shot);
+        Marks.Values.clear();
+        Step({ Press(kFire), Release(kFire) });
+        Steps(4 - ticksEarly);
+        Step({ Press(kFire), Release(kFire) });
+        Steps(20);
+        EXPECT_EQ(Marks.Values.size(), shots);
+        Entities.DestroyEntity(actor);
+    }
+}
+
+TEST_F(AbilityRuntime, MashingNeverQueuesMoreThanOneStart)
+{
+    const EntityId actor = Actor();
+    Grant(actor, Define("asset://abilities/shot.sdata", kBufferedShot));
+    for (int i = 0; i < 5; ++i)
+        Step({ Press(kFire), Release(kFire), Press(kFire), Release(kFire) });
+    Steps(20);
+    EXPECT_EQ(Marks.Values.size(), 2u);
+}
+
+TEST_F(AbilityRuntime, ABindingWithNoBufferForgetsAPressItCouldNotAnswer)
+{
+    const EntityId actor = Actor();
+    AbilityBindingDecl none;
+    none.BufferTicks = std::uint16_t{ 0 };
+    Grant(actor, Define("asset://abilities/shot.sdata", kBufferedShot), none);
+    Step({ Press(kFire), Release(kFire) });
+    Steps(3);
+    Step({ Press(kFire), Release(kFire) });
+    Steps(20);
+    EXPECT_EQ(Marks.Values.size(), 1u);
+    EXPECT_FALSE(Entities.HasComponent<AbilityPressBuffer>(actor)) << "an actor none of whose presses waits pays nothing";
+}
+
+TEST_F(AbilityRuntime, AHeldAbilityWhosePressWaitedIsToldOfAReleaseMeanwhile)
+{
+    const AbilityId held = Define("asset://abilities/held.sdata", R"({
+        "input_default": { "action": "Input.PrimaryFire", "policy": "press_release", "buffer_ticks": 10 },
+        "activation": [ { "key": "act_free", "tags": { "none": ["State.Busy"] } } ],
+        "phases": [ { "key": "p_on", "enter": [ { "key": "o_mark", "op": "invoke", "verb": "test.mark" } ],
+            "then": [ { "key": "t_off", "on": "release", "to": "end" } ] } ] })");
+    for (const bool letGo : { false, true })
+    {
+        SCOPED_TRACE(letGo);
+        const EntityId actor = Actor();
+        Grant(actor, held);
+        Marks.Values.clear();
+        Entities.TryGet<GameplayTagContainer>(actor)->Grant(Tag("State.Busy"));
+        Step({ Press(kFire) });
+        Step(letGo ? std::vector{ Release(kFire) } : std::vector<InputActionEdge>{});
+        Entities.TryGet<GameplayTagContainer>(actor)->Revoke(Tag("State.Busy"));
+        Step();
+        EXPECT_EQ(Marks.Values.size(), 1u);
+        EXPECT_EQ(LiveRecord(actor, held) != nullptr, !letGo);
+        Entities.DestroyEntity(actor);
+    }
+}
+
+TEST_F(AbilityRuntime, AnInterruptedOrReassignedInputForgetsTheWaitingPress)
+{
+    const AbilityId shot = Define("asset://abilities/shot.sdata", kBufferedShot);
+    for (const bool interrupted : { true, false })
+    {
+        SCOPED_TRACE(interrupted);
+        const EntityId actor = Actor();
+        Grant(actor, shot);
+        Marks.Values.clear();
+        Step({ Press(kFire), Release(kFire) });
+        Steps(2);
+        Step({ Press(kFire) });
+        if (interrupted)
+            Step({ Interrupt(kFire) });
+        else
+            Entities.TryGet<InputActionSourceRef>(actor)->Source = 7;
+        Steps(20);
+        EXPECT_EQ(Marks.Values.size(), 1u);
+        Entities.DestroyEntity(actor);
+    }
+}
+
+TEST_F(AbilityRuntime, AWaitingPressStartsWhateverWouldAnswerItNow)
+{
+    const EntityId actor = Actor();
+    AbilityBindingDecl fallsThrough;
+    fallsThrough.WhenBlocked = AbilityWhenBlocked::FallThrough;
+    Grant(actor, Define("asset://abilities/shot.sdata", kBufferedShot), fallsThrough);
+    Grant(actor, Define("asset://abilities/alt.sdata", R"({
+        "input_default": { "action": "Input.PrimaryFire", "priority": -1, "buffer_ticks": 3 },
+        "activation": [ { "key": "act_alt", "tags": { "all": ["Mode.Alt"] } } ],
+        "phases": [ { "key": "p_fire", "enter": [ { "key": "o_mark", "op": "invoke", "verb": "test.mark",
+            "arguments": { "value": { "const": 7 } } } ], "then": [ { "key": "t_end", "to": "end" } ] } ] })"), {}, "g_alt");
+    Step({ Press(kFire), Release(kFire) });
+    Step();
+    Step({ Press(kFire), Release(kFire) });
+    Entities.TryGet<GameplayTagContainer>(actor)->Grant(Tag("Mode.Alt"));
+    Step();
+    EXPECT_EQ(Marks.Values, (std::vector<double>{ 0.0, 7.0 }));
+}
+
+TEST_F(AbilityRuntime, AnObserverHearsAPressAtOnceWhileTheShotBesideItWaits)
+{
+    const EntityId actor = Actor();
+    Grant(actor, Define("asset://abilities/shot.sdata", kBufferedShot));
+    Grant(actor, Define("asset://abilities/watch.sdata", R"({
+        "input_default": { "action": "Input.PrimaryFire", "consume": "observe" },
+        "phases": [ { "key": "p_see", "enter": [ { "key": "o_mark", "op": "invoke", "verb": "test.mark",
+            "arguments": { "value": { "const": 5 } } } ], "then": [ { "key": "t_end", "to": "end" } ] } ] })"), {}, "g_watch");
+    Step({ Press(kFire), Release(kFire) });
+    Steps(2);
+    Step({ Press(kFire), Release(kFire) });
+    EXPECT_EQ(Marks.Values, (std::vector<double>{ 0.0, 5.0, 5.0 }));
+    Steps(20);
+    EXPECT_EQ(Marks.Values, (std::vector<double>{ 0.0, 5.0, 5.0, 0.0 }));
+}
+
+TEST_F(AbilityRuntime, OnlyAnExclusiveBindingMayWaitAndNoLongerThanTheMost)
+{
+    const auto bound = [&](std::string_view fields) {
+        return TryDefine("asset://abilities/bound.sdata", std::format(R"({{
+            "input_default": {{ "action": "Input.PrimaryFire", {} }},
+            "phases": [ {{ "key": "p_fire", "then": [ {{ "key": "t_end", "to": "end" }} ] }} ] }})", fields));
+    };
+    EXPECT_TRUE(bound(R"("buffer_ticks": 60)"));
+    EXPECT_FALSE(bound(R"("buffer_ticks": 61)"));
+    EXPECT_FALSE(bound(R"("buffer_ticks": -1)"));
+    EXPECT_FALSE(bound(R"("buffer_ticks": 3, "consume": "observe")"));
+}
+
+TEST_F(AbilityRuntime, AToggleWhosePressWaitedIsEndedByTheNext)
+{
+    const EntityId actor = Actor();
+    const AbilityId toggle = Define("asset://abilities/toggle.sdata", R"({
+        "input_default": { "action": "Input.PrimaryFire", "policy": "toggle", "buffer_ticks": 3 },
+        "activation": [ { "key": "act_ready", "tags": { "none": ["Cooldown.Shot"] } } ],
+        "phases": [ { "key": "p_on", "then": [ { "key": "t_off", "on": "release", "to": "end" } ] } ] })");
+    Grant(actor, toggle);
+    Entities.TryGet<GameplayTagContainer>(actor)->Grant(Tag("Cooldown.Shot"));
+    Step({ Press(kFire), Release(kFire) });
+    Entities.TryGet<GameplayTagContainer>(actor)->Revoke(Tag("Cooldown.Shot"));
+    Steps(4);
+    EXPECT_NE(LiveRecord(actor, toggle), nullptr) << "on, and the key that came up while it waited is not a toggle";
+    Step({ Press(kFire), Release(kFire) });
+    Steps(4);
+    EXPECT_EQ(LiveRecord(actor, toggle), nullptr) << "off, and the press that ended it does not wait to start it again";
+}
+
+TEST_F(AbilityRuntime, APressThatWaitsIsTracedAsRefusedOnce)
+{
+    const EntityId actor = Actor();
+    Grant(actor, Define("asset://abilities/shot.sdata", kBufferedShot));
+    Entities.TryGet<GameplayTagContainer>(actor)->Grant(Tag("Cooldown.Shot"));
+    Step({ Press(kFire) });
+    Steps(10);
+    EXPECT_EQ(Traced(AbilityTraceEvent::Refused).size(), 1u);
+    EXPECT_EQ(Traced(AbilityTraceEvent::Blocked).size(), 1u);
+}
+
+TEST_F(AbilityRuntime, APressForgottenToMakeRoomIsTraced)
+{
+    std::vector<InputActionDefinition> actions(kAbilityPressBufferCapacity + 1);
+    for (std::size_t i = 0; i < actions.size(); ++i)
+        actions[i].Name = std::format("Input.Slot{}", i);
+    Actions.Rebuild(actions);
+    Entities.SetResource(InputActionVocabulary{ &Actions, 2 });
+    Entities.GetResource<InputActionState>().Configure(Actions.SlotCount());
+
+    const EntityId actor = Actor();
+    const AbilityId shot = Define("asset://abilities/shot.sdata", kBufferedShot);
+    std::vector<InputActionEdge> presses;
+    for (std::size_t i = 0; i < actions.size(); ++i)
+    {
+        AbilityBindingDecl own;
+        own.Action = actions[i].Name;
+        Grant(actor, shot, own, std::format("g_{}", i));
+        presses.push_back(Press(static_cast<std::uint8_t>(InputActionRegistry::IndexOf(Actions.Find(actions[i].Name)))));
+    }
+    Entities.TryGet<GameplayTagContainer>(actor)->Grant(Tag("Cooldown.Shot"));
+    Step(presses);
+
+    const std::vector<AbilityTraceRecord> forgotten = Traced(AbilityTraceEvent::PressForgotten);
+    ASSERT_EQ(forgotten.size(), 1u);
+    EXPECT_EQ(forgotten[0].Key.Origin, 0u) << "the oldest";
+    EXPECT_EQ(forgotten[0].Actor, actor);
+}
+
+TEST_F(AbilityRuntime, ABindingMadeAnObserverHasNoBuffer)
+{
+    AbilityBindingDecl observes;
+    observes.Consume = AbilityConsume::Observe;
+    AbilityBindingDecl waits;
+    waits.BufferTicks = std::uint16_t{ 6 };
+    EXPECT_EQ(EffectiveAbilityBinding({}, waits).BufferTicks, 6);
+    EXPECT_EQ(EffectiveAbilityBinding(observes, waits).BufferTicks, 0);
+}
+
+TEST(AbilityPressBuffer, AFifthActionsPressForgetsTheOldest)
+{
+    AbilityPressBuffer buffer;
+    for (std::uint8_t action = 0; action <= kAbilityPressBufferCapacity; ++action)
+    {
+        const std::optional<AbilityPress> forgotten = buffer.Keep({ .Tick = action, .Action = action });
+        ASSERT_EQ(forgotten.has_value(), action == kAbilityPressBufferCapacity) << int(action);
+        if (forgotten)
+        {
+            EXPECT_EQ(forgotten->Action, 0);
+        }
+    }
+    EXPECT_EQ(buffer.Waiting().size(), kAbilityPressBufferCapacity);
+    EXPECT_EQ(buffer.Find(0), nullptr);
+    EXPECT_FALSE(buffer.Keep({ .Tick = 9, .Action = 2 }).has_value());
+    ASSERT_EQ(buffer.Waiting().size(), kAbilityPressBufferCapacity);
+    EXPECT_EQ(buffer.Find(2)->Tick, 9u) << "the newest press of an action is the one that waits";
+}
+
 TEST_F(AbilityRuntime, OneAbilityTwoPawnsTwoActions)
 {
     const AbilityId primary = Define("asset://abilities/primary.sdata", kInstant);
@@ -2525,6 +2776,43 @@ TEST_F(AbilityRuntime, AnActivationStaysPutWhenItsActorChangesRows)
     EXPECT_EQ(LiveRecord(actor, charge), before) << "a row move carries the handle and leaves the activation";
     EXPECT_EQ(before->Identity, identity);
     EXPECT_EQ(Entities.GetResource<AbilityActivations>().Stats().Live, 1u);
+}
+
+TEST_F(AbilityRuntime, AnAbilityMayDestroyItsActorOnAnyEdge)
+{
+    constexpr std::string_view kEndsOnRelease = R"({
+        "input_default": { "action": "Input.PrimaryFire", "policy": "POLICY" },
+        "phases": [ { "key": "p_on", "then": [ { "key": "t_off", "on": "release", "to": "p_gone" } ] },
+                    { "key": "p_gone", "enter": [ { "key": "o_mark", "op": "invoke", "verb": "test.mark" } ],
+                      "then": [ { "key": "t_end", "to": "end" } ] } ] })";
+    for (const auto& [policy, edge] : { std::pair{ "press_release", Release(kFire) }, std::pair{ "toggle", Press(kFire) } })
+    {
+        SCOPED_TRACE(policy);
+        std::string text(kEndsOnRelease);
+        text.replace(text.find("POLICY"), 6, policy);
+        const EntityId actor = Actor();
+        Grant(actor, Define(std::format("asset://abilities/{}.sdata", policy), text));
+        Marks.Then = [&] { Entities.DestroyEntity(actor); };
+        Step({ Press(kFire) });
+        ASSERT_TRUE(Entities.IsAlive(actor));
+        Step({ edge });
+        EXPECT_FALSE(Entities.IsAlive(actor));
+        Step();
+    }
+}
+
+TEST_F(AbilityRuntime, AnObserverHearsNothingOfAnActorTheShotDestroyed)
+{
+    const EntityId actor = Actor();
+    Grant(actor, Define("asset://abilities/instant.sdata", kInstant));
+    Grant(actor, Define("asset://abilities/watch.sdata", R"({
+        "input_default": { "action": "Input.PrimaryFire", "consume": "observe" },
+        "phases": [ { "key": "p_see", "enter": [ { "key": "o_mark", "op": "invoke", "verb": "test.mark" } ],
+                      "then": [ { "key": "t_end", "to": "end" } ] } ] })"), {}, "g_watch");
+    Marks.Then = [&] { Entities.DestroyEntity(actor); };
+    Step({ Press(kFire) });
+    EXPECT_FALSE(Entities.IsAlive(actor));
+    EXPECT_EQ(Marks.Values.size(), 1u);
 }
 
 TEST_F(AbilityRuntime, ADestroyedActorsActivationsAreCollectedAndItsHandlesGoStale)

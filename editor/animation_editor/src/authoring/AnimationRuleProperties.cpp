@@ -30,6 +30,20 @@ std::string ContentPath(const AnimBoundRig& rig, int content)
                : std::string("(no content)");
 }
 
+std::string DescribeLatch(const AnimLatchPolicy& latch)
+{
+    std::string text(AnimLatchModeName(latch.Mode));
+    if (latch.Mode == AnimLatchMode::None)
+        return text;
+    if (latch.InterruptibleBy == AnimInterruptKind::PriorityAtLeast)
+        return text + std::format(", interrupted from priority {}", latch.Priority);
+    if (latch.InterruptibleBy != AnimInterruptKind::Tags)
+        return text + ", never interrupted";
+    for (const std::string& interrupt : latch.Tags)
+        text += ", interrupted by " + interrupt;
+    return text;
+}
+
 const AnimBoundSelector* SelectorOf(const AnimBoundRig& rig, std::size_t layer)
 {
     const int selector = layer < rig.Layers.size() ? rig.Layers[layer].Selector : -1;
@@ -167,26 +181,17 @@ std::vector<PropertyNode> AnimationRuleProperties::BehaviorNodes() const
         const AnimBehaviorDecl& decl = behavior->Policy;
         constexpr std::string_view kBlends[] = { "inertialize", "crossfade", "snap" };
         constexpr std::string_view kLateJoins[] = { "skip", "snap to end", "reconstruct" };
-        std::string latch(AnimLatchModeName(decl.Latch.Mode));
-        if (decl.Latch.Mode != AnimLatchMode::None)
-        {
-            if (decl.Latch.InterruptibleBy == AnimInterruptKind::PriorityAtLeast)
-                latch += std::format(", interrupted from priority {}", decl.Latch.Priority);
-            else if (decl.Latch.InterruptibleBy == AnimInterruptKind::Tags)
-                for (const std::string& interrupt : decl.Latch.Tags)
-                    latch += ", interrupted by " + interrupt;
-            else
-                latch += ", never interrupted";
-        }
         policy.Children = {
             NoteProperty("behavior.kind", "Kind", std::string(AnimBehaviorKindName(decl.Kind))),
             NoteProperty("behavior.blend", "Blend in",
                          std::format("{} {:g} ms{}", kBlends[static_cast<int>(decl.Blend.In)], decl.Blend.InMs,
                                      decl.Blend.Phase == AnimPhasePolicy::Carry ? ", phase carried" : "")),
-            NoteProperty("behavior.latch", "Latch", latch),
+            NoteProperty("behavior.latch", "Latch", DescribeLatch(decl.Latch)),
             NoteProperty("behavior.late_join", "Late join",
                          std::format("{}{}", kLateJoins[static_cast<int>(decl.LateJoin)],
                                      decl.RootMotion ? ", root motion" : "")),
+            NoteProperty("behavior.on_repeat", "Asked for again",
+                         decl.OnRepeat == AnimRepeatAction::Restart ? "Starts over" : "Plays on"),
             NoteProperty("behavior.event_weight", "Event weight",
                          std::format("Cosmetic events below {:.2f} are suppressed", decl.EventWeight)),
         };

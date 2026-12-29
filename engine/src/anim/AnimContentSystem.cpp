@@ -332,6 +332,16 @@ namespace
             && to->SyncGroup == from->SyncGroup && continuous(*from) && continuous(*to);
     }
 
+    // Content another request resolves differently starts over from it, as does content that asks to for a newer one.
+    LayerInstanceChange TakeSupersedingRequest(const AnimBoundRig& rig, const AnimLayerContent& layer,
+                                               const LayerTarget& target)
+    {
+        const AnimBoundBehavior* behavior = rig.FindBehavior(target.Behavior);
+        const bool restarts = behavior != nullptr && behavior->Policy.OnRepeat == AnimRepeatAction::Restart
+                           && target.Driving->StartTick > layer.RequestStartTick;
+        return restarts || target.Row != layer.Row ? LayerInstanceChange::Start : LayerInstanceChange::Adopt;
+    }
+
     LayerInstanceDecision DecideLayerInstance(const AnimBoundRig& rig, const AnimLayerContent& layer,
                                               const LayerTarget& target, bool lostPin, bool reconstruct)
     {
@@ -344,8 +354,7 @@ namespace
             return { CarriesPhase(rig, layer.Behavior, target.Behavior) ? StartCarried : Start,
                      AnimChangeReason::BehaviorChanged };
         if (layer.Pinned && target.Driving != nullptr && target.Driving->Id != layer.Request)
-            // Content the superseding request resolves differently starts over from it.
-            return { target.Row != layer.Row ? Start : Adopt, AnimChangeReason::RequestSuperseded };
+            return { TakeSupersedingRequest(rig, layer, target), AnimChangeReason::RequestSuperseded };
         if (layer.Pinned && target.Driving != nullptr && target.Driving->StartTick != layer.RequestStartTick)
             // Nothing is rewound: the instance restarts where the corrected request puts
             // it, and the pose absorbs the jump like any other change.
