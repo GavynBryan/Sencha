@@ -18,7 +18,7 @@
 #include <math/geometry/3d/ConeScatter.h>
 #include <math/geometry/3d/FacingRotation.h>
 #include <net/NetSpawnPrefab.h>
-#include <net/NetTickEstimator.h>
+#include <net/NetClientClock.h>
 #include <net/ReplicationInterpolation.h>
 #include <particles/ParticleEmitterComponent.h>
 #include <physics/CollisionShape.h>
@@ -722,7 +722,7 @@ void ProjectileSystem::Present(FixedLogicContext& ctx)
     // Without a shared clock there is no telling which authority tick this
     // machine is drawing, so mirrored projectiles are drawn as they arrive.
     std::optional<std::uint64_t> presented;
-    if (Host.Clock != nullptr && Host.Interpolation != nullptr && Host.Clock->HasEstimate())
+    if (Host.Clock != nullptr && Host.Interpolation != nullptr && Host.Clock->HasJoined())
         presented = Host.Interpolation->PresentedAuthorityTick(*Host.Clock, ctx.Time.TickIndex);
 
     World& world = *Entities;

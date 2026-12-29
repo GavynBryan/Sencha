@@ -136,3 +136,8 @@ private:
     const InputActionState* Local = nullptr;
     const InputActionSourceTable* Table = nullptr;
 };
+
+// Which source drives `body` from here on. A body with none reads nothing, so one
+// that is released does not fall to this machine's keyboard.
+void AssignInputSource(World& world, EntityId body, InputActionSourceId source);
+void ReleaseInputSource(World& world, EntityId body);

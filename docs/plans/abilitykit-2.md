@@ -1740,10 +1740,10 @@ Deviations from the plan's wording, each for a stated reason:
   `ServerExtraPulsesPresentLateOnTheOwner`, `RefusedPredictionEndsSustainedPresentation`,
   `AGuessRunsOnlyWhatItsPredictionLevelAllows`, `ASimulationLevelGuessHoldsWhatTheAuthorityWill`,
   and the journal's own contract. `DuplicateAndOutOfOrderCommandsStartOnce` is held
-  where it is decided: the command buffer hands each tick's record out once and in
-  order (`NetPeerCommandBuffer.IgnoresTicksItHasAlreadyHandedOut`,
-  `OrdersRecordsThatArriveOutOfOrder`, `DoesNotRepeatEdges`), and the pass reads
-  only what it hands out.
+  where it is decided: the command buffer runs each record on the tick it names and
+  once (`NetPeerCommandBuffer.RunsEachRecordOnTheTickItNames`,
+  `ARecordSentAgainIsNotRunAgain`, `NetPeerCommandBufferGap.ALateTapJoinsTheNextTickOnce`),
+  and the pass reads only what it hands out.
 - **Deviation: a confirmed guess keeps its own course.** §6.8 adopts the
   authority's phase, phase tick and pulse whenever they differ; a snapshot is a
   round trip old, so adopting its phase would rewind the guess every time. The guess

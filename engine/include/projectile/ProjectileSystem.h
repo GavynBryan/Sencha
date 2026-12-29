@@ -30,7 +30,7 @@ class ConsoleRegistry;
 class INetPrefabSpawner;
 class LocalCollisionSets;
 class LoggingProvider;
-class NetTickEstimator;
+class NetClientClock;
 class PhysicsWorld;
 class ReplicationInterpolation;
 class World;
@@ -165,7 +165,7 @@ public:
         AuthoredEventDispatcher* Events = nullptr;
         // How a client knows which authority tick it is presenting. Absent on a
         // machine that is never a client.
-        const NetTickEstimator* Clock = nullptr;
+        const NetClientClock* Clock = nullptr;
         const ReplicationInterpolation* Interpolation = nullptr;
         ConsoleRegistry* Console = nullptr;
         LoggingProvider* Logging = nullptr;

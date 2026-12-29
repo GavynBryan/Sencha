@@ -34,7 +34,7 @@
 #include <logic/ResponsesSystem.h>
 #include <net/NetReplicationComponents.h>
 #include <net/NetSpawnPrefab.h>
-#include <net/NetTickEstimator.h>
+#include <net/NetClientClock.h>
 #include <net/ReplicationInterpolation.h>
 #include <particles/ParticleEmitterComponent.h>
 #include <physics/BodyParts.h>
@@ -407,7 +407,7 @@ protected:
     PhysicsWorld Physics;
     CharacterMoverPool Movers{ Physics };
     StubPrefabSpawner Prefabs;
-    NetTickEstimator Clock;
+    NetClientClock Clock;
     ReplicationInterpolation Interpolation;
     GameplayTagRegistry* Tags = nullptr;
     AttributeRegistry* Attributes = nullptr;
@@ -888,9 +888,9 @@ TEST_F(ProjectileFixture, AMirroredProjectileIsDrawnOnlyWhileThePresentedTickIsI
 {
     const EntityId bolt = Launch();
     WorldState.AddResource<SimulationAuthority>(SimulationAuthority{ .Authoritative = false });
-    // The authority's ticks are this machine's, with no flight: presented ticks
+    // The authority's ticks are this machine's, so presented ticks
     // run the interpolation lag behind.
-    Clock.Observe(0, 0, 0, kDt);
+    Clock.Join(0, 0, 0, kDt);
     WorldState.TryGet<ProjectileFlight>(bolt)->LaunchTick = 10;
     const std::uint64_t lag = Interpolation.PresentationLagTicks();
 
@@ -919,7 +919,7 @@ TEST_F(ProjectileFixture, AMirroredProjectilesEmittersEmitOnlyWhileItIsDrawn)
     Bolt();
     const EntityId bolt = Launch();
     WorldState.AddResource<SimulationAuthority>(SimulationAuthority{ .Authoritative = false });
-    Clock.Observe(0, 0, 0, kDt);
+    Clock.Join(0, 0, 0, kDt);
     WorldState.TryGet<ProjectileFlight>(bolt)->LaunchTick = 10;
     WorldState.TryGet<ProjectileFlight>(bolt)->EndTick = 14;
     const std::uint64_t lag = Interpolation.PresentationLagTicks();

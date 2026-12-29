@@ -150,7 +150,7 @@ TickBudget RuntimeFrameLoop::ScheduleFixedTicks()
     // as it was left.
     const double elapsed = SimulationSuspended
         ? 0.0
-        : static_cast<double>(Current.WallTime.Dt) * static_cast<double>(SimulationTimescale);
+        : static_cast<double>(Current.WallTime.Dt) * static_cast<double>(SimulationTimescale) * ClockPace;
     const FixedStepPlan plan = Scheduler.Advance(elapsed, SimulationClock.GetFixedDt());
 
     Current.Budget.TicksToRunThisFrame = plan.TicksToRun;

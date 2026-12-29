@@ -48,12 +48,11 @@ void PawnCommandCaptureSystem::FixedLogic(FixedLogicContext& ctx)
     // Without a shared clock there is no name to file the tick under that the
     // authority would recognise, and a record it cannot place is a record it
     // cannot acknowledge.
-    if (!Clock->HasEstimate())
+    if (!Clock->HasJoined())
         return;
 
     PawnCommandTick record;
-    // Far enough ahead that the command lands before the authority reaches the
-    // tick it asks for. This is the name both machines use for it.
+    // The tick the authority runs this on, and the name both machines use for it.
     record.Tick = Clock->CommandTickAt(ctx.Time.TickIndex);
 
     // Not every driven thing walks. A fixed gun has an aim and a trigger and no

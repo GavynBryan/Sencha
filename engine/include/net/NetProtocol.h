@@ -35,7 +35,7 @@
 // Bumped on any wire change. There are no cross-version sessions: the handshake
 // refuses a mismatch with a reason rather than trying to negotiate, which is
 // the only honest posture while the format is still moving.
-inline constexpr std::uint16_t kNetProtocolVersion = 27;
+inline constexpr std::uint16_t kNetProtocolVersion = 28;
 
 // Every message begins with this so a decoder can dispatch before it trusts
 // anything else. Values are explicit because they are wire format: reordering
@@ -193,6 +193,8 @@ struct NetCookieEcho
     // Handshake-verified rather than synced: a tick rate cannot change live, so
     // a mismatch refuses admission instead of growing sync machinery.
     std::uint32_t FixedTickRateMilliHz = 0;
+    // Echoed in the accept, so a client knows the round trip as it joins.
+    std::uint64_t SentMicroseconds = 0;
 };
 
 struct NetAccept
@@ -205,6 +207,7 @@ struct NetAccept
     std::uint64_t WorldIdentity = 0;
     std::uint32_t FixedTickRateMilliHz = 0;
     std::uint64_t AuthorityTick = 0;
+    std::uint64_t EchoSentMicroseconds = 0;
     // The world this session is running, so a joining client can load it rather
     // than having to be told separately by whoever launched it. Empty when the
     // authority has no map loaded, which is a host that has not started one yet

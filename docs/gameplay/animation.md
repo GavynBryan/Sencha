@@ -700,7 +700,7 @@ the entity a client predicts on the command timeline its commands are stamped in
 (`PredictedSimulation`, which the host publishes), so what it does on a tick --
 its selection, content, events, pose and root motion, live and replayed -- is
 what the authority does on the tick of that name; every other entity on the
-estimate of the authority's present. Content time runs from:
+newest authority tick this machine has heard of. Content time runs from:
 
 1. the start tick of the request driving it, which a late joiner also sees;
 2. the cancel tick of a request whose content was cut short by that cancel,
@@ -806,7 +806,7 @@ workers.
 
 On the wire (`AnimRequestBandwidth`), each case acknowledges its baseline and
 counts the next snapshot's bytes above one that describes nothing, which is the
-23-byte snapshot header. An animated entity at rest, and a request that keeps
+24-byte snapshot header. An animated entity at rest, and a request that keeps
 holding, cost nothing. Issuing a held request costs 98 bytes and ending it 94:
 the entity's envelope plus the changed record, whose ticks include the command
 that issued it (eight bytes, what a prediction is matched by). Filling all
