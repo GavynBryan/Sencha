@@ -5,6 +5,7 @@
 
 #include <ui/UiSurfacePlacement.h>
 
+#include "rml/RmlInputElement.h"
 #include "rml/RmlInputBridge.h"
 #include "rml/RmlRenderRecorder.h"
 #include "rml/RmlPackageFileSource.h"
@@ -98,6 +99,7 @@ UiRuntime::UiRuntime(LoggingProvider& logging,
         return;
     }
     RmlShapeElement::RegisterAll();
+    RmlInputElement::Register();
 
     Ready = true;
 }

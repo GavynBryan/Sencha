@@ -270,6 +270,12 @@ cannot either, however well the rest is wired.
 The first two are silent when missed, which is why they are written down here and
 exercised in `UiInputTests.cpp`.
 
+**`autofocus` works each time a field appears.** An `<input>` that carries it
+takes the keyboard when its document opens and again whenever a `data-if` or a
+new row brings it into view, with what it holds selected, so typing replaces it
+(`RmlInputElement`, `UiFieldFocusTests`). Show one such field at a time: of
+several that appear together, the last has the keyboard.
+
 **Opacity replaces, it does not compound.** The document engine inherits
 `opacity` and uses each element's own value, unlike CSS, which multiplies down
 the tree. An element that states its own opacity inside a container faded to
