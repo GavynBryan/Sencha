@@ -22,9 +22,10 @@
 #include <time/ActorTime.h>
 #include <world/SimulationAuthority.h>
 #include <world/RuntimeWorld.h>
-#include <world/WorldGravity.h>
 #include <world/relocation/RelocationSerial.h>
+#include <world/transform/PresentationPose.h>
 #include <world/transform/TransformComponents.h>
+#include <zone/CrossingAdmission.h>
 #include <zone/OwnedRay.h>
 #include <zone/ResolvedLinks.h>
 
@@ -105,6 +106,14 @@ std::optional<HoldLink> HoldLinkOf(const World& world, const std::optional<Local
     return HoldLink{ .ToBody = MappingFrom(*link, throughLink->Side),
                      .ToCarrier = MappingFrom(*link, OtherSide(throughLink->Side)),
                      .Opening = EndOf(*link, throughLink->Side).Frame };
+}
+
+// How what is held falls whose carrier's gravity is `carriers`.
+GravityFrame FrameOfBody(const World& world, const std::optional<LocalCollisionKey>& throughLink,
+                         const GravityFrame& carriers)
+{
+    const ResolvedLink* link = throughLink ? FindActiveLink(world, throughLink->Link) : nullptr;
+    return link != nullptr ? GravityFramePast(*link, throughLink->Side, carriers) : carriers;
 }
 
 BodyTransform TransformPose(const Transform3f& mapping, const BodyTransform& pose)
@@ -231,7 +240,10 @@ void BodyCarrySystem::Physics(PhysicsContext& ctx)
         SettleClaims(world);
         BeginHolds(world, dt);
         for (Hold& hold : Holds)
+        {
+            TakeCarriersGravity(world, hold);
             Drive(world, hold, dt);
+        }
     }
     else
         LetGoOfAll();
@@ -397,8 +409,9 @@ void BodyCarrySystem::Begin(const World& world, EntityId carrier, const BodyCarr
     };
     const Aim aim = AimOf(world, carrier);
     hold.ThroughLink = ReachOf(world, carrier, body).EntryAperture;
-    hold.Swing.Heading = CarryHeadingOf(world, carrier, aim);
-    hold.Target = CarryTarget(carry, aim.Origin, hold.Swing.Heading, hold.Bounds);
+    hold.Frame = GravityFrameOf(world, carrier);
+    hold.Swing.Heading = CarryHeadingOf(world, carrier, hold.Frame, aim);
+    hold.Target = CarryTarget(carry, hold.Frame, aim.Origin, hold.Swing.Heading, hold.Bounds);
     hold.Asked = hold.Target.Position;
     hold.Origin.Place = aim.Origin;
     hold.CarrierAsked = AskedOf(world, carrier);
@@ -417,24 +430,36 @@ void BodyCarrySystem::Begin(const World& world, EntityId carrier, const BodyCarr
     Holds.push_back(hold);
 }
 
+void BodyCarrySystem::TakeCarriersGravity(World& world, Hold& hold)
+{
+    const GravityFrame frame = GravityFrameOf(world, hold.Carrier);
+    if (!SameFrameBytes(hold.Frame, frame))
+        hold.TurnWithGravity(frame);
+    const GravityFrame ofBody = FrameOfBody(world, hold.ThroughLink, frame);
+    const EntityId root = PresentationRootOf(world, hold.Body);
+    if (!FallAlike(GravityFrameOf(world, root), ofBody))
+        InheritGravityFrame(world, root, ofBody);
+}
+
 void BodyCarrySystem::Drive(const World& world, Hold& hold, float dt)
 {
     const Aim aim = AimOf(world, hold.Carrier);
     const float arm = (hold.Target.Position - aim.Origin).Magnitude();
-    const float weight =
-        hold.Mass * std::abs(Simulation->GetGravityScale(hold.BodyPhysics)) * WorldGravityOf(world).Strength;
+    // A body just given another way to fall has it from the step on, and weighs the same either way.
+    const float weight = hold.Mass * Simulation->GetFallAcceleration(hold.BodyPhysics).Magnitude();
     const float lift = std::max(hold.Seen.MaxForce - weight, 0.0f);
-    const CarryHeading asked = CarryHeadingOf(world, hold.Carrier, aim);
+    const CarryHeading asked = CarryHeadingOf(world, hold.Carrier, hold.Frame, aim);
     hold.Swing.Follow(asked, SwingLimitsOf(hold.Seen.MaxForce, hold.Mass, arm), SwingLimitsOf(lift, hold.Mass, arm),
                       dt);
 
     const Vec3d velocity = CarrierVelocity(world, hold.Carrier, hold.CarrierAsked, hold.CarrierPlace, dt);
     const Vec3d origin = aim.Origin + velocity * dt;
     // At one metre a radian is a metre.
-    hold.Origin.Follow(origin, velocity, SwingLimitsOf(hold.Seen.MaxForce, hold.Mass, 1.0f).Acceleration,
+    hold.Origin.Follow(hold.Frame, origin, velocity, SwingLimitsOf(hold.Seen.MaxForce, hold.Mass, 1.0f).Acceleration,
                        SwingLimitsOf(lift, hold.Mass, 1.0f).Acceleration, dt);
-    const BodyTransform target = CarryTarget(hold.Seen, hold.Origin.Place, hold.Swing.Heading, hold.Bounds);
-    hold.Asked = CarryTarget(hold.Seen, origin, asked, hold.Bounds).Position;
+    const BodyTransform target =
+        CarryTarget(hold.Seen, hold.Frame, hold.Origin.Place, hold.Swing.Heading, hold.Bounds);
+    hold.Asked = CarryTarget(hold.Seen, hold.Frame, origin, asked, hold.Bounds).Position;
     const Vec3d targetVelocity = (target.Position - hold.Target.Position) / dt;
     const Transform3f toBody = HoldLinkOf(world, hold.ThroughLink).value_or(HoldLink{}).ToBody;
     const auto inBodySpace = [&](const Vec3d& vector) { return toBody.Rotation.RotateVector(vector); };
@@ -442,7 +467,7 @@ void BodyCarrySystem::Drive(const World& world, Hold& hold, float dt)
     Simulation->SetDrivenPoseTarget(hold.Constraint,
                                     { .WorldFrame = TransformPose(toBody, hold.Target),
                                       .LinearVelocity = inBodySpace(targetVelocity),
-                                      .AngularVelocity = inBodySpace(Vec3d::Up() * hold.Swing.Rate.Yaw) });
+                                      .AngularVelocity = inBodySpace(UpOf(hold.Frame) * hold.Swing.Rate.Yaw) });
     hold.Target = target;
     hold.CarrierAsked = AskedOf(world, hold.Carrier);
     hold.CarrierPlace = PlaceOf(world, hold.Carrier);
@@ -492,13 +517,13 @@ void BodyCarrySystem::Follow(const World& world, Hold& hold, std::span<const Lin
         return;
 
     if (!carrierEntered.empty())
-        hold.TransformCarrierSpace(*carrierMapping);
+        hold.TransformCarrierSpace(*carrierMapping, GravityFrameOf(world, hold.Carrier));
     hold.ThroughLink = path->Hops().empty() ? std::nullopt : std::optional(path->Hops().front());
     hold.CarrierSerial = carrierSerial;
     hold.BodySerial = bodySerial;
 }
 
-void BodyCarrySystem::Hold::TransformCarrierSpace(const Transform3f& mapping)
+void BodyCarrySystem::Hold::TransformCarrierSpace(const Transform3f& mapping, const GravityFrame& after)
 {
     const auto turned = [&](const Vec3d& vector) { return mapping.Rotation.RotateVector(vector); };
     Target = TransformPose(mapping, Target);
@@ -508,9 +533,23 @@ void BodyCarrySystem::Hold::TransformCarrierSpace(const Transform3f& mapping)
     CarrierPlace = mapping.TransformPoint(CarrierPlace);
     CarrierAsked = turned(CarrierAsked);
     Velocity = turned(Velocity);
-    // As the carrier's aim is turned, so the body is asked for the place it was.
-    const AimAngles heading = TurnAim({ Swing.Heading.Yaw, Swing.Heading.Pitch }, mapping.Rotation).Aim;
+    MeasureHeadingIn(after, mapping.Rotation);
+}
+
+// Its carrier's gravity turned where it stands. The body has not moved, and swings round from where it is.
+void BodyCarrySystem::Hold::TurnWithGravity(const GravityFrame& after)
+{
+    MeasureHeadingIn(after, Quatf::Identity());
+    Target = CarryTarget(Seen, Frame, Origin.Place, Swing.Heading, Bounds);
+}
+
+// What a link does to the gravity of whoever crosses it is in `after`: turned by the same turn, or left as it was.
+void BodyCarrySystem::Hold::MeasureHeadingIn(const GravityFrame& after, const Quatf& worldTurn)
+{
+    const Quatf inTheFrame = WorldToFrame(after, worldTurn * UnitRotationOf(Frame));
+    const AimAngles heading = TurnAim({ Swing.Heading.Yaw, Swing.Heading.Pitch }, inTheFrame).Aim;
     Swing.Heading = { heading.Yaw, heading.Pitch };
+    Frame = after;
 }
 
 void BodyCarrySystem::End(World& world, const Hold& hold, CarryEnd reason)
