@@ -24,6 +24,9 @@
 
 #include <gtest/gtest.h>
 
+#include <format>
+#include <utility>
+
 namespace
 {
 struct GrantsScene
@@ -95,6 +98,18 @@ TEST(AbilityGrantsSerializer, AGrantKeepsItsKeyAbilityAndOverrideThroughASaveAnd
     EXPECT_EQ(second.Entry(0).Key, first.Entry(0).Key);
     EXPECT_TRUE(second.Entry(0).Override == first.Entry(0).Override);
     EXPECT_EQ(second.Entry(1).Key, "g_plain");
+}
+
+TEST(AbilityGrantsSerializer, ABufferThatIsNotWholeTicksInRangeIsRefused)
+{
+    for (const auto& [ticks, loads] : { std::pair{ "0", true }, std::pair{ "60", true }, std::pair{ "6.5", false },
+                                       std::pair{ "61", false }, std::pair{ "-1", false } })
+    {
+        SCOPED_TRACE(ticks);
+        GrantsScene scene;
+        EXPECT_EQ(scene.Load(*JsonParse(std::format(R"({{ "grants": [ {{ "key": "g", "ability": "asset://abilities/a.sdata",
+            "binding": {{ "buffer_ticks": {} }} }} ] }})", ticks))), loads);
+    }
 }
 
 TEST(AbilityGrantsSerializer, AGrantKeepsItsParametersThroughASaveAndLoad)

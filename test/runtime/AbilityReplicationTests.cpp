@@ -1961,6 +1961,19 @@ TEST_F(AbilityReplication, AGuessOutlastsTheTicksItsPressWaitsAtTheAuthority)
     EXPECT_GT(AuthorityRecord().PhaseStart, AuthorityRecord().Key.CommandTick);
 }
 
+TEST_F(AbilityReplication, AGuessTheAuthorityStartedIsDecidedWithoutWaitingOutItsBuffer)
+{
+    AbilityDeclaration declaration = Declared(kShot);
+    declaration.InputDefault->BufferTicks = kAbilityBufferTicksMost;
+    Grant(declaration, "asset://abilities/shot.sdata");
+    Predict();
+    const AbilityPredictionJournal& journal = Client.Entities.GetResource<AbilityPredictionJournal>();
+    Lockstep({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } });
+    ASSERT_EQ(journal.Size(), 1u);
+    Locksteps(kAbilityBufferTicksMost / 2);
+    EXPECT_EQ(journal.Size(), 0u) << "the authority fired it on its own tick";
+}
+
 TEST_F(AbilityReplication, SnapshotsReuseAnActivationAndFreeOneTheAuthorityEnded)
 {
     Grant(kShot, "asset://abilities/shot.sdata");

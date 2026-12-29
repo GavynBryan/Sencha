@@ -139,6 +139,10 @@ BeamResult BeamState::Change(World& world, Shown& shown, const BeamSpec& spec)
     shown.From = spec.From;
     shown.To = spec.To;
     shown.Width = spec.Width;
+    shown.DrawIn = spec.DrawIn;
+    shown.StartStays = spec.StartStays;
+    if (!spec.StartStays)
+        shown.StayedAt.reset();
     if (shown.EndEffect != spec.EndEffect)
         HoldEndEffect(world, shown, spec.EndEffect);
     return BeamResult::Shown;

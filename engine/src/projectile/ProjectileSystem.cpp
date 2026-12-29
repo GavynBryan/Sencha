@@ -327,7 +327,7 @@ void ProjectileSystem::FixedLogic(FixedLogicContext& ctx)
     Scratch.clear();
     const std::uint64_t now = ctx.Time.TickIndex;
     Flights->ForEachChunkIn(ctx.Partitions, [&](auto& view) {
-        auto flights = view.template Write<ProjectileFlight>();
+        const auto flights = view.template Read<ProjectileFlight>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
             if (flights[i].EndTick != 0 && now >= flights[i].EndTick + LingerTicks)
                 Scratch.push_back(view.Entity(i));
@@ -737,13 +737,12 @@ void ProjectileSystem::Present(FixedLogicContext& ctx)
         Flights.emplace(world);
     Scratch.clear();
     Flights->ForEachChunkIn(ctx.Partitions, [&](auto& view) {
-        auto flights = view.template Write<ProjectileFlight>();
+        const auto flights = view.template Read<ProjectileFlight>();
+        // The entities of one chunk have the same components.
+        const bool drawnBetweenTicks = view.Count() != 0 && world.HasComponent<WorldTransformHistory>(view.Entity(0));
         for (std::uint32_t i = 0; i < view.Count(); ++i)
-        {
-            const EntityId projectile = view.Entity(i);
-            if (isShown(flights[i]) != flights[i].Shown || !world.HasComponent<WorldTransformHistory>(projectile))
-                Scratch.push_back(projectile);
-        }
+            if (!drawnBetweenTicks || isShown(flights[i]) != flights[i].Shown)
+                Scratch.push_back(view.Entity(i));
     });
     for (const EntityId projectile : Scratch)
         if (const ProjectileFlight* flight = std::as_const(world).TryGet<ProjectileFlight>(projectile))

@@ -31,11 +31,12 @@ void AbilityPresses::Bring()
 
 void AbilityPresses::OfferWaiting()
 {
-    AbilityPressBuffer* const buffer = Buffer();
+    const World& reader = *Actor.Entities;
+    const AbilityPressBuffer* const buffer = reader.TryGet<AbilityPressBuffer>(Actor.Entity);
     if (buffer == nullptr || buffer->Count == 0)
         return;
     const AbilityPressBuffer waited = *buffer;
-    buffer->Count = 0;
+    Buffer()->Count = 0;
     for (const AbilityPress& press : waited.Waiting())
     {
         if (!Actor.Alive())
@@ -72,24 +73,24 @@ void AbilityPresses::Release(std::uint8_t action, bool interrupted)
             press->Released = true;
     }
     for (std::size_t slot = 0; slot < kAbilitySlotCapacity; ++slot)
-    {
-        AbilityRecord& record = Actor.Record(slot);
-        if (!Pass.Runs(Actor, slot) || record.TriggerAction != action)
-            continue;
-        const AbilityEffectiveBinding* binding = BindingOf(record);
-        if (binding == nullptr || binding->Policy == AbilityInputPolicy::Press)
-            continue;
-        if (interrupted && binding->OnInterrupt == AbilityInterrupt::Cancel)
-        {
-            Pass.End(Actor, slot, AbilityEndReason::InputInterrupted);
-            continue;
-        }
-        // A toggle ends on its next press; its release is the key coming up.
-        if (binding->Policy == AbilityInputPolicy::Toggle && !interrupted)
-            continue;
-        record.Released = true;
-        Pass.Run(Actor, slot);
-    }
+        ReleaseSlot(slot, action, interrupted);
+}
+
+void AbilityPresses::ReleaseSlot(std::size_t slot, std::uint8_t action, bool interrupted)
+{
+    if (!Pass.Runs(Actor, slot) || Actor.Record(slot).TriggerAction != action)
+        return;
+    AbilityRecord& record = Actor.Record(slot);
+    const AbilityEffectiveBinding* binding = BindingOf(record);
+    if (binding == nullptr || binding->Policy == AbilityInputPolicy::Press)
+        return;
+    if (interrupted && binding->OnInterrupt == AbilityInterrupt::Cancel)
+        return Pass.End(Actor, slot, AbilityEndReason::InputInterrupted);
+    // A toggle ends on its next press; its release is the key coming up.
+    if (binding->Policy == AbilityInputPolicy::Toggle && !interrupted)
+        return;
+    record.Released = true;
+    Pass.Run(Actor, slot);
 }
 
 bool AbilityPresses::EndToggles(std::uint8_t action)
@@ -97,10 +98,11 @@ bool AbilityPresses::EndToggles(std::uint8_t action)
     bool ended = false;
     for (std::size_t slot = 0; slot < kAbilitySlotCapacity; ++slot)
     {
+        if (!Pass.Runs(Actor, slot) || Actor.Record(slot).TriggerAction != action)
+            continue;
         AbilityRecord& record = Actor.Record(slot);
         const AbilityEffectiveBinding* binding = BindingOf(record);
-        if (!Pass.Runs(Actor, slot) || record.TriggerAction != action || binding == nullptr
-            || binding->Policy != AbilityInputPolicy::Toggle)
+        if (binding == nullptr || binding->Policy != AbilityInputPolicy::Toggle)
             continue;
         record.Released = true;
         Pass.Run(Actor, slot);
@@ -149,8 +151,8 @@ bool AbilityPresses::OfferToExclusives(const AbilityPress& press)
             const AbilityStart start = Start(listener, press);
             if (start.Started())
             {
-                if (press.Released && Actor.Alive())
-                    Release(press.Action, false);
+                if (press.Released)
+                    ReleaseSlot(static_cast<std::size_t>(start.Slot), press.Action, false);
                 return false;
             }
             // Left to the authority when there is no refusal.
@@ -168,7 +170,7 @@ bool AbilityPresses::OfferToExclusives(const AbilityPress& press)
 void AbilityPresses::OfferToObservers(const AbilityPress& press)
 {
     for (const AbilityPressListener& listener : Listeners)
-        if (listener.Consume == AbilityConsume::Observe)
+        if (listener.Consume == AbilityConsume::Observe && Actor.Alive())
             (void)Start(listener, press);
 }
 
@@ -196,9 +198,13 @@ void AbilityPresses::KeepWaiting(const AbilityPress& press)
 {
     if (!Actor.Alive())
         return;
-    if (Buffer() == nullptr)
+    AbilityPressBuffer* buffer = Buffer();
+    if (buffer == nullptr)
+    {
         Actor.Entities->AddComponent<AbilityPressBuffer>(Actor.Entity, {});
-    if (const std::optional<AbilityPress> forgotten = Buffer()->Keep(press))
+        buffer = Buffer();
+    }
+    if (const std::optional<AbilityPress> forgotten = buffer->Keep(press))
         Pass.Trace({ .Actor = Actor.Entity,
                      .Key = { .CommandTick = forgotten->Tick, .Ability = {}, .Origin = forgotten->Edge },
                      .Event = AbilityTraceEvent::PressForgotten });

@@ -2,12 +2,13 @@
 
 #include <ecs/ComponentAnnotations.h>
 #include <ecs/EntityId.h>
-#include <ecs/Query.h>
+#include <ecs/CachedQuery.h>
 #include <math/Vec.h>
+#include <projectile/Projectile.h>
 #include <projectile/ProjectileState.h>
+#include <world/transform/TransformHistory.h>
 
 #include <cstdint>
-#include <optional>
 #include <vector>
 
 class StoragePartitionSet;
@@ -46,6 +47,7 @@ public:
 private:
     void PlaceOne(World& world, EntityId projectile, double alpha);
 
-    std::optional<Query<Read<ProjectileFlight>>> Flights;
+    // A mirrored shot has no history, and stands where its prefab was built, until its first tick poses it.
+    CachedQuery<Query<Read<ProjectileFlight>, Read<Projectile>, Read<WorldTransformHistory>>> Flights;
     std::vector<EntityId> Drawn;
 };

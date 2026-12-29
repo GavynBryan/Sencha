@@ -68,7 +68,7 @@ void Forget(ActiveAbilities& active, AbilityActivations& activations, std::uint6
 bool AbilityPredictionJournal::Track(EntityId actor, const AbilityRecord& record, const AbilityRecordLocals& locals,
                                      std::uint64_t lastStart)
 {
-    return Guesses.Add(Guess{ actor, record, locals }, lastStart);
+    return Guesses.Add(Guess{ actor, record, locals, lastStart }, record.Key.CommandTick);
 }
 
 void AbilityPredictionJournal::Note(World& world, EntityId actor)
@@ -107,9 +107,14 @@ void AbilityPredictionJournal::Reconcile(World& world, std::uint64_t acknowledge
                 return false;
             const int slot = SlotOf(*active, activations, guess.Record.Identity, false);
             const bool live = guess.Record.State == AbilityRecordState::Live;
+            if (slot < 0 && acknowledgedCommand < guess.LastStart)
+            {
+                Place(*active, activations, guess.Actor, guess.Record, guess.Locals);
+                return true;
+            }
             if (slot < 0)
             {
-                // The authority ran the command and started nothing: a guess it refused.
+                // The authority ran the last command it could start on and started nothing: a guess it refused.
                 if (live)
                     ReleaseAbilityLeases(verbs, guess.Actor, guess.Record, acknowledgedCommand);
                 Forget(*active, activations, guess.Record.Identity);

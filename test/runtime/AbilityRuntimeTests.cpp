@@ -53,6 +53,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <format>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -81,12 +82,15 @@ struct RecordingVerb
 {
     std::vector<double> Values;
     bool Refuse = false;
+    std::function<void()> Then;
     VerbAdmission Invoke(const VerbInvocation& invocation)
     {
         double value = 0.0;
         if (invocation.Arguments != nullptr)
             (void)invocation.Arguments->TryGetFloat(0, value);
         Values.push_back(value);
+        if (Then)
+            Then();
         return Refuse ? VerbAdmission::Refused : VerbAdmission::Accepted;
     }
 };
@@ -1832,6 +1836,34 @@ TEST_F(AbilityRuntime, APressThatWaitsIsTracedAsRefusedOnce)
     EXPECT_EQ(Traced(AbilityTraceEvent::Blocked).size(), 1u);
 }
 
+TEST_F(AbilityRuntime, APressForgottenToMakeRoomIsTraced)
+{
+    std::vector<InputActionDefinition> actions(kAbilityPressBufferCapacity + 1);
+    for (std::size_t i = 0; i < actions.size(); ++i)
+        actions[i].Name = std::format("Input.Slot{}", i);
+    Actions.Rebuild(actions);
+    Entities.SetResource(InputActionVocabulary{ &Actions, 2 });
+    Entities.GetResource<InputActionState>().Configure(actions.size());
+
+    const EntityId actor = Actor();
+    const AbilityId shot = Define("asset://abilities/shot.sdata", kBufferedShot);
+    std::vector<InputActionEdge> presses;
+    for (std::size_t i = 0; i < actions.size(); ++i)
+    {
+        AbilityBindingDecl own;
+        own.Action = actions[i].Name;
+        Grant(actor, shot, own, std::format("g_{}", i));
+        presses.push_back(Press(static_cast<std::uint8_t>(i)));
+    }
+    Entities.TryGet<GameplayTagContainer>(actor)->Grant(Tag("Cooldown.Shot"));
+    Step(presses);
+
+    const std::vector<AbilityTraceRecord> forgotten = Traced(AbilityTraceEvent::PressForgotten);
+    ASSERT_EQ(forgotten.size(), 1u);
+    EXPECT_EQ(forgotten[0].Key.Origin, 0u) << "the oldest";
+    EXPECT_EQ(forgotten[0].Actor, actor);
+}
+
 TEST_F(AbilityRuntime, ABindingMadeAnObserverHasNoBuffer)
 {
     AbilityBindingDecl observes;
@@ -2743,6 +2775,43 @@ TEST_F(AbilityRuntime, AnActivationStaysPutWhenItsActorChangesRows)
     EXPECT_EQ(LiveRecord(actor, charge), before) << "a row move carries the handle and leaves the activation";
     EXPECT_EQ(before->Identity, identity);
     EXPECT_EQ(Entities.GetResource<AbilityActivations>().Stats().Live, 1u);
+}
+
+TEST_F(AbilityRuntime, AnAbilityMayDestroyItsActorOnAnyEdge)
+{
+    constexpr std::string_view kEndsOnRelease = R"({
+        "input_default": { "action": "Input.PrimaryFire", "policy": "POLICY" },
+        "phases": [ { "key": "p_on", "then": [ { "key": "t_off", "on": "release", "to": "p_gone" } ] },
+                    { "key": "p_gone", "enter": [ { "key": "o_mark", "op": "invoke", "verb": "test.mark" } ],
+                      "then": [ { "key": "t_end", "to": "end" } ] } ] })";
+    for (const auto& [policy, edge] : { std::pair{ "press_release", Release(kFire) }, std::pair{ "toggle", Press(kFire) } })
+    {
+        SCOPED_TRACE(policy);
+        std::string text(kEndsOnRelease);
+        text.replace(text.find("POLICY"), 6, policy);
+        const EntityId actor = Actor();
+        Grant(actor, Define(std::format("asset://abilities/{}.sdata", policy), text));
+        Marks.Then = [&] { Entities.DestroyEntity(actor); };
+        Step({ Press(kFire) });
+        ASSERT_TRUE(Entities.IsAlive(actor));
+        Step({ edge });
+        EXPECT_FALSE(Entities.IsAlive(actor));
+        Step();
+    }
+}
+
+TEST_F(AbilityRuntime, AnObserverHearsNothingOfAnActorTheShotDestroyed)
+{
+    const EntityId actor = Actor();
+    Grant(actor, Define("asset://abilities/instant.sdata", kInstant));
+    Grant(actor, Define("asset://abilities/watch.sdata", R"({
+        "input_default": { "action": "Input.PrimaryFire", "consume": "observe" },
+        "phases": [ { "key": "p_see", "enter": [ { "key": "o_mark", "op": "invoke", "verb": "test.mark" } ],
+                      "then": [ { "key": "t_end", "to": "end" } ] } ] })"), {}, "g_watch");
+    Marks.Then = [&] { Entities.DestroyEntity(actor); };
+    Step({ Press(kFire) });
+    EXPECT_FALSE(Entities.IsAlive(actor));
+    EXPECT_EQ(Marks.Values.size(), 1u);
 }
 
 TEST_F(AbilityRuntime, ADestroyedActorsActivationsAreCollectedAndItsHandlesGoStale)

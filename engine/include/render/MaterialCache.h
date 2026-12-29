@@ -71,6 +71,9 @@ public:
                                      const Material& material,
                                      std::vector<TextureCacheHandle> ownedTextures);
 
+    // Not an arrival, as a reload is: the passes must have a pipeline for its shader and pass already.
+    void Change(MaterialHandle handle, const Material& material);
+
     [[nodiscard]] const Material* Get(MaterialHandle handle) const;
     [[nodiscard]] std::string_view GetName(MaterialHandle handle) const;
     // The loaded textures it keeps, in no order that names its slots. Valid until it is reloaded or let go.

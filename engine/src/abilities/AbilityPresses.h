@@ -39,6 +39,8 @@ private:
     void OfferWaiting();
     void Press(std::uint8_t action, std::uint8_t edge);
     void Release(std::uint8_t action, bool interrupted);
+    // What the release means to what runs in `slot`, if the action started it.
+    void ReleaseSlot(std::size_t slot, std::uint8_t action, bool interrupted);
 
     [[nodiscard]] bool EndToggles(std::uint8_t action);
     // The grants bound to `action` whose context holds, highest priority first, then in grant order.

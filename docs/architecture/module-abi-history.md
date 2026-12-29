@@ -5050,4 +5050,8 @@ begin on. `SetPresentationOffset` is one function for the camera's targets and s
 ([projectiles.md](../gameplay/projectiles.md), "Launching one"). `vfx.beam` takes `start_stays` and `draw_in` last, and
 `BeamSpec` gains both ([beams.md](../gameplay/beams.md)). `TurnedRight` (`controller/Aim.h`) is new.
 
+**A mesh's materials can change over some time.** `MaterialFade` and `MaterialBetween` (`render/MaterialFade.h`,
+[material-fades.md](../renderer/material-fades.md)) are new, over `MaterialCache::Change`, which gives a resident
+material another value.
+
 No save, wire or cooked format version changes: a grant entry writes its window only when it has one.
