@@ -50,7 +50,8 @@ struct Yard
         (void)World.AddBody(fixed);
     }
 
-    PhysicsBodyId AddCrate(const Vec3d& at, float mass, const Vec3d& velocity = Vec3d::Zero())
+    PhysicsBodyId AddCrate(const Vec3d& at, float mass, const Vec3d& velocity = Vec3d::Zero(),
+                           const Vec3d& up = Vec3d::Up())
     {
         BodyDesc crate;
         crate.Shape = CollisionShape::MakeBox(Vec3d(kHalf, kHalf, kHalf));
@@ -59,6 +60,7 @@ struct Yard
         crate.Mass = mass;
         crate.LinearDamping = 0.0f;
         crate.UserData = PackEntity(kCrate);
+        crate.Up = up;
         const PhysicsBodyId body = World.AddBody(crate);
         World.SetLinearVelocity(body, velocity);
         return body;
@@ -175,6 +177,25 @@ TEST(CharacterBlow, OneThatLandsOnAHeadStopsThere)
         EXPECT_LT(Vec3d::Distance(yard.Mover.GetPosition(), stood), 0.01f);
         EXPECT_NEAR(yard.World.GetBodyTransform(crate).Position.Y, 2.0f * kMiddle + kHalf, 0.05f);
     }
+}
+
+// A hair off the World's, so that all that could differ is how it is pulled.
+TEST(CharacterBlow, OneWithAnUpOfItsOwnRestsOnAHeadAsAnyDoes)
+{
+    const auto leftWith = [](const Vec3d& up) {
+        Yard yard;
+        const PhysicsBodyId crate =
+            yard.AddCrate(Vec3d(0.0f, 2.0f * kMiddle + kHalf + 0.05f, 0.0f), 60.0f, Vec3d::Zero(), up);
+        float lowest = 10.0f;
+        for (int tick = 0; tick < 60; ++tick)
+        {
+            yard.Step();
+            lowest = std::min(lowest, yard.World.GetBodyTransform(crate).Position.Y);
+        }
+        return lowest;
+    };
+    constexpr float kHair = 1.0e-3f;
+    EXPECT_NEAR(leftWith(Vec3d(std::sin(kHair), std::cos(kHair), 0.0f)), leftWith(Vec3d::Up()), 1.0e-3f);
 }
 
 // Its ground is a wall of the level, and what comes from over its head comes level.

@@ -279,7 +279,8 @@ what turned it (`LastGravityFrameChange`). A world link that carries gravity giv
   A member without one is turned by `Mapping` as ever;
 - velocities go through `Mapping`, points and poses as above.
 
-`PoseMapping` and `AimRotation` are not given with it, since it settles both.
+`AimRotation` is not given with it, since it settles how things turn. `PoseMapping` may be, with `Mapping`'s rotation, to put
+the root elsewhere: a body is set down a little in front of the exit.
 
 ## Aim
 

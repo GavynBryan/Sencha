@@ -1,6 +1,7 @@
 // Dynamic bodies on a client, where they go where the machine that simulates them says (docs/physics/rigid-bodies.md,
 // "Bodies on a client").
 
+#include "../support/TurnedUps.h"
 #include "ClientScene.h"
 
 
@@ -72,6 +73,21 @@ TEST(FollowedBody, GoesOnAsItWasGoingWhenThisMachineTakesOver)
     const Vec3d now = scene.PoseOf(crate).Position;
     scene.Tick(5);
     EXPECT_LT((scene.PoseOf(crate).Position - now).Magnitude(), 1.0e-5f) << "and is followed again";
+}
+
+TEST(FollowedBody, OneWithAnUpOfItsOwnIsMovedByNothingHereUntilThisMachineTakesOver)
+{
+    ClientScene scene;
+    const EntityId crate = scene.Box(kInTheAir, 20.0f, kHalf);
+    scene.Entities().AddComponent<GravityFrame>(crate, GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f)));
+    scene.Tick(30);
+    EXPECT_EQ(scene.PoseOf(crate).Position, kInTheAir);
+    EXPECT_EQ(scene.Simulation().OwnUpCount(), 0u);
+
+    scene.FollowAnother(false);
+    scene.Tick();
+    EXPECT_NEAR(scene.VelocityOf(crate).X, 9.81f * kDt, 0.01f) << "it falls its own way from here on";
+    EXPECT_NEAR(scene.VelocityOf(crate).Y, 0.0f, 0.01f);
 }
 
 TEST(FollowedBody, IsFollowedStillWhenItsColliderChanges)

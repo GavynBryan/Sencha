@@ -129,7 +129,7 @@ TEST(ActorTimeInteraction, BodyStrikingADilatedCharacterUsesSimulationRate)
         thrown.Mass = CharacterController{}.Mass;
         thrown.Position.Y = arena.Entities.TryGet<LocalTransform>(arena.Character)->Value.Position.Y;
         const PhysicsBodyId crate = arena.Add(thrown);
-        arena.Physics.SetGravityScale(crate, 0.0f);
+        arena.Physics.SetBodyGravity(crate, 0.0f, Vec3d::Up());
         arena.Physics.SetLinearVelocity(crate, Vec3d(10.0f, 0.0f, 0.0f));
         for (int tick = 0; tick < 30 && arena.Physics.CharacterBlows().empty(); ++tick)
         {

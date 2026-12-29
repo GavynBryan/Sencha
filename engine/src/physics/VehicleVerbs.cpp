@@ -6,7 +6,6 @@
 #include <physics/PhysicsWorld.h>
 #include <physics/VehicleBinding.h>
 #include <physics/components/PhysicsBodyLink.h>
-#include <world/WorldGravity.h>
 
 #include <algorithm>
 #include <cmath>
@@ -42,17 +41,17 @@ VerbRefusal<VehicleFlipRefusal> VehicleOperations::FlipUpright(EntityId vehicle)
     const PhysicsBodyLink* link = Entities->TryGetIfRegistered<PhysicsBodyLink>(vehicle);
     if (link == nullptr || !Vehicles->Read(vehicle))
         return VehicleFlipRefusal::NotMade;
-    const Gravity gravity = WorldGravityOf(*Entities);
-    const float falls = gravity.Strength * Physics->GetGravityScale(link->Body);
+    const Vec3d up = Physics->GetUp(link->Body);
+    const float falls = -Physics->GetFallAcceleration(link->Body).Dot(up);
     if (!(falls > 0.0f))
         return VehicleFlipRefusal::Weightless;
 
     const auto [position, rotation] = Physics->GetBodyTransform(link->Body);
-    const Vec3d axis = UprightAxis(rotation, gravity.Up);
+    const Vec3d axis = UprightAxis(rotation, up);
     const Quatf toLocal = rotation.Inverse();
     const Aabb3d bounds = Physics->GetLocalBounds(link->Body);
     const Vec3d middle = toLocal.RotateVector(Physics->GetMassProperties(link->Body).CenterOfMass - position);
-    const float lies = BoxSupportInterval(bounds, middle, toLocal.RotateVector(-gravity.Up)).Far;
+    const float lies = BoxSupportInterval(bounds, middle, toLocal.RotateVector(-up)).Far;
     const float stands = BoxSupportInterval(bounds, middle, Vec3d::Down()).Far;
     // High enough to turn about its middle without touching what it lies on.
     constexpr float kClearance = 0.2f;
@@ -61,8 +60,8 @@ VerbRefusal<VehicleFlipRefusal> VehicleOperations::FlipUpright(EntityId vehicle)
     // Upright halfway down to where its wheels are, which stop what is left of the turn.
     const float down = 0.5f * (rise + lies - stands);
     const float turning = speed / falls + std::sqrt(2.0f * down / falls);
-    Physics->SetLinearVelocity(link->Body, gravity.Up * speed);
-    Physics->SetAngularVelocity(link->Body, axis * (LeanOf(rotation, gravity.Up) / turning));
+    Physics->SetLinearVelocity(link->Body, up * speed);
+    Physics->SetAngularVelocity(link->Body, axis * (LeanOf(rotation, up) / turning));
     return VehicleFlipRefusal::None;
 }
 
@@ -89,5 +88,5 @@ std::optional<float> VehicleOperations::Lean(EntityId vehicle) const
     const PhysicsBodyLink* link = Entities->TryGetIfRegistered<PhysicsBodyLink>(vehicle);
     if (link == nullptr || !Vehicles->Read(vehicle))
         return std::nullopt;
-    return ToDegrees(LeanOf(Physics->GetBodyTransform(link->Body).Rotation, WorldGravityOf(*Entities).Up));
+    return ToDegrees(LeanOf(Physics->GetBodyTransform(link->Body).Rotation, Physics->GetUp(link->Body)));
 }

@@ -93,8 +93,8 @@ private:
     };
 
     void Gather(const World& world);
-    [[nodiscard]] Vec3d TravelOf(const World& world, PhysicsBodyId body, float dt) const;
-    [[nodiscard]] LocalCollisionMotion MotionOf(const World& world, PhysicsBodyId body, float dt) const;
+    [[nodiscard]] Vec3d TravelOf(PhysicsBodyId body, float dt) const;
+    [[nodiscard]] LocalCollisionMotion MotionOf(PhysicsBodyId body, float dt) const;
     [[nodiscard]] const KeyedAperture* FindWatched(LocalCollisionKey key) const;
     [[nodiscard]] const ApertureFrame* FrameOf(LocalCollisionKey key) const;
     [[nodiscard]] const Stand* FindStand(EntityId entity) const;
