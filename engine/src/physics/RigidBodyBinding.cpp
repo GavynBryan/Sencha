@@ -19,6 +19,7 @@
 #include <physics/components/FluidVolume.h>
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/RigidBody.h>
+#include <world/GravityFrame.h>
 #include <world/SimulationAuthority.h>
 #include <world/SimulationTimeline.h>
 #include <world/transform/TransformComponents.h>
@@ -76,6 +77,7 @@ struct BodySource
     Collider Volume;
     std::optional<RigidBody> Body{};
     Vec3d Scale = Vec3d::One();
+    Vec3d Up = Vec3d::Up();
     CollisionFilter Collision{};
     bool Followed = false; // physics/BodyFollowing.h
 
@@ -110,6 +112,7 @@ BodySource SourceOf(const World& world, EntityId entity)
     if (const RigidBody* body = world.TryGet<RigidBody>(entity))
     {
         source.Body = SettingsOf(*body);
+        source.Up = UpOf(GravityFrameOfRoot(world, entity));
         source.Followed = IsFollowedHere(world, entity, *body);
     }
     source.Collision =
@@ -124,6 +127,7 @@ bool CanKeepBody(BodySource made, const BodySource& wanted)
     made.Volume.Restitution = wanted.Volume.Restitution;
     made.Volume.Profile = wanted.Volume.Profile;
     made.Collision = wanted.Collision;
+    made.Up = wanted.Up;
     if (made.Body && wanted.Body)
     {
         made.Body->GravityScale = wanted.Body->GravityScale;
@@ -140,8 +144,8 @@ void ApplySettings(PhysicsWorld& simulation, PhysicsBodyId id, const BodySource&
     if (wanted.MotionHere() != BodyMotion::Dynamic)
         return;
     simulation.SetMotionQuality(id, wanted.Body->MotionQuality);
-    simulation.SetGravityScale(id, wanted.Body->GravityScale);
-    if (made.Body->GravityScale != wanted.Body->GravityScale)
+    simulation.SetBodyGravity(id, wanted.Body->GravityScale, wanted.Up);
+    if (made.Body->GravityScale != wanted.Body->GravityScale || made.Up != wanted.Up)
         simulation.WakeBody(id);
 }
 
@@ -200,6 +204,7 @@ PhysicsBodyId AddBody(PhysicsWorld& simulation, EntityId entity, const BodySourc
     {
         desc.Mass = source.Body->Mass;
         desc.GravityScale = source.Body->GravityScale;
+        desc.Up = source.Up;
         desc.LinearDamping = source.Body->LinearDamping;
         desc.AngularDamping = source.Body->AngularDamping;
         desc.MotionQuality = source.Body->MotionQuality;
@@ -332,7 +337,7 @@ void RigidBodyBinding::CollectColliders(const StoragePartitionSet& partitions)
     });
 }
 
-void RigidBodyBinding::CollectChanged(const StoragePartitionSet& partitions)
+void RigidBodyBinding::CollectChanged(const World& world, const StoragePartitionSet& partitions)
 {
     State->Touched.clear();
     // What was written in the frame of the last sync may have been written after it.
@@ -350,11 +355,11 @@ void RigidBodyBinding::CollectChanged(const StoragePartitionSet& partitions)
     collect(State->ChangedPlaces);
     if (State->ChangedWorldPlaces)
         collect(*State->ChangedWorldPlaces);
-    CollectChangedMoving(partitions);
+    CollectChangedMoving(world, partitions);
 }
 
 // The pull writes these every step, so a write says nothing and their values are compared.
-void RigidBodyBinding::CollectChangedMoving(const StoragePartitionSet& partitions)
+void RigidBodyBinding::CollectChangedMoving(const World& world, const StoragePartitionSet& partitions)
 {
     auto record = Owned.begin();
     State->Moving.ForEachChunkIn(partitions, [&](auto& view) {
@@ -362,6 +367,8 @@ void RigidBodyBinding::CollectChangedMoving(const StoragePartitionSet& partition
         const auto bodies = view.template Read<RigidBody>();
         const auto locals = view.template TryRead<LocalTransform>();
         const auto worlds = view.template TryRead<WorldTransform>();
+        const auto frames = view.template TryRead<GravityFrame>();
+        const bool areChildren = !view.template TryRead<Parent>().empty();
         for (uint32_t row = 0; row < view.Count(); ++row)
         {
             const EntityId entity = view.Entity(row);
@@ -373,8 +380,10 @@ void RigidBodyBinding::CollectChangedMoving(const StoragePartitionSet& partition
             const Vec3d scale = !worlds.empty() ? worlds[row].Value.Scale
                 : !locals.empty()              ? locals[row].Value.Scale
                                                : Vec3d::One();
+            const Vec3d up = UpOf(areChildren ? GravityFrameOfRoot(world, entity) : GravityFrameAt(frames, row));
             const BodySource& made = record->Made;
-            if (made.Volume != colliders[row] || made.Scale != scale || made.Body != SettingsOf(bodies[row]))
+            if (made.Volume != colliders[row] || made.Scale != scale || made.Up != up
+                || made.Body != SettingsOf(bodies[row]))
                 State->Touched.push_back(entity);
             ++record;
         }
@@ -496,7 +505,7 @@ void RigidBodyBinding::SyncBodies(World& world, const StoragePartitionSet& parti
     if (structural || changedHands || state.LastFrame == 0)
         CollectColliders(partitions);
     else
-        CollectChanged(partitions);
+        CollectChanged(world, partitions);
     MatchTouched(world);
     if (std::exchange(state.Refused, false) || structural)
         ReleaseWhere(world, [&](const BodyRecord& record) {

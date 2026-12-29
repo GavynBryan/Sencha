@@ -90,14 +90,13 @@
 19	editor/data_editor/src/input/InputProfileAuthoring.cpp	InputProfileAuthoring::RefineBinding
 22	editor/kyusu/src/app/KyusuApp.cpp	KyusuApp::OnPlatformEvent
 16	editor/kyusu/src/app/KyusuApp.cpp	KyusuApp::RegisterWorkspaceCommands
-26	editor/kyusu/src/app/SynthesizedInput.cpp	SynthesizedInput::Register
 20	editor/kyusu_batch/src/main.cpp	main
 17	editor/kyusu_client/src/main.cpp	main
 17	editor/level_editor/src/app/LevelWorkspace.cpp	LevelWorkspace::ProcessFrame
 17	editor/level_editor/src/authoring/BrushModifierEditorAdapter.cpp	AppendCutNotes
 19	editor/level_editor/src/authoring/BrushModifierEditorAdapter.cpp	BrushModifierEditorAdapter::EditSharedInspector
 30	editor/level_editor/src/authoring/ComponentPropertySource.cpp	ComponentPropertySource::ActOnComponents
-65	editor/level_editor/src/authoring/ComponentPropertySource.cpp	ComponentPropertySource::Nodes
+63	editor/level_editor/src/authoring/ComponentPropertySource.cpp	ComponentPropertySource::Nodes
 19	editor/level_editor/src/authoring/EquipmentStateEditorAdapter.cpp	EquipmentStateEditorAdapter::SetInspectorValue
 16	editor/level_editor/src/authoring/RuntimeFieldText.cpp	FormatRuntimeField
 27	editor/level_editor/src/authoring/RuntimeFieldText.cpp	ParseRuntimeField
@@ -186,8 +185,7 @@
 24	engine/src/abilities/AbilityPass.cpp	AbilityPass::Sweep
 28	engine/src/abilities/AbilityPass.cpp	AbilityPass::TryStart
 16	engine/src/abilities/AbilityPass.cpp	AbilityPass::Write
-25	engine/src/abilities/AbilitySystem.cpp	Press
-36	engine/src/abilities/AbilitySystem.cpp	RunAbilityPass
+33	engine/src/abilities/AbilitySystem.cpp	RunAbilityPass
 26	engine/src/abilities/AbilitySystem.cpp	SyncEffectGrants
 17	engine/src/anim/AnimBehaviorBinding.cpp	AnimRigBinder::BindBlendOverrides
 50	engine/src/anim/AnimBehaviorSet.cpp	Compile
@@ -360,7 +358,7 @@
 27	engine/src/particles/ParticleStateStep.cpp	EmitterStep::Spawn
 20	engine/src/particles/ParticleStateStep.cpp	EmitterStep::Sweep
 31	engine/src/particles/ParticleStateStep.cpp	ParticleRuntime::Step
-23	engine/src/perception/ObservationMemorySystem.cpp	ObservationMemorySystem::Share
+22	engine/src/perception/ObservationMemorySystem.cpp	ObservationMemorySystem::Share
 27	engine/src/perception/SightScan.cpp	SightScan::Run
 16	engine/src/physics/HitRegionResolver.cpp	HitRegionResolver::Resolve
 18	engine/src/physics/SensorOverlapSystem.cpp	SensorOverlapSystem::Physics

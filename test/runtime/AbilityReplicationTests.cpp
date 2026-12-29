@@ -256,7 +256,8 @@ struct Machine
             (void)tags.RegisterTag(name);
             (void)attributes.RegisterAttribute(name);
         }
-        for (const char* name : { "cue.shot", "cue.muzzle", "cue.glow", "cue.flash", "cue.impact", "State.Charged" })
+        for (const char* name : { "cue.shot", "cue.muzzle", "cue.glow", "cue.flash", "cue.impact", "State.Charged",
+                                  "State.Busy" })
             (void)tags.RegisterTag(name);
         if (const std::optional<GameplayTagId> firing = tags.RegisterTag("Weapon.Firing"))
             tags.SetReplicatedToAll(*firing, true);
@@ -1989,6 +1990,43 @@ TEST_F(LimbGoalReplication, AGoalTheAuthorityHasStaysThroughAnUnrelatedChange)
     Locksteps(12);
     ASSERT_EQ(GoalsHere().size(), 1u);
     EXPECT_EQ(GoalsHere().front().Owner.Key, 99u);
+}
+
+TEST_F(AbilityReplication, AGuessOutlastsTheTicksItsPressWaitsAtTheAuthority)
+{
+    const std::string waits = std::string(kGlowing).replace(kGlowing.find('{'), 1, R"({
+        "activation": [ { "key": "act_free", "tags": { "none": ["State.Busy"] } } ],)");
+    AbilityDeclaration declaration = Declared(waits);
+    declaration.InputDefault->BufferTicks = std::uint16_t{ 12 };
+    Grant(declaration, "asset://abilities/glowing.sdata");
+    Predict();
+    const GameplayTagId busy = Authority.Entities.GetResource<GameplayTagRegistry>().FindTag("State.Busy");
+    ASSERT_TRUE(busy.IsValid());
+    Authority.Entities.TryGet<GameplayTagContainer>(Actor)->Grant(busy);
+    Lockstep({ { kGlowAction, InputEdgeKind::Press } });
+    ASSERT_EQ(Client.Glows.Held, 1) << "the guess glows at once";
+    for (int tick = 0; tick < 24; ++tick)
+    {
+        if (tick == 9)
+            Authority.Entities.TryGet<GameplayTagContainer>(Actor)->Revoke(busy);
+        Lockstep();
+        ASSERT_EQ(Client.Glows.Held, 1) << tick << ": the authority had not given up on the press";
+    }
+    EXPECT_EQ(AuthorityRecord().State, AbilityRecordState::Live) << "and started it";
+    EXPECT_GT(AuthorityRecord().PhaseStart, AuthorityRecord().Key.CommandTick);
+}
+
+TEST_F(AbilityReplication, AGuessTheAuthorityStartedIsDecidedWithoutWaitingOutItsBuffer)
+{
+    AbilityDeclaration declaration = Declared(kShot);
+    declaration.InputDefault->BufferTicks = kAbilityBufferTicksMost;
+    Grant(declaration, "asset://abilities/shot.sdata");
+    Predict();
+    const AbilityPredictionJournal& journal = Client.Entities.GetResource<AbilityPredictionJournal>();
+    Lockstep({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } });
+    ASSERT_EQ(journal.Size(), 1u);
+    Locksteps(kAbilityBufferTicksMost / 2);
+    EXPECT_EQ(journal.Size(), 0u) << "the authority fired it on its own tick";
 }
 
 TEST_F(AbilityReplication, SnapshotsReuseAnActivationAndFreeOneTheAuthorityEnded)

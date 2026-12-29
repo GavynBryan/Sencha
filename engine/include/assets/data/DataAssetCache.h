@@ -65,6 +65,8 @@ public:
     [[nodiscard]] std::string_view GetName(DataAssetHandle handle) const;
     [[nodiscard]] bool HasResidentSubtype(std::string_view typeName) const;
     [[nodiscard]] std::span<const std::string> GetCompositionSources(DataAssetHandle handle) const;
+    // What the value holds because it names it.
+    [[nodiscard]] std::span<const AssetLease> DependenciesOf(DataAssetHandle handle) const;
     [[nodiscard]] std::vector<std::string> ComposedFrom(std::string_view source) const;
 
     template<typename T>

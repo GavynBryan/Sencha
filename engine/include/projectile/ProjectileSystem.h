@@ -267,7 +267,7 @@ private:
     std::uint32_t LingerTicks = 8;
 
     std::optional<Query<Read<ProjectileMotion>>> Flying;
-    std::optional<Query<Write<ProjectileFlight>>> Flights;
+    std::optional<Query<Read<ProjectileFlight>>> Flights;
     // Reused every tick: gathered before anything is struck, because a strike
     // can apply effects that make structural changes.
     std::vector<EntityId> Scratch;

@@ -148,6 +148,10 @@ slot.
 A material resolves the name when it loads. A name nothing registered logs a warning
 and draws with the built-in shading, as does a shader whose pipelines fail to build.
 
+A material's pipeline is built in the first frame drawn after it loads, whether or not anything in view uses it, so
+load it before it is needed. One whose shader reads the mirrored image, and a surface drawn in part, build theirs when
+first drawn.
+
 ## Not implemented
 
 The shadow and outline of a mesh where its shader moved it

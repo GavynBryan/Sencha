@@ -228,7 +228,7 @@ const WorkspaceKind* WorkspaceHost::KindOpening(const ProjectFile& file) const
             continue;
         for (const ContentKind& rule : kind.Opens)
         {
-            if (rule.Extension != file.Extension || (!rule.Subtype.empty() && rule.Subtype != file.Subtype))
+            if (!IsOfKind(file, rule))
                 continue;
             const bool namesSubtype = !rule.Subtype.empty();
             if (best == nullptr || (namesSubtype && !bestNamesSubtype))
@@ -259,6 +259,25 @@ bool WorkspaceHost::RequestCreate(std::string_view kind, std::string_view action
     return true;
 }
 
+bool WorkspaceHost::RequestCreateFrom(std::string_view kind, ProjectFile original)
+{
+    const WorkspaceKind* row = FindKind(kind);
+    if (row == nullptr || !IsOffered(kind)
+        || std::ranges::none_of(row->CreatesFrom,
+                                [&](const ContentDerivation& made) { return IsOfKind(original, made.From); }))
+        return false;
+    PendingDerivations.push_back({ std::string(kind), std::move(original) });
+    return true;
+}
+
+void WorkspaceHost::PerformCreate(const AssetCreateRequest& create)
+{
+    IWorkspace* workspace = Open(create.Kind);
+    const ActionContext* actions = workspace != nullptr ? workspace->Actions() : nullptr;
+    if (const ActionBinding* binding = actions != nullptr ? actions->Find(create.Action) : nullptr)
+        (void)binding->TryInvoke();
+}
+
 void WorkspaceHost::ApplyRequests()
 {
     // Taken first: a workspace opening may itself request something.
@@ -268,15 +287,17 @@ void WorkspaceHost::ApplyRequests()
     PendingAssets.clear();
     std::vector<AssetCreateRequest> creates = std::move(PendingCreates);
     PendingCreates.clear();
+    std::vector<AssetDeriveRequest> derivations = std::move(PendingDerivations);
+    PendingDerivations.clear();
     for (const AssetOpenRequest& asset : assets)
         if (const WorkspaceKind* kind = KindOpening(asset.File))
             if (IWorkspace* workspace = Open(kind->Id))
                 (void)workspace->OpenAsset(asset.File);
     for (const AssetCreateRequest& create : creates)
-        if (IWorkspace* workspace = Open(create.Kind))
-            if (const ActionContext* actions = workspace->Actions())
-                if (const ActionBinding* binding = actions->Find(create.Action))
-                    (void)binding->TryInvoke();
+        PerformCreate(create);
+    for (const AssetDeriveRequest& derive : derivations)
+        if (IWorkspace* workspace = Open(derive.Kind))
+            (void)workspace->CreateFrom(derive.From);
     for (const WorkspaceRequest& request : requests)
     {
         switch (request.Action)

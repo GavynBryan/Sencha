@@ -99,7 +99,10 @@ The volume says the rest:
 | `linear_drag` | Slows a body by the square of its speed against the fluid. About 1 is a box in water. |
 | `angular_drag` | Slows its turning. |
 
-The lift answers the body's own weight, so one whose `gravity_scale` is 0 is not lifted.
+The lift is against what the body falls with, its `gravity_scale` and its own up included
+(`docs/physics/rigid-bodies.md`, "A body's own gravity"). So how high it floats does not depend on the scale. One with a
+scale of 0 is not lifted, and one with a scale below zero falls up and is pressed down. One that falls to a wall is lifted
+away from that wall and not to the surface (`docs/deferred.md`, "Swimming on a wall").
 
 Drag grows with the body's lift, `buoyancy` times `density_scale`, and the backend gives a body
 barely under the surface the drag of one wholly under.
@@ -149,7 +152,8 @@ is under it meets a ceiling, and what stood on it falls when it goes. The volume
 
 `FluidSolidMeshSystem` (`fluid/FluidSolidMeshSystem.h`) gives each tile's `StaticMesh` the same slab to draw, where
 something presents. Every face is lit flat, and its texture coordinates are metres along the face, which go on from
-one tile to the next. Both make theirs again only for a tile whose corners changed (`FluidSolidChanges`).
+one tile to the next. Both make theirs from one `FluidSolidSlab`, and again only for a tile whose slab changed shape:
+a value that moves no edge of it, as one amid the solid ones, changes nothing (`FluidSolidChanges`).
 
 The solid slabs are cut out of the fluid's waves ([below](#what-it-shows-of-what-moves-in-it)), which turn back at them
 as at the edge of the water. The fluid's surface is still drawn under a slab. Its material's own swell is not cut, so keep
@@ -244,8 +248,9 @@ prop, are never replicated or saved, and never change the simulation.
 - A solid patch does not follow a volume that moves.
 - A wave higher than a slab's `rise`, such as a hard splash about a metre away makes, laps over its rim: the surface
   is drawn between corners that lie on both sides of it.
-- A tile's collision and its mesh are built again whole when any corner changes. On a desktop processor, optimised, a 1.5 m patch cost
-  about 0.15 ms to ask for and 0.3 ms to build, and an 8 m one 2 ms and 2.5 ms: ask for wide ones seldom.
+- A tile's collision and its mesh are built again whole when its slab changes shape. On a desktop processor, optimised,
+  a 1.5 m patch cost about 0.07 ms to ask for and 0.15 ms to spawn and make solid, and an 8 m one 0.75 ms and 1.6 ms:
+  ask for wide ones seldom.
 - Waves run only within the map's square, 24 m ahead of the main camera and 8 m behind it, in every view, and fade out
   at its edge. The map holds one level, so where one pool lies straight over another each shows both's waves.
 - Waves that no view has seen for two seconds, or for 120 frames, are forgotten.

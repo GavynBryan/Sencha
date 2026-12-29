@@ -3,10 +3,13 @@
 #include <core/assets/AssetId.h>
 #include <core/assets/AssetLease.h>
 #include <net/NetSpawnPrefab.h>
+#include <world/build/EntityBuildPackage.h>
+#include <world/scene/SmapFormat.h>
 #include <world/scene/SceneInstance.h>
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -60,11 +63,14 @@ public:
     void ConnectAssets(AssetSystem* assets, SceneCache* scenes);
 
     [[nodiscard]] NetPrefabReadiness Prepare(AssetId scene) override;
+    // Prepares ahead what may be spawned later, so that its first spawn waits for no file. A scene
+    // that is no prefab is left alone, and only Prepare says what is wrong with one.
+    void PrepareAhead(AssetId scene) { (void)MakeResident(scene); }
     [[nodiscard]] EntityId Instantiate(AssetId scene,
                                        World& world,
                                        StoragePartitionId partition) override;
     void Despawn(World& world, EntityId root) override;
-    [[nodiscard]] std::optional<JsonValue> RootComponent(AssetId scene, ComponentTypeId component) override;
+    [[nodiscard]] const JsonValue* RootComponent(AssetId scene, ComponentTypeId component) override;
 
     // Diagnostics: how many distinct prefabs this session has resolved, and how
     // many it refused. A client whose refusals climb is running content its
@@ -79,7 +85,13 @@ private:
         AssetLease Scene;
         // What it names. An effect it is told of may come after the last of its spawns has ended.
         std::vector<AssetLease> Named;
+        // Its root as RootComponent last read it, and what from: a reload replaces the contents.
+        std::shared_ptr<const SmapContents> ReadFrom;
+        std::optional<PackageEntity> Root;
     };
+
+    // Why it could not; empty when it is resident.
+    [[nodiscard]] std::string MakeResident(AssetId scene);
 
     // Logged once per id: a peer sending the same unresolvable spawn every
     // snapshot would otherwise fill the log with one problem.

@@ -4,6 +4,7 @@
 #include <world/SimulationTimeline.h>
 
 #include "AbilityPass.h"
+#include "AbilityPresses.h"
 
 #include <abilities/AbilityEffectGrants.h>
 #include <abilities/AbilityGrantEntries.h>
@@ -30,20 +31,6 @@
 
 namespace
 {
-    struct AbilityPressCandidate
-    {
-        AbilityGrant Grant;
-        std::int32_t Priority = 0;
-        AbilityConsume Consume = AbilityConsume::Exclusive;
-        AbilityWhenBlocked WhenBlocked = AbilityWhenBlocked::Consume;
-    };
-
-    struct AbilityPressScratch
-    {
-        std::vector<AbilityPressCandidate> Candidates;
-        std::vector<std::size_t> Order;
-    };
-
     // Buffers a pass reuses, so a warm pass allocates nothing for them.
     struct AbilityPassScratch
     {
@@ -67,129 +54,11 @@ namespace
         std::vector<EffectGrant> StillRefused;
         std::vector<EntityId> Actors;
         std::vector<AbilityRequest> Requests;
-        AbilityPressScratch Press;
+        std::vector<AbilityPressListener> Listeners;
         std::unordered_map<EntityId, std::uint8_t, EntityIdHash> RequestsByActor;
         std::vector<std::string> Problems;
         AbilityPassBuffers Buffers;
     };
-
-    const AbilityEffectiveBinding* RecordBinding(const AbilityGrantEntries& entries, const AbilityActor& actor,
-                                                 const AbilityRecord& record)
-    {
-        const AbilityGrant* grant = actor.Grant(record.Grant);
-        return grant != nullptr ? entries.Binding(grant->Entry) : nullptr;
-    }
-
-    // A press: a toggle it ends, else the bindings it starts (docs/gameplay/abilitykit.md,
-    // "Grants and input").
-    void Press(AbilityPass& pass, const AbilityActor& actor, const AbilityGrantEntries& entries,
-               const GameplayTagRegistry* tags, AbilityPressScratch& scratch, std::uint8_t action, std::uint8_t edge)
-    {
-        std::vector<AbilityPressCandidate>& candidates = scratch.Candidates;
-        std::vector<std::size_t>& order = scratch.Order;
-        bool toggled = false;
-        for (std::size_t slot = 0; slot < kAbilitySlotCapacity; ++slot)
-        {
-            AbilityRecord& record = actor.Record(slot);
-            const AbilityEffectiveBinding* binding = RecordBinding(entries, actor, record);
-            if (!pass.Runs(actor, slot) || record.TriggerAction != action || binding == nullptr
-                || binding->Policy != AbilityInputPolicy::Toggle)
-                continue;
-            record.Released = true;
-            pass.Run(actor, slot);
-            toggled = true;
-        }
-        if (toggled)
-            return;
-
-        const std::span<const AbilityGrant> grants = actor.Grants();
-        static const GameplayTagContainer kNoTags{};
-        const GameplayTagContainer* held = actor.Tags();
-
-        // Copies: a start may revoke or add grants, or intern a grant entry, moving the
-        // grants and the bindings they came from.
-        candidates.clear();
-        for (const AbilityGrant& grant : grants)
-        {
-            const AbilityEffectiveBinding* bound = entries.Binding(grant.Entry);
-            if (bound == nullptr || bound->Action != action)
-                continue;
-            if (bound->HasContext
-                && (tags == nullptr || !bound->Context.Matches(held != nullptr ? *held : kNoTags, *tags)))
-                continue;
-            candidates.push_back({ .Grant = grant, .Priority = bound->Priority, .Consume = bound->Consume,
-                                   .WhenBlocked = bound->WhenBlocked });
-        }
-        const std::size_t count = candidates.size();
-        // Priority alone orders them; equal priorities keep grant order.
-        order.resize(count);
-        for (std::size_t i = 0; i < count; ++i)
-            order[i] = i;
-        std::stable_sort(order.begin(), order.end(),
-                         [&](std::size_t a, std::size_t b) { return candidates[a].Priority > candidates[b].Priority; });
-
-        const auto keyOf = [&](std::size_t i) {
-            return AbilityActivationKey{ .CommandTick = pass.Tick(), .Ability = candidates[i].Grant.Ability, .Origin = edge };
-        };
-        for (std::size_t at = 0; at < count;)
-        {
-            const std::size_t i = order[at];
-            const std::int32_t priority = candidates[i].Priority;
-            std::size_t exclusives = 0;
-            std::size_t next = at;
-            for (; next < count && candidates[order[next]].Priority == priority; ++next)
-                exclusives += candidates[order[next]].Consume == AbilityConsume::Exclusive ? 1 : 0;
-            if (exclusives > 1)
-            {
-                pass.Trace({ .Actor = actor.Entity, .Key = keyOf(i), .Event = AbilityTraceEvent::BindingAmbiguous });
-                break;
-            }
-            const std::size_t* exclusive = std::find_if(order.data() + at, order.data() + next, [&](std::size_t c) {
-                return candidates[c].Consume == AbilityConsume::Exclusive;
-            });
-            if (exclusive == order.data() + next)
-            {
-                at = next;
-                continue;
-            }
-            if (pass.TryStart(actor, candidates[*exclusive].Grant, keyOf(*exclusive), action, EntityId{}).Started())
-                break;
-            if (candidates[*exclusive].WhenBlocked == AbilityWhenBlocked::Consume)
-            {
-                pass.Trace({ .Actor = actor.Entity, .Key = keyOf(*exclusive), .Event = AbilityTraceEvent::Blocked });
-                break;
-            }
-            at = next;
-        }
-        for (std::size_t i = 0; i < count; ++i)
-            if (candidates[i].Consume == AbilityConsume::Observe)
-                (void)pass.TryStart(actor, candidates[i].Grant, keyOf(i), action, EntityId{});
-    }
-
-    // A release, genuine or not, reaches only the activations its action started.
-    void Release(AbilityPass& pass, const AbilityActor& actor, const AbilityGrantEntries& entries, std::uint8_t action,
-                 bool interrupted)
-    {
-        for (std::size_t slot = 0; slot < kAbilitySlotCapacity; ++slot)
-        {
-            AbilityRecord& record = actor.Record(slot);
-            if (!pass.Runs(actor, slot) || record.TriggerAction != action)
-                continue;
-            const AbilityEffectiveBinding* binding = RecordBinding(entries, actor, record);
-            if (binding == nullptr || binding->Policy == AbilityInputPolicy::Press)
-                continue;
-            if (interrupted && binding->OnInterrupt == AbilityInterrupt::Cancel)
-            {
-                pass.End(actor, slot, AbilityEndReason::InputInterrupted);
-                continue;
-            }
-            // A toggle ends on its next press; its release is the key coming up.
-            if (binding->Policy == AbilityInputPolicy::Toggle && !interrupted)
-                continue;
-            record.Released = true;
-            pass.Run(actor, slot);
-        }
-    }
 
     const AbilityGrant* RequestedGrant(const World& world, const AbilityActor& actor, const AbilityRequest& request)
     {
@@ -508,15 +377,7 @@ void RunAbilityPass(World& world, const AbilityHost& host, const FixedSimTime& n
         if (!ready(entity))
             continue;
         const AbilityActor actor = actorOf(entity);
-        const std::span<const InputActionEdge> edges = actor.Input.Edges;
-        for (std::size_t e = 0; e < edges.size() && actor.Alive(); ++e)
-        {
-            const InputActionEdge edge = edges[e];
-            if (edge.Kind == InputEdgeKind::Press)
-                Press(pass, actor, *entries, tags, scratch.Press, edge.Action, static_cast<std::uint8_t>(e));
-            else
-                Release(pass, actor, *entries, edge.Action, edge.Kind == InputEdgeKind::InterruptedRelease);
-        }
+        AbilityPresses(pass, actor, *entries, tags, scratch.Listeners).Bring();
     }
 
     if (authority)

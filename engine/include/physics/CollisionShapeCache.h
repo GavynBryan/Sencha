@@ -60,6 +60,13 @@ public:
     // triangle, coincident corners welded. Each triangle keeps its index in
     // `triangles`, which BodyDesc::TriangleSources is read by.
     [[nodiscard]] MeshBuild BuildMesh(std::span<const Vec3d> triangles);
+    // Of triangles that name their corners, three to each, and share those they have in common. Welds nothing.
+    struct IndexedTriangles
+    {
+        std::span<const Vec3d> Points;
+        std::span<const std::uint32_t> Indices;
+    };
+    [[nodiscard]] MeshBuild BuildMesh(const IndexedTriangles& triangles);
     // Each triangle has its source's surface, and not its body's.
     [[nodiscard]] MeshBuild BuildMesh(const SourcedTriangles& triangles);
 

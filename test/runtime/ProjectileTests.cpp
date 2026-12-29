@@ -5,6 +5,8 @@
 // authority never flies or strikes; it only draws a mirrored projectile while
 // the tick it is presenting lies between the projectile's launch and its end.
 
+#include <controller/Aim.h>
+#include <controller/LookOrientation.h>
 #include <gtest/gtest.h>
 
 #include "../net/StubPrefabSpawner.h"
@@ -52,6 +54,7 @@
 #include <projectile/ProjectileVerbs.h>
 #include <authored/AuthoredApi.h>
 #include "GeneratedVerbCall.h"
+#include <math/Angle.h>
 #include <render/StaticMeshComponent.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <time/SimClock.h>
@@ -62,6 +65,7 @@
 #include <world/transform/TransformHistory.h>
 #include <world/WorldGravity.h>
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <functional>
@@ -426,6 +430,19 @@ protected:
     std::vector<VerbBindingToken> Tokens;
     std::vector<AuthoredQueryBindingToken> QueryTokens;
     GameplayTagId Head;
+    // projectile.launch from the Shooter's aim, scattering over `spread` degrees.
+    [[nodiscard]] AuthoredArguments LaunchArguments(AssetRef prefab, double spread = 0.0) const
+    {
+        AuthoredArguments arguments(9);
+        arguments.Set(0, AuthoredValue::Entity(Shooter));
+        arguments.Set(1, AuthoredValue::Asset(std::move(prefab)));
+        arguments.Set(4, AuthoredValue::Float(spread));
+        arguments.Set(5, AuthoredValue::Float(1.0));
+        arguments.Set(6, AuthoredValue::Float(0.0));
+        arguments.Set(7, AuthoredValue::Float(1.0));
+        return arguments;
+    }
+
     ResponsesSystem* Responses = nullptr;
     ProjectileSystem* System = nullptr;
     std::optional<ProjectileOperations> Launcher;
@@ -833,13 +850,8 @@ TEST_F(ProjectileFixture, AnInstigatorsSeedIsItsOwnWhateverElseLaunchesThatTick)
 // assets names it by id, and the verb launches it by that id, resolving no path.
 TEST_F(ProjectileFixture, TheLaunchVerbLaunchesTheCompiledPrefabByIdWithNoPathToResolve)
 {
-    AuthoredArguments arguments(8);
-    arguments.Set(0, AuthoredValue::Entity(Shooter));
-    arguments.Set(1, AuthoredValue::Asset(AssetRef{ AssetType::Scene, "asset://prefabs/not/mounted.smap", Prefab }));
-    arguments.Set(4, AuthoredValue::Float(0.0));
-    arguments.Set(5, AuthoredValue::Float(1.0));
-    arguments.Set(6, AuthoredValue::Float(0.0));
-    arguments.Set(7, AuthoredValue::Float(1.0));
+    AuthoredArguments arguments =
+        LaunchArguments(AssetRef{ AssetType::Scene, "asset://prefabs/not/mounted.smap", Prefab });
     VerbInvocation call;
     call.Arguments = &arguments;
     EXPECT_EQ(CallGeneratedVerb(*Launcher, AuthoredApiDefinition<ProjectileOperations>::Name_Launch, call).Status, VerbAdmission::Accepted)
@@ -851,16 +863,44 @@ TEST_F(ProjectileFixture, TheLaunchVerbLaunchesTheCompiledPrefabByIdWithNoPathTo
         << "a path string is not a prefab";
 }
 
+TEST_F(ProjectileFixture, AShotPlacedAcrossTheSpreadGoesThereHoweverItsLauncherLooks)
+{
+    WorldState.AddComponent<LookOrientation>(Shooter, LookOrientation{});
+    AuthoredArguments arguments = LaunchArguments(AssetRef{ AssetType::Scene, "asset://prefabs/bolt.smap", Prefab }, 6.0);
+    std::vector<EntityId> launched;
+    const auto heading = [&](float across) {
+        arguments.Set(8, AuthoredValue::Float(across));
+        VerbInvocation call;
+        call.Arguments = &arguments;
+        EXPECT_EQ(CallGeneratedVerb(*Launcher, AuthoredApiDefinition<ProjectileOperations>::Name_Launch, call).Status,
+                  VerbAdmission::Accepted);
+        Vec3d found;
+        const World& reader = WorldState;
+        reader.ForEachComponent<ProjectileMotion>([&](EntityId shot, const ProjectileMotion& motion) {
+            if (std::ranges::find(launched, shot) != launched.end())
+                return;
+            launched.push_back(shot);
+            found = motion.Velocity.Normalized();
+        });
+        return found;
+    };
+    for (const float pitch : { 0.0f, 60.0f })
+    {
+        WorldState.TryGet<LookOrientation>(Shooter)->Pitch = ToRadians(pitch);
+        const Vec3d aimed = AimOf(WorldState, Shooter).Direction;
+        for (const float across : { -1.0f, 0.0f, 0.5f, 1.0f })
+        {
+            const Vec3d went = heading(across);
+            EXPECT_NEAR(ToDegrees(std::acos(std::min(went.Dot(aimed), 1.0f))), std::abs(across) * 6.0f, 0.05f);
+            EXPECT_NEAR(went.X, std::sin(ToRadians(across * 6.0f)), 1e-4f) << "its right is +X";
+        }
+    }
+}
+
 TEST_F(ProjectileFixture, TheLaunchVerbRefusesWhatItCannotResolve)
 {
-    AuthoredArguments arguments(8);
-    arguments.Set(0, AuthoredValue::Entity(Shooter));
     // Compiled with nothing to check against, so it names only its path.
-    arguments.Set(1, AuthoredValue::Asset(AssetRef{ AssetType::Scene, "asset://prefabs/missing.smap" }));
-    arguments.Set(4, AuthoredValue::Float(0.0));
-    arguments.Set(5, AuthoredValue::Float(1.0));
-    arguments.Set(6, AuthoredValue::Float(0.0));
-    arguments.Set(7, AuthoredValue::Float(1.0));
+    AuthoredArguments arguments = LaunchArguments(AssetRef{ AssetType::Scene, "asset://prefabs/missing.smap" });
     VerbInvocation call;
     call.Arguments = &arguments;
     EXPECT_EQ(CallGeneratedVerb(*Launcher, AuthoredApiDefinition<ProjectileOperations>::Name_Launch, call).Status, VerbAdmission::UnresolvedReference)
@@ -909,6 +949,23 @@ TEST_F(ProjectileFixture, AMirroredProjectileIsDrawnOnlyWhileThePresentedTickIsI
     }
     Tick();
     EXPECT_FALSE(Drawn(bolt)) << "and not after";
+}
+
+TEST_F(ProjectileFixture, AMirroredProjectileAlreadyDueIsDrawnBetweenTicksFromItsFirst)
+{
+    const EntityId bolt = Launch();
+    WorldState.AddResource<SimulationAuthority>(SimulationAuthority{ .Authoritative = false });
+    Clock.Observe(0, 0, 0, kDt);
+    while (TickIndex < 10 + Interpolation.PresentationLagTicks())
+        Tick();
+    // As it is when its prefab has just been built here.
+    WorldState.RemoveComponent<WorldTransformHistory>(bolt);
+    ProjectileFlight& flight = *WorldState.TryGet<ProjectileFlight>(bolt);
+    flight = { .Instigator = flight.Instigator, .LaunchTick = 5 };
+    ASSERT_TRUE(flight.Shown) << "so nothing about it changes when it is presented";
+    Tick();
+    EXPECT_TRUE(WorldState.HasComponent<WorldTransformHistory>(bolt)) << "its muzzle waits for this";
+    EXPECT_TRUE(Drawn(bolt));
 }
 
 // The one fact that draws a projectile's meshes also drives the emitters its

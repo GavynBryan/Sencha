@@ -323,3 +323,49 @@ TEST(NetPrefabSpawnerGroup, AMaterializedRootIsABareEntityOnAClient)
     EXPECT_EQ(Alive(world), 0u);
     spawner.ConnectAssets(nullptr, nullptr);
 }
+
+TEST(NetPrefabSpawnerGroup, ARootComponentIsTheReloadedPrefabsOnceItReloads)
+{
+    SpawnHarness h;
+    const AssetId sceneId{ 0x5EED3u };
+    const auto holding = [](double value) {
+        SmapContents contents;
+        contents.Entities.emplace_back().Components.emplace_back(
+            MakeComponentTypeId("spawn_marker"), JsonValue(JsonValue::Object{ { "value", JsonValue(value) } }));
+        return contents;
+    };
+    TempSmapScene scene(h.Registry, h.Serializers, holding(1.0), "root_component", sceneId);
+    NetPrefabSpawner spawner(h.Schema, h.Serializers, h.Logging);
+    spawner.ConnectAssets(&h.Assets, &h.Scenes);
+
+    const auto value = [&] {
+        const JsonValue* marker = spawner.RootComponent(sceneId, MakeComponentTypeId("spawn_marker"));
+        return marker != nullptr ? marker->Find("value")->AsNumber() : 0.0;
+    };
+    EXPECT_EQ(value(), 1.0);
+    ASSERT_TRUE(h.Scenes.Replace(scene.Path, holding(2.0)));
+    EXPECT_EQ(value(), 2.0);
+    EXPECT_EQ(spawner.RootComponent(sceneId, MakeComponentTypeId("materialized_marker")), nullptr);
+    spawner.ConnectAssets(nullptr, nullptr);
+}
+
+TEST(NetPrefabSpawnerGroup, PreparedAheadAPrefabIsHeldAndALevelIsLeftAloneWithoutAWord)
+{
+    SpawnHarness h;
+    const AssetId prefabId{ 0x5EED4u };
+    const AssetId levelId{ 0x5EED5u };
+    TempSmapScene prefab(h.Registry, h.Serializers, RootMaterializedChildGrandchild(false), "ahead", prefabId);
+    SmapContents level;
+    level.Entities.resize(2);
+    TempSmapScene several(h.Registry, h.Serializers, level, "several_roots", levelId);
+    NetPrefabSpawner spawner(h.Schema, h.Serializers, h.Logging);
+    spawner.ConnectAssets(&h.Assets, &h.Scenes);
+
+    spawner.PrepareAhead(prefabId);
+    spawner.PrepareAhead(levelId);
+    EXPECT_EQ(spawner.ResolvedCount(), 1u);
+    EXPECT_EQ(spawner.RefusedCount(), 0u);
+    EXPECT_EQ(spawner.Prepare(levelId), NetPrefabReadiness::Unavailable);
+    EXPECT_EQ(spawner.RefusedCount(), 1u);
+    spawner.ConnectAssets(nullptr, nullptr);
+}

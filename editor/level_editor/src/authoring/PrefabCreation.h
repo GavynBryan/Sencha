@@ -3,6 +3,7 @@
 #include "authoring/PrefabDerivation.h"
 #include "properties/PropertySource.h"
 
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -37,11 +38,12 @@ public:
     {
     }
 
-    void Begin(std::string original, AssetId originalId, std::vector<NamedDefinition> definitions);
+    // `over` is the open document (EditorDocument::Instance), which the new prefab takes the place of.
+    void Begin(std::string original, AssetId originalId, std::vector<NamedDefinition> definitions, std::uint64_t over);
     void Cancel() { Original.clear(); }
     // From Begin until the prefab is made or given up.
     [[nodiscard]] bool IsAsking() const { return !Original.empty(); }
-    [[nodiscard]] bool IsAskingAbout(std::string_view prefab) const { return IsAsking() && Original == prefab; }
+    [[nodiscard]] bool IsAskingOver(std::uint64_t document) const { return IsAsking() && Over == document; }
 
     [[nodiscard]] PrefabOrder Order() const;
 
@@ -52,6 +54,7 @@ public:
 private:
     CreateFn Create;
     std::string Original;
+    std::uint64_t Over = 0;
     AssetId OriginalId;
     std::vector<NamedDefinition> Definitions;
     PrefabDerivation How = PrefabDerivation::Variant;

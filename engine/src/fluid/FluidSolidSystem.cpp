@@ -122,6 +122,46 @@ struct FluidSolidSystem::Stamp
     }
 };
 
+// Which cells of a stamp's grid have their middle on its surface, each asked once and only when it is needed.
+class FluidSolidSystem::SurfaceCells
+{
+public:
+    SurfaceCells(const World& world, const PhysicsQueries& queries, const Stamp& stamp)
+        : Entities(world)
+        , Queries(queries)
+        , Of(stamp)
+    {
+    }
+
+    [[nodiscard]] bool AnyRound(Vec2i corner)
+    {
+        return IsWet(corner) || IsWet(corner - Vec2i(1, 0)) || IsWet(corner - Vec2i(0, 1)) || IsWet(corner - Vec2i(1, 1));
+    }
+
+private:
+    struct Cell
+    {
+        Vec2i First; // its first corner
+        bool Wet = false;
+    };
+
+    bool IsWet(Vec2i first)
+    {
+        if (const auto known = std::ranges::find(Asked, first, &Cell::First); known != Asked.end())
+            return known->Wet;
+        const Vec3d middle = Of.PointAt(static_cast<float>(first.X) + 0.5f, static_cast<float>(first.Y) + 0.5f);
+        const std::optional<FluidSample> fluid = QueryFluidAt(Entities, Queries, middle - Of.Up * kSameLevel);
+        const bool wet = fluid && std::abs(fluid->Surface.SignedDistanceTo(middle)) <= kSameLevel;
+        Asked.push_back({ .First = first, .Wet = wet });
+        return wet;
+    }
+
+    const World& Entities;
+    const PhysicsQueries& Queries;
+    const Stamp& Of;
+    std::vector<Cell> Asked;
+};
+
 FluidSolidSystem::FluidSolidSystem(World& world, const Services& services)
     : Entities(&world)
     , Host(services)
@@ -159,10 +199,10 @@ VerbAdmission FluidSolidSystem::Solidify(const AssetRef& solid, Vec3d point, flo
     if (!IsSimulationAuthority(*Entities) || Host.Physics == nullptr || Host.Prefabs == nullptr
         || Host.Logging == nullptr || !IsFinite(point) || !(radius > 0.0f) || radius > kMostRadius)
         return VerbAdmission::Refused;
-    const AssetId prefab = ReadyPrefab(solid);
-    if (!prefab.IsValid())
+    const std::optional<SolidPrefab> prefab = ReadyPrefab(solid);
+    if (!prefab)
         return VerbAdmission::UnresolvedReference;
-    const std::optional<Stamp> stamp = StampOf(prefab, point, radius);
+    const std::optional<Stamp> stamp = StampOf(*prefab, point, radius);
     if (!stamp)
         return VerbAdmission::Refused;
     FindTiles();
@@ -172,22 +212,23 @@ VerbAdmission FluidSolidSystem::Solidify(const AssetRef& solid, Vec3d point, flo
     return corners.empty() ? VerbAdmission::Refused : VerbAdmission::Accepted;
 }
 
-AssetId FluidSolidSystem::ReadyPrefab(const AssetRef& solid) const
+std::optional<FluidSolidSystem::SolidPrefab> FluidSolidSystem::ReadyPrefab(const AssetRef& solid) const
 {
     const AssetId prefab = Host.Assets != nullptr ? Host.Assets->IdOf(solid, AssetType::Scene) : solid.Id;
-    const bool ready = prefab.IsValid() && Host.Prefabs->Prepare(prefab) == NetPrefabReadiness::Ready
-        && Host.Prefabs->RootComponent(prefab, ResolveComponentTypeId<Collider>())
-        && Host.Prefabs->RootComponent(prefab, ResolveComponentTypeId<FluidSolid>());
-    return ready ? prefab : AssetId{};
+    if (!prefab.IsValid() || Host.Prefabs->Prepare(prefab) != NetPrefabReadiness::Ready
+        || Host.Prefabs->RootComponent(prefab, ResolveComponentTypeId<Collider>()) == nullptr)
+        return std::nullopt;
+    const std::optional<FluidSolid> authored =
+        AuthoredPrefabRoot<FluidSolid>(*Host.Prefabs, prefab, *Entities, *Host.Logging);
+    return authored ? std::optional(SolidPrefab{ .Prefab = prefab, .Solid = *authored }) : std::nullopt;
 }
 
-std::optional<FluidSolidSystem::Stamp> FluidSolidSystem::StampOf(AssetId prefab, const Vec3d& point, float radius) const
+std::optional<FluidSolidSystem::Stamp> FluidSolidSystem::StampOf(const SolidPrefab& prefab, const Vec3d& point,
+                                                                 float radius) const
 {
-    const std::optional<FluidSolid> solid =
-        AuthoredPrefabRoot<FluidSolid>(*Host.Prefabs, prefab, *Entities, *Host.Logging);
     const PhysicsQueries queries(*Host.Physics);
     const std::optional<Plane> surface = FluidSurfaceNear(*Entities, queries, point, kSurfaceReach);
-    if (!solid || !(solid->Thickness > 0.0f) || !surface)
+    if (!(prefab.Solid.Thickness > 0.0f) || !surface)
         return std::nullopt;
     const Vec3d up = surface->Normal;
     const Vec3d centre = point - up * surface->SignedDistanceTo(point);
@@ -195,8 +236,8 @@ std::optional<FluidSolidSystem::Stamp> FluidSolidSystem::StampOf(AssetId prefab,
     if (!fluid)
         return std::nullopt;
     const auto [alongU, alongV] = OrthonormalBasisOf(up);
-    return Stamp{ .Prefab = prefab,
-                  .Solid = *solid,
+    return Stamp{ .Prefab = prefab.Prefab,
+                  .Solid = prefab.Solid,
                   .Partition = Entities->GetEntityPartition(fluid->Volume),
                   .Up = up,
                   .AlongU = alongU,
@@ -243,53 +284,41 @@ std::uint8_t FluidSolidSystem::ValueAt(const Stamp& stamp, Vec2i corner, HeldBy 
     return most;
 }
 
-std::vector<FluidSolidSystem::CornerValue> FluidSolidSystem::CornersOf(const Stamp& stamp) const
+std::vector<FluidSolidSystem::CornerValue> FluidSolidSystem::RaisedCorners(const Stamp& stamp) const
 {
-    const PhysicsQueries queries(*Host.Physics);
     const float reach = stamp.Radius / kFluidSolidCellMetres + 1.0f;
     const float middleU = stamp.AlongU.Dot(stamp.Centre) / kFluidSolidCellMetres;
     const float middleV = stamp.AlongV.Dot(stamp.Centre) / kFluidSolidCellMetres;
-    const Vec2i first(static_cast<int>(std::floor(middleU - reach)), static_cast<int>(std::floor(middleV - reach)));
-    const int across = static_cast<int>(std::ceil(2.0f * reach)) + 2;
-
-    // The cells round the corners, a row and a column more than there are corners.
-    const int cells = across + 1;
-    const bool crowded =
-        !stamp.MoversIn(*Entities, queries, stamp.Centre, (reach + 1.0f) * kFluidSolidCellMetres).empty();
-    std::vector<bool> wet(static_cast<std::size_t>(cells * cells));
-    for (int v = 0; v < cells; ++v)
-        for (int u = 0; u < cells; ++u)
+    std::vector<CornerValue> raised;
+    for (int v = static_cast<int>(std::floor(middleV - reach)); static_cast<float>(v) <= middleV + reach; ++v)
+        for (int u = static_cast<int>(std::floor(middleU - reach)); static_cast<float>(u) <= middleU + reach; ++u)
         {
-            const Vec3d middle = stamp.PointAt(static_cast<float>(first.X + u) - 0.5f, static_cast<float>(first.Y + v) - 0.5f);
-            const std::optional<FluidSample> fluid =
-                QueryFluidAt(*Entities, queries, middle - stamp.Up * kSameLevel);
-            wet[static_cast<std::size_t>(v * cells + u)] =
-                fluid && std::abs(fluid->Surface.SignedDistanceTo(middle)) <= kSameLevel;
-        }
-    const auto wetRound = [&](int u, int v) {
-        const std::size_t cell = static_cast<std::size_t>(v * cells + u);
-        const std::size_t next = cell + static_cast<std::size_t>(cells);
-        return wet[cell] || wet[cell + 1] || wet[next] || wet[next + 1];
-    };
-    const auto takenRound = [&](const Vec3d& at) {
-        return crowded && !stamp.MoversIn(*Entities, queries, at, kFluidSolidCellMetres).empty();
-    };
-
-    std::vector<CornerValue> corners;
-    for (int v = 0; v < across; ++v)
-        for (int u = 0; u < across; ++u)
-        {
-            const Vec2i corner = first + Vec2i(u, v);
-            const Vec3d at = stamp.PointAt(static_cast<float>(corner.X), static_cast<float>(corner.Y));
+            const Vec2i corner(u, v);
             const float radius = stamp.Radius - ShortfallAt(corner, stamp.Solid.Unevenness, stamp.Radius);
-            const std::uint8_t value = ValueWithin(radius, (at - stamp.Centre).Magnitude());
-            const std::uint8_t held = ValueAt(stamp, corner, HeldBy::SamePrefab);
-            if (value <= held || !wetRound(u, v)
-                || ValueAt(stamp, corner, HeldBy::AnotherPrefab) >= kFluidSolidFrom
-                || (held < kFluidSolidFrom && takenRound(at)))
-                continue;
-            corners.push_back({ corner, value });
+            const float distance = (stamp.PointAt(static_cast<float>(u), static_cast<float>(v)) - stamp.Centre).Magnitude();
+            const std::uint8_t value = ValueWithin(radius, distance);
+            if (value > 0 && value > ValueAt(stamp, corner, HeldBy::SamePrefab)
+                && ValueAt(stamp, corner, HeldBy::AnotherPrefab) < kFluidSolidFrom)
+                raised.push_back({ corner, value });
         }
+    return raised;
+}
+
+std::vector<FluidSolidSystem::CornerValue> FluidSolidSystem::CornersOf(const Stamp& stamp) const
+{
+    std::vector<CornerValue> corners = RaisedCorners(stamp);
+    if (corners.empty())
+        return corners;
+    const PhysicsQueries queries(*Host.Physics);
+    SurfaceCells wet(*Entities, queries, stamp);
+    const float reach = stamp.Radius + 2.0f * kFluidSolidCellMetres;
+    const bool crowded = !stamp.MoversIn(*Entities, queries, stamp.Centre, reach).empty();
+    const auto taken = [&](Vec2i corner) {
+        const Vec3d at = stamp.PointAt(static_cast<float>(corner.X), static_cast<float>(corner.Y));
+        return crowded && ValueAt(stamp, corner, HeldBy::SamePrefab) < kFluidSolidFrom
+            && !stamp.MoversIn(*Entities, queries, at, kFluidSolidCellMetres).empty();
+    };
+    std::erase_if(corners, [&](const CornerValue& raised) { return !wet.AnyRound(raised.Corner) || taken(raised.Corner); });
     std::ranges::stable_partition(corners, [](const CornerValue& corner) { return corner.Value >= kFluidSolidFrom; });
     return corners;
 }

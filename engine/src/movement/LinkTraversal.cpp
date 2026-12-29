@@ -499,7 +499,7 @@ bool CarryCharacterThroughLink(World& world, EntityId character, const ResolvedL
 
     const Transform3f& mapping = MappingFrom(*entered.Link, entered.Side);
     RigidRelocation relocation{ .Mapping = mapping };
-    // What they ride falls to the World's floor past any link, so they keep their up even where the link carries gravity.
+    // A seat holds and lets go of its occupant by the World's up (docs/gameplay/seats.md, "Through a link").
     constexpr LinkGravity gravityOfARider = LinkGravity::Preserved;
     MakeRelocationKeepStanding(relocation, StancePastEnd(reader, character, entered, gravityOfARider),
                                placed->Value.Position);

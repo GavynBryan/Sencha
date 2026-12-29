@@ -140,6 +140,19 @@ Projectile
     SENCHA_TOOLTIP("A save keeps it while it flies, with the zone it was launched in, as a grenade or a slow "
                    "rocket wants. A bullet is not kept, and costs nothing for it.")
     bool Kept = false;
+
+    SENCHA_FIELD("muzzle_socket")
+    SENCHA_OPTIONAL
+    SENCHA_LABEL("Muzzle socket")
+    SENCHA_TOOLTIP("The socket of whatever launched it that it is seen to leave, though it flies from the aim. Only "
+                   "children of the projectile that inherit its presentation offset are drawn there. Empty draws "
+                   "everything on its path.")
+    InlineString<32> MuzzleSocket;
+
+    SENCHA_FIELD("joins_path_within")
+    SENCHA_LABEL("Joins its path within")
+    SENCHA_TOOLTIP("Metres of flight over which what is drawn from the muzzle socket comes onto its path.")
+    float JoinsPathWithin = 8.0f;
 };
 
 static_assert(std::is_trivially_copyable_v<Projectile>, "Projectile must be trivially copyable to live in ECS chunks");

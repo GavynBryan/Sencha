@@ -2,6 +2,7 @@
 
 #include <abilities/AbilityBindingNames.h>
 #include <abilities/AbilityCapacity.h>
+#include <abilities/AbilityPressBuffer.h>
 #include <abilities/AbilityValueNames.h>
 #include <authored/AuthoredDataRead.h>
 #include <authored/VerbBindingData.h>
@@ -749,8 +750,9 @@ namespace
         AbilityBindingDecl Binding(const JsonValue& value, const std::string& path)
         {
             AbilityBindingDecl binding;
-            CheckFields(value, { "action", "policy", "priority", "consume", "when_blocked", "context", "on_interrupt" }, {},
-                        path);
+            CheckFields(value, { "action", "policy", "priority", "consume", "when_blocked", "context", "on_interrupt",
+                                 "buffer_ticks" },
+                        {}, path);
             if (const JsonValue* action = value.Find("action"))
             {
                 if (action->IsString() && !action->AsString().empty())
@@ -771,6 +773,16 @@ namespace
             if (const JsonValue* context = value.Find("context"))
                 binding.Context = TagQuery(*context, {}, path + ".context");
             binding.OnInterrupt = OptionalChoice(value, "on_interrupt", kAbilityInterruptNames, {}, path);
+            if (const JsonValue* buffer = value.Find("buffer_ticks"))
+            {
+                const std::optional<std::uint16_t> whole = JsonWholeNumber<std::uint16_t>(*buffer);
+                if (!whole || *whole > kAbilityBufferTicksMost)
+                    Error("schema", {}, path + ".buffer_ticks", std::format("a whole number, 0 to {}", kAbilityBufferTicksMost));
+                else if (*whole > 0 && binding.Consume == AbilityConsume::Observe)
+                    Error("schema", {}, path + ".buffer_ticks", "only an exclusive binding waits: an observer hears every press at once");
+                else
+                    binding.BufferTicks = *whole;
+            }
             return binding;
         }
 
@@ -1529,6 +1541,11 @@ namespace
         binding.Children.push_back(Choices("when_blocked", "When refused", kAbilityWhenBlockedNames));
         binding.Children.push_back(TagQuerySchema("context", "Context"));
         binding.Children.push_back(Choices("on_interrupt", "On interruption", kAbilityInterruptNames));
+        DataFieldSchema buffer = Field(DataFieldKind::Int, "buffer_ticks", "Press buffer (ticks)",
+                                       "How long a press that could not start this yet still can.");
+        buffer.Numeric.Minimum = 0.0;
+        buffer.Numeric.Maximum = kAbilityBufferTicksMost;
+        binding.Children.push_back(std::move(buffer));
         return binding;
     }
 
