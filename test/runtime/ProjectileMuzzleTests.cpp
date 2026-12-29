@@ -23,15 +23,7 @@ struct ShotFromAHand : AttachFixture
     ProjectileMuzzleSystem System;
     StoragePartitionSet Visible;
 
-    ShotFromAHand()
-    {
-        Entities.RegisterComponent<Projectile>();
-        Entities.RegisterComponent<ProjectileFlight>();
-        Entities.RegisterComponent<ProjectileMuzzle>();
-        Entities.RegisterComponent<PresentationOffset>();
-        Entities.RegisterComponent<InheritsPresentationOffset>();
-        Visible.Add(kZone);
-    }
+    ShotFromAHand() { Visible.Add(kZone); }
 
     // A shot flying along -Z from `at`, and the child it is seen by.
     std::pair<EntityId, EntityId> Shoot(std::string_view socket, Vec3d at = Vec3d::Zero())
