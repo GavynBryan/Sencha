@@ -256,7 +256,7 @@ void ShellWindow::Declare(ScreenModel& model)
     Ids.HoldingImage = text("holding_image");
     Ids.HoldingExplorer = text("holding_explorer");
     Ids.Motion = flag("motion", true);
-    Ids.SelectionTitle = text("selection_title");
+    Ids.SelectionTitle = model.EditableProperty("selection_title", UiValue(std::string{}));
     Ids.SelectionStaged = flag("selection_staged");
     Ids.Drawer = flag("drawer");
     Ids.SelectionSubtitle = text("selection_subtitle");
