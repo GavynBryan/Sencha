@@ -3720,7 +3720,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** found by reading, not reproduced. A snapshot carries only the fields of `LimbGoals` that changed on the authority. An
   owner whose predicted ability ends before the authority's lets its goal go, and as that goal never changes on the authority it is
-  not sent again: the head or hand stays with the clip on that one screen until the goal is moved or ends. A change to another
+  not sent again: the head or hand stays with the clip on that one screen until the goal ends, and moving it does not bring it back.
+  With two goals the other can be left behind instead: it stays on that screen after the authority ended it. A change to another
   goal can also overwrite a guess for the few ticks until the authority has taken it.
 - **Where:** `LimbGoals` (`engine/include/anim/LimbGoals.h`), its wire, and the decode over the client's own component in
   `engine/src/net/ReplicationSnapshot.cpp`.

@@ -464,7 +464,11 @@ TEST(PoseGoals, ASocketOfARigWithNoAnatomyIsReached)
     const EntityId held = scene.Place(Vec3d(0.0f, 0.2f, -0.3f));
     scene.Animate(held, plain);
     scene.RunTicks(2);
+    EXPECT_EQ(Said(scene.Goals().Reach(Walkers::By(1, LeaseStep::Update), someone, "arm", held, "grip")),
+              LimbGoalRefusal::NotHeld);
+    EXPECT_FALSE(scene.Entities.HasComponent<AnimSimulatedPoseConsumer>(held)) << "a refused reach has nothing posed";
     ASSERT_EQ(Said(scene.Goals().Reach(Walkers::By(1), someone, "arm", held, "grip")), LimbGoalRefusal::None);
+    EXPECT_TRUE(scene.Entities.HasComponent<AnimSimulatedPoseConsumer>(held));
     scene.RunTicks(kSettled * 2);
     ExpectNear(scene.PlaceOf(someone, kHand), scene.PlaceOf(held, kHand), 2.0e-3f);
 }

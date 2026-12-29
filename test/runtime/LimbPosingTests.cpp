@@ -166,6 +166,11 @@ TEST(LimbPosing, ATargetWanderingOverheadDoesNotTurnTheHeadRound)
         EXPECT_NEAR(walker.Looking().first, 0.0f, 5.0f) << yaw;
         EXPECT_GT(walker.Looking().second, 25.0f) << yaw;
     }
+    walker.LookAt(30.0f, 0.0f);
+    walker.Tick(120);
+    walker.LookAt(-120.0f, 85.0f);
+    walker.Tick(120);
+    EXPECT_NEAR(walker.Looking().first, 30.0f, 10.0f) << "it stays turned the way it was";
 }
 
 // An update of a reach, or a place seen through an opening giving way to the direct one, moves the same goal.
