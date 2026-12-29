@@ -76,6 +76,34 @@ TEST(GameplayTagSerialization, UnknownTagsAreSkippedNotFatal)
     EXPECT_TRUE(c2.HasExact(sparse.FindTag("Ability.Dash")));
 }
 
+TEST(GameplayTagSerialization, AnUndeclaredTagIsReportedAndKeptWhereReadsKeepIt)
+{
+    GameplayTagRegistry saveReg;
+    GameplayTagContainer c{};
+    c.GrantBaseline(Register(saveReg, "State.Burning"), 2);
+    JsonWriteArchive wa;
+    ASSERT_TRUE(WriteGameplayTags(wa, c, saveReg));
+    const JsonValue jv = wa.TakeValue();
+
+    GameplayTagRegistry game;
+    GameplayTagContainer dropped{};
+    std::vector<DroppedGameplayTag> reported;
+    JsonReadArchive first(jv);
+    ASSERT_TRUE(ReadGameplayTags(first, dropped, game, &reported));
+    EXPECT_EQ(dropped.Size(), 0u);
+    EXPECT_EQ(reported, (std::vector<DroppedGameplayTag>{ { "State.Burning", GameplayTagDrop::Undeclared } }));
+
+    GameplayTagRegistry editor;
+    editor.KeepUndeclaredReads();
+    GameplayTagContainer kept{};
+    reported.clear();
+    JsonReadArchive second(jv);
+    ASSERT_TRUE(ReadGameplayTags(second, kept, editor, &reported));
+    EXPECT_TRUE(reported.empty());
+    EXPECT_EQ(kept.StackCount(editor.FindTag("State.Burning")), 2u);
+    EXPECT_FALSE(editor.IsDeclared(editor.FindTag("State.Burning")));
+}
+
 TEST(GameplayTagSerialization, EmptyContainerRoundTrips)
 {
     GameplayTagRegistry reg;

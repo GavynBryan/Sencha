@@ -87,6 +87,16 @@ GameplayTagRegistry::GameplayTagRegistry()
 std::optional<GameplayTagId> GameplayTagRegistry::RegisterTag(std::string_view name,
                                                               GameplayTagError* error)
 {
+    const std::optional<GameplayTagId> tag = KeepTag(name, error);
+    // A declared tag's parents are declared.
+    for (GameplayTagId each = tag.value_or(GameplayTagId{}); each.IsValid() && !Tags[each.Value].Declared;
+         each = Tags[each.Value].Parent)
+        Tags[each.Value].Declared = true;
+    return tag;
+}
+
+std::optional<GameplayTagId> GameplayTagRegistry::KeepTag(std::string_view name, GameplayTagError* error)
+{
     if (!ValidateGameplayTagName(name, error))
         return std::nullopt;
 
@@ -94,13 +104,23 @@ std::optional<GameplayTagId> GameplayTagRegistry::RegisterTag(std::string_view n
     if (existing != IdsByName.end())
         return existing->second;
 
-    return EnsureSegmentPath(name, error);
+    return EnsureSegmentPath(name);
+}
+
+bool GameplayTagRegistry::IsDeclared(GameplayTagId id) const
+{
+    return IsKnown(id) && Tags[id.Value].Declared;
 }
 
 GameplayTagId GameplayTagRegistry::FindTag(std::string_view name) const
 {
     auto it = IdsByName.find(name);
     return it == IdsByName.end() ? GameplayTagId{} : it->second;
+}
+
+GameplayTagId GameplayTagRegistry::ResolveRead(std::string_view name)
+{
+    return KeepsUndeclaredReads ? KeepTag(name).value_or(GameplayTagId{}) : FindTag(name);
 }
 
 std::string_view GameplayTagRegistry::GetName(GameplayTagId id) const
@@ -151,8 +171,7 @@ bool GameplayTagRegistry::IsKnown(GameplayTagId id) const
     return Indexes(Tags, id);
 }
 
-std::optional<GameplayTagId> GameplayTagRegistry::EnsureSegmentPath(std::string_view canonicalName,
-                                                                    GameplayTagError*)
+GameplayTagId GameplayTagRegistry::EnsureSegmentPath(std::string_view canonicalName)
 {
     GameplayTagId parent;
     GameplayTagId current;
@@ -178,6 +197,7 @@ std::optional<GameplayTagId> GameplayTagRegistry::EnsureSegmentPath(std::string_
             .Children = {},
             .ReplicatedToAll = false,
             .ProjectedBy = {},
+            .Declared = false,
         });
         IdsByName.emplace(Tags.back().Name, current);
         const auto [key, inserted] = IdsByWireKey.emplace(WireKeyOf(Tags.back().Name), current);

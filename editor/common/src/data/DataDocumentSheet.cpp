@@ -27,7 +27,16 @@ DataDocumentSheet::DataDocumentSheet(DataDocumentSet& documents, PromptQueue& pr
                   OperationError = Files->Move(document->VirtualPath(), to);
           })
     , Files(files)
+    , UndeclaredTags(documents.Store())
 {
+    if (TagDeclarations* tags = documents.Store().Tags())
+        TagRows.emplace(
+            *tags,
+            [this] {
+                const DataDocument* document = Set.Active();
+                return document != nullptr ? UndeclaredTags.NamesIn(*document) : std::vector<std::string>{};
+            },
+            [this](std::string refusal) { OperationError = std::move(refusal); });
     if (authorings)
         authorings(Authoring);
 }
@@ -78,6 +87,8 @@ std::vector<PropertySection> DataDocumentSheet::Sections(IPropertySource* fields
     if (authoring != nullptr)
         for (const PropertySection& section : authoring->Sections(*document))
             sections.push_back(section);
+    if (TagRows && !UndeclaredTags.In(*document).empty())
+        sections.push_back({ .Heading = std::string(UndeclaredTagRows::kHeading), .Source = &*TagRows });
     return sections;
 }
 
@@ -172,15 +183,22 @@ std::vector<DataValidationError> DataDocumentSheet::ErrorsIn(const DataDocument&
     return errors;
 }
 
-std::vector<Problem> DataDocumentSheet::Problems() const
+std::vector<Problem> DataDocumentSheet::Problems()
 {
     std::vector<Problem> problems;
     for (DataDocument* document : Set.Documents())
-        for (const DataValidationError& error : ErrorsIn(*document))
-            problems.push_back({ .Severity = ProblemSeverity::Error,
-                                 .Message = std::format("{}: {}", PathLeaf(document->VirtualPath()), error.Message),
-                                 .Location = error.Path,
+    {
+        const auto report = [&](ProblemSeverity severity, std::string_view message, const std::string& path) {
+            problems.push_back({ .Severity = severity,
+                                 .Message = std::format("{}: {}", PathLeaf(document->VirtualPath()), message),
+                                 .Location = path,
                                  .Document = Set.Store().RefOf(*document) });
+        };
+        for (const DataValidationError& error : ErrorsIn(*document))
+            report(ProblemSeverity::Error, error.Message, error.Path);
+        for (const DataTagUse& use : UndeclaredTags.In(*document))
+            report(ProblemSeverity::Warning, std::format("No file declares the tag '{}'.", use.Tag), use.Path);
+    }
     if (!OperationError.empty())
         problems.push_back({ .Severity = ProblemSeverity::Warning, .Message = OperationError });
     return problems;

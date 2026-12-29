@@ -14,6 +14,7 @@
 #include "ui/UiScaleChoice.h"
 #include "workspaces/WorkspaceHost.h"
 #include "resources/EditorResources.h"
+#include "text/PathLeaf.h"
 
 #include <app/Engine.h>
 #include <app/EngineSchedule.h>
@@ -39,6 +40,7 @@
 #include <algorithm>
 #include <functional>
 #include <cstdlib>
+#include <format>
 #include <memory>
 #include <optional>
 #include <span>
@@ -352,7 +354,7 @@ void KyusuApp::InstallDocumentActions()
     SaveFollowUp = std::make_unique<DocumentSaveFollowUp>(documents, Problems, Prompts);
     CloseAsker = Prompts.MakeAsker();
 
-    documents.SetStepObserver([this](const DocumentRef& document) {
+    documents.SetStepObserver([this](const DocumentRef& document, DocumentStep step) {
         for (const WorkspaceHost::Entry& entry : Workspaces->OpenWorkspaces())
         {
             if (!entry.Instance->OwnsDocument(document))
@@ -363,6 +365,10 @@ void KyusuApp::InstallDocumentActions()
             entry.Instance->RevealDocument(document);
             return;
         }
+        // Nothing shows it, so it is said.
+        Notices.Post(std::format("{}: {}", step == DocumentStep::Undo ? "Undid" : "Redid",
+                                 PathLeaf(document.Source->DocumentLabel(document.Key))),
+                     NoticeTone::Info, NoticeClockNow());
     });
 
     Workspaces->SetCloseGuard([this, &documents](const WorkspaceKind& kind, IWorkspace& workspace) {

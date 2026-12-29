@@ -5,6 +5,7 @@
 #include "document/EntityNameComponent.h"
 #include "document/EditorDocument.h"
 #include "scene_source/SceneSourcePaths.h"
+#include "vocabulary/UndeclaredTagRows.h"
 #include "workspace/DecisionAgentChecklist.h"
 #include "workspace/EditorWorkspace.h"
 #include "workspace/ElementVerbs.h"
@@ -53,6 +54,8 @@ void DescribeOneObject(WorkspaceSelectionFacet& facet, const EditorDocument& doc
                                 .Key = sources.Components.KeyOf(ResolveComponentTypeId<EntityNameComponent>(), "value") };
     if (sources.Decisions != nullptr && !sources.Decisions->Nodes().empty())
         facet.Sections.push_back({ .Heading = "What it needs", .Source = sources.Decisions });
+    if (sources.UndeclaredTags != nullptr && !sources.UndeclaredTags->Nodes().empty())
+        facet.Sections.push_back({ .Heading = std::string(UndeclaredTagRows::kHeading), .Source = sources.UndeclaredTags });
     if (!sources.Lighting.Nodes().empty())
         facet.Sections.push_back({ .Heading = "Lighting", .Source = &sources.Lighting });
 }

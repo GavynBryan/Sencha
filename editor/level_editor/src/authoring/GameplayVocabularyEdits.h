@@ -39,10 +39,8 @@ struct VocabularyEdit
     std::string Error;
 };
 
-// Grant `stacks` of the named tag, registering the name first if the registry
-// does not have it: the tag vocabulary is open, so a designer typing a new
-// dot-path is declaring it rather than making a mistake. The scene stores the
-// name, and a process whose registry lacks it skips the tag on load.
+// Grant `stacks` of the named tag. One nothing declares is kept all the same, for
+// whoever names it to declare (GameplayTagRegistry::KeepTag).
 [[nodiscard]] VocabularyEdit GrantTagByName(GameplayTagContainer& tags,
                                             GameplayTagRegistry& registry,
                                             std::string_view name,

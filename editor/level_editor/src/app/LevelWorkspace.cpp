@@ -24,6 +24,7 @@
 #include "input/ViewportToolDispatcher.h"
 #include "input/OriginViewportStamp.h"
 #include "input/SdlEventTranslation.h"
+#include "data/DataDocumentStore.h"
 #include "document/DocumentFileActions.h"
 #include "document/DocumentSerialization.h"
 #include "CookTransport.h"
@@ -58,6 +59,7 @@
 #include "workspace/PrefabExplorer.h"
 #include "workspace/EntityVerbs.h"
 #include "workspace/DecisionAgentChecklist.h"
+#include "workspace/UndeclaredEntityTags.h"
 #include "workspace/LightingDiagnostics.h"
 #include "workspace/HierarchyOutline.h"
 #include "workspace/PartitionOutline.h"
@@ -668,8 +670,18 @@ void LevelWorkspace::BuildUi()
     Lighting = std::make_unique<LightingDiagnostics>(*Workspace, *Commands,
                                                      LightingReportsFrom(RenderFeature, *CookRuntime));
     Lighting->Offer(Catalog, ActionHandlers);
+    BuildEntityChecks();
+}
+
+void LevelWorkspace::BuildEntityChecks()
+{
     if (Assets != nullptr)
         Decisions = std::make_unique<DecisionAgentChecklist>(*Workspace, *Components, *Assets, DataDocuments);
+    if (TagDeclarations* tags = DataDocuments.Tags())
+        UndeclaredTags = std::make_unique<UndeclaredEntityTags>(*Workspace, *Components, *tags, [this](std::string refusal) {
+            if (!refusal.empty())
+                Notices.Post(std::move(refusal), NoticeTone::Warning, NoticeClockNow());
+        });
 }
 
 bool LevelWorkspace::OwnsDocument(const DocumentRef& document) const
@@ -944,7 +956,10 @@ WorkspaceSelectionFacet LevelWorkspace::Selection()
                                                                   .Envelope = *SceneEnvelopeRows,
                                                                   .Scene = *SceneSettings,
                                                                   .Lighting = *Lighting,
-                                                                  .Decisions = Decisions.get() });
+                                                                  .Decisions = Decisions.get(),
+                                                                  .UndeclaredTags = UndeclaredTags != nullptr
+                                                                      ? &UndeclaredTags->Rows()
+                                                                      : nullptr });
     // With objects and elements held together, the mode decides which of them it is about.
     if (selection.Revision != 0)
         selection.Revision = Subjects.Of(std::format("{}#{}", selection.Revision,
@@ -977,6 +992,11 @@ void LevelWorkspace::PublishProblems()
             "decals", DecalCrowding.Problems(Workspace->World.FocusDocument(), document, Assets->Materials));
     if (Decisions != nullptr)
         Problems.Publish("decisions", Decisions->Problems(document));
+    if (UndeclaredTags != nullptr)
+    {
+        UndeclaredTags->Update();
+        Problems.Publish("undeclared tags", UndeclaredTags->Problems(document));
+    }
     Problems.Publish("prefab spawns", SpawnChecks.Problems(Workspace->World.FocusDocument(), document));
     if (CookRuntime != nullptr)
     {

@@ -179,7 +179,7 @@ TEST_F(TwoSources, DiscardingAllClosesEveryChangedDocumentAndItsSteps)
 TEST_F(TwoSources, TheStepObserverHearsOfEachStepBeforeItIsTaken)
 {
     std::vector<DocumentRef> observed;
-    Set.SetStepObserver([&](const DocumentRef& document) {
+    Set.SetStepObserver([&](const DocumentRef& document, DocumentStep) {
         observed.push_back(document);
         Log.push_back("observed");
     });

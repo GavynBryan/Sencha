@@ -208,6 +208,9 @@ public:
         }
     }
 
+    // Declares in every open scene the tags content declares now, for what was declared since each was opened.
+    void DeclareContentTags();
+
     // Every open zone's, then the world scene's.
     [[nodiscard]] std::vector<const EditorDocument*> OpenDocuments();
 

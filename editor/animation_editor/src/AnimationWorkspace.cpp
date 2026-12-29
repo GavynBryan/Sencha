@@ -28,6 +28,7 @@
 #include "documents/DocumentSourceSet.h"
 #include "project/Project.h"
 #include "vocabulary/GameVocabulary.h"
+#include "vocabulary/TagDeclarations.h"
 #include "prompts/DocumentPrompts.h"
 #include "workspaces/TimelineTransport.h"
 #include "workspaces/WorkspaceWindow.h"
@@ -350,8 +351,9 @@ void AnimationWorkspace::PublishProblems()
 {
     std::vector<AnimDiagnostic> diagnostics = Workspace->Rig.Simulation.Problems();
     diagnostics.insert(diagnostics.end(), Workspace->Rig.LoadProblems.begin(), Workspace->Rig.LoadProblems.end());
-    // A working document the preview refused runs on its last valid version.
     std::vector<Problem> kept = Sheet->Problems();
+    std::erase_if(kept, [&](const Problem& problem) { return IsWarningTheRigGives(problem, diagnostics); });
+    // A working document the preview refused runs on its last valid version.
     for (const DataDocument* document : Workspace->Documents.Documents())
         if (const DataResidentState* state = Workspace->Documents.Store().ResidentStateOf(*document);
             state != nullptr && state->Status == DataResidentStatus::KeptLastValid)
@@ -430,12 +432,10 @@ void AnimationWorkspace::DefineNameDeclaration(ActionCatalog& catalog)
     OfferAction(catalog, ActionHandlers,
                 { .Id = std::string(kDeclareAction), .Label = "Declare Names Beside the Rig", .Category = "Resource" },
                 { .Invoke = [this] {
-                      DeclareError.clear();
-                      (void)DeclareUndeclaredAnimationNames(Workspace->Documents, Workspace->Rig.Simulation,
-                                                            Workspace->Rig.Path, DeclareError);
+                      DeclareError = Store.Tags()->Declare(Undeclared, AssetBesideRig(Workspace->Rig.Path, "tags"));
                       ProblemSignature.clear();
                   },
-                  .Enabled = [this] { return !Undeclared.empty(); } });
+                  .Enabled = [this] { return !Undeclared.empty() && Store.Tags() != nullptr; } });
 }
 
 void AnimationWorkspace::DefineLenses(ActionCatalog& catalog)
