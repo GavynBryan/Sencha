@@ -6,15 +6,17 @@
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
+#include <utility>
 
 void HeldSceneSpawns::Take(const LeaseOwner& owner, AssetId scene, const Transform3f& root,
-                           StoragePartitionId partition)
+                           StoragePartitionId partition, const std::optional<GravityFrame>& gravity)
 {
     LetGo(owner);
     Held.push_back({ .Owner = owner,
                      .Scene = scene,
                      .Spawn = Spawns.RequestSpawn(scene, root, partition),
-                     .Partition = partition });
+                     .Partition = partition,
+                     .Gravity = gravity });
 }
 
 void HeldSceneSpawns::LetGo(const LeaseOwner& owner)
@@ -43,36 +45,38 @@ LeaseStanding HeldSceneSpawns::StandingOf(const World& world, const LeaseOwner& 
                                                                                    : LeaseStanding::Failed;
 }
 
-bool HeldSceneSpawns::NoteRoots(const World& world, Spawned& spawned) const
+void HeldSceneSpawns::SettleIfPublished(World& world, Spawned& spawned) const
 {
     if (spawned.Published || Spawns.Status(spawned.Spawn) != SceneSpawnStatus::Live)
-        return false;
+        return;
     spawned.Published = true;
     for (const EntityId entity : Spawns.Entities(spawned.Spawn))
-        if (world.TryGetIfRegistered<Parent>(entity) == nullptr)
+        if (std::as_const(world).TryGetIfRegistered<Parent>(entity) == nullptr)
             spawned.Roots.push_back(entity);
-    return true;
+    if (spawned.Gravity)
+        for (const EntityId root : spawned.Roots)
+            InheritGravityFrame(world, root, *spawned.Gravity);
+    // A client is told of a spawn by its one root, so a scene with several stays on the authority.
+    if (spawned.Roots.size() == 1)
+        ReplicateSpawnedPrefab(world, spawned.Roots.front(), spawned.Scene);
 }
 
 void HeldSceneSpawns::FixedLogic(FixedLogicContext& context)
 {
-    // A client is told of a spawn by its one root, so a scene with several stays on the authority.
     for (Spawned& spawned : Held)
-        if (NoteRoots(context.Entities, spawned) && spawned.Roots.size() == 1
-            && context.Entities.IsAlive(spawned.Roots.front()))
-            ReplicateSpawnedPrefab(context.Entities, spawned.Roots.front(), spawned.Scene);
+        SettleIfPublished(context.Entities, spawned);
 }
 
 void HeldSceneSpawns::ZoneResidency(ZoneResidencyContext& context)
 {
-    const World& world = context.Entities;
+    World& world = context.Entities;
     for (const ZoneResidencyChange& change : context.Changes)
     {
         if (change.Kind != ZoneResidencyChangeKind::Detaching)
             continue;
         for (Spawned& spawned : Held)
         {
-            (void)NoteRoots(world, spawned);
+            SettleIfPublished(world, spawned);
             const bool stillToCome = !spawned.Published && spawned.Partition == change.Partition;
             const bool takesSome = std::ranges::any_of(spawned.Roots, [&](EntityId root) {
                 return world.IsAlive(root) && world.GetEntityPartition(root) == change.Partition;

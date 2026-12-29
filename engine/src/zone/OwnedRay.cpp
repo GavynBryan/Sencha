@@ -6,6 +6,7 @@
 #include <zone/CrossingAdmission.h>
 #include <zone/RecentLinkExits.h>
 #include <zone/ResolvedLinks.h>
+#include <zone/ZonePlacement.h>
 
 #include <cstddef>
 #include <optional>
@@ -112,6 +113,26 @@ HeldPoint HeldPointFromOwner(const World& world, EntityId owner, const Vec3d& po
     FollowThroughOpenings(held, world, owner, sets);
     held.GravityFrame = GravityFrameOfOwnerPast(world, owner, held.Past);
     return held;
+}
+
+std::optional<CrossingEnd> LastOpeningPassed(const World& world, const LinkPath& past)
+{
+    if (past.Hops().empty())
+        return std::nullopt;
+    const LocalCollisionKey& last = past.Hops().back();
+    return CrossingEndOf(EndOf(LinkEntered(world, last), last.Side));
+}
+
+PlaceFromOwner PlaceFromOwnerAt(const World& world, EntityId owner, const Transform3f& pose,
+                                const LocalCollisionSets* sets)
+{
+    const HeldPoint held = HeldPointFromOwner(world, owner, pose.Position, sets);
+    PlaceFromOwner place{ .Pose = { held.Point, pose.Rotation, pose.Scale }, .GravityFrame = held.GravityFrame };
+    for (const LocalCollisionKey& opening : held.Past.Hops())
+        place.Pose.Rotation = MappingFrom(LinkEntered(world, opening), opening.Side).Rotation * place.Pose.Rotation;
+    const std::optional<CrossingEnd> passed = LastOpeningPassed(world, held.Past);
+    place.Zone = passed && passed->ExitPartition ? passed->ExitPartition : ZonePartitionOf(world, owner, held.Point);
+    return place;
 }
 
 RayStart RayStartFromOwner(const World& world, EntityId owner, const Vec3d& origin, const Vec3d& direction,
