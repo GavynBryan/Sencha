@@ -252,7 +252,7 @@
          data-style-left="popover_x + 'px'" data-style-top="popover_top"
          data-style-max-height="popover_tallest">
         <input style="tab-index: none;" type="text" id="popover_filter" class="theme-field" data-if="popover_filters"
-               autofocus="" placeholder="Type to narrow" data-event-change="shell_popover_filter(ev.value)"/>
+               autofocus="" data-attr-placeholder="popover_filter_hint" data-event-change="shell_popover_filter(ev.value)"/>
         <div class="entry theme-row" data-for="entry : entries"
              data-class-noted="entry.detail != ''"
              data-class-heading="entry.control == 'section'"

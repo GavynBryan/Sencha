@@ -43,6 +43,10 @@ const NamedIdVocabulary& NamedIdField<GameplayTagId>::Vocabulary()
             const GameplayTagRegistry* tags = TagsOf(world);
             return tags != nullptr && key != 0 ? tags->FindByWireKey(key).Value : 0u;
         },
+        .Keep = [](World& world, std::string_view name) -> std::uint32_t {
+            GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
+            return tags != nullptr ? tags->KeepTag(name).value_or(GameplayTagId{}).Value : 0u;
+        },
     };
     return vocabulary;
 }

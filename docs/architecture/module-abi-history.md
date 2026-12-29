@@ -5010,3 +5010,9 @@ format changes.
 A body in fluid is lifted by its gravity scale, where it was by the square of it. So one with a scale of 0.5 or 2 floats
 as high as one with 1, and one with a scale below zero, which falls up, is pressed down. `vehicle.lean` and
 `vehicle.flip_upright` go by the vehicle's own up. No save, wire, scene or cooked format changes.
+
+## v290
+
+`ObservationSharing::Group` and `ObservationMemory::Prefer` are `GameplayTagId`, not text. Scenes keep the same
+text, but one that names a tag nothing declares in either is refused, as with any other tag field; it used to do nothing.
+`NamedIdVocabulary` gained `Keep`, last.

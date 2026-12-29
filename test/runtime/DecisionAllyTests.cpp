@@ -256,7 +256,7 @@ TEST(DecisionAllies, APassCountsThoseItDecidesForAndTellsKindsApartByTheirProfil
     for (int index = 0; index < 5; ++index)
     {
         const EntityId agent = agents.emplace_back(world.Agent());
-        world.Entities.AddComponent(agent, ObservationSharing{ .Group = kSquad });
+        world.Entities.AddComponent(agent, world.InSquad());
         world.Entities.TryGet<DecisionAgent>(agent)->Engaged = true;
     }
     world.OnOtherProfile = { agents[1] };
@@ -265,7 +265,7 @@ TEST(DecisionAllies, APassCountsThoseItDecidesForAndTellsKindsApartByTheirProfil
     world.Entities.AddComponent(frozen, DecisionAgent{});
     world.Entities.TryGet<DecisionAgent>(frozen)->Engaged = true;
     world.Entities.AddComponent(frozen, WorldTransform{ Transform3f::Identity() });
-    world.Entities.AddComponent(frozen, ObservationSharing{ .Group = kSquad });
+    world.Entities.AddComponent(frozen, world.InSquad());
 
     const DecisionAllyQueries queries(world.Entities);
     EXPECT_EQ(queries.Count(agents[0]), 0) << "nothing has decided yet";

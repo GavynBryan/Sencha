@@ -106,8 +106,9 @@ namespace
                 if (!held->HasExact(tag) && registry->ProjectedBy(tag).empty())
                     offered.emplace_back(registry->GetName(tag));
             });
-            if (!offered.empty())
-                tags.Descriptor.Verbs.push_back({ .Id = "grant", .Label = "Grant Tag", .Choices = std::move(offered) });
+            tags.Descriptor.Tooltip = "Dotted names, such as State.Stunned. One no file declares yet can be declared from \"Undeclared tags\".";
+            tags.Descriptor.Verbs.push_back({ .Id = "grant", .Label = "Grant Tag", .Choices = std::move(offered),
+                                              .TakesNewName = true });
             for (std::uint8_t i = 0; i < held->Count; ++i)
             {
                 const GameplayTagId tag = held->Tags[i];
@@ -118,12 +119,6 @@ namespace
                 row.Descriptor.Verbs.push_back({ .Id = "revoke", .Label = "Revoke" });
                 tags.Children.push_back(std::move(row));
             }
-            PropertyNode typed;
-            typed.Key = "new";
-            typed.Descriptor.Kind = PropertyKind::Text;
-            typed.Descriptor.Label = "New tag";
-            typed.Descriptor.Tooltip = "A dot-path (State.Stunned). One no file declares yet can be declared from \"Undeclared tags\".";
-            tags.Children.push_back(std::move(typed));
 
             std::vector<PropertyNode> nodes{ std::move(tags) };
             Refusal.AppendTo(context.Ref(), nodes);
@@ -138,25 +133,15 @@ namespace
             auto* registry = world.TryGetResource<GameplayTagRegistry>();
             if (held == nullptr || registry == nullptr)
                 return PropertyEditResult::Gone;
-            GameplayTagContainer working = *held;
-            VocabularyEdit edit;
-            if (key == "new")
-            {
-                if (value.empty())
-                    return PropertyEditResult::Unchanged;
-                edit = GrantTagByName(working, *registry, value);
-            }
-            else if (const std::optional<std::uint32_t> tag = EntryOf(key, "tag:"))
-            {
-                const std::optional<double> stacks = ParseNumber(value, 1.0, 999.0);
-                if (!stacks.has_value())
-                    return PropertyEditResult::Refused;
-                edit = SetTagStacks(working, GameplayTagId{ *tag }, static_cast<std::uint16_t>(std::lround(*stacks)));
-            }
-            else
-            {
+            const std::optional<std::uint32_t> tag = EntryOf(key, "tag:");
+            if (!tag.has_value())
                 return PropertyEditResult::Gone;
-            }
+            const std::optional<double> stacks = ParseNumber(value, 1.0, 999.0);
+            if (!stacks.has_value())
+                return PropertyEditResult::Refused;
+            GameplayTagContainer working = *held;
+            const VocabularyEdit edit =
+                SetTagStacks(working, GameplayTagId{ *tag }, static_cast<std::uint16_t>(std::lround(*stacks)));
             const PropertyEditResult result = Refusal.Report(context.Ref(), edit);
             return result == PropertyEditResult::Applied ? CommitComponentValue(context, *held, working) : result;
         }

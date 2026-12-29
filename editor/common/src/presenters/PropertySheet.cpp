@@ -50,7 +50,7 @@ std::string AxisName(std::size_t index, std::size_t count)
 
 bool HasItsOwnControl(const PropertyVerb& verb)
 {
-    return verb.Removes || !verb.Choices.empty() || verb.Id == kAddVerb || verb.Id == kPreviousVerb
+    return verb.Removes || verb.AsksForChoice() || verb.Id == kAddVerb || verb.Id == kPreviousVerb
         || verb.Id == kNextVerb;
 }
 } // namespace
