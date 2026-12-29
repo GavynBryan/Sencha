@@ -99,6 +99,16 @@ void WorldDocument::SetAssetEnvironment(RuntimeAssets& assets)
         open.Document->SetAssetEnvironment(assets);
 }
 
+void WorldDocument::DeclareContentTags()
+{
+    if (Assets_ == nullptr)
+        return;
+    if (WorldScene_)
+        WorldScene_->DeclareContentTags(*Assets_);
+    for (auto& [zone, open] : OpenZones_)
+        open.Document->DeclareContentTags(*Assets_);
+}
+
 bool WorldDocument::LoadWorld(std::string_view path)
 {
     auto& log = Logging_.GetLogger<WorldDocument>();

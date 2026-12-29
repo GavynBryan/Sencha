@@ -42,7 +42,7 @@ bool WriteGameplayTags(IWriteArchive& archive,
 
 bool ReadGameplayTags(IReadArchive& archive,
                       GameplayTagContainer& tags,
-                      const GameplayTagRegistry& registry,
+                      GameplayTagRegistry& registry,
                       std::vector<DroppedGameplayTag>* dropped)
 {
     tags.Clear();
@@ -61,9 +61,13 @@ bool ReadGameplayTags(IReadArchive& archive,
         if (!archive.Ok())
             break;
 
-        const GameplayTagId id = registry.FindTag(name);
+        const GameplayTagId id = registry.ResolveRead(name);
         if (!id.IsValid())
-            continue; // tag not in this registry's vocabulary: skip, keep loading
+        {
+            if (dropped != nullptr)
+                dropped->push_back({ std::move(name), GameplayTagDrop::Undeclared });
+            continue;
+        }
         const auto held = static_cast<std::uint16_t>(std::clamp<std::uint32_t>(stacks, 1u, 0xFFFFu));
         if (!registry.ProjectedBy(id).empty())
         {

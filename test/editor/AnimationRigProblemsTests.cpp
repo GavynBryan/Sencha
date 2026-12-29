@@ -90,3 +90,16 @@ TEST(AnimationRigProblems, AProblemOnAnInheritedFactNamesWhereItCameFromAndItsRo
     std::error_code ec;
     std::filesystem::remove_all(root, ec);
 }
+
+TEST(AnimationRigProblems, AWarningTheRigGivesAtTheSamePlaceIsNotGivenTwice)
+{
+    const std::vector<AnimDiagnostic> diagnostics{ Unprovided("Dead") };
+    Problem warning{ .Severity = ProblemSeverity::Warning, .Message = "of the sheet",
+                     .Location = diagnostics[0].FieldPath, .Document = DocumentRef{ nullptr, std::string(kGame) } };
+    EXPECT_TRUE(IsWarningTheRigGives(warning, diagnostics));
+    warning.Document->Key = kBase;
+    EXPECT_FALSE(IsWarningTheRigGives(warning, diagnostics)) << "it is in another document";
+    warning.Document->Key = kGame;
+    warning.Severity = ProblemSeverity::Error;
+    EXPECT_FALSE(IsWarningTheRigGives(warning, diagnostics)) << "an error is always said";
+}

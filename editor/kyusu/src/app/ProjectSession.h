@@ -26,6 +26,7 @@ class Engine;
 class Game;
 class MaterialThumbnailCache;
 class ProjectFileSteps;
+class TagDeclarations;
 struct ProjectFileChange;
 struct RuntimeAssets;
 
@@ -111,6 +112,7 @@ private:
     std::unique_ptr<MaterialThumbnailCache> MaterialPictures;
     AssetPictures::Registration MaterialPictureFiles;
     AssetPictures::Registration TexturePictureFiles;
-    // Last: its steps reach the journal, the asset stack and the pictures.
+    // After all that its steps reach: the journal, the asset stack and the pictures.
     std::unique_ptr<ProjectFileSteps> FileSteps;
+    std::unique_ptr<TagDeclarations> Tags;
 };

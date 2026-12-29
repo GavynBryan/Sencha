@@ -68,31 +68,3 @@ std::vector<std::string> UndeclaredAnimationNames(const std::vector<AnimDiagnost
     }
     return names;
 }
-
-bool AddAnimationTagDeclarations(JsonValue& root, const std::vector<std::string>& names)
-{
-    JsonValue* data = root.Find("data");
-    if (data == nullptr || !data->IsObject())
-        return false;
-    JsonValue* tags = data->Find("tags");
-    if (tags == nullptr)
-    {
-        data->AsObject().emplace_back("tags", JsonValue(JsonValue::Array{}));
-        tags = &data->AsObject().back().second;
-    }
-    if (!tags->IsArray())
-        return false;
-    bool changed = false;
-    for (const std::string& name : names)
-    {
-        const bool listed = std::ranges::any_of(tags->AsArray(), [&](const JsonValue& tag) {
-            return tag.IsString() && tag.AsString() == name;
-        });
-        if (!listed)
-        {
-            tags->AsArray().emplace_back(name);
-            changed = true;
-        }
-    }
-    return changed;
-}

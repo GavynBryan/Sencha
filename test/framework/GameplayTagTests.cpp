@@ -251,3 +251,20 @@ TEST(GameplayTagRegistry, AListOfNamesGivesOneTagEachAndNoneForWhatIsNotDeclared
     EXPECT_EQ(FindTags(&registry, names), (std::vector<GameplayTagId>{ {}, stone, {} }));
     EXPECT_EQ(FindTags(nullptr, names), std::vector<GameplayTagId>(3));
 }
+
+TEST(GameplayTagRegistry, AKeptTagIsThereAndNotDeclaredUntilItIsRegistered)
+{
+    GameplayTagRegistry registry;
+    const GameplayTagId surface = registry.RegisterTag("Surface").value();
+    const GameplayTagId blue = registry.KeepTag("Surface.Cheese.Blue").value();
+    EXPECT_EQ(registry.FindTag("Surface.Cheese.Blue"), blue);
+    EXPECT_FALSE(registry.IsDeclared(blue));
+    EXPECT_FALSE(registry.IsDeclared(registry.FindTag("Surface.Cheese")));
+    EXPECT_TRUE(registry.IsDeclared(surface)) << "keeping one under it changes nothing for it";
+    EXPECT_FALSE(registry.KeepTag("Surface..Cheese").has_value());
+
+    EXPECT_EQ(registry.RegisterTag("Surface.Cheese.Blue"), blue);
+    EXPECT_TRUE(registry.IsDeclared(blue));
+    EXPECT_TRUE(registry.IsDeclared(registry.FindTag("Surface.Cheese"))) << "a declared tag's parents are declared";
+    EXPECT_FALSE(registry.IsDeclared({}));
+}

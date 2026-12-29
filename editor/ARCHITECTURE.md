@@ -218,7 +218,7 @@ Level editor (`editor/level_editor/src/`):
 | Directory | Owns | Extension seam |
 | --- | --- | --- |
 | `app/` | The composition root (`LevelWorkspace`) and `EditorCookRuntime` (the cook session, the player it feeds, and the serials that hand one to the other). | -- |
-| `workspace/` | The per-document authoring hub (`EditorWorkspace`, which owns the `LevelTarget`; `BrushManipulationSink`) plus the mechanisms it composes: `WorkspaceInteractionRuntime`, `PendingBridgeEdit`, `PendingElementEdit`, `SelectionActions`, `GridEditing`, `EscapePolicy`, and `ProposalTray` (the Proposals explorer: open drafts with what they change, unopened `.proposals` files, and `proposal.accept` / `proposal.reject` on the draft shown), `SpawnedPrefabChecks` (what a prefab the game spawns whole is held to), and `DecisionAgentChecks` with `DecisionAgentChecklist` (what an entity still needs for its decision profile to work on it: a problem each, and rows whose verbs edit through `ComponentPropertySource`; `docs/gameplay/decision-agent.md`). | -- |
+| `workspace/` | The per-document authoring hub (`EditorWorkspace`, which owns the `LevelTarget`; `BrushManipulationSink`) plus the mechanisms it composes: `WorkspaceInteractionRuntime`, `PendingBridgeEdit`, `PendingElementEdit`, `SelectionActions`, `GridEditing`, `EscapePolicy`, and `ProposalTray` (the Proposals explorer: open drafts with what they change, unopened `.proposals` files, and `proposal.accept` / `proposal.reject` on the draft shown), `SpawnedPrefabChecks` (what a prefab the game spawns whole is held to), and `DecisionAgentChecks` with `DecisionAgentChecklist` (what an entity still needs for its decision profile to work on it: a problem each, and rows whose verbs edit through `ComponentPropertySource`; `docs/gameplay/decision-agent.md`), and `UndeclaredEntityTags` (the gameplay tags its entities name that no file declares; `docs/gameplay/gameplay-tags.md`). `EntityProblems` words and places what such a check reports, and `SceneStamp` says when to check again. | -- |
 | `input/` | Viewport-coupled input (`ViewportNavigation`, `ViewportToolDispatcher`, `SdlEventTranslation`). | -- |
 | `editmodes/` | Transform gizmos and manipulator sessions (`TranslateManipulator`, `BoundsManipulator`, `EditSessionHost`). | manipulators |
 | `meshedit/` | Polygon mesh-editing verbs (`MeshEditService`). | `IMeshEditTarget` |
@@ -292,7 +292,9 @@ where its value came from, and an edit writes only what it changes into the
 definition's own data (`data/DataPatch`). Revert, remove, restore and taking a
 fragment's value are row verbs. A change to an open definition revalidates the
 open definitions composed from it. The rules are in
-`docs/assets/composition.md`. A subtype makes its
+`docs/assets/composition.md`. Gameplay tags a document names and no file declares are
+a section of their own, declared from there (`vocabulary/UndeclaredTagRows`,
+`docs/gameplay/gameplay-tags.md`). A subtype makes its
 documents read as what they are through `data/DataSubtypeAuthoring`: it
 reshapes the laid-out properties, takes the writes, candidates and verbs whose
 meaning it knows (`Perform` for a verb that changes the data, as one step),

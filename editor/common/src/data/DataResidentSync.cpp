@@ -53,6 +53,14 @@ bool DataResidentSync::PushWaiting()
     return changed;
 }
 
+void DataResidentSync::Reach(const DataDocument& document)
+{
+    if (IsResident(document))
+        return;
+    const AssetLease loaded = Assets.Assets.LoadLease(document.VirtualPath(), AssetType::Data);
+    (void)Push(document);
+}
+
 void DataResidentSync::Forget(const DataDocument& document)
 {
     std::erase_if(Waiting, [&](const WaitingPush& push) { return push.Document == &document; });

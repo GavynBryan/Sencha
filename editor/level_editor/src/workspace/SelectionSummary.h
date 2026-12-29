@@ -12,6 +12,7 @@ class LightingDiagnostics;
 class PartitionOutline;
 class SceneEnvelopeProperties;
 class SceneSettingsSource;
+class UndeclaredTagRows;
 
 // What the Level says about its selection, each part from whoever owns it.
 struct SelectionSources
@@ -26,6 +27,8 @@ struct SelectionSources
     LightingDiagnostics& Lighting;
     // Null without assets, and so without decision profiles.
     DecisionAgentChecklist* Decisions = nullptr;
+    // Null without a project to declare them in.
+    UndeclaredTagRows* UndeclaredTags = nullptr;
 };
 
 // The Level's selection as the shell presents it: named for what it is, with

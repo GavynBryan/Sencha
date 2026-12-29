@@ -29,7 +29,8 @@ public:
 
     // Told which document a step is about to be retaken on, before it is, so
     // whatever shows that document can bring it forward.
-    void SetStepObserver(std::function<void(const DocumentRef&)> observer) { StepObserver = std::move(observer); }
+    using StepObserverFn = std::function<void(const DocumentRef&, DocumentStep)>;
+    void SetStepObserver(StepObserverFn observer) { StepObserver = std::move(observer); }
 
     // A document took a new step on its own history.
     void Record(DocumentRef document);
@@ -81,6 +82,7 @@ public:
     // Offered to every source until one has the file open.
     [[nodiscard]] ExternalChange FileChangedOnDisk(const std::filesystem::path& file);
     [[nodiscard]] bool HoldsFile(const std::filesystem::path& file) const;
+    void LetGoOfUnshown(const std::filesystem::path& file);
     [[nodiscard]] bool KeepsNamesAsRead(const std::filesystem::path& file) const;
     void NamesRewritten(const std::filesystem::path& file);
 
@@ -105,5 +107,5 @@ private:
     bool Stepping = false;
     DocumentSaveReport Report;
     ReportObserver ReportObservers;
-    std::function<void(const DocumentRef&)> StepObserver;
+    StepObserverFn StepObserver;
 };

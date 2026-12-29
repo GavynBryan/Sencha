@@ -19,6 +19,7 @@
 #include <core/serialization/JsonArchive.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <movement/MovementRegistration.h>
 #include <world/serialization/IComponentSerializer.h>
 #include <world/identity/PersistentEntityIndex.h>
@@ -161,6 +162,7 @@ EditorDocument::EditorDocument(LoggingProvider& logging)
     InstallAuthoredVocabulary(world);
     (void)InstallEngineVocabulary(world);
     InstallEditorModuleVocabulary(world);
+    world.GetResource<GameplayTagRegistry>().KeepUndeclaredReads();
     for (const std::string& error : AuthoredInstallationErrors(world))
         Logging.GetLogger<EditorDocument>().Error("vocabulary: {}", error);
 }
@@ -195,6 +197,14 @@ void EditorDocument::SetAssetEnvironment(RuntimeAssets& assets)
     DeclareContentVocabulary(assets, Registry_.Components, ContentVocabularyReload::Once, errors);
     for (const std::string& error : errors)
         Logging.GetLogger<EditorDocument>().Error("content vocabulary: {}", error);
+}
+
+void EditorDocument::DeclareContentTags(RuntimeAssets& assets)
+{
+    std::vector<std::string> errors;
+    ::DeclareContentTags(assets, Registry_.Components.GetResource<GameplayTagRegistry>(), errors);
+    for (const std::string& error : errors)
+        Logging.GetLogger<EditorDocument>().Error("content tags: {}", error);
 }
 
 void EditorDocument::SetRegistryIdentity(RegistryId id, ZoneId zone)
@@ -256,6 +266,20 @@ void EditorDocument::ReportUnresolvedRefs(const std::vector<SceneSourceEntity>& 
             }
     if (missing > 0)
         log.Warn("{}: {} unresolved asset reference(s)", when, missing);
+}
+
+void EditorDocument::ReportUndeclaredTags() const
+{
+    const GameplayTagRegistry* tags = Registry_.Components.TryGetResource<GameplayTagRegistry>();
+    // Without assets it has not been told what content declares.
+    if (Catalog == nullptr || tags == nullptr)
+        return;
+    // One with an undeclared tag below it is there for that one, whose declaration covers both.
+    const auto undeclared = [tags](GameplayTagId tag) { return !tags->IsDeclared(tag); };
+    for (GameplayTagId tag{ 1 }; tag.Value <= tags->Size(); ++tag.Value)
+        if (undeclared(tag) && std::ranges::none_of(tags->GetChildren(tag), undeclared))
+            Logging.GetLogger<EditorDocument>().Warn("gameplay tag '{}' is declared nowhere, so the game drops it",
+                                                     tags->GetName(tag));
 }
 
 BrushRecord EditorDocument::CurrentMaterials(BrushRecord record) const
@@ -522,6 +546,8 @@ bool EditorDocument::LoadFromSceneText(std::string_view text, std::string* error
 
     // A cook or a script can read world placements before any frame draws.
     Scene.RefreshDerivedTransforms();
+
+    ReportUndeclaredTags();
 
     // The document was replaced wholesale, so whatever divergence the previous
     // contents had from disk went with them. Written directly because OnEdited
