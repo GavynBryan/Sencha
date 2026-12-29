@@ -7,6 +7,8 @@
 #include <controller/LookOrientation.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <movement/MovementIntent.h>
+#include <physics/components/Collider.h>
+#include <physics/components/RigidBody.h>
 #include <projectile/ProjectileState.h>
 #include <world/GravityFrame.h>
 #include <world/relocation/RelocationSerial.h>
@@ -266,6 +268,67 @@ namespace
         return seen;
     }
 
+    // The pawn walks a crate that stands before it in at the doorway and some way up the wall, and leaves it there.
+    struct PushedCrateProbe
+    {
+        static constexpr float kHalf = 0.35f;
+        static constexpr int kPushTicks = 90;
+        static constexpr int kLeftTicks = 240;
+
+        Engine* Host = nullptr;
+        EntityId Crate;
+        std::vector<Transform3f> Poses; // each tick
+        Vec3d Up = Vec3d::Up();
+        int TicksPastTheDoor = 0;
+        int Frames = 0;
+
+        void PostFixed(PostFixedContext& ctx)
+        {
+            World& world = ctx.Entities;
+            const EntityId pawn = LocalControlSubjectOf(world);
+            if (!Crate.IsValid())
+            {
+                const SupportState* support =
+                    pawn.IsValid() ? std::as_const(world).TryGetIfRegistered<SupportState>(pawn) : nullptr;
+                if (support != nullptr && support->Kind == SupportKind::Stable)
+                    PutCrateBefore(world, pawn);
+                return;
+            }
+            Poses.push_back(std::as_const(world).TryGet<LocalTransform>(Crate)->Value);
+            Up = UpOf(world, Crate);
+            if (RelocationSerialOf(world, Crate) > 0)
+                ++TicksPastTheDoor;
+        }
+
+        void PutCrateBefore(World& world, EntityId pawn)
+        {
+            Transform3f pose = std::as_const(world).TryGet<LocalTransform>(pawn)->Value;
+            pose.Position = Vec3d(pose.Position.X, kHalf, pose.Position.Z) + Vec3d::Forward();
+            pose.Rotation = Quatf::Identity();
+            Crate = world.CreateEntity(world.GetEntityPartition(pawn));
+            world.AddComponent<LocalTransform>(Crate, LocalTransform{ pose });
+            world.AddComponent<WorldTransform>(Crate, WorldTransform{ pose });
+            world.AddComponent<Collider>(Crate, Collider{ CollisionShape::MakeBox(Vec3d(kHalf, kHalf, kHalf)) });
+            world.AddComponent<RigidBody>(Crate, RigidBody{ .Motion = BodyMotion::Dynamic, .Mass = 20.0f });
+        }
+
+        void FrameUpdate(FrameUpdateContext& ctx)
+        {
+            Press(ctx.Input, Hands{ .Forward = Crate.IsValid() && TicksPastTheDoor < kPushTicks });
+            if (TicksPastTheDoor > kPushTicks + kLeftTicks || ++Frames > 20000)
+                Host->RequestExit();
+        }
+    };
+
+    PushedCrateProbe PushedWith(int workers)
+    {
+        PushedCrateProbe seen;
+        RunFpsLevel<PushedCrateProbe>(
+            LevelReference{ .Kind = LevelKind::World, .Name = kWorld }, kFramesPerSecond, [](PushedCrateProbe&) {},
+            [&](const PushedCrateProbe& probe) { seen = probe; }, workers);
+        return seen;
+    }
+
     std::vector<Moment> During(const std::vector<Moment>& moments, Act act)
     {
         std::vector<Moment> found;
@@ -373,6 +436,24 @@ TEST(FpsCarriedDoorway, ItsShotsFallTheWayItDoesAndEveryTickOfThemIsTheSameWhate
     }
     EXPECT_GT(fromTheFloorOntoTheWall, 0);
     EXPECT_GT(fromTheWall, 0);
+}
+
+TEST(FpsCarriedDoorway, ACratePushedInStaysUpTheWallAndEveryTickIsTheSameWhateverTheWorkerCount)
+{
+    const PushedCrateProbe serial = PushedWith(0);
+    ASSERT_GT(serial.TicksPastTheDoor, PushedCrateProbe::kPushTicks + PushedCrateProbe::kLeftTicks) << "it went in";
+    EXPECT_EQ(serial.Up, kOffTheEastWall);
+    EXPECT_NEAR(serial.Poses.back().Position.X, kEastWall - PushedCrateProbe::kHalf, 0.03f) << "it lies on the wall";
+    EXPECT_GT(serial.Poses.back().Position.Y, 1.5f) << "and not at the foot of it";
+    EXPECT_LT((serial.Poses.back().Position - serial.Poses[serial.Poses.size() - 30].Position).Magnitude(), 1.0e-3f);
+
+    const PushedCrateProbe parallel = PushedWith(3);
+    ASSERT_EQ(serial.Poses.size(), parallel.Poses.size());
+    for (std::size_t tick = 0; tick < serial.Poses.size(); ++tick)
+    {
+        ASSERT_EQ(serial.Poses[tick].Position, parallel.Poses[tick].Position) << "tick " << tick;
+        ASSERT_EQ(serial.Poses[tick].Rotation, parallel.Poses[tick].Rotation) << "tick " << tick;
+    }
 }
 
 // One key, held: in at the doorway, up the wall, in at the ceiling, out over the floor and in again.

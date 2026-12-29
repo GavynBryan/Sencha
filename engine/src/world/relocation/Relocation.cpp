@@ -73,11 +73,12 @@ namespace
     Transform3f PoseMappingOf(const World& world, EntityId root, const Vec3d& rootPosition,
                               const RigidRelocation& relocation)
     {
+        const Transform3f pose = relocation.PoseMapping.value_or(relocation.Mapping);
         if (!TakesGravityAlong(world, root, relocation))
-            return relocation.PoseMapping.value_or(relocation.Mapping);
+            return pose;
         const GravityFrame before = GravityFrameOf(world, root);
         const GravityFrame after = CarriedGravityFrame(before, relocation.Mapping.Rotation);
-        return MappingTurnedBy(relocation.Mapping, rootPosition,
+        return MappingTurnedBy(pose, rootPosition,
                                UnitRotationOf(after) * UnitRotationOf(before).Conjugate());
     }
 
@@ -174,7 +175,9 @@ RelocationResult RelocateEntity(World& world, EntityId root, const RigidRelocati
     if (const std::string_view refusing = RefusingName(world, rules, group); !refusing.empty())
         return RelocationResult{ .Outcome = RelocationOutcome::Refused, .Component = refusing };
 
-    assert(!(relocation.GravityCarriedBy && (relocation.PoseMapping || relocation.AimRotation))
+    assert(!(relocation.GravityCarriedBy
+             && ((relocation.PoseMapping && relocation.PoseMapping->Rotation != relocation.Mapping.Rotation)
+                 || relocation.AimRotation))
            && "where gravity goes along, it says how the body and the aim turn");
     if (relocation.GravityCarriedBy)
         EnsureGravityFrameForTilt(world, root, relocation.Mapping.Rotation);

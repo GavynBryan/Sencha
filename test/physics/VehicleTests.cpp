@@ -239,6 +239,7 @@ struct Falling
     Quatf Turn;
     Vec3d Gravity;
     float Scale;
+    Vec3d Up = Vec3d::Up();
 };
 
 constexpr float kG = 9.81f;
@@ -251,6 +252,9 @@ const Falling kFallings[] = {
     { "TwiceTheGravityAtHalfTheScale", Quatf::Identity(), Vec3d::Down() * (2.0f * kG), 0.5f },
     { "AChassisThatFallsUp", kUpsideDown, Vec3d::Down() * kG, -1.0f },
     { "AChassisThatFallsUpInAWorldUpsideDown", Quatf::Identity(), Vec3d::Up() * (4.0f * kG), -0.25f },
+    { "AChassisWithAWallForAFloor", kOnItsSide, Vec3d::Down() * kG, 1.0f, kOnItsSide.RotateVector(Vec3d::Up()) },
+    { "AChassisThatFallsOffTheOtherWallAtHalfTheScale", kOnItsSide, Vec3d::Down() * (2.0f * kG), -0.5f,
+      kOnItsSide.RotateVector(Vec3d::Down()) },
 };
 
 using FallingCase = std::tuple<Falling, int>;
@@ -271,6 +275,7 @@ Drove DriveOnPlain(const Falling& falling, int collisionSteps)
     (void)world.AddBody(turned(Plain()));
     BodyDesc chassis = turned(Chassis(Vec3d(0.0f, kRideHeight, 0.0f)));
     chassis.GravityScale = falling.Scale;
+    chassis.Up = falling.Up;
     WheeledVehicleDesc desc = CarOn(world.AddBody(chassis));
     desc.MaxLean = 0.2f;
     const Car car{ desc.Chassis, world.AddWheeledVehicle(desc) };
@@ -279,6 +284,7 @@ Drove DriveOnPlain(const Falling& falling, int collisionSteps)
         world.ApplyVehicleControls(car.Vehicle, { .Steering = 0.1f, .Throttle = 0.6f });
         world.Step(kDt, collisionSteps);
         EXPECT_EQ(world.GetGravityScale(car.Chassis), falling.Scale);
+        EXPECT_EQ(world.GetUp(car.Chassis), falling.Up);
     }
     const Quatf back = falling.Turn.Inverse();
     const Vec3d up = back.RotateVector(Pointing(world, car, Vec3d::Up()));
@@ -359,7 +365,7 @@ TEST(WheeledVehicleLean, IsFreeWhereNothingFalls)
         StepTimes(world, 120);
         EXPECT_LT(Pointing(world, car, Vec3d::Up()).Y, 0.0f) << "it has turned past its side";
         world.SetGravity(Vec3d::Down() * kG);
-        world.SetGravityScale(car.Chassis, 1.0f);
+        world.SetBodyGravity(car.Chassis, 1.0f, Vec3d::Up());
         StepTimes(world, 60);
         EXPECT_GT(Pointing(world, car, Vec3d::Up()).Y, std::cos(0.35f)) << "and is held again once it falls";
     }
