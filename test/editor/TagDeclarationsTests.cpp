@@ -9,6 +9,7 @@
 #include "data/DataDocumentSheet.h"
 #include "data/DataDocumentStore.h"
 #include "documents/DocumentSourceSet.h"
+#include "workspace/UnchosenEntityTags.h"
 #include "workspace/UndeclaredEntityTags.h"
 
 #include <assets/runtime/RuntimeAssets.h>
@@ -388,6 +389,29 @@ TEST_F(UndeclaredEntityTagsTest, ASensingGroupIsSavedByNameAndReopensWithNoneCho
     EXPECT_EQ(Named(), Strings{ "test.squad" });
     const std::string chosen = Workspace.ActiveDocument().ToSceneText();
     EXPECT_NE(chosen.find(R"(group: "test.squad")"), std::string::npos) << chosen;
+}
+
+TEST_F(UndeclaredEntityTagsTest, ATagThatHasToBeChosenIsAProblemUntilItIs)
+{
+    UnchosenEntityTags unchosen;
+    EditorDocument& scene = Workspace.ActiveDocument();
+    EXPECT_TRUE(unchosen.Problems(scene, {}).empty()) << "what a sensor looks for may be left out";
+    const ComponentTypeId sharing = ResolveComponentTypeId<ObservationSharing>();
+    ASSERT_EQ(Rows.Act("components", "add", EditorSceneSerializers().FindByType(sharing)->JsonKey()),
+              PropertyEditResult::Applied);
+    const std::vector<Problem> problems = unchosen.Problems(scene, {});
+    ASSERT_EQ(problems.size(), 1u);
+    EXPECT_NE(problems[0].Message.find("Group"), std::string::npos) << problems[0].Message;
+
+    SceneEnvelope envelope = scene.GetEnvelope();
+    envelope.Abstract = true;
+    scene.SetEnvelope(envelope);
+    EXPECT_TRUE(unchosen.Problems(scene, {}).empty()) << "what is made from an abstract prefab chooses it";
+    envelope.Abstract = false;
+    scene.SetEnvelope(envelope);
+
+    ASSERT_EQ(Rows.Act(Rows.KeyOf(sharing, "group"), "name", "test.squad"), PropertyEditResult::Applied);
+    EXPECT_TRUE(unchosen.Problems(scene, {}).empty());
 }
 
 TEST_F(UndeclaredEntityTagsTest, WhatIsDeclaredElsewhereIsOfferedInAnOpenScene)

@@ -28,6 +28,8 @@ public:
     void Advance();
 
 private:
+    void RegisterKeys(ConsoleRegistry& registry, const std::function<std::uint32_t()>& window);
+    void RegisterPointer(ConsoleRegistry& registry, const std::function<std::uint32_t()>& window);
     static bool SDLCALL OnlyScripted(void* self, SDL_Event* event);
 
     struct Pending
@@ -37,8 +39,8 @@ private:
     };
 
     std::vector<Pending> Queue;
-    // What dropped files' events point at, for as long as the platform may read them.
-    std::deque<std::string> DroppedPaths;
+    // What a drop's or typed text's event points at, for as long as the platform may read it.
+    std::deque<std::string> PointedAt;
     std::uint64_t Frame = 0;
     float PointerX = 0.0f;
     float PointerY = 0.0f;

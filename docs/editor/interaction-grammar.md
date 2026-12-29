@@ -161,7 +161,11 @@ entry; while it is up the shell has the pointer and the keys. NEW at the
 front of its bar opens the same kind of wheel over what can be made: each
 workspace kind names its create actions (`WorkspaceKind::Creates`), and the
 choice is performed in that kind's workspace, opened and brought forward
-(`WorkspaceHost::RequestCreate`).
+(`WorkspaceHost::RequestCreate`). A kind may also make new files from
+existing ones (`WorkspaceKind::CreatesFrom`): each file of the project marked
+`abstract`, which is only there to be built on, is a variant of that entry,
+and the entry is left off while there is none
+(`WorkspaceHost::RequestCreateFrom`, `IWorkspace::CreateFrom`).
 
 A tile is carried by dragging it, a ghost of it under the pointer. Let go on
 a folder or a crumb of the path, it moves there; on an asset field of a card

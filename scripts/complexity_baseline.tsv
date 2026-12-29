@@ -90,7 +90,6 @@
 19	editor/data_editor/src/input/InputProfileAuthoring.cpp	InputProfileAuthoring::RefineBinding
 22	editor/kyusu/src/app/KyusuApp.cpp	KyusuApp::OnPlatformEvent
 16	editor/kyusu/src/app/KyusuApp.cpp	KyusuApp::RegisterWorkspaceCommands
-26	editor/kyusu/src/app/SynthesizedInput.cpp	SynthesizedInput::Register
 20	editor/kyusu_batch/src/main.cpp	main
 17	editor/kyusu_client/src/main.cpp	main
 17	editor/level_editor/src/app/LevelWorkspace.cpp	LevelWorkspace::ProcessFrame

@@ -240,7 +240,10 @@ most simply through `MakeEntityValueCommand`.
 ## New from a prefab
 
 **New Prefab from This** makes a prefab from the one that is open, as its file says it: changes are saved before the card
-opens, and editing the prefab closes it, saying so. A world is not a prefab, so the action is off there.
+opens. A world is not a prefab, so the action is off there. **New Prefab From**, on the Shelf's NEW wheel, makes one from
+any prefab marked `abstract`, whatever is open: a blank enemy or door a game keeps to start from. Unsaved changes to
+what is open are saved first there too. Either way the new prefab opens in place of what was open, so editing that, or opening
+something else, closes the card.
 
 - **Variant.** It `extends` the original and its `patch` says only what differs, so later changes to the original
   reach it. **Copy.** It says what the original says and never names it. What the original is itself built from -- a
@@ -248,7 +251,8 @@ opens, and editing the prefab closes it, saying so. A world is not a prefab, so 
 - **Give it its own** lists the data definitions the prefab names, once composed. One that is ticked comes along: a
   variant's `extends` the original's and changes nothing yet, a copy's is a copy, and the new prefab names it by path
   and id. Where a copy only inherits the name, its `patch` says the new one. One that is not ticked is shared, and so is
-  whatever a definition itself names. A definition that holds a decision profile starts ticked.
+  whatever a definition itself names. A definition that holds a decision profile starts ticked. A
+  prefab cannot name an `abstract` definition, and that includes an `abstract` prefab: opening it loads what it names.
 - What is made is there to be used: a copy of something `abstract` is not.
 - The new prefab is composed before anything is written, and refused when it would leave one of the new files unused or
   still name an original it has its own of.

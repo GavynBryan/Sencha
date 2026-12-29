@@ -29,6 +29,21 @@ bool ParseFrame(std::span<const std::string> args, std::size_t at, std::uint64_t
     const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), out);
     return error == std::errc{} && end == text.data() + text.size();
 }
+
+bool ParseDown(std::span<const std::string> args, std::size_t at, bool& down)
+{
+    if (args.size() <= at || (args[at] != "down" && args[at] != "up"))
+        return false;
+    down = args[at] == "down";
+    return true;
+}
+
+// Zero for a name that is no button.
+Uint8 ButtonNamed(std::string_view name)
+{
+    return name == "left" ? SDL_BUTTON_LEFT : name == "right" ? SDL_BUTTON_RIGHT : name == "middle" ? SDL_BUTTON_MIDDLE : 0;
+}
+
 SDL_Keymod ModifierOf(SDL_Keycode key)
 {
     switch (key)
@@ -87,6 +102,12 @@ void SynthesizedInput::Register(ConsoleRegistry& registry, std::function<std::ui
             return ConsoleResult{};
         },
     });
+    RegisterKeys(registry, window);
+    RegisterPointer(registry, window);
+}
+
+void SynthesizedInput::RegisterKeys(ConsoleRegistry& registry, const std::function<std::uint32_t()>& window)
+{
     registry.RegisterCommand({
         .Name = "input.key",
         .Owner = "editor",
@@ -95,21 +116,102 @@ void SynthesizedInput::Register(ConsoleRegistry& registry, std::function<std::ui
                 "number, waits until that frame.",
         .Callback = [this, window](ConsoleExecutionContext&, std::span<const std::string> args) {
             ConsoleResult result;
-            const SDL_Keycode key = args.size() >= 2 ? SDL_GetKeyFromName(args[0].c_str()) : SDLK_UNKNOWN;
+            const SDL_Keycode key = args.empty() ? SDLK_UNKNOWN : SDL_GetKeyFromName(args[0].c_str());
+            bool down = false;
             std::uint64_t frame = Frame;
-            if (key == SDLK_UNKNOWN || (args[1] != "down" && args[1] != "up") || !ParseFrame(args, 2, frame))
+            if (key == SDLK_UNKNOWN || !ParseDown(args, 1, down) || !ParseFrame(args, 2, frame))
             {
                 result.Status = ConsoleStatus::InvalidArguments;
                 result.Error("usage: input.key <key name> <down|up> [frame]");
                 return result;
             }
             SDL_Event event{};
-            const bool down = args[1] == "down";
             event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
             event.key.windowID = window();
             event.key.key = key;
             event.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
             event.key.down = down;
+            Queue.push_back({ frame, event });
+            return result;
+        },
+    });
+    registry.RegisterCommand({
+        .Name = "input.text",
+        .Owner = "editor",
+        .Usage = "input.text <text> [frame]",
+        .Help = "Type text into whatever has the main window's keys, as the platform would report it: the characters "
+                "alone, where a key such as Return is input.key's. With a frame number, waits until that frame.",
+        .Callback = [this, window](ConsoleExecutionContext&, std::span<const std::string> args) {
+            ConsoleResult result;
+            std::uint64_t frame = Frame;
+            if (args.empty() || !ParseFrame(args, 1, frame))
+            {
+                result.Status = ConsoleStatus::InvalidArguments;
+                result.Error("usage: input.text <text> [frame]");
+                return result;
+            }
+            PointedAt.push_back(args[0]);
+            SDL_Event event{};
+            event.type = SDL_EVENT_TEXT_INPUT;
+            event.text.windowID = window();
+            event.text.text = PointedAt.back().c_str();
+            Queue.push_back({ frame, event });
+            return result;
+        },
+    });
+}
+
+void SynthesizedInput::RegisterPointer(ConsoleRegistry& registry, const std::function<std::uint32_t()>& window)
+{
+    registry.RegisterCommand({
+        .Name = "input.pointer",
+        .Owner = "editor",
+        .Usage = "input.pointer <x> <y> [frame]",
+        .Help = "Move the pointer to window pixel (x, y) on the main window. With a frame number, waits until "
+                "that frame.",
+        .Callback = [this, window](ConsoleExecutionContext&, std::span<const std::string> args) {
+            ConsoleResult result;
+            float x = 0.0f;
+            float y = 0.0f;
+            std::uint64_t frame = Frame;
+            if (args.size() < 2 || !ParseFloat(args[0], x) || !ParseFloat(args[1], y) || !ParseFrame(args, 2, frame))
+            {
+                result.Status = ConsoleStatus::InvalidArguments;
+                result.Error("usage: input.pointer <x> <y> [frame]");
+                return result;
+            }
+            SDL_Event event{};
+            event.type = SDL_EVENT_MOUSE_MOTION;
+            event.motion.windowID = window();
+            event.motion.x = x;
+            event.motion.y = y;
+            Queue.push_back({ frame, event });
+            return result;
+        },
+    });
+    registry.RegisterCommand({
+        .Name = "input.button",
+        .Owner = "editor",
+        .Usage = "input.button <left|right|middle> <down|up> [frame]",
+        .Help = "Press or release a mouse button where the pointer last moved. With a frame number, waits until "
+                "that frame.",
+        .Callback = [this, window](ConsoleExecutionContext&, std::span<const std::string> args) {
+            ConsoleResult result;
+            std::uint64_t frame = Frame;
+            const Uint8 button = args.empty() ? 0 : ButtonNamed(args[0]);
+            bool down = false;
+            if (button == 0 || !ParseDown(args, 1, down) || !ParseFrame(args, 2, frame))
+            {
+                result.Status = ConsoleStatus::InvalidArguments;
+                result.Error("usage: input.button <left|right|middle> <down|up> [frame]");
+                return result;
+            }
+            SDL_Event event{};
+            event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+            event.button.windowID = window();
+            event.button.button = button;
+            event.button.down = down;
+            event.button.clicks = 1;
             Queue.push_back({ frame, event });
             return result;
         },
@@ -154,69 +256,11 @@ void SynthesizedInput::Register(ConsoleRegistry& registry, std::function<std::ui
                 result.Error("usage: input.drop <file> [frame]");
                 return result;
             }
-            DroppedPaths.push_back(args[0]);
+            PointedAt.push_back(args[0]);
             SDL_Event event{};
             event.type = SDL_EVENT_DROP_FILE;
             event.drop.windowID = window();
-            event.drop.data = DroppedPaths.back().c_str();
-            Queue.push_back({ frame, event });
-            return result;
-        },
-    });
-    registry.RegisterCommand({
-        .Name = "input.pointer",
-        .Owner = "editor",
-        .Usage = "input.pointer <x> <y> [frame]",
-        .Help = "Move the pointer to window pixel (x, y) on the main window. With a frame number, waits until "
-                "that frame.",
-        .Callback = [this, window](ConsoleExecutionContext&, std::span<const std::string> args) {
-            ConsoleResult result;
-            float x = 0.0f;
-            float y = 0.0f;
-            std::uint64_t frame = Frame;
-            if (args.size() < 2 || !ParseFloat(args[0], x) || !ParseFloat(args[1], y) || !ParseFrame(args, 2, frame))
-            {
-                result.Status = ConsoleStatus::InvalidArguments;
-                result.Error("usage: input.pointer <x> <y> [frame]");
-                return result;
-            }
-            SDL_Event event{};
-            event.type = SDL_EVENT_MOUSE_MOTION;
-            event.motion.windowID = window();
-            event.motion.x = x;
-            event.motion.y = y;
-            Queue.push_back({ frame, event });
-            return result;
-        },
-    });
-    registry.RegisterCommand({
-        .Name = "input.button",
-        .Owner = "editor",
-        .Usage = "input.button <left|right|middle> <down|up> [frame]",
-        .Help = "Press or release a mouse button where the pointer last moved. With a frame number, waits until "
-                "that frame.",
-        .Callback = [this, window](ConsoleExecutionContext&, std::span<const std::string> args) {
-            ConsoleResult result;
-            std::uint64_t frame = Frame;
-            const Uint8 button = args.empty()           ? 0
-                               : args[0] == "left"   ? SDL_BUTTON_LEFT
-                               : args[0] == "right"  ? SDL_BUTTON_RIGHT
-                               : args[0] == "middle" ? SDL_BUTTON_MIDDLE
-                                                     : 0;
-            if (button == 0 || args.size() < 2 || (args[1] != "down" && args[1] != "up")
-                || !ParseFrame(args, 2, frame))
-            {
-                result.Status = ConsoleStatus::InvalidArguments;
-                result.Error("usage: input.button <left|right|middle> <down|up> [frame]");
-                return result;
-            }
-            SDL_Event event{};
-            const bool down = args[1] == "down";
-            event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
-            event.button.windowID = window();
-            event.button.button = button;
-            event.button.down = down;
-            event.button.clicks = 1;
+            event.drop.data = PointedAt.back().c_str();
             Queue.push_back({ frame, event });
             return result;
         },
