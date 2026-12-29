@@ -387,7 +387,7 @@ TEST_F(UndeclaredEntityTagsTest, ASensingGroupIsSavedByNameAndReopensWithNoneCho
     ASSERT_EQ(Rows.Act(Rows.KeyOf(sharing, "group"), "name", "test.squad"), PropertyEditResult::Applied);
     EXPECT_EQ(Named(), Strings{ "test.squad" });
     const std::string chosen = Workspace.ActiveDocument().ToSceneText();
-    EXPECT_NE(chosen.find(R"("group": "test.squad")"), std::string::npos) << chosen;
+    EXPECT_NE(chosen.find(R"(group: "test.squad")"), std::string::npos) << chosen;
 }
 
 TEST_F(UndeclaredEntityTagsTest, WhatIsDeclaredElsewhereIsOfferedInAnOpenScene)

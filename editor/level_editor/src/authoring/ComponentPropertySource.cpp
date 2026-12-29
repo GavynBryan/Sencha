@@ -203,6 +203,27 @@ std::string NameText(const World& world, const RuntimeField& field, const std::b
     return name.empty() ? std::string("<unregistered>") : std::string(name);
 }
 
+// `read` as a choice among the names its vocabulary knows, showing what its holders agree on.
+PropertyNode NameRow(PropertyNode read, const World& world, const RuntimeField& field,
+                     const std::vector<const std::byte*>& bytes)
+{
+    PropertyDescriptor& told = read.Descriptor;
+    told.ReadOnly = false;
+    if (field.Optional)
+        told.Choices.emplace_back(kNoName);
+    std::vector<std::string_view> names;
+    field.Names->Names(world, names);
+    told.Choices.insert(told.Choices.end(), names.begin(), names.end());
+    if (field.Names->Keep != nullptr)
+        told.Verbs.push_back({ .Id = std::string(kNameVerb), .Label = "Find or Name",
+                               .Choices = { names.begin(), names.end() }, .TakesNewName = true });
+    std::vector<std::string> values;
+    for (const std::byte* held : bytes)
+        values.push_back(NameText(world, field, held));
+    Agree(read, values);
+    return read;
+}
+
 std::uint32_t NameGiven(World& world, const NamedIdVocabulary& names, std::string_view value)
 {
     return names.Keep != nullptr ? names.Keep(world, value) : names.Find(world, value);
@@ -455,21 +476,9 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
 
             if (field.Names != nullptr)
             {
-                node.Descriptor.ReadOnly = false;
-                if (field.Optional)
-                    node.Descriptor.Choices.emplace_back(kNoName);
-                std::vector<std::string_view> names;
-                field.Names->Names(world, names);
-                if (field.Names->Keep != nullptr)
-                    node.Descriptor.Verbs.push_back({ .Id = std::string(kNameVerb), .Label = "Find or Name",
-                                                      .Choices = { names.begin(), names.end() }, .TakesNewName = true });
-                node.Descriptor.Choices.insert(node.Descriptor.Choices.end(), names.begin(), names.end());
-                std::vector<std::string> values;
-                for (const std::byte* held : bytes)
-                    values.push_back(NameText(world, field, held));
-                Agree(node, values);
-                markSource(node);
-                group.Children.push_back(std::move(node));
+                PropertyNode named = NameRow(std::move(node), world, field, bytes);
+                markSource(named);
+                group.Children.push_back(std::move(named));
                 continue;
             }
 
