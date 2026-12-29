@@ -5010,3 +5010,15 @@ format changes.
 A body in fluid is lifted by its gravity scale, where it was by the square of it. So one with a scale of 0.5 or 2 floats
 as high as one with 1, and one with a scale below zero, which falls up, is pressed down. `vehicle.lean` and
 `vehicle.flip_upright` go by the vehicle's own up. No save, wire, scene or cooked format changes.
+
+## v290
+
+**What a character holds, drops and spawns is under its gravity.** `CarrierYaw`, `CarryHeadingOf`, `CarryTarget` and
+`CarryOrigin::Follow` (`carry/CarryHold.h`) take the carrier's `GravityFrame`, which a hold is measured in, and the body's
+root is given it ([carrying.md](../gameplay/carrying.md), "Whose gravity"). `BodyCarry::Turn` is measured in it too: a save
+made while someone with a turned frame carried holds the body another way round.
+
+`inventory.drop`, `scene.spawn` and `scene.spawn_hold` give what they make the gravity of whoever drops it or it is spawned
+at, and put it past an opening that lies between. `InventoryOperations` and `SceneSpawnOperations` take the local collision
+sets, and `HeldSceneSpawns::Take` the gravity. `PlaceFromOwnerAt` and `LastOpeningPassed` (`zone/OwnedRay.h`) and
+`SetSpawnedRootGravity` (`runtime/spawn/SceneSpawnOverlay.h`) are new. No save, wire, scene or cooked format changes.

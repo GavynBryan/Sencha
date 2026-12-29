@@ -92,7 +92,8 @@ strength").
 
 `GravityFrame` (`world/GravityFrame.h`) is the one record of which way is down for an
 entity. It holds a rotation: applied to world up, it gives the entity's up. Every character has
-one, owed by `CharacterMovement`. A projectile, or a body that a link turns, is given one when its up is not the World's. A direction
+one, owed by `CharacterMovement`. What a character launches, carries, drops or spawns, and a body that a link turns, is given
+one when its up is not the World's. A direction
 alone would not do, since a turn about up needs a zero and a direction has none on the ceiling
 (`docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.1).
 
@@ -100,8 +101,9 @@ A character stands, falls, walks, looks, aims and is drawn by it, on a wall as o
 (`docs/gameplay/movement.md`, "Standing along one's own up"). A projectile falls the way whoever launched it does
 (`docs/gameplay/projectiles.md`, "Which way it falls"), and particles fall the way what gives them off does
 (`docs/particles/runtime.md`, "Which way they fall"). A rigid body falls by its root's ("A body's own gravity").
-What a character drops, throws or holds does not take the character's yet (`docs/deferred.md`, "Things that fall the
-World's way beside someone who does not").
+What a character carries is held about its up and falls its way from then on (`docs/gameplay/carrying.md`, "Whose gravity"),
+and so does what it drops from its inventory and what is spawned at it. Seats and whoever rides a vehicle through a link do
+not go by it yet (`docs/deferred.md`, "Things that fall the World's way beside someone who does not").
 
 - **Which to ask.** `WorldGravityOf(world)` for something with no way down of its own, such as water
   or a room. `GravityOf(world, entity)` for anything that falls or stands, and `UpOf(world, entity)` where only
@@ -112,10 +114,12 @@ World's way beside someone who does not").
   back on the floor may carry a turn about it.
 - **One writer.** `SetGravityFrame(world, entity, rotation, cause)` makes every value. It refuses an entity with
   no frame, and a rotation that is not finite or that a float cannot measure: a length under 1e-19, zero
-  included, or over 1e19. Four other paths pass on what it made: `InheritGravityFrame`, to what a character launches;
+  included, or over 1e19. Four other paths pass on what it made: `InheritGravityFrame`, to what a character launches, takes
+  up or drops;
   replication, on another machine; a prediction's correction, on another tick; and loading, which stores what a scene or
   a save says as `SetGravityFrame` would and fails on a rotation it would refuse.
-- **Who is given one.** What a character launches is given a copy of its frame then (`InheritGravityFrame`), turned by any
+- **Who is given one.** What a character launches, takes up or drops is given a copy of its frame then
+  (`InheritGravityFrame`; a scene spawned at it, in the patch it is built with: `SetSpawnedRootGravity`), turned by any
   link it starts past, and what a
   link that carries gravity turns is given one to turn (`EnsureGravityFrameForTilt`). Neither gives one to something that
   falls as the World does, so where nobody's gravity is turned only characters have one. Both change the archetype.
