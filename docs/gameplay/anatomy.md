@@ -218,7 +218,8 @@ the socket has the target posed for the simulation from then on.
 
 A look is shared evenly along the chain, and each joint that runs out of room leaves the rest to the others. It eases as a yaw
 and a pitch against the character's up, so a neck that cannot pitch still turns all the way to what is above and aside. What is
-right behind is looked at over the shoulder the head is already turned to, and what is straight overhead without turning round. A reach that is too far stretches the limb toward it.
+right behind is looked at over the shoulder the head is already turned to, and what is straight overhead without turning round. A
+reach that is too far stretches the limb toward it.
 
 **Easing.** `anim.goal.plant_seconds`, `reach_seconds` and `look_seconds` say how long most of a change takes, in the
 character's own time: one that is slowed eases slowly, and one that is stopped not at all. Ground that a foot has is kept in the
