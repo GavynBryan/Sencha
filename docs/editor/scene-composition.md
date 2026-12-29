@@ -240,7 +240,10 @@ most simply through `MakeEntityValueCommand`.
 ## New from a prefab
 
 **New Prefab from This** makes a prefab from the one that is open, as its file says it: changes are saved before the card
-opens, and editing the prefab closes it, saying so. A world is not a prefab, so the action is off there.
+opens. A world is not a prefab, so the action is off there. **New Prefab From**, on the Shelf's NEW wheel, makes one from
+any prefab marked `abstract`, whatever is open: a blank enemy or door a game keeps to start from. Unsaved changes to
+what is open are settled first. Either way the new prefab opens in place of what was open, so editing that, or opening
+something else, closes the card.
 
 - **Variant.** It `extends` the original and its `patch` says only what differs, so later changes to the original
   reach it. **Copy.** It says what the original says and never names it. What the original is itself built from -- a

@@ -37,11 +37,12 @@ public:
     {
     }
 
-    void Begin(std::string original, AssetId originalId, std::vector<NamedDefinition> definitions);
+    // `open` is the scene open while it asks, which the new prefab takes the place of.
+    void Begin(std::string original, AssetId originalId, std::vector<NamedDefinition> definitions, std::string open);
     void Cancel() { Original.clear(); }
     // From Begin until the prefab is made or given up.
     [[nodiscard]] bool IsAsking() const { return !Original.empty(); }
-    [[nodiscard]] bool IsAskingAbout(std::string_view prefab) const { return IsAsking() && Original == prefab; }
+    [[nodiscard]] bool IsAskingOver(std::string_view scene) const { return IsAsking() && Open == scene; }
 
     [[nodiscard]] PrefabOrder Order() const;
 
@@ -52,6 +53,7 @@ public:
 private:
     CreateFn Create;
     std::string Original;
+    std::string Open;
     AssetId OriginalId;
     std::vector<NamedDefinition> Definitions;
     PrefabDerivation How = PrefabDerivation::Variant;

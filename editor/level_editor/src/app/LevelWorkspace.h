@@ -27,6 +27,7 @@
 #include "workspace/LevelDocumentSource.h"
 #include "workspace/DecalCrowdingProblems.h"
 #include "workspace/SpawnedPrefabChecks.h"
+#include "workspace/UnchosenEntityTags.h"
 #include "prompts/DocumentPrompts.h"
 #include "project/MaterialLibrary.h"
 #include "viewport/ViewArrangementSettings.h"
@@ -143,6 +144,8 @@ public:
     [[nodiscard]] ExplorerTable* Explorers() override { return &ExplorerRows; }
     bool RevealProblem(const Problem& problem) override;
     bool OpenAsset(const ProjectFile& file) override;
+    // Asks for a new prefab from `prefab`, over the scene that is open.
+    bool CreateFrom(const ProjectFile& prefab) override;
     bool DropAsset(const ProjectFile& file, Vec2d point) override;
     [[nodiscard]] bool TakesCarry(const ProjectFile& file) const override;
     void TakeCarry(const ProjectFile& file, Vec2d point) override;
@@ -165,10 +168,10 @@ private:
     void UpdateHearing(double seconds);
     void BuildFileActions();
     void OfferDocumentActions();
-    // A new prefab from the one that is open; not without a project to make it in.
+    // Not without a project to make it in.
     void OfferPrefabCreation();
-    void AskForPrefabFromThis();
-    // The card says what the open prefab's file says, so it goes once another is open or this one is edited.
+    void AskForPrefabFrom(const ProjectFile& prefab);
+    // Making the prefab opens it in place of what is open now, so the card goes once that is another scene or edited.
     void CloseOutdatedPrefabCard();
     [[nodiscard]] std::string MakePrefabAndOpen(const PrefabOrder& order);
     // The selection's verbs and properties, its handles, and the explorers.
@@ -272,6 +275,7 @@ private:
     std::unique_ptr<DecisionAgentChecklist> Decisions;
     // Null without a project.
     std::unique_ptr<UndeclaredEntityTags> UndeclaredTags;
+    UnchosenEntityTags UnchosenTags;
     ActionCatalog& Catalog;
     ActionContext ActionHandlers;
     ExplorerTable ExplorerRows;
