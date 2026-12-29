@@ -196,15 +196,17 @@ TEST_F(AnatomyWritingTest, ARenamedPartKeepsWhatHangsFromIt)
 TEST_F(AnatomyWritingTest, ALimbFollowsAPartToItsNewNameAndItsRefusalIsSaid)
 {
     std::string text(kBodyText);
-    text.replace(text.rfind("] } }"), 5, R"(], "limbs": [ { "name": "gaze", "tip": "thigh_l", "from": "pelvis", "does": "looks" } ] } })");
+    text.replace(text.rfind("] } }"), 5, R"(,
+        { "name": "shin_l", "bone": "shin", "hangs_from": "thigh_l", "shapes": [ { "type": "sphere", "radius": 0.05 } ] } ],
+        "limbs": [ { "name": "gaze", "tip": "shin_l", "from": "thigh_l", "does": "looks" } ] } })");
     Project.Write("man.anatomy.sdata", text);
     DataDocument& document = Open(kBody);
     AnatomyWriting writing(document, *Documents.Store.SchemaOf(document));
-    ASSERT_TRUE(writing.Rename("pelvis", "hips"));
-    ASSERT_TRUE(writing.Rename("thigh_l", "tail"));
+    ASSERT_TRUE(writing.Rename("thigh_l", "haunch"));
+    ASSERT_TRUE(writing.Rename("shin_l", "tail"));
     Set.ApplyEdit(document, std::move(writing).TakeRoot(), DataEdit::Step);
     const AnatomyData body = ReadAnatomy(document.ComposedData());
-    EXPECT_EQ(body.Limbs[0].From, "hips");
+    EXPECT_EQ(body.Limbs[0].From, "haunch");
     EXPECT_EQ(body.Limbs[0].Tip, "tail");
     EXPECT_TRUE(document.IsSemanticallyValid());
 
