@@ -5013,6 +5013,12 @@ as high as one with 1, and one with a scale below zero, which falls up, is press
 
 ## v290
 
+`ObservationSharing::Group` and `ObservationMemory::Prefer` are `GameplayTagId`, not text. Scenes keep the same
+text, but one that names a tag nothing declares in either is refused, as with any other tag field; it used to do nothing.
+`NamedIdVocabulary` gained `Keep`, last.
+
+## v291
+
 **What a first use waited for is ready before it.** `NetPrefabSpawner::PrepareAhead` makes a prefab resident, and the
 host calls it for every prefab an ability names. A material's own shader builds only the pipelines its surfaces are
 drawn with (`OnDemandPipelines`), when the material comes and not when it is first in view.

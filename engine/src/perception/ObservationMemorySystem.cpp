@@ -45,7 +45,7 @@ namespace
 
     // A free entry, or the oldest one not preferred, or the oldest of all.
     ObservationMemoryEntry& Slot(ObservationMemory& memory, ObservationPreference& preferences, const World& world,
-                                 const GameplayTagRegistry* tags, GameplayTagId prefer)
+                                 const GameplayTagRegistry* tags)
     {
         if (memory.Count < kObservationMemoryCapacity)
         {
@@ -59,7 +59,7 @@ namespace
             ObservationMemoryEntry& entry = memory.Entries[index];
             if (oldest == nullptr || entry.Age > oldest->Age)
                 oldest = &entry;
-            if (!preferences.Holds(world, tags, prefer, entry.Subject) && (oldestPlain == nullptr || entry.Age > oldestPlain->Age))
+            if (!preferences.Holds(world, tags, memory.Prefer, entry.Subject) && (oldestPlain == nullptr || entry.Age > oldestPlain->Age))
                 oldestPlain = &entry;
         }
         ObservationMemoryEntry& freed = oldestPlain != nullptr ? *oldestPlain : *oldest;
@@ -83,16 +83,13 @@ namespace
         if (entry == nullptr)
         {
             const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
-            const GameplayTagId prefer = tags != nullptr && !memory.Prefer.View().empty()
-                ? tags->FindTag(memory.Prefer.View())
-                : GameplayTagId{};
             // A full memory never gives up something it prefers for something it does not.
-            if (memory.Count == kObservationMemoryCapacity && !preferences.Holds(world, tags, prefer, observation.Subject)
+            if (memory.Count == kObservationMemoryCapacity && !preferences.Holds(world, tags, memory.Prefer, observation.Subject)
                 && std::all_of(memory.Entries, memory.Entries + memory.Count, [&](const ObservationMemoryEntry& held) {
-                       return preferences.Holds(world, tags, prefer, held.Subject);
+                       return preferences.Holds(world, tags, memory.Prefer, held.Subject);
                    }))
                 return;
-            entry = &Slot(memory, preferences, world, tags, prefer);
+            entry = &Slot(memory, preferences, world, tags);
             entry->Subject = observation.Subject;
         }
         else if (entry->Age == 0.0f)
@@ -198,15 +195,11 @@ void ObservationMemorySystem::FixedLogic(FixedLogicContext& ctx)
 void ObservationMemorySystem::Share(World& world, const FixedLogicContext& ctx)
 {
     const PerceptionFrame& frame = world.GetResource<PerceptionFrame>();
-    const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
     const GameplayTagId shared = EnsurePerceptionSenses(world).Shared;
-    if (tags == nullptr)
-        return;
 
     struct Member
     {
         EntityId Entity;
-        GameplayTagId Group;
         Vec3d Position;
         const ObservationSharing* Sharing;
         ObservationMemory* Memory = nullptr;
@@ -218,8 +211,8 @@ void ObservationMemorySystem::Share(World& world, const FixedLogicContext& ctx)
         const auto sharing = chunk.template Read<ObservationSharing>();
         const auto poses = chunk.template Read<WorldTransform>();
         for (std::uint32_t row = 0; row < chunk.Count(); ++row)
-            if (const GameplayTagId group = tags->FindTag(sharing[row].Group.View()); group.IsValid())
-                members.push_back({ chunk.Entity(row), group, poses[row].Value.Position, &sharing[row] });
+            if (sharing[row].Group.IsValid())
+                members.push_back({ chunk.Entity(row), poses[row].Value.Position, &sharing[row] });
     });
     // In identity order, so what arrives where is the same on every run.
     std::ranges::sort(members, {}, &Member::Entity);
@@ -230,15 +223,15 @@ void ObservationMemorySystem::Share(World& world, const FixedLogicContext& ctx)
         const ObservationSharing* sharing =
             subject.IsValid() && view.IsAlive(subject) ? view.TryGet<ObservationSharing>(subject) : nullptr;
         return sharing != nullptr && view.HasComponent<WorldTransform>(subject)
-            && view.HasComponent<ObservationMemory>(subject) && tags->FindTag(sharing->Group.View()) == group;
+            && view.HasComponent<ObservationMemory>(subject) && sharing->Group == group;
     };
     for (const Member& member : members)
         for (const SenseScan& scan : frame.ScansOf(member.Entity))
             for (const Observation& observation : frame.ObservationsOf(scan))
             {
-                if (observation.Tick != frame.Tick() || inGroup(observation.Subject, member.Group))
+                if (observation.Tick != frame.Tick() || inGroup(observation.Subject, member.Sharing->Group))
                     continue;
-                InFlight.push_back({ .Group = member.Group,
+                InFlight.push_back({ .Group = member.Sharing->Group,
                                      .From = member.Entity,
                                      .FromPosition = member.Position,
                                      .Radius = member.Sharing->Radius,
@@ -260,7 +253,7 @@ void ObservationMemorySystem::Share(World& world, const FixedLogicContext& ctx)
         passed.Sense = shared;
         for (Member& member : members)
         {
-            if (member.Group != arrival.Group || member.Entity == arrival.From)
+            if (member.Sharing->Group != arrival.Group || member.Entity == arrival.From)
                 continue;
             if (arrival.Radius > 0.0f
                 && (member.Position - arrival.FromPosition).SqrMagnitude() > arrival.Radius * arrival.Radius)

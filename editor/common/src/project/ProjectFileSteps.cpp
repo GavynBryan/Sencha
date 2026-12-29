@@ -202,7 +202,7 @@ std::string ProjectFileSteps::Refusal(std::string_view assetPath, OpenFiles open
     if (!file.has_value())
         return std::format("{} is not one of the project's files.", assetPath);
     if (open == OpenFiles::Refuse && Journal.HoldsFile(file->FilePath))
-        return std::format("{} is open; close it first.", PathLeaf(assetPath));
+        return std::format("{} is open or has unsaved changes; save and close it first.", PathLeaf(assetPath));
     if (file->Extension == kSceneSource)
         for (const ProjectFile& world : ScanProjectFiles(Roots))
             if (world.Extension == kWorld && WorldHasPart(world, file->FilePath))
@@ -272,7 +272,8 @@ std::string ProjectFileSteps::Move(std::string_view assetPath, std::string_view 
         if (!named.has_value())
             continue;
         if (Journal.KeepsNamesAsRead(document.FilePath))
-            return std::format("{} names it and is open; close it first.", PathLeaf(document.AssetPath));
+            return std::format("{} names it, and is open or has unsaved changes; save and close it first.",
+                               PathLeaf(document.AssetPath));
         step.After.push_back({ document.FilePath, text, std::move(named) });
     }
     const std::filesystem::path root = RootOf(source->FilePath);

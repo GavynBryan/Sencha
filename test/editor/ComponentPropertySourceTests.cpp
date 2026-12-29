@@ -426,7 +426,7 @@ TEST(ComponentPropertySource, ANamedFieldIsAChoiceOfDeclaredNamesChosenUndoneAnd
     PropertyEditSession session;
     EXPECT_EQ(session.Set(f.Source, "InspectedNames/required", "probe.cold"), PropertyEditResult::Applied);
     EXPECT_EQ(f.Held().Required, f.Cold);
-    EXPECT_EQ(session.Set(f.Source, "InspectedNames/required", "probe.missing"), PropertyEditResult::Refused);
+    EXPECT_EQ(session.Set(f.Source, "InspectedNames/required", "probe..broken"), PropertyEditResult::Refused);
     EXPECT_EQ(session.Set(f.Source, "InspectedNames/required", "None"), PropertyEditResult::Refused);
     EXPECT_EQ(session.Set(f.Source, "InspectedNames/optional", "probe.armed"), PropertyEditResult::Applied);
     EXPECT_EQ(f.Held().Optional, f.Armed);
@@ -438,6 +438,26 @@ TEST(ComponentPropertySource, ANamedFieldIsAChoiceOfDeclaredNamesChosenUndoneAnd
     f.Commands.Redo();
     EXPECT_EQ(f.Held().Required, f.Cold);
     EXPECT_EQ(FindNode(f.Source.Nodes(), "InspectedNames/required")->Value, "probe.cold");
+}
+
+TEST(ComponentPropertySource, ATagFieldTakesANameNothingDeclaresYet)
+{
+    NamesFixture f;
+    const std::vector<PropertyNode> nodes = f.Source.Nodes();
+    const std::vector<PropertyVerb>& verbs = FindNode(nodes, "InspectedNames/optional")->Descriptor.Verbs;
+    ASSERT_EQ(verbs.size(), 1u);
+    EXPECT_TRUE(verbs.front().TakesNewName);
+    EXPECT_EQ(std::ranges::find(verbs.front().Choices, "None"), verbs.front().Choices.end());
+
+    const std::string& name = verbs.front().Id;
+    EXPECT_EQ(f.Source.Act("InspectedNames/optional", name, "probe..broken"), PropertyEditResult::Refused);
+    EXPECT_EQ(f.Source.Act("InspectedNames/optional", name, "probe.new"), PropertyEditResult::Applied);
+    const GameplayTagRegistry& tags =
+        f.World.FocusDocument().GetScene().GetRegistry().Components.GetResource<GameplayTagRegistry>();
+    EXPECT_EQ(tags.GetName(f.Held().Optional), "probe.new");
+    EXPECT_FALSE(tags.IsDeclared(f.Held().Optional)) << "naming a tag declared it";
+    f.Commands.Undo();
+    EXPECT_FALSE(f.Held().Optional.IsValid());
 }
 
 TEST(ComponentPropertySource, APlacedCounterRenamedInTheInspectorIsFoundByItsNewNameAndUndoneByItsOld)
