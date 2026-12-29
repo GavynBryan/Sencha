@@ -67,7 +67,7 @@ TEST(DecisionAgentLacks, AnAgentWithNoSensorNeedsAGroupThatSharesWhatItsMembersS
     const EntityId agent = world.Agent();
     EXPECT_EQ(world.KindsOf(agent), std::vector<Kind>{ Kind::Senses });
 
-    world.Entities.AddComponent<ObservationSharing>(agent, ObservationSharing{ .Group = kSquad });
+    world.Entities.AddComponent<ObservationSharing>(agent, world.InSquad());
     EXPECT_TRUE(world.LacksOf(agent).empty());
 
     const EntityId listening = world.Agent();
@@ -151,9 +151,9 @@ TEST(DecisionAgentLacks, AClaimNeedsAGroup)
     const EntityId agent = world.Seeing();
     world.ActAlso(R"(, "claim": { "tag": "test.claim.act", "count": 1 })");
     EXPECT_EQ(world.KindsOf(agent), std::vector<Kind>{ Kind::Group });
-    world.Entities.AddComponent<ObservationSharing>(agent, ObservationSharing{ .Group = "test.undeclared" });
-    EXPECT_EQ(world.KindsOf(agent), std::vector<Kind>{ Kind::Group }) << "a group that is no tag is none";
-    world.Entities.TryGet<ObservationSharing>(agent)->Group = kSquad;
+    world.Entities.AddComponent<ObservationSharing>(agent, ObservationSharing{});
+    EXPECT_EQ(world.KindsOf(agent), std::vector<Kind>{ Kind::Group }) << "it shares, but with no group";
+    world.Entities.TryGet<ObservationSharing>(agent)->Group = world.InSquad().Group;
     EXPECT_TRUE(world.LacksOf(agent).empty());
 }
 

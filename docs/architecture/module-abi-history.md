@@ -4988,3 +4988,9 @@ owner's owner-local runs among them, and `ReplicationCopyRuns` copies runs betwe
 
 Protocol 28: an introduction to an entity's owner carries its owner-local runs (networking.md, section 6.3). No save or
 cooked format changes.
+
+## v290
+
+`ObservationSharing::Group` and `ObservationMemory::Prefer` are `GameplayTagId`, not text. A scene that names a tag
+nothing declares in either no longer loads that component, as with any other tag field.
+`NamedIdVocabulary` gained `Keep`, last.

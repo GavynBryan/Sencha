@@ -162,7 +162,7 @@ protected:
 
     PropertyEditResult TypeTag(std::string_view tag)
     {
-        return Rows.CommitEdit(Rows.AdapterKeyOf(ResolveComponentTypeId<GameplayTagContainer>(), "new"), tag);
+        return Rows.Act(Rows.AdapterKeyOf(ResolveComponentTypeId<GameplayTagContainer>(), "tags"), "grant", tag);
     }
     // As a scene that already names it reads it.
     void LookFor(std::string_view tag)

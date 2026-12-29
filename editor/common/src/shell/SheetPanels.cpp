@@ -107,7 +107,7 @@ bool SheetPanels::Handle(const UiAction& action)
         const std::string verb(action.Arg(2).AsString());
         const std::string chosen(action.Arg(3).AsString());
         const PropertyVerb* asked = sheet.VerbOf(at.Row, verb);
-        if (asked != nullptr && !asked->Choices.empty() && chosen.empty())
+        if (asked != nullptr && asked->AsksForChoice() && chosen.empty())
             Host.OpenChoices({ at.Sheet, at.Row }, *asked);
         else
             Act({ at.Sheet, at.Row }, verb, chosen);
@@ -170,8 +170,13 @@ void SheetPanels::Act(SheetPoint at, std::string_view verb, std::string_view cho
         return;
     }
     const bool removes = sheet.Removes(at.Row, verb);
+    const PropertyVerb* asked = sheet.VerbOf(at.Row, verb);
+    const bool named = asked != nullptr && asked->TakesNewName;
     const std::string label = sheet.LabelOf(at.Row);
-    if (sheet.Act(sections, at.Row, verb, choice) != PropertyEditResult::Applied || !removes)
+    const PropertyEditResult result = sheet.Act(sections, at.Row, verb, choice);
+    if (named && result == PropertyEditResult::Refused)
+        Host.Notices.Post(std::format("{} cannot take the name '{}'", label, choice), NoticeTone::Warning, NoticeClockNow());
+    if (result != PropertyEditResult::Applied || !removes)
         return;
     const std::string undo = Host.Catalog.ChordText("edit.undo");
     Host.Notices.Post(undo.empty() ? std::format("Removed {}", label)
