@@ -1022,7 +1022,7 @@ PropertyEditResult ComponentPropertySource::Act(std::string_view key, std::strin
         return property.Adapter->ActInspector(context, property.Key, verb, choice);
     }
     if (verb == kNameVerb)
-        return CommitEdit(key, choice);
+        return choice == kNoName ? PropertyEditResult::Refused : CommitEdit(key, choice);
     return ActOnComponents(entities, key, verb, choice);
 }
 

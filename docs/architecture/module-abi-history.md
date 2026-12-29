@@ -4991,6 +4991,6 @@ cooked format changes.
 
 ## v290
 
-`ObservationSharing::Group` and `ObservationMemory::Prefer` are `GameplayTagId`, not text. A scene that names a tag
-nothing declares in either no longer loads that component, as with any other tag field.
+`ObservationSharing::Group` and `ObservationMemory::Prefer` are `GameplayTagId`, not text. Scenes keep the same
+text, but one that names a tag nothing declares in either is refused, as with any other tag field; it used to do nothing.
 `NamedIdVocabulary` gained `Keep`, last.

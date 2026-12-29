@@ -20,7 +20,8 @@ parents. `replicate_to_all` lists the tags every machine is told of, not only th
 
 A misspelt name looks exactly like a new one, so nothing is declared by being used:
 
-- The game drops it. A component's tag that nothing declares is not loaded, and the log says which.
+- The game does not take it. An undeclared tag an object carries is dropped, and one in a component's own field, such as
+  a sensing group, refuses the scene. The log says which.
 - A cook and an opened scene warn of each one the scene names.
 - A definition says it cannot resolve the name, each kind in its own way.
 

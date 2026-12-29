@@ -272,7 +272,8 @@ std::string ProjectFileSteps::Move(std::string_view assetPath, std::string_view 
         if (!named.has_value())
             continue;
         if (Journal.KeepsNamesAsRead(document.FilePath))
-            return std::format("{} names it, and is open or has unsaved changes; save and close it first.", PathLeaf(document.AssetPath));
+            return std::format("{} names it, and is open or has unsaved changes; save and close it first.",
+                               PathLeaf(document.AssetPath));
         step.After.push_back({ document.FilePath, text, std::move(named) });
     }
     const std::filesystem::path root = RootOf(source->FilePath);

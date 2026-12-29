@@ -175,7 +175,7 @@ void SheetPanels::Act(SheetPoint at, std::string_view verb, std::string_view cho
     const std::string label = sheet.LabelOf(at.Row);
     const PropertyEditResult result = sheet.Act(sections, at.Row, verb, choice);
     if (named && result == PropertyEditResult::Refused)
-        Host.Notices.Post(std::format("{} cannot take the name '{}'", label, choice), NoticeTone::Warning, NoticeClockNow());
+        Host.Notices.Post(std::format("{} did not take '{}'", label, choice), NoticeTone::Warning, NoticeClockNow());
     if (result != PropertyEditResult::Applied || !removes)
         return;
     const std::string undo = Host.Catalog.ChordText("edit.undo");

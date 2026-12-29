@@ -17,6 +17,7 @@
 #include <gameplay_tags/GameplayTagDeclarations.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <navigation/NavTraversal.h>
+#include <perception/ObservationSharing.h>
 #include <spatial/sight/SightComponents.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 
@@ -373,6 +374,20 @@ TEST_F(UndeclaredEntityTagsTest, AComponentsOwnTagFieldIsLookedAtToo)
 {
     LookFor("test.prey");
     EXPECT_EQ(Named(), Strings{ "test.prey" });
+}
+
+TEST_F(UndeclaredEntityTagsTest, ASensingGroupIsSavedByNameAndReopensWithNoneChosen)
+{
+    const ComponentTypeId sharing = ResolveComponentTypeId<ObservationSharing>();
+    ASSERT_EQ(Rows.Act("components", "add", EditorSceneSerializers().FindByType(sharing)->JsonKey()),
+              PropertyEditResult::Applied);
+    const std::string unchosen = Workspace.ActiveDocument().ToSceneText();
+    EXPECT_TRUE(EditorDocument(ProjectLogging).LoadFromSceneText(unchosen)) << unchosen;
+
+    ASSERT_EQ(Rows.Act(Rows.KeyOf(sharing, "group"), "name", "test.squad"), PropertyEditResult::Applied);
+    EXPECT_EQ(Named(), Strings{ "test.squad" });
+    const std::string chosen = Workspace.ActiveDocument().ToSceneText();
+    EXPECT_NE(chosen.find(R"("group": "test.squad")"), std::string::npos) << chosen;
 }
 
 TEST_F(UndeclaredEntityTagsTest, WhatIsDeclaredElsewhereIsOfferedInAnOpenScene)

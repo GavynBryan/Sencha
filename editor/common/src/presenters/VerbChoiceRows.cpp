@@ -26,9 +26,12 @@ std::vector<UiRow> VerbChoiceRows(const PropertyVerb& verb, std::string_view typ
         row.Key = i < verb.ChoiceKeys.size() ? verb.ChoiceKeys[i] : choice;
         rows.push_back(std::move(row));
     }
-    if (verb.TakesNewName && !typed.empty() && std::ranges::find(verb.Choices, typed) == verb.Choices.end())
+    const auto isTyped = [typed](const std::string& choice) {
+        return choice.size() == typed.size() && TextFilterMatch(choice, typed);
+    };
+    if (verb.TakesNewName && !typed.empty() && std::ranges::none_of(verb.Choices, isTyped))
     {
-        UiRow row{ std::string(typed), "", "A new name" };
+        UiRow row{ std::string(typed), "", "As typed" };
         row.Key = std::string(typed);
         rows.push_back(std::move(row));
     }

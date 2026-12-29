@@ -35,6 +35,7 @@ TEST(VerbChoiceRows, WhatIsTypedIsOfferedLastUntilAChoiceIsExactlyThat)
     EXPECT_EQ(KeysFor(verb, ""), (Strings{ "squad.red", "squad.redder" }));
     EXPECT_EQ(KeysFor(verb, "squad.re"), (Strings{ "squad.red", "squad.redder", "squad.re" }));
     EXPECT_EQ(KeysFor(verb, "squad.red"), (Strings{ "squad.red", "squad.redder" }));
+    EXPECT_EQ(KeysFor(verb, "Squad.Red"), (Strings{ "squad.red", "squad.redder" })) << "a second one by case alone";
     EXPECT_TRUE(IsTypedInto(verb));
     verb.Choices.clear();
     EXPECT_TRUE(verb.AsksForChoice()) << "with nothing to choose from there is still a name to type";

@@ -62,6 +62,13 @@ namespace SceneComponentSerialization
         }
         else if constexpr (requires { SceneFieldCodec<FieldType>::Save(archive, field.Name, component.*field.Ptr, world, context); })
         {
+            if constexpr (IsNamedIdField<FieldType>)
+                if (!field.IsOptional && archive.IsText() && (component.*field.Ptr).Value == 0)
+                {
+                    // Left out, it would read back as missing, and the component with it.
+                    archive.Field(field.Name, std::string_view{});
+                    return archive.Ok();
+                }
             return SceneFieldCodec<FieldType>::Save(archive, field.Name, component.*field.Ptr, world, context);
         }
         else
