@@ -71,7 +71,7 @@ public:
                                      const Material& material,
                                      std::vector<TextureCacheHandle> ownedTextures);
 
-    // Not an arrival, as a reload is: the passes must have a pipeline for its shader and pass already.
+    // Not an arrival, as a reload is: a shader or pass not drawn before gets its pipeline at its first draw.
     void Change(MaterialHandle handle, const Material& material);
 
     [[nodiscard]] const Material* Get(MaterialHandle handle) const;

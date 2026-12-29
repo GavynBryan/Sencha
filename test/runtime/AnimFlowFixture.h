@@ -93,9 +93,9 @@ struct ReloadFlowFixture : AnimRigFixture
     EntityId Entity;
 
     explicit ReloadFlowFixture(const std::string& flow, std::string_view onCancel = "cancel_section",
-                               std::string_view extraSlots = {})
+                               std::string_view extraSlots = {}, std::string_view reloadExtras = {})
     {
-        Rig = LoadReloadRig(*this, flow, onCancel, extraSlots);
+        Rig = LoadReloadRig(*this, flow, onCancel, extraSlots, reloadExtras);
         Entity = Character(Rig);
     }
 

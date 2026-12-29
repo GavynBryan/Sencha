@@ -361,6 +361,7 @@ protected:
     {
         InputActionState& state = Entities.GetResource<InputActionState>();
         std::span<InputActionValue> values = state.BeginTick(Now);
+        HeldActions.resize(values.size());
         for (const InputActionEdge& edge : edges)
         {
             HeldActions[edge.Action] = edge.Kind == InputEdgeKind::Press;
@@ -469,7 +470,7 @@ protected:
     AttributeId Ammo;
     AttributeId Energy;
     InputActionRegistry Actions;
-    bool HeldActions[2] = {};
+    std::vector<bool> HeldActions;
     std::uint64_t Now = 0;
     AbilitySettings Settings;
 
@@ -1843,7 +1844,7 @@ TEST_F(AbilityRuntime, APressForgottenToMakeRoomIsTraced)
         actions[i].Name = std::format("Input.Slot{}", i);
     Actions.Rebuild(actions);
     Entities.SetResource(InputActionVocabulary{ &Actions, 2 });
-    Entities.GetResource<InputActionState>().Configure(actions.size());
+    Entities.GetResource<InputActionState>().Configure(Actions.SlotCount());
 
     const EntityId actor = Actor();
     const AbilityId shot = Define("asset://abilities/shot.sdata", kBufferedShot);
@@ -1853,7 +1854,7 @@ TEST_F(AbilityRuntime, APressForgottenToMakeRoomIsTraced)
         AbilityBindingDecl own;
         own.Action = actions[i].Name;
         Grant(actor, shot, own, std::format("g_{}", i));
-        presses.push_back(Press(static_cast<std::uint8_t>(i)));
+        presses.push_back(Press(static_cast<std::uint8_t>(InputActionRegistry::IndexOf(Actions.Find(actions[i].Name)))));
     }
     Entities.TryGet<GameplayTagContainer>(actor)->Grant(Tag("Cooldown.Shot"));
     Step(presses);
