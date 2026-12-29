@@ -87,15 +87,16 @@ VerbRefusal<LimbGoalRefusal> LimbGoalOperations::Hold(const VerbInvocation& invo
     const LimbGoal goal{ .Owner = invocation.Owner, .Target = asked.Target.value_or(EntityId{}),
                          .Point = asked.Point.value_or(Vec3d::Zero()), .Limb = KeyOr(asked.Limb, kEveryLimb),
                          .Socket = KeyOr(asked.Socket, kNoSocket), .Kind = asked.Kind, .AtTarget = asked.Target.has_value() };
-    // A rig is posed for the simulation only when something there asks: here, the one reaching for its socket.
-    if (!asked.Socket.empty() && !Entities->HasComponent<AnimSimulatedPoseConsumer>(*asked.Target))
-        Entities->AddComponent<AnimSimulatedPoseConsumer>(*asked.Target, AnimSimulatedPoseConsumer{});
     if (!Entities->HasComponent<LimbGoals>(asked.Who))
         Entities->AddComponent<LimbGoals>(asked.Who, LimbGoals{});
     LimbGoals& held = *Entities->TryGet<LimbGoals>(asked.Who);
-    if (invocation.Step == LeaseStep::Update)
-        return MoveLimbGoal(held, goal) ? LimbGoalRefusal::None : LimbGoalRefusal::NotHeld;
-    return HoldLimbGoal(held, goal) ? LimbGoalRefusal::None : LimbGoalRefusal::NoRoom;
+    const bool moves = invocation.Step == LeaseStep::Update;
+    if (!(moves ? MoveLimbGoal(held, goal) : HoldLimbGoal(held, goal)))
+        return moves ? LimbGoalRefusal::NotHeld : LimbGoalRefusal::NoRoom;
+    // A rig is posed for the simulation only when something there asks: here, the one reaching for its socket.
+    if (!asked.Socket.empty() && !Entities->HasComponent<AnimSimulatedPoseConsumer>(*asked.Target))
+        Entities->AddComponent<AnimSimulatedPoseConsumer>(*asked.Target, AnimSimulatedPoseConsumer{});
+    return LimbGoalRefusal::None;
 }
 
 void LimbGoalOperations::LetGo(const VerbInvocation& invocation, LimbGoalKind kind)

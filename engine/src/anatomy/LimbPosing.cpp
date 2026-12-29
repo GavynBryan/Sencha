@@ -25,6 +25,8 @@ namespace
 constexpr float kArrived = 1.0e-3f;
 // Beyond this a head that is turned one way stays so, however short the other way round is.
 constexpr float kNearlyBehind = ToRadians(160.0f);
+// The level part of a unit direction, ten degrees off the vertical.
+constexpr float kLeastLevelToFace = 0.17f;
 // An eased turn past half a turn is aimed short of it, or the neck would take the other way round to it.
 constexpr float kShortOfBehind = std::numbers::pi_v<float> - 0.01f;
 constexpr float kFacesAsAsked = 2.0e-3f; // radians
@@ -290,6 +292,9 @@ struct LimbPoser
     [[nodiscard]] Vec3d TurnToward(const AimAngles& clip, const Vec3d& goal, const Vec3d& turned) const
     {
         const AimAngles wanted = AimOfFacing(goal);
+        // Straight overhead or underfoot is no way round at all.
+        if (Input.Up.Cross(goal).Magnitude() < kLeastLevelToFace)
+            return Vec3d(turned.X, wanted.Pitch - clip.Pitch, 0.0f);
         float yaw = ShorterWayRound(wanted.Yaw - clip.Yaw);
         if (std::abs(yaw) >= kNearlyBehind && yaw * turned.X < 0.0f)
             yaw -= std::copysign(2.0f * std::numbers::pi_v<float>, yaw);

@@ -218,13 +218,14 @@ the socket has the target posed for the simulation from then on.
 
 A look is shared evenly along the chain, and each joint that runs out of room leaves the rest to the others. It eases as a yaw
 and a pitch against the character's up, so a neck that cannot pitch still turns all the way to what is above and aside. What is
-right behind is looked at over the shoulder the head is already turned to. A reach that is too far stretches the limb toward it.
+right behind is looked at over the shoulder the head is already turned to, and what is straight overhead without turning round. A reach that is too far stretches the limb toward it.
 
 **Easing.** `anim.goal.plant_seconds`, `reach_seconds` and `look_seconds` say how long most of a change takes, in the
 character's own time: one that is slowed eases slowly, and one that is stopped not at all. Ground that a foot has is kept in the
 world while the character moves over it, so when the capsule climbs a step in one tick the hips follow over several. A hand
 follows a point that moves, but what moves farther in a tick than the whole limb in `reach_seconds` (a goal moved by an
 update, or a place seen through an opening giving way to the direct one) has jumped, and the rest of the way is eased.
+That is measured from the character, so one who runs past a fixed point trails it: an arm of 0.6 m keeps up to 4 m/s.
 
 **What is kept.** `PosedLimbs`, on each rig whose anatomy has limbs, holds how far each limb has come. All of it is in the rig's own
 space, so a crossing or a teleport needs nothing done to it. It is neither saved nor sent. A loaded or late
@@ -248,9 +249,10 @@ Of a character's body only the goals of its limbs are sent, and each machine mov
 makes the parts of its own copy of a character from its own pose, and the authority's are the ones that decide a strike. A client's pose follows the replicated facts, so its parts are near the authority's and not
 the same. On one machine they are the same for any number of workers, with a window or without.
 
-A client predicts `anim.look` and `anim.reach` for the character it owns by holding the goal in its own `LimbGoals`, which the
-authority's next change to the component replaces whole. A goal the authority has is in that change. One it never takes is
-let go with the lease that held it, as when the authority refuses the ability that asked.
+A client predicts `anim.look` and `anim.reach` for the character it owns by holding the goal in its own `LimbGoals`. What the
+authority changes there overwrites the same fields of the client's. A goal the authority never takes is let go with the lease
+that held it, as when the authority refuses the ability that asked. A goal the client let go of and the authority still holds
+is not sent again (`docs/deferred.md`, "A limb's goal the owner let go of too soon").
 
 ## Looking at it
 

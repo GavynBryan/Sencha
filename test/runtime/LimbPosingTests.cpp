@@ -156,6 +156,18 @@ TEST(LimbPosing, ATargetPassingBehindDoesNotFlipTheHead)
     }
 }
 
+TEST(LimbPosing, ATargetWanderingOverheadDoesNotTurnTheHeadRound)
+{
+    Posed walker;
+    for (const float yaw : { 10.0f, 170.0f, -120.0f, 60.0f })
+    {
+        walker.LookAt(yaw, 85.0f);
+        walker.Tick(60);
+        EXPECT_NEAR(walker.Looking().first, 0.0f, 5.0f) << yaw;
+        EXPECT_GT(walker.Looking().second, 25.0f) << yaw;
+    }
+}
+
 // An update of a reach, or a place seen through an opening giving way to the direct one, moves the same goal.
 TEST(LimbPosing, AHandDoesNotJumpWhenItsGoalIsMoved)
 {
