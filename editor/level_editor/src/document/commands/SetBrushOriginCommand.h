@@ -3,7 +3,7 @@
 #include "commands/ICommand.h"
 #include "brush/BrushRecord.h"
 #include "brush/FaceMaterial.h"
-#include "document/EditorScene.h"
+#include "document/EntityByIdentity.h"
 
 #include <math/geometry/3d/Transform3d.h>
 
@@ -22,7 +22,7 @@ class SetBrushOriginCommand : public ICommand
 public:
     struct Child
     {
-        EntityId    Entity;
+        EntityByIdentity Edited;
         Transform3f Before; // local
         Transform3f After;
     };
@@ -30,29 +30,29 @@ public:
     SetBrushOriginCommand(EditorScene& scene, EntityId entity,
                           Transform3f beforeTransform, Transform3f afterTransform,
                           BrushRecord before, BrushRecord after, std::vector<Child> children)
-        : Scene(scene), Entity(entity)
+        : Scene(scene), Edited(scene, entity)
         , BeforeTransform(beforeTransform), AfterTransform(afterTransform)
         , Before(std::move(before)), After(std::move(after)), Children(std::move(children)) {}
 
     void Execute() override
     {
-        Scene.SetWorldTransform(Entity, AfterTransform);
-        Scene.SetBrushRecord(Entity, After);
+        Scene.SetWorldTransform(Edited.Live(), AfterTransform);
+        Scene.SetBrushRecord(Edited.Live(), After);
         for (const Child& child : Children)
-            Scene.SetTransform(child.Entity, child.After);
+            Scene.SetTransform(child.Edited.Live(), child.After);
     }
 
     void Undo() override
     {
-        Scene.SetWorldTransform(Entity, BeforeTransform);
-        Scene.SetBrushRecord(Entity, Before);
+        Scene.SetWorldTransform(Edited.Live(), BeforeTransform);
+        Scene.SetBrushRecord(Edited.Live(), Before);
         for (const Child& child : Children)
-            Scene.SetTransform(child.Entity, child.Before);
+            Scene.SetTransform(child.Edited.Live(), child.Before);
     }
 
 private:
     EditorScene& Scene;
-    EntityId Entity;
+    EntityByIdentity Edited;
     Transform3f BeforeTransform;
     Transform3f AfterTransform;
     BrushRecord Before;
@@ -96,7 +96,7 @@ private:
     for (EntityId child : scene.ChildrenOf(entity))
         if (const Transform3f* local = scene.TryGetLocalTransform(child))
         {
-            children.push_back({ child, *local, *local });
+            children.push_back({ EntityByIdentity(scene, child), *local, *local });
             children.back().After.Position += localShift;
         }
 

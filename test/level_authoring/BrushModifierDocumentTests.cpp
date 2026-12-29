@@ -148,7 +148,7 @@ TEST_F(BrushModifierDocumentTest, ABrushWithoutModifiersSavesExactlyAsBefore)
 TEST_F(BrushModifierDocumentTest, StackEditCommandUndoesAndRedoesOnlyItself)
 {
     const EntityId brush = Scene.CreateBrush({}, { 1, 1, 1 });
-    auto edit = MakeEditBrushModifiersCommand(brush, {}, { Array(4, { 3, 0, 0 }) }, Scene, Document);
+    auto edit = MakeEditBrushModifiersCommand(brush, {}, { Array(4, { 3, 0, 0 }) }, Document);
     edit->Execute();
     EXPECT_EQ(PieceCount(Scene, brush), 4u);
 

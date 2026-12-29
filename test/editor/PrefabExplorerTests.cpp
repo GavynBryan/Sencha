@@ -43,6 +43,7 @@ TEST_F(PrefabExplorerTest, OffersSceneSourcesButNotTheLevelBeingEdited)
     ASSERT_EQ(info.Accepts.size(), 1u);
     EXPECT_EQ(info.Accepts.front().Extension, ".sscene");
     EXPECT_TRUE(info.Withheld.empty()) << "an unsaved level is no file to withhold";
+    EXPECT_TRUE(info.WithholdsAbstract) << "what cannot be placed is not offered";
 
     const std::filesystem::path root = std::filesystem::temp_directory_path() /
                                        ("sencha_prefab_explorer_" + std::to_string(std::random_device{}()));

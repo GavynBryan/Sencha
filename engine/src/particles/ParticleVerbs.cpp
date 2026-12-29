@@ -19,6 +19,22 @@ AssetLease HoldEffect(const World& world, const AssetRef& effect)
     IAssetStore* effects = stores != nullptr ? stores->Find(AssetType::Data, AssetArity::Single) : nullptr;
     return effects != nullptr ? effects->TryAcquireLease(effect.Path) : AssetLease{};
 }
+
+bool FiniteAnchor(std::optional<Vec3d> position, std::optional<Vec3d> rotation, std::optional<Vec3d> withoutSocket)
+{
+    const auto finite = [](const std::optional<Vec3d>& value) { return !value.has_value() || IsFinite(*value); };
+    return finite(position) && finite(rotation) && finite(withoutSocket);
+}
+
+ParticleAnchor AnchorOf(EntityId target, std::optional<std::string_view> socket, std::optional<Vec3d> position,
+                        std::optional<Vec3d> rotation, std::optional<Vec3d> withoutSocket)
+{
+    return { .Entity = target,
+             .Socket = std::string(socket.value_or("")),
+             .Offset = Transform3f(position.value_or(Vec3d::Zero()),
+                                   Quatf::FromPitchYawRollDegrees(rotation.value_or(Vec3d::Zero())), Vec3d::One()),
+             .WithoutSocket = withoutSocket };
+}
 } // namespace
 
 VerbAdmission ParticleOperations::Emit(const VerbInvocation& invocation, AuthoredDataRef effect, Vec3d point,
@@ -47,60 +63,92 @@ VerbAdmission ParticleOperations::Emit(const VerbInvocation& invocation, Authore
                                                                               : VerbAdmission::QueueFull;
 }
 
-VerbAdmission ParticleOperations::Attach(const VerbInvocation& invocation, AuthoredDataRef effect, EntityId target,
+VerbAdmission ParticleOperations::EmitOn(const VerbInvocation&, AuthoredDataRef effect, EntityId target,
                                          std::optional<std::string_view> socket, std::optional<Vec3d> position,
-                                         std::optional<Vec3d> rotation, ParticleSimulationSpace space,
-                                         ParticleEndPolicy onRelease, ParticleEndPolicy onTargetLost,
-                                         std::int64_t seed, std::optional<Vec3d> color)
+                                         std::optional<Vec3d> rotation, std::optional<Vec3d> withoutSocket,
+                                         ParticleSimulationSpace space, std::int64_t seed, float scale,
+                                         std::optional<Vec3d> color)
 {
     ParticleRuntime* runtime = Entities->TryGetResource<ParticleRuntime>();
-    const VerbAdmission admission = Hold(runtime, invocation.Owner, effect, target, socket.value_or(""),
-                                         position.value_or(Vec3d::Zero()), rotation.value_or(Vec3d::Zero()), space,
-                                         onRelease, onTargetLost, seed, color.value_or(Vec3d::One()));
+    if (runtime == nullptr)
+        return VerbAdmission::Unavailable;
+    if (!FiniteAnchor(position, rotation, withoutSocket))
+        return VerbAdmission::InvalidArguments;
+    ParticleSpawnRequest request{ .Effect = {},
+                                  .Seed = static_cast<std::uint64_t>(seed),
+                                  .Scale = scale,
+                                  .Color = color.value_or(Vec3d::One()),
+                                  .Kind = ParticleInstanceKind::Transient,
+                                  .Space = space,
+                                  .Anchor = AnchorOf(target, socket, position, rotation, withoutSocket) };
+    const ParticleEffect* played = nullptr;
+    if (const VerbAdmission followable = Followable(effect, request, played); followable != VerbAdmission::Accepted)
+        return followable;
+    if (played->Endless)
+        return VerbAdmission::Refused;
+    return runtime->Enqueue(request, HoldEffect(*Entities, *effect.Reference)) ? VerbAdmission::Accepted
+                                                                              : VerbAdmission::QueueFull;
+}
+
+VerbAdmission ParticleOperations::Attach(const VerbInvocation& invocation, AuthoredDataRef effect, EntityId target,
+                                         std::optional<std::string_view> socket, std::optional<Vec3d> position,
+                                         std::optional<Vec3d> rotation, std::optional<Vec3d> withoutSocket,
+                                         ParticleSimulationSpace space, ParticleEndPolicy onRelease,
+                                         ParticleEndPolicy onTargetLost, std::int64_t seed,
+                                         std::optional<Vec3d> color)
+{
+    ParticleRuntime* runtime = Entities->TryGetResource<ParticleRuntime>();
+    if (runtime == nullptr)
+        return VerbAdmission::Unavailable;
+    const ParticleSpawnRequest request{ .Effect = {},
+                                        .Seed = static_cast<std::uint64_t>(seed),
+                                        .Color = color.value_or(Vec3d::One()),
+                                        .Kind = ParticleInstanceKind::Held,
+                                        .Space = space,
+                                        .OnRelease = onRelease,
+                                        .OnLost = onTargetLost,
+                                        .Holder = invocation.Owner,
+                                        .Anchor = AnchorOf(target, socket, position, rotation, withoutSocket) };
+    const VerbAdmission admission = FiniteAnchor(position, rotation, withoutSocket)
+                                        ? Hold(*runtime, effect, request)
+                                        : VerbAdmission::InvalidArguments;
     // A refused acquire holds nothing, including what this holder held before.
-    if (admission != VerbAdmission::Accepted && runtime != nullptr)
+    if (admission != VerbAdmission::Accepted)
         (void)runtime->Release(invocation.Owner, *Entities);
     return admission;
 }
 
-VerbAdmission ParticleOperations::Hold(ParticleRuntime* runtime, const LeaseOwner& holder, AuthoredDataRef effect,
-                                       EntityId target, std::string_view socket, Vec3d position, Vec3d rotation,
-                                       ParticleSimulationSpace space, ParticleEndPolicy onRelease,
-                                       ParticleEndPolicy onTargetLost, std::int64_t seed, Vec3d color)
+VerbAdmission ParticleOperations::Hold(ParticleRuntime& runtime, AuthoredDataRef effect, ParticleSpawnRequest request)
+{
+    const ParticleEffect* played = nullptr;
+    if (const VerbAdmission followable = Followable(effect, request, played); followable != VerbAdmission::Accepted)
+        return followable;
+    // Acquired again with the same arguments, as a late joiner's first sight is, it keeps playing.
+    if (runtime.Holds(request.Holder, request))
+        return VerbAdmission::Accepted;
+    (void)runtime.Release(request.Holder, *Entities);
+    return runtime.Enqueue(request, HoldEffect(*Entities, *effect.Reference)) ? VerbAdmission::Accepted
+                                                                             : VerbAdmission::QueueFull;
+}
+
+VerbAdmission ParticleOperations::Followable(AuthoredDataRef effect, ParticleSpawnRequest& request,
+                                             const ParticleEffect*& played) const
 {
     const DataAssetCache* effects = Verbs->GetDataAssets();
-    if (runtime == nullptr || effects == nullptr)
+    if (effects == nullptr)
         return VerbAdmission::Unavailable;
-    if (!IsFinite(position) || !IsFinite(rotation))
-        return VerbAdmission::InvalidArguments;
-    const DataAssetHandle handle = effects->Find(effect.Reference->Path);
-    const ParticleEffect* played = effects->TryGet<ParticleEffect>(handle, kParticleEffectType);
-    if (played == nullptr || !Entities->IsAlive(target))
+    request.Effect = effects->Find(effect.Reference->Path);
+    played = effects->TryGet<ParticleEffect>(request.Effect, kParticleEffectType);
+    const ParticleAnchor& anchor = request.Anchor;
+    if (played == nullptr || !Entities->IsAlive(anchor.Entity))
         return VerbAdmission::Refused;
     // Collision needs world space.
-    if (played->Collides && space == ParticleSimulationSpace::Local)
+    if (played->Collides && request.Space == ParticleSimulationSpace::Local)
         return VerbAdmission::Refused;
-    if (!socket.empty() && !PresentedSocketPose(*Entities, target, socket, 0.0).has_value())
+    if (!anchor.Socket.empty() && !anchor.WithoutSocket.has_value()
+        && !PresentedSocketPose(*Entities, anchor.Entity, anchor.Socket, 0.0).has_value())
         return VerbAdmission::Refused;
-    const ParticleSpawnRequest request{
-        .Effect = handle,
-        .Seed = static_cast<std::uint64_t>(seed),
-        .Color = color,
-        .Kind = ParticleInstanceKind::Held,
-        .Space = space,
-        .OnRelease = onRelease,
-        .OnLost = onTargetLost,
-        .Holder = holder,
-        .Anchor = { .Entity = target,
-                    .Socket = std::string(socket),
-                    .Offset = Transform3f(position, Quatf::FromPitchYawRollDegrees(rotation), Vec3d::One()) },
-    };
-    // Acquired again with the same arguments, as a late joiner's first sight is, it keeps playing.
-    if (runtime->Holds(holder, request))
-        return VerbAdmission::Accepted;
-    (void)runtime->Release(holder, *Entities);
-    return runtime->Enqueue(request, HoldEffect(*Entities, *effect.Reference)) ? VerbAdmission::Accepted
-                                                                              : VerbAdmission::QueueFull;
+    return VerbAdmission::Accepted;
 }
 
 VerbAdmission ParticleOperations::EndAttach(const VerbInvocation& invocation)

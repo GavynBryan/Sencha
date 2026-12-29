@@ -250,6 +250,7 @@ namespace
                 continue;
             // The owner's own answer is newer than anything that could come back
             // to them, so sending it would only overwrite it with a stale one.
+            // An introduction is the exception: ReplicationShownFields.
             if (field.OwnerLocal && forOwner)
                 continue;
             visible |= (std::uint64_t{ 1 } << i);
@@ -804,25 +805,40 @@ std::uint64_t ReplicationVisibleElementRuns(const ReplicatedList& list, bool for
     return VisibleRuns(list.Fields, forOwner);
 }
 
-std::uint64_t ReplicationStageDefaults(const ReplicatedComponent& component, bool forOwner, std::span<std::byte> head)
+std::uint64_t ReplicationShownFields(const ReplicatedComponent& component, bool forOwner, bool introduces)
 {
-    const std::uint64_t visible = VisibleRuns(component.Fields, forOwner);
+    std::uint64_t shown = ReplicationVisibleFields(component, forOwner);
+    for (std::size_t run = 0; forOwner && introduces && run < component.Fields.size(); ++run)
+        if (component.Fields[run].OwnerLocal)
+            shown |= std::uint64_t{ 1 } << run;
+    return shown;
+}
+
+void ReplicationCopyRuns(const ReplicatedComponent& component, std::uint64_t runs, std::span<const std::byte> from,
+                         std::span<std::byte> to)
+{
     for (std::size_t run = 0; run < component.Fields.size(); ++run)
     {
         const ReplicatedField& field = component.Fields[run];
-        if ((visible & (std::uint64_t{ 1 } << run)) != 0)
-            std::memcpy(head.data() + field.Offset, component.WireDefault.data() + field.Offset,
-                        field.Size * field.Count);
+        if ((runs & (std::uint64_t{ 1 } << run)) != 0)
+            std::memcpy(to.data() + field.Offset, from.data() + field.Offset, field.Size * field.Count);
     }
-    return visible;
 }
 
-void ReplicationStageDefaults(const ReplicatedComponent& component, bool forOwner, ReplicationImage& image)
+std::uint64_t ReplicationStageDefaults(const ReplicatedComponent& component, std::uint64_t shown,
+                                       std::span<std::byte> head)
+{
+    const std::uint64_t runs = shown & RunMask(component.Fields.size());
+    ReplicationCopyRuns(component, runs, component.WireDefault, head);
+    return runs;
+}
+
+void ReplicationStageDefaults(const ReplicatedComponent& component, std::uint64_t shown, ReplicationImage& image)
 {
     for (std::size_t list = 0; list < component.Lists.size(); ++list)
-        if (VisibleRuns(component.Lists[list].Fields, forOwner) != 0)
+        if ((shown & ListBit(component, list)) != 0)
             (void)image.ResizeElements(list, 0);
-    (void)ReplicationStageDefaults(component, forOwner, image.Head());
+    (void)ReplicationStageDefaults(component, shown, image.Head());
 }
 
 bool ReplicationEncodeComponent(const ReplicatedComponent& component,

@@ -44,6 +44,8 @@ struct ShelfPick
     std::vector<std::string> Only = {};
     std::string Current = {};
     std::vector<std::string> Withheld = {};
+    // Leaves out the files that are only ever extended or included.
+    bool WithholdsAbstract = false;
     // Choosing nothing is a choice: a field cleared.
     bool OffersNone = false;
     // `assetPath`, empty for none, picked or committed to.

@@ -92,16 +92,25 @@ struct SceneFragmentInclude
     std::string Fragment; // asset://....sscene
     AssetId FragmentId{};
     PersistentEntityId Onto{};
+
+    friend bool operator==(const SceneFragmentInclude&, const SceneFragmentInclude&) = default;
 };
 
-struct SceneSourceDocument
+// What a scene says it is built from, and whether it is only there to be built from.
+struct SceneEnvelope
+{
+    std::string Extends;
+    AssetId ExtendsId{};
+    std::vector<SceneFragmentInclude> Includes{};
+    bool Abstract = false;
+
+    friend bool operator==(const SceneEnvelope&, const SceneEnvelope&) = default;
+};
+
+struct SceneSourceDocument : SceneEnvelope
 {
     static constexpr std::uint32_t Version = 3;
 
-    std::string Extends;
-    AssetId ExtendsId{};
-    std::vector<SceneFragmentInclude> Includes;
-    bool Abstract = false;
     std::vector<std::pair<PersistentEntityId, Json5Value>> InheritedPatches;
 
     std::vector<SceneSourceEntity> Entities;

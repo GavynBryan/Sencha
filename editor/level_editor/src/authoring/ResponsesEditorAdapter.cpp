@@ -574,11 +574,11 @@ private:
     {
         if (JsonStringify(after) == JsonStringify(before))
             return PropertyEditResult::Unchanged;
-        World* world = &context.Scene.GetRegistry().Components;
-        const EntityId entity = context.Entity;
-        context.Commands.Execute(std::make_unique<ValueCommand<JsonValue>>(
-            before, std::move(after),
-            [world, entity](const JsonValue& bindings) { (void)SetResponseBindings(*world, entity, bindings); },
+        context.Commands.Execute(MakeEntityValueCommand(
+            context.Entity, before, std::move(after),
+            [](EditorScene& scene, EntityId entity, const JsonValue& bindings) {
+                (void)SetResponseBindings(scene.GetRegistry().Components, entity, bindings);
+            },
             context.Document));
         return PropertyEditResult::Applied;
     }

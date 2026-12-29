@@ -4980,6 +4980,27 @@ given seconds of the agent's own time, and `TargetAim` turns in it. No save, wir
 
 ## v287
 
+**A turn the authority makes reaches the owner.** `FaceYaw` (`controller/Aim.h`) is a relocation in place and answers
+its `RelocationOutcome`, so the turn advances the serial and is recorded in `RelocationTurns`
+([relocation.md](../gameplay/relocation.md), "A turn in place"). `ReplicationStageDefaults` takes the runs to stage
+instead of whether the peer owns the entity; `ReplicationShownFields` names the runs an introduction shows, an
+owner's owner-local runs among them, and `ReplicationCopyRuns` copies runs between component heads.
+
+Protocol 28: an introduction to an entity's owner carries its owner-local runs (networking.md, section 6.3). No save or
+cooked format changes.
+
+## v288
+
+**A particle effect can play once on an entity.** `vfx.emit_on` (`ParticleOperations::EmitOn`) plays a finite effect
+on a target, or one of its sockets, until it ends by itself; it is a transient instance with an anchor. What is placed each
+frame is now a held or placed instance, as before, or a transient one whose `ParticleAnchor::Entity` is set
+(`ParticleRuntime::IsPlacedEachFrame`).
+`ParticleAnchor` gains `WithoutSocket`, and `vfx.attach` takes `without_socket` after `rotation`: where on the target to
+play while its rig lacks the socket. `vfx.emit_on` takes `color` last, as the other two do. No save, wire, scene or cooked
+format changes.
+
+## v289
+
 **A client's input runs on the tick it names.** `NetPeerCommandBuffer` is no longer a queue: `Take(tick)` replaces `Next`,
 `RanThrough` `ConsumedThrough`, and `LeastLead`, `FilledTicks` and `LateRecords` say how the input arrives. Its depth target,
 and `PeerCommandRuntime`'s, are gone, and so is `AckFor`. `NetClientClock` replaces `NetTickEstimator`: ticks are commanded one
@@ -4987,7 +5008,7 @@ by one, and `Pace` keeps them early enough through `RuntimeFrameLoop::SetClockPa
 `AuthorityTickOf` on a client is the newest authority tick it has heard of, without the flight time it used to add, so what
 animates of others starts with the snapshot that brought it. `ClientPrediction` counts the corrections over a centimetre and
 keeps the worst. `net.command_slack` is how many ticks early a client's input should come, at most eight. The network protocol
-is version 28. No save, scene or cooked format changes. A game that uses only `RegisterNetSystems` changes nothing.
+is version 29. No save, scene or cooked format changes. A game that uses only `RegisterNetSystems` changes nothing.
 
 **A client's pawn reads this machine's devices.** Since 2026-09-06 it had no input source, so a client simulated its own pawn
 without its player's input. `SessionParticipantProjection` gives it one as the client takes control and takes it back

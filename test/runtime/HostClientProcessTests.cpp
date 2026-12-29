@@ -521,8 +521,8 @@ namespace
         void PreSimulate(PreSimulateContext& ctx)
         {
             const bool forward = Ticks / 45 % 2 == 0;
-            Hold(ctx.Input, SDL_SCANCODE_W, forward);
-            Hold(ctx.Input, SDL_SCANCODE_S, !forward);
+            ctx.Input.SetButton({ InputControlSource::Key, SDL_SCANCODE_W }, forward);
+            ctx.Input.SetButton({ InputControlSource::Key, SDL_SCANCODE_S }, !forward);
         }
 
         void PostFixed(PostFixedContext& ctx)
@@ -540,13 +540,6 @@ namespace
             Felt = prediction.FeltResets() - FeltBefore;
             if (Ticks == kSettleTicks + kWalkTicks)
                 Host->RequestExit();
-        }
-
-    private:
-        static void Hold(InputFrame& input, std::size_t key, bool held)
-        {
-            const std::uint64_t bit = std::uint64_t{ 1 } << (key % 64);
-            input.KeyHeld[key / 64] = held ? input.KeyHeld[key / 64] | bit : input.KeyHeld[key / 64] & ~bit;
         }
     };
 }

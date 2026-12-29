@@ -31,6 +31,9 @@
 [[nodiscard]] PropertyNode VectorProperty(std::string key, std::string label, std::span<const double> values,
                                           std::string tooltip = {});
 
+// Says `first` before what the property's tooltip says already.
+void LeadTooltip(PropertyNode& property, std::string_view first);
+
 [[nodiscard]] std::optional<std::size_t> ParseChoice(std::string_view value, std::span<const std::string_view> options);
 // A number as properties write it.
 [[nodiscard]] std::string NumberText(double value);

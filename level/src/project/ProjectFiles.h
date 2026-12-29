@@ -26,6 +26,8 @@ struct ProjectFile
     std::string Extension = {};
     // A data asset's "type"; empty for every other file.
     std::string Subtype = {};
+    // It says it is only ever extended or included.
+    bool Abstract = false;
     std::uintmax_t Size = 0;
     std::filesystem::file_time_type Modified{};
 };

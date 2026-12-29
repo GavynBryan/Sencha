@@ -31,6 +31,21 @@ std::string EditorDocument::PlaceInProject() const
     return asset.empty() ? std::string(GetDisplayName()) : std::string(ContentRelativePath(asset));
 }
 
+void EditorDocument::SetEnvelope(const SceneEnvelope& envelope)
+{
+    const bool composesAlike = envelope.Extends == Retained_.Extends && envelope.Includes == Retained_.Includes;
+    Projection.Harvest();
+    static_cast<SceneEnvelope&>(Retained_) = envelope;
+    if (!composesAlike)
+        Projection.Rebuild();
+    MarkDirty();
+}
+
+bool EditorDocument::CanBuildFrom(const SceneEnvelope& candidate, std::string& error)
+{
+    return Projection.CanBuildFrom(candidate, SourceAssetPath(), error);
+}
+
 bool EditorDocument::CanPlaceSceneSource(std::string_view source, std::string* error)
 {
     std::string why;

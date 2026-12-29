@@ -141,6 +141,7 @@ void ExplorerPanel::Show(std::string id)
                                    .Accepts = info.Accepts,
                                    .Current = info.Current,
                                    .Withheld = info.Withheld,
+                                   .WithholdsAbstract = info.WithholdsAbstract,
                                    .Choose = [this, id](const std::string& path, bool commit) {
                                        if (IWorkspace* workspace = Host.Workspaces.ActiveIn(Host.Presentation))
                                            if (ExplorerTable* explorers = workspace->Explorers())

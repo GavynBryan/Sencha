@@ -652,7 +652,8 @@ no migration; this list is what each version changed.
 | 25 | A level's dynamic bodies are sent, and which body a carrier holds (`BodyCarry`). |
 | 26 | A cue, a pulse, a phase that presents something and a relayed cosmetic verb say which way what they show falls, where that is turned (section 7.5). |
 | 27 | A record says of each cue of its pulses how often it was given, where, and which way things fall there, and no longer how often it pulsed. |
-| 28 | A snapshot says how many ticks early its client's input has been. The echoed cookie carries when it was sent, and the accept returns it. |
+| 28 | An introduction to an entity's owner carries its owner-local runs, which the owner takes where the record first binds it to the entity (section 6.3). |
+| 29 | A snapshot says how many ticks early its client's input has been. The echoed cookie carries when it was sent, and the accept returns it. |
 
 ---
 
@@ -869,11 +870,19 @@ record from before the authority forgot the entity did.
   carries one. The first bit took the place of the authored-identity bit, so a
   delta costs what it did, and an introduction costs two bits and one a component.
 - *What the receiver leaves alone.* A local field, and a run this peer may not
-  see: an owner-only one on another peer's machine, the owner's own aim on the
-  owner's. Those keep what the prefab or the level file gave them, until an
-  ownership move shows them. One exception: a translated component of a prefab
-  spawn is staged before the prefab's body exists, so its hidden runs arrive at
-  their defaults.
+  see: an owner-only one on another peer's machine. Those keep what the prefab or
+  the level file gave them, until an ownership move shows them. One exception: a
+  translated component of a prefab spawn is staged before the prefab's body
+  exists, so its hidden runs arrive at their defaults.
+- *The owner's own runs.* An owner-local run, the owner's aim, is not sent to the
+  owner, whose own answer is newer than anything that could come back. Until the
+  owner is bound to the entity it has no answer, so an introduction to the owner
+  carries those runs as well (`ReplicationShownFields`), and the record that
+  makes the component there, or binds the level file's copy, starts it from the
+  authority's: a pawn the authority turned to face its start before the owner
+  ever saw it is seen facing that way. An owner already bound to the entity keeps
+  its own over them, as it does when the component is introduced again while its
+  acknowledgement is on the way.
 - *What is at its default.* A run whose bytes, at wire precision, never left it
   since the authority first saw the component. Its stamp is zero, and it is never
   sent. One that left and came back is stamped, and is sent.
@@ -1631,6 +1640,20 @@ the owner and derived from `NetOwner`.
   ring, a serial advanced with no turn recorded, counts as no turn. That is
   right for a placement, which turns nothing.
 
+**A turn the authority makes.** The authority turns a pawn to face a way with
+`FaceYaw` (`controller/Aim.h`): at a spawn on a turned start, and in
+`pawn.return_to_start`. That is a relocation in place (`docs/gameplay/relocation.md`,
+"A turn in place"), so it reaches the owner and its commands as a crossing's turn
+does, with no message of its own. Its serial is recorded in `RelocationTurns` with
+what it turned the aim by. A command taken before the owner heard of it names an
+older serial, and the authority turns that command's aim by the difference, so it
+does not turn the pawn back. The owner's next reconcile finds the turn in the
+authority's ring and not in its own, and turns its aim by it once (the facing
+correction above); what the player turned meanwhile is kept on both machines. A
+turn made before the pawn is owned, as a spawn's is, comes before the ring's floor.
+The owner never held the aim it turned, and takes the aim the introduction carries
+instead (section 6.3).
+
 Protocol 23 gave each entry the bit that tells an owner's view whether to come upright from it. Protocol 16 gave the ring its second rotation. Protocol 15 moved the ring from yaws to rotations, so
 a tilted crossing needs nothing
 of its own. Protocol 13 added the serial: each record carries a presence bit, and
@@ -2060,8 +2083,8 @@ that is not disagreement:
   that carried each one. Anything coarser will fire constantly under budget
   pressure and be turned off, which is worse than not having it.
 - **Exclude owner-gated fields.** Owner-only fields are never sent to non-owners
-  and owner-local fields are never sent to owners, so both sides are correct to
-  disagree about them. Fold only what the peer being compared against was
+  and owner-local fields reach an owner only in the record that makes them there,
+  so both sides are correct to disagree about them. Fold only what the peer being compared against was
   actually eligible to receive: `ReplicationVisibleFields` already answers this
   per component per peer, so the fold takes the same mask the writer did.
 
