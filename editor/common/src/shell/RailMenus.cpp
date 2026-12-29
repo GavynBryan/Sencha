@@ -14,6 +14,7 @@
 
 #include <platform/SdlWindow.h>
 #include <ui/UiAction.h>
+#include <ui/UiKeys.h>
 #include <ui/UiService.h>
 
 #include <algorithm>
@@ -57,12 +58,14 @@ void RailMenus::Declare(ScreenModel& model)
     Rises = model.Property("popover_rises", UiValue(false));
     Top = model.Property("popover_top", UiValue(std::string("auto")));
     Filters = model.Property("popover_filters", UiValue(false));
+    FilterText = model.EditableProperty("popover_filter", UiValue(std::string{}));
     FilterHint = model.Property("popover_filter_hint", UiValue(std::string{}));
     Tallest = model.Property("popover_tallest", UiValue(std::string("none")));
     Entries = model.Rows("entries");
     PopoverAction = model.Action("shell_popover");
     ChooseAction = model.Action("shell_choose");
     FilterAction = model.Action("shell_popover_filter");
+    FilterKeyAction = model.Action("shell_popover_key");
 }
 
 bool RailMenus::Handle(const UiAction& action)
@@ -80,6 +83,12 @@ bool RailMenus::Handle(const UiAction& action)
         Choose(argument);
     else if (action.Id == FilterAction)
         ChoicesFilter = argument;
+    else if (action.Id == FilterKeyAction)
+    {
+        // A field that is typed into takes every key, Escape among them.
+        if (UiKeyFromEvent(action.Arg(0).AsInt()) == UiKey::Escape)
+            Show(Popover::None);
+    }
     else
         return false;
     return true;
@@ -115,6 +124,7 @@ void RailMenus::ShowChoices(SheetPoint at, PropertyVerb verb)
     ChoicesAt = at;
     Choosing = std::move(verb);
     ChoicesFilter.clear();
+    (void)Host.Ui.SetValue(Screen, FilterText, UiValue(std::string{}));
 }
 
 bool RailMenus::Closed(TransientSurfaces::Id id)

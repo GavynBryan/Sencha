@@ -385,8 +385,8 @@
 19	engine/src/spatial/candidates/CandidateEvaluator.cpp	CandidateEvaluator::FillTrace
 20	engine/src/spatial/candidates/measures/CrowdingMeasure.cpp	candidate_operation::MeasureCrowding
 24	engine/src/spatial/candidates/measures/RouteVisibilityMeasure.cpp	candidate_operation::MeasureRouteVisibility
-18	engine/src/ui/UiRuntime.cpp	UiRuntime::OpenScreen
-23	engine/src/ui/UiRuntime.cpp	UiRuntime::RebuildScreen
+17	engine/src/ui/UiRuntime.cpp	UiRuntime::OpenScreen
+22	engine/src/ui/UiRuntime.cpp	UiRuntime::RebuildScreen
 60	engine/src/ui/UiRuntimeInput.cpp	UiRuntime::ProcessPlatformEvent
 16	engine/src/ui/UiRuntimeModel.cpp	UiRuntime::BuildModel
 16	engine/src/ui/UiVerbBindings.cpp	UiVerbBindings::Compile
