@@ -48,7 +48,7 @@
 35	editor/animation_editor/src/authoring/AnimationRigRecipe.cpp	PlanAnimationRig
 25	editor/animation_editor/src/authoring/AnimationRootMotionProperties.cpp	AnimationRootMotionProperties::Nodes
 27	editor/animation_editor/src/authoring/AnimationRuleProperties.cpp	AnimationRuleProperties::Act
-25	editor/animation_editor/src/authoring/AnimationRuleProperties.cpp	AnimationRuleProperties::BehaviorNodes
+22	editor/animation_editor/src/authoring/AnimationRuleProperties.cpp	AnimationRuleProperties::BehaviorNodes
 20	editor/animation_editor/src/authoring/AnimationRuleProperties.cpp	AnimationRuleProperties::TickSource::Nodes
 64	editor/animation_editor/src/authoring/AnimationScenario.cpp	ReadAnimationScenario
 28	editor/animation_editor/src/authoring/AnimationScenario.cpp	Reader::Action
@@ -188,11 +188,10 @@
 33	engine/src/abilities/AbilitySystem.cpp	RunAbilityPass
 26	engine/src/abilities/AbilitySystem.cpp	SyncEffectGrants
 17	engine/src/anim/AnimBehaviorBinding.cpp	AnimRigBinder::BindBlendOverrides
-50	engine/src/anim/AnimBehaviorSet.cpp	Compile
+40	engine/src/anim/AnimBehaviorSet.cpp	Compile
 30	engine/src/anim/AnimBlendspaceData.cpp	Compile
 19	engine/src/anim/AnimContentSystem.cpp	AnimContentSystem::ResolveImpl
 39	engine/src/anim/AnimContentSystem.cpp	AnimLayerDrivingRequest
-16	engine/src/anim/AnimContentSystem.cpp	DecideLayerInstance
 16	engine/src/anim/AnimContentSystem.cpp	NoteAnimRequestOutcomes
 19	engine/src/anim/AnimDecisionLog.cpp	AnimChangeReasonName
 24	engine/src/anim/AnimDecisionLog.cpp	AnimDecisionCauseName
