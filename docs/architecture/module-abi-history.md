@@ -4999,7 +4999,19 @@ frame is now a held or placed instance, as before, or a transient one whose `Par
 play while its rig lacks the socket. `vfx.emit_on` takes `color` last, as the other two do. No save, wire, scene or cooked
 format changes.
 
-## v291
+## v289
+
+**A rigid body falls by its own gravity frame.** `BodyDesc` gains `Up`, before `GravityScale`.
+`PhysicsWorld::SetBodyGravity(id, scale, up)` replaces `SetGravityScale`, and `GetUp`, `GetFallAcceleration` and
+`OwnUpCount` are new. A body with a `GravityFrame`, or whose root has one, falls along that frame's up
+([rigid-bodies.md](../physics/rigid-bodies.md)), and a link that carries gravity gives one to a body that goes through.
+`RigidRelocation::PoseMapping` may be given with `GravityCarriedBy`, turned as `Mapping` is.
+
+A body in fluid is lifted by its gravity scale, where it was by the square of it. So one with a scale of 0.5 or 2 floats
+as high as one with 1, and one with a scale below zero, which falls up, is pressed down. `vehicle.lean` and
+`vehicle.flip_upright` go by the vehicle's own up. No save, wire, scene or cooked format changes.
+
+## v290
 
 **What a first use waited for is ready before it.** `NetPrefabSpawner::PrepareAhead` makes a prefab resident, and the
 host calls it for every prefab an ability names. A material's own shader builds only the pipelines its surfaces are

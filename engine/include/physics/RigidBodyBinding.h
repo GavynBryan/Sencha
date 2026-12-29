@@ -73,8 +73,8 @@ private:
     SceneState& EnsureState(World& world);
     [[nodiscard]] static Hands HandsNow(const World& world);
     void CollectColliders(const StoragePartitionSet& partitions);
-    void CollectChanged(const StoragePartitionSet& partitions);
-    void CollectChangedMoving(const StoragePartitionSet& partitions);
+    void CollectChanged(const World& world, const StoragePartitionSet& partitions);
+    void CollectChangedMoving(const World& world, const StoragePartitionSet& partitions);
     void MatchTouched(World& world);
     void MakeBody(const World& world, EntityId entity);
     void WakeBodiesOverlappingNewSolids();

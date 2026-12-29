@@ -1,5 +1,6 @@
 // What fluid does to the bodies in it: docs/physics/fluid-volumes.md, "What it does to a body".
 
+#include "../support/TurnedUps.h"
 #include "AuthoredJointScene.h"
 
 #include <physics/CollisionShapeCache.h>
@@ -96,6 +97,45 @@ TEST(Buoyancy, ABodyGravityDoesNotPullIsNotLifted)
     scene.Entities().TryGet<RigidBody>(crate)->GravityScale = 0.0f;
     scene.Tick(300);
     EXPECT_NEAR(scene.HeightOf(crate), -2.0f, 1e-3f);
+}
+
+// Its weight and its lift grow together.
+TEST(Buoyancy, HowHardGravityPullsItDoesNotChangeHowHighABodyFloats)
+{
+    for (const float scale : { 0.5f, 2.0f })
+    {
+        SCOPED_TRACE(scale);
+        FloatScene scene;
+        (void)scene.Pool();
+        const EntityId crate = scene.Afloat(2.0f, Vec3d(0.0f, -1.0f, 0.0f));
+        scene.Entities().TryGet<RigidBody>(crate)->GravityScale = scale;
+        scene.Tick(1200);
+        EXPECT_NEAR(scene.HeightOf(crate), FloatingHeight(2.0f), kBob);
+    }
+}
+
+// The surface is the World's, and the lift is against the way the body falls: sideways, for one whose up is a wall's.
+TEST(Buoyancy, OneThatFallsItsOwnWayIsLiftedAgainstThat)
+{
+    const struct { float Buoyancy; float Scale; float Fall; } crates[] = {
+        { 1.0f, 1.0f, 0.0f }, { 0.8f, 1.0f, 0.2f }, { 1.5f, 1.0f, -0.5f }, { 0.8f, 2.0f, 0.4f }, { 0.8f, 0.0f, 0.0f },
+        { 0.8f, -1.0f, -0.2f }, { 1.5f, -1.0f, 0.5f },
+    };
+    for (const auto& [buoyancy, scale, fall] : crates)
+    {
+        SCOPED_TRACE(std::to_string(buoyancy) + " at a scale of " + std::to_string(scale));
+        FloatScene scene;
+        (void)scene.Pool(FluidVolume{ .LinearDrag = 0.0f, .AngularDrag = 0.0f });
+        const EntityId crate = scene.Afloat(buoyancy, Vec3d(0.0f, -2.0f, 0.0f));
+        scene.Entities().TryGet<RigidBody>(crate)->GravityScale = scale;
+        scene.Entities().AddComponent<GravityFrame>(crate, GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f)));
+        // It falls until the sensors have found it.
+        scene.Tick(2);
+        scene.Simulation().SetLinearVelocity(scene.BodyOf(crate), Vec3d::Zero());
+        scene.Tick(30);
+        const Vec3d expected(9.81f * fall * 30.0f * FloatScene::kDt, 0.0f, 0.0f);
+        EXPECT_LT((scene.VelocityOf(crate) - expected).Magnitude(), 0.02f);
+    }
 }
 
 TEST(Buoyancy, AThingThatIsHeavierThanWaterFloatsInADenserFluid)

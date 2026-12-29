@@ -267,7 +267,7 @@ TEST(SharedBody, WhatRestsCostsNothingAndWhatMovesLessThanAKilobyteASecond)
     EXPECT_LT(each, 1000.0f);
 
     for (const auto& [here, there] : session.Counterpart)
-        session.Host.Simulation().SetGravityScale(session.Host.BodyOf(here), 1.0f);
+        session.Host.Simulation().SetBodyGravity(session.Host.BodyOf(here), 1.0f, Vec3d::Up());
     for (const auto& [here, there] : session.Counterpart)
         session.Host.Entities().TryGet<RigidBody>(here)->GravityScale = 1.0f;
     session.Run(600);

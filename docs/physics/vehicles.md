@@ -173,8 +173,8 @@ The wheels push on what they stand on.
 
 ## Gravity
 
-A vehicle falls with the world's gravity times its chassis's gravity scale, and upright, for `MaxLean`, is
-against that. Where nothing falls, in a world without gravity or with a scale of 0, nothing is upright and
+A vehicle falls as its chassis does, by the chassis's gravity scale and along its own up (`docs/physics/rigid-bodies.md`,
+"A body's own gravity"). Upright is against that, for `MaxLean`, `vehicle.lean` and `vehicle.flip_upright` alike. Where nothing falls, in a world without gravity or with a scale of 0, nothing is upright and
 `MaxLean` holds nothing.
 
 ## Saving one

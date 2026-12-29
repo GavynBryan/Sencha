@@ -27,7 +27,7 @@ struct RigidRelocation
     std::optional<Quatf> AimRotation{};
     // Given, each member's gravity goes through Mapping with it, and this is what is said to have done it. A root without
     // a gravity frame is given one when Mapping tilts its up off the World's. Nothing then changes in their own axes, so
-    // neither PoseMapping nor AimRotation is given.
+    // AimRotation is not given, and PoseMapping only to put the root elsewhere: its turn is Mapping's.
     std::optional<GravityFrameCause> GravityCarriedBy{};
     // Where in the fixed tick it crossed, 0 to 1; zero outside a tick.
     float TickFraction = 0.0f;
