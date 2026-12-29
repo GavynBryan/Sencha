@@ -15,8 +15,8 @@ template <typename Component>
 [[nodiscard]] std::optional<Component> AuthoredPrefabRoot(INetPrefabSpawner& prefabs, AssetId prefab, World& world,
                                                           LoggingProvider& logging)
 {
-    const std::optional<JsonValue> record = prefabs.RootComponent(prefab, ResolveComponentTypeId<Component>());
-    if (!record.has_value())
+    const JsonValue* const record = prefabs.RootComponent(prefab, ResolveComponentTypeId<Component>());
+    if (record == nullptr)
         return std::nullopt;
     SceneSerializationContext context(logging);
     JsonReadArchive archive(*record);

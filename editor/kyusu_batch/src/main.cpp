@@ -44,15 +44,16 @@ namespace
         "usage: kyusu_batch [--project <file.senchaproj>] (--level <file.sscene> | "
         "--world <file.sworld> [--zone <id or name>]) [--script <file>]\n"
         "       kyusu_batch --reference\n"
-        "       kyusu_batch --project <file.senchaproj> --cook [--profile <id>] [<scene or world>...]\n"
+        "       kyusu_batch --project <file.senchaproj> --cook [--profile <id>] [--game <module>] [<scene or world>...]\n"
         "       kyusu_batch --project <directory> (--upgrade-scenes | --check-scenes)\n"
-        "       kyusu_batch --project <file.senchaproj> --check-rehearsals\n"
+        "       kyusu_batch --project <file.senchaproj> --check-rehearsals [--game <module>]\n"
         "Runs one editor operation per line of the script (stdin without --script) and "
         "writes one line of JSON per answer to stdout. --reference prints every operation "
         "as markdown instead. --cook cooks what is out of date: the scenes a running game "
         "can ask for, then those named, such as levels/arena.sscene, or every world and "
         "every scene no world holds when none is. --profile names the cook profile to use "
-        "instead of the project's default. --upgrade-scenes rewrites every scene source beneath the "
+        "instead of the project's default. --game names the game module to load instead of the "
+        "project's, such as an optimised build's. --upgrade-scenes rewrites every scene source beneath the "
         "directory at the current format; --check-scenes lists those that are not and "
         "fails if there is one. --check-rehearsals runs every logic graph rehearsal the "
         "project keeps and fails if one no longer goes as it was kept.\n";
@@ -65,6 +66,7 @@ namespace
         std::string Zone;
         std::string Script;
         std::string Profile;
+        std::string Game;
         bool        Reference = false;
         bool        Cook = false;
         bool        UpgradeScenes = false;
@@ -81,7 +83,7 @@ namespace
     constexpr ValueFlag kValueFlags[] = {
         { "--project", &Options::Project }, { "--level", &Options::Level },   { "--world", &Options::World },
         { "--zone", &Options::Zone },       { "--script", &Options::Script },
-        { "--profile", &Options::Profile },
+        { "--profile", &Options::Profile }, { "--game", &Options::Game },
     };
 
     struct ModeFlag
@@ -115,11 +117,19 @@ namespace
         return true;
     }
 
+    bool LoadsGame(const Options& options)
+    {
+        return options.Cook || options.CheckRehearsals;
+    }
+
     // One mode at most. A mode opens no level; with none, the level or the world is opened.
     bool AreConsistent(const Options& options)
     {
         const auto modes = std::ranges::count_if(kModeFlags, [&](const ModeFlag& mode) { return options.*mode.On; });
-        if (modes > 1 || (!options.Cook && !(options.CookTargets.empty() && options.Profile.empty())))
+        const bool namesWhatToCook = !options.CookTargets.empty() || !options.Profile.empty();
+        if (modes > 1 || (namesWhatToCook && !options.Cook))
+            return false;
+        if (!options.Game.empty() && !LoadsGame(options))
             return false;
         if (modes == 1)
             return (options.Reference || !options.Project.empty()) && options.Level.empty() && options.World.empty()
@@ -147,10 +157,14 @@ namespace
     bool LoadProjectIfNamed(const Options& options, ProjectDescriptor& project)
     {
         std::string error;
-        if (options.Project.empty() || ProjectDescriptor::Load(options.Project, project, &error))
-            return true;
-        std::fprintf(stderr, "kyusu_batch: %s\n", error.c_str());
-        return false;
+        if (!options.Project.empty() && !ProjectDescriptor::Load(options.Project, project, &error))
+        {
+            std::fprintf(stderr, "kyusu_batch: %s\n", error.c_str());
+            return false;
+        }
+        if (!options.Game.empty())
+            project.GameModulePath = options.Game;
+        return true;
     }
 
     int RunCook(const Options& options, LoggingProvider& logging)

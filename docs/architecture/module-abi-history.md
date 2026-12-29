@@ -5017,7 +5017,21 @@ as high as one with 1, and one with a scale below zero, which falls up, is press
 text, but one that names a tag nothing declares in either is refused, as with any other tag field; it used to do nothing.
 `NamedIdVocabulary` gained `Keep`, last.
 
-## v292
+## v291
+
+**What a first use waited for is ready before it.** `NetPrefabSpawner::PrepareAhead` makes a prefab resident, and the
+host calls it for every prefab an ability names. A material's own shader builds only the pipelines its surfaces are
+drawn with (`OnDemandPipelines`), when the material comes and not when it is first in view.
+`INetPrefabSpawner::RootComponent` answers a pointer into the prefab's root, which is read once and again after a
+reload.
+
+A solid patch's shape is a `FluidSolidSlab`, whose points are shared; `FluidSolidTriangles` is gone.
+`CollisionShapeCache::BuildMesh` also takes triangles that share points. `BeamSpec` names its mesh and its material
+instead of holding them, so a held beam looks them up only when they change.
+
+No wire, save or cooked format changes.
+
+## v293
 
 **A projectile can be seen to leave its launcher's muzzle.** `Projectile` gains `muzzle_socket` and `joins_path_within`,
 both optional in a scene, and `ProjectileMuzzleSystem` draws children that inherit the root's `PresentationOffset` from
