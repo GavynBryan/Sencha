@@ -18,6 +18,7 @@
 #include <gtest/gtest.h>
 
 #include <limits>
+#include <optional>
 
 namespace
 {
@@ -393,6 +394,75 @@ TEST(ParticleAnchoring, AHeldEffectWhoseTargetIsDestroyedNeverFliesToTheOrigin)
     world.Content.ForEachParticle([&](const ParticleEmitterView&, std::size_t i) {
         EXPECT_NEAR(columns.PositionX[i], 7.0f, 1e-4f) << "nothing at the origin a dead entity's pose would read";
     });
+}
+
+TEST(ParticleAnchoring, AOneShotOnATargetFollowsItUntilItEndsByItself)
+{
+    AnchoredWorld world;
+    const EntityId target = world.Spawn(world.Attach(ZoneId{ 1 }), Vec3d::Zero());
+    ASSERT_TRUE(world.Runtime().Enqueue({ .Effect = world.Content.Add("asset://fx/f.sdata", kFinite), .Seed = 9,
+                                          .Anchor = { .Entity = target } }));
+    world.Frame(0.0);
+    ASSERT_EQ(world.Runtime().Started().size(), 1u);
+    const ParticleEffectHandle shot = world.Runtime().Started().front();
+    world.MoveTo(target, Vec3d(3.0f, 0.0f, 0.0f));
+    world.Frame(0.1);
+    EXPECT_FLOAT_EQ(world.Runtime().Find(shot)->Frame.Origin.X, 3.0f) << "placed at the target's drawn pose";
+    EXPECT_GT(world.Spawned(), 0u);
+    world.Frames(30);
+    EXPECT_FALSE(world.Runtime().Contains(shot)) << "its emission done and its particles gone, it retires";
+    EXPECT_TRUE(world.Entities().IsAlive(target));
+}
+
+TEST(ParticleAnchoring, AOneShotWhoseTargetIsDestroyedOrHiddenStopsWhereItWasDrawn)
+{
+    AnchoredWorld world;
+    const StoragePartitionId shown = world.Attach(ZoneId{ 1 });
+    const DataAssetHandle effect = world.Content.Add("asset://fx/f.sdata", kFinite);
+    const auto stopsAt = [&](EntityId target, const auto& lose) {
+        EXPECT_TRUE(world.Runtime().Enqueue({ .Effect = effect, .Seed = 9, .Anchor = { .Entity = target } }));
+        world.Frame(0.0);
+        const ParticleEffectHandle shot = world.Runtime().Started().front();
+        world.Frames(2);
+        lose(target);
+        world.Frames(2);
+        EXPECT_TRUE(world.Runtime().Contains(shot)) << "its particles live on";
+        EXPECT_FALSE(world.Runtime().Find(shot)->Anchor.Entity.IsValid()) << "it follows nothing now";
+        EXPECT_EQ(world.Spawned(), 0u) << "and spawns nothing more";
+        EXPECT_FLOAT_EQ(world.Runtime().Find(shot)->Frame.Origin.X, 5.0f);
+        world.Runtime().Clear();
+    };
+    stopsAt(world.Spawn(shown, Vec3d(5.0f, 0.0f, 0.0f)), [&](EntityId target) { world.Entities().DestroyEntity(target); });
+    const ZoneId hidden{ 2 };
+    const EntityId elsewhere = world.Spawn(world.Attach(hidden), Vec3d(5.0f, 0.0f, 0.0f));
+    stopsAt(elsewhere, [&](EntityId) { (void)world.Zones.RequestParticipation(hidden, Participation(false)); });
+}
+
+TEST(ParticleAnchoring, AnEffectOnASocketItsTargetLacksPlaysWhereItIsToldOrNotAtAll)
+{
+    AnchoredWorld world;
+    const EntityId target = world.Spawn(world.Attach(ZoneId{ 1 }), Vec3d(3.0f, 0.0f, 0.0f));
+    const DataAssetHandle effect = world.Content.Add("asset://fx/s.sdata", kSteady);
+    const auto heldAt = [&](std::optional<Vec3d> withoutSocket) {
+        EXPECT_TRUE(world.Runtime().Enqueue({ .Effect = effect, .Seed = 9, .Kind = ParticleInstanceKind::Held,
+                                              .Holder = { .Entity = target, .Key = 1 },
+                                              .Anchor = { .Entity = target, .Socket = "muzzle",
+                                                          .WithoutSocket = withoutSocket } }));
+        world.Frame(0.0);
+        return world.Runtime().Started().front();
+    };
+    const ParticleEffectHandle told = heldAt(Vec3d(0.0f, 1.0f, 0.0f));
+    world.Frame(0.1);
+    EXPECT_TRUE(world.Runtime().IsPresented(*world.Runtime().Find(told)));
+    EXPECT_EQ(world.Runtime().Find(told)->Frame.Origin, Vec3d(3.0f, 1.0f, 0.0f)) << "from the target's origin";
+    EXPECT_GT(world.Spawned(), 0u);
+    world.Runtime().Clear();
+
+    const ParticleEffectHandle untold = heldAt(std::nullopt);
+    world.Frame(0.1);
+    ASSERT_TRUE(world.Runtime().Contains(untold)) << "a held effect waits for its socket";
+    EXPECT_FALSE(world.Runtime().IsPresented(*world.Runtime().Find(untold)));
+    EXPECT_EQ(world.Spawned(), 0u) << "hidden rather than moved to the origin";
 }
 
 TEST(ParticleAnchoring, AHeldTrailHoldsWhileItsTargetIsHiddenAndDrawsNothingAcrossTheGap)
