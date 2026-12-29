@@ -191,7 +191,7 @@ TEST(PhysicsWorld, GravityScaleChangesActOnTheNextStep)
     const float fallingSpeed = world.GetLinearVelocity(sphere).Y;
     EXPECT_LT(fallingSpeed, -1.0f); // it was genuinely falling
 
-    world.SetGravityScale(sphere, 0.0f);
+    world.SetBodyGravity(sphere, 0.0f, Vec3d::Up());
     world.Step(kFixedDt);
 
     // No gravity this step: vertical speed only loses its damping fraction.
@@ -235,7 +235,7 @@ TEST(PhysicsWorld, WakeBodyMakesGravityChangesActOnSleptBodies)
 
     // A gravity-scale write alone does not wake a sleeping body: even inverted
     // gravity leaves it resting. (This stillness is also the proof it slept.)
-    world.SetGravityScale(sphere, -1.0f);
+    world.SetBodyGravity(sphere, -1.0f, Vec3d::Up());
     for (int i = 0; i < 30; ++i)
         world.Step(kFixedDt);
     EXPECT_NEAR(world.GetBodyTransform(sphere).Position.Y, restY, 1e-3f);

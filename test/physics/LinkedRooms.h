@@ -15,7 +15,7 @@ namespace LinkCrossingTest
         static constexpr float kOpeningHalfExtent = 1.5f;
 
         LinkedRooms(const far_places::Facing& facing, const Vec3d& roomDoor, const Vec3d& hallDoor,
-                    std::uint32_t directions = DockDirectionBoth)
+                    std::uint32_t directions = DockDirectionBoth, LinkGravity gravity = LinkGravity::Preserved)
             : Faces(facing)
             , RoomDoor(roomDoor)
             , HallDoor(hallDoor)
@@ -28,6 +28,7 @@ namespace LinkCrossingTest
             WorldLink link = LinkBetween(kDoor, kRoom, kRoomAperture, kHall, kHallAperture);
             link.Directions = directions;
             link.MinimumExitRise = 0.0f;
+            link.Gravity = gravity;
             Author(link);
             Movers.RecordSweeps(true);
         }

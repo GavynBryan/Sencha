@@ -218,9 +218,9 @@ void FindMeetingAlongTheStep(const PhysicsWorldImpl& world, const LinkedPair& pa
 } // namespace
 
 // Gravity is applied before the step moves anything, so what falls already goes that much further.
-JPH::Vec3 TravelOf(const JPH::PhysicsSystem& system, const JPH::Body& body, float dt)
+JPH::Vec3 TravelOf(const BodyGravity& gravities, const JPH::Body& body, float dt)
 {
-    return (body.GetLinearVelocity() + VelocityFromGravity(system, body, dt)) * dt;
+    return (body.GetLinearVelocity() + gravities.VelocityFrom(body, dt)) * dt;
 }
 
 ContactParts InFrontOfAPlane(const BodyInOpening& opening, ContactParts parts)
@@ -249,8 +249,8 @@ LinkedPair MakeLinkedPair(const PhysicsWorldImpl& world, const BodyInOpening& op
         .Base = base,
         .FirstPose = JPH::Mat44::sRotation(turn * first.GetRotation()),
         .SecondPose = second.GetCenterOfMassTransform().PostTranslated(-base).ToMat44(),
-        .FirstTravel = turn * TravelOf(world.System, first, dt),
-        .SecondTravel = TravelOf(world.System, second, dt),
+        .FirstTravel = turn * TravelOf(world.Gravities, first, dt),
+        .SecondTravel = TravelOf(world.Gravities, second, dt),
     };
 }
 

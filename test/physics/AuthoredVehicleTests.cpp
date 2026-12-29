@@ -1,6 +1,7 @@
 // A Vehicle, what makes it, remakes it and drives it, and what a save and a zone that returns keep of it
 // (docs/physics/vehicles.md, "Authoring one").
 
+#include "../support/TurnedUps.h"
 #include "AuthoredVehicleScene.h"
 #include "BodyTrace.h"
 #include "VehicleScene.h"
@@ -399,5 +400,34 @@ TEST_P(AuthoredVehicleOf, FlipsUprightHoweverItLies)
         EXPECT_LT(*vehicles.Lean(vehicle), 3.0f);
         const Vec3d landed = scene.PoseOf(vehicle).Position;
         EXPECT_LT(std::hypot(landed.X, landed.Z), 3.0f) << "it lands where it was";
+    }
+}
+
+// Upright is along its own up, which a wall gives it.
+TEST_P(AuthoredVehicleOf, OnAWallThatIsItsFloorItFlipsUprightOnThat)
+{
+    const Quatf turn = Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(90.0f));
+    const Vec3d onTheWall(0.0f, 60.0f, 0.0f);
+    for (const float degrees : { 180.0f, 90.0f })
+    {
+        SCOPED_TRACE(degrees);
+        Scene scene;
+        const EntityId wall = scene.Solid(Scene::At(onTheWall + turn.RotateVector(Vec3d(0.0f, -0.5f, 0.0f)), turn),
+                                          Vec3d(40.0f, 0.5f, 40.0f), std::nullopt);
+        scene.Entities().TryGet<Collider>(wall)->Friction = 1.0f;
+        const Quatf lies = turn * Quatf::FromAxisAngle(Vec3d::Forward(), ToRadians(degrees));
+        const EntityId vehicle =
+            scene.Drivable(GetParam(), Scene::At(onTheWall + turn.RotateVector(Vec3d(0.0f, 1.0f, 0.0f)), lies));
+        scene.Entities().TryGet<RigidBody>(vehicle)->CenterOfMassOffset = Vec3d(0.0f, -0.4f, 0.0f);
+        scene.Entities().AddComponent<GravityFrame>(vehicle, GravityFrameTurnedBy(turn));
+        VehicleOperations vehicles(scene.Reader(), scene.Vehicles(), scene.Simulation());
+        scene.Tick(2);
+        ASSERT_NEAR(*vehicles.Lean(vehicle), degrees, 10.0f);
+        ASSERT_TRUE(vehicles.FlipUpright(vehicle).Answer().Accepted());
+        scene.Tick(240);
+        EXPECT_LT(*vehicles.Lean(vehicle), 3.0f);
+        const Vec3d landed = turn.Conjugate().RotateVector(scene.PoseOf(vehicle).Position - onTheWall);
+        EXPECT_LT(std::hypot(landed.X, landed.Z), 3.0f) << "it lands where it was";
+        EXPECT_NEAR(landed.Y, Scene::kRide, 0.2f) << "on its wheels";
     }
 }

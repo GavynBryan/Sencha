@@ -37,7 +37,7 @@ JPH::Vec3 BodyAsMet::VelocityAt(JPH::RVec3Arg point) const
 
 JPH::Vec3 BodyAsMet::VelocityFromGravity(float seconds) const
 {
-    return FromRealDirection(::VelocityFromGravity(World.System, Body, seconds));
+    return FromRealDirection(World.Gravities.VelocityFrom(Body, seconds));
 }
 
 float BodyAsMet::InverseMassAt(JPH::RVec3Arg point, JPH::Vec3Arg direction) const
