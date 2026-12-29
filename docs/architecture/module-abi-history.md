@@ -4999,7 +4999,7 @@ frame is now a held or placed instance, as before, or a transient one whose `Par
 play while its rig lacks the socket. `vfx.emit_on` takes `color` last, as the other two do. No save, wire, scene or cooked
 format changes.
 
-## v289
+## v291
 
 **What a first use waited for is ready before it.** `NetPrefabSpawner::PrepareAhead` makes a prefab resident, and the
 host calls it for every prefab an ability names. A material's own shader builds only the pipelines its surfaces are
