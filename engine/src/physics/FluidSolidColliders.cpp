@@ -21,8 +21,8 @@ void FluidSolidColliders::Sync(World& world, const StoragePartitionSet& partitio
             continue;
         const FluidSolidSurface surface = SurfaceOf(FluidSolidSlabOf(*std::as_const(world).TryGet<FluidSolidTile>(tile),
                                                                      *std::as_const(world).TryGet<FluidSolid>(tile)));
-        const CollisionShapeHandle shape =
-            Shapes->BuildMesh({ .Points = surface.Points, .Indices = surface.Indices }).Shape;
+        const CollisionShapeCache::IndexedTriangles faces{ .Points = surface.Points, .Indices = surface.Indices };
+        const CollisionShapeHandle shape = Shapes->BuildMesh(faces).Shape;
         // The body made from the last one keeps it until it is made again.
         Made[tile] = CollisionShapeLease(*Shapes, shape);
         collider->Mesh = shape;
