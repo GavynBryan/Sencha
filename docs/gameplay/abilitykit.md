@@ -547,10 +547,12 @@ cooldown ends, instead of being lost.
   would answer it now: change mode while it waits and the new mode's ability may take it. A binding that no longer
   listens still blocks the ones below it if it is `when_blocked: consume`.
 - **One press for each action.** A newer press of the action replaces the one waiting, so mashing never queues more than
-  one start. Four actions can have one each (`kAbilityPressBufferCapacity`); a fifth forgets the oldest.
+  one start. Four actions can have one each (`kAbilityPressBufferCapacity`); a fifth forgets the oldest, traced as
+  `PressForgotten`.
 - **What happened to the key meanwhile happened.** If it came up again, the started activation is told of the release at
   once: a tap that waited is a tap. An interrupted release, or a change of input source, forgets the press.
-- **Observers never wait.** They hear every press at once, so `buffer_ticks` on an `observe` binding is an error. An
+- **Observers never wait.** They hear every press at once, so `buffer_ticks` on an `observe` binding is an error, and one a
+  grant or a worn item makes an observer keeps none. An
   observer that counts how long a key is held counts from the press, whenever the shot beside it went out.
 - **It is named by its press,** not by the tick it started on, so a client's guess and the authority's start are the same
   activation though a tick apart. The client's guess is judged once the authority has run the last tick it could have

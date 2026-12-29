@@ -21,6 +21,7 @@ namespace
     constexpr std::array<std::string_view, 2> kOnInterruptNames{ "abort", "cancel_section" };
     constexpr std::array<std::string_view, 3> kOnCancelNames{ "finish", "abort", "cancel_section" };
     constexpr std::array<std::string_view, 3> kLateJoinNames{ "skip", "snap_to_end", "reconstruct" };
+    constexpr std::array<std::string_view, 2> kRepeatNames{ "continue", "restart" };
     constexpr std::array<std::string_view, 2> kScopeNames{ "cosmetic", "gameplay" };
 
     template <std::size_t N>
@@ -94,6 +95,9 @@ namespace
                 std::move(latch),
                 optional(Enum("late_join", "Late join", "What a late joiner sees.",
                               Choices(kLateJoinNames, { "Skip", "Snap to end", "Reconstruct" }))),
+                optional(Enum("on_repeat", "On repeat",
+                              "What asking again does to a one-shot or flow still playing: a shot's kick restarts.",
+                              Choices(kRepeatNames, { "Continue", "Restart" }))),
                 optional(Field("sync_group", DataFieldKind::GameplayTag, "Sync group",
                                "Behaviors that keep phase with each other.")),
                 optional(Field("root_motion", DataFieldKind::Bool, "Root motion",
@@ -121,6 +125,24 @@ namespace
         schema.Root.Kind = DataFieldKind::Record;
         schema.Root.Children.push_back(std::move(behaviors));
         return schema;
+    }
+
+    // Empty when nothing is, else ".field" and why.
+    std::string WhatIsWrongWithPlayback(const AnimBehaviorDecl& behavior)
+    {
+        const bool flow = behavior.Kind == AnimBehaviorKind::Flow;
+        const bool endsOnTime = flow || behavior.Kind == AnimBehaviorKind::OneShot;
+        const bool ownClock = behavior.Rate != 1.0f || behavior.StartSeconds != 0.0f;
+        if (!std::isfinite(behavior.Rate) || !std::isfinite(behavior.StartSeconds) || behavior.StartSeconds < 0.0f)
+            return ".rate A behavior's speed is a finite number and its start a non-negative one.";
+        if (!behavior.PhaseFact.empty() && (endsOnTime || behavior.RootMotion || ownClock))
+            return ".phase_fact A fact places cyclic or held content, which then takes no speed or start and moves "
+                   "nobody; a one-shot or a flow ends on time, and root motion follows ticks.";
+        if (flow && ownClock)
+            return ".rate A flow plays its sections on the tick clock; it takes no speed or start.";
+        if (!endsOnTime && behavior.OnRepeat == AnimRepeatAction::Restart)
+            return ".on_repeat Only a one-shot or a flow starts over: cyclic and held content has no start to go back to.";
+        return {};
     }
 
     DataAssetCompileResult Compile(const JsonValue& data)
@@ -189,29 +211,12 @@ namespace
             behavior.EventWeight = static_cast<float>(number(&entry, "event_weight", behavior.EventWeight));
             behavior.Rate = static_cast<float>(number(&entry, "rate", behavior.Rate));
             behavior.StartSeconds = static_cast<float>(number(&entry, "start_seconds", behavior.StartSeconds));
-            if (!std::isfinite(behavior.Rate) || !std::isfinite(behavior.StartSeconds) || behavior.StartSeconds < 0.0f)
-            {
-                result.Error = std::format("{}.rate A behavior's speed is a finite number and its start a "
-                                           "non-negative one.",
-                                           at);
-                return result;
-            }
             behavior.PhaseFact = text(&entry, "phase_fact").value_or(std::string{});
-            if (!behavior.PhaseFact.empty()
-                && (behavior.Kind == AnimBehaviorKind::Flow || behavior.Kind == AnimBehaviorKind::OneShot
-                    || behavior.RootMotion || behavior.Rate != 1.0f || behavior.StartSeconds != 0.0f))
+            if (std::optional<std::string> onRepeat = text(&entry, "on_repeat"))
+                behavior.OnRepeat = static_cast<AnimRepeatAction>(IndexOf(kRepeatNames, *onRepeat));
+            if (const std::string wrong = WhatIsWrongWithPlayback(behavior); !wrong.empty())
             {
-                result.Error = std::format("{}.phase_fact A fact places cyclic or held content, which then "
-                                           "takes no speed or start and moves nobody; a one-shot or a flow "
-                                           "ends on time, and root motion follows ticks.",
-                                           at);
-                return result;
-            }
-            if (behavior.Kind == AnimBehaviorKind::Flow && (behavior.Rate != 1.0f || behavior.StartSeconds != 0.0f))
-            {
-                result.Error = std::format("{}.rate A flow plays its sections on the tick clock; it takes no speed "
-                                           "or start.",
-                                           at);
+                result.Error = at + wrong;
                 return result;
             }
             const auto lifecycle = [&](std::string_view key) -> std::optional<AnimLifecycleDecl> {

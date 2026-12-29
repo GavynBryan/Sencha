@@ -16,6 +16,7 @@
 #include <world/serialization/TypedComponentSerializer.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -108,7 +109,7 @@ namespace
         {
             double ticks = 0.0;
             archive.Field(kBufferTicks, ticks);
-            if (ticks >= 0.0 && ticks <= kAbilityBufferTicksMost)
+            if (ticks >= 0.0 && ticks <= kAbilityBufferTicksMost && ticks == std::floor(ticks))
                 binding.BufferTicks = static_cast<std::uint16_t>(ticks);
             else
                 archive.MarkInvalidField(kBufferTicks);

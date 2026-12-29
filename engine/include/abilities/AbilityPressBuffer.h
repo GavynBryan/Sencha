@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <type_traits>
 
@@ -34,7 +35,8 @@ struct SENCHA_COMPONENT("sencha.ability_press_buffer") AbilityPressBuffer
     [[nodiscard]] std::span<const AbilityPress> Waiting() const { return { Entries, Count }; }
     // The one press of an action that can wait; null for none.
     [[nodiscard]] AbilityPress* Find(std::uint8_t action);
-    void Keep(const AbilityPress& press);
+    // The press it had to forget to make room, if any.
+    std::optional<AbilityPress> Keep(const AbilityPress& press);
     void Forget(std::uint8_t action);
 };
 

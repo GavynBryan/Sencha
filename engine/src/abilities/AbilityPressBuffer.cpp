@@ -9,12 +9,17 @@ AbilityPress* AbilityPressBuffer::Find(std::uint8_t action)
     return found != end ? found : nullptr;
 }
 
-void AbilityPressBuffer::Keep(const AbilityPress& press)
+std::optional<AbilityPress> AbilityPressBuffer::Keep(const AbilityPress& press)
 {
     Forget(press.Action);
+    std::optional<AbilityPress> forgotten;
     if (Count == kAbilityPressBufferCapacity)
-        Forget(Entries[0].Action);
+    {
+        forgotten = Entries[0];
+        Forget(forgotten->Action);
+    }
     Entries[Count++] = press;
+    return forgotten;
 }
 
 void AbilityPressBuffer::Forget(std::uint8_t action)

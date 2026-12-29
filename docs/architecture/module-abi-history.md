@@ -5023,4 +5023,7 @@ that socket until the shot has joined its path ([projectiles.md](../gameplay/pro
 `AbilityPressBuffer`, neither saved nor sent. `AbilityPredictionJournal::Track` takes the last tick a guessed start could
 begin on. `SetPresentationOffset` is one function for the camera's targets and shots.
 
+**A one-shot asked for again can start over.** An animation behavior gains `on_repeat`, `continue` unless authored
+([animation.md](../gameplay/animation.md), "Content resolution"). It is part of a rig's timing identity.
+
 No save, wire or cooked format version changes: a grant entry writes its window only when it has one.

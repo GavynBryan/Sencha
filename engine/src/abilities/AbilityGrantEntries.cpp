@@ -90,7 +90,9 @@ AbilityBindingDecl EffectiveAbilityBinding(const AbilityBindingDecl& over,
     merged.Consume = Pick(over.Consume, field(&AbilityBindingDecl::Consume), AbilityConsume::Exclusive);
     merged.WhenBlocked = Pick(over.WhenBlocked, field(&AbilityBindingDecl::WhenBlocked), AbilityWhenBlocked::Consume);
     merged.OnInterrupt = Pick(over.OnInterrupt, field(&AbilityBindingDecl::OnInterrupt), AbilityInterrupt::Cancel);
-    merged.BufferTicks = Pick(over.BufferTicks, field(&AbilityBindingDecl::BufferTicks), std::uint16_t{ 0 });
+    merged.BufferTicks = merged.Consume == AbilityConsume::Observe
+        ? std::uint16_t{ 0 }
+        : Pick(over.BufferTicks, field(&AbilityBindingDecl::BufferTicks), std::uint16_t{ 0 });
     merged.Context = over.Context ? over.Context : field(&AbilityBindingDecl::Context);
     return merged;
 }

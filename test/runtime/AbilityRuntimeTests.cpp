@@ -1803,14 +1803,60 @@ TEST_F(AbilityRuntime, OnlyAnExclusiveBindingMayWaitAndNoLongerThanTheMost)
     EXPECT_FALSE(bound(R"("buffer_ticks": 3, "consume": "observe")"));
 }
 
+TEST_F(AbilityRuntime, AToggleWhosePressWaitedIsEndedByTheNext)
+{
+    const EntityId actor = Actor();
+    const AbilityId toggle = Define("asset://abilities/toggle.sdata", R"({
+        "input_default": { "action": "Input.PrimaryFire", "policy": "toggle", "buffer_ticks": 3 },
+        "activation": [ { "key": "act_ready", "tags": { "none": ["Cooldown.Shot"] } } ],
+        "phases": [ { "key": "p_on", "then": [ { "key": "t_off", "on": "release", "to": "end" } ] } ] })");
+    Grant(actor, toggle);
+    Entities.TryGet<GameplayTagContainer>(actor)->Grant(Tag("Cooldown.Shot"));
+    Step({ Press(kFire), Release(kFire) });
+    Entities.TryGet<GameplayTagContainer>(actor)->Revoke(Tag("Cooldown.Shot"));
+    Steps(4);
+    EXPECT_NE(LiveRecord(actor, toggle), nullptr) << "on, and the key that came up while it waited is not a toggle";
+    Step({ Press(kFire), Release(kFire) });
+    Steps(4);
+    EXPECT_EQ(LiveRecord(actor, toggle), nullptr) << "off, and the press that ended it does not wait to start it again";
+}
+
+TEST_F(AbilityRuntime, APressThatWaitsIsTracedAsRefusedOnce)
+{
+    const EntityId actor = Actor();
+    Grant(actor, Define("asset://abilities/shot.sdata", kBufferedShot));
+    Entities.TryGet<GameplayTagContainer>(actor)->Grant(Tag("Cooldown.Shot"));
+    Step({ Press(kFire) });
+    Steps(10);
+    EXPECT_EQ(Traced(AbilityTraceEvent::Refused).size(), 1u);
+    EXPECT_EQ(Traced(AbilityTraceEvent::Blocked).size(), 1u);
+}
+
+TEST_F(AbilityRuntime, ABindingMadeAnObserverHasNoBuffer)
+{
+    AbilityBindingDecl observes;
+    observes.Consume = AbilityConsume::Observe;
+    AbilityBindingDecl waits;
+    waits.BufferTicks = std::uint16_t{ 6 };
+    EXPECT_EQ(EffectiveAbilityBinding({}, waits).BufferTicks, 6);
+    EXPECT_EQ(EffectiveAbilityBinding(observes, waits).BufferTicks, 0);
+}
+
 TEST(AbilityPressBuffer, AFifthActionsPressForgetsTheOldest)
 {
     AbilityPressBuffer buffer;
     for (std::uint8_t action = 0; action <= kAbilityPressBufferCapacity; ++action)
-        buffer.Keep({ .Tick = action, .Action = action });
+    {
+        const std::optional<AbilityPress> forgotten = buffer.Keep({ .Tick = action, .Action = action });
+        ASSERT_EQ(forgotten.has_value(), action == kAbilityPressBufferCapacity) << int(action);
+        if (forgotten)
+        {
+            EXPECT_EQ(forgotten->Action, 0);
+        }
+    }
     EXPECT_EQ(buffer.Waiting().size(), kAbilityPressBufferCapacity);
     EXPECT_EQ(buffer.Find(0), nullptr);
-    buffer.Keep({ .Tick = 9, .Action = 2 });
+    EXPECT_FALSE(buffer.Keep({ .Tick = 9, .Action = 2 }).has_value());
     ASSERT_EQ(buffer.Waiting().size(), kAbilityPressBufferCapacity);
     EXPECT_EQ(buffer.Find(2)->Tick, 9u) << "the newest press of an action is the one that waits";
 }

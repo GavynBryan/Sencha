@@ -141,7 +141,7 @@ bool AbilityPresses::OfferToExclusives(const AbilityPress& press)
         const AbilityActivationKey key{ .CommandTick = press.Tick, .Ability = listener.Grant.Ability, .Origin = press.Edge };
         if (SharesItsPriority(i))
         {
-            Pass.Trace({ .Actor = Actor.Entity, .Key = key, .Event = AbilityTraceEvent::BindingAmbiguous });
+            TraceUnlessWaiting(press, { .Actor = Actor.Entity, .Key = key, .Event = AbilityTraceEvent::BindingAmbiguous });
             return heardNextTick;
         }
         if (age <= listener.BufferTicks)
@@ -158,7 +158,7 @@ bool AbilityPresses::OfferToExclusives(const AbilityPress& press)
         }
         if (listener.WhenBlocked == AbilityWhenBlocked::Consume)
         {
-            Pass.Trace({ .Actor = Actor.Entity, .Key = key, .Event = AbilityTraceEvent::Blocked });
+            TraceUnlessWaiting(press, { .Actor = Actor.Entity, .Key = key, .Event = AbilityTraceEvent::Blocked });
             return heardNextTick;
         }
     }
@@ -198,7 +198,16 @@ void AbilityPresses::KeepWaiting(const AbilityPress& press)
         return;
     if (Buffer() == nullptr)
         Actor.Entities->AddComponent<AbilityPressBuffer>(Actor.Entity, {});
-    Buffer()->Keep(press);
+    if (const std::optional<AbilityPress> forgotten = Buffer()->Keep(press))
+        Pass.Trace({ .Actor = Actor.Entity,
+                     .Key = { .CommandTick = forgotten->Tick, .Ability = {}, .Origin = forgotten->Edge },
+                     .Event = AbilityTraceEvent::PressForgotten });
+}
+
+void AbilityPresses::TraceUnlessWaiting(const AbilityPress& press, const AbilityTraceRecord& record)
+{
+    if (press.Tick == Pass.Tick())
+        Pass.Trace(record);
 }
 
 const AbilityEffectiveBinding* AbilityPresses::BindingOf(const AbilityRecord& record) const

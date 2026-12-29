@@ -253,7 +253,9 @@ AbilityRefusal AbilityPass::CanActivate(const AbilityActor& actor, const Ability
 AbilityStart AbilityPass::Refuse(EntityId actor, const AbilityActivationKey& key, AbilityRefusal refusal,
                                  std::uint16_t failing)
 {
-    Trace({ .Actor = actor, .Key = key, .Event = AbilityTraceEvent::Refused, .Refusal = refusal, .Element = failing });
+    // A press that waits is refused each tick: its first refusal is the one to read.
+    if (key.CommandTick == Tick())
+        Trace({ .Actor = actor, .Key = key, .Event = AbilityTraceEvent::Refused, .Refusal = refusal, .Element = failing });
     return { .Refusal = refusal };
 }
 

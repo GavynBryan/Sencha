@@ -4,6 +4,8 @@
 
 #include "AnimRigFixture.h"
 
+#include <format>
+
 namespace
 {
     struct CharacterRigFixture : AnimRigFixture
@@ -106,6 +108,52 @@ TEST(AnimContent, APropPlaysRequestsWithNoFactsOrSelector)
     ASSERT_TRUE(CancelAnimRequest(fx.Entities, door, open.Id, AnimCancelReason::Released, fx.Now));
     fx.Tick();
     EXPECT_EQ(fx.ClipName(door, fx.Bound(rig)), "asset://anim/closed.sanim");
+}
+
+// A kick asked for again before it has settled.
+TEST(AnimContent, AOneShotAskedForAgainPlaysOnOrStartsOverAsItsBehaviorSays)
+{
+    for (const bool restarts : { false, true })
+    {
+        SCOPED_TRACE(restarts);
+        AnimRigFixture fx({ "Anim.Gun.Rest", "anim.intent.kick" });
+        fx.Clip("asset://anim/rest.sanim", 1.0f);
+        fx.Clip("asset://anim/kick.sanim", 0.5f);
+        (void)fx.Load("asset://anim/gun.behaviors.sdata", kAnimBehaviorSetType, std::format(R"({{ "behaviors": [
+            {{ "tag": "Anim.Gun.Rest", "kind": "hold" }},
+            {{ "tag": "anim.intent.kick", "kind": "one_shot", "on_repeat": "{}" }} ] }})", restarts ? "restart" : "continue"));
+        (void)fx.Load("asset://anim/gun.slots.sdata", kAnimSlotMapType, R"({ "rows": [
+            { "id": "rest", "behavior": "Anim.Gun.Rest", "clip": "asset://anim/rest.sanim" },
+            { "id": "kick", "behavior": "anim.intent.kick", "clip": "asset://anim/kick.sanim" } ] })");
+        const DataAssetHandle rig = fx.Load("asset://anim/gun.rig.sdata", kAnimRigType, R"({
+            "behaviors": [ "asset://anim/gun.behaviors.sdata" ], "slot_maps": [ "asset://anim/gun.slots.sdata" ],
+            "layers": [ { "name": "anim.layer.base", "idle": "Anim.Gun.Rest" } ] })");
+        ASSERT_TRUE(fx.Bound(rig).Valid) << AnimRigFixture::Describe(fx.Bound(rig));
+        const EntityId gun = fx.Entities.CreateEntity();
+        fx.Entities.AddComponent(gun, AnimRig{ rig });
+        fx.Tick();
+
+        ASSERT_TRUE(fx.Issue(gun, "anim.intent.kick").Accepted());
+        fx.Tick(8);
+        const float before = fx.Playing(gun).TimeSeconds;
+        ASSERT_GT(before, 0.0f);
+        const AnimRequestResult again = fx.Issue(gun, "anim.intent.kick");
+        ASSERT_EQ(again.Status, AnimRequestStatus::Superseded);
+        fx.Tick();
+        EXPECT_EQ(fx.Playing(gun).Request, again.Id);
+        EXPECT_EQ(fx.Playing(gun).TimeSeconds < before, restarts);
+    }
+}
+
+TEST(AnimContent, OnlyWhatEndsOnTimeStartsOver)
+{
+    AnimRigFixture fx({ "Anim.Play" });
+    for (const std::string_view kind : { "cyclic", "hold", "one_shot" })
+    {
+        const std::string error = fx.CompileError(kAnimBehaviorSetType, std::format(R"({{ "behaviors": [
+            {{ "tag": "Anim.Play", "kind": "{}", "on_repeat": "restart" }} ] }})", kind));
+        EXPECT_EQ(error.empty(), kind == "one_shot") << kind << ": " << error;
+    }
 }
 
 TEST(AnimContent, OverlaysInsertRowsByPriority)

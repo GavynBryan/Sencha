@@ -51,6 +51,8 @@ private:
 
     [[nodiscard]] AbilityPressBuffer* Buffer() const;
     void KeepWaiting(const AbilityPress& press);
+    // A press that waits is traced on its own tick, not again each time it is offered.
+    void TraceUnlessWaiting(const AbilityPress& press, const AbilityTraceRecord& record);
     [[nodiscard]] const AbilityEffectiveBinding* BindingOf(const AbilityRecord& record) const;
 
     AbilityPass& Pass;

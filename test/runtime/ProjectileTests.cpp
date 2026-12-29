@@ -911,6 +911,23 @@ TEST_F(ProjectileFixture, AMirroredProjectileIsDrawnOnlyWhileThePresentedTickIsI
     EXPECT_FALSE(Drawn(bolt)) << "and not after";
 }
 
+TEST_F(ProjectileFixture, AMirroredProjectileAlreadyDueIsDrawnBetweenTicksFromItsFirst)
+{
+    const EntityId bolt = Launch();
+    WorldState.AddResource<SimulationAuthority>(SimulationAuthority{ .Authoritative = false });
+    Clock.Observe(0, 0, 0, kDt);
+    while (TickIndex < 10 + Interpolation.PresentationLagTicks())
+        Tick();
+    // As it is when its prefab has just been built here.
+    WorldState.RemoveComponent<WorldTransformHistory>(bolt);
+    ProjectileFlight& flight = *WorldState.TryGet<ProjectileFlight>(bolt);
+    flight = { .Instigator = flight.Instigator, .LaunchTick = 5 };
+    ASSERT_TRUE(flight.Shown) << "so nothing about it changes when it is presented";
+    Tick();
+    EXPECT_TRUE(WorldState.HasComponent<WorldTransformHistory>(bolt)) << "its muzzle waits for this";
+    EXPECT_TRUE(Drawn(bolt));
+}
+
 // The one fact that draws a projectile's meshes also drives the emitters its
 // prefab places, so a trail never follows a projectile no one can see.
 TEST_F(ProjectileFixture, AMirroredProjectilesEmittersEmitOnlyWhileItIsDrawn)
