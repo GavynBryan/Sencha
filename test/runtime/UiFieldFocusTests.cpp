@@ -75,6 +75,7 @@ TEST_F(UiFieldFocusTest, AFieldInsideWhatAppearsDoesToo)
     Type("7");
     EXPECT_EQ(Text(), "7");
     Show("");
+    EXPECT_FALSE(Ui().Capture().Keyboard) << "what held the field went, and the field kept the keyboard";
     Show("one");
     Type("8");
     EXPECT_EQ(Text(), "8") << "it took the keyboard only the first time";
@@ -114,4 +115,18 @@ TEST_F(UiFieldFocusTest, TheNextFieldTakesItFromTheOneBefore)
     ASSERT_EQ(typed.size(), 2u);
     EXPECT_EQ(typed[0].Value, "7");
     EXPECT_EQ(typed[1].Value, "8");
+}
+
+TEST_F(UiFieldFocusTest, AFieldTakesTextOnItsOwnWindowWhicheverWasLastUsed)
+{
+    constexpr std::uint32_t kOtherWindow = 42;
+    OpenFields(R"(<input type="text" autofocus="" data-if="typing == 'one'" data-value="text"/>)");
+    Ui().SetSurfaceWindow(Surface(), kOtherWindow);
+    const UiSurfaceId main = Ui().CreateSurface("main", RenderExtent{ 400, 300 });
+    UiClickAt(Ui(), 300.0f, 200.0f);
+
+    Show("one");
+    EXPECT_TRUE(Ui().Capture(kOtherWindow).Keyboard);
+    EXPECT_FALSE(Ui().Capture(0).Keyboard) << "it took text on the window that was last clicked";
+    Ui().DestroySurface(main);
 }

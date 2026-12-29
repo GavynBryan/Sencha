@@ -15,9 +15,11 @@ void RmlInputElement::OnUpdate()
 {
     ElementFormControlInput::OnUpdate();
 
-    // One not laid out yet still counts as visible, whatever is about to hide it.
-    const bool laidOut = GetBox().GetSize().x > 0.0f;
-    const bool wasInView = std::exchange(InView, laidOut && HasAttribute("autofocus") && IsVisible(true));
-    if (InView && !wasInView && Focus(true))
+    // Until its first layout it counts as visible, though a `data-if` may be about to hide it.
+    const bool isLaidOut = GetBox().GetSize().x > 0.0f;
+    const bool wasShown = std::exchange(IsShown, isLaidOut && IsVisible(true));
+    if (wasShown && !IsShown)
+        Blur();
+    else if (IsShown && !wasShown && HasAttribute("autofocus") && Focus(true))
         Select();
 }
