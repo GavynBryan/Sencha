@@ -295,7 +295,7 @@
 27	engine/src/effects/EffectSystem.cpp	FoldActiveEffectsWhere
 22	engine/src/equipment/Equipment.cpp	Derive
 21	engine/src/equipment/Equipment.cpp	Equipment::Cycle
-29	engine/src/equipment/Equipment.cpp	Equipment::Equip
+23	engine/src/equipment/Equipment.cpp	Equipment::Equip
 17	engine/src/equipment/Equipment.cpp	RedefineEquipmentLayout
 24	engine/src/equipment/EquipmentLayoutData.cpp	Compile
 27	engine/src/graphics/SpirvInterface.cpp	ReadSpirvInterface
@@ -322,7 +322,7 @@
 17	engine/src/inventory/Inventory.cpp	VisitItemEntries
 48	engine/src/inventory/ItemDefinitionData.cpp	Compile
 20	engine/src/inventory/ItemDefinitionData.cpp	ReadProperty
-43	engine/src/inventory/ItemDefinitionData.cpp	ResolveItemDeclaration
+40	engine/src/inventory/ItemDefinitionData.cpp	ResolveItemDeclaration
 16	engine/src/math/ResponseCurve.cpp	ReadResponseCurve
 24	engine/src/movement/MovementModeSystems.cpp	LocomotionModeTransitionSystem::StepImpl
 23	engine/src/movement/MovementModeSystems.cpp	ModeTagProjectionSystem::StepImpl

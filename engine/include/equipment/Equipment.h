@@ -76,6 +76,11 @@ public:
     EquipmentResult UnequipRecord(EntityId wearer, std::uint32_t record,
                                   ItemChangeClass change = ItemChangeClass::Requested);
     EquipmentResult Cycle(EntityId wearer, std::string_view group);
+    // Selects a mode of a worn record's item, ending the last mode's effect and maintaining this one's.
+    EquipmentResult SelectMode(EntityId wearer, std::uint32_t record, std::string_view mode);
+    // Selects the next mode in `group`, every mode when it is empty, in the item's order and passing over any
+    // it cannot select. A record in a mode outside the group takes the group's first it can.
+    EquipmentResult NextMode(EntityId wearer, std::uint32_t record, std::string_view group);
 
 private:
     World* Entities;
@@ -100,5 +105,8 @@ void EndMaintained(World& world, const EquipmentRecord& record);
 
 std::size_t ReconcileEquipment(World& world, EntityId wearer, const FixedSimTime& now);
 void DeriveDueEquipmentRecords(World& world, EntityId wearer, const FixedSimTime& now);
+// Puts every record in a mode its wearer no longer meets the requirement of, or its item no longer has, back in
+// the item's default mode, to be derived again.
+void FallBackToAllowedModes(World& world, EntityId wearer);
 
 EquipmentLayoutId RedefineEquipmentLayout(World& world, std::string_view name, EquipmentLayout layout);

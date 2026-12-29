@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <type_traits>
 #include <vector>
 
@@ -111,6 +112,14 @@ enum class ItemEntryPick : std::uint8_t
 [[nodiscard]] EntityId FindItemEntry(const World& world, EntityId container, const ItemFilter& filter,
                                      ItemEntryPick pick = ItemEntryPick::First);
 [[nodiscard]] std::uint64_t CountItemUnits(const World& world, EntityId container, const ItemFilter& filter);
+
+// The mode a record holding `mode` (a mode's WireKey) works in: that one, else the item's default; none without modes.
+[[nodiscard]] const ItemMode* ItemModeOf(const ItemDefinition& item, std::uint32_t mode);
+[[nodiscard]] const ItemMode* ItemModeNamed(const ItemDefinition& item, std::string_view key);
+// What wearing it in `mode` maintains: its equip effects, then the mode's.
+[[nodiscard]] std::vector<ItemEquipEffect> WornEffects(const ItemDefinition& item, const ItemMode* mode);
+// Its equip effects and every mode's: all it may ever maintain.
+[[nodiscard]] std::vector<ItemEquipEffect> EveryWornEffect(const ItemDefinition& item);
 
 [[nodiscard]] const AuthoredValue* ItemPropertyOf(const ItemDefinition& item, GameplayTagId name);
 [[nodiscard]] std::optional<double> ItemNumberOf(const ItemDefinition& item, GameplayTagId name);

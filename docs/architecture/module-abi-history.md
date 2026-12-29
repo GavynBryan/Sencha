@@ -5013,3 +5013,15 @@ and `ViewModelShown`, which names the shown entity for a pass that draws it apar
 has the intent. `BoundRigOf` (`anim/AnimRigBinding.h`) is the rig an entity draws with. `LeaseMesh` takes a span of
 materials and leases a static or skinned mesh, as its reference says; `LeasedMesh::Material` is a list and
 `SkinnedHandle` gives a skinned mesh's handle. No save, wire, scene or cooked format changes.
+
+**A worn item has modes.** An item's `equip.modes` names the ways it works, each with a key, an optional Infinite
+effect, a group, a requirement and a default mark ([equipment.md](../gameplay/equipment.md#modes)). `ItemDefinition`
+gains `Modes` (`ItemMode`: `Key`, `WireKey`, `Effect`, `Group`, `Require`, `HasRequire`) and `DefaultMode`, and
+`ItemDeclaration` gains `Modes`; `ItemModeOf`, `ItemModeNamed`, `WornEffects` and `EveryWornEffect`
+(`inventory/Inventory.h`) read them. `EquipmentRecord` gains `Mode`, the selected mode's `NameWireKey` with 0 as the
+default, so the record's layout moves. `Equipment` gains `SelectMode` and `NextMode`, and `FallBackToAllowedModes` runs
+in the equipment pass. New verbs `equipment.mode.select` and `equipment.mode.next` and the query `equipment.mode`, all
+authority-only and unpredicted, as `equipment.equip` is. Equipping derives the default mode's effect beside the item's,
+and the worn grant entries cover every mode's effect. Formats: the net protocol goes to 29, since a record's wire words
+gain the mode; the `sencha.bodies` save section goes to 3 and still reads 2, whose records are in the default; the scene
+format stays 3, as a record's `"mode"` is optional and its absence is the default.
