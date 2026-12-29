@@ -76,7 +76,6 @@ private:
     [[nodiscard]] std::vector<UiRow> CategoryEntries(std::string_view category) const;
     [[nodiscard]] std::vector<UiRow> ToolEntries() const;
     [[nodiscard]] std::vector<UiRow> ProblemEntries() const;
-    [[nodiscard]] std::vector<UiRow> ChoiceEntries() const;
     // Under its instrument, or rising from one in the lower half, inside the window.
     void Place(std::string_view anchor);
 
@@ -95,6 +94,7 @@ private:
     UiModelPropertyId Rises;
     UiModelPropertyId Top;
     UiModelPropertyId Filters;
+    UiModelPropertyId FilterHint;
     UiModelPropertyId Tallest;
     UiModelRowsId Entries;
     UiActionId PopoverAction;

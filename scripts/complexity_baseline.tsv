@@ -97,7 +97,7 @@
 17	editor/level_editor/src/authoring/BrushModifierEditorAdapter.cpp	AppendCutNotes
 19	editor/level_editor/src/authoring/BrushModifierEditorAdapter.cpp	BrushModifierEditorAdapter::EditSharedInspector
 30	editor/level_editor/src/authoring/ComponentPropertySource.cpp	ComponentPropertySource::ActOnComponents
-65	editor/level_editor/src/authoring/ComponentPropertySource.cpp	ComponentPropertySource::Nodes
+63	editor/level_editor/src/authoring/ComponentPropertySource.cpp	ComponentPropertySource::Nodes
 19	editor/level_editor/src/authoring/EquipmentStateEditorAdapter.cpp	EquipmentStateEditorAdapter::SetInspectorValue
 16	editor/level_editor/src/authoring/RuntimeFieldText.cpp	FormatRuntimeField
 27	editor/level_editor/src/authoring/RuntimeFieldText.cpp	ParseRuntimeField
@@ -360,7 +360,7 @@
 27	engine/src/particles/ParticleStateStep.cpp	EmitterStep::Spawn
 20	engine/src/particles/ParticleStateStep.cpp	EmitterStep::Sweep
 31	engine/src/particles/ParticleStateStep.cpp	ParticleRuntime::Step
-23	engine/src/perception/ObservationMemorySystem.cpp	ObservationMemorySystem::Share
+22	engine/src/perception/ObservationMemorySystem.cpp	ObservationMemorySystem::Share
 27	engine/src/perception/SightScan.cpp	SightScan::Run
 16	engine/src/physics/HitRegionResolver.cpp	HitRegionResolver::Resolve
 18	engine/src/physics/SensorOverlapSystem.cpp	SensorOverlapSystem::Physics

@@ -26,6 +26,9 @@ struct NamedIdVocabulary
     // Both null for a vocabulary whose ids two machines of one build share.
     std::uint32_t (*WireKey)(const World&, std::uint32_t id) = nullptr;
     std::uint32_t (*FromWireKey)(const World&, std::uint32_t key) = nullptr;
+    // Takes a name an author gives, one not declared yet included; zero for one it cannot hold.
+    // Null for a vocabulary whose names are only ever defined elsewhere.
+    std::uint32_t (*Keep)(World&, std::string_view name) = nullptr;
 };
 
 [[nodiscard]] bool SaveNamedId(IWriteArchive& archive, std::string_view key, const NamedIdVocabulary& vocabulary,
