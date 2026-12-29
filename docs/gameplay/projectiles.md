@@ -294,6 +294,23 @@ Never replicated: `ProjectileMotion` -- velocity, remaining life, what it has
 struck. A client could not use it without second-guessing the authority. A save
 of a kept projectile holds it ("Kept in a save").
 
+## Leaving the muzzle
+
+A shot flies from the aim, so that it goes where the crosshair is, and a gun is held off to the side of that. A prefab
+that names a `muzzle_socket` is seen to leave the gun instead: `ProjectileMuzzleSystem` (`projectile/ProjectileMuzzle.h`)
+reads where the instigator's socket is drawn (`PresentedSocketPose`, a view model's stand-in included) in the first frame
+that draws the projectile, and writes the difference to the root's `PresentationOffset`. It falls away over
+`joins_path_within` metres, most of it early, so near targets are met close to the path.
+
+- **Only what inherits it moves.** Put the mesh or the emitter on a child with `InheritsPresentationOffset`. The root, its
+  sweep, its strikes and its impact cue are where they always were, on every machine.
+- **Each machine works it out for itself,** from the instigator as it draws it. Nothing about it travels.
+- **No socket, no offset.** An instigator without the socket, or one drawn further off than `joins_path_within` (it went
+  through a link since), leaves the projectile on its path.
+- The offset turns with the projectile, so a link it passes in those metres carries it along.
+
+The cost is one socket pose for each projectile's first frame and a subtraction a frame until it has joined its path.
+
 ## Kept in a save
 
 A projectile is kept only when its prefab says `kept`. A projectile that does

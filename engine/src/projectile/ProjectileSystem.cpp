@@ -29,6 +29,7 @@
 #include <physics/LevelGeometry.h>
 #include <physics/components/RigidBody.h>
 #include <projectile/ProjectileHit.h>
+#include <projectile/ProjectileMuzzle.h>
 #include <render/StaticMeshComponent.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <runtime/spawn/PrefabRootComponent.h>
@@ -833,6 +834,7 @@ void ProjectileSystem::RegisterConsole(ConsoleRegistry& console)
 ProjectileSystem& RegisterProjectileSystem(EngineSchedule& schedule, World& world,
                                            const ProjectileSystem::Services& services)
 {
+    schedule.Register<ProjectileMuzzleSystem>();
     return schedule.Register<ProjectileSystem>(world, services);
 }
 

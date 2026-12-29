@@ -104,6 +104,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/VehicleState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/VehicleWheelVisual.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/projectile/Projectile.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/projectile/ProjectileMuzzle.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/projectile/ProjectileState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/IrradianceVolumeComponent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/ReflectionVolumeComponent.h"

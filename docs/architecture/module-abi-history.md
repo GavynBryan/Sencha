@@ -4998,3 +4998,10 @@ frame is now a held or placed instance, as before, or a transient one whose `Par
 `ParticleAnchor` gains `WithoutSocket`, and `vfx.attach` takes `without_socket` after `rotation`: where on the target to
 play while its rig lacks the socket. `vfx.emit_on` takes `color` last, as the other two do. No save, wire, scene or cooked
 format changes.
+
+## v290
+
+**A projectile can be seen to leave its launcher's muzzle.** `Projectile` gains `muzzle_socket` and `joins_path_within`,
+both optional in a scene, and `ProjectileMuzzleSystem` draws children that inherit the root's `PresentationOffset` from
+that socket until the shot has joined its path ([projectiles.md](../gameplay/projectiles.md), "Leaving the muzzle").
+`ProjectileMuzzle` is this machine's own and neither saved nor sent. No save, wire or cooked format changes.
