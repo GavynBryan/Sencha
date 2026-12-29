@@ -122,7 +122,7 @@ namespace
             typed.Key = "new";
             typed.Descriptor.Kind = PropertyKind::Text;
             typed.Descriptor.Label = "New tag";
-            typed.Descriptor.Tooltip = "A dot-path (State.Stunned); a name the registry lacks is declared";
+            typed.Descriptor.Tooltip = "A dot-path (State.Stunned). One no file declares yet can be declared from \"Undeclared tags\".";
             tags.Children.push_back(std::move(typed));
 
             std::vector<PropertyNode> nodes{ std::move(tags) };
@@ -353,9 +353,9 @@ namespace
             const PropertyEditResult result = Refusal.Report(context.Ref(), edit);
             if (result != PropertyEditResult::Applied)
                 return result;
-            context.Commands.Execute(std::make_unique<ValueCommand<AbilityGrantList>>(
-                before, working,
-                [&scene = context.Scene, entity = context.Entity](const AbilityGrantList& grants) {
+            context.Commands.Execute(MakeEntityValueCommand(
+                context.Entity, before, working,
+                [](EditorScene& scene, EntityId entity, const AbilityGrantList& grants) {
                     SetAbilityGrants(scene.GetRegistry().Components, entity, grants);
                 },
                 context.Document));

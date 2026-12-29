@@ -14,6 +14,7 @@
 #include "workspace/FaceUvSource.h"
 #include "workspace/LightingDiagnostics.h"
 #include "workspace/PartitionOutline.h"
+#include "workspace/SceneEnvelopeProperties.h"
 #include "workspace/SceneSettingsSource.h"
 #include "workspace/SelectionSummary.h"
 
@@ -54,6 +55,7 @@ protected:
                                         .Uv = Uv,
                                         .Components = Components,
                                         .Partition = Partition,
+                                        .Envelope = Envelope,
                                         .Scene = SceneSettings,
                                         .Lighting = Lighting });
     }
@@ -67,6 +69,7 @@ protected:
     FaceUvSource Uv{ Workspace, nullptr };
     EntityVerbs Entities{ Workspace, {} };
     PartitionOutline Partition{ Workspace };
+    SceneEnvelopeProperties Envelope{ Workspace, {} };
     SceneSettingsSource SceneSettings{ Workspace };
     LightingDiagnostics Lighting{ Workspace, Commands, {} };
     ComponentPropertySource Components{ Workspace.World, Workspace.Selection, Commands,
@@ -90,8 +93,10 @@ TEST_F(ElementVerbsTest, NothingSelectedInASceneShowsItsSettings)
     const WorkspaceSelectionFacet facet =
         Summary();
     EXPECT_EQ(facet.Title, "Scene");
-    ASSERT_EQ(facet.Sections.size(), 1u);
-    EXPECT_EQ(facet.Sections[0].Source, &SceneSettings);
+    EXPECT_TRUE(facet.Subtitle.empty()) << "it extends nothing";
+    ASSERT_EQ(facet.Sections.size(), 2u);
+    EXPECT_EQ(facet.Sections[0].Source, &Envelope);
+    EXPECT_EQ(facet.Sections[1].Source, &SceneSettings);
 }
 TEST_F(ElementVerbsTest, AnObjectThatIsNoBrushOffersNoBrushVerbs)
 {

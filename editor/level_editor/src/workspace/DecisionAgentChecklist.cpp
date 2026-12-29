@@ -6,10 +6,9 @@
 #include "data/DataDocumentStore.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
-#include "document/EntityLabel.h"
 #include "properties/SettingProperties.h"
 #include "workspace/EditorWorkspace.h"
-#include "workspace/LevelLocation.h"
+#include "workspace/EntityProblems.h"
 
 #include <abilities/AbilityGrants.h>
 #include <abilities/AbilityRegistry.h>
@@ -28,7 +27,6 @@
 #include <cctype>
 #include <format>
 #include <iterator>
-#include <set>
 #include <utility>
 
 namespace
@@ -80,25 +78,15 @@ const DecisionAgentCheck* DecisionAgentChecklist::Selected() const
 std::vector<Problem> DecisionAgentChecklist::Problems(const DocumentRef& document)
 {
     const EditorDocument& scene = Workspace.World.FocusDocument();
-    std::vector<Problem> problems;
-    std::set<std::pair<std::string, std::string>> saidOfPrefab;
-    const auto report = [&](const DecisionAgentCheck& check, const std::string& what) {
-        const bool placed = scene.IsSceneInstanceMember(check.Entity);
-        if (placed && !saidOfPrefab.emplace(scene.SceneInstanceSourceOf(check.Entity), what).second)
-            return;
-        problems.push_back({ .Severity = ProblemSeverity::Warning,
-                             .Message = std::format("{} {}", EntityLabel(scene, check.Entity), what),
-                             .Location = EntityLocationKey(scene.GetScene(), check.Entity),
-                             .Document = document });
-    };
+    EntityProblems problems(scene, document);
     for (const DecisionAgentCheck& check : Checks.Of(scene))
     {
         if (!check.Unread.empty())
-            report(check, check.Unread);
+            problems.Add(check.Entity, check.Unread);
         for (const DecisionAgentLack& lack : check.Lacks)
-            report(check, lack.Text);
+            problems.Add(check.Entity, lack.Text);
     }
-    return problems;
+    return problems.Take();
 }
 
 std::vector<PropertyNode> DecisionAgentChecklist::Nodes() const

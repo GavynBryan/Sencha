@@ -28,6 +28,7 @@ void PrefabExplorer::Describe(WorkspaceExplorerInfo& info) const
 {
     info.Accepts = { { ".sscene" } };
     info.Current = Workspace.Resources.Active(AssetType::Scene).Path;
+    info.WithholdsAbstract = true;
     info.Withheld.clear();
     if (std::string own = Workspace.World.FocusDocument().SourceAssetPath(); !own.empty())
         info.Withheld.push_back(std::move(own));

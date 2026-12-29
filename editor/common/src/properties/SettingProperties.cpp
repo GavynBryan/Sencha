@@ -97,6 +97,13 @@ PropertyNode VectorProperty(std::string key, std::string label, std::span<const 
     return node;
 }
 
+void LeadTooltip(PropertyNode& property, std::string_view first)
+{
+    std::string& tooltip = property.Descriptor.Tooltip;
+    if (!first.empty())
+        tooltip = tooltip.empty() ? std::string(first) : std::format("{} — {}", first, tooltip);
+}
+
 std::optional<std::size_t> ParseChoice(std::string_view value, std::span<const std::string_view> options)
 {
     const auto it = std::ranges::find(options, value);

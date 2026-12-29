@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EditorSceneComponentRules.h"
+#include "brush/BrushMeshStore.h"
 #include "document/CleanupGroups.h"
 #include "scene_source/SceneComposition.h"
 #include "scene_source/SceneSourceCache.h"
@@ -19,7 +20,6 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -120,6 +120,7 @@ public:
     // Invalidates the named sources and re-projects if any of them mattered.
     bool ReloadSources(std::span<const std::string> assetPaths);
 
+    // Made by the placed scene, below its root; not what was added to the placement here.
     [[nodiscard]] bool IsMember(EntityId entity) const;
     [[nodiscard]] bool IsInherited(EntityId entity) const;
     [[nodiscard]] bool IsRoot(EntityId entity) const;
@@ -131,19 +132,24 @@ public:
     // serializes to; null for a root, an added entity, or anything outside a
     // projection. This is what an override is measured against.
     [[nodiscard]] const Json5Value* BaselineOf(EntityId entity) const;
-    [[nodiscard]] std::vector<std::byte> BaselineComponentBytes(
-        EntityId entity, IComponentSerializer& serializer);
+    // Hands `read` one of the source's components as raw bytes. The handles in
+    // them live only during the call. False when the source has no such component.
+    bool ReadBaselineComponent(EntityId entity, IComponentSerializer& serializer,
+                               const std::function<void(std::span<const std::byte>)>& read);
+    // Where each of an inherited entity's values comes from, before this
+    // document's own changes; null for anything else.
+    [[nodiscard]] const CompositionProvenance* InheritedProvenanceOf(EntityId entity) const;
+
+    // The parent the document records for an entity: the one it has, or the one it waits for while no source has it.
+    [[nodiscard]] PersistentEntityId ParentIdOf(EntityId entity) const;
+
+    // Whether the document could be built from `candidate`'s scenes; when not, `error` says why.
+    [[nodiscard]] bool CanBuildFrom(const SceneEnvelope& candidate, std::string_view ownPath, std::string& error);
 
     // The entities a placement contributed stop being derived and become plain
     // locals; the live entities are untouched.
     void Forget(SceneInstanceId instance);
 
-    // Entities the last harvest absorbed into add_entities records, so the
-    // source build leaves them out of the local entity list.
-    [[nodiscard]] const std::unordered_set<std::uint64_t>& AbsorbedIds() const
-    {
-        return AbsorbedIds_;
-    }
     [[nodiscard]] bool Projects(PersistentEntityId id) const
     {
         return Elements.contains(id.Value);
@@ -167,6 +173,24 @@ private:
         // The entity's components as this document loaded them -- serializer
         // shape, post-override -- so a harvest diff sees only live edits.
         Json5Value Baseline;
+        CompositionProvenance BaselineProvenance;
+    };
+
+    // An entity whose parent is not there to hang from: a source has it, or had it. It keeps its place under that
+    // parent, and waits for it until it is moved or given another.
+    struct WaitingEntity
+    {
+        PersistentEntityId Child;
+        PersistentEntityId Parent;
+        Transform3f Local = Transform3f::Identity();
+    };
+
+    // An added entity's brush while the entity is made again: its record cannot hold one.
+    struct AddedBrush
+    {
+        BrushId Id;
+        BrushRecord Record;
+        bool Baked = false;
     };
 
     // The harvest's working state for one instance record, filled by the three
@@ -196,15 +220,42 @@ private:
     // zero, which cleans as Main, when the source does not list it.
     [[nodiscard]] std::optional<CleanupGroupId> ImportedGroupOf(const ResolvedSceneEntity& element);
 
+    // Where an entity stands in the nearest entity above it that a source made.
+    [[nodiscard]] Transform3f PlaceUnderSource(EntityId entity) const;
+    void PlaceDirectlyUnderSource(Json5Value& components, EntityId entity, SceneSerializationContext& context);
+    void Wait(WaitingEntity entity);
+    void KeepBrush(EntityId entity);
+    void RestoreBrush(EntityId entity, PersistentEntityId id);
+    // Without the placements, which do not bear on what the scene may be built from.
+    [[nodiscard]] std::optional<SceneCompositionResult> ResolveWith(const SceneEnvelope& envelope, std::string& error);
+
     // The rebuild itself, with the many early exits its diagnostics need.
     // Rebuild wraps it so the announcement has one home.
     void Expand();
+    void DestroyProjected();
+    // What there is to resolve: the records, with the document's own entities as they stand.
+    [[nodiscard]] SceneSourceDocument ToCompose() const;
+    // The document's own entities whose parent goes when the projection does.
+    [[nodiscard]] std::vector<WaitingEntity> EntitiesUnderInherited() const;
+    void CopyBrush(EntityId entity, std::string_view component, const Json5Value& value, const Json5Value* sidecar);
+    void Instantiate(const ResolvedSceneEntity& element, std::optional<CleanupGroupId> imported,
+                     SceneSerializationContext& context);
+    void ParentProjected(std::span<const ResolvedSceneEntity> elements);
+    // Puts each beneath its parent once the parent is there.
+    void RehangEntities();
+    [[nodiscard]] const WaitingEntity* WaitingEntryOf(EntityId entity) const;
+    [[nodiscard]] Transform3f LocalOf(EntityId entity) const;
+    [[nodiscard]] const ProjectedElement* ElementOf(EntityId entity) const;
+    // The same for one a source made, which leaves out what was added to a placement.
+    [[nodiscard]] const ProjectedElement* SourceElementOf(EntityId entity) const;
+    [[nodiscard]] const ProjectedElement* SourceElementAbove(EntityId entity) const;
     [[nodiscard]] Json5Value SerializeSourceBaseline(
         const Json5Value& components, SceneSerializationContext& context);
     void HarvestProjectedElements(
         const PersistentEntityIndex& index,
         std::unordered_map<std::uint64_t, RecordHarvest>& byInstance);
-    void AbsorbAuthoredChildren(
+    // Returns what no longer stands beneath a placement.
+    [[nodiscard]] std::vector<std::uint64_t> HarvestAddedEntities(
         std::unordered_map<std::uint64_t, RecordHarvest>& byInstance);
     void HarvestInherited(const PersistentEntityIndex& index);
     [[nodiscard]] std::optional<Json5Value> PatchFromBaseline(const Json5Value& baseline, const Json5Value& live) const;
@@ -222,7 +273,8 @@ private:
     std::vector<std::filesystem::path> Roots;
     std::unique_ptr<SceneSourceCache> Sources_;
     std::unordered_map<std::uint64_t, ProjectedElement> Elements;
-    std::unordered_set<std::uint64_t> AbsorbedIds_;
+    std::unordered_map<std::uint64_t, AddedBrush> AddedBrushes;
+    std::vector<WaitingEntity> Waiting;
     std::vector<ImportedGroup> ImportedGroups;
     SceneProjectionDiagnostics Diagnostics_;
     std::vector<std::string> ComposedFrom_;

@@ -2,11 +2,14 @@
 
 #include "commands/ICommand.h"
 #include "brush/BrushMesh.h"
+#include "document/EntityByIdentity.h"
+#include "document/EntitySnapshot.h"
 
 #include <ecs/EntityId.h>
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -33,8 +36,10 @@ private:
     EditorScene& Scene;
     EditorDocument& Document;
     SelectionService& Selection;
-    EntityId Source;
-    EntityId Created;
+    EntityByIdentity Source;
+    // What an undo took away, so a redo brings back the same entity.
+    std::optional<EntitySnapshot> Separated;
+    PersistentEntityId Created;
     std::vector<std::uint32_t> Faces;
     BrushMesh SourceBefore;
     BrushMesh SourceAfter;

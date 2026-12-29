@@ -32,6 +32,7 @@
 #include <movement/MovementVerbs.h>
 #include <logic/decision/DecisionAllyVocabulary.h>
 #include <logic/decision/DecisionVocabulary.h>
+#include <navigation/NavAgentRegistration.h>
 #include <navigation/NavigationEvents.h>
 #include <navigation/NavigationVerbs.h>
 #include <particles/ParticleVerbs.h>
@@ -138,4 +139,5 @@ void InstallEveryKitVocabulary(World& world)
     InstallMovementVocabulary(world);
     InstallEquipmentVocabulary(world);
     InstallPawnVocabulary(world);
+    InstallNavigationVocabulary(world);
 }

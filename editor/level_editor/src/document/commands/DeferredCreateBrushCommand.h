@@ -1,6 +1,7 @@
 #pragma once
 
 #include "commands/ICommand.h"
+#include "document/EntityByIdentity.h"
 #include "document/EntitySnapshot.h"
 #include "selection/ISelectionContext.h"
 
@@ -25,7 +26,7 @@ public:
     void Undo() override;
 
 private:
-    EntityId Entity;
+    EntityByIdentity Created;
     EntitySnapshot Snapshot;
     EditorScene& Scene;
     EditorDocument& Document;

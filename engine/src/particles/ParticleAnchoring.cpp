@@ -68,9 +68,17 @@ void ParticleAnchoring::Place(World& world, const StoragePartitionSet& visible, 
             Endings.push_back({ handle, runtime.LossPolicyOf(instance) });
         else if (visible.Contains(world.GetEntityPartition(entity)))
             Following.push_back(handle);
+        else if (instance.Kind == ParticleInstanceKind::Transient)
+            Endings.push_back({ handle, ParticleEndPolicy::Expire });
     });
     for (const ParticleEffectHandle handle : Following)
+    {
         PlaceAtAnchor(world, alpha, runtime, handle);
+        // Nothing ends a one-shot but its own emission, which holds still while it is hidden.
+        const ParticleEffectInstance& placed = *runtime.Find(handle);
+        if (placed.Kind == ParticleInstanceKind::Transient && !runtime.IsPresented(placed))
+            Endings.push_back({ handle, ParticleEndPolicy::Expire });
+    }
     for (const Ending& ending : Endings)
         runtime.End(ending.Effect, ending.Policy);
 }
@@ -148,16 +156,21 @@ void ParticleAnchoring::PlaceAtAnchor(World& world, double alpha, ParticleRuntim
     const ParticleAnchor& anchor = instance->Anchor;
     const PresentationSample sample = PresentationSampleOf(world, anchor.Entity, alpha);
     Transform3f pose = sample.Pose;
+    Vec3d offset = anchor.Offset.Position;
     if (!anchor.Socket.empty())
     {
-        // A socket its rig no longer has hides the effect rather than moving it to the origin.
+        // A socket its rig lacks hides the effect rather than moving it to the origin, unless the
+        // anchor says where to play without it.
         const std::optional<Transform3f> socket = PresentedSocketPose(world, anchor.Entity, anchor.Socket, alpha);
-        if (!socket.has_value())
+        if (socket.has_value())
+            pose = *socket;
+        else if (anchor.WithoutSocket.has_value())
+            offset = *anchor.WithoutSocket;
+        else
             return;
-        pose = *socket;
     }
     ParticleEmitterFrame frame;
-    frame.Origin = pose.TransformPoint(anchor.Offset.Position);
+    frame.Origin = pose.TransformPoint(offset);
     frame.Rotation = (pose.Rotation * anchor.Offset.Rotation).Normalized();
     frame.Axis = frame.Rotation.RotateVector(Vec3d::Up());
     if (SomeGravityIsTurned || sample.BeforeLatestJump || !FallsAsTheWorldDoes(instance->Frame.GravityFrame))

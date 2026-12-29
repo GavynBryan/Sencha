@@ -186,7 +186,7 @@ private:
 
 // Which runs of a component a peer is owed: the ones that moved after its floor,
 // or every one off its default when the component is introduced, and then only
-// those this peer may see at all.
+// those it is shown (ReplicationShownFields).
 //
 // A free function beside the store rather than a private step of the writer,
 // because a diagnostic that answers "why has this field not reached that peer"

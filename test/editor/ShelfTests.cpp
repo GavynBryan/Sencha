@@ -46,6 +46,14 @@ TEST(ShelfPick, AWithheldFileIsNotOffered)
     EXPECT_TRUE(pick.Offers(File("asset://props/crate.sscene", ".sscene")));
 }
 
+TEST(ShelfPick, WhatIsOnlyEverExtendedIsWithheldWhenAsked)
+{
+    ProjectFile body = File("asset://prefabs/body.sscene", ".sscene");
+    body.Abstract = true;
+    EXPECT_TRUE((ShelfPick{ .Title = "Extends", .Accepts = { { ".sscene" } } }.Offers(body)));
+    EXPECT_FALSE((ShelfPick{ .Title = "Prefab", .Accepts = { { ".sscene" } }, .WithholdsAbstract = true }.Offers(body)));
+}
+
 // The search field has the keys while the shelf is up; what it does not edit
 // with still reaches the window's actions, the shelf's own verbs among them.
 TEST(SearchFieldKeeps, WhatItEditsWithAndNothingElse)

@@ -4977,3 +4977,35 @@ given seconds of the agent's own time, and `TargetAim` turns in it. No save, wir
 
 **A verb in an ability's pulse may run on some of its pulses.** An `invoke` in `while` takes `every_pulses`
 (`AbilityOpDecl`, `AbilityOp`: `EveryPulses`).
+
+## v287
+
+**A turn the authority makes reaches the owner.** `FaceYaw` (`controller/Aim.h`) is a relocation in place and answers
+its `RelocationOutcome`, so the turn advances the serial and is recorded in `RelocationTurns`
+([relocation.md](../gameplay/relocation.md), "A turn in place"). `ReplicationStageDefaults` takes the runs to stage
+instead of whether the peer owns the entity; `ReplicationShownFields` names the runs an introduction shows, an
+owner's owner-local runs among them, and `ReplicationCopyRuns` copies runs between component heads.
+
+Protocol 28: an introduction to an entity's owner carries its owner-local runs (networking.md, section 6.3). No save or
+cooked format changes.
+
+## v288
+
+**A particle effect can play once on an entity.** `vfx.emit_on` (`ParticleOperations::EmitOn`) plays a finite effect
+on a target, or one of its sockets, until it ends by itself; it is a transient instance with an anchor. What is placed each
+frame is now a held or placed instance, as before, or a transient one whose `ParticleAnchor::Entity` is set
+(`ParticleRuntime::IsPlacedEachFrame`).
+`ParticleAnchor` gains `WithoutSocket`, and `vfx.attach` takes `without_socket` after `rotation`: where on the target to
+play while its rig lacks the socket. `vfx.emit_on` takes `color` last, as the other two do. No save, wire, scene or cooked
+format changes.
+
+## v291
+
+**An anatomy names limbs, and they find the ground, look and reach** ([anatomy.md](../gameplay/anatomy.md), "Limbs").
+`AnatomyData` gains `Limbs` and `AnatomyBinding` their bound joints. `PoseGoalSystem` poses them between `AnimPoseSystem` and
+`PosedHitBodySystem`, and an anatomy that names none is posed as it was. `anim.look` and `anim.reach` are leases that give a limb its
+goal, kept in the component `LimbGoals`; `PosedLimbs` keeps how far each limb has come. `ReachWithTwoBones` and `TurnChainToFace`
+(`anim/LimbSolver.h`) are the mathematics, `JointRange` how far a joint turns, `EntityJobs` how poses and limbs are shared out to
+workers, and `WherePlaceAppears` (`zone/LinkedAppearance.h`) where a place is seen through one opening.
+
+Protocol 29: `LimbGoals` is sent. It is not saved. No scene or cooked format changes.

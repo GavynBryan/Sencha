@@ -27,8 +27,8 @@ const NamedIdVocabulary& NamedIdField<GameplayTagId>::Vocabulary()
             return tags != nullptr && !name.empty() ? tags->FindTag(name).Value : 0u;
         },
         .Resolve = [](World& world, std::string_view name) -> std::uint32_t {
-            const GameplayTagRegistry* tags = TagsOf(world);
-            return tags != nullptr && !name.empty() ? tags->FindTag(name).Value : 0u;
+            GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
+            return tags != nullptr && !name.empty() ? tags->ResolveRead(name).Value : 0u;
         },
         .Names = [](const World& world, std::vector<std::string_view>& out) {
             if (const GameplayTagRegistry* tags = TagsOf(world))

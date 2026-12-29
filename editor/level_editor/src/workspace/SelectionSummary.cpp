@@ -5,6 +5,7 @@
 #include "document/EntityNameComponent.h"
 #include "document/EditorDocument.h"
 #include "scene_source/SceneSourcePaths.h"
+#include "vocabulary/UndeclaredTagRows.h"
 #include "workspace/DecisionAgentChecklist.h"
 #include "workspace/EditorWorkspace.h"
 #include "workspace/ElementVerbs.h"
@@ -12,6 +13,7 @@
 #include "workspace/FaceUvSource.h"
 #include "workspace/LightingDiagnostics.h"
 #include "workspace/PartitionOutline.h"
+#include "workspace/SceneEnvelopeProperties.h"
 #include "workspace/SceneSettingsSource.h"
 
 #include <world/identity/PersistentIdComponent.h>
@@ -26,7 +28,7 @@ std::string Counted(std::size_t count, std::string_view one, std::string_view ma
     return std::format("{} {}", count, count == 1 ? one : many);
 }
 
-// How one object is known besides its name: the prefab it is an instance of,
+// How one object is known besides its name: the prefab it is an instance of or inherited from,
 // and the id its scene file and the console name it by.
 std::string KnownAs(const EditorDocument& document, EntityId entity)
 {
@@ -34,6 +36,8 @@ std::string KnownAs(const EditorDocument& document, EntityId entity)
     if (document.IsSceneInstanceMember(entity))
         if (const std::string source = document.SceneInstanceSourceOf(entity); !SceneSourceStem(source).empty())
             line = std::format("instance of {}", SceneSourceStem(source));
+    if (document.IsInherited(entity))
+        line = std::format("inherited from {}", SceneSourceStem(document.GetEnvelope().Extends));
     const World& world = document.GetScene().GetRegistry().Components;
     if (const auto* id = world.TryGet<PersistentIdComponent>(entity); id != nullptr && id->Id.IsValid())
         line += std::format("{}id {:016x}", line.empty() ? "" : " \xC2\xB7 ", id->Id.Value);
@@ -50,8 +54,28 @@ void DescribeOneObject(WorkspaceSelectionFacet& facet, const EditorDocument& doc
                                 .Key = sources.Components.KeyOf(ResolveComponentTypeId<EntityNameComponent>(), "value") };
     if (sources.Decisions != nullptr && !sources.Decisions->Nodes().empty())
         facet.Sections.push_back({ .Heading = "What it needs", .Source = sources.Decisions });
+    if (sources.UndeclaredTags != nullptr && !sources.UndeclaredTags->Nodes().empty())
+        facet.Sections.push_back({ .Heading = std::string(UndeclaredTagRows::kHeading), .Source = sources.UndeclaredTags });
     if (!sources.Lighting.Nodes().empty())
         facet.Sections.push_back({ .Heading = "Lighting", .Source = &sources.Lighting });
+}
+
+WorkspaceSelectionFacet WholeScene(const EditorDocument& document, const SelectionSources& sources)
+{
+    WorkspaceSelectionFacet scene{ .Title = "Scene" };
+    if (const std::string& base = document.GetEnvelope().Extends; !base.empty())
+        scene.Subtitle = std::format("extends {}", SceneSourceStem(base));
+    scene.Sections.push_back({ .Heading = {}, .Source = &sources.Envelope });
+    scene.Sections.push_back({ .Heading = {}, .Source = &sources.Scene });
+    return scene;
+}
+
+WorkspaceSelectionFacet PickedZone(const SelectionSources& sources)
+{
+    WorkspaceSelectionFacet zone{ .Title = sources.Partition.Title() };
+    if (!zone.Title.empty())
+        zone.Sections.push_back({ .Heading = {}, .Source = &sources.Partition });
+    return zone;
 }
 } // namespace
 
@@ -59,18 +83,7 @@ WorkspaceSelectionFacet SelectionOf(EditorWorkspace& workspace, const SelectionS
 {
     const std::span<const SelectableRef> selected = workspace.Selection.GetSelection();
     if (selected.empty())
-    {
-        if (!workspace.World.IsWorld())
-        {
-            WorkspaceSelectionFacet level{ .Title = "Scene" };
-            level.Sections.push_back({ .Heading = {}, .Source = &sources.Scene });
-            return level;
-        }
-        WorkspaceSelectionFacet zone{ .Title = sources.Partition.Title() };
-        if (!zone.Title.empty())
-            zone.Sections.push_back({ .Heading = {}, .Source = &sources.Partition });
-        return zone;
-    }
+        return workspace.World.IsWorld() ? PickedZone(sources) : WholeScene(workspace.World.FocusDocument(), sources);
 
     WorkspaceSelectionFacet facet;
     facet.Revision = workspace.Selection.Revision();

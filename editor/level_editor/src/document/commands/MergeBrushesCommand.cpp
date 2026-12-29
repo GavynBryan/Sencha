@@ -34,52 +34,55 @@ MergeBrushesCommand::MergeBrushesCommand(EntityId target, std::span<const Entity
     : Scene(scene)
     , Document(document)
     , Selection(selection)
-    , Target(target)
-    , Sources(sources.begin(), sources.end())
+    , Target(scene, target)
 {
+    for (const EntityId source : sources)
+        Sources.emplace_back(scene, source);
 }
 
 void MergeBrushesCommand::Execute()
 {
+    const EntityId target = Target.Live();
+    if (!Scene.HasEntity(target))
+        return;
     // Capture once (redo reuses): the target's before-mesh, the merged result,
     // and a full snapshot of each source for undo restoration.
     if (!Captured)
     {
-        TargetBefore = *Scene.TryGetBrushRecord(Target);
-        const Transform3f targetTransform = *Scene.TryGetWorldTransform(Target);
+        TargetBefore = *Scene.TryGetBrushRecord(target);
+        const Transform3f targetTransform = *Scene.TryGetWorldTransform(target);
 
         Merged = BrushMesh{};
-        AppendEvaluated(Merged, targetTransform, Scene, Target);
+        AppendEvaluated(Merged, targetTransform, Scene, target);
         SourceSnapshots.reserve(Sources.size());
-        for (EntityId source : Sources)
+        for (const EntityByIdentity& source : Sources)
         {
-            SourceSnapshots.push_back(Document.CaptureEntity(source));
-            AppendEvaluated(Merged, targetTransform, Scene, source);
+            SourceSnapshots.push_back(Document.CaptureEntity(source.Live()));
+            AppendEvaluated(Merged, targetTransform, Scene, source.Live());
         }
         BrushValidateAndRepair(Merged);
         Captured = true;
     }
 
-    Scene.SetBrushRecord(Target, BrushRecord{ Merged, {} });
-    for (EntityId source : Sources)
-        Scene.DestroyEntity(source);
+    Scene.SetBrushRecord(target, BrushRecord{ Merged, {} });
+    for (const EntityByIdentity& source : Sources)
+        Scene.DestroyEntity(source.Live());
 
-    Selection.SetSelection({ SelectableRef::EntitySelection(Scene.GetRegistry().Id, Target) });
+    Selection.SetSelection({ SelectableRef::EntitySelection(Scene.GetRegistry().Id, target) });
     Document.MarkDirty();
 }
 
 void MergeBrushesCommand::Undo()
 {
-    Scene.SetBrushRecord(Target, TargetBefore);
-    // Restoration mints fresh entity ids, so the captured selection would point
-    // at dead handles: select the restored set (target + sources) instead.
-    Sources.clear();
+    const EntityId target = Target.Live();
+    Scene.SetBrushRecord(target, TargetBefore);
+    // Restoration makes new handles, so the captured selection would point at
+    // dead ones: select the restored set (target + sources) instead.
     std::vector<SelectableRef> restored;
-    restored.push_back(SelectableRef::EntitySelection(Scene.GetRegistry().Id, Target));
+    restored.push_back(SelectableRef::EntitySelection(Scene.GetRegistry().Id, target));
     for (const EntitySnapshot& snapshot : SourceSnapshots)
     {
         const EntityId source = Document.RestoreEntity(snapshot);
-        Sources.push_back(source);
         restored.push_back(SelectableRef::EntitySelection(Scene.GetRegistry().Id, source));
     }
     Selection.SetSelection(std::move(restored));

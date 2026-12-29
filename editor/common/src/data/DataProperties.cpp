@@ -408,9 +408,7 @@ private:
         const CompositionOrigin* origin = Composing->OriginOf(path);
         if (origin == nullptr)
             return;
-        const std::string from = DataOriginText(*origin);
-        node.Descriptor.Tooltip =
-            node.Descriptor.Tooltip.empty() ? from : std::format("{} — {}", from, node.Descriptor.Tooltip);
+        LeadTooltip(node, DataOriginText(*origin));
         if (origin->Layer == CompositionLayer::Local && Composing->InheritedAt(path) != nullptr)
         {
             node.Descriptor.Changed = true;

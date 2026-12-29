@@ -53,6 +53,8 @@ public:
     // while the component carries it. Until set, the context carries a null
     // asset system, which is the brush-only path (no asset fields to resolve).
     void SetAssetEnvironment(RuntimeAssets& assets);
+    // The gameplay tags content declares by now; those declared before stay.
+    void DeclareContentTags(RuntimeAssets& assets);
 
     // The shared asset system and its registry, for tooling that resolves asset
     // refs (the inspector's asset-field picker). Null until SetAssetEnvironment.
@@ -189,14 +191,16 @@ public:
         return Projection.BaselineOf(entity);
     }
 
-    // One baseline component materialized as raw component bytes, for the
-    // inspector's field-level override comparison and reset. Empty when the
-    // entity has no baseline or the baseline lacks the component. Not a
-    // per-frame call: it builds the value on a scratch entity.
-    [[nodiscard]] std::vector<std::byte> BaselineComponentBytes(
-        EntityId entity, IComponentSerializer& serializer)
+    // SceneInstanceProjection::ReadBaselineComponent. Not a per-frame call: it
+    // builds the value on a scratch entity.
+    bool ReadBaselineComponent(EntityId entity, IComponentSerializer& serializer,
+                               const std::function<void(std::span<const std::byte>)>& read)
     {
-        return Projection.BaselineComponentBytes(entity, serializer);
+        return Projection.ReadBaselineComponent(entity, serializer, read);
+    }
+    [[nodiscard]] const CompositionProvenance* InheritedProvenanceOf(EntityId entity) const
+    {
+        return Projection.InheritedProvenanceOf(entity);
     }
 
     // Whether this document's placements reach `assetPath` -- directly, as a
@@ -227,6 +231,11 @@ public:
     // What to call it: its place in the project, or its whole path when it is in none.
     [[nodiscard]] std::string PlaceInProject() const;
     [[nodiscard]] bool IsAbstract() const { return Retained_.Abstract; }
+    [[nodiscard]] const SceneEnvelope& GetEnvelope() const { return Retained_; }
+    // Another base or fragment destroys and makes again every entity the document inherits or places.
+    void SetEnvelope(const SceneEnvelope& envelope);
+    // Whether this document's entities and `candidate`'s scenes compose, and none of those is built from this one.
+    [[nodiscard]] bool CanBuildFrom(const SceneEnvelope& candidate, std::string& error);
     [[nodiscard]] const std::vector<std::string>& ComposedFrom() const { return Projection.ComposedFrom(); }
 
     // Records fresh ids for every instance path resolution reported missing
@@ -324,14 +333,16 @@ private:
     // retained source's trivia and unknowns. ToSceneText renders it; Save also
     // scans it for unresolved asset references before writing.
     [[nodiscard]] SceneSourceDocument BuildSceneSource() const;
+    [[nodiscard]] Json5Value WriteBrushMeshes(std::vector<BrushId> ids) const;
     // A reference as the catalog knows its asset now (AssetRegistry::Current):
     // saved with its id, loaded at the asset's current path.
     [[nodiscard]] AssetRef Current(AssetRef ref) const;
     [[nodiscard]] BrushRecord CurrentMaterials(BrushRecord record) const;
-    // Instances' sources as the project's files know them now: named by their
-    // ids on save, found by them on load.
-    void SettleSources(std::vector<SceneInstanceRecord>& instances) const;
+    // The scenes it extends, includes and places as the project's files know
+    // them now: named by their ids on save, found by them on load.
+    void SettleSources(SceneSourceDocument& document) const;
     void ReportUnresolvedRefs(const std::vector<SceneSourceEntity>& entities, std::string_view when) const;
+    void ReportUndeclaredTags() const;
 
     std::string FilePath;
     FileBaseline Baseline;

@@ -4,6 +4,9 @@
 #include <movement/MovementRegistration.h>
 #include <navigation/NavAgentSystem.h>
 
+// The traversal kinds the engine's own links have.
+void InstallNavigationVocabulary(World& world);
+
 // Registers the navigation agent follower as a movement producer. Opt-in, after
 // RegisterMovementSystems; `jobs` may be null, which plans inline.
 void RegisterNavigationAgents(EngineSchedule& schedule, RuntimeWorld& runtime, JobSystem* jobs,

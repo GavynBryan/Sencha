@@ -440,7 +440,9 @@ std::string ProjectFileSteps::RecordMade(std::string_view assetPath)
 
 std::string ProjectFileSteps::Trash(std::string_view assetPath)
 {
-    std::optional<ProjectFile> source;
+    std::optional<ProjectFile> source = FindProjectFile(Roots, assetPath);
+    if (source.has_value())
+        Journal.LetGoOfUnshown(source->FilePath);
     if (std::string refused = Refusal(assetPath, OpenFiles::Refuse, source); !refused.empty())
         return refused;
     const std::filesystem::path root = RootOf(source->FilePath);

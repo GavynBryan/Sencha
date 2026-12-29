@@ -8,6 +8,7 @@
 #include "project/ProjectFileSteps.h"
 #include "ui/MaterialThumbnailCache.h"
 #include "resources/EditorResources.h"
+#include "vocabulary/TagDeclarations.h"
 
 #include <app/Engine.h>
 #include <core/logging/LoggingProvider.h>
@@ -80,6 +81,8 @@ ProjectSession::ProjectSession(Engine& engine, std::optional<std::string> projec
             .IsAsset = [this](const ProjectFile& file) { return IsAsset(file); },
             .Changed = [this](const ProjectFileChange& change) { FileChanged(change); },
         });
+    Tags = std::make_unique<TagDeclarations>(ContentNames, DataDocumentFiles, FileSteps.get());
+    DataDocumentFiles.SetTags(Tags.get());
 }
 
 ProjectSession::~ProjectSession()
@@ -87,6 +90,7 @@ ProjectSession::~ProjectSession()
     if (ListedContent)
         ListedContent->Update();
     DataDocumentFiles.SetQueries({});
+    DataDocumentFiles.SetTags(nullptr);
     if (!GameModule.IsValid())
         return;
     // Declared by the module about to go.

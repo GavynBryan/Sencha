@@ -61,6 +61,8 @@ struct ResolvedSceneEntity
     // post-override values would make an override already recorded look like
     // no override at all, and the harvest would drop it.
     Json5Value SourceComponents;
+    // Where each value of an inherited entity's SourceComponents came from, when asked for.
+    CompositionProvenance SourceProvenance;
     // What the resolving document's own patch states over SourceComponents,
     // as written: its values are that document's, whatever they equal.
     Json5Value Overrides;
