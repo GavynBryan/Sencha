@@ -617,7 +617,9 @@ the simulation:
 
 A step that changes the simulated pose after its layers are blended, such as one
 that puts a foot on the ground, is a system registered after the first and before
-the second. It writes `Simulated.Current` and moves the slot's `Revision`.
+the second. It writes `Simulated.Current` and moves the slot's `Revision`. `PoseGoalSystem`
+(`docs/gameplay/anatomy.md`, "Limbs") is the one there is. A blend samples what each layer
+plays and never this pose, so what such a step changes is not blended on again.
 Presentation layers compose last, wherever the rig lists them.
 
 What each layer plays becomes a pose, a change to what it plays is absorbed the way the
@@ -657,7 +659,7 @@ scratch, unless the pool's `RetainLayerPoses` keeps it for a tool that shows it.
 Both systems run once per fixed tick, after movement. On the owner thread each
 resolves its entities' bindings, and the first assigns and shapes pool slots, the
 only work that touches shared state; `AnimPoseJobs` then evaluates entities
-across the job system, each touching only its own components and slot, or inline
+across the job system (`EntityJobs`, which limbs use too), each touching only its own components and slot, or inline
 in entity order when there are no workers. The inline order is the reference the parallel path must
 match.
 

@@ -3620,7 +3620,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Fix:** a test for each that fails first. Going to nothing should fade the layer's weight; the mix showing when a
   crossfade is interrupted is what `StartInertialization` already samples.
 - **Trigger:** a rig seen to jump as a layer ends or is interrupted, or the next change to how layers blend.
-- **Consumer:** limbs, which are posed on top of the blended layers and would follow a jump.
+- **Consumer:** limbs (`docs/gameplay/anatomy.md`, "Limbs"), which are posed on top of the blended layers. A foot, a hand
+  and a head at its goal hide such a jump in the limb, and the rest of the body still shows it.
 
 ## The authored level's types are still named for the editor
 
