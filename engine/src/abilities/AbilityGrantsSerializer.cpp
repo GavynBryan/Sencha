@@ -3,6 +3,7 @@
 #include <abilities/AbilityBindingNames.h>
 #include <abilities/AbilityGrantEntries.h>
 #include <abilities/AbilityGrants.h>
+#include <abilities/AbilityPressBuffer.h>
 #include <abilities/AbilityRegistry.h>
 #include <assets/runtime/AssetSystem.h>
 #include <authored/AuthoredParameterArchive.h>
@@ -15,6 +16,7 @@
 #include <world/serialization/TypedComponentSerializer.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -25,6 +27,7 @@ namespace
     constexpr std::string_view kKey = "key";
     constexpr std::string_view kAbility = "ability";
     constexpr std::string_view kBinding = "binding";
+    constexpr std::string_view kBufferTicks = "buffer_ticks";
     constexpr std::string_view kParameters = "parameters";
     constexpr std::string_view kKind = "kind";
     constexpr std::string_view kRequested = "request";
@@ -102,6 +105,15 @@ namespace
             binding.Context = std::move(context);
         }
         ReadChoice(archive, std::string_view{ "on_interrupt" }, kAbilityInterruptNames, binding.OnInterrupt);
+        if (archive.HasField(kBufferTicks))
+        {
+            double ticks = 0.0;
+            archive.Field(kBufferTicks, ticks);
+            if (ticks >= 0.0 && ticks <= kAbilityBufferTicksMost && ticks == std::floor(ticks))
+                binding.BufferTicks = static_cast<std::uint16_t>(ticks);
+            else
+                archive.MarkInvalidField(kBufferTicks);
+        }
         archive.End();
     }
 
@@ -139,6 +151,8 @@ namespace
             archive.End();
         }
         WriteChoice(archive, std::string_view{ "on_interrupt" }, kAbilityInterruptNames, binding.OnInterrupt);
+        if (binding.BufferTicks)
+            archive.Field(kBufferTicks, static_cast<double>(*binding.BufferTicks));
         archive.End();
     }
 

@@ -536,6 +536,32 @@ The pass walks the tick's ordered input edges (`docs/gameplay/input.md`, "Edges"
 - **Interrupted release A.** Ends those activations `InputInterrupted`, unless the
   binding says `on_interrupt: release`.
 
+### A press that waits
+
+A press nothing could answer is gone, unless a binding says `buffer_ticks`: how many ticks after a press it still
+listens for it (0 unless authored, 60 at most). A shot pressed three ticks before its cooldown ends is then fired as the
+cooldown ends, instead of being lost.
+
+- **The press waits, not the ability.** Every tick, before the tick's own edges, a waiting press is offered again by the
+  rules above, in priority order, to each exclusive binding that still listens for one that old. So it starts whatever
+  would answer it now: change mode while it waits and the new mode's ability may take it. A binding that no longer
+  listens still blocks the ones below it if it is `when_blocked: consume`.
+- **One press for each action.** A newer press of the action replaces the one waiting, so mashing never queues more than
+  one start. Four actions can have one each (`kAbilityPressBufferCapacity`); a fifth forgets the oldest, traced as
+  `PressForgotten`.
+- **What happened to the key meanwhile happened.** If it came up again, the started activation is told of the release at
+  once: a tap that waited is a tap. An interrupted release, or a change of input source, forgets the press.
+- **Observers never wait.** They hear every press at once, so `buffer_ticks` on an `observe` binding is an error, and one a
+  grant or a worn item makes an observer keeps none. An
+  observer that counts how long a key is held counts from the press, whenever the shot beside it went out.
+- **It is named by its press,** not by the tick it started on, so a client's guess and the authority's start are the same
+  activation though a tick apart. The client's guess is judged once the authority has run the last tick it could have
+  started on (`AbilityPredictionJournal::Track`). Its discrete cues are told apart by their tick too, so one whose start
+  the authority held back is shown to its owner twice, as before.
+
+Waiting presses are in the actor's `AbilityPressBuffer`, added with its first one. They are each machine's own: not
+replicated and not saved. The window is in simulation ticks, the player's time, whatever clock the actor is on.
+
 `ability.activate`, `ability.cancel`, `ability.grant` and `ability.revoke` reach
 the same admission by name, through `AbilityRequestQueue`. Every request a tick makes is
 heard: the queue drains each pass, so it holds one tick's asks. Only requests
