@@ -79,6 +79,24 @@ constexpr std::string_view kTorsoAndArm = R"(
       "shapes": [ { "type": "capsule", "radius": 0.05, "half_height": 0.2, "rotation": [0, 0, 90] } ],
       "joint": { "type": "cone", "axis": [0, 2, 0], "swing": 60, "min": -30, "max": 45 } } )";
 
+// A pelvis, two legs, a chest and a head, with whatever limbs.
+std::string WithLimbs(std::string_view limbs)
+{
+    const auto part = [](std::string_view name, std::string_view from, std::string_view joint) {
+        return std::format(R"({{ "name": "{0}", "bone": "{0}", "hangs_from": "{1}", {2}
+                               "shapes": [ {{ "type": "sphere", "radius": 0.1 }} ] }})", name, from, joint);
+    };
+    constexpr std::string_view cone = R"("joint": { "type": "cone", "axis": [0,1,0], "swing": 60 },)";
+    constexpr std::string_view hinge = R"("joint": { "type": "hinge", "axis": [1,0,0], "max": 90 },)";
+    std::string parts = part("pelvis", "", "");
+    for (const std::string side : { "_l", "_r" })
+        parts += "," + part("thigh" + side, "pelvis", cone) + "," + part("shin" + side, "thigh" + side, hinge) + ","
+               + part("foot" + side, "shin" + side, cone);
+    parts += "," + part("chest", "pelvis", cone) + "," + part("collar", "chest", "") + "," + part("head", "collar", cone);
+    return Document(std::format(R"({{ "skeleton": "asset://figure/figure.sskel", "parts": [ {} ], "limbs": {} }})", parts,
+                                limbs));
+}
+
 std::string Chain(int parts, int shapesOfEach)
 {
     std::string written;
@@ -219,6 +237,111 @@ TEST(AnatomyData, AFaultNamesThePart)
         EXPECT_NE(said.find(fault.Says), std::string::npos) << said << "\nexpected " << fault.Says;
     }
     EXPECT_EQ(definitions.FaultIn(root), "none");
+}
+
+TEST(AnatomyData, ALimbNamesItsTipAndTurnsTheNearestJointsThatWillDo)
+{
+    Definitions definitions;
+    const auto anatomy = definitions.Load(WithLimbs(R"([
+        { "name": "leg_l", "tip": "foot_l", "does": "plants", "when": [ { "fact": "grounded" } ] },
+        { "name": "leg_r", "tip": "foot_r", "from": "thigh_r", "does": "reaches" },
+        { "name": "head", "tip": "head", "from": "chest", "does": "looks" } ])"));
+    ASSERT_TRUE(anatomy);
+    ASSERT_EQ(anatomy->Limbs.size(), 3u);
+    const auto parts = [&](std::size_t limb) { return PartsOfLimb(*anatomy, anatomy->Limbs[limb]); };
+    const auto bends = [&](std::size_t limb) { return BendsOfLimb(*anatomy, anatomy->Limbs[limb], parts(limb)); };
+    using Parts = std::vector<std::uint16_t>;
+    EXPECT_EQ(anatomy->Limbs[0].Does, AnatomyLimbUse::Plants);
+    EXPECT_EQ(anatomy->Limbs[0].When.Rows.size(), 1u);
+    EXPECT_EQ(parts(0), (Parts{ 1, 2, 3 }));
+    EXPECT_EQ(bends(0), (Parts{ 1, 2 })) << "the foot is put somewhere, and does not put itself there";
+    EXPECT_EQ(anatomy->Limbs[1].Does, AnatomyLimbUse::Reaches);
+    EXPECT_EQ(parts(1), (Parts{ 4, 5, 6 }));
+    EXPECT_EQ(anatomy->Limbs[2].Does, AnatomyLimbUse::Looks);
+    EXPECT_EQ(parts(2), (Parts{ 7, 8, 9 }));
+    EXPECT_EQ(bends(2), (Parts{ 7, 9 })) << "the stiff collar is carried";
+    AnatomyLimb head = anatomy->Limbs[2];
+    head.From.clear();
+    EXPECT_EQ(PartsOfLimb(*anatomy, head), (Parts{ 9 }));
+}
+
+TEST(AnatomyData, AVariantChangesOneLimbByItsName)
+{
+    Definitions definitions;
+    definitions.Base = *JsonParse(WithLimbs(R"([ { "name": "leg", "tip": "foot_l", "does": "plants" },
+                                                 { "name": "head", "tip": "head", "does": "looks" } ])"));
+    const auto other = definitions.Load(Document(
+        R"({ "limbs": { "head": { "from": "chest" }, "leg": null, "arm": { "tip": "foot_r", "does": "reaches" } } })",
+        std::format(R"("extends": "{}",)", kBase)));
+    ASSERT_TRUE(other);
+    ASSERT_EQ(other->Limbs.size(), 2u);
+    EXPECT_EQ(other->Limbs[0].Name, "head");
+    EXPECT_EQ(other->Limbs[0].Does, AnatomyLimbUse::Looks);
+    EXPECT_EQ(other->Limbs[0].From, "chest");
+    EXPECT_EQ(other->Limbs[1].Name, "arm");
+}
+
+TEST(AnatomyData, AFaultNamesTheLimb)
+{
+    struct Case
+    {
+        const char* Limbs;
+        const char* At;
+        const char* Says;
+    };
+    const Case cases[] = {
+        { R"([ { "name": "leg", "tip": "hoof", "does": "plants" } ])", "$.data.limbs[0].tip",
+          "'leg' has 'hoof' for its tip, which is not a part" },
+        { R"([ { "name": "leg", "tip": "foot_l", "from": "hip", "does": "plants" } ])", "$.data.limbs[0].from",
+          "'leg' turns from 'hip', which is not a part" },
+        { R"([ { "name": "leg", "tip": "foot_l", "from": "thigh_r", "does": "plants" } ])", "$.data.limbs[0].from",
+          "turns from 'thigh_r', and its tip 'foot_l' does not hang from that" },
+        { R"([ { "name": "leg", "tip": "foot_l", "from": "shin_l", "does": "plants" } ])", "$.data.limbs[0].from",
+          "plants and bends once above its tip" },
+        { R"([ { "name": "arm", "tip": "collar", "does": "reaches" } ])", "$.data.limbs[0].from",
+          "reaches and bends once above its tip" },
+        { R"([ { "name": "eye", "tip": "pelvis", "does": "looks" } ])", "$.data.limbs[0].from",
+          "looks, and no part of it has a joint that turns" },
+        { R"([ { "name": "a", "tip": "head", "does": "looks" }, { "name": "b", "tip": "head", "from": "chest", "does": "looks" } ])",
+          "$.data.limbs[1].from", "'b' moves 'head', as the limb 'a' does already" },
+        { R"([ { "name": "tail", "tip": "head", "does": "drags" } ])", "$.data.limbs[0].does", "drags" },
+        { R"([ { "name": "a", "tip": "head", "does": "looks" }, { "name": "a", "tip": "foot_l", "does": "plants" } ])",
+          "$.data.limbs", "a" },
+        { R"([ { "name": "head", "tip": "head", "does": "looks", "when": [ { "elapsed": true } ] } ])",
+          "$.data.limbs[0].when[0]", "" },
+    };
+    Definitions definitions;
+    for (const Case& fault : cases)
+    {
+        const DataDefinitionStaging staged = definitions.Stage(WithLimbs(fault.Limbs));
+        ASSERT_FALSE(staged.Ok()) << fault.Limbs;
+        const std::string said = staged.Errors.front().Path + " " + staged.Errors.front().Message;
+        EXPECT_TRUE(said.starts_with(fault.At)) << said << "\nexpected at " << fault.At;
+        EXPECT_NE(said.find(fault.Says), std::string::npos) << said << "\nexpected " << fault.Says;
+    }
+}
+
+TEST(AnatomyData, HoldsAsManyLimbsAsItSaysAndNoMore)
+{
+    AnatomyData body{ .SkeletonPath = "asset://figure/figure.sskel" };
+    const auto grow = [&](std::size_t limb) {
+        body.Parts.push_back({ .Name = std::format("p{}", limb), .Bone = "b",
+                               .HangsFrom = static_cast<std::int16_t>(limb == 0 ? kHangsFromNothing : 0),
+                               .Joint = {}, .Shapes = { { .Shape = CollisionShape::MakeSphere(0.1f), .Region = {} } } });
+        if (limb > 0)
+        {
+            body.Parts.back().Joint = { .Kind = AnatomyJointKind::Cone, .Swing = 1.0f, .SwingAcross = 1.0f };
+            body.Limbs.push_back({ .Name = body.Parts.back().Name, .Does = AnatomyLimbUse::Looks,
+                                   .Tip = body.Parts.back().Name });
+        }
+    };
+    for (std::size_t limb = 0; limb <= kMostAnatomyLimbs; ++limb)
+        grow(limb);
+    EXPECT_TRUE(FaultsOf(body).empty());
+    grow(kMostAnatomyLimbs + 1);
+    const std::vector<AnatomyFault> faults = FaultsOf(body);
+    ASSERT_EQ(faults.size(), 1u);
+    EXPECT_EQ(faults[0].Text, "It has 13 limbs, and a body has at most 12.");
 }
 
 TEST(AnatomyData, EverythingWrongIsSaidOfItsPartAndABodyWithNothingWrongIsTheOneThatLoads)

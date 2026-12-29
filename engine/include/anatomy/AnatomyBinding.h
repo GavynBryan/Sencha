@@ -1,6 +1,7 @@
 #pragma once
 
 #include <anatomy/AnatomyData.h>
+#include <anatomy/AnatomyLimbBinding.h>
 #include <anim/AnimDiagnostic.h>
 #include <anim/SkeletonHandle.h>
 #include <assets/data/DataAssetHandle.h>
@@ -38,6 +39,8 @@ struct AnatomyBinding
     std::vector<std::uint16_t> Joints{};
     // Of every part whose bone was found, in the parts' order. None on a skeleton that is not the anatomy's.
     std::vector<AnatomyBoundShape> Shapes{};
+    // Of every limb whose bones were all found, each after those that carry it.
+    std::vector<AnatomyBoundLimb> Limbs{};
     // Another for every rebuild, never zero.
     std::uint64_t Generation = 0;
 };

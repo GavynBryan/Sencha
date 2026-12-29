@@ -18,6 +18,7 @@ namespace
 {
 struct Binder
 {
+    const SkeletonData& Skeleton;
     const SkeletonJointNames& Joints;
     const std::vector<Vec3d>& UnitsPerMetre;
     std::string_view SkeletonPath;
@@ -70,6 +71,16 @@ struct Binder
                 Out.Shapes.push_back({ .Shape = shape.Shape, .Part = static_cast<std::uint16_t>(p), .Joint = joint,
                                        .UnitsPerMetre = UnitsPerMetre[joint], .Region = RegionOf(part, shape.Region) });
         }
+        BindLimbs(anatomy);
+    }
+
+    void BindLimbs(const AnatomyData& anatomy)
+    {
+        Out.Limbs = BindAnatomyLimbs(anatomy, Skeleton, Out.Joints, Out.Shapes);
+        for (const AnatomyLimb& limb : anatomy.Limbs)
+            if (std::ranges::find(Out.Limbs, limb.Name, &AnatomyBoundLimb::Name) == Out.Limbs.end())
+                Warn("anatomy.limb_unbound", std::format("$.data.limbs{{{}}}", limb.Name),
+                     std::format("A bone of the limb '{}' was not found, so it stays as the clips have it.", limb.Name));
     }
 };
 } // namespace
@@ -121,6 +132,7 @@ const AnatomyBinding* AnatomyBindings::Resolve(DataAssetHandle anatomy, Skeleton
                std::format("It is for '{}', and the character that names it has '{}', so none of its parts are struck.",
                            data->SkeletonPath, Skeletons->GetName(skeleton)));
     else
-        Binder{ SkeletonJointNames(*joints), UnitsPerMetreOf(*joints), Skeletons->GetName(skeleton), tags, entry.Bound }.Bind(*data);
+        Binder{ *joints, SkeletonJointNames(*joints), UnitsPerMetreOf(*joints), Skeletons->GetName(skeleton), tags, entry.Bound }
+            .Bind(*data);
     return &entry.Bound;
 }
