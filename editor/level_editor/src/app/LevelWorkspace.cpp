@@ -390,7 +390,7 @@ bool LevelWorkspace::CreateFrom(const ProjectFile& prefab)
 {
     if (NewPrefab == nullptr)
         return false;
-    AfterSettlingChanges([this, prefab] { AskForPrefabFrom(prefab); });
+    AfterSaving([this, prefab] { AskForPrefabFrom(prefab); });
     return true;
 }
 
@@ -404,14 +404,14 @@ void LevelWorkspace::AskForPrefabFrom(const ProjectFile& prefab)
         prefab.AssetPath, sources, EditorSceneComponentRules(open.GetRegistry().Components), DataDocuments, error);
     if (!definitions.has_value())
         return Notices.Post(error, NoticeTone::Warning, NoticeClockNow());
-    NewPrefab->Begin(prefab.AssetPath, AssetIdOf(prefab), std::move(*definitions), open.SourceAssetPath());
+    NewPrefab->Begin(prefab.AssetPath, AssetIdOf(prefab), std::move(*definitions), open.Instance());
 }
 
 void LevelWorkspace::CloseOutdatedPrefabCard()
 {
     if (NewPrefab == nullptr || !NewPrefab->IsAsking())
         return;
-    const bool stillOpen = NewPrefab->IsAskingOver(Workspace->World.FocusDocument().SourceAssetPath());
+    const bool stillOpen = NewPrefab->IsAskingOver(Workspace->World.FocusDocument().Instance());
     if (stillOpen && !Workspace->World.IsDirty())
         return;
     NewPrefab->Cancel();
@@ -731,7 +731,7 @@ void LevelWorkspace::AfterSaving(std::function<void()> proceed)
     if (!LevelHasChanges())
         return proceed();
     Prompts.Ask({ .Title = "Unsaved changes",
-                  .Message = std::format("{} has unsaved changes, and a new prefab is made from what is saved.",
+                  .Message = std::format("{} has unsaved changes, and the new prefab would open in its place.",
                                          LevelDocument->DocumentLabel(LevelDocumentSource::kKey)),
                   .Choices = { { "save", "Save" }, { "cancel", "Cancel" } },
                   .Answer = [this, proceed = std::move(proceed)](std::string_view answer, std::string_view) {
@@ -956,7 +956,7 @@ WorkspaceSelectionFacet LevelWorkspace::Selection()
     if (Verbs == nullptr || Entities == nullptr || Uv == nullptr || Components == nullptr || Partition == nullptr || SceneSettings == nullptr || SceneEnvelopeRows == nullptr
         || Lighting == nullptr)
         return {};
-    if (NewPrefab != nullptr && NewPrefab->IsAskingOver(Workspace->World.FocusDocument().SourceAssetPath()))
+    if (NewPrefab != nullptr && NewPrefab->IsAskingOver(Workspace->World.FocusDocument().Instance()))
         return { .Title = "New Prefab", .Sections = { { .Heading = {}, .Source = NewPrefab.get() } } };
     WorkspaceSelectionFacet selection = SelectionOf(*Workspace, { .Verbs = *Verbs,
                                                                   .Entities = *Entities,

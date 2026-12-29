@@ -3,6 +3,7 @@
 #include "authoring/PrefabDerivation.h"
 #include "properties/PropertySource.h"
 
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -14,6 +15,8 @@ struct NamedDefinition
     std::string AssetPath;
     AssetId Id;
     bool ComesAlong = false;
+    // Abstract, so the game loads nothing that names it: a new prefab always has its own.
+    bool OnlyBuiltOn = false;
 };
 
 // What to make: the scene, and each definition that comes along with it.
@@ -37,12 +40,12 @@ public:
     {
     }
 
-    // `open` is the scene open while it asks, which the new prefab takes the place of.
-    void Begin(std::string original, AssetId originalId, std::vector<NamedDefinition> definitions, std::string open);
+    // `over` is the open document (EditorDocument::Instance), which the new prefab takes the place of.
+    void Begin(std::string original, AssetId originalId, std::vector<NamedDefinition> definitions, std::uint64_t over);
     void Cancel() { Original.clear(); }
     // From Begin until the prefab is made or given up.
     [[nodiscard]] bool IsAsking() const { return !Original.empty(); }
-    [[nodiscard]] bool IsAskingOver(std::string_view scene) const { return IsAsking() && Open == scene; }
+    [[nodiscard]] bool IsAskingOver(std::uint64_t document) const { return IsAsking() && Over == document; }
 
     [[nodiscard]] PrefabOrder Order() const;
 
@@ -53,7 +56,7 @@ public:
 private:
     CreateFn Create;
     std::string Original;
-    std::string Open;
+    std::uint64_t Over = 0;
     AssetId OriginalId;
     std::vector<NamedDefinition> Definitions;
     PrefabDerivation How = PrefabDerivation::Variant;

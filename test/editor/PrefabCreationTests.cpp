@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -10,7 +11,7 @@
 namespace
 {
 const std::string kGuard = "asset://prefabs/guard.sscene";
-const std::string kLevel = "asset://levels/yard.sscene";
+constexpr std::uint64_t kLevel = 7;
 const std::string kBrain = "asset://data/combat/guard.sdata";
 const std::string kFeet = "asset://data/combat/feet.sdata";
 
@@ -44,7 +45,7 @@ TEST_F(PrefabCreationTest, WhatComesAlongTakesThePrefabsNameInItsOwnFolder)
 TEST_F(PrefabCreationTest, ItAsksOverTheSceneItWasBegunIn)
 {
     EXPECT_TRUE(Card.IsAskingOver(kLevel));
-    EXPECT_FALSE(Card.IsAskingOver(kGuard));
+    EXPECT_FALSE(Card.IsAskingOver(kLevel + 1));
     Card.Cancel();
     EXPECT_FALSE(Card.IsAskingOver(kLevel));
 }
@@ -85,4 +86,12 @@ TEST_F(PrefabCreationTest, WhatComesAlongIsFirstAndFilesOfOneNameAreToldApart)
     ASSERT_EQ(own->Children.size(), 2u);
     EXPECT_EQ(own->Children[0].Descriptor.Label, "combat/guard");
     EXPECT_EQ(own->Children[1].Descriptor.Label, "reactions/guard");
+}
+
+TEST_F(PrefabCreationTest, WhatIsOnlyThereToBeBuiltOnCannotBeShared)
+{
+    Card.Begin(kGuard, AssetId{ 0xa1 }, { { .AssetPath = kBrain, .Id = AssetId{ 0xb2 }, .ComesAlong = true, .OnlyBuiltOn = true } },
+               kLevel);
+    EXPECT_EQ(Card.CommitEdit("own:" + kBrain, "false"), PropertyEditResult::Refused);
+    EXPECT_EQ(Card.Order().Along.size(), 1u);
 }

@@ -48,13 +48,22 @@ std::string FilesOf(const PrefabOrder& order)
     return files;
 }
 
+PropertyNode DefinitionRow(const NamedDefinition& definition)
+{
+    std::string key = std::string(kDefinitionKey) + definition.AssetPath;
+    std::string name(NameWithFolder(definition.AssetPath));
+    if (definition.OnlyBuiltOn)
+        return NoteProperty(std::move(key), std::move(name), "Always, as it is only there to be built on");
+    return ToggleProperty(std::move(key), std::move(name), definition.ComesAlong,
+                          "Off, both prefabs use the same file and a change to it changes both");
+}
 } // namespace
 
 void PrefabCreation::Begin(std::string original, AssetId originalId, std::vector<NamedDefinition> definitions,
-                           std::string open)
+                           std::uint64_t over)
 {
     Original = std::move(original);
-    Open = std::move(open);
+    Over = over;
     OriginalId = originalId;
     Definitions = std::move(definitions);
     std::ranges::stable_partition(Definitions, &NamedDefinition::ComesAlong);
@@ -96,9 +105,7 @@ std::vector<PropertyNode> PrefabCreation::Nodes() const
     {
         PropertyNode own = GroupProperty("own", "Give it its own");
         for (const NamedDefinition& definition : Definitions)
-            own.Children.push_back(ToggleProperty(std::string(kDefinitionKey) + definition.AssetPath,
-                                                  std::string(NameWithFolder(definition.AssetPath)), definition.ComesAlong,
-                                                  "Off, both prefabs use the same file and a change to it changes both"));
+            own.Children.push_back(DefinitionRow(definition));
         nodes.push_back(std::move(own));
     }
     PropertyNode finish = GroupProperty("finish", "Make it");
@@ -133,6 +140,8 @@ PropertyEditResult PrefabCreation::CommitEdit(std::string_view key, std::string_
         std::ranges::find(Definitions, key.substr(kDefinitionKey.size()), &NamedDefinition::AssetPath);
     if (definition == Definitions.end())
         return PropertyEditResult::Gone;
+    if (definition->OnlyBuiltOn)
+        return PropertyEditResult::Refused;
     definition->ComesAlong = value == "true";
     return PropertyEditResult::Applied;
 }

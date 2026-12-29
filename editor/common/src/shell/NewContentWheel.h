@@ -36,7 +36,7 @@ private:
         // Empty when it is made from one of the originals.
         std::string Action = {};
         std::vector<ProjectFile> Originals = {};
-        std::vector<std::string> Names = {};
+        std::vector<std::string> Names = {}; // what Variants show; they hold views of these
         std::vector<MenuItem> Variants = {};
     };
 

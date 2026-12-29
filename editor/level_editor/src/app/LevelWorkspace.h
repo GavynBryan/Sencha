@@ -188,7 +188,8 @@ private:
     // Runs `proceed` once the open level's changes are saved or discarded, as
     // the author chooses; at once when it has none.
     void AfterSettlingChanges(std::function<void()> proceed);
-    // For what reads the saved file: asks to save it, with no way to go on without.
+    // Asks to save, with no way to go on without: discarding only forgets that the level was changed, so it is for
+    // what replaces the level at once.
     void AfterSaving(std::function<void()> proceed);
     [[nodiscard]] bool LevelHasChanges() const;
     [[nodiscard]] bool SaveLevel();

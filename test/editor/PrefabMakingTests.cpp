@@ -126,6 +126,18 @@ TEST_F(PrefabMakingTest, OnlyTheDefinitionThatDecidesForItComesAlongUnasked)
     EXPECT_FALSE((*definitions)[1].ComesAlong);
 }
 
+TEST_F(PrefabMakingTest, AnAbstractDefinitionAlwaysComesAlong)
+{
+    Write("data/feet.sdata", R"({ "type": "test.feet", "version": 1, "abstract": true, "data": {} })");
+    Scan();
+    const auto definitions = DefinitionsOfPrefab(kGuard, Scenes, Rules, Data, Error);
+    ASSERT_TRUE(definitions.has_value()) << Error;
+    ASSERT_EQ(definitions->size(), 2u);
+    EXPECT_FALSE((*definitions)[0].OnlyBuiltOn);
+    EXPECT_TRUE((*definitions)[1].OnlyBuiltOn);
+    EXPECT_TRUE((*definitions)[1].ComesAlong);
+}
+
 TEST_F(PrefabMakingTest, AVariantsOwnDefinitionFollowsTheOriginalsAndACopysDoesNot)
 {
     for (const PrefabDerivation how : { PrefabDerivation::Variant, PrefabDerivation::Copy })
