@@ -300,6 +300,8 @@ TEST(AnatomyData, AFaultNamesTheLimb)
           "plants and bends once above its tip" },
         { R"([ { "name": "arm", "tip": "collar", "does": "reaches" } ])", "$.data.limbs[0].from",
           "reaches and bends once above its tip" },
+        { R"([ { "name": "leg", "tip": "foot_l", "from": "pelvis", "does": "plants" } ])", "$.data.limbs[0].from",
+          "starts at 'pelvis', which hangs from nothing" },
         { R"([ { "name": "eye", "tip": "pelvis", "does": "looks" } ])", "$.data.limbs[0].from",
           "looks, and no part of it has a joint that turns" },
         { R"([ { "name": "a", "tip": "head", "does": "looks" }, { "name": "b", "tip": "head", "from": "chest", "does": "looks" } ])",

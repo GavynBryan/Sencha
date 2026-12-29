@@ -13,6 +13,9 @@ struct AimAngles
     float Pitch = 0.0f;
 };
 
+// The same turn, in (-half a turn, half a turn] to within a rounding margin that counts an exact half turn as positive.
+[[nodiscard]] float ShorterWayRound(float radians);
+
 // The aim that points along `direction`, of any length but zero.
 [[nodiscard]] AimAngles AimAlong(const Vec3d& direction);
 

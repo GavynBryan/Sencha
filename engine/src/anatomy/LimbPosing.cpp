@@ -7,8 +7,10 @@
 #include <anim/LimbSolver.h>
 #include <math/Angle.h>
 #include <math/Smoothing.h>
+#include <math/geometry/3d/AimAngles.h>
 #include <math/geometry/3d/RotationVector.h>
 #include <math/geometry/3d/ShortestTurn.h>
+#include <math/geometry/3d/ShortestTurnFromUp.h>
 #include <math/geometry/3d/UnitOr.h>
 
 #include <algorithm>
@@ -23,7 +25,11 @@ namespace
 constexpr float kArrived = 1.0e-3f;
 // Beyond this a head that is turned one way stays so, however short the other way round is.
 constexpr float kNearlyBehind = ToRadians(160.0f);
+// An eased turn past half a turn is aimed short of it, or the neck would take the other way round to it.
+constexpr float kShortOfBehind = std::numbers::pi_v<float> - 0.01f;
+constexpr float kFacesAsAsked = 2.0e-3f; // radians
 constexpr float kWorthAnotherPass = 1.0e-4f; // of the leg's length
+constexpr float kSameUp = 0.9999f; // cosine
 
 Vec3d PlaceOf(const Mat4& joint)
 {
@@ -109,6 +115,27 @@ struct LimbPoser
         EaseShare(ease, aim.Goal != 0, approach);
     }
 
+    // Ground is kept against an up. Under another, all it still says is how high each foot was shown.
+    void TakeUp()
+    {
+        const Vec3d kept = Input.State->Up;
+        Input.State->Up = Input.Up;
+        if (kept == Vec3d::Zero() || kept.Dot(Input.Up) >= kSameUp)
+            return;
+        for (std::size_t at = 0; at < Input.Anatomy->Limbs.size(); ++at)
+        {
+            const AnatomyBoundLimb& limb = Input.Anatomy->Limbs[at];
+            LimbEase& ease = Input.State->Limbs[at];
+            if (limb.Does != AnatomyLimbUse::Plants || ease.Share == 0.0f)
+                continue;
+            const Vec3d middle = TipMiddle(limb);
+            ease.At = middle + Input.Up * (ease.Ground - HeightOf(middle));
+            ease.Normal = Input.Up;
+            ease.Lag = Vec3d::Zero();
+            ease.Goal = 0; // it is in this tick's space already
+        }
+    }
+
     // How far the whole figure moves so that the foot over the lowest ground reaches it.
     [[nodiscard]] float EasePlants()
     {
@@ -120,7 +147,8 @@ struct LimbPoser
             if (limb.Does != AnatomyLimbUse::Plants)
                 continue;
             EasePlant(limb, Input.Aims[at], ease);
-            const float ground = ease.Share > 0.0f ? ease.Share * ShownGround(limb, ease) : 0.0f;
+            ease.Ground = ease.Share > 0.0f ? ShownGround(limb, ease) : 0.0f;
+            const float ground = ease.Share * ease.Ground;
             lowest = std::min(lowest.value_or(ground), ground);
         }
         return lowest.value_or(0.0f);
@@ -213,6 +241,16 @@ struct LimbPoser
         Settle(limb, std::span(bones).first(limb.Bends.size()), std::span(solved).first(limb.Bends.size()), ease.Share);
     }
 
+    // Another goal is a jump, and so is the same one going faster than the whole limb in the time a reach takes.
+    void LagBehind(const AnatomyBoundLimb& limb, const LimbAim& aim, LimbEase& ease) const
+    {
+        const Vec3d moved = aim.Point - ease.At;
+        const float follows = aim.Goal == ease.Goal ? limb.Length * Input.Seconds : 0.0f;
+        const float takes = moved.Magnitude() * Input.Times.Reach;
+        if (takes > follows)
+            ease.Lag -= moved * (1.0f - follows / takes);
+    }
+
     void Reach(const AnatomyBoundLimb& limb, const LimbAim& aim, LimbEase& ease)
     {
         const float approach = ApproachFactor(Input, Input.Times.Reach);
@@ -220,8 +258,8 @@ struct LimbPoser
         {
             if (ease.Share == 0.0f)
                 ease.Lag = Vec3d::Zero();
-            else if (aim.Goal != ease.Goal)
-                ease.Lag += ease.At - aim.Point;
+            else
+                LagBehind(limb, aim, ease);
             ease.At = aim.Point;
         }
         ease.Lag = ease.Lag * (1.0f - approach);
@@ -235,22 +273,37 @@ struct LimbPoser
         Settle(limb, arm, solved, ease.Share);
     }
 
-    [[nodiscard]] Vec3d TurnToward(const Vec3d& facing, const Vec3d& goal, const Vec3d& turned) const
+    // A look's turn is yaw and pitch against the character's up, so that easing toward a goal the neck cannot make
+    // never drifts off the nearest it can.
+    [[nodiscard]] AimAngles AimOfFacing(const Vec3d& direction) const
     {
-        const Vec3d wanted = RotationVectorOf(ShortestTurn(facing, goal, Input.Up));
-        const float angle = wanted.Magnitude();
-        if (angle < kNearlyBehind || wanted.Dot(turned) >= 0.0f)
-            return wanted;
-        return wanted * (1.0f - 2.0f * std::numbers::pi_v<float> / angle);
+        return AimAlong(ShortestTurnFromUp(Input.Up).Conjugate().RotateVector(direction));
+    }
+
+    [[nodiscard]] Vec3d FacingOfAim(float yaw, float pitch) const
+    {
+        const Quatf level = Quatf::FromPitchYawRoll(pitch, yaw, 0.0f);
+        return ShortestTurnFromUp(Input.Up).RotateVector(level.RotateVector(Vec3d::Forward()));
+    }
+
+    // What takes `clip` onto `goal`, as (yaw, pitch), going round from the side already `turned` to.
+    [[nodiscard]] Vec3d TurnToward(const AimAngles& clip, const Vec3d& goal, const Vec3d& turned) const
+    {
+        const AimAngles wanted = AimOfFacing(goal);
+        float yaw = ShorterWayRound(wanted.Yaw - clip.Yaw);
+        if (std::abs(yaw) >= kNearlyBehind && yaw * turned.X < 0.0f)
+            yaw -= std::copysign(2.0f * std::numbers::pi_v<float>, yaw);
+        return Vec3d(yaw, wanted.Pitch - clip.Pitch, 0.0f);
     }
 
     void Look(const AnatomyBoundLimb& limb, const LimbAim& aim, LimbEase& ease)
     {
         const float approach = ApproachFactor(Input, Input.Times.Look);
         const Vec3d facing = TurnOf(limb.Tip).RotateVector(limb.Facing);
+        const AimAngles clip = AimOfFacing(facing);
         if (aim.Goal != 0)
         {
-            const Vec3d wanted = TurnToward(facing, UnitOr(aim.Point - TipMiddle(limb), facing), ease.Turn);
+            const Vec3d wanted = TurnToward(clip, UnitOr(aim.Point - TipMiddle(limb), facing), ease.Turn);
             ease.Turn = ease.Share == 0.0f ? wanted : ease.Turn + (wanted - ease.Turn) * approach;
         }
         ease.Goal = aim.Goal;
@@ -262,11 +315,17 @@ struct LimbPoser
         for (const AnatomyBoundBend& bend : limb.Bends)
             bones.push_back(BoneOf(bend));
         Scratch.Turned.resize(bones.size());
-        const Vec3d goal = TurnOfRotationVector(ease.Turn).RotateVector(facing);
+        const Vec3d goal = FacingOfAim(clip.Yaw + std::clamp(ease.Turn.X, -kShortOfBehind, kShortOfBehind),
+                                       clip.Pitch + ease.Turn.Y);
         const float left = TurnChainToFace(bones, facing, goal, Input.Up, Scratch.Turned);
         // What the neck has no room for is not something it has to turn back through.
-        if (const float angle = ease.Turn.Magnitude(); angle > 0.0f)
-            ease.Turn = ease.Turn * (std::max(angle - left, 0.0f) / angle);
+        if (left > kFacesAsAsked)
+        {
+            const Vec3d carried = bones.back().Turned.Conjugate().RotateVector(facing);
+            const AimAngles reached = AimOfFacing(Scratch.Turned.back().RotateVector(carried));
+            ease.Turn = Vec3d(ease.Turn.X + ShorterWayRound(reached.Yaw - clip.Yaw - ease.Turn.X),
+                              reached.Pitch - clip.Pitch, 0.0f);
+        }
         Settle(limb, bones, Scratch.Turned, ease.Share);
     }
 
@@ -314,6 +373,7 @@ void PoseLimbs(const LimbPoseInput& input, LimbPoseScratch& scratch)
 {
     LimbPoser poser{ .Input = input, .Scratch = scratch };
     poser.BuildJoints();
+    poser.TakeUp();
     const float dropped = poser.EasePlants();
     if (dropped != 0.0f)
         poser.MoveFigure(input.Up * dropped);

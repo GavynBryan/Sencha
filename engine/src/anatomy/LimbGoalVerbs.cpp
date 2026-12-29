@@ -3,6 +3,7 @@
 #include <anatomy/AnatomyBinding.h>
 #include <anim/AnimRig.h>
 #include <anim/AnimRigBinding.h>
+#include <anim/AnimRigComposition.h>
 #include <anim/LimbGoals.h>
 #include <core/hash/Fnv1a.h>
 #include <ecs/Query.h>
@@ -86,6 +87,9 @@ VerbRefusal<LimbGoalRefusal> LimbGoalOperations::Hold(const VerbInvocation& invo
     const LimbGoal goal{ .Owner = invocation.Owner, .Target = asked.Target.value_or(EntityId{}),
                          .Point = asked.Point.value_or(Vec3d::Zero()), .Limb = KeyOr(asked.Limb, kEveryLimb),
                          .Socket = KeyOr(asked.Socket, kNoSocket), .Kind = asked.Kind, .AtTarget = asked.Target.has_value() };
+    // A rig is posed for the simulation only when something there asks: here, the one reaching for its socket.
+    if (!asked.Socket.empty() && !Entities->HasComponent<AnimSimulatedPoseConsumer>(*asked.Target))
+        Entities->AddComponent<AnimSimulatedPoseConsumer>(*asked.Target, AnimSimulatedPoseConsumer{});
     if (!Entities->HasComponent<LimbGoals>(asked.Who))
         Entities->AddComponent<LimbGoals>(asked.Who, LimbGoals{});
     LimbGoals& held = *Entities->TryGet<LimbGoals>(asked.Who);

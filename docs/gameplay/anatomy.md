@@ -197,7 +197,9 @@ character. The foot keeps the height its clip lifts it to over what it finds, an
 What it stands on is its sole, read from the tip's shapes: a foot without shapes stands on its joint. The whole
 figure drops so that the lower foot reaches. A foot over nothing within that distance, over something it is inside of, or
 of a character in the air or in a seat, eases to the clip. Ground steeper than the character can walk counts as level where it was
-found. The feet see what the character's capsule meets, except characters, and look through openings.
+found. The feet see what the character's capsule meets, except characters, and look through openings. Where the character's
+up changes in the rig's space, ground kept against the old one says nothing under the new, so each foot keeps only the height
+it was shown at and eases from there. A host without physics poses looks and reaches, and its feet keep to the clip.
 
 **A head or a hand** follows what two verbs give it:
 
@@ -211,17 +213,21 @@ holders want one limb the latest to ask has it, and the one before gets it back 
 holds one goal. A target that no longer exists, or a socket its rig no longer has, lets go. A point is a place in the world. One that is
 nearer through an opening the character can see into is faced where it is seen, one opening deep, so whoever goes through
 goes on facing the same thing. A character's socket is where the pose puts it before that character's own limbs move, so two
-that reach for each other's hands do not depend on who comes first.
+that reach for each other's hands do not depend on who comes first. The target needs a rig with that socket and no anatomy: asking for
+the socket has the target posed for the simulation from then on.
 
-A look is shared evenly along the chain, and each joint that runs out of room leaves the rest to the others. What is right behind is
-looked at over the shoulder the head is already turned to. A reach that is too far stretches the limb toward it.
+A look is shared evenly along the chain, and each joint that runs out of room leaves the rest to the others. It eases as a yaw
+and a pitch against the character's up, so a neck that cannot pitch still turns all the way to what is above and aside. What is
+right behind is looked at over the shoulder the head is already turned to. A reach that is too far stretches the limb toward it.
 
 **Easing.** `anim.goal.plant_seconds`, `reach_seconds` and `look_seconds` say how long most of a change takes, in the
 character's own time: one that is slowed eases slowly, and one that is stopped not at all. Ground that a foot has is kept in the
-world while the character moves over it, so when the capsule climbs a step in one tick the hips follow over several.
+world while the character moves over it, so when the capsule climbs a step in one tick the hips follow over several. A hand
+follows a point that moves, but what moves farther in a tick than the whole limb in `reach_seconds` (a goal moved by an
+update, or a place seen through an opening giving way to the direct one) has jumped, and the rest of the way is eased.
 
 **What is kept.** `PosedLimbs`, on each rig whose anatomy has limbs, holds how far each limb has come. All of it is in the rig's own
-space, so a crossing, a teleport or a turned gravity needs nothing done to it. It is neither saved nor sent. A loaded or late
+space, so a crossing or a teleport needs nothing done to it. It is neither saved nor sent. A loaded or late
 character starts from its clip and eases, in a tenth of a second or so. `LimbGoals`, on whoever was given a goal, is sent
 and not saved: whoever holds a lease takes it again after a load.
 
@@ -230,6 +236,8 @@ and not saved: whoever holds a lease takes it again after a load.
 | 12 limbs in an anatomy | It does not load, and the fault says so |
 | 8 goals held for one character | The verb answers `no_room` and nothing changes |
 | A limb whose bones the skeleton lacks | That limb is left out and `anatomy.limb_unbound` says so once |
+| A limb with a joint bound mirrored or scaled unevenly | The same: turning cannot pose it |
+| A limb that starts at the part that hangs from nothing | It does not load, and the fault says so |
 | A condition the rig cannot answer | That limb does nothing, and the fault is logged once for each anatomy and rig |
 
 The mathematics are `ReachWithTwoBones` and `TurnChainToFace` (`anim/LimbSolver.h`), which know nothing of characters.
@@ -239,6 +247,10 @@ The mathematics are `ReachWithTwoBones` and `TurnChainToFace` (`anim/LimbSolver.
 Of a character's body only the goals of its limbs are sent, and each machine moves the limbs of its own copy. Each machine
 makes the parts of its own copy of a character from its own pose, and the authority's are the ones that decide a strike. A client's pose follows the replicated facts, so its parts are near the authority's and not
 the same. On one machine they are the same for any number of workers, with a window or without.
+
+A client predicts `anim.look` and `anim.reach` for the character it owns by holding the goal in its own `LimbGoals`, which the
+authority's next change to the component replaces whole. A goal the authority has is in that change. One it never takes is
+let go with the lease that held it, as when the authority refuses the ability that asked.
 
 ## Looking at it
 
@@ -253,11 +265,13 @@ everything but evaluating their poses (`docs/physics/benchmarks/posed-hit-bodies
 0.18 ms of that is moving the bodies. It grows with the parts and joints of the characters whose zones have physics, seen or
 not. The bodies count against the physics world's 10,240, one for each rig that has an anatomy.
 
-Limbs cost what moves. 256 walking characters with two feet and a head each take 1.05 ms a tick on one thread and 0.60 ms
+Limbs cost what moves. 256 walking characters with two feet and a head each take 1.09 ms a tick on one thread and 0.61 ms
 with four workers, in a release build and over the 0.005 ms the same crowd takes with no limbs
-(`docs/physics/benchmarks/pose-goals.json`, made by `PoseGoalBench`). 0.32 ms of either is the 512 rays and the goals, on
-the owner thread. The rest is solving and posing, which is what the workers share. A character whose anatomy has no limbs has
-no `PosedLimbs`, casts no ray and is not visited.
+(`docs/physics/benchmarks/pose-goals.json`, made by `PoseGoalBench`; the middle of three runs on 2026-12-29, with the
+machine's load average near 9). 0.33 ms of either is the 512 rays and the goals, on the owner thread; the rest is solving
+and posing, which is what the workers share. One thread is just over the 1 ms profile gate, and the rays and goals are
+the part to attack, being what more workers do not shorten. A character whose anatomy has no limbs has
+no `PosedLimbs`, casts no ray and is not posed; each tick only its rig is asked whether it has any.
 
 Where the shapes are for a pose and a scale is `PlaceAnatomyShapes` (`anatomy/PosedAnatomyShapes.h`), and each shape of a
 binding names its part, for whatever else needs them.

@@ -26,18 +26,28 @@ std::optional<PosedAnatomies> PosedAnatomies::In(World& world)
     return PosedAnatomies(world, *rigs, *anatomies, *poses);
 }
 
-std::optional<PosedAnatomy> PosedAnatomies::Of(EntityId entity, DataAssetHandle rig)
+std::optional<PosedRig> PosedAnatomies::RigOf(EntityId entity, DataAssetHandle rig)
 {
     const AnimPoseState* pose = Reader->TryGetIfRegistered<AnimPoseState>(entity);
     const AnimBoundRig* bound = Rigs.Resolve(rig);
     AnimPosePool::Slot* slot = pose != nullptr ? Poses->Find(pose->Slot, entity) : nullptr;
     if (bound == nullptr || !bound->Valid || slot == nullptr || !slot->Simulated.HasCurrent)
         return std::nullopt;
-    const AnatomyBinding* anatomy = Anatomies->Resolve(bound->Anatomy, slot->Skeleton, *Reader);
     const SkeletonData* skeleton = Skeletons != nullptr ? Skeletons->Get(slot->Skeleton) : nullptr;
-    if (anatomy == nullptr || skeleton == nullptr || skeleton->Joints.size() != slot->Simulated.Current.size())
+    if (skeleton == nullptr || skeleton->Joints.size() != slot->Simulated.Current.size())
         return std::nullopt;
-    return PosedAnatomy{ .Rig = bound, .Anatomy = anatomy, .Skeleton = skeleton, .Slot = slot };
+    return PosedRig{ .Rig = bound, .Skeleton = skeleton, .Slot = slot };
+}
+
+std::optional<PosedAnatomy> PosedAnatomies::Of(EntityId entity, DataAssetHandle rig)
+{
+    const std::optional<PosedRig> posed = RigOf(entity, rig);
+    if (!posed)
+        return std::nullopt;
+    const AnatomyBinding* anatomy = Anatomies->Resolve(posed->Rig->Anatomy, posed->Slot->Skeleton, *Reader);
+    if (anatomy == nullptr)
+        return std::nullopt;
+    return PosedAnatomy{ .Rig = posed->Rig, .Anatomy = anatomy, .Skeleton = posed->Skeleton, .Slot = posed->Slot };
 }
 
 EntityId CharacterOf(const World& world, EntityId rigged)

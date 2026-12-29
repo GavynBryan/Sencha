@@ -13,6 +13,13 @@ class World;
 struct AnatomyBinding;
 struct SkeletonData;
 
+struct PosedRig
+{
+    const AnimBoundRig* Rig = nullptr;
+    const SkeletonData* Skeleton = nullptr;
+    AnimPosePool::Slot* Slot = nullptr; // its Simulated has a current pose of this skeleton's joints
+};
+
 struct PosedAnatomy
 {
     const AnimBoundRig* Rig = nullptr;
@@ -27,6 +34,7 @@ class PosedAnatomies
 public:
     [[nodiscard]] static std::optional<PosedAnatomies> In(World& world);
 
+    [[nodiscard]] std::optional<PosedRig> RigOf(EntityId entity, DataAssetHandle rig);
     [[nodiscard]] std::optional<PosedAnatomy> Of(EntityId entity, DataAssetHandle rig);
 
 private:

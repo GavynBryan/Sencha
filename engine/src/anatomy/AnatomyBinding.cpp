@@ -76,11 +76,19 @@ struct Binder
 
     void BindLimbs(const AnatomyData& anatomy)
     {
-        Out.Limbs = BindAnatomyLimbs(anatomy, Skeleton, Out.Joints, Out.Shapes);
+        std::vector<std::string> unturnable;
+        Out.Limbs = BindAnatomyLimbs(anatomy, Skeleton, Out.Joints, Out.Shapes, unturnable);
         for (const AnatomyLimb& limb : anatomy.Limbs)
-            if (std::ranges::find(Out.Limbs, limb.Name, &AnatomyBoundLimb::Name) == Out.Limbs.end())
-                Warn("anatomy.limb_unbound", std::format("$.data.limbs{{{}}}", limb.Name),
-                     std::format("A bone of the limb '{}' was not found, so it stays as the clips have it.", limb.Name));
+        {
+            if (std::ranges::find(Out.Limbs, limb.Name, &AnatomyBoundLimb::Name) != Out.Limbs.end())
+                continue;
+            const std::string_view why = std::ranges::find(unturnable, limb.Name) != unturnable.end()
+                ? "A joint of the limb '{}' is bound mirrored or scaled unevenly, so turning cannot pose it and it "
+                  "stays as the clips have it."
+                : "A bone of the limb '{}' was not found, so it stays as the clips have it.";
+            Warn("anatomy.limb_unbound", std::format("$.data.limbs{{{}}}", limb.Name),
+                 std::vformat(why, std::make_format_args(limb.Name)));
+        }
     }
 };
 } // namespace

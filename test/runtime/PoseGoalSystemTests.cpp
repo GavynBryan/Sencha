@@ -2,6 +2,7 @@
 
 #include "LimbFigures.h"
 
+#include <anatomy/AnatomyBinding.h>
 #include <anim/LimbGoals.h>
 #include <math/Angle.h>
 #include <movement/components/MotionChannels.h>
@@ -449,4 +450,57 @@ TEST(PoseGoals, OneThatIsStoppedDoesNotEase)
     ASSERT_LT(turned, -0.05f);
     scene.RunTicks(10);
     EXPECT_NEAR(scene.Facing(someone, kHeadJoint).X, turned, 1.0e-4f);
+}
+
+TEST(PoseGoals, ASocketOfARigWithNoAnatomyIsReached)
+{
+    Walkers scene;
+    (void)scene.Ground();
+    const EntityId someone = scene.Walker();
+    const DataAssetHandle plain = scene.Load("asset://figure/plain.rig.sdata", kAnimRigType,
+                                             R"({ "sockets": [ { "name": "grip", "joint": "hand" } ],)"
+                                                 + Walkers::RigJson(false).substr(1));
+    ASSERT_TRUE(scene.Bound(plain).Valid) << scene.Describe(scene.Bound(plain));
+    const EntityId held = scene.Place(Vec3d(0.0f, 0.2f, -0.3f));
+    scene.Animate(held, plain);
+    scene.RunTicks(2);
+    ASSERT_EQ(Said(scene.Goals().Reach(Walkers::By(1), someone, "arm", held, "grip")), LimbGoalRefusal::None);
+    scene.RunTicks(kSettled * 2);
+    ExpectNear(scene.PlaceOf(someone, kHand), scene.PlaceOf(held, kHand), 2.0e-3f);
+}
+
+// As a host without physics registers it.
+TEST(PoseGoals, WithoutPhysicsAHeadStillLooksAndFeetKeepTheClip)
+{
+    Walkers scene(0, WalkerAnatomy(), false, WalkerSkeleton(), false);
+    (void)scene.Ground(-0.2f);
+    const EntityId someone = scene.Walker();
+    scene.RunTicks(2);
+    ASSERT_EQ(Said(scene.Goals().Look(Walkers::By(1), someone, std::nullopt, Vec3d(-3.0f, 1.55f, -3.0f))),
+              LimbGoalRefusal::None);
+    scene.RunTicks(kSettled * 2);
+    EXPECT_LT(scene.Facing(someone, kHeadJoint).X, -0.5f);
+    EXPECT_NEAR(scene.Sole(someone, kFootL).Y, 0.0f, 1.0e-3f);
+}
+
+// Turning cannot pose a joint that is bound mirrored or stretched one way.
+TEST(PoseGoals, ALimbOfAJointThatTurningCannotPoseIsLeftOut)
+{
+    SkeletonData skeleton = WalkerSkeleton();
+    skeleton.Joints[kThighL].BindScale = Vec3d(-1.0f, 1.0f, 1.0f);
+    skeleton.Joints[kForearm].BindScale = Vec3d(1.0f, 2.0f, 1.0f);
+    Walkers scene(0, WalkerAnatomy(), false, std::move(skeleton));
+    const AnatomyBinding* bound = scene.Entities.GetResource<AnatomyBindings>().Resolve(
+        scene.Bound(scene.Rig).Anatomy, scene.Bound(scene.Rig).Skeleton, scene.Entities);
+    ASSERT_NE(bound, nullptr);
+    std::vector<std::string> limbs;
+    for (const AnatomyBoundLimb& limb : bound->Limbs)
+        limbs.push_back(limb.Name);
+    std::ranges::sort(limbs);
+    EXPECT_EQ(limbs, (std::vector<std::string>{ "head", "leg_r" }));
+    for (const char* lost : { "leg_l", "arm" })
+        EXPECT_TRUE(std::ranges::any_of(bound->Diagnostics, [&](const AnimDiagnostic& said) {
+            return said.Code == "anatomy.limb_unbound" && said.Message.find(lost) != std::string::npos
+                && said.Message.find("mirrored or scaled unevenly") != std::string::npos;
+        })) << lost;
 }

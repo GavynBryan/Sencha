@@ -53,7 +53,9 @@ struct AnatomyBoundLimb
 };
 
 // Those of the anatomy's limbs whose bones were all found, each after every limb it hangs from. `joints` has the joint
-// of each part, or AnatomyBinding::kNoJoint.
+// of each part, or AnatomyBinding::kNoJoint. `unturnable` is given the names of those left out because turning cannot
+// pose a joint of theirs, one bound mirrored or scaled unevenly.
 [[nodiscard]] std::vector<AnatomyBoundLimb> BindAnatomyLimbs(const AnatomyData& anatomy, const SkeletonData& skeleton,
                                                              std::span<const std::uint16_t> joints,
-                                                             std::span<const AnatomyBoundShape> shapes);
+                                                             std::span<const AnatomyBoundShape> shapes,
+                                                             std::vector<std::string>& unturnable);

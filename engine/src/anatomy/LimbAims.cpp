@@ -159,7 +159,7 @@ struct LimbAimer
     {
         const AnimRig* rig = From.Entities.TryGet<AnimRig>(target);
         const WorldTransform* place = From.Entities.TryGet<WorldTransform>(target);
-        const std::optional<PosedAnatomy> posed = rig != nullptr ? From.Posed.Of(target, rig->Rig) : std::nullopt;
+        const std::optional<PosedRig> posed = rig != nullptr ? From.Posed.RigOf(target, rig->Rig) : std::nullopt;
         if (!posed || place == nullptr)
             return std::nullopt;
         const auto named = [&](const AnimBoundSocket& bound) { return NameWireKey(bound.Name) == socket; };

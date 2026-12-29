@@ -93,8 +93,9 @@ inline std::string WalkerAnatomy(std::string_view limbs = kWalkerLimbs)
 
 struct Walkers : Fixture
 {
-    explicit Walkers(std::uint32_t workers = 0, const std::string& anatomy = WalkerAnatomy(), bool draws = false)
-        : Fixture(draws, workers, anatomy, WalkerSkeleton())
+    explicit Walkers(std::uint32_t workers = 0, const std::string& anatomy = WalkerAnatomy(), bool draws = false,
+                     SkeletonData skeleton = WalkerSkeleton(), bool limbsFeelGround = true)
+        : Fixture(draws, workers, anatomy, std::move(skeleton), limbsFeelGround)
     {
         Rig = Load("asset://figure/walker.rig.sdata", kAnimRigType,
                    R"({ "sockets": [ { "name": "grip", "joint": "hand" } ],)" + RigJson(true).substr(1));

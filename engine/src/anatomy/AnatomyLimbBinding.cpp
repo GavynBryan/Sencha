@@ -7,6 +7,7 @@
 #include <math/geometry/3d/UnitOr.h>
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 
 namespace
@@ -97,6 +98,24 @@ struct LimbBinder
         return length;
     }
 
+    [[nodiscard]] bool TurnsCleanly(std::uint16_t joint) const
+    {
+        const Vec3d& scale = Bound[joint].Scale;
+        constexpr float kEven = 1.0e-3f; // of the scale
+        return scale.X > 0.0f && std::abs(scale.Y - scale.X) <= kEven * scale.X
+            && std::abs(scale.Z - scale.X) <= kEven * scale.X;
+    }
+
+    [[nodiscard]] bool CanPose(const AnatomyBoundLimb& limb) const
+    {
+        return TurnsCleanly(limb.Tip)
+            && std::ranges::all_of(limb.Bends, [&](const AnatomyBoundBend& bend) {
+                   return TurnsCleanly(bend.Joint) && TurnsCleanly(bend.Holder);
+               })
+            && std::ranges::all_of(limb.Seams,
+                                   [&](const AnatomyLimbSeam& seam) { return TurnsCleanly(seam.Joint); });
+    }
+
     // Fills `moves` with how each joint moves with it.
     [[nodiscard]] AnatomyBoundLimb Bind(std::size_t at, std::span<const std::uint16_t> parts,
                                         std::vector<std::uint8_t>& moves) const
@@ -123,7 +142,8 @@ struct LimbBinder
 
 std::vector<AnatomyBoundLimb> BindAnatomyLimbs(const AnatomyData& anatomy, const SkeletonData& skeleton,
                                                std::span<const std::uint16_t> joints,
-                                               std::span<const AnatomyBoundShape> shapes)
+                                               std::span<const AnatomyBoundShape> shapes,
+                                               std::vector<std::string>& unturnable)
 {
     struct Found
     {
@@ -155,6 +175,11 @@ std::vector<AnatomyBoundLimb> BindAnatomyLimbs(const AnatomyData& anatomy, const
     for (const Found& at : found)
     {
         AnatomyBoundLimb limb = binder.Bind(at.Limb, at.Parts, moves);
+        if (!binder.CanPose(limb))
+        {
+            unturnable.push_back(limb.Name);
+            continue;
+        }
         limb.HangsFromAnother = moved[limb.Bends.front().Holder] || moved[limb.Tip];
         for (std::size_t joint = 0; joint < moves.size(); ++joint)
             moved[joint] = moved[joint] || moves[joint] != 0;

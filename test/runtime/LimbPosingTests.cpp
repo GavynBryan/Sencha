@@ -26,7 +26,8 @@ struct Posed : Walkers
     std::vector<Transform3f> Clip;
     std::vector<Transform3f> Pose;
 
-    Posed()
+    explicit Posed(const std::string& anatomy = WalkerAnatomy())
+        : Walkers(0, anatomy)
     {
         Anatomy = Entities.GetResource<AnatomyBindings>().Resolve(Bound(Rig).Anatomy, Bound(Rig).Skeleton, Entities);
         for (const SkeletonJoint& joint : Bones().Joints)
@@ -44,6 +45,23 @@ struct Posed : Walkers
     {
         for (const std::string_view leg : { "leg_l", "leg_r" })
             Input.Aims[Limb(leg)] = { .Goal = 1, .Point = Vec3d(0.0f, height, 0.0f), .Normal = Vec3d::Up() };
+    }
+
+    // Looks at a point five metres off, so many degrees to the left of ahead and up.
+    void LookAt(float yaw, float pitch, std::uint32_t goal = 1)
+    {
+        const Vec3d head = PosedModelTransform(Bones(), Clip, kHeadJoint).TransformPoint(Vec3d::Zero());
+        const Quatf way = Quatf::FromPitchYawRoll(ToRadians(pitch), ToRadians(yaw), 0.0f);
+        Input.Aims[Limb("head")] = { .Goal = goal, .Point = head + way.RotateVector(Vec3d::Forward()) * 5.0f,
+                                     .Normal = Vec3d::Up() };
+    }
+
+    // Which way the head faces, in the same degrees.
+    std::pair<float, float> Looking()
+    {
+        const Vec3d facing = Transform3f::FromMat4(PosedModelTransform(Bones(), Pose, kHeadJoint))
+                                 .Rotation.RotateVector(Vec3d::Forward());
+        return { ToDegrees(std::atan2(-facing.X, -facing.Z)), ToDegrees(std::asin(std::clamp(facing.Y, -1.0f, 1.0f))) };
     }
 
     void Tick(int ticks = 1)
@@ -81,7 +99,129 @@ struct Posed : Walkers
             }
     }
 };
+// The walker with a head that turns by itself, by the joint given.
+std::string WithNeck(std::string_view joint)
+{
+    std::string anatomy = WalkerAnatomy(R"([ { "name": "head", "tip": "head", "does": "looks" } ])");
+    constexpr std::string_view cone = R"({ "type": "cone", "axis": [0,1,0], "swing": 40, "min": -50, "max": 50 })";
+    anatomy.replace(anatomy.find(cone), cone.size(), joint);
+    return anatomy;
+}
 } // namespace
+
+TEST(LimbPosing, AHeadThatCannotPitchTurnsAsFarAsItCan)
+{
+    for (const auto& [yaw, pitch] : { std::pair{ 60.0f, 5.0f }, std::pair{ 60.0f, 20.0f }, std::pair{ 90.0f, 30.0f } })
+    {
+        Posed walker(WithNeck(R"({ "type": "hinge", "axis": [0,1,0], "min": -120, "max": 120 })"));
+        walker.LookAt(yaw, pitch);
+        walker.Tick(240);
+        EXPECT_NEAR(walker.Looking().first, yaw, 3.0f) << yaw << " " << pitch;
+        EXPECT_NEAR(walker.Looking().second, 0.0f, 3.0f) << yaw << " " << pitch;
+    }
+}
+
+TEST(LimbPosing, AHeadInATightConeTurnsAsFarAsItCan)
+{
+    Posed walker(WithNeck(R"({ "type": "cone", "axis": [0,1,0], "swing": 5, "min": -120, "max": 120 })"));
+    for (const auto& [yaw, pitch] : { std::pair{ 60.0f, 30.0f }, std::pair{ -90.0f, 40.0f } })
+    {
+        walker.LookAt(yaw, pitch, walker.State.Limbs[0].Goal + 1);
+        walker.Tick(240);
+        EXPECT_NEAR(walker.Looking().first, yaw, 3.0f) << yaw << " " << pitch;
+        EXPECT_NEAR(walker.Looking().second, 5.0f, 3.0f) << yaw << " " << pitch;
+    }
+}
+
+// The chest and the head turn seventy degrees between them.
+TEST(LimbPosing, ATargetPassingBehindDoesNotFlipTheHead)
+{
+    for (const float seconds : { 0.15f, 0.0f })
+    {
+        Posed walker;
+        walker.Input.Times.Look = seconds;
+        walker.LookAt(90.0f, 0.0f);
+        walker.Tick(120);
+        for (int yaw = 90; yaw <= 195; ++yaw)
+        {
+            walker.LookAt(static_cast<float>(yaw), 0.0f);
+            walker.Tick();
+            EXPECT_GT(walker.Looking().first, 60.0f) << yaw << " at " << seconds;
+        }
+        walker.Tick(120);
+        EXPECT_GT(walker.Looking().first, 60.0f) << "it stays over the shoulder it is turned to, at " << seconds;
+        walker.LookAt(-90.0f, 0.0f);
+        walker.Tick(240);
+        EXPECT_NEAR(walker.Looking().first, -70.0f, 4.0f) << "and goes round once the other way is shorter";
+    }
+}
+
+// An update of a reach, or a place seen through an opening giving way to the direct one, moves the same goal.
+TEST(LimbPosing, AHandDoesNotJumpWhenItsGoalIsMoved)
+{
+    Posed walker;
+    const std::size_t arm = walker.Limb("arm");
+    const auto hand = [&] { return PosedModelTransform(walker.Bones(), walker.Pose, kHand).TransformPoint(Vec3d::Zero()); };
+    const Vec3d first(0.4f, 1.0f, -0.3f);
+    const Vec3d second(0.1f, 1.4f, -0.35f);
+    walker.Input.Aims[arm] = { .Goal = 1, .Point = first, .Normal = Vec3d::Up() };
+    walker.Tick(120);
+    for (const Vec3d& moved : { second, first })
+    {
+        walker.Input.Aims[arm].Point = moved;
+        Vec3d last = hand();
+        for (int tick = 0; tick < 120; ++tick)
+        {
+            walker.Tick();
+            // What the limb could follow in a tick, and its share of the rest.
+            EXPECT_LT((hand() - last).Magnitude(), 0.12f) << tick;
+            last = hand();
+        }
+        EXPECT_LT((last - moved).Magnitude(), 3.0e-3f);
+    }
+}
+
+TEST(LimbPosing, AHandIsNotHeldBackFromATargetThatOnlyMoves)
+{
+    Posed walker;
+    const std::size_t arm = walker.Limb("arm");
+    Vec3d at(0.1f, 1.2f, -0.35f);
+    walker.Input.Aims[arm] = { .Goal = 1, .Point = at, .Normal = Vec3d::Up() };
+    walker.Tick(120);
+    for (int tick = 0; tick < 30; ++tick)
+    {
+        at.X += 0.01f; // 0.6 m/s
+        walker.Input.Aims[arm].Point = at;
+        walker.Tick();
+        EXPECT_LT((PosedModelTransform(walker.Bones(), walker.Pose, kHand).TransformPoint(Vec3d::Zero()) - at).Magnitude(),
+                  3.0e-3f)
+            << tick;
+    }
+}
+
+// Gravity turns a quarter round and the body is left as it was: ground kept against the old up is no ground under
+// the new one, only a height.
+TEST(LimbPosing, ANewUpStartsTheGroundAgainFromWhatWasShown)
+{
+    Posed walker;
+    walker.StandOn(-0.15f);
+    walker.Tick(120);
+    const auto movedBy = [&] { return (walker.Pose[kHips].Position - walker.Clip[kHips].Position).Magnitude(); };
+    ASSERT_NEAR(movedBy(), 0.15f, 2.0e-3f);
+    walker.Input.Up = Vec3d::Right();
+    walker.Input.Aims = {};
+    float last = movedBy();
+    for (int tick = 0; tick < 120; ++tick)
+    {
+        walker.Tick();
+        EXPECT_LE(movedBy(), last + 1.0e-4f) << tick;
+        EXPECT_GT(movedBy(), last - 0.03f) << "it eases, tick " << tick;
+        last = movedBy();
+        for (const Transform3f& joint : walker.Pose)
+            ASSERT_TRUE(std::isfinite(joint.Position.X + joint.Rotation.W)) << tick;
+    }
+    EXPECT_NEAR(last, 0.0f, 1.0e-3f);
+}
 
 TEST(LimbPosing, AFootKeepsTheHeightItsClipLiftsItTo)
 {

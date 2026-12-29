@@ -166,6 +166,19 @@
 
 namespace
 {
+    // Without physics heads and hands still follow their goals, and no foot finds ground.
+    void RegisterPoseGoals(EngineSchedule& systems, PhysicsStepSystem* physics, JobSystem& jobs,
+                           ConsoleRegistry& console, Logger& log)
+    {
+        PoseGoalSystem::Services services{ .Jobs = &jobs, .Console = &console, .Log = &log };
+        if (physics != nullptr)
+        {
+            services.Physics = &physics->GetSimulation();
+            services.Openings = physics->GetCharacterMovers().LocalCollision();
+        }
+        systems.Register<PoseGoalSystem>(services);
+    }
+
     // A window presents what this process simulates: poses, attachments and
     // presentation systems exist only then.
     bool PresentsAWindow(const EngineConfig& config)
@@ -1653,6 +1666,8 @@ int Engine::Run(Game& game)
     {
         PhysicsStepSystem* physics = EngineSystems.Get<PhysicsStepSystem>();
         PhysicsWorld* simulation = physics != nullptr ? &physics->GetSimulation() : nullptr;
+        RegisterPoseGoals(EngineSystems, physics, Jobs(), console.Registry(),
+                          LoggingState.GetLogger<PoseGoalSystem>());
         if (physics != nullptr)
         {
             LevelState->ConnectCollision(physics->GetShapeCache());
@@ -1660,12 +1675,6 @@ int Engine::Run(Game& game)
                                             physics->GetCharacterMovers());
             VocabularyBindings->BindPhysics(physics->GetSimulation(), *QueryDispatcherState,
                                             physics->GetCharacterMovers().LocalCollision());
-            EngineSystems.Register<PoseGoalSystem>(
-                PoseGoalSystem::Services{ .Physics = &physics->GetSimulation(),
-                                          .Openings = physics->GetCharacterMovers().LocalCollision(),
-                                          .Jobs = &Jobs(),
-                                          .Console = &console.Registry(),
-                                          .Log = &LoggingState.GetLogger<PoseGoalSystem>() });
             EngineSystems.Register<PosedHitBodySystem>(
                 RuntimeWorldState->Entities(),
                 PosedHitBodySystem::Services{ .Physics = &physics->GetSimulation(),

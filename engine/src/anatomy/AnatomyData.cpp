@@ -404,6 +404,9 @@ std::optional<AnatomyFault> FaultOfLimb(const AnatomyData& body, std::size_t at,
         return fault(".from", std::format("turns from '{}', and its tip '{}' does not hang from that", limb.From, limb.Tip));
     if (const std::string wrong = WhyTooFewOrManyBends(limb, BendsOfLimb(body, limb, parts).size()); !wrong.empty())
         return fault(".from", wrong);
+    if (const AnatomyPart& first = body.Parts[parts.front()]; first.HangsFrom == kHangsFromNothing)
+        return fault(".from", std::format("starts at '{}', which hangs from nothing, so it has nothing to turn against",
+                                          first.Name));
     for (const std::uint16_t part : parts)
         if (mover[part] != nullptr)
             return fault(".from", std::format("moves '{}', as the limb '{}' does already", body.Parts[part].Name,

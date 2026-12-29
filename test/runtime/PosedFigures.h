@@ -95,7 +95,7 @@ struct Fixture : AnimRigFixture
     std::function<void()> AfterEachPhase;
 
     explicit Fixture(bool draws = false, std::uint32_t workers = 0, std::string_view anatomy = kAnatomy,
-                     SkeletonData skeleton = FigureSkeleton())
+                     SkeletonData skeleton = FigureSkeleton(), bool limbsFeelGround = true)
         : AnimRigFixture({ "Anim.Idle", "Anim.Lunge", "test.region.head", "test.region.torso" })
         , Workers(workers)
     {
@@ -127,7 +127,8 @@ struct Fixture : AnimRigFixture
         Step = &Schedule.Register<PhysicsStepSystem>();
         Schedule.Register<CharacterControllerSystem>(*Step);
         Schedule.After<CharacterControllerSystem, PhysicsStepSystem>();
-        Schedule.Register<PoseGoalSystem>(PoseGoalSystem::Services{ .Physics = &Step->GetSimulation(),
+        Schedule.Register<PoseGoalSystem>(PoseGoalSystem::Services{ .Physics = limbsFeelGround ? &Step->GetSimulation()
+                                                                                                : nullptr,
                                                                     .Openings = Step->GetCharacterMovers().LocalCollision(),
                                                                     .Jobs = &Workers,
                                                                     .Log = &Logging.GetLogger<PoseGoalSystem>() });
