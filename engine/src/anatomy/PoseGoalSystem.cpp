@@ -5,6 +5,7 @@
 #include <anatomy/PosedAnatomy.h>
 #include <anatomy/PosedHitBodySystem.h>
 #include <anim/AnimClock.h>
+#include <anim/AnimPoseJobs.h>
 #include <anim/AnimPoseSystem.h>
 #include <anim/AnimPresentationPoseSystem.h>
 #include <anim/AnimRigCompositionSystem.h>
@@ -13,6 +14,7 @@
 #include <core/console/CVarRead.h>
 #include <core/console/ConsoleRegistry.h>
 #include <ecs/World.h>
+#include <jobs/ForEachIndex.h>
 #include <time/ActorTimeSystem.h>
 
 #include <optional>
@@ -57,8 +59,7 @@ LimbEaseTimes EaseTimesOf(const ConsoleRegistry* console)
 
 PoseGoalSystem::PoseGoalSystem(const Services& services)
     : Uses(services)
-    , Evaluation(services.Jobs)
-    , Scratch(Evaluation.Workers())
+    , Scratch(ForEachIndexWorkers(services.Jobs))
 {
     if (Uses.Console != nullptr)
         RegisterEaseSettings(*Uses.Console);
@@ -118,9 +119,11 @@ void PoseGoalSystem::PostFixed(PostFixedContext& ctx)
         }
     });
     // Only now: a limb may reach for a joint of a character posed before it.
-    Evaluation.Run(Poses.size(), [&](std::size_t at, std::size_t worker) {
-        Posing& figure = Poses[at];
-        PoseLimbs(figure.Input, Scratch[worker]);
-        ++figure.Slot->Revision;
-    });
+    const auto count = static_cast<std::uint32_t>(Poses.size());
+    ForEachIndex(count > kPosesPerJob ? Uses.Jobs : nullptr, count, kPosesPerJob,
+                 [&](std::uint32_t at, std::size_t worker) {
+                     Posing& figure = Poses[at];
+                     PoseLimbs(figure.Input, Scratch[worker]);
+                     ++figure.Slot->Revision;
+                 });
 }

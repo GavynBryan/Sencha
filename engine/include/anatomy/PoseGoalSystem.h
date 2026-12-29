@@ -6,7 +6,6 @@
 #include <anim/KeptWithRig.h>
 #include <anim/AnimPosePool.h>
 #include <ecs/CachedQuery.h>
-#include <jobs/EntityJobs.h>
 
 #include <vector>
 
@@ -52,7 +51,6 @@ private:
     KeptWithRig<PosedLimbs> Limbed;
     CachedQuery<Query<Read<AnimRig>, Write<PosedLimbs>>> Posed;
     LimbConditions Conditions;
-    EntityJobs Evaluation;
     // Kept between ticks so that a steady crowd allocates nothing.
     std::vector<Posing> Poses{};
     std::vector<LimbPoseScratch> Scratch{}; // one for each worker

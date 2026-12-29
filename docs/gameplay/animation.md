@@ -659,7 +659,7 @@ scratch, unless the pool's `RetainLayerPoses` keeps it for a tool that shows it.
 Both systems run once per fixed tick, after movement. On the owner thread each
 resolves its entities' bindings, and the first assigns and shapes pool slots, the
 only work that touches shared state; `AnimPoseJobs` then evaluates entities
-across the job system (`EntityJobs`, which limbs use too), each touching only its own components and slot, or inline
+across the job system (`ForEachIndex`, which limbs use too), each touching only its own components and slot, or inline
 in entity order when there are no workers. The inline order is the reference the parallel path must
 match.
 
