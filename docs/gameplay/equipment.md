@@ -104,6 +104,8 @@ An `item.definition` says how it is worn:
   item to stop working puts the condition on what the item grants.
 - **`grants`** give parameters to the grants its equip effects give, by grant
   key; naming a grant no equip effect gives is refused.
+- **`view_model`** is `{ "data": ... }`, a `view.model` asset: what the wearer
+  sees of the item from inside their body (`docs/gameplay/view-models.md`).
 
 ## Records
 

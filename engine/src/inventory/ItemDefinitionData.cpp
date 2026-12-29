@@ -79,6 +79,11 @@ namespace
                                  std::move(scale),
                                  MakeOptionalDataField(DataFieldKind::GameplayTag, "scale_by", "Scaled by",
                                                        "A number property of this item the scale is multiplied by.") };
+        DataFieldSchema viewModel = MakeOptionalDataField(DataFieldKind::Record, "view_model", "View model",
+                                                          "What its wearer sees of it from inside their body.");
+        DataFieldSchema viewModelData = MakeDataField(DataFieldKind::DataAssetRef, "data", "View model");
+        viewModelData.Reference.DataSubtype = "view.model";
+        viewModel.Children.push_back(std::move(viewModelData));
         DataFieldSchema equip = MakeOptionalDataField(DataFieldKind::Record, "equip", "When equipped",
                                                       "The slots it takes and what it maintains in them.");
         DataFieldSchema require = MakeOptionalDataField(DataFieldKind::Record, "require", "Requires of its wearer",
@@ -87,7 +92,8 @@ namespace
         equip.Children = { DataField::Cards("occupies", "Occupies", MakeDataField(DataFieldKind::String, "slot", "Slot or group"), {}),
                            DataField::Cards("effects", "Effects", std::move(equipEffect), {}),
                            TagList("lock_tags", "Locked while it holds"),
-                           std::move(require) };
+                           std::move(require),
+                           std::move(viewModel) };
 
         DataFieldSchema grant = MakeOptionalDataField(DataFieldKind::Record, "grant", "Grant");
         grant.Children = { MakeDataField(DataFieldKind::StableKey, "key", "Key"),
@@ -196,6 +202,51 @@ namespace
         return true;
     }
 
+    std::string ReadEquipEffects(const JsonValue& effects, ItemDeclaration& value, std::vector<AssetRef>& dependencies)
+    {
+        for (std::size_t i = 0; i < effects.AsArray().size(); ++i)
+        {
+            const JsonValue& entry = effects.AsArray()[i];
+            const std::string path = DataPath(entry.Find("effect"));
+            if (path.empty())
+                return std::format("$.data.equip.effects[{}].effect An effect is {{ \"data\": ... }}.", i);
+            const JsonValue* scale = entry.Find("scale");
+            const JsonValue* scaleBy = entry.Find("scale_by");
+            dependencies.push_back(AssetRef{ .Type = AssetType::Data, .Path = path });
+            value.EquipEffects.push_back(
+                { path, scale != nullptr && scale->IsNumber() ? static_cast<float>(scale->AsNumber()) : 1.0f,
+                  scaleBy != nullptr && scaleBy->IsString() ? scaleBy->AsString() : std::string{} });
+        }
+        return {};
+    }
+
+    // Its view model is data of the view.model type, so a path to anything else is refused when it loads.
+    std::string ReadEquip(const JsonValue& equip, ItemDeclaration& value, std::vector<AssetRef>& dependencies)
+    {
+        if (!ReadTags(equip, "occupies", value.Occupies))
+            return "$.data.equip.occupies A slot or group is named.";
+        if (!ReadTags(equip, "lock_tags", value.EquipLockTags))
+            return "$.data.equip.lock_tags A tag is a name.";
+        if (const JsonValue* require = equip.Find("require"); require != nullptr && require->IsObject())
+            if (const JsonValue* tags = require->Find("tags"); tags != nullptr && tags->IsObject())
+                value.EquipRequire = ReadTagQueryNames(*tags);
+        if (const JsonValue* effects = equip.Find("effects"); effects != nullptr && effects->IsArray())
+            if (std::string problem = ReadEquipEffects(*effects, value, dependencies); !problem.empty())
+                return problem;
+        if (const JsonValue* viewModel = equip.Find("view_model"))
+        {
+            value.ViewModel = DataPath(viewModel);
+            if (value.ViewModel.empty())
+                return "$.data.equip.view_model A view model is { \"data\": ... }.";
+            dependencies.push_back(AssetRef{ .Type = AssetType::Data, .Path = value.ViewModel });
+        }
+        if (value.Occupies.empty())
+            return "$.data.equip.occupies Equipping takes at least one slot.";
+        if (!value.Keep)
+            return "$.data.equip An item that is not kept is never there to equip.";
+        return {};
+    }
+
     DataAssetCompileResult Compile(const JsonValue& data)
     {
         auto value = std::make_shared<ItemDeclaration>();
@@ -253,33 +304,8 @@ namespace
         if (!value->Keep && value->Use)
             return Refused("$.data.use An item that is not kept is never there to use.");
         if (const JsonValue* equip = data.Find("equip"); equip != nullptr && equip->IsObject())
-        {
-            if (!ReadTags(*equip, "occupies", value->Occupies))
-                return Refused("$.data.equip.occupies A slot or group is named.");
-            if (!ReadTags(*equip, "lock_tags", value->EquipLockTags))
-                return Refused("$.data.equip.lock_tags A tag is a name.");
-            if (const JsonValue* require = equip->Find("require"); require != nullptr && require->IsObject())
-                if (const JsonValue* tags = require->Find("tags"); tags != nullptr && tags->IsObject())
-                    value->EquipRequire = ReadTagQueryNames(*tags);
-            if (const JsonValue* effects = equip->Find("effects"); effects != nullptr && effects->IsArray())
-                for (std::size_t i = 0; i < effects->AsArray().size(); ++i)
-                {
-                    const JsonValue& entry = effects->AsArray()[i];
-                    const std::string path = DataPath(entry.Find("effect"));
-                    if (path.empty())
-                        return Refused(std::format("$.data.equip.effects[{}].effect An effect is {{ \"data\": ... }}.", i));
-                    const JsonValue* scale = entry.Find("scale");
-                    const JsonValue* scaleBy = entry.Find("scale_by");
-                    dependencies.push_back(AssetRef{ .Type = AssetType::Data, .Path = path });
-                    value->EquipEffects.push_back(
-                        { path, scale != nullptr && scale->IsNumber() ? static_cast<float>(scale->AsNumber()) : 1.0f,
-                          scaleBy != nullptr && scaleBy->IsString() ? scaleBy->AsString() : std::string{} });
-                }
-            if (value->Occupies.empty())
-                return Refused("$.data.equip.occupies Equipping takes at least one slot.");
-            if (!value->Keep)
-                return Refused("$.data.equip An item that is not kept is never there to equip.");
-        }
+            if (std::string problem = ReadEquip(*equip, *value, dependencies); !problem.empty())
+                return Refused(std::move(problem));
         if (const JsonValue* grants = data.Find("grants"); grants != nullptr && grants->IsArray())
             for (std::size_t i = 0; i < grants->AsArray().size(); ++i)
             {
@@ -408,6 +434,7 @@ bool ResolveItemDeclaration(const ItemDeclaration& declaration, World& world, It
     }
 
     out.Occupies = declaration.Occupies;
+    out.ViewModel = declaration.ViewModel;
     out.GrantParameters = declaration.GrantParameters;
     for (const ItemDeclaration::EquipEffect& equipped : declaration.EquipEffects)
     {

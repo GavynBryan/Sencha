@@ -67,6 +67,8 @@ struct ItemDefinition
     GameplayTagQuery EquipRequire{};
     bool HasEquipRequire = false;
     std::vector<ItemProperty> Properties{};
+    // What its wearer sees of it from inside their body: a view.model data asset's path, or empty.
+    std::string ViewModel{};
 };
 
 class ItemRegistry final : public NamedDefinitionRegistry<ItemId, ItemDefinition>

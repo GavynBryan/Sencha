@@ -50,6 +50,8 @@ struct ItemDeclaration
     };
     std::vector<std::string> Occupies;
     std::vector<EquipEffect> EquipEffects;
+    // A view.model data asset's path, or empty.
+    std::string ViewModel;
     std::vector<std::string> EquipLockTags;
     GameplayTagQueryNames EquipRequire;
     std::vector<ItemGrantParameters> GrantParameters;

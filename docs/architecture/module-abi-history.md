@@ -4998,3 +4998,18 @@ frame is now a held or placed instance, as before, or a transient one whose `Par
 `ParticleAnchor` gains `WithoutSocket`, and `vfx.attach` takes `without_socket` after `rotation`: where on the target to
 play while its rig lacks the socket. `vfx.emit_on` takes `color` last, as the other two do. No save, wire, scene or cooked
 format changes.
+
+## ABI next
+
+**A worn item can be seen from inside its wearer's body.** An item's `equip.view_model` names a `view.model` data asset
+(`view_model/ViewModelDefinition.h`: mesh, materials, rig, named placements, `shown_seated`); `ItemDeclaration` and
+`ItemDefinition` gain `ViewModel`, its path. `RegisterViewModel` (`view_model/ViewModelSystem.h`) registers the system
+that shows it as a child of the camera, the archived setting `view_model.placement` that picks its placement by name,
+and `ViewModelShown`, which names the shown entity for a pass that draws it apart
+([view-models.md](../gameplay/view-models.md)).
+
+`SocketStandIn` is `BodyStandIn` (`sencha.body_stand_in`), moved to `presentation/BodyStandIn.h` with
+`BodyStandInOf` (`presentation/BodyStandInOf.h`). `anim.present` on a body plays on its stand-in when the stand-in's rig
+has the intent. `BoundRigOf` (`anim/AnimRigBinding.h`) is the rig an entity draws with. `LeaseMesh` takes a span of
+materials and leases a static or skinned mesh, as its reference says; `LeasedMesh::Material` is a list and
+`SkinnedHandle` gives a skinned mesh's handle. No save, wire, scene or cooked format changes.
