@@ -251,8 +251,8 @@ something else, closes the card.
 - **Give it its own** lists the data definitions the prefab names, once composed. One that is ticked comes along: a
   variant's `extends` the original's and changes nothing yet, a copy's is a copy, and the new prefab names it by path
   and id. Where a copy only inherits the name, its `patch` says the new one. One that is not ticked is shared, and so is
-  whatever a definition itself names. A definition that holds a decision profile starts ticked, and an `abstract` one
-  always comes along, because the game loads nothing that names it.
+  whatever a definition itself names. A definition that holds a decision profile starts ticked. A
+  prefab cannot name an `abstract` definition, and that includes an `abstract` prefab: opening it loads what it names.
 - What is made is there to be used: a copy of something `abstract` is not.
 - The new prefab is composed before anything is written, and refused when it would leave one of the new files unused or
   still name an original it has its own of.

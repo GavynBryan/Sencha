@@ -63,8 +63,7 @@ std::optional<std::vector<NamedDefinition>> DefinitionsOfPrefab(std::string_view
             const DataSchema* schema = documents.SchemaOf(subtype);
             if (schema == nullptr || std::ranges::find(definitions, named.Path, &NamedDefinition::AssetPath) != definitions.end())
                 continue;
-            const bool abstract = documents.IsAbstract(named.Path);
-            definitions.push_back({ named.Path, named.Id, abstract || HoldsDecisionProfile(*schema), abstract });
+            definitions.push_back({ named.Path, named.Id, HoldsDecisionProfile(*schema) });
         }
     return definitions;
 }

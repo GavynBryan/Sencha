@@ -87,11 +87,3 @@ TEST_F(PrefabCreationTest, WhatComesAlongIsFirstAndFilesOfOneNameAreToldApart)
     EXPECT_EQ(own->Children[0].Descriptor.Label, "combat/guard");
     EXPECT_EQ(own->Children[1].Descriptor.Label, "reactions/guard");
 }
-
-TEST_F(PrefabCreationTest, WhatIsOnlyThereToBeBuiltOnCannotBeShared)
-{
-    Card.Begin(kGuard, AssetId{ 0xa1 }, { { .AssetPath = kBrain, .Id = AssetId{ 0xb2 }, .ComesAlong = true, .OnlyBuiltOn = true } },
-               kLevel);
-    EXPECT_EQ(Card.CommitEdit("own:" + kBrain, "false"), PropertyEditResult::Refused);
-    EXPECT_EQ(Card.Order().Along.size(), 1u);
-}

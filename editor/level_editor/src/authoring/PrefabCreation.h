@@ -15,8 +15,6 @@ struct NamedDefinition
     std::string AssetPath;
     AssetId Id;
     bool ComesAlong = false;
-    // Abstract, so the game loads nothing that names it: a new prefab always has its own.
-    bool OnlyBuiltOn = false;
 };
 
 // What to make: the scene, and each definition that comes along with it.
