@@ -61,7 +61,7 @@ namespace
             });
             // What the application does with a step: whatever shows the
             // document brings it forward.
-            Sources.SetStepObserver([this](const DocumentRef& document) { Set->Reveal(document.Key); });
+            Sources.SetStepObserver([this](const DocumentRef& document, DocumentStep) { Set->Reveal(document.Key); });
         }
 
         void TearDown() override

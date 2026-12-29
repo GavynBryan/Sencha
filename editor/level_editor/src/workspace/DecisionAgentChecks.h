@@ -1,8 +1,9 @@
 #pragma once
 
+#include "workspace/SceneStamp.h"
+
 #include <ecs/EntityId.h>
 #include <logic/decision/DecisionAgentLacks.h>
-#include <world/registry/RegistryId.h>
 
 #include <cstdint>
 #include <map>
@@ -12,7 +13,6 @@
 #include <vector>
 
 class DataDocumentStore;
-class EditorDocument;
 struct RuntimeAssets;
 
 // One entity with a decision profile, held against what that profile uses.
@@ -55,9 +55,6 @@ private:
     const DataDocumentStore& Documents;
     std::map<std::string, BoundProfile, std::less<>> Profiles;
     std::vector<DecisionAgentCheck> Checked;
-    RegistryId Scene;
-    std::uint64_t SceneRevision = 0;
-    // Moves without a revision when placed prefabs are read again.
-    std::uint64_t SceneStructure = 0;
+    SceneStamp Scene;
     std::uint64_t DataRevision = 0;
 };

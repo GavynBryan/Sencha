@@ -4,13 +4,11 @@
 #include "decision/DecisionProfileData.h"
 #include "document/AssetFieldIo.h"
 #include "document/DocumentSerialization.h"
-#include "document/EditorDocument.h"
 
 #include <assets/runtime/RuntimeAssets.h>
 #include <authored/WorldVocabulary.h>
 #include <core/text/JoinText.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
-#include <world/registry/Registry.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
 
 #include <format>
@@ -35,16 +33,14 @@ std::span<const DecisionAgentCheck> DecisionAgentChecks::Of(const EditorDocument
 
 bool DecisionAgentChecks::Refresh(const EditorDocument& document)
 {
-    const bool anotherScene = Scene != document.GetRegistry().Id;
+    const SceneStamp now = SceneStamp::Of(document);
+    const bool anotherScene = Scene.Scene != now.Scene;
     // A table is bound to the queries and tags of one scene's World.
     if (anotherScene)
         Profiles.clear();
-    const std::uint64_t structure = document.GetRegistry().Components.StructuralVersion();
-    bool changed = anotherScene || SceneRevision != document.Revision() || SceneStructure != structure;
+    bool changed = Scene != now;
     const bool dataChanged = DataRevision != Documents.Revision();
-    Scene = document.GetRegistry().Id;
-    SceneRevision = document.Revision();
-    SceneStructure = structure;
+    Scene = now;
     DataRevision = Documents.Revision();
     for (auto& [path, bound] : Profiles)
     {

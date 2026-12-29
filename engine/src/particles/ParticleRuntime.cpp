@@ -225,7 +225,7 @@ ParticleEffectHandle ParticleRuntime::Start(DataAssetCache& effects, const Parti
 void ParticleRuntime::Place(ParticleEffectHandle effect, const ParticleEmitterFrame& frame, std::uint32_t serial)
 {
     ParticleEffectInstance* instance = Instances.Find(effect);
-    if (instance == nullptr || instance->Kind == ParticleInstanceKind::Transient)
+    if (instance == nullptr || !IsPlacedEachFrame(*instance))
         return;
     // A fresh instance paused before its first step keeps where it was first
     // placed, so the frame it starts moving it steps from there.

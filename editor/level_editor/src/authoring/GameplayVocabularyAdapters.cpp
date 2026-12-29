@@ -122,7 +122,7 @@ namespace
             typed.Key = "new";
             typed.Descriptor.Kind = PropertyKind::Text;
             typed.Descriptor.Label = "New tag";
-            typed.Descriptor.Tooltip = "A dot-path (State.Stunned); a name the registry lacks is declared";
+            typed.Descriptor.Tooltip = "A dot-path (State.Stunned). One no file declares yet can be declared from \"Undeclared tags\".";
             tags.Children.push_back(std::move(typed));
 
             std::vector<PropertyNode> nodes{ std::move(tags) };

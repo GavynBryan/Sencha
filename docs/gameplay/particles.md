@@ -2,7 +2,7 @@
 
 A particle effect is data: a `particle.effect` asset holding up to eight
 emitters. Content plays one with the cosmetic verb `vfx.emit` (once, at a point),
-holds one on an entity with the cosmetic lease `vfx.attach`, or places one with
+plays one once on an entity with `vfx.emit_on`, holds one on an entity with the cosmetic lease `vfx.attach`, or places one with
 a `ParticleEmitterComponent`, so a gunshot, an impact, a trail or a steam vent
 shows its effect without any game code. The runtime behind it is described in
 [particles/runtime.md](../particles/runtime.md), the drawing in
@@ -39,7 +39,22 @@ A shot's impact falls the way the shot did where it struck, and a splash as wate
 ([particles/runtime.md](../particles/runtime.md), "Which way they fall").
 
 There is no other way to start particles from gameplay: no native spawn call
-and no effect parameters but `scale` and `color`, only these two verbs and the placed component.
+and no effect parameters but `scale` and `color`, only these three verbs and the placed component.
+
+## Playing an effect once on an entity: `vfx.emit_on`
+
+A cosmetic verb that plays an effect once, as `vfx.emit` does, following
+`target` until it ends by itself: a muzzle flash that stays at the muzzle while
+the gun moves on, a puff from a hand. It takes `effect`, `target`, `socket`,
+`position`, `rotation`, `without_socket` and `space` as `vfx.attach` does, and
+`seed`, `scale` and `color` as `vfx.emit` does. Nothing holds it, so nothing lets it go:
+it ends when its emitters have finished and its last particle has expired.
+Should the target be destroyed or stop being drawn first, the effect stops
+following it and spawns nothing more, as `expire` does, and the particles it
+already made finish where they are. Answers are `vfx.emit`'s, and it is also
+`Refused` for a target its rig lacks the socket of (when no `without_socket` is
+given) and, in `local` space, for an effect that collides; a dead target is
+`UnresolvedReference`.
 
 ## Holding an effect on an entity: `vfx.attach`
 
@@ -54,6 +69,7 @@ the aura of a charging ability, the smoke from a burning hand.
 | `target` | entity | what it follows |
 | `socket` | string, optional | a socket of the target's rig; the target's origin when absent or empty |
 | `position`, `rotation` | vector3, optional | offset from the socket in its space, metres and pitch/yaw/roll degrees; a cone faces the turned up axis |
+| `without_socket` | vector3, optional | metres from the target's origin, in its space, to play at while its rig lacks `socket` (a body with no view model); left out, such an acquire is refused, and an effect whose socket goes away is hidden |
 | `space` | `world` (default) or `local` | world leaves particles behind as the target moves; local keeps them with it (they follow its position and turn, not its scale). An effect that collides is refused in `local` |
 | `on_release` | `expire` (default), `destroy`, `continue` | how it ends when let go |
 | `on_target_lost` | `expire` (default), `destroy`, `continue` | how it ends when the target is destroyed |
@@ -65,12 +81,13 @@ Its particles fall the way the target does, or the way of what the target hangs 
 `expire` stops spawning and lets the particles fade; `destroy` removes them at
 once; `continue` leaves the effect where it was last drawn to finish its
 emission there (an endless emitter stops). An acquire that is refused (the
-effect not resident, the target dead, a socket its rig lacks) holds nothing and
+effect not resident, the target dead, a socket its rig lacks with no
+`without_socket`) holds nothing and
 lets go of whatever that holder held before. Acquiring again for the same
 holder with the same arguments (a seed of 0 matching whichever was picked) keeps
 the effect playing rather than starting it over, so a late joiner's first sight
 of a held lease changes nothing. An acquire that changes any argument (the
-offset, a policy, the seed, the colour) is a new one: the old effect ends by its release
+offset, `without_socket`, a policy, the seed, the colour) is a new one: the old effect ends by its release
 policy and the new one starts with what it names, as a camera shake or an audio
 loop starts afresh for each acquire. While the target is not drawn (its zone is not
 visible) the effect holds its emission, and it resumes without drawing a trail
@@ -207,7 +224,7 @@ Ranges are `[least, most]`, and each particle picks its own value between them.
 Beside `emitters`, three fields on the effect itself choose what a held or
 placed instance of it does away from the camera
 ([particles/runtime.md](../particles/runtime.md), "Level of detail"); an
-instance started by `vfx.emit` always plays in full:
+instance started by `vfx.emit` or `vfx.emit_on` always plays in full:
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -222,7 +239,7 @@ shrinks away with `size_over_life` instead). Hoshi offers each of these only
 where it applies.
 
 An emitter that loops, or has a `rate` or `per_metre` and no `duration`, is
-endless: the effect then never ends by itself, so `vfx.emit` refuses it and it
+endless: the effect then never ends by itself, so `vfx.emit` and `vfx.emit_on` refuse it and it
 is played by `vfx.attach` or a placed emitter. `per_metre` and
 `inherit_velocity` do nothing for an effect played at a point by `vfx.emit`,
 which never moves, and in `local` space distance emission spawns at the emitter

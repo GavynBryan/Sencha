@@ -35,6 +35,3 @@ struct AnimationDocumentView
 [[nodiscard]] std::vector<std::string> UndeclaredAnimationNames(
     const std::vector<AnimDiagnostic>& diagnostics, const GameplayTagRegistry& tags,
     const std::function<AnimationDocumentView(std::string_view)>& document);
-
-// Appends each name a gameplay.tag_declarations root does not list yet.
-bool AddAnimationTagDeclarations(JsonValue& root, const std::vector<std::string>& names);

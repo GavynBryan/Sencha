@@ -14,6 +14,7 @@
 #include <string_view>
 
 class ParticleRuntime;
+struct ParticleSpawnRequest;
 class VerbDispatcher;
 class World;
 
@@ -52,6 +53,43 @@ public:
                            SENCHA_DESCRIPTION("Multiplies the effect's own colours, linear red, green and blue; as authored when unset.")
                                SENCHA_WIDGET("color") SENCHA_RANGE(0, 1) std::optional<Vec3d> color = std::nullopt);
 
+    SENCHA_VERB("vfx.emit_on")
+    SENCHA_LABEL("Emit particles on")
+    SENCHA_PHRASE("Emit {effect} on {target}[ at its {socket}]")
+    SENCHA_CATEGORY("Particles")
+    SENCHA_DESCRIPTION("Plays a particle effect once on the target, following it or one of its sockets until the effect "
+                       "ends by itself; an endless effect is refused.")
+    SENCHA_COSMETIC
+    VerbAdmission EmitOn(
+        const VerbInvocation& invocation,
+        SENCHA_ARG("effect") SENCHA_LABEL("Effect") SENCHA_DESCRIPTION("What it plays.")
+            SENCHA_DATA_ASSET(kParticleEffectType) AuthoredDataRef effect,
+        SENCHA_TARGET("target") SENCHA_LABEL("Target") SENCHA_DESCRIPTION("The entity it follows.") EntityId target,
+        SENCHA_ARG("socket") SENCHA_LABEL("Socket")
+            SENCHA_DESCRIPTION("The rig socket it follows; the target's origin when absent or empty.")
+                std::optional<std::string_view> socket = std::nullopt,
+        SENCHA_ARG("position") SENCHA_LABEL("Offset") SENCHA_DESCRIPTION("Metres from the socket, in its space.")
+            std::optional<Vec3d> position = std::nullopt,
+        SENCHA_ARG("rotation") SENCHA_LABEL("Turn")
+            SENCHA_DESCRIPTION("Pitch, yaw and roll from the socket, in degrees; a cone faces the turned up axis.")
+                std::optional<Vec3d> rotation = std::nullopt,
+        SENCHA_ARG("without_socket") SENCHA_LABEL("Without the socket")
+            SENCHA_DESCRIPTION("Metres from the target's origin to play at while it has no such socket; left out, it "
+                               "is refused, or hidden, there.")
+                std::optional<Vec3d> withoutSocket = std::nullopt,
+        SENCHA_ARG("space") SENCHA_LABEL("Simulation space")
+            SENCHA_DESCRIPTION("World leaves particles behind as the target moves; local keeps them with it, and is refused for an effect that collides.")
+                ParticleSimulationSpace space = ParticleSimulationSpace::World,
+        SENCHA_ARG("seed") SENCHA_LABEL("Seed")
+            SENCHA_DESCRIPTION("Picks the particles: the same seed spawns the same ones, 0 new ones each time.")
+                std::int64_t seed = 0,
+        SENCHA_ARG("scale") SENCHA_LABEL("Scale")
+            SENCHA_DESCRIPTION("How large it plays, of what the effect authors: its sizes, speeds and spread.")
+                SENCHA_RANGE(0.01, 1) float scale = 1.0f,
+        SENCHA_ARG("color") SENCHA_LABEL("Color")
+            SENCHA_DESCRIPTION("Multiplies the effect's own colours, linear red, green and blue; as authored when unset.")
+                SENCHA_WIDGET("color") SENCHA_RANGE(0, 1) std::optional<Vec3d> color = std::nullopt);
+
     SENCHA_LEASE("vfx.attach")
     SENCHA_LABEL("Attach particles")
     SENCHA_PHRASE("Keep {effect} on {target}[ at its {socket}]")
@@ -71,6 +109,10 @@ public:
         SENCHA_ARG("rotation") SENCHA_LABEL("Turn")
             SENCHA_DESCRIPTION("Pitch, yaw and roll from the socket, in degrees; a cone faces the turned up axis.")
                 std::optional<Vec3d> rotation = std::nullopt,
+        SENCHA_ARG("without_socket") SENCHA_LABEL("Without the socket")
+            SENCHA_DESCRIPTION("Metres from the target's origin to play at while it has no such socket; left out, it "
+                               "is refused, or hidden, there.")
+                std::optional<Vec3d> withoutSocket = std::nullopt,
         SENCHA_ARG("space") SENCHA_LABEL("Simulation space")
             SENCHA_DESCRIPTION("World leaves particles behind as the target moves; local keeps them with it, and is refused for an effect that collides.")
                 ParticleSimulationSpace space = ParticleSimulationSpace::World,
@@ -92,9 +134,9 @@ public:
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
-    VerbAdmission Hold(ParticleRuntime* runtime, const LeaseOwner& holder, AuthoredDataRef effect, EntityId target,
-                       std::string_view socket, Vec3d position, Vec3d rotation, ParticleSimulationSpace space,
-                       ParticleEndPolicy onRelease, ParticleEndPolicy onTargetLost, std::int64_t seed, Vec3d color);
+    VerbAdmission Hold(ParticleRuntime& runtime, AuthoredDataRef effect, ParticleSpawnRequest request);
+    // Refuses what `request` could not play or follow; Accepted when it can. Fills in its effect.
+    VerbAdmission Followable(AuthoredDataRef effect, ParticleSpawnRequest& request, const ParticleEffect*& played) const;
 
     World* Entities;
     const VerbDispatcher* Verbs;
