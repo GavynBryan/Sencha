@@ -332,12 +332,13 @@ namespace
             && to->SyncGroup == from->SyncGroup && continuous(*from) && continuous(*to);
     }
 
-    // Content the superseding request resolves differently starts over from it, as does content that asks to.
+    // Content another request resolves differently starts over from it, as does content that asks to for a newer one.
     LayerInstanceChange TakeSupersedingRequest(const AnimBoundRig& rig, const AnimLayerContent& layer,
                                                const LayerTarget& target)
     {
         const AnimBoundBehavior* behavior = rig.FindBehavior(target.Behavior);
-        const bool restarts = behavior != nullptr && behavior->Policy.OnRepeat == AnimRepeatAction::Restart;
+        const bool restarts = behavior != nullptr && behavior->Policy.OnRepeat == AnimRepeatAction::Restart
+                           && target.Driving->StartTick > layer.RequestStartTick;
         return restarts || target.Row != layer.Row ? LayerInstanceChange::Start : LayerInstanceChange::Adopt;
     }
 

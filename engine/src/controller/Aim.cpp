@@ -3,12 +3,25 @@
 #include <controller/AimOrigin.h>
 #include <controller/LookOrientation.h>
 #include <ecs/World.h>
+#include <math/Angle.h>
 #include <math/Quat.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <world/GravityFrame.h>
 #include <world/relocation/Relocation.h>
 #include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
+
+#include <cmath>
+#include <optional>
+
+namespace
+{
+std::optional<Vec3d> LevelRightOf(const Vec3d& direction, const Vec3d& up)
+{
+    const Vec3d level = direction.Cross(up);
+    return level.SqrMagnitude() < 1.0e-6f ? std::nullopt : std::optional(level.Normalized());
+}
+} // namespace
 
 Aim AimOf(const World& world, EntityId entity)
 {
@@ -39,11 +52,18 @@ Aim AimOf(const World& world, EntityId entity)
 Vec3d AimPointOf(const World& world, EntityId entity, const Vec3d& offset)
 {
     const Aim aim = AimOf(world, entity);
-    const Vec3d level = aim.Direction.Cross(UpOf(world, entity));
-    if (offset == Vec3d::Zero() || level.SqrMagnitude() < 1.0e-6f)
+    const std::optional<Vec3d> right = LevelRightOf(aim.Direction, UpOf(world, entity));
+    if (offset == Vec3d::Zero() || !right)
         return aim.Origin;
-    const Vec3d right = level.Normalized();
-    return aim.Origin + right * offset.X + right.Cross(aim.Direction) * offset.Y + aim.Direction * offset.Z;
+    return aim.Origin + *right * offset.X + right->Cross(aim.Direction) * offset.Y + aim.Direction * offset.Z;
+}
+
+Vec3d TurnedRight(const World& world, EntityId entity, const Vec3d& direction, float degrees)
+{
+    const Vec3d ahead = direction.Normalized();
+    const std::optional<Vec3d> right = LevelRightOf(ahead, UpOf(world, entity));
+    const float turn = ToRadians(degrees);
+    return right ? ahead * std::cos(turn) + *right * std::sin(turn) : direction;
 }
 
 LookOrientation LookOf(const World& world, EntityId entity)

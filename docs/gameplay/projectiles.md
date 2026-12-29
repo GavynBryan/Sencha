@@ -58,10 +58,14 @@ impact cue presented as a particle burst, all content (`templates/fps/README.md`
 From content, `projectile.launch`: the instigator, the prefab as a Scene asset
 (`{"asset": "asset://prefabs/<name>.smap"}`), then an optional origin and
 direction (the instigator's aim when absent), a spread in degrees, a speed scale,
-a magnitude, and a splash scale. From native code,
+a magnitude, a splash scale and a place `across` the spread. From native code,
 `ProjectileSystem::Launch(ProjectileLaunch)`. Both are the authority's only, and
 both refuse rather than queue: at `projectile.capacity` in flight a launch is
 `Full`, and a prefab that is not a projectile is `Unresolved`.
+
+A shot scatters anywhere in the cone of its `spread`. One with `across` goes to a set place in it instead, level with the
+instigator: -1 is the spread's left edge, 0 its middle and 1 its right edge. Three launches at -1, 0 and 1 are a fan as
+wide as the spread. Aimed straight along the instigator's own up there is no level, and it goes along the aim.
 
 `ProjectileSystem::AuthoredOf(prefab)` answers what a prefab is authored with
 before anything has launched it, so an aim can lead its first shot by its speed.

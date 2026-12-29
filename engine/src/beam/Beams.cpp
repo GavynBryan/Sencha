@@ -18,6 +18,21 @@ LeaseOwner EndEffectHolder(EntityId end)
 {
     return LeaseOwner{ .Entity = end };
 }
+
+// How far a start that runs to its end over the last `drawIn` seconds has come, from 0 to 1. It sets off slowly.
+float ShareDrawnIn(const EffectTiming& timing, float drawIn, double elapsed)
+{
+    if (drawIn <= 0.0f)
+        return 0.0f;
+    const double left = timing.ReleaseAt + timing.Envelope.Release - elapsed;
+    const float share = static_cast<float>(1.0 - std::clamp(left / drawIn, 0.0, 1.0));
+    return share * share;
+}
+
+SpanEnd InTheWorld(const Vec3d& point)
+{
+    return { .Anchor = SpanAnchor::Point, .Offset = point };
+}
 } // namespace
 
 BeamState::BeamState(World& world)
@@ -76,7 +91,11 @@ BeamResult BeamState::Start(World& world, const BeamSpec& spec, const EffectTimi
                                              .Anchor = anchor,
                                              .Mesh = drawn,
                                              .End = {},
+                                             .To = spec.To,
                                              .Width = spec.Width,
+                                             .DrawIn = spec.DrawIn,
+                                             .StartStays = spec.StartStays,
+                                             .StayedAt = {},
                                              .EndEffect = {},
                                              .Timing = timing });
     HoldEndEffect(world, shown, spec.EndEffect);
@@ -97,8 +116,7 @@ BeamResult BeamState::Change(World& world, Shown& shown, const BeamSpec& spec)
         changed.Materials = spec.Materials;
         (void)world.ReplaceComponent<StaticMeshComponent>(shown.Mesh, changed);
     }
-    if (SpanEnds* ends = world.TryGet<SpanEnds>(shown.Mesh))
-        ends->To = spec.To;
+    shown.To = spec.To;
     shown.Width = spec.Width;
     if (shown.EndEffect != spec.EndEffect)
         HoldEndEffect(world, shown, spec.EndEffect);
@@ -172,22 +190,31 @@ bool BeamState::Place(World& world, Shown& shown, const PresentationClock& now) 
     const float across = shown.Width * shown.Timing.Level(elapsed);
     local->Value.Scale.X = across;
     local->Value.Scale.Y = across;
-    PlaceEnd(world, shown, now.Alpha);
+    PlaceEnds(world, shown, ShareDrawnIn(shown.Timing, shown.DrawIn, elapsed), now.Alpha);
     return true;
 }
 
-// The end effect where the span is drawn to, in the anchor's frame as this frame draws it.
-void BeamState::PlaceEnd(World& world, const Shown& shown, double presentationAlpha)
+// The span and the end effect, where this frame draws the ends.
+void BeamState::PlaceEnds(World& world, Shown& shown, float drawnIn, double presentationAlpha)
 {
-    LocalTransform* local = world.IsAlive(shown.End) ? world.TryGet<LocalTransform>(shown.End) : nullptr;
-    const SpanEnds* ends = world.TryGet<SpanEnds>(shown.Mesh);
-    if (local == nullptr || ends == nullptr)
+    SpanEnds* ends = world.TryGet<SpanEnds>(shown.Mesh);
+    if (ends == nullptr)
         return;
-    const std::optional<Vec3d> from = DrawnSpanEnd(world, ends->From, presentationAlpha);
-    const std::optional<Vec3d> to = DrawnSpanEnd(world, ends->To, presentationAlpha);
-    if (from && to)
-        local->Value.Position = PresentationPoseOf(world, shown.Anchor, presentationAlpha)
-                                    .InverseTransformPoint(SpanReachBeforeLinks(world, *from, *to));
+    const std::optional<Vec3d> to = DrawnSpanEnd(world, shown.To, presentationAlpha);
+    if (!to)
+    {
+        ends->To = {};
+        return;
+    }
+    const Transform3f anchor = PresentationPoseOf(world, shown.Anchor, presentationAlpha);
+    const Vec3d from = shown.StayedAt.value_or(anchor.Position);
+    if (shown.StartStays)
+        shown.StayedAt = from;
+    const Vec3d reached = SpanReachBeforeLinks(world, from, *to);
+    ends->From = InTheWorld(from + (reached - from) * drawnIn);
+    ends->To = InTheWorld(reached);
+    if (LocalTransform* end = world.IsAlive(shown.End) ? world.TryGet<LocalTransform>(shown.End) : nullptr)
+        end->Value.Position = anchor.InverseTransformPoint(reached);
 }
 
 void BeamState::Update(World& world, const PresentationClock& now)

@@ -24,6 +24,32 @@ namespace
         }
         std::string Clip() { return ClipName(Entity, Bound(Rig)); }
     };
+
+    // A gun at rest, with a kick half a second long.
+    struct KickRig : AnimRigFixture
+    {
+        EntityId Gun;
+
+        explicit KickRig(std::string_view onRepeat)
+            : AnimRigFixture({ "Anim.Gun.Rest", "anim.intent.kick" })
+        {
+            Clip("asset://anim/rest.sanim", 1.0f);
+            Clip("asset://anim/kick.sanim", 0.5f);
+            (void)Load("asset://anim/gun.behaviors.sdata", kAnimBehaviorSetType, std::format(R"({{ "behaviors": [
+                {{ "tag": "Anim.Gun.Rest", "kind": "hold" }},
+                {{ "tag": "anim.intent.kick", "kind": "one_shot", "on_repeat": "{}" }} ] }})", onRepeat));
+            (void)Load("asset://anim/gun.slots.sdata", kAnimSlotMapType, R"({ "rows": [
+                { "id": "rest", "behavior": "Anim.Gun.Rest", "clip": "asset://anim/rest.sanim" },
+                { "id": "kick", "behavior": "anim.intent.kick", "clip": "asset://anim/kick.sanim" } ] })");
+            const DataAssetHandle rig = Load("asset://anim/gun.rig.sdata", kAnimRigType, R"({
+                "behaviors": [ "asset://anim/gun.behaviors.sdata" ], "slot_maps": [ "asset://anim/gun.slots.sdata" ],
+                "layers": [ { "name": "anim.layer.base", "idle": "Anim.Gun.Rest" } ] })");
+            EXPECT_TRUE(Bound(rig).Valid) << Describe(Bound(rig));
+            Gun = Entities.CreateEntity();
+            Entities.AddComponent(Gun, AnimRig{ rig });
+            Tick();
+        }
+    };
 }
 
 TEST(AnimContent, ARowChangeUnderACyclicBehaviorCarriesNormalizedTime)
@@ -116,43 +142,46 @@ TEST(AnimContent, AOneShotAskedForAgainPlaysOnOrStartsOverAsItsBehaviorSays)
     for (const bool restarts : { false, true })
     {
         SCOPED_TRACE(restarts);
-        AnimRigFixture fx({ "Anim.Gun.Rest", "anim.intent.kick" });
-        fx.Clip("asset://anim/rest.sanim", 1.0f);
-        fx.Clip("asset://anim/kick.sanim", 0.5f);
-        (void)fx.Load("asset://anim/gun.behaviors.sdata", kAnimBehaviorSetType, std::format(R"({{ "behaviors": [
-            {{ "tag": "Anim.Gun.Rest", "kind": "hold" }},
-            {{ "tag": "anim.intent.kick", "kind": "one_shot", "on_repeat": "{}" }} ] }})", restarts ? "restart" : "continue"));
-        (void)fx.Load("asset://anim/gun.slots.sdata", kAnimSlotMapType, R"({ "rows": [
-            { "id": "rest", "behavior": "Anim.Gun.Rest", "clip": "asset://anim/rest.sanim" },
-            { "id": "kick", "behavior": "anim.intent.kick", "clip": "asset://anim/kick.sanim" } ] })");
-        const DataAssetHandle rig = fx.Load("asset://anim/gun.rig.sdata", kAnimRigType, R"({
-            "behaviors": [ "asset://anim/gun.behaviors.sdata" ], "slot_maps": [ "asset://anim/gun.slots.sdata" ],
-            "layers": [ { "name": "anim.layer.base", "idle": "Anim.Gun.Rest" } ] })");
-        ASSERT_TRUE(fx.Bound(rig).Valid) << AnimRigFixture::Describe(fx.Bound(rig));
-        const EntityId gun = fx.Entities.CreateEntity();
-        fx.Entities.AddComponent(gun, AnimRig{ rig });
-        fx.Tick();
-
-        ASSERT_TRUE(fx.Issue(gun, "anim.intent.kick").Accepted());
+        KickRig fx(restarts ? "restart" : "continue");
+        ASSERT_TRUE(fx.Issue(fx.Gun, "anim.intent.kick").Accepted());
         fx.Tick(8);
-        const float before = fx.Playing(gun).TimeSeconds;
+        const float before = fx.Playing(fx.Gun).TimeSeconds;
         ASSERT_GT(before, 0.0f);
-        const AnimRequestResult again = fx.Issue(gun, "anim.intent.kick");
+        const AnimRequestResult again = fx.Issue(fx.Gun, "anim.intent.kick");
         ASSERT_EQ(again.Status, AnimRequestStatus::Superseded);
         fx.Tick();
-        EXPECT_EQ(fx.Playing(gun).Request, again.Id);
-        EXPECT_EQ(fx.Playing(gun).TimeSeconds < before, restarts);
+        EXPECT_EQ(fx.Playing(fx.Gun).Request, again.Id);
+        EXPECT_EQ(fx.Playing(fx.Gun).TimeSeconds < before, restarts);
     }
+}
+
+// Somebody else's kick is let go of, and the first is the newest left: nobody has asked for it again.
+TEST(AnimContent, AKickLeftByANewerOneThatWasLetGoPlaysOn)
+{
+    KickRig fx("restart");
+    ASSERT_TRUE(fx.Issue(fx.Gun, "anim.intent.kick").Accepted());
+    fx.Tick(4);
+    AnimRequestDesc theirs;
+    theirs.Source = fx.Entities.CreateEntity();
+    theirs.Intent = fx.Tag("anim.intent.kick");
+    const AnimRequestResult newer = IssueAnimRequest(fx.Entities, fx.Gun, theirs, fx.Now);
+    ASSERT_TRUE(newer.Accepted());
+    fx.Tick(3);
+    const float before = fx.Playing(fx.Gun).TimeSeconds;
+    ASSERT_TRUE(CancelAnimRequest(fx.Entities, fx.Gun, newer.Id, AnimCancelReason::Released, fx.Now));
+    fx.Tick(2);
+    EXPECT_NE(fx.Playing(fx.Gun).Request, newer.Id);
+    EXPECT_GT(fx.Playing(fx.Gun).TimeSeconds, before);
 }
 
 TEST(AnimContent, OnlyWhatEndsOnTimeStartsOver)
 {
     AnimRigFixture fx({ "Anim.Play" });
-    for (const std::string_view kind : { "cyclic", "hold", "one_shot" })
+    for (const std::string_view kind : { "cyclic", "hold", "one_shot", "flow" })
     {
         const std::string error = fx.CompileError(kAnimBehaviorSetType, std::format(R"({{ "behaviors": [
             {{ "tag": "Anim.Play", "kind": "{}", "on_repeat": "restart" }} ] }})", kind));
-        EXPECT_EQ(error.empty(), kind == "one_shot") << kind << ": " << error;
+        EXPECT_EQ(error.empty(), kind == "one_shot" || kind == "flow") << kind << ": " << error;
     }
 }
 

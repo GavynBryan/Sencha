@@ -400,8 +400,8 @@ rows mid-behavior, carrying normalized time across. One-shot and flow content
 is pinned at entry, and a flow then advances through its sections
 (`AnimFlowRunner`). A request superseding the one that drives pinned content
 starts it again when it resolves other content, such as a combo's next swing,
-or when the behavior says `on_repeat: restart`, as a gun's kick does so that a
-shot fired before the last kick has settled still kicks. Otherwise it runs on.
+or when it is newer and the behavior says `on_repeat: restart`, as a gun's kick
+does so that a shot fired before the last kick has settled still kicks. Otherwise it runs on.
 Content time advances every tick whether or not
 selection ran.
 

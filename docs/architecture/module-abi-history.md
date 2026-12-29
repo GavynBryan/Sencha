@@ -5032,4 +5032,8 @@ begin on. `SetPresentationOffset` is one function for the camera's targets and s
 **A one-shot asked for again can start over.** An animation behavior gains `on_repeat`, `continue` unless authored
 ([animation.md](../gameplay/animation.md), "Content resolution"). It is part of a rig's timing identity.
 
+**A shot can be placed in its spread, and a beam can stay where it was fired.** `projectile.launch` takes `across` last
+([projectiles.md](../gameplay/projectiles.md), "Launching one"). `vfx.beam` takes `start_stays` and `draw_in` last, and
+`BeamSpec` gains both ([beams.md](../gameplay/beams.md)). `TurnedRight` (`controller/Aim.h`) is new.
+
 No save, wire or cooked format version changes: a grant entry writes its window only when it has one.
