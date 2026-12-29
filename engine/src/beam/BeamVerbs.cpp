@@ -57,7 +57,8 @@ VerbAdmission BeamOperations::Drawn(const AssetRef& mesh, const AssetRef& materi
     if (beams == nullptr)
         return VerbAdmission::Unavailable;
     LeasedMesh drawn;
-    if (const LeasedMeshResult leased = LeaseMesh(*Entities, mesh, material, drawn); leased != LeasedMeshResult::Leased)
+    if (const LeasedMeshResult leased = LeaseMesh(*Entities, mesh, std::span(&material, 1), drawn);
+        leased != LeasedMeshResult::Leased)
         return leased == LeasedMeshResult::Unavailable ? VerbAdmission::Unavailable : VerbAdmission::Refused;
     spec.Mesh = drawn.MeshHandle();
     spec.Materials = drawn.MaterialsHandle();

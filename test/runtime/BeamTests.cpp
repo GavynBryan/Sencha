@@ -102,8 +102,9 @@ struct Beams : ::testing::Test, AttachFixture
     BeamResult HoldWithEndEffect(EntityId from, const EffectEnvelope& envelope = {})
     {
         LeasedMesh drawn;
+        const AssetRef material{ AssetType::Material, "asset://materials/prop.smat" };
         EXPECT_EQ(LeaseMesh(Entities, AssetRef{ AssetType::StaticMesh, "asset://meshes/prop.smesh" },
-                            AssetRef{ AssetType::Material, "asset://materials/prop.smat" }, drawn),
+                            std::span(&material, 1), drawn),
                   LeasedMeshResult::Leased);
         const BeamSpec spec{ .From = from,
                              .To = { .Anchor = SpanAnchor::Point, .Offset = Vec3d(0.0f, 0.0f, -5.0f) },
