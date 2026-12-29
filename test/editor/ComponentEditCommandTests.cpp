@@ -242,7 +242,7 @@ TEST_F(ComponentEditCommandTest, ARefusalNoteStaysWithTheEntityInItsDocument)
                                              .Selection = selection, .Commands = Commands, .Entity = here };
     EditorComponentInspectorContext elsewhere{ .World = world, .Document = other, .Scene = other.GetScene(),
                                                .Selection = selection, .Commands = Commands, .Entity = there };
-    ASSERT_EQ(tags->SetInspectorValue(refused, "new", "Not..A.Tag"), PropertyEditResult::Refused);
+    ASSERT_EQ(tags->ActInspector(refused, "tags", "grant", "Not..A.Tag"), PropertyEditResult::Refused);
 
     const auto notes = [&](const EditorComponentInspectorContext& context) {
         const std::vector<PropertyNode> nodes = tags->InspectorNodes(context);
@@ -263,7 +263,7 @@ TEST_F(ComponentEditCommandTest, UndoingAnInspectorEditPutsBackWhatTheEntityHad)
     const std::unique_ptr<IEditorComponentAdapter> tags = MakeGameplayTagEditorAdapter();
     EditorComponentInspectorContext context{ .World = world, .Document = Document, .Scene = Document.GetScene(),
                                              .Selection = selection, .Commands = Commands, .Entity = entity };
-    ASSERT_EQ(tags->SetInspectorValue(context, "new", "Test.Undone"), PropertyEditResult::Applied);
+    ASSERT_EQ(tags->ActInspector(context, "tags", "grant", "Test.Undone"), PropertyEditResult::Applied);
     ASSERT_EQ(Components().TryGet<GameplayTagContainer>(entity)->Size(), 1u);
 
     Commands.Undo();

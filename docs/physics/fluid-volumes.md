@@ -99,7 +99,10 @@ The volume says the rest:
 | `linear_drag` | Slows a body by the square of its speed against the fluid. About 1 is a box in water. |
 | `angular_drag` | Slows its turning. |
 
-The lift answers the body's own weight, so one whose `gravity_scale` is 0 is not lifted.
+The lift is against what the body falls with, its `gravity_scale` and its own up included
+(`docs/physics/rigid-bodies.md`, "A body's own gravity"). So how high it floats does not depend on the scale. One with a
+scale of 0 is not lifted, and one with a scale below zero falls up and is pressed down. One that falls to a wall is lifted
+away from that wall and not to the surface (`docs/deferred.md`, "Swimming on a wall").
 
 Drag grows with the body's lift, `buoyancy` times `density_scale`, and the backend gives a body
 barely under the surface the drag of one wholly under.

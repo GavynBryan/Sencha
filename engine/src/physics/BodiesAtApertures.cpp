@@ -7,7 +7,6 @@
 #include <physics/RigidBodyBinding.h>
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/RigidBody.h>
-#include <world/WorldGravity.h>
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
@@ -108,22 +107,21 @@ void BodiesAtApertures::Gather(const World& world)
     }
 }
 
-Vec3d BodiesAtApertures::TravelOf(const World& world, PhysicsBodyId body, float dt) const
+Vec3d BodiesAtApertures::TravelOf(PhysicsBodyId body, float dt) const
 {
-    return Physics.GetLinearVelocity(body) * dt
-        + WorldGravityOf(world).Acceleration() * (Physics.GetGravityScale(body) * dt * dt);
+    return Physics.GetLinearVelocity(body) * dt + Physics.GetFallAcceleration(body) * (dt * dt);
 }
 
-LocalCollisionMotion BodiesAtApertures::MotionOf(const World& world, PhysicsBodyId body, float dt) const
+LocalCollisionMotion BodiesAtApertures::MotionOf(PhysicsBodyId body, float dt) const
 {
     const Aabb3d bounds = InTheWorld(Physics, body, Physics.GetLocalReach(body));
     const Vec3d centre = Physics.GetMassProperties(body).CenterOfMass;
-    const Vec3d travel = TravelOf(world, body, dt);
+    const Vec3d travel = TravelOf(body, dt);
     const float radius = (bounds.HalfExtent() + (bounds.Center() - centre)).Magnitude();
     const float turned = std::min(Physics.GetAngularVelocity(body).Magnitude() * dt, 1.0f) * radius;
     const Aabb3d swept =
         GrownBy(bounds.ExpandedToInclude(Aabb3d(bounds.Min + travel, bounds.Max + travel)), Ahead + turned);
-    return LocalCollisionMotion{ .Centre = centre, .Swept = swept, .Probed = swept, .Up = WorldGravityOf(world).Up };
+    return LocalCollisionMotion{ .Centre = centre, .Swept = swept, .Probed = swept, .Up = Physics.GetUp(body) };
 }
 
 bool BodiesAtApertures::IsOpenTo(const World& world, EntityId entity, LocalCollisionKey at) const
@@ -137,7 +135,7 @@ bool BodiesAtApertures::IsOpenTo(const World& world, EntityId entity, LocalColli
 std::optional<LocalCollisionKey> BodiesAtApertures::ApertureFor(const World& world, const Candidate& candidate,
                                                                 const LocalCollisionMotion& motion, float dt) const
 {
-    const Vec3d travel = TravelOf(world, candidate.Body, dt);
+    const Vec3d travel = TravelOf(candidate.Body, dt);
     const Stand* stand = FindStand(candidate.Entity);
     std::optional<LocalCollisionKey> nearest;
     float least = 0.0f;
@@ -173,7 +171,7 @@ void BodiesAtApertures::AskForReach(const World& world, float dt)
     {
         if (candidate.Followed)
             continue;
-        const LocalCollisionMotion motion = MotionOf(world, candidate.Body, dt);
+        const LocalCollisionMotion motion = MotionOf(candidate.Body, dt);
         const LocalCollisionChoice choice = Choose(world, candidate, motion, dt);
         if (!choice.BeyondReach)
             continue;
@@ -197,7 +195,7 @@ void BodiesAtApertures::BeforeStep(World& world, float dt)
         // The machine that simulates it carries it across and stops it at a plane. Here it only shows at the far end.
         if (candidate.Followed)
             NoteInOpening(candidate.Body,
-                          candidate.Free ? ApertureFor(world, candidate, MotionOf(world, candidate.Body, dt), dt)
+                          candidate.Free ? ApertureFor(world, candidate, MotionOf(candidate.Body, dt), dt)
                                          : std::nullopt);
         else
             Settle(world, candidate, dt);
@@ -224,12 +222,12 @@ bool BodiesAtApertures::StillStands(const Stand& stand, const LocalCollisionMoti
 
 void BodiesAtApertures::Settle(World& world, const Candidate& candidate, float dt)
 {
-    LocalCollisionMotion motion = MotionOf(world, candidate.Body, dt);
+    LocalCollisionMotion motion = MotionOf(candidate.Body, dt);
     LocalCollisionChoice choice = Choose(world, candidate, motion, dt);
     if (const Stand* stand = FindStand(candidate.Entity); stand != nullptr && !StillStands(*stand, motion, choice))
     {
         Leave(world, candidate, stand->Aperture.Frame);
-        motion = MotionOf(world, candidate.Body, dt);
+        motion = MotionOf(candidate.Body, dt);
         choice = Choose(world, candidate, motion, dt);
     }
     if (choice.BeyondReach)

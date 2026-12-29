@@ -60,8 +60,8 @@ namespace
             return CrossingRefusal::NoLocalCollision;
 
         const ResolvedLinkEnd exit = EndOf(*entered.Link, OtherSide(entered.Side));
-        RigidRelocation relocation{ .Mapping = MappingFrom(*entered.Link, entered.Side),
-                                    .TickFraction = through.Crossing.Fraction };
+        RigidRelocation relocation = RelocationThrough(world, *entered.Link, entered.Side);
+        relocation.TickFraction = through.Crossing.Fraction;
         Transform3f pose = relocation.Mapping;
         pose.Position += Adjustment(links, entered, *exit.Frame, pose.TransformPoint(through.Crossing.Point),
                                     pose.TransformPoint(sweep.To), stats);

@@ -308,6 +308,7 @@ a live cvar until tuned).
 | Orbit camera, tank steering | frame's up; pivot and yaw in the frame. Done in 16B: about world up a stick could not push up or down a wall, and no crossing on one could be righted | 16B |
 | Projectiles | gravity by frame; launched with the launcher's; changed by carried links. Done | 16C |
 | Particles | gravity kept apart from authored acceleration; each state of particles falls by the frame of what gave it off, turned by carried links; `upright` and `flat` quads take that up. Done | 16C |
+| Rigid bodies | fall by their root's frame, turned by carried links; buoyancy, link contacts and a vehicle's upright go by it. Done | 16C |
 | Things an entity drops or spawns | inherit its frame | 16C |
 | Loss Function: `VectorAbilities`, `CompassHud`, `Sway`, `AimWriter`, squad spacing | its own change after 16B | 16D |
 | Spawn, respawn, placement | a new body takes its spawn point's frame; `PlaceEntity` keeps the entity's. Done | 16B |
@@ -325,8 +326,8 @@ Deferred, recorded in `docs/deferred.md` by the stage that creates it:
 
 ## 7. Rigid bodies
 
-Gravity per body (16C) needs no links. `SetBodyGravity(body, optional acceleration)` sets
-the Jolt factor to zero and adds the force before the step.
+Gravity per body (16C) needs no links. Done: `SetBodyGravity(body, scale, up)`
+(`docs/physics/rigid-bodies.md`, "A body's own gravity").
 
 - Only for bodies that need it: a sorted list, empty in a game without them.
 - Only awake bodies, without resetting the sleep timer; a change wakes the body.
@@ -339,8 +340,9 @@ the Jolt factor to zero and adds the force before the step.
 Bodies through links (16F) is portal Stage 7 with this column added: gravity by centre of
 mass.
 
-- Carried: a distance band on the crossing and the switch, so a crate resting across the
-  plane settles. The band adds no energy, because the force is continuous through it.
+- Carried: no band. A body's frame goes through with it, so it falls the same way seen from
+  either side: one that lies across the plane sleeps there, and one held still at it does not
+  cross. One shaken across it by a millimetre crosses as often as through any link.
 - Preserved and tilted: no band. It would add energy on every pass between two floors.
   The switch stays at the plane, and the exit speed keeps a body from resting on it.
 
@@ -399,7 +401,7 @@ Each is one branch and one pull request, buildable on its own.
 | 16.0 | One owner for gravity (2.3). No behaviour change: the trace hash and the movement tests stay as they are. Done. | |
 | 16A | Floor openings work: reach, support, rim, refused mouths. Speed limits. Floor to ceiling playable. Done. | 16.0 |
 | 16B | `GravityFrame` on characters: mover, locomotion, look, aim, facts, prediction, replication, inspection. Proved by an authored value and the console, no link change. | 16A |
-| 16C | Projectiles and particles (done), then bodies, then vehicles, seats and the remaining cameras. | 16B |
+| 16C | Projectiles, particles and bodies (done), then what a character drops, throws and holds, then vehicles, seats and the remaining cameras. | 16B |
 | 16D | Carried links: data, cook, crossing, editor, maps. Done. | 16B |
 | 16E | Preserved tilted links. Done ahead of 16B, for characters under world gravity: re-expression, commands, room at the exit, the cook and Kyusu no longer warning. Linking a face at any angle in Kyusu, the minimum exit rise and the righting of an orbit camera are done. Left: the righting of a body others see, and travellers with a frame of their own. | Nothing for the first half; the last of the rest needs 16D |
 | 16F | Bodies through links under both behaviours (with portal Stage 7). | 16C, 16E, physics 1f |

@@ -256,8 +256,8 @@ TEST(VehicleCrossing, AnExitThatTiltsTheCarTurnsItWholeAndLeavesThemUpright)
     EXPECT_NEAR(stands.Y, 1.0f, 1e-3f);
 }
 
-// The car falls to the World's floor past any link, so whoever sits in it has to as well.
-TEST(VehicleCrossing, ThroughALinkThatCarriesGravityWhoSitsInTheCarKeepsTheirOwn)
+// A seat holds whoever sits in it by the World's up, whichever way the car falls.
+TEST(VehicleCrossing, ThroughALinkThatCarriesGravityTheCarsTurnsAndWhoSitsInItKeepTheirOwn)
 {
     LinkedRoad road(Quatf::FromAxisAngle(Vec3d::Right(), ToRadians(-60.0f)), Vec3d(100.0f, 12.0f, 0.0f),
                     DockDirectionBoth, LinkGravity::Carried);
@@ -270,6 +270,8 @@ TEST(VehicleCrossing, ThroughALinkThatCarriesGravityWhoSitsInTheCarKeepsTheirOwn
     EXPECT_TRUE(SameFrameBytes(GravityFrameOf(road.Reader(), road.Driver), before));
     ASSERT_TRUE(road.TickUntil([&] { return road.Crossed() == 1; }));
     road.TickUntil([] { return false; }, 10);
+    const Vec3d carried = road.Door().AToB.Rotation.RotateVector(Vec3d::Up());
+    EXPECT_LT((road.Simulation().GetUp(road.BodyOf(road.Car)) - carried).Magnitude(), 5.0e-3f);
     EXPECT_TRUE(SameFrameBytes(GravityFrameOf(road.Reader(), road.Driver), before));
     const Vec3d stands = road.Reader().TryGet<LocalTransform>(road.Driver)->Value.Rotation.RotateVector(Vec3d::Up());
     EXPECT_NEAR(stands.Y, 1.0f, 1e-3f);

@@ -5001,6 +5001,24 @@ format changes.
 
 ## v289
 
+**A rigid body falls by its own gravity frame.** `BodyDesc` gains `Up`, before `GravityScale`.
+`PhysicsWorld::SetBodyGravity(id, scale, up)` replaces `SetGravityScale`, and `GetUp`, `GetFallAcceleration` and
+`OwnUpCount` are new. A body with a `GravityFrame`, or whose root has one, falls along that frame's up
+([rigid-bodies.md](../physics/rigid-bodies.md)), and a link that carries gravity gives one to a body that goes through.
+`RigidRelocation::PoseMapping` may be given with `GravityCarriedBy`, turned as `Mapping` is.
+
+A body in fluid is lifted by its gravity scale, where it was by the square of it. So one with a scale of 0.5 or 2 floats
+as high as one with 1, and one with a scale below zero, which falls up, is pressed down. `vehicle.lean` and
+`vehicle.flip_upright` go by the vehicle's own up. No save, wire, scene or cooked format changes.
+
+## v290
+
+`ObservationSharing::Group` and `ObservationMemory::Prefer` are `GameplayTagId`, not text. Scenes keep the same
+text, but one that names a tag nothing declares in either is refused, as with any other tag field; it used to do nothing.
+`NamedIdVocabulary` gained `Keep`, last.
+
+## v291
+
 **A client's input runs on the tick it names.** `NetPeerCommandBuffer` is no longer a queue: `Take(tick)` replaces `Next`,
 `RanThrough` `ConsumedThrough`, and `LeastLead`, `FilledTicks` and `LateRecords` say how the input arrives. Its depth target,
 and `PeerCommandRuntime`'s, are gone, and so is `AckFor`. `NetClientClock` replaces `NetTickEstimator`: ticks are commanded one

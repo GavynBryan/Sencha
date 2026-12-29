@@ -1959,16 +1959,13 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** that component; then route nested members through
   `SceneFieldCodec` with the World, as a component's own members are.
 
-## Names as text in perception, navigation and traversal components
+## Names as text in navigation components
 
-- **What:** `ObservationSharing`, `ObservationMemory`, the navigation profile
-  and traversal names hold tag or profile names as `InlineString`, resolved at
+- **What:** `NavAgent` holds its build profile, and `NavLink` its traversal, as `InlineString`, resolved at
   run time, where a named-id field would hold 4 bytes and be checked at load.
-- **Where:** `perception/ObservationSharing.h`, `perception/ObservationMemory.h`,
-  `navigation/NavAgent.h`, `navigation/NavLinkComponent.h`.
+- **Where:** `navigation/NavAgent.h`, `navigation/NavLinkComponent.h`.
 - **Consumer:** none waiting.
-- **Trigger:** the next change to any of those components; convert its names
-  then to named-id fields.
+- **Trigger:** the next change to either component; convert its name then.
 
 ## Effect names in projectiles and contact lines as ids
 
@@ -3176,15 +3173,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Things that fall the World's way beside someone who does not
 
-- **What:** the loose objects a character on a wall drops, throws or carries fall to
-  the World's floor, and a seat it leaves puts it out upright. Its shots and the particles it gives off fall its own way. What it carries is held
+- **What:** what a character on a wall drops or throws falls the way it did before it was picked up, and a seat it leaves
+  puts it out upright. Its shots and the particles it gives off fall its own way. What it carries is held
   upright to the World, from 45 degrees below the World's level to 70 above, so on a wall it cannot follow the aim along the wall's
   own up and down. A seat that turns takes its occupant's look round by its turn about world up, so someone sitting
-  with a turned frame looks round otherwise than the seat does. Rigid bodies have no gravity of their own.
-- **Where:** `carry/BodyCarrySystem.cpp`, `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
-  `Vec3d::Up()`.
-  Whoever rides a vehicle through a link that carries gravity keeps their own, as the vehicle falls to the World's
-  floor (`CarryCharacterThroughLink`, `LinkTraversal.cpp`).
+  with a turned frame looks round otherwise than the seat does. Whoever rides a vehicle through a link that carries gravity
+  keeps their own, though the vehicle falls the turned way from there on.
+- **Where:** `carry/BodyCarrySystem.cpp`, `carry/CarryHold.cpp` and `seat/SeatSystem.cpp` each ask `WorldGravityOf` or
+  `Vec3d::Up()`; `CarryCharacterThroughLink` (`LinkTraversal.cpp`) for riders.
 - **Trigger:** stage 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), before a game's level has a
   link that carries gravity. Only `templates/fps/assets/carried_doorway.sworld` has one.
 - **Consumer:** links that carry gravity, in a game.
@@ -3224,8 +3220,10 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** someone whose up is not the World's floats along their own up, so in a pool they come out of its
   side. How deep they are is judged by their own feet and head against the World's level surface. The better
-  answer is that water wins: they rise to the surface, and keep their gravity for when they climb out.
-- **Where:** `ImmersionSampling.cpp` and `SwimLocomotion.cpp`; the surface is `FluidQuery.cpp`'s, along world up.
+  answer is that water wins: they rise to the surface, and keep their gravity for when they climb out. Bodies do the
+  same as characters: one is lifted against the way it falls, so a crate that falls to a wall floats away from that wall.
+- **Where:** `ImmersionSampling.cpp` and `SwimLocomotion.cpp` for characters, `PhysicsWorld::ApplyBuoyancy` for bodies; the
+  surface is `FluidQuery.cpp`'s, along world up.
 - **Trigger:** the first level with water that someone standing on a wall can reach.
 - **Consumer:** that level.
 

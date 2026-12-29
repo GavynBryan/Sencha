@@ -377,15 +377,15 @@ beside the id type: `NamedIdField<Id>` (`core/metadata/NamedIdField.h`) gives
 it a `Kind` and a `NamedIdVocabulary`
 (`world/serialization/NamedIdVocabulary.h`), a table of functions over the
 World: the name of an id, a non-creating `Find`, the `Resolve` a read uses, the
-names it holds, and, for a vocabulary whose ids differ between machines, the
-name's wire key. Every reader takes the fact from there:
+names it holds, for a vocabulary whose ids differ between machines the
+name's wire key, and, for one whose names an author may make up, `Keep`. Every reader takes the fact from there:
 
 - **Scene and save.** `SceneFieldCodec<Id>` writes the name and reads it back
   through the World the serializer was handed (`ComponentSerializer<T>` passes
   it to a codec whose `Save` and `Load` take one). A tag and a registered name
   (a locomotion mode, which reads an unregistered or absent name as the free
   mode, with a warning for the former) are a string; a definition is an asset reference (`{id, path}`, or the path).
-  An unset id writes nothing, and an absent optional or defaulted field reads
+  An unset id writes nothing, or a blank name where the field is required, and an absent optional or defaulted field reads
   as what the vocabulary resolves for no name. A name the vocabulary does not
   hold refuses the field with `'<key>' names <label> '<name>', which this
   content does not declare`; a definition is reserved by name instead, so a
@@ -409,7 +409,8 @@ name's wire key. Every reader takes the fact from there:
 - **Inspector.** Kyusu's generic inspector draws a named leaf as a choice among
   the vocabulary's names, with "None" first for an optional field, and commits
   the chosen name's id through the ordinary component edit, undoable like any
-  other. A name the vocabulary does not hold is refused.
+  other. A vocabulary with `Keep` (tags) also takes a name it does not hold, under
+  "Find or Name"; any other refuses one.
 - **What a save does with a name content no longer declares** is in
   `docs/gameplay/saves.md` ("The entity patch"): a patched component that does not decode
   follows content.

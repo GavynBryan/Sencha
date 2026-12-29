@@ -48,9 +48,9 @@ namespace
 
         void Share(EntityId observer, std::string_view group, float radius, float delaySeconds)
         {
-            (void)Entities.GetResource<GameplayTagRegistry>().RegisterTag(group);
+            const GameplayTagId named = *Entities.GetResource<GameplayTagRegistry>().RegisterTag(group);
             Entities.AddComponent<ObservationSharing>(
-                observer, ObservationSharing{ .Group = group, .Radius = radius, .DelaySeconds = delaySeconds });
+                observer, ObservationSharing{ .Group = named, .Radius = radius, .DelaySeconds = delaySeconds });
         }
 
         void Tick()
@@ -367,7 +367,7 @@ TEST(ObservationMemory, AFullMemoryForgetsWhatItPrefersLast)
     MemoryHarness harness;
     const GameplayTagId hostile = *harness.Entities.GetResource<GameplayTagRegistry>().RegisterTag("faction.hostile");
     const EntityId eye = harness.RememberingObserver(Vec3d::Zero(), 100.0f);
-    harness.Entities.TryGet<ObservationMemory>(eye)->Prefer = "faction.hostile";
+    harness.Entities.TryGet<ObservationMemory>(eye)->Prefer = hostile;
     const EntityId foe = harness.Target(Vec3d(0, 0, -10));
     GameplayTagContainer tags{};
     ASSERT_EQ(tags.Grant(hostile), GameplayTagWrite::Added);
