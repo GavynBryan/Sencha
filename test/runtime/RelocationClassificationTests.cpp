@@ -54,6 +54,8 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.fluid_solid_tile",
     // Records of what happened where it happened, which stay there.
     "sencha.ability_cue_log",
+    // A place given to a limb stays where it was given.
+    "sencha.limb_goals",
     // Its ends follow entities as they are drawn; a point end is where something was struck.
     "sencha.span_ends",
     "sencha.active_abilities",
@@ -159,6 +161,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.anim_request_report",
     "sencha.anim_flow_state",
     "sencha.anim_pose_state",
+    "sencha.posed_limbs",
     "sencha.anim_decision_log",
     "sencha.observation_sharing",
     "sencha.projectile",

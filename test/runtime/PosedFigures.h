@@ -7,6 +7,7 @@
 
 #include <anatomy/AnatomyBinding.h>
 #include <anatomy/AnatomyData.h>
+#include <anatomy/PoseGoalSystem.h>
 #include <anatomy/PosedHitBodySystem.h>
 #include <anim/AnimationRegistration.h>
 #include <app/EngineSchedule.h>
@@ -24,6 +25,7 @@
 #include <runtime/RuntimeFrameLoop.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHistory.h>
 #include <world/transform/TransformPropagation.h>
 
 #include <functional>
@@ -125,6 +127,10 @@ struct Fixture : AnimRigFixture
         Step = &Schedule.Register<PhysicsStepSystem>();
         Schedule.Register<CharacterControllerSystem>(*Step);
         Schedule.After<CharacterControllerSystem, PhysicsStepSystem>();
+        Schedule.Register<PoseGoalSystem>(PoseGoalSystem::Services{ .Physics = &Step->GetSimulation(),
+                                                                    .Openings = Step->GetCharacterMovers().LocalCollision(),
+                                                                    .Jobs = &Workers,
+                                                                    .Log = &Logging.GetLogger<PoseGoalSystem>() });
         Parts = &Schedule.Register<PosedHitBodySystem>(
             Entities, PosedHitBodySystem::Services{ .Physics = &Step->GetSimulation(),
                                                     .Movers = &Step->GetCharacterMovers(),
@@ -214,6 +220,7 @@ struct Fixture : AnimRigFixture
             PostFixedContext post{ .Config = Config, .Runtime = Runtime, .Time = time, .Entities = Entities,
                                    .Partitions = withLogic };
             Schedule.RunPostFixed(post);
+            CaptureWorldTransformHistory(Entities, Partitions, false);
             Phase();
         }
     }

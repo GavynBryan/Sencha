@@ -18,6 +18,7 @@
 #include <movement/FootfallSystem.h>
 #include <abilities/AbilityKit.h>
 #include <abilities/AbilityPresentationSystem.h>
+#include <anatomy/PoseGoalSystem.h>
 #include <anatomy/PosedHitBodySystem.h>
 #include <anim/AnimFactProviders.h>
 #include <physics/PhysicsStepSystem.h>
@@ -1659,6 +1660,12 @@ int Engine::Run(Game& game)
                                             physics->GetCharacterMovers());
             VocabularyBindings->BindPhysics(physics->GetSimulation(), *QueryDispatcherState,
                                             physics->GetCharacterMovers().LocalCollision());
+            EngineSystems.Register<PoseGoalSystem>(
+                PoseGoalSystem::Services{ .Physics = &physics->GetSimulation(),
+                                          .Openings = physics->GetCharacterMovers().LocalCollision(),
+                                          .Jobs = &Jobs(),
+                                          .Console = &console.Registry(),
+                                          .Log = &LoggingState.GetLogger<PoseGoalSystem>() });
             EngineSystems.Register<PosedHitBodySystem>(
                 RuntimeWorldState->Entities(),
                 PosedHitBodySystem::Services{ .Physics = &physics->GetSimulation(),

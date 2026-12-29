@@ -1,6 +1,7 @@
 #include <ecs/Query.h>
 #include <ecs/WorldComponentSchema.h>
 #include <math/Angle.h>
+#include <math/geometry/3d/RigidMapping.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
@@ -11,6 +12,7 @@
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformPropagation.h>
 #include <world/identity/PersistentIdMint.h>
+#include <zone/LinkedAppearance.h>
 #include <zone/ResolvedLinks.h>
 #include <zone/RuntimeLinkId.h>
 #include <zone/WorldConnectionComponents.h>
@@ -621,4 +623,25 @@ TEST(LinkContinuation, AnEqualCrossingGoesToTheLowerIdThenToSideA)
     const std::optional<LinkContinuation> sideA = ContinueThroughLinks(oneLink, from, to);
     ASSERT_TRUE(sideA.has_value());
     EXPECT_EQ(sideA->Entered, DockSide::A);
+}
+
+TEST(LinkedAppearance, APlaceIsFacedWhereItIsNearestToBeSeen)
+{
+    const ApertureFrame wall = MakeApertureFrame(At(Vec3d{ 0, 1, 0 }), Vec2d{ 1, 2 });
+    const ApertureFrame far = MakeApertureFrame(At(Vec3d{ 40, 1, 0 }), Vec2d{ 1, 2 });
+    const ResolvedLink links[] = { HandBuilt(kDoor, wall, far) };
+    const Vec3d from = wall.Origin + wall.Normal * 2.0f;
+    const auto appears = [&](const Vec3d& place) { return WherePlaceAppears(links, from, place); };
+
+    const Vec3d beyond = far.Origin + far.Normal * 3.0f + far.Right * 0.5f;
+    const Vec3d seen = InverseRigidMapping(links[0].AToB).TransformPoint(beyond);
+    EXPECT_NEAR((appears(beyond) - seen).Magnitude(), 0.0f, 1.0e-3f);
+    EXPECT_NEAR((seen - from).Magnitude(), 5.0f, 0.1f) << "two to the opening and three past it";
+
+    const Vec3d here = from + wall.Right;
+    EXPECT_EQ(appears(here), here) << "it is nearer than any opening shows it";
+    const Vec3d aside = far.Origin + far.Normal * 0.5f + far.Right * 6.0f;
+    EXPECT_EQ(appears(aside), aside) << "the opening's edge hides it";
+    EXPECT_EQ(WherePlaceAppears(links, wall.Origin - wall.Normal * 2.0f, beyond), beyond) << "from behind the opening";
+    EXPECT_EQ(WherePlaceAppears({}, from, beyond), beyond);
 }

@@ -20,6 +20,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/abilities/AbilityPresentationState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/abilities/ActiveAbilities.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/anatomy/PosedHitBody.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/anatomy/PosedLimbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/anim/AnimContentState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/anim/AnimDecisionLog.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/anim/AnimEventCursor.h"
@@ -31,6 +32,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/anim/AnimRequestReport.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/anim/AnimRequestSet.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/anim/AnimRig.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/anim/LimbGoals.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/anim/AnimRigComposition.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/anim/AnimSelectorState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/attributes/AttributeSet.h"
@@ -791,6 +793,7 @@ endif()
 # input like the component headers, without their data-only discipline.
 set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/abilities/AbilityVerbs.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/anatomy/LimbGoalVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/anim/AnimRequestVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/app/EngineVocabulary.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/app/ShellVerbs.h"

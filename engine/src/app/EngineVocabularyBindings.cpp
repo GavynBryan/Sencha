@@ -2,6 +2,7 @@
 
 
 #include <abilities/AbilityVerbs.h>
+#include <anatomy/LimbGoalVerbs.h>
 #include <anim/AnimRequestVerbs.h>
 #include <attach/AttachmentVerbs.h>
 #include <attributes/AttributeQueries.h>
@@ -52,6 +53,7 @@ EngineVocabularyBindings::EngineVocabularyBindings(World& entities, const FixedS
     : Entities(entities)
     , Clock(clock)
     , Animation(std::make_unique<AnimRequestOperations>(entities, clock))
+    , Limbs(std::make_unique<LimbGoalOperations>(entities))
     , Effects(std::make_unique<EffectOperations>(entities, clock))
     , Time(std::make_unique<ActorTimeOperations>(entities, clock))
     , Abilities(std::make_unique<AbilityOperations>(entities))
@@ -76,6 +78,7 @@ EngineVocabularyBindings::EngineVocabularyBindings(World& entities, const FixedS
     , Attributes(std::make_unique<AttributeQueries>(entities))
 {
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Animation));
+    Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Limbs));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Effects));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Time));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Abilities));

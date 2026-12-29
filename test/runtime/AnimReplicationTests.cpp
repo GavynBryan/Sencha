@@ -6,6 +6,7 @@
 
 #include <anim/AnimEventSystem.h>
 #include <anim/AnimRequestJournal.h>
+#include <anim/LimbGoals.h>
 #include <world/SimulationTimeline.h>
 #include <authored/VerbDispatcher.h>
 #include <authored/VerbRegistry.h>
@@ -253,6 +254,35 @@ TEST(AnimReplication, TheRequestArrivesInTheClientsOwnNames)
     EXPECT_EQ(arrived.Id.Sequence, sent.Id.Sequence);
     EXPECT_EQ(arrived.StartTick, sent.StartTick);
     EXPECT_EQ(AnimFactToInt(arrived.Params[0]), 3) << "a number travels as itself";
+}
+
+// Who holds a goal and what it is of are named as the client names them, and a place to the bit.
+TEST(AnimReplication, GoalsOfLimbsArriveInTheClientsOwnNames)
+{
+    AnimSession session([](AnimRigFixture& fx) { return ReloadRigContent(fx, "cancel_section"); });
+    session.Authority.Tick();
+    LimbGoals goals;
+    const Vec3d place(1.1f, -2.3f, 1234.567f);
+    ASSERT_TRUE(HoldLimbGoal(goals, { .Owner = { .Entity = session.Prop, .Key = 7 }, .Target = session.Prop, .Limb = 11,
+                                      .Socket = 12, .Kind = LimbGoalKind::Reach, .AtTarget = true }));
+    ASSERT_TRUE(HoldLimbGoal(goals, { .Owner = { .Entity = session.Prop, .Key = 8 }, .Point = place }));
+    session.Authority.Entities.AddComponent(session.Prop, goals);
+    session.Join();
+
+    const LimbGoals* arrived = std::as_const(session.Client.Entities).TryGet<LimbGoals>(session.Mirror);
+    ASSERT_NE(arrived, nullptr);
+    ASSERT_EQ(arrived->Count, 2);
+    EXPECT_EQ(arrived->LastSequence, 2u);
+    const LimbGoal& reach = arrived->Held[0];
+    EXPECT_EQ(reach.Owner, (LeaseOwner{ .Entity = session.Mirror, .Key = 7 }));
+    EXPECT_EQ(reach.Target, session.Mirror);
+    EXPECT_EQ(reach.Limb, 11u);
+    EXPECT_EQ(reach.Socket, 12u);
+    EXPECT_EQ(reach.Sequence, 1u);
+    EXPECT_EQ(reach.Kind, LimbGoalKind::Reach);
+    EXPECT_TRUE(reach.AtTarget);
+    EXPECT_EQ(arrived->Held[1].Point, place);
+    EXPECT_FALSE(arrived->Held[1].AtTarget);
 }
 
 // A late joiner finds the section the authority is in, the loops it has
