@@ -30,6 +30,8 @@ Snapshot `97ed48e4` (2026-10-30). Layer: foundation.
 - Overlapping grants need every source to revoke: `CountedGameplayTagSet.OverlappingGrantsRequireEverySourceToRevoke` (`test/framework/GameplayTagTests.cpp`).
 - A wire key names the same tag whatever the registration order: `GameplayTagWireKey.NamesTheSameTagWhateverOrderItRegisteredIn` (`test/framework/GameplayTagTests.cpp`).
 - Serialized tags round-trip by name across differing registries: `GameplayTagSerialization.RoundTripsByNameAcrossDifferingRegistries` (`test/framework/GameplayTagSerializationTests.cpp`).
+- A tag that is only used is told from a declared one: `GameplayTagRegistry.AKeptTagIsThereAndNotDeclaredUntilItIsRegistered` (`test/framework/GameplayTagTests.cpp`).
+- An undeclared tag is reported when it is dropped, and kept where reads keep it: `GameplayTagSerialization.AnUndeclaredTagIsReportedAndKeptWhereReadsKeepIt` (`test/framework/GameplayTagSerializationTests.cpp`).
 - A container stays sorted regardless of insert order: `GameplayTagContainer.StaysSortedRegardlessOfInsertOrder` (`test/framework/GameplayTagContainerTests.cpp`).
 
 ### Unchecked

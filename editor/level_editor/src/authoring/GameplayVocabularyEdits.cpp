@@ -37,7 +37,7 @@ VocabularyEdit GrantTagByName(GameplayTagContainer& tags,
         return Refused("A tag needs at least one stack.");
 
     GameplayTagError error;
-    const std::optional<GameplayTagId> id = registry.RegisterTag(name, &error);
+    const std::optional<GameplayTagId> id = registry.KeepTag(name, &error);
     if (!id.has_value())
         return Refused(error.Message);
     if (const std::string_view projection = registry.ProjectedBy(*id); !projection.empty())

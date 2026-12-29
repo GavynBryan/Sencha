@@ -22,6 +22,7 @@
 class DocumentSourceSet;
 struct DataSchema;
 struct RuntimeAssets;
+class TagDeclarations;
 
 // The application's open data documents, one per file however many views show
 // it: their edits, saves, journal steps and resident assets. A view holds each
@@ -46,7 +47,8 @@ public:
     DataDocumentStore(const DataDocumentStore&) = delete;
     DataDocumentStore& operator=(const DataDocumentStore&) = delete;
 
-    // The document for a registered data asset, loaded on first request.
+    // The document for a registered data asset, loaded on first request. One that no view then holds stays open, its
+    // steps with it.
     DataDocument* Open(std::string_view virtualPath, std::string& error);
     // Writes `data`, or the subtype's required members, to a new file under
     // `contentRoot`, registers it, and opens it.
@@ -69,6 +71,9 @@ public:
     // are read, since they may be declared afresh in between.
     void SetQueries(QueryProvider queries) { Queries = std::move(queries); }
     [[nodiscard]] MeasuredNames Measured() const;
+    // Which gameplay tags documents may name, and where another is declared; null when none is known.
+    void SetTags(TagDeclarations* tags) { DeclaredTags = tags; }
+    [[nodiscard]] TagDeclarations* Tags() const { return DeclaredTags; }
     // Every asset there is now, for compiling a document's references.
     [[nodiscard]] std::shared_ptr<const AssetCatalog> CatalogSnapshot() const;
     // A reference as the catalog knows its asset now (AssetRegistry::Current).
@@ -98,6 +103,8 @@ public:
     [[nodiscard]] bool Reload(DataDocument& document, std::string& error);
     // True when a push that was waiting reached a resident asset.
     [[nodiscard]] bool PushWaiting() { return Resident.PushWaiting(); }
+    // Loads the document's asset now, so that what reads it next finds the working version.
+    void Reach(const DataDocument& document) { Resident.Reach(document); }
     // The documents stay, and nothing they changed is kept loaded for them.
     void LetGoOfAssets() { Resident.LetGo(); }
     [[nodiscard]] const DataResidentState* ResidentStateOf(const DataDocument& document) const
@@ -118,6 +125,7 @@ public:
     void DiscardDocument(std::string_view key) override;
     [[nodiscard]] ExternalChange FileChangedOnDisk(const std::filesystem::path& file) override;
     [[nodiscard]] bool HoldsFile(const std::filesystem::path& file) const override;
+    void LetGoOfUnshown(const std::filesystem::path& file) override;
     void FileMoved(const MovedFile& moved) override;
 
 private:
@@ -129,6 +137,7 @@ private:
 
     [[nodiscard]] std::optional<std::size_t> IndexOf(std::string_view virtualPath) const;
     [[nodiscard]] std::optional<std::size_t> IndexOf(const DataDocument& document) const;
+    [[nodiscard]] std::optional<std::size_t> IndexOfFile(const std::filesystem::path& file) const;
     [[nodiscard]] bool CloseDocument(std::size_t index, DirtyDisposition disposition, std::string& error);
     DataDocument* Adopt(std::unique_ptr<DataDocument> document);
     // The registry's record of a document whose file was just written or read.
@@ -140,6 +149,7 @@ private:
     RuntimeAssets& Assets;
     DocumentSourceSet& Sources;
     QueryProvider Queries;
+    TagDeclarations* DeclaredTags = nullptr;
     DataResidentSync Resident;
     std::vector<Entry> Open_;
     std::vector<std::pair<std::size_t, ChangeObserver>> ChangeObservers;

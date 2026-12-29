@@ -1,30 +1,17 @@
 #include "authoring/AnimationContentTags.h"
 
-#include "data/DataDocumentSet.h"
-
 #include <assets/runtime/ContentVocabulary.h>
-#include <gameplay_tags/GameplayTagDeclarations.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <ecs/World.h>
 
-#include <algorithm>
+#include <utility>
 
-void AnimationContentTags::Refresh(RuntimeAssets& assets, const DataDocumentSet& documents)
+bool AnimationContentTags::Refresh(RuntimeAssets& assets)
 {
-    Declared.clear();
+    const std::vector<std::string> before = std::exchange(Declared, {});
     Problems.clear();
     CollectContentTags(assets, Declared, Problems);
-    // A name removed in an open document stays declared until that document is saved.
-    for (const auto& document : documents.Documents())
-    {
-        const JsonValue* data = document->Subtype() == kGameplayTagDeclarationsType ? document->Data() : nullptr;
-        const JsonValue* tags = data != nullptr ? data->Find("tags") : nullptr;
-        if (tags == nullptr || !tags->IsArray())
-            continue;
-        for (const JsonValue& tag : tags->AsArray())
-            if (tag.IsString() && std::ranges::find(Declared, tag.AsString()) == Declared.end())
-                Declared.push_back(tag.AsString());
-    }
+    return Declared != before;
 }
 
 std::function<void(World&)> AnimationContentTags::Vocabulary(std::function<void(World&)> module) const

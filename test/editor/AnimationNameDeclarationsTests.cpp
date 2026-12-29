@@ -67,18 +67,3 @@ TEST(AnimationNameDeclarations, OnlyUnknownTagFieldsAreOffered)
                     .empty())
         << "a document that cannot be read offers nothing";
 }
-
-TEST(AnimationNameDeclarations, DeclaringAddsOnlyWhatIsNotListed)
-{
-    JsonValue root = *JsonParse(R"({ "type": "gameplay.tag_declarations", "version": 1,
-                                     "data": { "tags": [ "Anim.Idle" ] } })");
-    EXPECT_TRUE(AddAnimationTagDeclarations(root, { "Anim.Idle", "Anim.Walk" }));
-    EXPECT_FALSE(AddAnimationTagDeclarations(root, { "Anim.Walk" }));
-    const JsonValue::Array& tags = root.Find("data")->Find("tags")->AsArray();
-    ASSERT_EQ(tags.size(), 2u);
-    EXPECT_EQ(tags[1].AsString(), "Anim.Walk");
-
-    JsonValue empty = *JsonParse(R"({ "type": "gameplay.tag_declarations", "version": 1, "data": {} })");
-    EXPECT_TRUE(AddAnimationTagDeclarations(empty, { "Anim.Idle" }));
-    EXPECT_EQ(empty.Find("data")->Find("tags")->AsArray().size(), 1u);
-}

@@ -53,6 +53,8 @@ public:
     // while the component carries it. Until set, the context carries a null
     // asset system, which is the brush-only path (no asset fields to resolve).
     void SetAssetEnvironment(RuntimeAssets& assets);
+    // The gameplay tags content declares by now; those declared before stay.
+    void DeclareContentTags(RuntimeAssets& assets);
 
     // The shared asset system and its registry, for tooling that resolves asset
     // refs (the inspector's asset-field picker). Null until SetAssetEnvironment.
@@ -340,6 +342,7 @@ private:
     // them now: named by their ids on save, found by them on load.
     void SettleSources(SceneSourceDocument& document) const;
     void ReportUnresolvedRefs(const std::vector<SceneSourceEntity>& entities, std::string_view when) const;
+    void ReportUndeclaredTags() const;
 
     std::string FilePath;
     FileBaseline Baseline;
