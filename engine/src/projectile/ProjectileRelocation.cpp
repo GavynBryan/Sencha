@@ -8,10 +8,17 @@ namespace
     {
         motion.Velocity = frame.MapVector(motion.Velocity);
     }
+
+    void CarryLastDrawn(ProjectileMuzzle& muzzle, const RelocationFrame& frame)
+    {
+        muzzle.LastDrawnAt = frame.MapPosePoint(muzzle.LastDrawnAt);
+    }
 }
 
 void RegisterProjectileRelocation(World& world)
 {
     SetRelocationRule<ProjectileMotion>(world, RelocationRuleKind::Maps,
                                         &RelocateValue<ProjectileMotion, &TurnVelocity>);
+    SetRelocationRule<ProjectileMuzzle>(world, RelocationRuleKind::Maps,
+                                        &RelocateValue<ProjectileMuzzle, &CarryLastDrawn>);
 }

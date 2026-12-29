@@ -4,7 +4,10 @@
 #include <particles/ParticleEmitterComponent.h>
 #include <projectile/Projectile.h>
 #include <projectile/ProjectileMuzzle.h>
+#include <projectile/ProjectileRegistration.h>
 #include <projectile/ProjectileState.h>
+#include <world/relocation/Relocation.h>
+#include <world/WorldComponentRegistration.h>
 #include <world/transform/PresentationOffset.h>
 #include <world/transform/PresentationPose.h>
 
@@ -104,6 +107,20 @@ TEST(ProjectileMuzzle, AShotNotYetDrawnTakesItsMuzzleWhenItIs)
     ExpectAt(fx.SeenAt(seen), Vec3d::Zero());
     fx.Entities.TryGet<ProjectileFlight>(shot)->Shown = true;
     ExpectAt(fx.SeenAt(seen), kHand);
+}
+
+TEST(ProjectileMuzzle, AShotCarriedElsewhereGoesOnJoiningItsPath)
+{
+    ShotFromAHand fx;
+    RegisterWorldRelocation(fx.Entities);
+    RegisterProjectileRelocation(fx.Entities);
+    const auto [shot, seen] = fx.Shoot("hand_r");
+    ExpectAt(fx.SeenAt(seen), kHand);
+
+    const Vec3d away(100.0f, 0.0f, 0.0f);
+    const RigidRelocation carried{ .Mapping = Transform3f(away, Quatf::Identity(), Vec3d::One()) };
+    ASSERT_EQ(RelocateEntity(fx.Entities, shot, carried).Outcome, RelocationOutcome::Relocated);
+    ExpectAt(fx.SeenAt(seen), away + kHand);
 }
 
 TEST(ProjectileMuzzle, TheOffsetIsAllThereAtFirstAndGoneOnceJoined)
