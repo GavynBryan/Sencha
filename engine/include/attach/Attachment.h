@@ -105,7 +105,7 @@ void PlaceAttachments(World& world, double presentationAlpha);
 // Where `root`'s socket is drawn at `presentationAlpha`, in the world: the root's
 // presented pose, the joint as its skin is posed (at bind when it is not), and the
 // socket's offset. Read after the frame is published, it agrees with that frame's
-// picture, presentation offsets included. A SocketStandIn answers first; nothing
+// picture, presentation offsets included. A BodyStandIn answers first; nothing
 // when neither it nor the root has a bound rig with such a socket.
 [[nodiscard]] std::optional<Transform3f> PresentedSocketPose(World& world, EntityId root, std::string_view socket,
                                                              double presentationAlpha);

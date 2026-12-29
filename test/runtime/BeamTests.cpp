@@ -179,7 +179,7 @@ TEST_F(Beams, AHeldBeamStartsAtTheStandInsSocketAndAtTheBodysOnceThatIsGone)
 {
     const EntityId standIn = MakeBody(kElsewhere);
     Entities.TryGet<LocalTransform>(standIn)->Value.Position = Vec3d(0.0f, 10.0f, 0.0f);
-    Entities.AddComponent<SocketStandIn>(Body, SocketStandIn{ standIn });
+    Entities.AddComponent<BodyStandIn>(Body, BodyStandIn{ standIn });
     const Vec3d end = Hand() + Vec3d(0.0f, 0.0f, -5.0f);
     ASSERT_EQ(Hold(LeaseStep::Acquire, "point", Point(end)), VerbAdmission::Accepted);
     Frame();

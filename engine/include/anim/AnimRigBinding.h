@@ -13,6 +13,7 @@
 #include <assets/data/DataAssetCache.h>
 #include <authored/VerbBindingSet.h>
 #include <core/hash/TransparentStringHash.h>
+#include <ecs/EntityId.h>
 #include <gameplay_tags/GameplayTagId.h>
 
 #include <array>
@@ -446,6 +447,9 @@ private:
     std::unordered_map<std::uint64_t, Entry> Entries;
     std::uint64_t Rebuilds = 0;
 };
+
+// The rig `entity` draws with, through the World's bindings; none without an AnimRig or bindings.
+[[nodiscard]] const AnimBoundRig* BoundRigOf(World& world, EntityId entity);
 
 // One pass's resolver: entities sharing a rig tend to share chunks, so a pass resolves
 // once per run of equal handles rather than once per entity.
