@@ -420,6 +420,7 @@ private:
     // carrying across the state the document itself does not own.
     void ReloadChangedScreens();
     [[nodiscard]] bool RebuildScreen(Screen& screen, UiScreenHandle handle);
+    void ShowDocument(Rml::ElementDocument& document, bool modal, const Surface& surface);
 
     // Re-parses the stylesheets of any document styled against an older host
     // sheet. A restyle rather than a rebuild: the tree, the focus, the caret
