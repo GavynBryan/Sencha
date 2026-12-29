@@ -1959,16 +1959,13 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** that component; then route nested members through
   `SceneFieldCodec` with the World, as a component's own members are.
 
-## Names as text in perception, navigation and traversal components
+## Names as text in navigation components
 
-- **What:** `ObservationSharing`, `ObservationMemory`, the navigation profile
-  and traversal names hold tag or profile names as `InlineString`, resolved at
+- **What:** `NavAgent` holds its build profile, and `NavLink` its traversal, as `InlineString`, resolved at
   run time, where a named-id field would hold 4 bytes and be checked at load.
-- **Where:** `perception/ObservationSharing.h`, `perception/ObservationMemory.h`,
-  `navigation/NavAgent.h`, `navigation/NavLinkComponent.h`.
+- **Where:** `navigation/NavAgent.h`, `navigation/NavLinkComponent.h`.
 - **Consumer:** none waiting.
-- **Trigger:** the next change to any of those components; convert its names
-  then to named-id fields.
+- **Trigger:** the next change to either component; convert its name then.
 
 ## Effect names in projectiles and contact lines as ids
 

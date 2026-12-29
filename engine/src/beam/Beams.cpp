@@ -1,6 +1,7 @@
 #include <beam/Beams.h>
 
 #include <attach/Attachment.h>
+#include <attach/LeasedMesh.h>
 #include <ecs/World.h>
 #include <particles/ParticleRuntime.h>
 #include <presentation/EffectResources.h>
@@ -17,6 +18,27 @@ namespace
 LeaseOwner EndEffectHolder(EntityId end)
 {
     return LeaseOwner{ .Entity = end };
+}
+
+// Attached where it is not already, or where the socket it was at is lost.
+AttachResult AttachAnchor(World& world, EntityId from, std::string_view socket, EntityId anchor,
+                          const AttachPlacement& placement)
+{
+    if (IsAttached(world, anchor) && world.TryGet<Attachment>(anchor)->Binding != AttachmentBinding::Lost)
+        return MoveAttachment(world, anchor, from, from, socket, placement);
+    return socket.empty() ? AttachToOrigin(world, from, anchor, placement)
+                          : AttachToSocket(world, from, socket, anchor, placement);
+}
+
+BeamResult ResultOf(LeasedMeshResult leased)
+{
+    switch (leased)
+    {
+    case LeasedMeshResult::Leased: return BeamResult::Shown;
+    case LeasedMeshResult::Unavailable: return BeamResult::NotPresenting;
+    case LeasedMeshResult::Missing: return BeamResult::NoMesh;
+    }
+    return BeamResult::NoMesh;
 }
 } // namespace
 
@@ -47,6 +69,9 @@ BeamResult BeamState::Show(World& world, const BeamSpec& spec, const EffectTimin
 
 BeamResult BeamState::Start(World& world, const BeamSpec& spec, const EffectTiming& timing)
 {
+    LeasedMesh leased;
+    if (const BeamResult found = ResultOf(LeaseMesh(world, spec.Mesh, spec.Material, leased)); found != BeamResult::Shown)
+        return found;
     const EntityId anchor = world.CreateEntity(world.GetEntityPartition(spec.From));
     world.AddComponent<LocalTransform>(anchor, LocalTransform{});
     world.AddComponent<WorldTransform>(anchor, WorldTransform{});
@@ -60,8 +85,8 @@ BeamResult BeamState::Start(World& world, const BeamSpec& spec, const EffectTimi
                                    .Mount = anchor,
                                    .Placement = { .Offset = Transform3f::Identity(),
                                                   .Owner = { Writer, timing.Holder } },
-                                   .Mesh = spec.Mesh,
-                                   .Materials = spec.Materials,
+                                   .Mesh = leased.MeshHandle(),
+                                   .Materials = leased.MaterialsHandle(),
                                    .CastShadows = false };
     const EntityId drawn = CreateMeshAttachment(world, mesh);
     if (!drawn.IsValid())
@@ -75,6 +100,8 @@ BeamResult BeamState::Start(World& world, const BeamSpec& spec, const EffectTimi
     Shown& shown = Beams.emplace_back(Shown{ .From = spec.From,
                                              .Anchor = anchor,
                                              .Mesh = drawn,
+                                             .MeshAsked = spec.Mesh,
+                                             .MaterialAsked = spec.Material,
                                              .End = {},
                                              .Width = spec.Width,
                                              .EndEffect = {},
@@ -85,18 +112,12 @@ BeamResult BeamState::Start(World& world, const BeamSpec& spec, const EffectTimi
 
 BeamResult BeamState::Change(World& world, Shown& shown, const BeamSpec& spec)
 {
+    if (const BeamResult changed = ChangeMesh(world, shown, spec); changed != BeamResult::Shown)
+        return changed;
     if (const BeamResult anchored = Anchor(world, shown.Anchor, spec, shown.Timing.Holder);
         anchored != BeamResult::Shown)
         return anchored;
     shown.From = spec.From;
-    if (StaticMeshComponent* mesh = world.TryGet<StaticMeshComponent>(shown.Mesh);
-        mesh != nullptr && (mesh->Mesh != spec.Mesh || mesh->Materials != spec.Materials))
-    {
-        StaticMeshComponent changed = *mesh;
-        changed.Mesh = spec.Mesh;
-        changed.Materials = spec.Materials;
-        (void)world.ReplaceComponent<StaticMeshComponent>(shown.Mesh, changed);
-    }
     if (SpanEnds* ends = world.TryGet<SpanEnds>(shown.Mesh))
         ends->To = spec.To;
     shown.Width = spec.Width;
@@ -105,16 +126,34 @@ BeamResult BeamState::Change(World& world, Shown& shown, const BeamSpec& spec)
     return BeamResult::Shown;
 }
 
+BeamResult BeamState::ChangeMesh(World& world, Shown& shown, const BeamSpec& spec)
+{
+    if (shown.MeshAsked == spec.Mesh && shown.MaterialAsked == spec.Material)
+        return BeamResult::Shown;
+    LeasedMesh leased;
+    if (const BeamResult found = ResultOf(LeaseMesh(world, spec.Mesh, spec.Material, leased)); found != BeamResult::Shown)
+        return found;
+    if (const StaticMeshComponent* mesh = world.TryGet<StaticMeshComponent>(shown.Mesh))
+    {
+        StaticMeshComponent changed = *mesh;
+        changed.Mesh = leased.MeshHandle();
+        changed.Materials = leased.MaterialsHandle();
+        (void)world.ReplaceComponent<StaticMeshComponent>(shown.Mesh, changed);
+    }
+    shown.MeshAsked = spec.Mesh;
+    shown.MaterialAsked = spec.Material;
+    return BeamResult::Shown;
+}
+
 BeamResult BeamState::Anchor(World& world, EntityId anchor, const BeamSpec& spec, const LeaseOwner& holder) const
 {
     AttachPlacement placement{ .Offset = Transform3f(spec.Offset, Quatf::Identity(), Vec3d::One()),
                                .Owner = { Writer, holder } };
-    AttachResult result = spec.Socket.empty() ? AttachToOrigin(world, spec.From, anchor, placement)
-                                              : AttachToSocket(world, spec.From, spec.Socket, anchor, placement);
+    AttachResult result = AttachAnchor(world, spec.From, spec.Socket, anchor, placement);
     if (spec.WithoutSocket && (result == AttachResult::RootUnposable || result == AttachResult::SocketUnknown))
     {
         placement.Offset.Position = *spec.WithoutSocket;
-        result = AttachToOrigin(world, spec.From, anchor, placement);
+        result = AttachAnchor(world, spec.From, {}, anchor, placement);
     }
     return result == AttachResult::Attached || result == AttachResult::Updated ? BeamResult::Shown
                                                                                : BeamResult::NoStart;

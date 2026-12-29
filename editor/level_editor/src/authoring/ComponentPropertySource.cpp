@@ -190,6 +190,8 @@ std::vector<std::string> ElementLabels(const RuntimeField& field)
 }
 
 constexpr std::string_view kNoName = "None";
+// Gives a field a name found by typing, or one nothing has yet.
+constexpr std::string_view kNameVerb = "name";
 
 std::string NameText(const World& world, const RuntimeField& field, const std::byte* bytes)
 {
@@ -201,10 +203,37 @@ std::string NameText(const World& world, const RuntimeField& field, const std::b
     return name.empty() ? std::string("<unregistered>") : std::string(name);
 }
 
-bool WriteName(const World& world, const RuntimeField& leaf, std::string_view value, std::byte* bytes)
+// `read` as a choice among the names its vocabulary knows, showing what its holders agree on.
+PropertyNode NameRow(PropertyNode read, const World& world, const RuntimeField& field,
+                     const std::vector<const std::byte*>& bytes)
 {
-    const std::uint32_t id = value == kNoName ? 0u : leaf.Names->Find(world, value);
-    if (id == 0 && !(leaf.Optional && value == kNoName))
+    PropertyDescriptor& told = read.Descriptor;
+    told.ReadOnly = false;
+    if (field.Optional)
+        told.Choices.emplace_back(kNoName);
+    std::vector<std::string_view> names;
+    field.Names->Names(world, names);
+    told.Choices.insert(told.Choices.end(), names.begin(), names.end());
+    if (field.Names->Keep != nullptr)
+        told.Verbs.push_back({ .Id = std::string(kNameVerb), .Label = "Find or Name",
+                               .Choices = { names.begin(), names.end() }, .TakesNewName = true });
+    std::vector<std::string> values;
+    for (const std::byte* held : bytes)
+        values.push_back(NameText(world, field, held));
+    Agree(read, values);
+    return read;
+}
+
+std::uint32_t NameGiven(World& world, const NamedIdVocabulary& names, std::string_view value)
+{
+    return names.Keep != nullptr ? names.Keep(world, value) : names.Find(world, value);
+}
+
+bool WriteName(World& world, const RuntimeField& leaf, std::string_view value, std::byte* bytes)
+{
+    const bool none = value == kNoName;
+    const std::uint32_t id = none ? 0u : NameGiven(world, *leaf.Names, value);
+    if (id == 0 && !(none && leaf.Optional))
         return false;
     std::memcpy(bytes + leaf.Offset, &id, sizeof(id));
     return true;
@@ -232,7 +261,7 @@ bool WriteReference(WorldDocument& world, const RuntimeField& leaf, std::string_
     return true;
 }
 
-bool WriteValue(const World& world, const RuntimeField& leaf, std::optional<std::size_t> element,
+bool WriteValue(World& world, const RuntimeField& leaf, std::optional<std::size_t> element,
                 std::string_view value, std::byte* bytes)
 {
     if (leaf.Names != nullptr)
@@ -447,18 +476,9 @@ std::vector<PropertyNode> ComponentPropertySource::Nodes() const
 
             if (field.Names != nullptr)
             {
-                node.Descriptor.ReadOnly = false;
-                if (field.Optional)
-                    node.Descriptor.Choices.emplace_back(kNoName);
-                std::vector<std::string_view> names;
-                field.Names->Names(world, names);
-                node.Descriptor.Choices.insert(node.Descriptor.Choices.end(), names.begin(), names.end());
-                std::vector<std::string> values;
-                for (const std::byte* held : bytes)
-                    values.push_back(NameText(world, field, held));
-                Agree(node, values);
-                markSource(node);
-                group.Children.push_back(std::move(node));
+                PropertyNode named = NameRow(std::move(node), world, field, bytes);
+                markSource(named);
+                group.Children.push_back(std::move(named));
                 continue;
             }
 
@@ -805,7 +825,7 @@ bool ComponentPropertySource::Write(const Field& field, std::string_view value, 
 {
     if (field.Leaf->EntityReference)
         return WriteReference(WorldDoc, *field.Leaf, value, component);
-    const World& world = std::as_const(WorldDoc.FocusDocument().GetScene().GetRegistry()).Components;
+    World& world = WorldDoc.FocusDocument().GetScene().GetRegistry().Components;
     return WriteValue(world, *field.Leaf, field.Element, value, component);
 }
 
@@ -1010,6 +1030,8 @@ PropertyEditResult ComponentPropertySource::Act(std::string_view key, std::strin
         EditorComponentInspectorContext context = InspectorContext(property.Holder);
         return property.Adapter->ActInspector(context, property.Key, verb, choice);
     }
+    if (verb == kNameVerb)
+        return choice == kNoName ? PropertyEditResult::Refused : CommitEdit(key, choice);
     return ActOnComponents(entities, key, verb, choice);
 }
 
