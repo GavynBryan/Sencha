@@ -8,6 +8,7 @@
 #include <projectile/Projectile.h>
 #include <world/transform/PresentationOffset.h>
 #include <world/transform/PresentationPose.h>
+#include <world/transform/TransformHistory.h>
 
 #include <algorithm>
 #include <utility>
@@ -32,8 +33,7 @@ float MuzzleOffsetLeft(float metresDrawn, float joinsWithin)
 {
     if (joinsWithin <= 0.0f)
         return 0.0f;
-    const float left = 1.0f - std::clamp(metresDrawn / joinsWithin, 0.0f, 1.0f);
-    return left * left;
+    return 1.0f - std::clamp(metresDrawn / joinsWithin, 0.0f, 1.0f);
 }
 
 void ProjectileMuzzleSystem::Order(SystemOrder& order)
@@ -68,22 +68,27 @@ void ProjectileMuzzleSystem::PlaceOne(World& world, EntityId projectile, double 
     const Projectile* authored = std::as_const(world).TryGet<Projectile>(projectile);
     if (authored == nullptr || authored->MuzzleSocket.Empty())
         return;
+    // A mirrored shot stands where its prefab was built until its first tick poses it.
+    if (!world.HasComponent<WorldTransformHistory>(projectile))
+        return;
     const float joinsWithin = authored->JoinsPathWithin;
-    const Transform3f drawn = PresentationPoseOf(world, projectile, alpha);
+    const PresentationSample sample = PresentationSampleOf(world, projectile, alpha);
+    const Transform3f& drawn = sample.Pose;
     ProjectileMuzzle* muzzle = world.TryGet<ProjectileMuzzle>(projectile);
     if (muzzle == nullptr)
     {
         const EntityId instigator = std::as_const(world).TryGet<ProjectileFlight>(projectile)->Instigator;
         const Vec3d offset = OffsetToMuzzle(world, *authored, instigator, drawn, alpha);
-        world.AddComponent<ProjectileMuzzle>(projectile, { .Offset = offset, .LastDrawnAt = drawn.Position });
-        world.AddComponent<PresentationOffset>(
-            projectile, { Transform3f(offset, Quatf::Identity(), Vec3d::One()) });
+        world.AddComponent<ProjectileMuzzle>(projectile, { .Offset = offset, .LastDrawnAt = drawn.Position, .LastDrawnSerial = sample.Serial });
+        SetPresentationOffset(world, projectile, Transform3f(offset, Quatf::Identity(), Vec3d::One()));
         return;
     }
     if (muzzle->MetresDrawn >= joinsWithin)
         return;
-    muzzle->MetresDrawn += (drawn.Position - muzzle->LastDrawnAt).Magnitude();
+    if (sample.Serial == muzzle->LastDrawnSerial)
+        muzzle->MetresDrawn += (drawn.Position - muzzle->LastDrawnAt).Magnitude();
     muzzle->LastDrawnAt = drawn.Position;
-    world.TryGet<PresentationOffset>(projectile)->Value.Position =
-        muzzle->Offset * MuzzleOffsetLeft(muzzle->MetresDrawn, joinsWithin);
+    muzzle->LastDrawnSerial = sample.Serial;
+    const Vec3d left = muzzle->Offset * MuzzleOffsetLeft(muzzle->MetresDrawn, joinsWithin);
+    SetPresentationOffset(world, projectile, Transform3f(left, Quatf::Identity(), Vec3d::One()));
 }

@@ -153,7 +153,7 @@ calls `InstallPhysicsBackendRelocation` once the game's physics is registered.
 | `RigidBody` linear and angular velocity | turned |
 | `PhysicsJoint` | where it was placed (`Placed`), mapped when it is known; a joint breaks when a crossing carries one of its ends and not the other, and, when it has a place of its own (an end that is the world, or a pulley), when it or an end crosses (group rule; `docs/physics/rigid-bodies.md`, "Authored joints") |
 | `ProjectileMotion.Velocity` | turned |
-| `ProjectileMuzzle.LastDrawnAt` | goes through the pose mapping; its offset is in the projectile's own frame |
+| `ProjectileMuzzle.LastDrawnAt` | nothing: it carries the relocation serial it was drawn after, and is only measured against a pose with the same one |
 | `ObservationMemory` | emptied |
 | `DecisionAgent` | `ForgetDecisionPlace`: claim, target, destination and contact let go |
 | `NavAgentRequest` | given again with a fresh id, so its route is planned from where the agent now is; a point order's point stays where it was, since it names a place in the world |

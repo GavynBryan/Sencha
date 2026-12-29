@@ -19,8 +19,10 @@ class AbilityPredictionJournal
 public:
     static constexpr std::size_t kCapacity = 16;
 
-    // A guess as it starts, the only way one is made. False, tracking nothing, when full.
-    [[nodiscard]] bool Track(EntityId actor, const AbilityRecord& record, const AbilityRecordLocals& locals);
+    // A guess as it starts, the only way one is made, judged once the authority has run `lastStart`: the last command
+    // it could start the same press on. False, tracking nothing, when full.
+    [[nodiscard]] bool Track(EntityId actor, const AbilityRecord& record, const AbilityRecordLocals& locals,
+                             std::uint64_t lastStart);
     [[nodiscard]] bool Full() const { return Guesses.Full(); }
 
     // After a client's pass: what each of `actor`'s tracked guesses now is.

@@ -6,6 +6,7 @@
 #include <math/Vec.h>
 #include <projectile/ProjectileState.h>
 
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -20,6 +21,8 @@ struct SENCHA_COMPONENT("sencha.projectile_muzzle") ProjectileMuzzle
     // Where the socket was from the projectile when it was first drawn, in the projectile's frame.
     Vec3d Offset = Vec3d::Zero();
     Vec3d LastDrawnAt = Vec3d::Zero();
+    // The relocation LastDrawnAt is after; it means nothing beside a pose drawn after another.
+    std::uint32_t LastDrawnSerial = 0;
     float MetresDrawn = 0.0f;
 };
 

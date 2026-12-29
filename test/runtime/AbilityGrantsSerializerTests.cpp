@@ -66,7 +66,8 @@ struct GrantsScene
 constexpr std::string_view kGrants = R"({ "grants": [
     { "key": "g_alt", "ability": "asset://abilities/charge.sdata",
       "binding": { "action": "Input.AltFire", "policy": "press_release", "priority": 50,
-                   "context": { "none": ["Mode.Alt"] }, "on_interrupt": "release" } },
+                   "context": { "none": ["Mode.Alt"] }, "on_interrupt": "release",
+                   "buffer_ticks": 6 } },
     { "key": "g_plain", "ability": "asset://abilities/primary.sdata" } ] })";
 }
 
@@ -79,6 +80,7 @@ TEST(AbilityGrantsSerializer, AGrantKeepsItsKeyAbilityAndOverrideThroughASaveAnd
     EXPECT_EQ(first.Entry(0).Override.Action, "Input.AltFire");
     EXPECT_EQ(first.Entry(0).Override.Priority, 50);
     EXPECT_EQ(first.Entry(0).Override.OnInterrupt, AbilityInterrupt::Release);
+    EXPECT_EQ(first.Entry(0).Override.BufferTicks, 6);
     ASSERT_TRUE(first.Entry(0).Override.Context.has_value());
     EXPECT_EQ(first.Entry(0).Override.Context->None, std::vector<std::string>{ "Mode.Alt" });
     EXPECT_FALSE(first.Entry(1).Override.Action.has_value()) << "a grant without an override inherits everything";

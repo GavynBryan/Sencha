@@ -65,9 +65,10 @@ void Forget(ActiveAbilities& active, AbilityActivations& activations, std::uint6
 }
 }
 
-bool AbilityPredictionJournal::Track(EntityId actor, const AbilityRecord& record, const AbilityRecordLocals& locals)
+bool AbilityPredictionJournal::Track(EntityId actor, const AbilityRecord& record, const AbilityRecordLocals& locals,
+                                     std::uint64_t lastStart)
 {
-    return Guesses.Add(Guess{ actor, record, locals }, record.Key.CommandTick);
+    return Guesses.Add(Guess{ actor, record, locals }, lastStart);
 }
 
 void AbilityPredictionJournal::Note(World& world, EntityId actor)

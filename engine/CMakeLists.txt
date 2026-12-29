@@ -18,6 +18,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/abilities/AbilityGrants.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/abilities/AbilityLocals.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/abilities/AbilityPresentationState.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/abilities/AbilityPressBuffer.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/abilities/ActiveAbilities.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/anatomy/PosedHitBody.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/anim/AnimContentState.h"

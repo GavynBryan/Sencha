@@ -2,6 +2,7 @@
 
 #include <authored/AuthoredValueTraits.h>
 #include <abilities/AbilityCueLog.h>
+#include <abilities/AbilityGrantEntries.h>
 #include <abilities/AbilityLeases.h>
 #include <abilities/AbilityPredictionJournal.h>
 #include <abilities/AbilityRegistry.h>
@@ -45,6 +46,14 @@ void WriteHit(AbilityLocalValue& local, std::span<const AuthoredValue> answer, c
     (void)AuthoredValueTraits<Vec3d>::Decode(answer[hit.Normal], local.Normal);
     if (hit.Up)
         local.GravityFrame = GravityFrameWhereUpIs(answer[*hit.Up], ofActor);
+}
+
+// Its binding hears a press for that long, so the authority may start it as late.
+std::uint64_t LastTickToStart(const World& world, const AbilityGrant& grant, const AbilityActivationKey& key)
+{
+    const AbilityGrantEntries* const entries = world.TryGetResource<AbilityGrantEntries>();
+    const AbilityEffectiveBinding* const binding = entries != nullptr ? entries->Binding(grant.Entry) : nullptr;
+    return key.CommandTick + (binding != nullptr ? binding->BufferTicks : 0);
 }
 } // namespace
 
@@ -279,7 +288,8 @@ AbilityStart AbilityPass::TryStart(const AbilityActor& actor, const AbilityGrant
     record.Predicted = Predicting;
     if (Predicting)
     {
-        [[maybe_unused]] const bool tracked = Journal->Track(actor.Entity, record, actor.Locals(slot));
+        [[maybe_unused]] const bool tracked =
+            Journal->Track(actor.Entity, record, actor.Locals(slot), LastTickToStart(Entities, grant, key));
         assert(tracked && "the journal had room when the start was admitted");
     }
 

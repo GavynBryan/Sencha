@@ -43,6 +43,8 @@ namespace
         field('c', binding.Consume);
         field('w', binding.WhenBlocked);
         field('i', binding.OnInterrupt);
+        if (binding.BufferTicks)
+            field('b', binding.BufferTicks);
         text += kField;
         text += 'x';
         if (binding.Context)
@@ -88,6 +90,7 @@ AbilityBindingDecl EffectiveAbilityBinding(const AbilityBindingDecl& over,
     merged.Consume = Pick(over.Consume, field(&AbilityBindingDecl::Consume), AbilityConsume::Exclusive);
     merged.WhenBlocked = Pick(over.WhenBlocked, field(&AbilityBindingDecl::WhenBlocked), AbilityWhenBlocked::Consume);
     merged.OnInterrupt = Pick(over.OnInterrupt, field(&AbilityBindingDecl::OnInterrupt), AbilityInterrupt::Cancel);
+    merged.BufferTicks = Pick(over.BufferTicks, field(&AbilityBindingDecl::BufferTicks), std::uint16_t{ 0 });
     merged.Context = over.Context ? over.Context : field(&AbilityBindingDecl::Context);
     return merged;
 }
@@ -250,5 +253,6 @@ void AbilityGrantEntries::Refresh(const AbilityRegistry& abilities, const InputA
         slot.Binding.Consume = *merged.Consume;
         slot.Binding.WhenBlocked = *merged.WhenBlocked;
         slot.Binding.OnInterrupt = *merged.OnInterrupt;
+        slot.Binding.BufferTicks = *merged.BufferTicks;
     }
 }

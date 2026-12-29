@@ -299,12 +299,14 @@ of a kept projectile holds it ("Kept in a save").
 A shot flies from the aim, so that it goes where the crosshair is, and a gun is held off to the side of that. A prefab
 that names a `muzzle_socket` is seen to leave the gun instead: `ProjectileMuzzleSystem` (`projectile/ProjectileMuzzle.h`)
 reads where the instigator's socket is drawn (`PresentedSocketPose`, a view model's stand-in included) in the first frame
-that draws the projectile, and writes the difference to the root's `PresentationOffset`. It falls away over
-`joins_path_within` metres, most of it early, so near targets are met close to the path.
+that draws the projectile, and writes the difference to the root's `PresentationOffset`. It falls away evenly over
+`joins_path_within` metres, so the shot is seen to fly straight from the socket to where it joins its path: a gun whose
+barrel points there fires along its barrel.
 
 - **Only what inherits it moves.** Put the mesh or the emitter on a child with `InheritsPresentationOffset`. The root, its
   sweep, its strikes and its impact cue are where they always were, on every machine.
-- **Each machine works it out for itself,** from the instigator as it draws it. Nothing about it travels.
+- **Each machine works it out for itself,** from the instigator as it draws it. Nothing about it travels. A mirrored shot
+  waits for the tick that first poses it: until then it stands where its prefab was built.
 - **No socket, no offset.** An instigator without the socket, or one drawn further off than `joins_path_within` (it went
   through a link since), leaves the projectile on its path.
 - The offset turns with the projectile, so a link it passes in those metres carries it along.

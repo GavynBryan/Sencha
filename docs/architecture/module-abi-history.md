@@ -5004,4 +5004,11 @@ format changes.
 **A projectile can be seen to leave its launcher's muzzle.** `Projectile` gains `muzzle_socket` and `joins_path_within`,
 both optional in a scene, and `ProjectileMuzzleSystem` draws children that inherit the root's `PresentationOffset` from
 that socket until the shot has joined its path ([projectiles.md](../gameplay/projectiles.md), "Leaving the muzzle").
-`ProjectileMuzzle` is this machine's own and neither saved nor sent. No save, wire or cooked format changes.
+`ProjectileMuzzle` is this machine's own and neither saved nor sent.
+
+**An ability binding can listen back for a press nothing answered.** A binding gains `buffer_ticks`
+([abilitykit.md](../gameplay/abilitykit.md), "A press that waits"), and the waiting presses are in the new
+`AbilityPressBuffer`, neither saved nor sent. `AbilityPredictionJournal::Track` takes the last tick a guessed start could
+begin on. `SetPresentationOffset` is one function for the camera's targets and shots.
+
+No save, wire or cooked format version changes: a grant entry writes its window only when it has one.

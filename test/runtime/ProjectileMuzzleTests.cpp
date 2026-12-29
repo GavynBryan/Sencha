@@ -10,6 +10,7 @@
 #include <world/WorldComponentRegistration.h>
 #include <world/transform/PresentationOffset.h>
 #include <world/transform/PresentationPose.h>
+#include <world/transform/TransformHistory.h>
 
 #include <gtest/gtest.h>
 
@@ -29,7 +30,7 @@ struct ShotFromAHand : AttachFixture
     ShotFromAHand() { Visible.Add(kZone); }
 
     // A shot flying along -Z from `at`, and the child it is seen by.
-    std::pair<EntityId, EntityId> Shoot(std::string_view socket, Vec3d at = Vec3d::Zero())
+    std::pair<EntityId, EntityId> Shoot(std::string_view socket, Vec3d at = Vec3d::Zero(), bool posed = true)
     {
         const EntityId shot = Entities.CreateEntity(kZone);
         (void)ComponentStorageTraits<LocalTransform>::Add(Entities, shot, LocalTransform{});
@@ -39,6 +40,8 @@ struct ShotFromAHand : AttachFixture
         authored.JoinsPathWithin = kJoinsWithin;
         Entities.AddComponent<Projectile>(shot, authored);
         Entities.AddComponent<ProjectileFlight>(shot, { .Instigator = Body, .LaunchTick = 1 });
+        if (posed)
+            PoseByTick(shot);
         const EntityId seen = Entities.CreateEntity(kZone);
         (void)ComponentStorageTraits<LocalTransform>::Add(Entities, seen, LocalTransform{});
         Entities.AddComponent<Parent>(seen, { shot });
@@ -46,15 +49,24 @@ struct ShotFromAHand : AttachFixture
         return { shot, seen };
     }
 
-    Vec3d SeenAt(EntityId entity)
+    Vec3d SeenAt(EntityId entity, double alpha = 1.0)
     {
-        System.Place(Entities, Visible, 1.0);
-        return PresentationPoseOf(Entities, entity, 1.0).Position;
+        System.Place(Entities, Visible, alpha);
+        return PresentationPoseOf(Entities, entity, alpha).Position;
     }
 
     void Fly(EntityId shot, float metres)
     {
         Entities.TryGet<LocalTransform>(shot)->Value.Position += Vec3d(0.0f, 0.0f, -metres);
+        PoseByTick(shot);
+    }
+
+    void PoseByTick(EntityId shot)
+    {
+        if (!Entities.HasComponent<WorldTransformHistory>(shot))
+            Entities.AddComponent<WorldTransformHistory>(shot, {});
+        Entities.TryGet<WorldTransform>(shot)->Value = Entities.TryGet<LocalTransform>(shot)->Value;
+        CaptureWorldTransformHistory(Entities, Visible, false);
     }
 };
 
@@ -74,7 +86,7 @@ TEST(ProjectileMuzzle, AShotIsSeenToLeaveTheSocketAndJoinsItsPath)
     ExpectAt(fx.SeenAt(seen), kHand);
 
     fx.Fly(shot, kJoinsWithin * 0.5f);
-    ExpectAt(fx.SeenAt(seen), Vec3d(0.0f, 0.0f, -kJoinsWithin * 0.5f) + kHand * 0.25f);
+    ExpectAt(fx.SeenAt(seen), Vec3d(0.0f, 0.0f, -kJoinsWithin * 0.5f) + kHand * 0.5f);
     fx.Fly(shot, kJoinsWithin * 0.5f);
     ExpectAt(fx.SeenAt(seen), Vec3d(0.0f, 0.0f, -kJoinsWithin));
     fx.Fly(shot, 20.0f);
@@ -109,6 +121,31 @@ TEST(ProjectileMuzzle, AShotNotYetDrawnTakesItsMuzzleWhenItIs)
     ExpectAt(fx.SeenAt(seen), kHand);
 }
 
+TEST(ProjectileMuzzle, AMirroredShotTakesItsMuzzleOnlyOnceATickHasPosedIt)
+{
+    ShotFromAHand fx;
+    const Vec3d whereItsPrefabWasBuilt(50.0f, 0.0f, 0.0f);
+    const auto [shot, seen] = fx.Shoot("hand_r", whereItsPrefabWasBuilt, false);
+    (void)fx.SeenAt(seen);
+    EXPECT_FALSE(fx.Entities.HasComponent<ProjectileMuzzle>(shot));
+
+    fx.Entities.TryGet<LocalTransform>(shot)->Value.Position = Vec3d::Zero();
+    fx.PoseByTick(shot);
+    ExpectAt(fx.SeenAt(seen), kHand);
+}
+
+TEST(ProjectileMuzzle, AShotIsSeenToFlyStraightFromTheSocketToItsPath)
+{
+    ShotFromAHand fx;
+    const auto [shot, seen] = fx.Shoot("hand_r");
+    const Vec3d along = (Vec3d(0.0f, 0.0f, -kJoinsWithin) - fx.SeenAt(seen)).Normalized();
+    for (int metre = 1; metre < static_cast<int>(kJoinsWithin); ++metre)
+    {
+        fx.Fly(shot, 1.0f);
+        EXPECT_NEAR((fx.SeenAt(seen) - kHand).Normalized().Dot(along), 1.0f, 1e-5f) << metre;
+    }
+}
+
 TEST(ProjectileMuzzle, AShotCarriedElsewhereGoesOnJoiningItsPath)
 {
     ShotFromAHand fx;
@@ -118,9 +155,15 @@ TEST(ProjectileMuzzle, AShotCarriedElsewhereGoesOnJoiningItsPath)
     ExpectAt(fx.SeenAt(seen), kHand);
 
     const Vec3d away(100.0f, 0.0f, 0.0f);
-    const RigidRelocation carried{ .Mapping = Transform3f(away, Quatf::Identity(), Vec3d::One()) };
+    const RigidRelocation carried{ .Mapping = Transform3f(away, Quatf::Identity(), Vec3d::One()),
+                                   .TickFraction = 0.5f };
     ASSERT_EQ(RelocateEntity(fx.Entities, shot, carried).Outcome, RelocationOutcome::Relocated);
-    ExpectAt(fx.SeenAt(seen), away + kHand);
+    fx.PoseByTick(shot);
+    ExpectAt(fx.SeenAt(seen, 0.25), kHand);
+    ExpectAt(fx.SeenAt(seen, 1.0), away + kHand);
+
+    fx.Fly(shot, kJoinsWithin * 0.5f);
+    ExpectAt(fx.SeenAt(seen), away + Vec3d(0.0f, 0.0f, -kJoinsWithin * 0.5f) + kHand * 0.5f);
 }
 
 TEST(ProjectileMuzzle, TheOffsetIsAllThereAtFirstAndGoneOnceJoined)

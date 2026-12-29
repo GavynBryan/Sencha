@@ -18,6 +18,7 @@
 #include <render/StaticMeshComponent.h>
 #include <span/Span.h>
 #include <world/GravityFrame.h>
+#include <world/relocation/RelocationSerial.h>
 #include <world/transform/PresentationOffset.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
@@ -87,6 +88,7 @@ namespace attach_test
             Entities.RegisterComponent<Projectile>();
             Entities.RegisterComponent<ProjectileFlight>();
             Entities.RegisterComponent<ProjectileMuzzle>();
+            Entities.RegisterComponent<RelocationSerial>();
             Entities.RegisterComponent<PresentationOffset>();
             Entities.RegisterComponent<InheritsPresentationOffset>();
             if (install)

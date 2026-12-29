@@ -726,6 +726,12 @@ void ProjectileSystem::Present(FixedLogicContext& ctx)
     if (Host.Clock != nullptr && Host.Interpolation != nullptr && Host.Clock->HasEstimate())
         presented = Host.Interpolation->PresentedAuthorityTick(*Host.Clock, ctx.Time.TickIndex);
 
+    const auto isShown = [&](const ProjectileFlight& flight) {
+        return presented.has_value()
+            ? *presented >= flight.LaunchTick && (flight.EndTick == 0 || *presented <= flight.EndTick)
+            : flight.EndTick == 0;
+    };
+
     World& world = *Entities;
     if (!Flights)
         Flights.emplace(world);
@@ -734,12 +740,9 @@ void ProjectileSystem::Present(FixedLogicContext& ctx)
         auto flights = view.template Write<ProjectileFlight>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
         {
-            const ProjectileFlight& flight = flights[i];
-            const bool shown = presented.has_value()
-                ? *presented >= flight.LaunchTick && (flight.EndTick == 0 || *presented <= flight.EndTick)
-                : flight.EndTick == 0;
-            if (shown != flight.Shown)
-                Scratch.push_back(view.Entity(i));
+            const EntityId projectile = view.Entity(i);
+            if (isShown(flights[i]) != flights[i].Shown || !world.HasComponent<WorldTransformHistory>(projectile))
+                Scratch.push_back(projectile);
         }
     });
     for (const EntityId projectile : Scratch)
@@ -749,7 +752,7 @@ void ProjectileSystem::Present(FixedLogicContext& ctx)
             // prefab holds; its pose comes each tick from interpolation, and is
             // drawn between ticks from here on. Snapped the first time, so it
             // does not streak from where it was built.
-            const bool shown = !flight->Shown;
+            const bool shown = isShown(*flight);
             if (!world.HasComponent<WorldTransformHistory>(projectile))
             {
                 world.AddComponent<WorldTransformHistory>(projectile, WorldTransformHistory{});

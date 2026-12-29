@@ -186,8 +186,7 @@
 24	engine/src/abilities/AbilityPass.cpp	AbilityPass::Sweep
 28	engine/src/abilities/AbilityPass.cpp	AbilityPass::TryStart
 16	engine/src/abilities/AbilityPass.cpp	AbilityPass::Write
-25	engine/src/abilities/AbilitySystem.cpp	Press
-36	engine/src/abilities/AbilitySystem.cpp	RunAbilityPass
+33	engine/src/abilities/AbilitySystem.cpp	RunAbilityPass
 26	engine/src/abilities/AbilitySystem.cpp	SyncEffectGrants
 17	engine/src/anim/AnimBehaviorBinding.cpp	AnimRigBinder::BindBlendOverrides
 50	engine/src/anim/AnimBehaviorSet.cpp	Compile
