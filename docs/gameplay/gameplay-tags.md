@@ -47,6 +47,9 @@ an argument under another key, is not. Neither are the profile of a `NavAgent`, 
 project's navigation settings, and the traversal of a `NavLink`, which names one the engine or a game module registers
 with the code that performs it.
 
+A component's tag that is not optional, such as an `ObservationSharing`'s group, is a problem while none is chosen. An
+`abstract` prefab may leave it open: what is made from it chooses (`UnchosenEntityTags`).
+
 `TagDeclarations` (`editor/common/src/vocabulary/`) answers what is declared and writes the declaration;
 `UndeclaredTagRows` is the section both cards show. `UndeclaredDataTags` finds the names in a data document by its schema,
 and `UndeclaredEntityTags` finds them on a scene's entities.
