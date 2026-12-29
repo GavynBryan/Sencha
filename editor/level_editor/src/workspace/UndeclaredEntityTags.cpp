@@ -1,19 +1,16 @@
 #include "workspace/UndeclaredEntityTags.h"
 
 #include "authoring/ComponentPropertySource.h"
-#include "document/DocumentSerialization.h"
 #include "document/WorldDocument.h"
 #include "vocabulary/TagDeclarations.h"
 #include "workspace/EditorWorkspace.h"
 #include "workspace/EntityProblems.h"
+#include "workspace/EntityTagFields.h"
 
 #include <gameplay_tags/GameplayTagContainer.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
-#include <world/serialization/ComponentSerializerRegistry.h>
-#include <world/serialization/NamedIdVocabulary.h>
 
 #include <algorithm>
-#include <cstring>
 #include <format>
 #include <span>
 #include <utility>
@@ -33,30 +30,6 @@ void VisitCarriedTags(const World& world, Entities entities, const TagVisitor& v
                 visit(entity, held->Tags[i]);
 }
 
-void VisitTagField(const World& world, Entities entities, ComponentId component, const RuntimeField& field,
-                   const TagVisitor& visit)
-{
-    for (const EntityId entity : entities)
-        if (const auto* bytes = static_cast<const std::byte*>(world.GetComponentRaw(entity, component)))
-        {
-            GameplayTagId tag;
-            std::memcpy(&tag.Value, bytes + field.Offset, sizeof(tag.Value));
-            visit(entity, tag);
-        }
-}
-
-void VisitTagFields(const World& world, Entities entities, const TagVisitor& visit)
-{
-    for (const auto& serializer : EditorSceneSerializers().Entries())
-    {
-        const ComponentId component = world.GetComponentIdByType(serializer->TypeId());
-        if (component == InvalidComponentId)
-            continue;
-        for (const RuntimeField& field : serializer->RuntimeFields())
-            if (field.Names != nullptr && field.Names->Kind == NamedIdKind::GameplayTag)
-                VisitTagField(world, entities, component, field, visit);
-    }
-}
 } // namespace
 
 UndeclaredEntityTags::UndeclaredEntityTags(EditorWorkspace& workspace, const ComponentPropertySource& components,
@@ -121,7 +94,7 @@ UndeclaredEntityTags::TagsByEntity UndeclaredEntityTags::Find(const EditorDocume
     };
     const std::vector<EntityId> entities = world.GetAliveEntities();
     VisitCarriedTags(world, entities, take);
-    VisitTagFields(world, entities, take);
+    VisitTagFields(world, entities, [&](const EntityTagField& field) { take(field.Entity, field.Tag); });
     return found;
 }
 

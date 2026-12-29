@@ -111,6 +111,7 @@ public:
     virtual void Despawn(World& world, EntityId root) = 0;
 
     // Owner thread: the serialized `component` the prefab's root is authored
-    // with. None when the prefab is not Ready or its root has no such component.
-    [[nodiscard]] virtual std::optional<JsonValue> RootComponent(AssetId, ComponentTypeId) { return std::nullopt; }
+    // with. Null when the prefab is not Ready or its root has no such component.
+    // Good until this is next called.
+    [[nodiscard]] virtual const JsonValue* RootComponent(AssetId, ComponentTypeId) { return nullptr; }
 };

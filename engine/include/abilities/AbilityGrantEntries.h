@@ -51,6 +51,8 @@ struct AbilityEffectiveBinding
     GameplayTagQuery Context;
     bool HasContext = false;
     AbilityInterrupt OnInterrupt = AbilityInterrupt::Cancel;
+    // Ticks after a press it can still be started by it.
+    std::uint16_t BufferTicks = 0;
 };
 
 enum class AbilityGrantEntryRefusal : std::uint8_t

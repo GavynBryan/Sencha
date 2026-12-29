@@ -15,7 +15,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -106,12 +108,32 @@ private:
     }
 };
 
-float VolumeOf(const std::vector<Vec3d>& triangles)
+FluidSolidSurface SurfaceFor(const FluidSolidTile& tile, const FluidSolid& solid)
+{
+    return SurfaceOf(FluidSolidSlabOf(tile, solid));
+}
+
+float VolumeOf(const FluidSolidSurface& surface)
 {
     float volume = 0.0f;
-    for (std::size_t i = 0; i < triangles.size(); i += 3)
-        volume += triangles[i].Dot(triangles[i + 1].Cross(triangles[i + 2])) / 6.0f;
+    const auto at = [&](std::size_t i) { return surface.Points[surface.Indices[i]]; };
+    for (std::size_t i = 0; i < surface.Indices.size(); i += 3)
+        volume += at(i).Dot(at(i + 1).Cross(at(i + 2))) / 6.0f;
     return volume;
+}
+
+// Edges that no other face runs back along: none on a closed surface.
+std::size_t OpenEdges(const FluidSolidSurface& surface)
+{
+    std::map<std::pair<std::uint32_t, std::uint32_t>, int> edges;
+    for (std::size_t i = 0; i < surface.Indices.size(); i += 3)
+        for (std::size_t side = 0; side < 3; ++side)
+        {
+            const std::uint32_t from = surface.Indices[i + side];
+            const std::uint32_t to = surface.Indices[i + (side + 1) % 3];
+            edges[std::minmax(from, to)] += from < to ? 1 : -1;
+        }
+    return static_cast<std::size_t>(std::ranges::count_if(edges, [](const auto& edge) { return edge.second != 0; }));
 }
 } // namespace
 
@@ -122,12 +144,32 @@ TEST(FluidSolidShape, APatchIsAClosedSlabThatFacesOut)
     const FluidSolid solid{ .Thickness = 0.4f, .Rise = 0.1f };
     // A diamond about the corner, whose tips lie where the value has fallen to 128.
     const float tip = kFluidSolidCellMetres * 127.0f / 255.0f;
-    EXPECT_NEAR(VolumeOf(FluidSolidTriangles(tile, solid)), 2.0f * tip * tip * solid.Thickness, 1.0e-4f);
+    EXPECT_NEAR(VolumeOf(SurfaceFor(tile, solid)), 2.0f * tip * tip * solid.Thickness, 1.0e-4f);
 
     tile.Set(6, 6, 255);
     tile.Set(9, 8, 200);
     tile.Set(10, 8, 140);
-    EXPECT_GT(VolumeOf(FluidSolidTriangles(tile, solid)), 0.0f);
+    tile.Set(7, 6, kFluidSolidFrom);
+    EXPECT_GT(VolumeOf(SurfaceFor(tile, solid)), 0.0f);
+    EXPECT_EQ(OpenEdges(SurfaceFor(tile, solid)), 0u);
+}
+
+// What FluidSolidChanges leaves a tile unmade on.
+TEST(FluidSolidShape, TilesOfOneOutlineHaveOneSlab)
+{
+    FluidSolidTile tile;
+    for (int v = 3; v < 9; ++v)
+        for (int u = 3; u < 9; ++u)
+            tile.Set(u, v, static_cast<std::uint8_t>(130 + 7 * u + 5 * v));
+    tile.Set(12, 12, 90);
+    FluidSolidTile outline;
+    outline.Corners = FluidSolidOutline(tile);
+    EXPECT_NE(outline.Corners, tile.Corners);
+    const FluidSolidSlab slab = FluidSolidSlabOf(tile, FluidSolid{});
+    const FluidSolidSlab same = FluidSolidSlabOf(outline, FluidSolid{});
+    EXPECT_EQ(slab.Top, same.Top);
+    EXPECT_EQ(slab.TopFaces, same.TopFaces);
+    EXPECT_EQ(slab.Walls.size(), same.Walls.size());
 }
 
 TEST(FluidSolidShape, AFullTileHasNoWallsWhereTheNextOneGoesOn)
@@ -137,7 +179,7 @@ TEST(FluidSolidShape, AFullTileHasNoWallsWhereTheNextOneGoesOn)
         for (int u = 0; u < kFluidSolidCorners; ++u)
             tile.Set(u, v, 255);
     // Two triangles above and two below for each cell.
-    EXPECT_EQ(FluidSolidTriangles(tile, FluidSolid{}).size(),
+    EXPECT_EQ(SurfaceFor(tile, FluidSolid{}).Indices.size(),
               static_cast<std::size_t>(kFluidSolidCells * kFluidSolidCells * 4 * 3));
 }
 

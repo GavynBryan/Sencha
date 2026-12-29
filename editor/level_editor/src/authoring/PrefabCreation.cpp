@@ -50,9 +50,11 @@ std::string FilesOf(const PrefabOrder& order)
 
 } // namespace
 
-void PrefabCreation::Begin(std::string original, AssetId originalId, std::vector<NamedDefinition> definitions)
+void PrefabCreation::Begin(std::string original, AssetId originalId, std::vector<NamedDefinition> definitions,
+                           std::uint64_t over)
 {
     Original = std::move(original);
+    Over = over;
     OriginalId = originalId;
     Definitions = std::move(definitions);
     std::ranges::stable_partition(Definitions, &NamedDefinition::ComesAlong);

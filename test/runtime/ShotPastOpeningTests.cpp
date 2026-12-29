@@ -586,7 +586,36 @@ TEST(ShotPastOpening, ARayMeetsWhatStandsInTheOpeningOnTheFarSideOfIt)
     EXPECT_EQ(ray.Ray.Hit.Entity, inTheOpening);
     EXPECT_NEAR(ray.First.Length, 0.3f, kNear) << "to the plane, though the box stands on both sides of it";
     ASSERT_TRUE(ray.Beyond);
+    EXPECT_GT(ray.Beyond->Length, 0.0f);
     EXPECT_LT(ray.Beyond->Length, kHalf);
+    EXPECT_EQ(ray.Beyond->PastLink, scene.Door().Link);
+}
+
+// A face that leans across the plane, met in the opening's own collision half a millimetre past it.
+TEST(ShotPastOpening, ARayThatMeetsSomethingRightPastThePlaneHardlyRunsBeyondIt)
+{
+    OpeningsInWalls scene;
+    constexpr float kHalf = 0.1f;
+    constexpr float kPastThePlane = 5.0e-4f;
+    const Quatf leans = scene.HallDoor.Rotation * Turned(-45.0f, 0.0f);
+    const Vec3d outOfTheFace = leans.RotateVector(kIn);
+    const Vec3d half(kHalf, kHalf, kHalf);
+    const Vec3d met = scene.HallDoor.TransformPoint(kOut * kPastThePlane);
+    const EntityId leaning = scene.Box(met - outOfTheFace * kHalf, half, leans);
+    scene.BuildSets();
+    scene.Stand(scene.RoomDoor, 0.5f);
+    const std::array<EntityId, 1> ignored{ scene.Shooter };
+    const OwnedRaycastHit ray =
+        RaycastFromOwner(scene.Entities(), scene.Shooter, PhysicsQueries(scene.Physics), &scene.Sets,
+                         scene.Muzzle(kIn * 0.2f), scene.Toward(kIn), 30.0f, { .IgnoreEntities = ignored });
+    ASSERT_NO_FATAL_FAILURE(ExpectStretchesLeadToTheHit(ray));
+    EXPECT_EQ(ray.Ray.Hit.Entity, leaning);
+    EXPECT_LT((ray.Ray.Hit.Point - met).Magnitude(), 1.0e-4f) << "in the hall";
+    ExpectAt(ray.Ray.Hit.Normal, outOfTheFace, "as the face leans in the hall");
+    EXPECT_NEAR(ray.First.Length, 0.3f, 1.0e-4f) << "to the plane";
+    EXPECT_FALSE(ray.First.PastLink.IsValid());
+    ASSERT_TRUE(ray.Beyond) << "it is past the opening all the same";
+    EXPECT_NEAR(ray.Beyond->Length, kPastThePlane, 1.0e-4f);
     EXPECT_EQ(ray.Beyond->PastLink, scene.Door().Link);
 }
 

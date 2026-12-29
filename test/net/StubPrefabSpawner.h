@@ -43,10 +43,10 @@ public:
         Described[{ scene.Value, component.Value }] = std::move(record);
     }
 
-    [[nodiscard]] std::optional<JsonValue> RootComponent(AssetId scene, ComponentTypeId component) override
+    [[nodiscard]] const JsonValue* RootComponent(AssetId scene, ComponentTypeId component) override
     {
         const auto found = Described.find({ scene.Value, component.Value });
-        return found != Described.end() ? std::optional(found->second) : std::nullopt;
+        return found != Described.end() ? &found->second : nullptr;
     }
 
     // A prefab whose content is known but not yet loadable, which is what a

@@ -38,7 +38,7 @@ TEST(FluidSolidGeometry, IsWhatTheSlabCollidesAsWithEveryFaceTurnedOut)
     tile.Set(6, 5, 200);
     const MeshGeometry mesh = FluidSolidGeometry(tile, kSlab, Vec2d(0.0f, 0.0f));
     EXPECT_TRUE(ValidateMeshGeometry(mesh).IsValid());
-    EXPECT_EQ(mesh.Vertices.size(), FluidSolidTriangles(tile, kSlab).size());
+    EXPECT_EQ(mesh.Indices.size(), SurfaceOf(FluidSolidSlabOf(tile, kSlab)).Indices.size());
     EXPECT_NEAR(mesh.LocalBounds.Max.Y, kSlab.Rise, 1.0e-5f);
     EXPECT_NEAR(mesh.LocalBounds.Min.Y, kSlab.Rise - kSlab.Thickness, 1.0e-5f);
     const Vec3d middle = mesh.LocalBounds.Center();
@@ -92,6 +92,9 @@ TEST(FluidSolidChanges, NamesATileOnceForEachChangeAndOnceWhenItGoes)
     changes.Find(world, all);
     EXPECT_EQ(changes.Changed().size(), 1u);
     EXPECT_TRUE(changes.Gone().empty());
+    world.TryGet<FluidSolidTile>(tile)->Set(9, 9, 200);
+    changes.Find(world, all);
+    EXPECT_TRUE(changes.Changed().empty()) << "no edge of the slab is there";
 
     world.DestroyEntity(tile);
     changes.Find(world, all);

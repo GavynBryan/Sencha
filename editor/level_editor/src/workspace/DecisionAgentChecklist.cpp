@@ -114,7 +114,7 @@ PropertyEditResult DecisionAgentChecklist::Act(std::string_view key, std::string
         {
             if (row.Key != key || fix.Verb.Id != verb)
                 continue;
-            const std::string_view value = fix.Verb.Choices.empty() ? std::string_view(fix.Value) : choice;
+            const std::string_view value = fix.Verb.AsksForChoice() ? choice : std::string_view(fix.Value);
             switch (fix.Does)
             {
             case Fix::Kind::Add:   return Components.Act("components", "add", fix.Target);
@@ -233,15 +233,13 @@ std::vector<DecisionAgentChecklist::Fix> DecisionAgentChecklist::GroupFixes(Enti
     for (std::uint32_t value = 1; tags != nullptr && value <= tags->Size(); ++value)
         if (tags->ProjectedBy(GameplayTagId{ value }).empty())
             offered.push_back(GameplayTagId{ value });
-    if (offered.empty())
-        return {};
     // The tags it carries first, as those most likely name its group.
     if (const GameplayTagContainer* held = Entities().TryGetIfRegistered<GameplayTagContainer>(entity))
         std::ranges::stable_partition(offered, [&](GameplayTagId tag) { return held->HasExact(tag); });
     std::vector<std::string> names;
     for (const GameplayTagId tag : offered)
         names.emplace_back(tags->GetName(tag));
-    return { { .Verb = { .Id = "set", .Label = "Choose", .Choices = std::move(names) },
+    return { { .Verb = { .Id = "set", .Label = "Choose", .Choices = std::move(names), .TakesNewName = true },
                .Does = Fix::Kind::Set,
                .Target = Components.KeyOf(ResolveComponentTypeId<ObservationSharing>(), "group") } };
 }

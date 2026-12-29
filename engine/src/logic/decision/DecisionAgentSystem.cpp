@@ -928,8 +928,7 @@ GameplayTagId DecisionAgents::GroupOf(const World& world, EntityId agent)
 {
     const ObservationSharing* sharing =
         world.IsRegistered<ObservationSharing>() ? world.TryGet<ObservationSharing>(agent) : nullptr;
-    const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
-    return sharing != nullptr && tags != nullptr ? tags->FindTag(sharing->Group.View()) : GameplayTagId{};
+    return sharing != nullptr ? sharing->Group : GameplayTagId{};
 }
 
 std::string DecisionAgents::Describe(EntityId agent) const

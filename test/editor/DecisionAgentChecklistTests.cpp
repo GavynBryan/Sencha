@@ -299,7 +299,7 @@ TEST_F(DecisionAgentChecklistTest, AProfileThatComesToClaimAsksForAGroupItsOwnTa
     ASSERT_FALSE(verbs.front().Choices.empty());
     EXPECT_EQ(verbs.front().Choices.front(), "test.squad");
     ASSERT_EQ(List.Act("group", verbs.front().Id, "test.squad"), PropertyEditResult::Applied);
-    EXPECT_EQ(Entities().TryGet<ObservationSharing>(Hunter)->Group.View(), "test.squad");
+    EXPECT_EQ(Entities().TryGet<ObservationSharing>(Hunter)->Group, Tag("test.squad"));
     EXPECT_EQ(Keys(), Strings{ "nothing" });
 }
 

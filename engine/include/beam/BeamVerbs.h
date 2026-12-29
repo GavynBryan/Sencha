@@ -72,7 +72,13 @@ public:
         SENCHA_ARG("seconds") SENCHA_LABEL("Seconds") SENCHA_DESCRIPTION("How long it shows, fading at the end.")
             SENCHA_MIN(0.001) SENCHA_UNITS("s") float seconds = 0.125f,
         SENCHA_ARG("fade") SENCHA_LABEL("Fade") SENCHA_DESCRIPTION("Seconds of its time it narrows away over.")
-            SENCHA_MIN(0) SENCHA_UNITS("s") float fade = 0.0f);
+            SENCHA_MIN(0) SENCHA_UNITS("s") float fade = 0.0f,
+        SENCHA_ARG("start_stays") SENCHA_LABEL("Start stays")
+            SENCHA_DESCRIPTION("Its start stays in the world where it was fired from, and does not follow the socket.")
+                bool startStays = false,
+        SENCHA_ARG("draw_in") SENCHA_LABEL("Draw in")
+            SENCHA_DESCRIPTION("Seconds, the last of its time, in which its start runs to its end.") SENCHA_MIN(0)
+                SENCHA_UNITS("s") float drawIn = 0.0f);
 
     SENCHA_LEASE("vfx.beam_hold")
     SENCHA_LABEL("Hold beam")
@@ -121,9 +127,7 @@ public:
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
-    // Shows `spec` drawn with `mesh` and `material`, which are leased for the call.
-    VerbAdmission Drawn(const AssetRef& mesh, const AssetRef& material, BeamSpec spec,
-                        const EffectTiming& timing);
+    VerbAdmission Show(const BeamSpec& spec, const EffectTiming& timing);
 
     World* Entities;
     const FixedSimulationLoop* Clock;

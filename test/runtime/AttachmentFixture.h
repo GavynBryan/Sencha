@@ -9,12 +9,17 @@
 #include <attach/Attachment.h>
 #include <core/assets/AssetStoreTable.h>
 #include <math/MathSchemas.h>
+#include <projectile/Projectile.h>
+#include <projectile/ProjectileMuzzle.h>
+#include <projectile/ProjectileState.h>
 #include <render/MaterialCache.h>
 #include <render/MaterialSetCache.h>
 #include <render/PresentedWith.h>
 #include <render/StaticMeshComponent.h>
 #include <span/Span.h>
 #include <world/GravityFrame.h>
+#include <world/relocation/RelocationSerial.h>
+#include <world/transform/PresentationOffset.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 
@@ -80,6 +85,13 @@ namespace attach_test
             Entities.RegisterComponent<Span>();
             Entities.RegisterComponent<SpanEnds>();
             Entities.RegisterComponent<GravityFrame>();
+            // A shot is seen to leave a socket.
+            Entities.RegisterComponent<Projectile>();
+            Entities.RegisterComponent<ProjectileFlight>();
+            Entities.RegisterComponent<ProjectileMuzzle>();
+            Entities.RegisterComponent<RelocationSerial>();
+            Entities.RegisterComponent<PresentationOffset>();
+            Entities.RegisterComponent<InheritsPresentationOffset>();
             if (registerMore != nullptr)
                 registerMore(Entities);
             if (install)
