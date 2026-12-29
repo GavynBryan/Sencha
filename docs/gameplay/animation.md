@@ -339,6 +339,11 @@ every other layer only what the simulation asked for. A presented request is
 plays leaves no anchor or tail in either set and never counts as playing a
 simulation request.
 
+`anim.present` on a body with a `BodyStandIn` (`docs/gameplay/view-models.md`)
+plays on the stand-in when the stand-in's rig declares the intent, so a cue that
+says `actor` kicks the view model on the holder's machine and the body
+everywhere else. An intent the stand-in lacks plays on the body.
+
 The binder makes the separation hold (`anim.rig.presentation_layer`): a
 presentation layer takes no selector, and nothing a presented request can make
 it play -- its idle, and every behavior an intent names -- may carry root motion

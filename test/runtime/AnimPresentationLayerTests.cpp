@@ -11,6 +11,7 @@
 #include <authored/AuthoredValue.h>
 #include <authored/VerbBindingData.h>
 #include <authored/VerbRegistry.h>
+#include <presentation/BodyStandIn.h>
 #include <time/SimClock.h>
 
 #include <gtest/gtest.h>
@@ -39,6 +40,8 @@ namespace
                                      std::string_view reaction = kPresentationLayer,
                                      std::vector<AnimationClipEvent> flinchEvents = {})
         {
+            // What a holder's view model is to its body.
+            Entities.RegisterComponent<BodyStandIn>();
             for (const char* tag : kTags)
                 (void)Tags().RegisterTag(tag);
             VerbDefinition mark;
@@ -158,6 +161,22 @@ TEST(AnimPresentationLayer, OnlyAMachineThatPresentsCarriesTheSet)
     const AnimRequest& written = fx.Presented()->Set.Records[0];
     EXPECT_EQ(written.Lifetime, AnimRequestLifetime::Fixed);
     EXPECT_EQ(written.FixedTicks, 10u);
+}
+
+TEST(AnimPresentationLayer, WhatABodyPresentsItsStandInPlaysWhenItsRigHasTheIntent)
+{
+    PresentationFixture fx;
+    (void)fx.Tags().RegisterTag("anim.intent.wave");
+    fx.Tick();
+    const EntityId body = fx.Entities.CreateEntity();
+    EXPECT_EQ(fx.PresentByVerb(body, "anim.intent.flinch"), VerbAdmission::Refused) << "a bare body presents nothing";
+
+    fx.Entities.AddComponent<BodyStandIn>(body, BodyStandIn{ fx.Entity });
+    ASSERT_EQ(fx.PresentByVerb(body, "anim.intent.flinch"), VerbAdmission::Accepted);
+    fx.Tick();
+    EXPECT_EQ(fx.BehaviorName(fx.Entity, 1), "anim.intent.flinch") << "the view model kicks for the holder";
+    EXPECT_EQ(fx.PresentByVerb(body, "anim.intent.wave"), VerbAdmission::Refused)
+        << "an intent its rig lacks is the body's to play, and this body has no presentation layer";
 }
 
 TEST(AnimPresentationLayer, APresentationLayerIsRequestKeyed)
