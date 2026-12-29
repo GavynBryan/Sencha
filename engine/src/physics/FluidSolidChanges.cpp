@@ -2,6 +2,7 @@
 
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <physics/FluidSolidShape.h>
 
 #include <algorithm>
 
@@ -25,11 +26,13 @@ void FluidSolidChanges::Find(const World& world, const StoragePartitionSet& part
             const auto seen = std::ranges::find(Seen, tile, &SeenTile::Tile);
             if (seen != Seen.end() && seen->Corners == tiles[row].Corners)
                 continue;
-            ChangedTiles.push_back(tile);
+            const SeenTile now{ .Tile = tile, .Corners = tiles[row].Corners, .Outline = FluidSolidOutline(tiles[row]) };
+            if (seen == Seen.end() || seen->Outline != now.Outline)
+                ChangedTiles.push_back(tile);
             if (seen != Seen.end())
-                seen->Corners = tiles[row].Corners;
+                *seen = now;
             else
-                Seen.push_back({ .Tile = tile, .Corners = tiles[row].Corners });
+                Seen.push_back(now);
         }
     });
 }

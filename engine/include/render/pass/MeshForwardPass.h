@@ -6,6 +6,7 @@ struct RenderFrameHealth;
 
 #include <graphics/FrameScratchRing.h>
 #include <graphics/vulkan/MeshDrawSubmitter.h>
+#include <graphics/vulkan/OnDemandPipelines.h>
 #include <graphics/vulkan/PipelineVariantSet.h>
 #include <graphics/vulkan/Renderer.h>
 #include <graphics/vulkan/VulkanShaderCache.h>
@@ -283,7 +284,8 @@ private:
     [[nodiscard]] VkPipeline SelectPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
                                             const Material& material, const RenderQueueItem& item, MeshLayer layer);
     [[nodiscard]] VkPipeline MaterialShaderPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
-                                                    MaterialShaderId id, const RenderQueueItem& item, MeshLayer layer);
+                                                    MaterialShaderId id, OpaquePipelineId pipelineId,
+                                                    MeshDrawVariant variant, MeshLayer layer);
     // Whether a fragment stage that does not discard behind the item's plane still draws only what is before it.
     [[nodiscard]] bool CutsWithoutFragmentStage(const RenderQueueItem& item) const;
     [[nodiscard]] bool DrawsWithMaterialShader(const Material& material, const RenderQueueItem& item) const;
@@ -404,11 +406,22 @@ private:
     };
     // [LightImages][Reflections] of a MeshDrawVariant.
     std::array<LayerPipelinesByReflections, kLightImageVariantCount> ShadedPipelines;
+    // Which of a material shader's pipelines a draw takes.
+    struct MaterialPipelineKey
+    {
+        AttachmentFormatKey Formats;
+        MeshLayer Layer = MeshLayer::Opaque;
+        std::size_t DrawnInPart = 0;
+        ReflectionSource Reflections = ReflectionSource::Nothing;
+        OpaquePipelineId Pipeline = OpaquePipelineId::StandardLitBack;
+
+        friend bool operator==(const MaterialPipelineKey&, const MaterialPipelineKey&) = default;
+    };
     // A fragment stage that draws surfaces a second time, for something of its own, where another stage shades them.
     struct SecondStage
     {
         ShaderHandle Fragment;
-        LayerPipelines Pipelines;
+        OnDemandPipelines<MaterialPipelineKey> Pipelines;
         bool Failed = false;
     };
     // What one is built from.
@@ -444,7 +457,7 @@ private:
         ShaderHandle Fragment;
         // Of a shader with a vertex stage of its own.
         std::array<ShaderHandle, kClipVariantCount> Vertex;
-        LayerPipelinesByReflections Pipelines;
+        OnDemandPipelines<MaterialPipelineKey> Pipelines;
         bool Failed = false;
         SecondStage Mirrored;
         SecondStage Polished;
@@ -458,7 +471,20 @@ private:
     // The shader's own vertex stage, or the mesh's where it has none.
     [[nodiscard]] ShaderHandle MaterialVertexStage(MaterialShaderFamily& family, const MaterialShaderType& type,
                                                    std::size_t inPart);
+    // Builds what the materials that have come since draw with in this view. One that waited for its first draw would
+    // hold up the frame it is first seen in.
+    void BuildNewMaterialShaders(const FrameContext& frame, const MaterialCache& materials);
     std::uint64_t MaterialShaderStamp = 0;
+    // What BuildNewMaterialShaders last ran for.
+    struct MaterialShadersBuilt
+    {
+        std::uint64_t Materials = 0;
+        AttachmentFormatKey Formats;
+        ReflectionSource Reflections = ReflectionSource::Nothing;
+
+        friend bool operator==(const MaterialShadersBuilt&, const MaterialShadersBuilt&) = default;
+    };
+    MaterialShadersBuilt BuiltFor;
     // Per-view draw order for the transparent list, retained across frames so
     // the per-view sort does not reallocate.
     std::vector<std::uint32_t> TransparentOrder;

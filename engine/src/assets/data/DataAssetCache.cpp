@@ -128,6 +128,12 @@ std::span<const std::string> DataAssetCache::GetCompositionSources(DataAssetHand
     return entry != nullptr ? std::span<const std::string>(entry->Sources) : std::span<const std::string>{};
 }
 
+std::span<const AssetLease> DataAssetCache::DependenciesOf(DataAssetHandle handle) const
+{
+    const DataAssetEntry* entry = Resolve(handle);
+    return entry != nullptr ? std::span<const AssetLease>(entry->Dependencies) : std::span<const AssetLease>{};
+}
+
 std::vector<std::string> DataAssetCache::ComposedFrom(std::string_view source) const
 {
     const auto found = DependentsBySource.find(std::string(source));
