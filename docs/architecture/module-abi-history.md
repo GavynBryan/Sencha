@@ -4989,6 +4989,16 @@ owner's owner-local runs among them, and `ReplicationCopyRuns` copies runs betwe
 Protocol 28: an introduction to an entity's owner carries its owner-local runs (networking.md, section 6.3). No save or
 cooked format changes.
 
+## v288
+
+**A particle effect can play once on an entity.** `vfx.emit_on` (`ParticleOperations::EmitOn`) plays a finite effect
+on a target, or one of its sockets, until it ends by itself; it is a transient instance with an anchor. What is placed each
+frame is now a held or placed instance, as before, or a transient one whose `ParticleAnchor::Entity` is set
+(`ParticleRuntime::IsPlacedEachFrame`).
+`ParticleAnchor` gains `WithoutSocket`, and `vfx.attach` takes `without_socket` after `rotation`: where on the target to
+play while its rig lacks the socket. `vfx.emit_on` takes `color` last, as the other two do. No save, wire, scene or cooked
+format changes.
+
 ## v290
 
 `ObservationSharing::Group` and `ObservationMemory::Prefer` are `GameplayTagId`, not text. Scenes keep the same

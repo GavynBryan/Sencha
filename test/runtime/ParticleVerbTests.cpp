@@ -24,6 +24,7 @@
 
 #include <limits>
 #include <optional>
+#include <vector>
 
 namespace
 {
@@ -49,22 +50,62 @@ struct EmitCall
     }
 };
 
+// vfx.attach's arguments, by place.
+enum AttachArgument : std::size_t
+{
+    kAttachSocket = 2,
+    kAttachPosition = 3,
+    kAttachWithoutSocket = 5,
+    kAttachSpace = 6,
+    kAttachOnRelease = 7,
+    kAttachOnTargetLost = 8,
+    kAttachSeed = 9,
+    kAttachColor = 10,
+};
+
 struct AttachCall
 {
-    AuthoredArguments Arguments{ 10 };
+    AuthoredArguments Arguments{ 11 };
     VerbInvocation Invocation;
 
     AttachCall(const char* effect, EntityId target, LeaseOwner holder, LeaseStep step = LeaseStep::Acquire)
     {
         Arguments.Set(0, AuthoredValue::DataAsset(AssetRef{ AssetType::Data, effect }));
         Arguments.Set(1, AuthoredValue::Entity(target));
-        Arguments.Set(5, AuthoredValue::Enum("world"));
-        Arguments.Set(6, AuthoredValue::Enum("destroy"));
-        Arguments.Set(7, AuthoredValue::Enum("expire"));
-        Arguments.Set(8, AuthoredValue::Int(4));
+        Arguments.Set(kAttachSpace, AuthoredValue::Enum("world"));
+        Arguments.Set(kAttachOnRelease, AuthoredValue::Enum("destroy"));
+        Arguments.Set(kAttachOnTargetLost, AuthoredValue::Enum("expire"));
+        Arguments.Set(kAttachSeed, AuthoredValue::Int(4));
         Invocation.Arguments = &Arguments;
         Invocation.Owner = holder;
         Invocation.Step = step;
+    }
+};
+
+// vfx.emit_on's arguments, by place.
+enum EmitOnArgument : std::size_t
+{
+    kEmitOnSocket = 2,
+    kEmitOnWithoutSocket = 5,
+    kEmitOnSpace = 6,
+    kEmitOnSeed = 7,
+    kEmitOnScale = 8,
+    kEmitOnColor = 9,
+};
+
+struct EmitOnCall
+{
+    AuthoredArguments Arguments{ 10 };
+    VerbInvocation Invocation;
+
+    EmitOnCall(const char* effect, EntityId target)
+    {
+        Arguments.Set(0, AuthoredValue::DataAsset(AssetRef{ AssetType::Data, effect }));
+        Arguments.Set(1, AuthoredValue::Entity(target));
+        Arguments.Set(kEmitOnSpace, AuthoredValue::Enum("world"));
+        Arguments.Set(kEmitOnSeed, AuthoredValue::Int(6));
+        Arguments.Set(kEmitOnScale, AuthoredValue::Float(1.0));
+        Invocation.Arguments = &Arguments;
     }
 };
 
@@ -92,6 +133,12 @@ struct PresentingHost
     VerbAdmission Emit(const EmitCall& call)
     {
         return CallGeneratedVerb(Particles, AuthoredApiDefinition<ParticleOperations>::Name_Emit, call.Invocation)
+            .Status;
+    }
+
+    VerbAdmission EmitOn(const EmitOnCall& call)
+    {
+        return CallGeneratedVerb(Particles, AuthoredApiDefinition<ParticleOperations>::Name_EmitOn, call.Invocation)
             .Status;
     }
 
@@ -311,11 +358,12 @@ TEST(ParticleVerbs, AttachAcquiredAgainWithOtherArgumentsStartsOverWithThem)
         AuthoredValue Value;
     };
     const Change changes[] = {
-        { "offset", 3, VectorValue(Vec3d(0.0f, 1.0f, 0.0f)) },
-        { "release policy", 6, AuthoredValue::Enum("expire") },
-        { "target-lost policy", 7, AuthoredValue::Enum("destroy") },
-        { "seed", 8, AuthoredValue::Int(9) },
-        { "color", 9, VectorValue(Vec3d(1.0f, 0.5f, 0.0f)) },
+        { "offset", kAttachPosition, VectorValue(Vec3d(0.0f, 1.0f, 0.0f)) },
+        { "place without the socket", kAttachWithoutSocket, VectorValue(Vec3d(0.0f, 2.0f, 0.0f)) },
+        { "release policy", kAttachOnRelease, AuthoredValue::Enum("expire") },
+        { "target-lost policy", kAttachOnTargetLost, AuthoredValue::Enum("destroy") },
+        { "seed", kAttachSeed, AuthoredValue::Int(9) },
+        { "color", kAttachColor, VectorValue(Vec3d(1.0f, 0.5f, 0.0f)) },
     };
     AttachCall call(kSmokePath, target, holder);
     for (const Change& change : changes)
@@ -331,10 +379,11 @@ TEST(ParticleVerbs, AttachAcquiredAgainWithOtherArgumentsStartsOverWithThem)
     EXPECT_EQ(instance.Anchor.Offset.Position, Vec3d(0.0f, 1.0f, 0.0f));
     EXPECT_EQ(instance.OnRelease, ParticleEndPolicy::Expire);
     EXPECT_EQ(instance.OnLost, ParticleEndPolicy::Destroy);
+    EXPECT_EQ(instance.Anchor.WithoutSocket, Vec3d(0.0f, 2.0f, 0.0f));
     EXPECT_EQ(instance.Seed, 9u);
     EXPECT_EQ(instance.Color, Vec3d(1.0f, 0.5f, 0.0f));
 
-    call.Arguments.Set(8, AuthoredValue::Int(0));
+    call.Arguments.Set(kAttachSeed, AuthoredValue::Int(0));
     EXPECT_EQ(host.Attach(call), VerbAdmission::Accepted);
     EXPECT_EQ(runtime.PendingRequests(), 0u) << "a seed of zero names none, so it matches the one playing";
     EXPECT_TRUE(runtime.Contains(held));
@@ -370,7 +419,7 @@ TEST(ParticleVerbs, AttachRefusesWhatItCannotFollowAndARefusalHoldsNothing)
     ASSERT_EQ(host.Attach(AttachCall(kSmokePath, target, holder)), VerbAdmission::Accepted);
 
     AttachCall socket(kSmokePath, target, holder);
-    socket.Arguments.Set(2, AuthoredValue::String("hand_r"));
+    socket.Arguments.Set(kAttachSocket, AuthoredValue::String("hand_r"));
     EXPECT_EQ(host.Attach(socket), VerbAdmission::Refused) << "a target with no rig has no socket to follow";
     EXPECT_EQ(runtime.PendingRequests(), 0u) << "and the refusal let go of what the holder held before";
 
@@ -379,7 +428,7 @@ TEST(ParticleVerbs, AttachRefusesWhatItCannotFollowAndARefusalHoldsNothing)
     EXPECT_EQ(host.Attach(AttachCall(kSmokePath, dead, holder)), VerbAdmission::UnresolvedReference);
     EXPECT_EQ(host.Attach(AttachCall("asset://fx/missing.sdata", target, holder)), VerbAdmission::Refused);
     AttachCall local(kDebrisPath, target, holder);
-    local.Arguments.Set(5, AuthoredValue::Enum("local"));
+    local.Arguments.Set(kAttachSpace, AuthoredValue::Enum("local"));
     EXPECT_EQ(host.Attach(local), VerbAdmission::Refused) << "an effect that collides plays only in world space";
     EXPECT_EQ(host.Attach(AttachCall(kDebrisPath, target, holder)), VerbAdmission::Accepted);
 
@@ -399,4 +448,127 @@ TEST(ParticleVerbs, TheEngineDeclaresAttachAsACosmeticLease)
     ASSERT_NE(attach, nullptr);
     EXPECT_EQ(attach->Scope, AuthoredScope::Cosmetic);
     EXPECT_EQ(attach->Kind, VerbKind::Lease);
+}
+
+TEST(ParticleVerbs, AttachToASocketTheTargetLacksIsAcceptedWhenToldWhereToPlayInstead)
+{
+    PresentingHost host;
+    const EntityId target = host.Entities.CreateEntity();
+    const LeaseOwner holder{ .Entity = target, .Key = 7 };
+    AttachCall call(kSmokePath, target, holder);
+    call.Arguments.Set(kAttachSocket, AuthoredValue::String("muzzle"));
+    call.Arguments.Set(kAttachWithoutSocket, VectorValue(Vec3d(0.0f, 0.5f, -0.5f)));
+    ASSERT_EQ(host.Attach(call), VerbAdmission::Accepted) << "a body with no rig still shows it";
+    ParticleRuntime& runtime = host.Entities.GetResource<ParticleRuntime>();
+    runtime.Update(host.Effects, 0.0);
+    ASSERT_EQ(runtime.Started().size(), 1u);
+    const ParticleEffectInstance& instance = *runtime.Find(runtime.Started()[0]);
+    EXPECT_EQ(instance.Kind, ParticleInstanceKind::Held);
+    EXPECT_EQ(instance.Anchor.Socket, "muzzle");
+    EXPECT_EQ(instance.Anchor.WithoutSocket, Vec3d(0.0f, 0.5f, -0.5f));
+
+    call.Arguments.Set(kAttachWithoutSocket, VectorValue(Vec3d(std::numeric_limits<float>::quiet_NaN(), 0.0f, 0.0f)));
+    EXPECT_EQ(host.Attach(call), VerbAdmission::InvalidArguments);
+}
+
+TEST(ParticleVerbs, EmitOnQueuesAOneShotThatFollowsItsTarget)
+{
+    PresentingHost host;
+    const EntityId target = host.Entities.CreateEntity();
+    EmitOnCall call(kImpactPath, target);
+    call.Arguments.Set(kEmitOnScale, AuthoredValue::Float(0.5));
+    call.Arguments.Set(kEmitOnColor, VectorValue(Vec3d(1.0f, 0.25f, 0.0f)));
+    ASSERT_EQ(host.EmitOn(call), VerbAdmission::Accepted);
+    ParticleRuntime& runtime = host.Entities.GetResource<ParticleRuntime>();
+    EXPECT_EQ(runtime.ActiveEffects(), 0u) << "the verb only queues";
+    runtime.Update(host.Effects, 0.0);
+    ASSERT_EQ(runtime.Started().size(), 1u);
+    const ParticleEffectInstance& instance = *runtime.Find(runtime.Started()[0]);
+    EXPECT_EQ(instance.Kind, ParticleInstanceKind::Transient) << "it ends by itself; nothing holds it";
+    EXPECT_FALSE(instance.Holder.IsSet());
+    EXPECT_EQ(instance.Anchor.Entity, target);
+    EXPECT_EQ(instance.Seed, 6u);
+    EXPECT_EQ(instance.Scale, 0.5f);
+    EXPECT_EQ(instance.Color, Vec3d(1.0f, 0.25f, 0.0f));
+    EXPECT_EQ(runtime.Release({ .Entity = target, .Key = 0 }, host.Entities), 0u) << "no lease lets it go";
+    runtime.Clear();
+}
+
+TEST(ParticleVerbs, EmitOnRefusesWhatItCannotPlayOrFollow)
+{
+    PresentingHost host;
+    const EntityId target = host.Entities.CreateEntity();
+    EXPECT_EQ(host.EmitOn(EmitOnCall(kSmokePath, target)), VerbAdmission::Refused)
+        << "an endless effect would never end: that is vfx.attach's";
+    EXPECT_EQ(host.EmitOn(EmitOnCall("asset://fx/missing.sdata", target)), VerbAdmission::Refused);
+
+    EmitOnCall socket(kImpactPath, target);
+    socket.Arguments.Set(kEmitOnSocket, AuthoredValue::String("muzzle"));
+    EXPECT_EQ(host.EmitOn(socket), VerbAdmission::Refused) << "a target with no rig has no socket to follow";
+    socket.Arguments.Set(kEmitOnWithoutSocket, VectorValue(Vec3d(0.0f, 1.0f, 0.0f)));
+    EXPECT_EQ(host.EmitOn(socket), VerbAdmission::Accepted) << "unless told where to play without it";
+
+    EmitOnCall local(kDebrisPath, target);
+    local.Arguments.Set(kEmitOnSpace, AuthoredValue::Enum("local"));
+    EXPECT_EQ(host.EmitOn(local), VerbAdmission::Refused) << "an effect that collides plays only in world space";
+
+    const EntityId dead = host.Entities.CreateEntity();
+    host.Entities.DestroyEntity(dead);
+    EXPECT_EQ(host.EmitOn(EmitOnCall(kImpactPath, dead)), VerbAdmission::UnresolvedReference);
+
+    PresentingHost dedicated({}, false);
+    EXPECT_EQ(dedicated.EmitOn(EmitOnCall(kImpactPath, dedicated.Entities.CreateEntity())),
+              VerbAdmission::Unavailable);
+}
+
+TEST(ParticleVerbs, TheEngineDeclaresEmitOnAsACosmeticVerb)
+{
+    World entities;
+    InstallAuthoredVocabulary(entities);
+    ASSERT_TRUE(InstallEngineVocabulary(entities));
+    const VerbRegistry& catalog = *FindVerbRegistry(entities);
+    const VerbDefinition* emitOn = catalog.Get(catalog.Find("vfx.emit_on"));
+    ASSERT_NE(emitOn, nullptr);
+    EXPECT_EQ(emitOn->Scope, AuthoredScope::Cosmetic);
+    EXPECT_EQ(emitOn->Kind, VerbKind::Instant);
+}
+
+// What follows an entity is what has one to follow, whatever keeps it going: a
+// held effect and a placed emitter as before, and now a one-shot started on a target.
+TEST(ParticleVerbs, HeldPlacedAndOneShotsOnATargetAreDrawnOnlyOncePlacedAndOneShotsAtAPointAlways)
+{
+    PresentingHost host;
+    const EntityId target = host.Entities.CreateEntity();
+    const LeaseOwner holder{ .Entity = target, .Key = 7 };
+    ParticleRuntime& runtime = host.Entities.GetResource<ParticleRuntime>();
+    ASSERT_EQ(host.Attach(AttachCall(kSmokePath, target, holder)), VerbAdmission::Accepted);
+    ASSERT_EQ(host.EmitOn(EmitOnCall(kImpactPath, target)), VerbAdmission::Accepted);
+    ASSERT_EQ(host.Emit(EmitCall(kImpactPath, Vec3d::Zero())), VerbAdmission::Accepted);
+    const DataAssetHandle smoke = host.Effects.Find(kSmokePath);
+    ASSERT_TRUE(runtime.Enqueue({ .Effect = smoke, .Kind = ParticleInstanceKind::Placed, .Anchor = { .Entity = target } }));
+    runtime.Admit(host.Effects);
+    ASSERT_EQ(runtime.Started().size(), 4u);
+
+    std::vector<ParticleEffectHandle> anchored;
+    runtime.ForEachAnchored([&](ParticleEffectHandle handle, const ParticleEffectInstance&) { anchored.push_back(handle); });
+    const ParticleEffectHandle held = runtime.Started()[0];
+    const ParticleEffectHandle oneShotOn = runtime.Started()[1];
+    const ParticleEffectHandle atAPoint = runtime.Started()[2];
+    const ParticleEffectHandle placed = runtime.Started()[3];
+    EXPECT_EQ(anchored, (std::vector{ held, oneShotOn, placed }));
+    EXPECT_EQ(runtime.PlacedBy(target), placed);
+    for (const ParticleEffectHandle handle : anchored)
+        EXPECT_FALSE(runtime.IsPresented(*runtime.Find(handle))) << "not drawn until its anchor places it";
+    EXPECT_TRUE(runtime.IsPresented(*runtime.Find(atAPoint)));
+
+    for (const ParticleEffectHandle handle : anchored)
+        runtime.Place(handle, ParticleEmitterFrame{ .Origin = Vec3d(2.0f, 0.0f, 0.0f) }, 1);
+    for (const ParticleEffectHandle handle : anchored)
+    {
+        EXPECT_TRUE(runtime.IsPresented(*runtime.Find(handle)));
+        EXPECT_EQ(runtime.Find(handle)->Frame.Origin, Vec3d(2.0f, 0.0f, 0.0f));
+    }
+    runtime.Place(atAPoint, ParticleEmitterFrame{ .Origin = Vec3d(9.0f, 0.0f, 0.0f) }, 1);
+    EXPECT_EQ(runtime.Find(atAPoint)->Frame.Origin, Vec3d::Zero()) << "nothing moves what follows nothing";
+    runtime.Clear();
 }
