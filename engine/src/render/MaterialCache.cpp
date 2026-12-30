@@ -95,6 +95,12 @@ bool MaterialCache::ReloadInPlace(std::string_view path,
     return true;
 }
 
+void MaterialCache::Change(MaterialHandle handle, const Material& material)
+{
+    if (MaterialEntry* entry = Resolve(handle))
+        entry->Value = material;
+}
+
 const MaterialShaderCatalog& MaterialCache::Shaders() const
 {
     static const MaterialShaderCatalog none;

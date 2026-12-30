@@ -38,7 +38,13 @@ void MeshSweeps::Update(const World& world, const PresentationClock& now)
     DropEffectsOfDeadEntities(HeldSweeps, world);
     DropExpiredEffects(HeldSweeps, now);
     for (const HeldSweep& held : HeldSweeps)
-        Shown[held.Entity] = { .From = held.To.From, .Amount = held.AmountAt(held.Timing.Elapsed(now)) };
+    {
+        const float amount = held.AmountAt(held.Timing.Elapsed(now));
+        if (amount > 0.0f)
+            Shown[held.Entity] = { .From = held.To.From, .Amount = amount };
+        else
+            Shown.erase(held.Entity);
+    }
     std::erase_if(Shown, [](const auto& shown) { return shown.second.Amount <= 0.0f; });
 }
 

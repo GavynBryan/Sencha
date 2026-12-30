@@ -29,6 +29,7 @@
 #include <physics/LevelGeometry.h>
 #include <physics/components/RigidBody.h>
 #include <projectile/ProjectileHit.h>
+#include <projectile/ProjectileMuzzle.h>
 #include <render/StaticMeshComponent.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <runtime/spawn/PrefabRootComponent.h>
@@ -326,7 +327,7 @@ void ProjectileSystem::FixedLogic(FixedLogicContext& ctx)
     Scratch.clear();
     const std::uint64_t now = ctx.Time.TickIndex;
     Flights->ForEachChunkIn(ctx.Partitions, [&](auto& view) {
-        auto flights = view.template Write<ProjectileFlight>();
+        const auto flights = view.template Read<ProjectileFlight>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
             if (flights[i].EndTick != 0 && now >= flights[i].EndTick + LingerTicks)
                 Scratch.push_back(view.Entity(i));
@@ -725,21 +726,23 @@ void ProjectileSystem::Present(FixedLogicContext& ctx)
     if (Host.Clock != nullptr && Host.Interpolation != nullptr && Host.Clock->HasJoined())
         presented = Host.Interpolation->PresentedAuthorityTick(*Host.Clock, ctx.Time.TickIndex);
 
+    const auto isShown = [&](const ProjectileFlight& flight) {
+        return presented.has_value()
+            ? *presented >= flight.LaunchTick && (flight.EndTick == 0 || *presented <= flight.EndTick)
+            : flight.EndTick == 0;
+    };
+
     World& world = *Entities;
     if (!Flights)
         Flights.emplace(world);
     Scratch.clear();
     Flights->ForEachChunkIn(ctx.Partitions, [&](auto& view) {
-        auto flights = view.template Write<ProjectileFlight>();
+        const auto flights = view.template Read<ProjectileFlight>();
+        // The entities of one chunk have the same components.
+        const bool drawnBetweenTicks = view.Count() != 0 && world.HasComponent<WorldTransformHistory>(view.Entity(0));
         for (std::uint32_t i = 0; i < view.Count(); ++i)
-        {
-            const ProjectileFlight& flight = flights[i];
-            const bool shown = presented.has_value()
-                ? *presented >= flight.LaunchTick && (flight.EndTick == 0 || *presented <= flight.EndTick)
-                : flight.EndTick == 0;
-            if (shown != flight.Shown)
+            if (!drawnBetweenTicks || isShown(flights[i]) != flights[i].Shown)
                 Scratch.push_back(view.Entity(i));
-        }
     });
     for (const EntityId projectile : Scratch)
         if (const ProjectileFlight* flight = std::as_const(world).TryGet<ProjectileFlight>(projectile))
@@ -748,7 +751,7 @@ void ProjectileSystem::Present(FixedLogicContext& ctx)
             // prefab holds; its pose comes each tick from interpolation, and is
             // drawn between ticks from here on. Snapped the first time, so it
             // does not streak from where it was built.
-            const bool shown = !flight->Shown;
+            const bool shown = isShown(*flight);
             if (!world.HasComponent<WorldTransformHistory>(projectile))
             {
                 world.AddComponent<WorldTransformHistory>(projectile, WorldTransformHistory{});
@@ -833,6 +836,7 @@ void ProjectileSystem::RegisterConsole(ConsoleRegistry& console)
 ProjectileSystem& RegisterProjectileSystem(EngineSchedule& schedule, World& world,
                                            const ProjectileSystem::Services& services)
 {
+    schedule.Register<ProjectileMuzzleSystem>();
     return schedule.Register<ProjectileSystem>(world, services);
 }
 

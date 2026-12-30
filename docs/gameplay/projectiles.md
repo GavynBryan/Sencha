@@ -58,10 +58,14 @@ impact cue presented as a particle burst, all content (`templates/fps/README.md`
 From content, `projectile.launch`: the instigator, the prefab as a Scene asset
 (`{"asset": "asset://prefabs/<name>.smap"}`), then an optional origin and
 direction (the instigator's aim when absent), a spread in degrees, a speed scale,
-a magnitude, and a splash scale. From native code,
+a magnitude, a splash scale and a place `across` the spread. From native code,
 `ProjectileSystem::Launch(ProjectileLaunch)`. Both are the authority's only, and
 both refuse rather than queue: at `projectile.capacity` in flight a launch is
 `Full`, and a prefab that is not a projectile is `Unresolved`.
+
+A shot scatters anywhere in the cone of its `spread`. One with `across` goes to a set place in it instead, level with the
+instigator: -1 is the spread's left edge, 0 its middle and 1 its right edge. Three launches at -1, 0 and 1 are a fan as
+wide as the spread. Aimed straight along the instigator's own up there is no level, and it goes along the aim.
 
 `ProjectileSystem::AuthoredOf(prefab)` answers what a prefab is authored with
 before anything has launched it, so an aim can lead its first shot by its speed.
@@ -293,6 +297,25 @@ other machine moves one or applies anything.
 Never replicated: `ProjectileMotion` -- velocity, remaining life, what it has
 struck. A client could not use it without second-guessing the authority. A save
 of a kept projectile holds it ("Kept in a save").
+
+## Leaving the muzzle
+
+A shot flies from the aim, so that it goes where the crosshair is, and a gun is held off to the side of that. A prefab
+that names a `muzzle_socket` is seen to leave the gun instead: `ProjectileMuzzleSystem` (`projectile/ProjectileMuzzle.h`)
+reads where the instigator's socket is drawn (`PresentedSocketPose`, a view model's stand-in included) in the first frame
+that draws the projectile, and writes the difference to the root's `PresentationOffset`. It falls away evenly over
+`joins_path_within` metres, so the shot is seen to fly straight from the socket to where it joins its path: a gun whose
+barrel points there fires along its barrel.
+
+- **Only what inherits it moves.** Put the mesh or the emitter on a child with `InheritsPresentationOffset`. The root, its
+  sweep, its strikes and its impact cue are where they always were, on every machine.
+- **Each machine works it out for itself,** from the instigator as it draws it. Nothing about it travels. A mirrored shot
+  waits for the tick that first poses it: until then it stands where its prefab was built.
+- **No socket, no offset.** An instigator without the socket, or one drawn further off than `joins_path_within` (it went
+  through a link since), leaves the projectile on its path.
+- The offset turns with the projectile, so a link it passes in those metres carries it along.
+
+The cost is one socket pose for each projectile's first frame and a subtraction a frame until it has joined its path.
 
 ## Kept in a save
 

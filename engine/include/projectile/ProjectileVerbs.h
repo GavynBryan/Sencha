@@ -56,7 +56,11 @@ public:
                                "effect. Zero applies none.") SENCHA_MIN(0) float magnitude = 0.0f,
         SENCHA_ARG("splash_scale") SENCHA_LABEL("Splash scale")
             SENCHA_DESCRIPTION("Multiplies the projectile's splash radius; zero has none.") SENCHA_MIN(0)
-                float splashScale = 1.0f);
+                float splashScale = 1.0f,
+        SENCHA_ARG("across") SENCHA_LABEL("Across the spread")
+            SENCHA_DESCRIPTION("Where across the spread it goes, from -1 at its left edge to 1 at its right. It "
+                               "scatters anywhere in the spread when absent.") SENCHA_MIN(-1) SENCHA_MAX(1)
+                std::optional<float> across = std::nullopt);
 
 private:
     World* Entities;

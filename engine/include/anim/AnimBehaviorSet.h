@@ -96,6 +96,13 @@ struct AnimLifecycleDecl
 
 inline constexpr std::string_view kAnimLifecycleBehaviorInput = "behavior";
 
+// What a newer request for the content a layer is already playing does to it.
+enum class AnimRepeatAction : std::uint8_t
+{
+    Continue,
+    Restart,
+};
+
 struct AnimBehaviorDecl
 {
     std::string Tag;
@@ -103,6 +110,7 @@ struct AnimBehaviorDecl
     AnimBlendPolicy Blend;
     AnimLatchPolicy Latch;
     AnimLateJoin LateJoin = AnimLateJoin::Skip;
+    AnimRepeatAction OnRepeat = AnimRepeatAction::Continue;
     // Behaviors in one sync group keep phase across a change; empty for none.
     std::string SyncGroup;
     bool RootMotion = false;

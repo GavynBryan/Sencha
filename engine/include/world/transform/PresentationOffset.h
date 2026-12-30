@@ -1,9 +1,12 @@
 #pragma once
 
 #include <ecs/ComponentAnnotations.h>
+#include <ecs/EntityId.h>
 #include <math/geometry/3d/Transform3d.h>
 
 #include <type_traits>
+
+class World;
 
 //=============================================================================
 // PresentationOffset
@@ -21,6 +24,9 @@ struct SENCHA_COMPONENT("sencha.presentation_offset") PresentationOffset
 
 static_assert(std::is_trivially_copyable_v<PresentationOffset>,
               "PresentationOffset must be trivially copyable to live in ECS chunks");
+
+// Adds the component with the first offset that is not the identity, so what is never offset carries none.
+void SetPresentationOffset(World& world, EntityId entity, const Transform3f& offset);
 
 // On a child: drawn from its parent's pose through the parent's
 // PresentationOffset. Presence is the whole value, so content opts a placed

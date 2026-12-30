@@ -38,6 +38,13 @@ struct AssetOpenRequest
     ProjectFile File;
 };
 
+// A content file to make a new one from, at the next frame boundary.
+struct AssetDeriveRequest
+{
+    std::string Kind;
+    ProjectFile From;
+};
+
 // One of a kind's create actions, performed by its workspace once it is open
 // and showing, at the next frame boundary.
 struct AssetCreateRequest
@@ -114,6 +121,9 @@ public:
     // Performs one of `kind`'s create actions in its workspace at the next
     // frame boundary; false when the kind is not offered or does not create so.
     bool RequestCreate(std::string_view kind, std::string_view action);
+    // Has `kind`'s workspace begin a new file made from `original` at the next frame boundary; false when the kind is
+    // not offered or makes nothing from such a file.
+    bool RequestCreateFrom(std::string_view kind, ProjectFile original);
     void ApplyRequests();
 
     // Applies what was requested since the last frame, then ticks every open
@@ -133,6 +143,7 @@ public:
     [[nodiscard]] std::span<const Entry> OpenWorkspaces() const { return Opened; }
 
 private:
+    void PerformCreate(const AssetCreateRequest& create);
     [[nodiscard]] const WorkspaceKind* FindKind(std::string_view kind) const;
     [[nodiscard]] Entry* FindEntry(std::string_view kind);
     [[nodiscard]] Entry* FindEntry(const WorkspaceKind* kind);
@@ -150,6 +161,7 @@ private:
     std::vector<WorkspaceRequest> Pending;
     std::vector<AssetOpenRequest> PendingAssets;
     std::vector<AssetCreateRequest> PendingCreates;
+    std::vector<AssetDeriveRequest> PendingDerivations;
     Listener OnOpened;
     Listener OnClosing;
     Listener OnPlaced;
