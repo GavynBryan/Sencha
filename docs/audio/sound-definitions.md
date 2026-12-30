@@ -29,6 +29,7 @@ definition, never a recording, so a sound can be changed everywhere at once.
 | `bus` | The mixer bus it plays on. | `Sfx` |
 | `gain`, `gain_drop` | How loud, and how much quieter it may randomly be: 0.2 is up to a fifth. | 1, 0 |
 | `pitch`, `pitch_spread` | How high, and how many semitones it may randomly be off either way. | 1, 0 |
+| `starts_anywhere` | A loop begins at a random place in its clip, so several near each other, such as a row of humming doors, are not heard in step. Not with a `start`. | false |
 | `actor_time` | Whether it runs on the time of whatever it comes from, below. | false |
 | `falloff` | How it fades with distance, below. | heard the same everywhere |
 | `priority` | Higher is kept when too much plays at once. | 0 |

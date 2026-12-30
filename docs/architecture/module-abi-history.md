@@ -5076,3 +5076,8 @@ sets, and `HeldSceneSpawns::Take` the gravity. `PlaceFromOwnerAt` and `LastOpeni
 
 No save, wire, scene or cooked format changes, and an older save loads; but `BodyCarry::Turn` is now measured in the
 carrier's frame, so one made while someone with a turned frame carried holds that body turned another way.
+
+## v296
+
+**A loop can begin anywhere in its clip.** `SoundDefinition` gains `StartsAnywhere` (`starts_anywhere`), `SoundTake` and
+`PlayParams` `LoopBeginsAt` ([sound-definitions.md](../audio/sound-definitions.md)). No wire, save or cooked format changes.
