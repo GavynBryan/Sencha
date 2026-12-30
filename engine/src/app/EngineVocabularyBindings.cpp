@@ -9,6 +9,7 @@
 #include <camera/CameraFovScaleVerbs.h>
 #include <camera/CameraShakeVerbs.h>
 #include <carry/CarryVerbs.h>
+#include <controller/AimQueries.h>
 #include <effects/EffectVerbs.h>
 #include <equipment/EquipmentVocabulary.h>
 #include <gameplay_tags/GameplayTagVerbs.h>
@@ -74,6 +75,7 @@ EngineVocabularyBindings::EngineVocabularyBindings(World& entities, const FixedS
     , Decisions(std::make_unique<DecisionQueries>(entities))
     , Allies(std::make_unique<DecisionAllyQueries>(entities))
     , Attributes(std::make_unique<AttributeQueries>(entities))
+    , Aiming(std::make_unique<AimQueries>(entities))
 {
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Animation));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Effects));
@@ -145,6 +147,11 @@ void EngineVocabularyBindings::BindPerception(AuthoredQueryDispatcher& queries)
 void EngineVocabularyBindings::BindAttributes(AuthoredQueryDispatcher& queries)
 {
     Generated.push_back(BindAuthoredApi(nullptr, &queries, *Attributes));
+}
+
+void EngineVocabularyBindings::BindAim(AuthoredQueryDispatcher& queries)
+{
+    Generated.push_back(BindAuthoredApi(nullptr, &queries, *Aiming));
 }
 
 void EngineVocabularyBindings::BindNavigation(AuthoredQueryDispatcher& queries)

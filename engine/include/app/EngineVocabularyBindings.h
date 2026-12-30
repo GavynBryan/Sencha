@@ -16,6 +16,7 @@ class AttachedLightOperations;
 class AttachmentOperations;
 class BeamOperations;
 class AuthoredEventDispatcher;
+class AimQueries;
 class AttributeQueries;
 class AudioOperations;
 class CameraFovScaleOperations;
@@ -94,6 +95,7 @@ public:
 
     // The attribute.* queries, answered from this World's attribute sets.
     void BindAttributes(AuthoredQueryDispatcher& queries);
+    void BindAim(AuthoredQueryDispatcher& queries);
 
     // The navigation.* queries, answered from this World's agents' progress.
     void BindNavigation(AuthoredQueryDispatcher& queries);
@@ -179,6 +181,7 @@ private:
     std::unique_ptr<DecisionQueries> Decisions;
     std::unique_ptr<DecisionAllyQueries> Allies;
     std::unique_ptr<AttributeQueries> Attributes;
+    std::unique_ptr<AimQueries> Aiming;
     std::unique_ptr<ProjectileOperations> Projectiles;
     std::unique_ptr<StrikeOperations> Strikes;
     std::unique_ptr<GravityQueries> EntityGravity;

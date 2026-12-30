@@ -5,12 +5,18 @@
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <type_traits>
 
 class World;
+
+// The rays a spreading projectile's front is swept along, the middle one its path.
+inline constexpr std::uint32_t kProjectileFrontRays = 31;
+inline constexpr std::uint32_t kWholeProjectileFront = (1u << kProjectileFrontRays) - 1;
 
 // Entities one projectile may strike in its life, directly or by splash.
 inline constexpr std::size_t kProjectileMaxHits = 16;
@@ -80,10 +86,26 @@ ProjectileMotion
     std::array<EntityId, kProjectileMaxHits> Hits{};
     SENCHA_FIELD("hit_count") SENCHA_RUNTIME
     std::uint8_t HitCount = 0;
+    // Metres a front has spread since its launch or the last opening it went through.
+    SENCHA_FIELD("spread") SENCHA_RUNTIME SENCHA_OPTIONAL
+    float Spread = 0.0f;
+    // A bit for each ray of a front nothing has stopped.
+    SENCHA_FIELD("open_rays") SENCHA_RUNTIME SENCHA_OPTIONAL
+    std::uint32_t OpenRays = kWholeProjectileFront;
 };
 
 static_assert(std::is_trivially_copyable_v<ProjectileMotion>,
               "ProjectileMotion must be trivially copyable to live in ECS chunks");
+
+[[nodiscard]] inline std::span<const EntityId> StruckBy(const ProjectileMotion& motion)
+{
+    return { motion.Hits.data(), motion.HitCount };
+}
+
+[[nodiscard]] inline bool HasStruck(const ProjectileMotion& motion, EntityId entity)
+{
+    return std::ranges::find(StruckBy(motion), entity) != StruckBy(motion).end();
+}
 
 inline constexpr std::size_t kProjectileDefaultCapacity = 256;
 

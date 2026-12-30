@@ -4,11 +4,12 @@
 #include <ecs/ComponentAnnotations.h>
 #include <ecs/ComponentTraits.h>
 #include <gameplay_tags/GameplayTagId.h>
+#include <math/Vec.h>
 
 #include <tuple>
 #include <type_traits>
 
-// A character whose steps and landings are noted, and the cues they are presented with
+// A character whose steps, jumps and landings are noted, and the cues they are presented with
 // (docs/gameplay/movement.md, "Footfalls"). Its steps are counted by its StrideCycle.
 struct SENCHA_COMPONENT("sencha.footfalls")
        SENCHA_SCHEMA("Footfalls")
@@ -49,6 +50,11 @@ Footfalls
     SENCHA_OPTIONAL
     SENCHA_TOOLTIP("Metres per second into the ground from which a landing is hard.")
     float HardLandSpeed = 8.0f;
+
+    SENCHA_FIELD("jump_cue")
+    SENCHA_OPTIONAL
+    SENCHA_TOOLTIP("A cue presented where it jumps from.")
+    GameplayTagId JumpCue{};
 };
 
 static_assert(std::is_trivially_copyable_v<Footfalls>);
@@ -57,6 +63,10 @@ static_assert(std::is_trivially_copyable_v<Footfalls>);
 struct SENCHA_COMPONENT("sencha.footfall_state") FootfallState
 {
     float SecondsOffGround = 0.0f; // in the character's own time
+    // What it last stood on.
+    Vec3d Point = Vec3d::Zero();
+    Vec3d Normal = Vec3d::Up();
+    GameplayTagId SurfaceKind{};
 };
 
 #if !defined(SENCHA_CODEGEN)

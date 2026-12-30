@@ -153,6 +153,14 @@ Projectile
     SENCHA_LABEL("Joins its path within")
     SENCHA_TOOLTIP("Metres of flight over which what is drawn from the muzzle socket comes onto its path.")
     float JoinsPathWithin = 8.0f;
+
+    SENCHA_FIELD("front_half_angle")
+    SENCHA_OPTIONAL
+    SENCHA_LABEL("Front half angle")
+    SENCHA_TOOLTIP("Degrees either side of its path, level with its launcher, over which it spreads as it flies, as a "
+                   "ripple does. Each part of it stops at what it meets and the rest goes on. Its root is scaled by the "
+                   "metres it has spread. Zero is a single sphere.")
+    float FrontHalfAngle = 0.0f;
 };
 
 static_assert(std::is_trivially_copyable_v<Projectile>, "Projectile must be trivially copyable to live in ECS chunks");

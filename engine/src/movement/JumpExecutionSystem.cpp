@@ -18,6 +18,7 @@ bool StepJump(const SupportState& support,
     // Counts down whether or not a jump was asked for, so a step is a step.
     state.CooldownRemaining =
         std::max(0.0f, state.CooldownRemaining - deltaSeconds);
+    state.Jumped = false;
 
     if (!jumpRequested)
         return false;
@@ -27,6 +28,7 @@ bool StepJump(const SupportState& support,
         return false;
 
     state.CooldownRemaining = tuning.JumpCooldownSeconds;
+    state.Jumped = true;
     upVelocityOut = tuning.JumpSpeed;
     return true;
 }

@@ -354,9 +354,11 @@ protected:
 
     // strike.trace from the shooter along its aim, which is forward (-Z).
     VerbAdmission Trace(float range = 10.0f, std::string_view scaleQuery = {},
-                        std::string effect = "asset://effects/damage.sdata")
+                        std::string effect = "asset://effects/damage.sdata", std::optional<Vec3d> along = {})
     {
-        AuthoredArguments arguments(8);
+        AuthoredArguments arguments(9);
+        if (along)
+            arguments.Set(8, AuthoredValue::Vector({ { along->X, along->Y, along->Z }, 3 }));
         arguments.Set(0, AuthoredValue::Entity(Shooter));
         arguments.Set(1, EffectNamed(std::move(effect)));
         arguments.Set(2, AuthoredValue::Float(range));
@@ -584,6 +586,61 @@ TEST_F(ProjectileFixture, AnythingWithoutThePassThroughTagStopsIt)
     EXPECT_FLOAT_EQ(HealthOf(wall), 90.0f);
     EXPECT_FLOAT_EQ(HealthOf(beyond), 100.0f);
     EXPECT_FALSE(Flying(bolt));
+}
+
+TEST_F(ProjectileFixture, AFrontWidensAsItFliesAndStrikesEachThingInItsArcOnce)
+{
+    Bolt([](Projectile& p) { p.FrontHalfAngle = 45.0f; p.MaxHits = 16; });
+    const EntityId ahead = Character(Vec3d(4.5f, 0.0f, 0.0f));
+    const EntityId aside = Character(Vec3d(4.0f, 0.0f, 3.0f));
+    const EntityId beyondItsArc = Character(Vec3d(0.5f, 0.0f, -5.0f));
+    const EntityId front = Launch();
+    Ticks(3);
+    EXPECT_NEAR(WorldState.TryGet<LocalTransform>(front)->Value.Scale.X, 3.0f, 1e-3f) << "as wide as it has flown";
+    EXPECT_FLOAT_EQ(HealthOf(ahead), 100.0f);
+    Ticks(5);
+    EXPECT_FLOAT_EQ(HealthOf(ahead), 90.0f);
+    EXPECT_FLOAT_EQ(HealthOf(aside), 90.0f);
+    EXPECT_FLOAT_EQ(HealthOf(beyondItsArc), 100.0f);
+    EXPECT_EQ(Cues(Impact), 2u);
+    EXPECT_TRUE(Flying(front)) << "what it did not meet goes on";
+}
+
+TEST_F(ProjectileFixture, WhatStopsPartOfAFrontShieldsWhatIsBehindItAndNothingElse)
+{
+    Bolt([](Projectile& p) { p.FrontHalfAngle = 45.0f; p.MaxHits = 16; });
+    (void)Box(Vec3d(2.0f, 0.0f, 0.0f), Vec3d(0.2f, 1.0f, 1.0f), false);
+    const EntityId behind = Character(Vec3d(6.0f, 0.0f, 0.0f));
+    const EntityId clear = Character(Vec3d(4.0f, 0.0f, 3.8f));
+    const EntityId front = Launch();
+    Ticks(9);
+    EXPECT_FLOAT_EQ(HealthOf(behind), 100.0f) << "even the middle of it is stopped";
+    EXPECT_FLOAT_EQ(HealthOf(clear), 90.0f);
+    EXPECT_TRUE(Flying(front));
+}
+
+TEST_F(ProjectileFixture, AFrontEndsOnceAllOfItIsStoppedOrItHasStruckItsMost)
+{
+    Bolt([](Projectile& p) { p.FrontHalfAngle = 30.0f; p.MaxHits = 16; });
+    (void)Box(Vec3d(3.0f, 0.0f, 0.0f), Vec3d(0.2f, 5.0f, 8.0f), false);
+    const EntityId stopped = Launch();
+    Ticks(6);
+    EXPECT_FALSE(Flying(stopped));
+
+    Bolt([](Projectile& p) { p.FrontHalfAngle = 30.0f; p.MaxHits = 1; });
+    const EntityId near = Character(Vec3d(1.5f, 0.0f, 0.0f));
+    const EntityId spent = Launch();
+    Ticks(2);
+    EXPECT_FLOAT_EQ(HealthOf(near), 90.0f);
+    EXPECT_FALSE(Flying(spent));
+}
+
+TEST_F(ProjectileFixture, AFrontFliesStraightOrIsNotLaunched)
+{
+    ProjectileLaunchResult result{};
+    Bolt([](Projectile& p) { p.FrontHalfAngle = 30.0f; p.GravityScale = 1.0f; });
+    EXPECT_FALSE(Launch(Vec3d(1.0f, 0.0f, 0.0f), 0.0f, &result).IsValid());
+    EXPECT_EQ(result, ProjectileLaunchResult::Unresolved);
 }
 
 TEST_F(ProjectileFixture, ASplashReachesWhatItCanSeeButNeitherItsInstigatorNorWhatItStruck)
@@ -1025,6 +1082,17 @@ TEST_F(ProjectileFixture, ATraceStrikesTheFirstThingAlongTheAimAndItHearsProject
     ASSERT_NE(LastCue(Shot), nullptr);
     EXPECT_NEAR(LastCue(Shot)->Point.Z, -2.5f, 1e-3f) << "the ray ends where it struck";
     EXPECT_EQ(Striker->Struck(), 1u);
+}
+
+TEST_F(ProjectileFixture, ATraceGivenADirectionGoesThatWayInsteadOfTheAims)
+{
+    const EntityId aimedAt = Box(Vec3d(0.0f, 0.0f, -3.0f), Vec3d(0.5f, 0.5f, 0.5f));
+    const EntityId given = Box(Vec3d(3.0f, 0.0f, 0.0f), Vec3d(0.5f, 0.5f, 0.5f));
+    const std::string damage = "asset://effects/damage.sdata";
+    ASSERT_EQ(Trace(10.0f, {}, damage, Vec3d(2.0f, 0.0f, 0.0f)), VerbAdmission::Accepted);
+    EXPECT_FLOAT_EQ(HealthOf(aimedAt), 100.0f);
+    EXPECT_FLOAT_EQ(HealthOf(given), 90.0f);
+    EXPECT_EQ(Trace(10.0f, {}, damage, Vec3d::Zero()), VerbAdmission::InvalidArguments);
 }
 
 TEST_F(ProjectileFixture, ATraceThatMeetsNothingEndsAtItsRangeStrikingNothing)
