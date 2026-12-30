@@ -56,6 +56,7 @@ Read in this order on a first pass.
 | [presentation-settings.md](presentation-settings.md) | Bloom and the looks to come, authored in game, world, graph and scene layers and resolved at the play zone |
 | [mesh-overrides.md](mesh-overrides.md) | Reversible hides and material substitutions from independent writers, and how extraction applies them |
 | [mesh-tints.md](mesh-tints.md) | A colour or a glow laid over a mesh, once or while held |
+| [material-fades.md](material-fades.md) | A mesh whose materials change over some time instead of at once |
 | [mesh-sweeps.md](mesh-sweeps.md) | How far something has gone over a mesh and from where, for its material's shader |
 | [decals.md](decals.md) | Decal materials, decals placed in a level, how they are drawn, and clipping a surface's triangles to a decal's box |
 | [shaders.md](shaders.md) | GLSL layout, include topology, offline compile and embed, CPU/GPU struct contracts, specialization |

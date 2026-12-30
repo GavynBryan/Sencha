@@ -73,8 +73,9 @@ public:
         SENCHA_ARG("cue") SENCHA_LABEL("Cue")
             SENCHA_DESCRIPTION("Appended to the instigator's cue log at the end of what is seen of the ray from the "
                                "instigator's side, facing the way it went: where it ends, or the aperture of the link "
-                               "it passes through. Aimed from past an opening and never back on that side: where it "
-                               "is aimed from, or on as far as the next opening.")
+                               "it passes through. Aimed from past an opening: where it is aimed from; on as far as "
+                               "the opening it goes through next or comes back out by; or, if it comes back to the "
+                               "instigator's side, where it ends.")
                 std::optional<GameplayTagId> cue = std::nullopt,
         SENCHA_ARG("impact_cue") SENCHA_LABEL("Impact cue")
             SENCHA_DESCRIPTION("Appended to the instigator's cue log where the ray meets something.")

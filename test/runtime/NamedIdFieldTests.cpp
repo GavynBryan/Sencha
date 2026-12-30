@@ -130,6 +130,19 @@ TEST(NamedIdField, AnUnsetOptionalNameSavesAsAbsentAndLoadsBackUnset)
     EXPECT_FALSE(world.Probe(into)->Item.IsValid());
 }
 
+TEST(NamedIdField, ARequiredNameNotChosenYetSavesAsBlankAndLoadsBackUnset)
+{
+    ProbeWorld world({ "state.armed" });
+    const EntityId entity = world.Entities.CreateEntity();
+    world.Entities.AddComponent<NamedFieldsProbe>(entity, NamedFieldsProbe{});
+
+    const std::string saved = SavedJson(world, entity);
+    EXPECT_EQ(saved, R"({"required":""})");
+    const EntityId into = world.Entities.CreateEntity();
+    ASSERT_TRUE(LoadedJson(world, into, saved));
+    EXPECT_FALSE(world.Probe(into)->Required.IsValid());
+}
+
 TEST(NamedIdField, NamesRoundTripThroughTheBinaryArchive)
 {
     ProbeWorld source({ "state.armed", "state.cold" });

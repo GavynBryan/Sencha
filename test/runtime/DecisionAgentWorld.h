@@ -346,6 +346,11 @@ struct DecisionAgentWorld
         });
     }
 
+    [[nodiscard]] ObservationSharing InSquad() const
+    {
+        return { .Group = Entities.GetResource<GameplayTagRegistry>().FindTag(kSquad) };
+    }
+
 private:
     // To the file, and as an edit once the game has loaded it.
     void WriteTactic(std::string_view path, const std::filesystem::path& file, std::string_view tactic)
@@ -384,7 +389,7 @@ inline std::vector<EntityId> SquadAgents(DecisionAgentWorld& world, int count)
     for (int i = 0; i < count; ++i)
     {
         const EntityId agent = agents.emplace_back(world.Agent());
-        world.Entities.AddComponent<ObservationSharing>(agent, ObservationSharing{ .Group = kSquad });
+        world.Entities.AddComponent<ObservationSharing>(agent, world.InSquad());
     }
     return agents;
 }

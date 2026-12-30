@@ -1,6 +1,5 @@
 #pragma once
 
-#include <core/text/InlineString.h>
 #include <ecs/ComponentAnnotations.h>
 #include <ecs/EntityId.h>
 #include <gameplay_tags/GameplayTagId.h>
@@ -46,7 +45,7 @@ ObservationMemory
     SENCHA_OPTIONAL
     SENCHA_LABEL("Prefer")
     SENCHA_TOOLTIP("When memory is full, subjects carrying this gameplay tag, or one beneath it, are forgotten last.")
-    InlineString<64> Prefer{};
+    GameplayTagId Prefer{};
 
     std::uint32_t Count = 0;
     ObservationMemoryEntry Entries[kObservationMemoryCapacity]{};

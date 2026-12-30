@@ -145,6 +145,17 @@ namespace
         return shader == nullptr || !shader->PolishedFragmentSpirv.empty();
     }
 
+    MeshLayer LayerOf(ShaderPassId pass)
+    {
+        switch (pass)
+        {
+            case ShaderPassId::ForwardOpaque: return MeshLayer::Opaque;
+            case ShaderPassId::ForwardDecal: return MeshLayer::Decal;
+            case ShaderPassId::ForwardTransparent: return MeshLayer::Blended;
+        }
+        return MeshLayer::Opaque;
+    }
+
     const char* ShadedPipelineName(MeshLayer layer, std::size_t pipelineId)
     {
         static constexpr const char* kOpaque[kOpaquePipelineCount] = {
@@ -482,9 +493,7 @@ bool MeshForwardPass::EnsureOutlineMaskPipelines(const FrameContext& frame, std:
         frame.AttachmentFormats(),
         [&](std::size_t index) {
             GraphicsPipelineDesc desc = MakeMeshPipelineBase(shaders.OutlineMaskVertex, PipelineLayout);
-            std::erase_if(desc.VertexAttributes, [](const auto& attribute) {
-                return attribute.Location == 1 || attribute.Location >= 7;
-            });
+            std::erase_if(desc.VertexAttributes, [](const auto& attribute) { return attribute.Location >= 7; });
             desc.FragmentShader = shaders.OutlineMaskFragment;
             // Only the front-most surface writes: tested against the scene's depth,
             // with the scene's writes left as they are.
@@ -741,7 +750,7 @@ VkPipeline MeshForwardPass::SelectPipeline(const FrameContext& frame, const Mate
             .Get(DebugPipelineIndex(item.Pipeline));
 #endif
     if (DrawsWithMaterialShader(material, item))
-        if (const VkPipeline custom = MaterialShaderPipeline(frame, shaders, material.Shader, item, layer);
+        if (const VkPipeline custom = MaterialShaderPipeline(frame, shaders, material.Shader, item.Pipeline, variant, layer);
             custom != VK_NULL_HANDLE)
             return custom;
     LayerPipelines& pipelines = ShadedPipelines[variant.LightImages][variant.Reflections];
@@ -784,34 +793,53 @@ MeshForwardPass::MaterialShaderFamily* MeshForwardPass::MaterialFamilyOf(const M
 }
 
 VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
-                                                   MaterialShaderId id, const RenderQueueItem& item, MeshLayer layer)
+                                                   MaterialShaderId id, OpaquePipelineId pipelineId,
+                                                   MeshDrawVariant variant, MeshLayer layer)
 {
     MaterialShaderFamily* const known = MaterialFamilyOf(shaders, id);
     if (known == nullptr)
         return VK_NULL_HANDLE;
     MaterialShaderFamily& family = *known;
     const MaterialShaderType* const type = shaders.Get(id);
-    MeshDrawVariant variant = VariantOf(item);
     if (type->Reads.Mirrored && frame.MirroredBindless != UINT32_MAX)
         variant.Reflections = ReflectionSource::MirroredImage;
-    const ShaderHandle vertex = MaterialVertexStage(family, *type, variant.DrawnInPart);
-    const auto build = [&](std::size_t pipelineId) {
+    const MaterialPipelineKey key{ frame.AttachmentFormats(), layer, variant.DrawnInPart, variant.Reflections, pipelineId };
+    const VkPipeline pipeline = family.Pipelines.Ensure(key, [&]() -> VkPipeline {
+        const ShaderHandle vertex = MaterialVertexStage(family, *type, variant.DrawnInPart);
+        if (!EnsureStage(family.Fragment, type->FragmentSpirv, type->Name) || !vertex.IsValid())
+            return VK_NULL_HANDLE;
         return BuildNamed(*Pipelines, Device,
-                          MakeShadedPipeline(vertex, family.Fragment, PipelineLayout, frame, pipelineId, variant, layer),
+                          MakeShadedPipeline(vertex, family.Fragment, PipelineLayout, frame,
+                                             static_cast<std::size_t>(pipelineId), variant, layer),
                           type->Name.c_str());
-    };
-    LayerPipelines& pipelines = family.Pipelines[variant.Reflections];
-    const bool built = EnsureStage(family.Fragment, type->FragmentSpirv, type->Name) && vertex.IsValid()
-        && pipelines.Ensure(layer, variant.DrawnInPart, frame.AttachmentFormats(), build);
-    if (!built)
+    });
+    if (pipeline == VK_NULL_HANDLE)
     {
         family.Failed = true;
         if (Log != nullptr)
             Log->Error("Material shader '{}' did not build; its materials draw with the built-in shading",
                        type->Name);
-        return VK_NULL_HANDLE;
     }
-    return pipelines.Get(layer, variant.DrawnInPart, item.Pipeline);
+    return pipeline;
+}
+
+void MeshForwardPass::BuildNewMaterialShaders(const FrameContext& frame, const MaterialCache& materials)
+{
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+    if (ActiveDebugView != RenderDebugView::None)
+        return;
+#endif
+    const MaterialShadersBuilt wanted{ materials.Arrivals(), frame.AttachmentFormats(), ViewVariant.Reflections };
+    if (ActiveOutlineSlot != 0 || BuiltFor == wanted)
+        return;
+    materials.ForEach([&](const Material& material) {
+        const MaterialShaderType* const type = materials.Shaders().Get(material.Shader);
+        // One that reads the mirrored image takes another pipeline in the frames that draw that image.
+        if (type != nullptr && !type->Reads.Mirrored)
+            (void)MaterialShaderPipeline(frame, materials.Shaders(), material.Shader, SelectOpaquePipeline(material),
+                                         ViewVariant, LayerOf(ResolveMaterialPass(material)));
+    });
+    BuiltFor = wanted;
 }
 
 VkPipeline MeshForwardPass::SecondStagePipeline(const FrameContext& frame, SecondStage& stage,
@@ -820,22 +848,23 @@ VkPipeline MeshForwardPass::SecondStagePipeline(const FrameContext& frame, Secon
     if (stage.Failed)
         return VK_NULL_HANDLE;
     const MeshDrawVariant variant{ .DrawnInPart = VariantOf(item).DrawnInPart, .Reflections = ReflectionSource::Rooms };
-    const auto build = [&](std::size_t pipelineId) {
-        GraphicsPipelineDesc desc = MakeShadedPipeline(source.Vertex, stage.Fragment, PipelineLayout, frame, pipelineId,
-                                                       variant, source.Layer);
+    const MaterialPipelineKey key{ frame.AttachmentFormats(), source.Layer, variant.DrawnInPart, variant.Reflections,
+                                   item.Pipeline };
+    const VkPipeline pipeline = stage.Pipelines.Ensure(key, [&]() -> VkPipeline {
+        if (!EnsureStage(stage.Fragment, source.FragmentSpirv, source.Name) || !source.Vertex.IsValid())
+            return VK_NULL_HANDLE;
+        GraphicsPipelineDesc desc = MakeShadedPipeline(source.Vertex, stage.Fragment, PipelineLayout, frame,
+                                                       static_cast<std::size_t>(item.Pipeline), variant, source.Layer);
         source.AdjustState(desc);
         return BuildNamed(*Pipelines, Device, desc, std::string(source.Name).c_str());
-    };
-    const bool built = EnsureStage(stage.Fragment, source.FragmentSpirv, source.Name) && source.Vertex.IsValid()
-        && stage.Pipelines.Ensure(source.Layer, variant.DrawnInPart, frame.AttachmentFormats(), build);
-    if (!built)
+    });
+    if (pipeline == VK_NULL_HANDLE)
     {
         stage.Failed = true;
         if (Log != nullptr)
             Log->Error("A second stage of '{}' did not build; {}", source.Name, source.FailureConsequence);
-        return VK_NULL_HANDLE;
     }
-    return stage.Pipelines.Get(source.Layer, variant.DrawnInPart, item.Pipeline);
+    return pipeline;
 }
 
 VkPipeline MeshForwardPass::MirroredPipeline(const FrameContext& frame, const MaterialShaderCatalog& shaders,
@@ -906,6 +935,7 @@ void MeshForwardPass::ReleaseMaterialShaderFamilies()
             Shaders->Destroy(vertex);
     }
     MaterialShaderFamilies.clear();
+    BuiltFor = {};
 }
 
 std::optional<MeshForwardPass::ItemGeometry> MeshForwardPass::GeometryOf(const DrawContext& ctx,
@@ -1117,6 +1147,7 @@ MeshForwardPass::DrawStats MeshForwardPass::DrawOpaqueThenDecals(const FrameCont
         ViewUniformsByQueue.push_back(drawsAny ? UploadViewUniforms(frame, queue, ViewUniformsTag()) : std::nullopt);
         const SortedMeshLayer opaque = queue.Queue.SortedOpaque();
         DrawRuns(frame, queue, opaque, 0, opaque.Order.size(), ViewUniformsByQueue.back());
+        BuildNewMaterialShaders(frame, queue.Materials);
     }
     DrawDecalsOf(frame, queues);
     return FinishRecording();

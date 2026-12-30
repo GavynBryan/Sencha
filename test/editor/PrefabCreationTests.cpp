@@ -3,19 +3,21 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdint>
 #include <optional>
 #include <string>
 
-// What the "New from this" card asks for, before any file is made.
+// What the "New Prefab" card asks for, before any file is made.
 namespace
 {
 const std::string kGuard = "asset://prefabs/guard.sscene";
+constexpr std::uint64_t kLevel = 7;
 const std::string kBrain = "asset://data/combat/guard.sdata";
 const std::string kFeet = "asset://data/combat/feet.sdata";
 
 struct PrefabCreationTest : ::testing::Test
 {
-    PrefabCreationTest() { Card.Begin(kGuard, AssetId{ 0xa1 }, { { kBrain, AssetId{ 0xb2 }, true }, { kFeet, AssetId{ 0xc3 } } }); }
+    PrefabCreationTest() { Card.Begin(kGuard, AssetId{ 0xa1 }, { { kBrain, AssetId{ 0xb2 }, true }, { kFeet, AssetId{ 0xc3 } } }, kLevel); }
 
     std::optional<PrefabOrder> Made;
     std::string Refusal;
@@ -40,12 +42,12 @@ TEST_F(PrefabCreationTest, WhatComesAlongTakesThePrefabsNameInItsOwnFolder)
     EXPECT_EQ(Made->Along[0].To, "asset://data/combat/archer.sdata");
 }
 
-TEST_F(PrefabCreationTest, ItAsksAboutThePrefabItWasBegunFor)
+TEST_F(PrefabCreationTest, ItAsksOverTheSceneItWasBegunIn)
 {
-    EXPECT_TRUE(Card.IsAskingAbout(kGuard));
-    EXPECT_FALSE(Card.IsAskingAbout("asset://prefabs/other.sscene"));
+    EXPECT_TRUE(Card.IsAskingOver(kLevel));
+    EXPECT_FALSE(Card.IsAskingOver(kLevel + 1));
     Card.Cancel();
-    EXPECT_FALSE(Card.IsAskingAbout("")) << "an unsaved level is no prefab it could ask about";
+    EXPECT_FALSE(Card.IsAskingOver(kLevel));
 }
 
 TEST_F(PrefabCreationTest, TwoOfOneFolderDoNotTakeOneName)
@@ -77,7 +79,7 @@ TEST_F(PrefabCreationTest, WhyItWasNotMadeIsSaid)
 TEST_F(PrefabCreationTest, WhatComesAlongIsFirstAndFilesOfOneNameAreToldApart)
 {
     const std::string reactions = "asset://data/reactions/guard.sdata";
-    Card.Begin(kGuard, AssetId{ 0xa1 }, { { reactions, AssetId{ 0xd4 } }, { kBrain, AssetId{ 0xb2 }, true } });
+    Card.Begin(kGuard, AssetId{ 0xa1 }, { { reactions, AssetId{ 0xd4 } }, { kBrain, AssetId{ 0xb2 }, true } }, kLevel);
     const std::vector<PropertyNode> nodes = Card.Nodes();
     const PropertyNode* own = FindProperty(nodes, "own");
     ASSERT_NE(own, nullptr);

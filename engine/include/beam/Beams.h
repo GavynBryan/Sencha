@@ -1,13 +1,12 @@
 #pragma once
 
 #include <assets/data/DataAssetHandle.h>
+#include <core/assets/AssetRef.h>
 #include <ecs/EntityId.h>
 #include <ecs/LeaseOwner.h>
 #include <math/Vec.h>
 #include <presentation/EffectTiming.h>
 #include <presentation/PresentationOwner.h>
-#include <render/MaterialSetHandle.h>
-#include <render/static_mesh/StaticMeshHandle.h>
 #include <span/Span.h>
 
 #include <cstddef>
@@ -34,19 +33,25 @@ struct BeamSpec
     // Metres from the origin of a start that has no such socket; none, and it shows nothing there.
     std::optional<Vec3d> WithoutSocket{};
     SpanEnd To{};
-    StaticMeshHandle Mesh{};
-    MaterialSetHandle Materials{};
+    AssetRef Mesh{};
+    AssetRef Material{};
     // Metres across, for a mesh one metre across and one long.
     float Width = 0.0625f;
     // A particle effect held where it ends, for a held beam; none when invalid.
     DataAssetHandle EndEffect{};
+    // Its start stays in the world where it is first drawn, and does not follow the socket.
+    bool StartStays = false;
+    // Seconds, the last of its time, in which its start runs to its end.
+    float DrawIn = 0.0f;
 };
 
 enum class BeamResult : std::uint8_t
 {
     Shown,
-    // Nothing here presents: no attachments, so no beams.
+    // Nothing here presents: no attachments or no meshes, so no beams.
     NotPresenting,
+    // Its mesh or its material is not loaded.
+    NoMesh,
     // Its start or its socket is not there.
     NoStart,
     Full,
@@ -75,23 +80,32 @@ private:
         EntityId From{};
         EntityId Anchor{};
         EntityId Mesh{};
+        // What Mesh draws, as it was asked for.
+        AssetRef MeshAsked{};
+        AssetRef MaterialAsked{};
         // Where its end effect is held, mounted on the anchor so it goes where the
         // beam's start goes; none without one. It is the effect's holder too, so
         // ending one beam's effect never ends another's.
         EntityId End{};
+        SpanEnd To{};
         float Width = 0.0f;
+        float DrawIn = 0.0f;
+        bool StartStays = false;
+        // Where a start that stays was first drawn.
+        std::optional<Vec3d> StayedAt{};
         DataAssetHandle EndEffect{};
         EffectTiming Timing{};
     };
 
     BeamResult Start(World& world, const BeamSpec& spec, const EffectTiming& timing);
     BeamResult Change(World& world, Shown& shown, const BeamSpec& spec);
+    static BeamResult ChangeMesh(World& world, Shown& shown, const BeamSpec& spec);
     BeamResult Anchor(World& world, EntityId anchor, const BeamSpec& spec, const LeaseOwner& holder) const;
     void HoldEndEffect(World& world, Shown& shown, DataAssetHandle effect) const;
     [[nodiscard]] EntityId MountEnd(World& world, const Shown& shown) const;
     void End(World& world, const Shown& shown) const;
     bool Place(World& world, Shown& shown, const PresentationClock& now) const;
-    static void PlaceEnd(World& world, const Shown& shown, double presentationAlpha);
+    static void PlaceEnds(World& world, Shown& shown, float drawnIn, double presentationAlpha);
 
     PresentationWriterId Writer;
     std::vector<Shown> Beams;

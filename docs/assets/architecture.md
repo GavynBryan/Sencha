@@ -485,7 +485,7 @@ from a zone's asset manifest):
    is kept the same way by `LoadedLevel` until the level unloads. A replicated
    prefab is held with what it names from when it is first resolved until the process lets
    its content go (`NetPrefabSpawner`): one for each distinct prefab, however many
-   are spawned. `LoadSceneDependencies` is the same load, at once, for those two.
+   are spawned. Every prefab an ability names is resolved as content is mounted, so its first use loads nothing. `LoadSceneDependencies` is the same load, at once, for those two.
 
 `AssetPreload` is the per-request tracker that holds the scaffold handles until the zone takes them, and
 counts pending assets. `AssetInFlightTable` coalesces duplicate in-flight

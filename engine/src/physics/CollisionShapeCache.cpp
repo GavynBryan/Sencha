@@ -11,6 +11,20 @@
 
 #include <Jolt/Core/StreamWrapper.h>
 
+namespace
+{
+CollisionShapeCache::MeshBuild BuiltFrom(CollisionShapeCacheImpl& shapes, JPH::MeshShapeSettings& settings)
+{
+    settings.mPerTriangleUserData = true;
+    if (settings.mIndexedTriangles.empty())
+        return { .Status = CollisionShapeCache::MeshBuildStatus::NoTriangles };
+    const JPH::Shape::ShapeResult result = settings.Create();
+    if (result.HasError() || !result.IsValid())
+        return {};
+    return { .Shape = shapes.Add(result.Get()), .Status = CollisionShapeCache::MeshBuildStatus::Built };
+}
+} // namespace
+
 CollisionShapeCache::CollisionShapeCache()
     : Impl(std::make_unique<CollisionShapeCacheImpl>())
 {
@@ -69,14 +83,24 @@ CollisionShapeCache::MeshBuild CollisionShapeCache::BuildMesh(std::span<const Ve
     // Triangles clipped at run time meet only to within rounding.
     constexpr float kShareWithin = 1e-4f;
     JPH::MeshShapeSettings settings = TriangleMeshSettings(soup, kShareWithin);
-    settings.mPerTriangleUserData = true;
     settings.mMaterials = materials.List();
-    if (settings.mIndexedTriangles.empty())
-        return MeshBuild{ .Status = MeshBuildStatus::NoTriangles };
-    const JPH::Shape::ShapeResult result = settings.Create();
-    if (result.HasError() || !result.IsValid())
-        return MeshBuild{};
-    return MeshBuild{ .Shape = Impl->Add(result.Get()), .Status = MeshBuildStatus::Built };
+    return BuiltFrom(*Impl, settings);
+}
+
+CollisionShapeCache::MeshBuild CollisionShapeCache::BuildMesh(const IndexedTriangles& triangles)
+{
+    EnsureJoltRegistered();
+    JPH::VertexList points;
+    points.reserve(triangles.Points.size());
+    for (const Vec3d& point : triangles.Points)
+        points.emplace_back(point.X, point.Y, point.Z);
+    JPH::IndexedTriangleList faces;
+    faces.reserve(triangles.Indices.size() / 3);
+    for (std::size_t first = 0; first + 2 < triangles.Indices.size(); first += 3)
+        faces.emplace_back(triangles.Indices[first], triangles.Indices[first + 1], triangles.Indices[first + 2], 0,
+                           static_cast<JPH::uint32>(first / 3));
+    JPH::MeshShapeSettings settings(std::move(points), std::move(faces)); // drops degenerate triangles
+    return BuiltFrom(*Impl, settings);
 }
 
 void CollisionShapeCache::Release(CollisionShapeHandle handle)

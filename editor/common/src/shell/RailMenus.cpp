@@ -4,9 +4,9 @@
 #include "actions/ActionContext.h"
 #include "icons/IconNames.h"
 #include "presenters/RowControls.h"
+#include "presenters/VerbChoiceRows.h"
 #include "problems/ProblemList.h"
 #include "shell/SurfacePlacement.h"
-#include "text/TextFilterMatch.h"
 #include "ui/DocumentLengths.h"
 #include "ui/ScreenModel.h"
 #include "workspaces/IWorkspace.h"
@@ -23,8 +23,6 @@
 
 namespace
 {
-// Choices beyond this many are worth narrowing by typing.
-constexpr std::size_t kChoicesUnfiltered = 6;
 // How far a popover stays from its instrument and the window's edges, in pixels.
 constexpr float kPopoverGap = 4.0f;
 constexpr float kPopoverMargin = 8.0f;
@@ -59,6 +57,7 @@ void RailMenus::Declare(ScreenModel& model)
     Rises = model.Property("popover_rises", UiValue(false));
     Top = model.Property("popover_top", UiValue(std::string("auto")));
     Filters = model.Property("popover_filters", UiValue(false));
+    FilterHint = model.Property("popover_filter_hint", UiValue(std::string{}));
     Tallest = model.Property("popover_tallest", UiValue(std::string("none")));
     Entries = model.Rows("entries");
     PopoverAction = model.Action("shell_popover");
@@ -225,23 +224,6 @@ std::vector<UiRow> RailMenus::ProblemEntries() const
     return rows;
 }
 
-std::vector<UiRow> RailMenus::ChoiceEntries() const
-{
-    std::vector<UiRow> rows;
-    const std::vector<std::string>& choices = Choosing.Choices;
-    for (std::size_t i = 0; i < choices.size(); ++i)
-    {
-        const std::string& choice = choices[i];
-        if (!TextFilterMatch(choice, ChoicesFilter))
-            continue;
-        UiRow entry{ choice.empty() ? std::string("None") : choice, "",
-                     i < Choosing.ChoiceNotes.size() ? Choosing.ChoiceNotes[i] : std::string{} };
-        entry.Key = i < Choosing.ChoiceKeys.size() ? Choosing.ChoiceKeys[i] : choice;
-        rows.push_back(std::move(entry));
-    }
-    return rows;
-}
-
 void RailMenus::Publish()
 {
     std::string anchor;
@@ -254,15 +236,16 @@ void RailMenus::Publish()
     case Popover::Problems: anchor = "problems";             entries = ProblemEntries();           break;
     case Popover::Choices:
         anchor = std::format("{}_row_{}", SheetName(ChoicesAt.Sheet), ChoicesAt.Row);
-        entries = ChoiceEntries();
+        entries = VerbChoiceRows(Choosing, ChoicesFilter);
         break;
     case Popover::Color:
     case Popover::None:     break;
     }
     UiService& ui = Host.Ui;
     (void)ui.SetValue(Screen, PopoverName, UiValue(Name()));
-    (void)ui.SetValue(Screen, Filters,
-                      UiValue(Shown == Popover::Choices && Choosing.Choices.size() > kChoicesUnfiltered));
+    const bool choosing = Shown == Popover::Choices;
+    (void)ui.SetValue(Screen, Filters, UiValue(choosing && IsTypedInto(Choosing)));
+    (void)ui.SetValue(Screen, FilterHint, UiValue(std::string(TypingHint(Choosing))));
     Place(anchor);
     (void)ui.SetRows(Screen, Entries, entries);
 }

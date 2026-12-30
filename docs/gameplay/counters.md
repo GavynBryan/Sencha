@@ -70,7 +70,7 @@ invalid holder is the world's too.
 A counter placed in a scene is `"Counter": { "name": "boss.warden.defeated",
 "value": 1 }`; `value` may be left out and reads as 0, and a name the content
 does not declare refuses the scene. Kyusu's inspector shows a placed counter's
-name as a choice of declared tags and its value as a number; renaming one there
+name as a choice of tags, or a new one, and its value as a number; renaming one there
 keys it under its new name, and undoing puts it back under the old.
 
 ## Native code

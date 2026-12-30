@@ -386,6 +386,27 @@ TEST(AnimFlow, ASupersedingRequestContinuesTheSameRowAndRestartsAnother)
     EXPECT_EQ(superseded->Reason, AnimChangeReason::RequestSuperseded);
 }
 
+TEST(AnimFlow, OneThatRestartsOnRepeatGoesBackToItsFirstSection)
+{
+    ReloadFlowFixture fx(CountedLoopFlow(), "cancel_section", {}, R"(, "on_repeat": "restart")");
+    (void)fx.Start(3);
+    fx.TickTo(20);
+    ASSERT_EQ(fx.SectionName(), "Anim.Reload.Insert");
+
+    const AnimRequestResult again = fx.Reload(1);
+    ASSERT_EQ(again.Status, AnimRequestStatus::Superseded);
+    fx.TickTo(21);
+    EXPECT_EQ(fx.SectionName(), "Anim.Reload.Open");
+    EXPECT_EQ(fx.Flow().SectionStartTick, 21u);
+    EXPECT_EQ(fx.Playing(fx.Entity).Request, again.Id);
+
+    // Open for 15 ticks and one insert of 30: the count is the new request's.
+    fx.TickTo(36);
+    EXPECT_EQ(fx.SectionName(), "Anim.Reload.Insert");
+    fx.TickTo(66);
+    EXPECT_EQ(fx.SectionName(), "Anim.Reload.Close");
+}
+
 // A slot section resolves its slot when it is entered and keeps that clip for
 // the section; the next pass through it resolves again.
 TEST(AnimFlow, ASlotSectionResolvesOnEntry)

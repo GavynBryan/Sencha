@@ -57,7 +57,6 @@ namespace
         static void RegisterViewing(World& world)
         {
             world.RegisterComponent<SkinnedMeshComponent>();
-            world.RegisterComponent<InheritsPresentationOffset>();
             world.RegisterComponent<CameraSubject>();
             world.RegisterComponent<CameraExclusion>();
             world.RegisterComponent<EquipmentState>();

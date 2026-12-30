@@ -4999,6 +4999,63 @@ frame is now a held or placed instance, as before, or a transient one whose `Par
 play while its rig lacks the socket. `vfx.emit_on` takes `color` last, as the other two do. No save, wire, scene or cooked
 format changes.
 
+## v289
+
+**A rigid body falls by its own gravity frame.** `BodyDesc` gains `Up`, before `GravityScale`.
+`PhysicsWorld::SetBodyGravity(id, scale, up)` replaces `SetGravityScale`, and `GetUp`, `GetFallAcceleration` and
+`OwnUpCount` are new. A body with a `GravityFrame`, or whose root has one, falls along that frame's up
+([rigid-bodies.md](../physics/rigid-bodies.md)), and a link that carries gravity gives one to a body that goes through.
+`RigidRelocation::PoseMapping` may be given with `GravityCarriedBy`, turned as `Mapping` is.
+
+A body in fluid is lifted by its gravity scale, where it was by the square of it. So one with a scale of 0.5 or 2 floats
+as high as one with 1, and one with a scale below zero, which falls up, is pressed down. `vehicle.lean` and
+`vehicle.flip_upright` go by the vehicle's own up. No save, wire, scene or cooked format changes.
+
+## v290
+
+`ObservationSharing::Group` and `ObservationMemory::Prefer` are `GameplayTagId`, not text. Scenes keep the same
+text, but one that names a tag nothing declares in either is refused, as with any other tag field; it used to do nothing.
+`NamedIdVocabulary` gained `Keep`, last.
+
+## v291
+
+**What a first use waited for is ready before it.** `NetPrefabSpawner::PrepareAhead` makes a prefab resident, and the
+host calls it for every prefab an ability names. A material's own shader builds only the pipelines its surfaces are
+drawn with (`OnDemandPipelines`), when the material comes and not when it is first in view.
+`INetPrefabSpawner::RootComponent` answers a pointer into the prefab's root, which is read once and again after a
+reload.
+
+A solid patch's shape is a `FluidSolidSlab`, whose points are shared; `FluidSolidTriangles` is gone.
+`CollisionShapeCache::BuildMesh` also takes triangles that share points. `BeamSpec` names its mesh and its material
+instead of holding them, so a held beam looks them up only when they change.
+
+No wire, save or cooked format changes.
+
+## v292
+
+**A projectile can be seen to leave its launcher's muzzle.** `Projectile` gains `muzzle_socket` and `joins_path_within`,
+both optional in a scene, and `ProjectileMuzzleSystem` draws children that inherit the root's `PresentationOffset` from
+that socket until the shot has joined its path ([projectiles.md](../gameplay/projectiles.md), "Leaving the muzzle").
+`ProjectileMuzzle` is this machine's own and neither saved nor sent.
+
+**An ability binding can listen back for a press nothing answered.** A binding gains `buffer_ticks`
+([abilitykit.md](../gameplay/abilitykit.md), "A press that waits"), and the waiting presses are in the new
+`AbilityPressBuffer`, neither saved nor sent. `AbilityPredictionJournal::Track` takes the last tick a guessed start could
+begin on. `SetPresentationOffset` is one function for the camera's targets and shots.
+
+**A one-shot asked for again can start over.** An animation behavior gains `on_repeat`, `continue` unless authored
+([animation.md](../gameplay/animation.md), "Content resolution"). It is part of a rig's timing identity.
+
+**A shot can be placed in its spread, and a beam can stay where it was fired.** `projectile.launch` takes `across` last
+([projectiles.md](../gameplay/projectiles.md), "Launching one"). `vfx.beam` takes `start_stays` and `draw_in` last, and
+`BeamSpec` gains both ([beams.md](../gameplay/beams.md)). `TurnedRight` (`controller/Aim.h`) is new.
+
+**A mesh's materials can change over some time.** `MaterialFade` and `MaterialBetween` (`render/MaterialFade.h`,
+[material-fades.md](../renderer/material-fades.md)) are new, over `MaterialCache::Change`, which gives a resident
+material another value.
+
+No save, wire or cooked format version changes: a grant entry writes its window only when it has one.
+
 ## ABI next
 
 **A worn item can be seen from inside its wearer's body.** An item's `equip.view_model` names a `view.model` data asset

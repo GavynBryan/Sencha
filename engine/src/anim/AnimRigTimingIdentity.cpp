@@ -152,6 +152,7 @@ std::uint64_t AnimRigTimingIdentity(const AnimBoundRig& rig, const AnimationClip
         h.Plain(behavior.Policy.Latch.OnInterrupt);
         h.Plain(behavior.Policy.Latch.OnRequestCancel);
         h.Plain(behavior.Policy.LateJoin);
+        h.Plain(behavior.Policy.OnRepeat);
         h.Plain(behavior.Policy.Rate);
         h.Plain(behavior.Policy.StartSeconds);
         h.Plain(behavior.PhaseFactSlot);

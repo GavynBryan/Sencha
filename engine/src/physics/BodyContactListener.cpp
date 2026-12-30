@@ -216,12 +216,24 @@ void BodyContactListener::OnContactAdded(const JPH::Body& body1, const JPH::Body
                                          const JPH::ContactManifold& manifold, JPH::ContactSettings& settings)
 {
     Gather(body1, body2, manifold, settings);
+    TakeGravityOutOfBounce(body1, body2, manifold, settings);
 }
 
 void BodyContactListener::OnContactPersisted(const JPH::Body& body1, const JPH::Body& body2,
                                              const JPH::ContactManifold& manifold, JPH::ContactSettings& settings)
 {
     Gather(body1, body2, manifold, settings);
+    TakeGravityOutOfBounce(body1, body2, manifold, settings);
+}
+
+// After Gather: the impulse it reports is estimated from the authored restitution, whichever way a body falls.
+void BodyContactListener::TakeGravityOutOfBounce(const JPH::Body& body1, const JPH::Body& body2,
+                                                 const JPH::ContactManifold& manifold,
+                                                 JPH::ContactSettings& settings) const
+{
+    if (!settings.mIsSensor && settings.mCombinedRestitution > 0.0f)
+        settings.mCombinedRestitution =
+            World.Gravities.RestitutionOf(body1, body2, manifold, settings.mCombinedRestitution, StepSeconds);
 }
 
 // Began and Persisted are decided here from Touching, not by which callback ran: the

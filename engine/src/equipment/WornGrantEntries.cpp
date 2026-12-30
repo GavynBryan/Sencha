@@ -27,6 +27,7 @@ namespace
         lay(binding.WhenBlocked, over.WhenBlocked);
         lay(binding.Context, over.Context);
         lay(binding.OnInterrupt, over.OnInterrupt);
+        lay(binding.BufferTicks, over.BufferTicks);
     }
 
     struct WornGrantDeclarations
