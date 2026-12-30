@@ -26,6 +26,9 @@ struct AnimationBindingView
 [[nodiscard]] std::vector<AnimationBindingView> DescribeAnimationBindings(const AnimBoundRig& rig,
                                                                          const VerbRegistry& verbs);
 
+// Not so for the entity that plays the animation, which the runtime fills.
+[[nodiscard]] bool IsSuppliedByAnEvent(const VerbCompiledInput& input);
+
 struct AnimationEventInputCheck
 {
     std::string Input;
@@ -35,11 +38,11 @@ struct AnimationEventInputCheck
 };
 
 // Uses the rig binding's own conversion, so an accepted value is one the runtime
-// accepts. One entry per binding input, then one per unexpected event value.
+// accepts. One entry per input an event supplies, then one per unexpected event value.
 [[nodiscard]] std::vector<AnimationEventInputCheck> CheckAnimationEventInputs(
     const AnimationClipEvent& event, const CompiledVerbBinding& binding, const VerbBindingEnvironment& environment);
 
-// Every verb argument becomes an input of the same name.
+// An entity argument is the entity that plays the animation. Every other becomes an input of the same name.
 [[nodiscard]] JsonValue MakeAnimationBindingRecord(std::string_view key, const VerbDefinition& verb);
 
 // False when the key is already declared.

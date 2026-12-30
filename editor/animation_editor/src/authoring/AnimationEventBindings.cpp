@@ -38,6 +38,8 @@ std::vector<AnimationEventInputCheck> CheckAnimationEventInputs(const AnimationC
     std::vector<AnimationEventInputCheck> checks;
     for (const VerbCompiledInput& input : binding.Inputs)
     {
+        if (!IsSuppliedByAnEvent(input))
+            continue;
         AnimationEventInputCheck check;
         check.Input = input.Name;
         const auto supplied = std::ranges::find(event.Inputs, input.Name, &VerbBindingArgument::Key);
@@ -58,30 +60,38 @@ std::vector<AnimationEventInputCheck> CheckAnimationEventInputs(const AnimationC
     for (const VerbBindingArgument& supplied : event.Inputs)
     {
         const bool taken = std::ranges::any_of(binding.Inputs, [&supplied](const VerbCompiledInput& input) {
-            return input.Name == supplied.Key;
+            return IsSuppliedByAnEvent(input) && input.Name == supplied.Key;
         });
         if (!taken)
             checks.push_back(AnimationEventInputCheck{ supplied.Key, true, false,
-                                                       "The binding takes no input by this name." });
+                                                       "The binding takes no input by this name from an event." });
     }
     return checks;
 }
 
+bool IsSuppliedByAnEvent(const VerbCompiledInput& input)
+{
+    return input.Name != kAnimSelfInput;
+}
+
 JsonValue MakeAnimationBindingRecord(std::string_view key, const VerbDefinition& verb)
 {
-    JsonValue::Array inputs;
+    std::vector<std::string> inputs;
     JsonValue::Object arguments;
     for (const DataFieldSchema& argument : verb.Arguments.Children)
     {
-        inputs.emplace_back(argument.Key);
+        const bool isEntity = UnwrapDataField(argument).Kind == DataFieldKind::Entity;
+        const std::string input = isEntity ? std::string(kAnimSelfInput) : argument.Key;
+        if (std::ranges::find(inputs, input) == inputs.end())
+            inputs.push_back(input);
         JsonValue::Object source;
-        source.emplace_back("input", JsonValue(argument.Key));
+        source.emplace_back("input", JsonValue(input));
         arguments.emplace_back(argument.Key, JsonValue(std::move(source)));
     }
     JsonValue::Object record;
     record.emplace_back("key", JsonValue(std::string(key)));
     record.emplace_back("verb", JsonValue(verb.Name));
-    record.emplace_back("inputs", JsonValue(std::move(inputs)));
+    record.emplace_back("inputs", JsonValue(JsonValue::Array(inputs.begin(), inputs.end())));
     record.emplace_back("arguments", JsonValue(std::move(arguments)));
     return JsonValue(std::move(record));
 }

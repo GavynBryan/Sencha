@@ -325,6 +325,14 @@ void DrainAnimEvents(World& world, const AnimPendingEvents& pending, VerbDispatc
 
 namespace
 {
+std::vector<AuthoredValue> InputsFrom(const AnimBoundEvent& event, EntityId self)
+{
+    std::vector<AuthoredValue> inputs = event.Inputs;
+    if (event.SelfInput)
+        inputs[*event.SelfInput] = AuthoredValue::Entity(self);
+    return inputs;
+}
+
 void Drain(World& world, std::span<const AnimPendingEvent> pending, VerbDispatcher* dispatcher)
 {
     AnimRigBindings* bindings = world.TryGetResource<AnimRigBindings>();
@@ -399,7 +407,7 @@ void Drain(World& world, std::span<const AnimPendingEvent> pending, VerbDispatch
             source.Scope = event.Scope;
             // Gameplay events fire on the authority alone; cosmetic ones on every machine that poses.
             source.RelayToPeers = event.Scope == AuthoredScope::Gameplay;
-            admission = AnswerOf(dispatcher->Invoke(*binding, event.Inputs, source));
+            admission = AnswerOf(dispatcher->Invoke(*binding, InputsFrom(event, record.Producer), source));
         }
         Record(log, record.Tick, record.Layer, layer, event, AnimEventOutcome::Fired, admission, record.Kind,
                SectionOf(record));

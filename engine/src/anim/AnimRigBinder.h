@@ -12,6 +12,7 @@
 #include <vector>
 
 class GameplayTagRegistry;
+struct VerbBindingEnvironment;
 
 // Binds one rig into one World. Each part binds in its own file and reports
 // through here, so every problem is located the same way.
@@ -98,6 +99,15 @@ struct AnimRigBinder
     [[nodiscard]] int FindOrAddClipContent(const std::string& path);
     // After slot maps, which decide the content whose events are bound.
     void BindEvents(const AnimRigData& rig);
+    [[nodiscard]] AnimBoundEvent BindClipEvent(const AnimationClipEvent& event,
+                                               const VerbBindingEnvironment& environment, const std::string& asset,
+                                               const std::string& field);
+    // These two are false for an input that nothing can fill, having said why.
+    [[nodiscard]] bool BindClipInput(const AnimationClipEvent& event, const VerbCompiledInput& input, std::size_t slot,
+                                     const VerbBindingEnvironment& environment, const std::string& asset,
+                                     const std::string& field, AnimBoundEvent& bound);
+    [[nodiscard]] bool BindSelf(const VerbCompiledInput& input, std::size_t slot, const std::string& asset,
+                                const std::string& field, AnimBoundEvent& event);
     // A mix plays its heaviest sample's marks, so its samples share one gameplay track:
     // which sample is heaviest must never decide what gameplay hears.
     void ValidateBlendspaceGameplayEvents();
