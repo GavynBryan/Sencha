@@ -19,3 +19,13 @@ std::optional<float> AttributeQueries::Fraction(EntityId target, std::string_vie
     const float most = held->GetCurrent(bound);
     return most > 0.0f ? std::clamp(held->GetCurrent(value) / most, 0.0f, 1.0f) : 0.0f;
 }
+
+std::optional<float> AttributeQueries::Value(EntityId target, std::string_view attribute) const
+{
+    const AttributeRegistry* registry = Entities.TryGetResource<AttributeRegistry>();
+    const AttributeSet* held = Entities.TryGetIfRegistered<AttributeSet>(target);
+    if (registry == nullptr || held == nullptr)
+        return std::nullopt;
+    const AttributeId value = registry->FindAttribute(attribute);
+    return held->Has(value) ? std::optional<float>(held->GetCurrent(value)) : std::nullopt;
+}

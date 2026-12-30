@@ -95,6 +95,8 @@ private:
                                       const ItemDefinition& item);
 
 [[nodiscard]] bool EquipRequirementMet(const World& world, EntityId wearer, const ItemDefinition& item);
+// Whether the wearer meets a mode's requirement, so it may be selected.
+[[nodiscard]] bool ItemModeAllowed(const World& world, EntityId wearer, const ItemMode& mode);
 [[nodiscard]] bool EquipmentWearerLocked(const World& world, EntityId wearer);
 [[nodiscard]] bool EquipmentRecordLocked(const World& world, EntityId wearer, const EquipmentRecord& record);
 

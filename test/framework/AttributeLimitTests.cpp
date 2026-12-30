@@ -647,3 +647,18 @@ TEST_F(AttributeLimits, AnAttributesFractionIsItsShareOfWhatBoundsIt)
     EXPECT_FALSE(queries.Fraction(actor, "Health").has_value()) << "it does not carry its bound";
     EXPECT_FALSE(queries.Fraction(world.CreateEntity(), "Health").has_value());
 }
+
+TEST_F(AttributeLimits, AnAttributesValueIsItsCurrentWithItsLastingEffects)
+{
+    const AttributeQueries queries(world);
+    const EntityId actor = Actor(30.0f, 120.0f);
+    EXPECT_FLOAT_EQ(queries.Value(actor, "Health").value_or(-1.0f), 30.0f);
+    Hit(actor, Lasting("Boost", { { maximum, ModifierOp::Override, 150.0f } }));
+    (void)Tick();
+    EXPECT_FLOAT_EQ(queries.Value(actor, "MaxHealth").value_or(-1.0f), 150.0f) << "not its base, 120";
+
+    EXPECT_FALSE(queries.Value(actor, "Helath").has_value());
+    (void)Set(actor).Remove(maximum);
+    EXPECT_FALSE(queries.Value(actor, "MaxHealth").has_value()) << "it does not carry it";
+    EXPECT_FALSE(queries.Value(world.CreateEntity(), "Health").has_value());
+}

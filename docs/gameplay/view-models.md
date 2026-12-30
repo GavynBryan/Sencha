@@ -61,8 +61,9 @@ raised already dressed for the mode its item is in, with no fade. When the
 record's mode changes, it fades to that mode's materials over `mode_fade`, or to
 the model's own for a mode it does not name. Only the fade's materials change:
 the entity, its rig and anything a game laid on it, such as a mesh sweep, stay.
-`ViewModelShown(world).ModeShare` says how far the last change has gone, 0 to 1,
-so whatever else a game changes with the mode can keep pace with it. Every
+`ViewModelShown(world).Mode` names the mode it is dressed for, from the moment
+its fade starts, and `ModeShare` says how far that change has gone, 0 to 1, so
+whatever else a game changes with the mode can keep pace with it. Every
 mode's materials are held while the model is shown, so a change never waits for
 one to load.
 
@@ -104,7 +105,7 @@ simulation. An aim or a launch point comes from the body.
 ## Drawing it apart
 
 `ViewModelShown(world)` gives the model being shown, its holder, its camera, its
-item and how far its mode's fade has gone, with no entity when nothing is shown. A pass that draws the view model
+item, its mode and how far its mode's fade has gone, with no entity when nothing is shown. A pass that draws the view model
 apart from the world, with its own field of view and never cut by a wall, takes
 the entity from there rather than from a game's tag. Until such a pass exists
 it is drawn with the world's other meshes.

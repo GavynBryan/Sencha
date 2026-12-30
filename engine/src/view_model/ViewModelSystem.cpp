@@ -150,10 +150,13 @@ ViewModelSystem::Wanted ViewModelSystem::Want(const World& world) const
         if (!definition->ShownSeated && SeatOf(world, holder).IsValid())
             return {};
         const ItemMode* mode = ItemModeOf(*item, record.Mode);
-        return { .Shown = { .Entity = {}, .Holder = holder, .Camera = camera, .Item = record.Definition },
+        return { .Shown = { .Entity = {},
+                            .Holder = holder,
+                            .Camera = camera,
+                            .Item = record.Definition,
+                            .Mode = mode != nullptr ? mode->Key : std::string{} },
                  .Model = model,
-                 .Definition = definition,
-                 .Mode = mode != nullptr ? std::string_view(mode->Key) : std::string_view{} };
+                 .Definition = definition };
     }
     return {};
 }
@@ -174,10 +177,9 @@ void ViewModelSystem::Show(World& world, const Wanted& wanted)
     if (LeaseMesh(world, AssetRef{ .Type = AssetType::SkinnedMesh, .Path = definition.Mesh }, {}, drawn)
             != LeasedMeshResult::Leased
         || !LeaseDressing(world, definition, Dressing)
-        || !LeaseMaterials(world, MaterialRefs(definition.MaterialsIn(wanted.Mode)), dressed))
+        || !LeaseMaterials(world, MaterialRefs(definition.MaterialsIn(wanted.Shown.Mode)), dressed))
         return;
     Fade.emplace(*Materials, *Sets, HandlesOf(dressed));
-    DressedFor = wanted.Mode;
     const DataAssetHandle rig = definition.Rig.empty() ? DataAssetHandle{} : Data->Find(definition.Rig);
     ShownViewModel shown = wanted.Shown;
     shown.Entity = CreateModel(world, shown, drawn.SkinnedHandle(), Fade->Set(), rig);
@@ -196,7 +198,6 @@ void ViewModelSystem::Hide(World& world)
     world.SetResource(ShownViewModel{});
     Model = {};
     Dressing.clear();
-    DressedFor.clear();
     if (const BodyStandIn* standIn = world.IsAlive(was.Holder) ? world.TryGet<BodyStandIn>(was.Holder) : nullptr;
         standIn != nullptr && standIn->Entity == was.Entity)
         world.RemoveComponent<BodyStandIn>(was.Holder);
@@ -209,14 +210,15 @@ void ViewModelSystem::Hide(World& world)
 void ViewModelSystem::Dress(World& world, const Wanted& wanted, float seconds)
 {
     std::vector<AssetLease> target;
-    if (wanted.Mode != DressedFor
-        && LeaseMaterials(world, MaterialRefs(wanted.Definition->MaterialsIn(wanted.Mode)), target))
+    ShownViewModel& shown = world.GetResource<ShownViewModel>();
+    if (wanted.Shown.Mode != shown.Mode
+        && LeaseMaterials(world, MaterialRefs(wanted.Definition->MaterialsIn(wanted.Shown.Mode)), target))
     {
         Fade->To(HandlesOf(target), wanted.Definition->ModeFade);
-        DressedFor = wanted.Mode;
+        shown.Mode = wanted.Shown.Mode;
     }
     Fade->Advance(seconds);
-    world.GetResource<ShownViewModel>().ModeShare = Fade->Share();
+    shown.ModeShare = Fade->Share();
 }
 
 // Kept in the camera's partition, and held as the player's setting says.

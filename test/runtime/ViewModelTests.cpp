@@ -319,6 +319,7 @@ TEST(ViewModel, AModeIsDressedAtOnceWhenRaisedAndFadedToInPlace)
     ASSERT_TRUE(model.IsValid());
     EXPECT_EQ(fx.Drawn(), ice.BaseColor) << "raised already in its mode, with no fade";
     EXPECT_EQ(ViewModelShown(fx.Entities).ModeShare, 1.0f);
+    EXPECT_EQ(ViewModelShown(fx.Entities).Mode, "ice");
     const MaterialSetHandle set = fx.Entities.TryGet<SkinnedMeshComponent>(model)->Materials;
 
     fx.Wear({ rifle }, NameWireKey("plain"));
@@ -326,6 +327,7 @@ TEST(ViewModel, AModeIsDressedAtOnceWhenRaisedAndFadedToInPlace)
     EXPECT_EQ(fx.Shown(), model) << "a mode is changed in place, so what else the entity holds stays";
     EXPECT_EQ(fx.Entities.TryGet<SkinnedMeshComponent>(model)->Materials, set);
     const float share = ViewModelShown(fx.Entities).ModeShare;
+    EXPECT_EQ(ViewModelShown(fx.Entities).Mode, "plain") << "named as its fade starts";
     EXPECT_GT(share, 0.0f);
     EXPECT_LT(share, 1.0f);
     EXPECT_GT(fx.Drawn().X, 0.0f) << "on its way to the model's own";

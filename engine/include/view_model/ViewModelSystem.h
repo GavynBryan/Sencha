@@ -36,6 +36,8 @@ struct ShownViewModel
     EntityId Holder;
     EntityId Camera;
     ItemId Item;
+    // The key of the mode it is dressed for; empty for an item without modes.
+    std::string Mode;
     // How far it has gone from its last mode's materials to this one's, 0..1, for whatever else changes with them.
     float ModeShare = 1.0f;
 };
@@ -72,8 +74,6 @@ private:
         ShownViewModel Shown;
         DataAssetHandle Model;
         const ViewModelDefinition* Definition = nullptr;
-        // The key of the mode its item is in; empty for an item without modes.
-        std::string_view Mode;
     };
 
     [[nodiscard]] Wanted Want(const World& world) const;
@@ -92,7 +92,6 @@ private:
     std::optional<MaterialFade> Fade;
     // Every material it is drawn with in any mode, held while it is shown so a change of mode finds them resident.
     std::vector<AssetLease> Dressing;
-    std::string DressedFor;
 };
 
 // The placement setting, archived with the player's settings; once per registry.

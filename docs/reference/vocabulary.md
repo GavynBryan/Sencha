@@ -99,6 +99,7 @@ A `held vector3` is a place somebody holds: what takes it finds which side of a 
 | Query | Arguments | Result | Description |
 |---|---|---|---|
 | `attribute.fraction` | `target: entity`<br>`attribute: string` | `float` | An attribute as a share, 0 to 1, of the attribute declared to bound it, as Health is of MaxHealth; unavailable without both. |
+| `attribute.value` | `target: entity`<br>`attribute: string` | `float` | An attribute's current value, its lasting effects included; unavailable where the target holds no such attribute. |
 | `carry.body` | `carrier: entity` | `entity` | What the carrier carries; unavailable when that is nothing. |
 | `carry.carrying` | `carrier: entity` | `bool` | Whether the carrier carries anything. |
 | `claims.count` | `group: tag`<br>`claim: tag` | `int` | How many places in a group's claim are held. |

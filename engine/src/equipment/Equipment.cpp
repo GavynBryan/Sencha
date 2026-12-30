@@ -155,15 +155,15 @@ namespace
             return EquipmentRefusal::TagRoom;
         return EquipmentRefusal::None;
     }
+}
 
-    bool ModeAllowed(const World& world, EntityId wearer, const ItemMode& mode)
-    {
-        if (!mode.HasRequire)
-            return true;
-        const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
-        const GameplayTagContainer* held = world.IsAlive(wearer) ? world.TryGet<GameplayTagContainer>(wearer) : nullptr;
-        return tags != nullptr && mode.Require.Matches(held != nullptr ? *held : GameplayTagContainer{}, *tags);
-    }
+bool ItemModeAllowed(const World& world, EntityId wearer, const ItemMode& mode)
+{
+    if (!mode.HasRequire)
+        return true;
+    const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
+    const GameplayTagContainer* held = world.IsAlive(wearer) ? world.TryGet<GameplayTagContainer>(wearer) : nullptr;
+    return tags != nullptr && mode.Require.Matches(held != nullptr ? *held : GameplayTagContainer{}, *tags);
 }
 
 EquipmentRefusal ResolveEquipmentSlots(const World& world, const EquipmentLayout& layout,
@@ -572,7 +572,8 @@ void FallBackToAllowedModes(World& world, EntityId wearer)
         const EquipmentRecord& record = EquipmentRecordsOf(world, wearer)[i];
         const ItemDefinition* item = record.Mode != 0 ? FindItemDefinition(world, record.Definition) : nullptr;
         const ItemMode* mode = item != nullptr ? ItemModeOf(*item, record.Mode) : nullptr;
-        if (item == nullptr || (mode != nullptr && mode->WireKey == record.Mode && ModeAllowed(world, wearer, *mode)))
+        if (item == nullptr
+            || (mode != nullptr && mode->WireKey == record.Mode && ItemModeAllowed(world, wearer, *mode)))
             continue;
         EquipmentRecord& fallen = EditEquipmentRecords(world, wearer)[i];
         fallen.Mode = 0;
@@ -594,7 +595,7 @@ EquipmentResult Equipment::SelectMode(EntityId wearer, std::uint32_t key, std::s
     const ItemMode* mode = item != nullptr ? ItemModeNamed(*item, name) : nullptr;
     if (mode == nullptr || layout == nullptr || record.Primary >= layout->Slots.size())
         return Refused(EquipmentRefusal::Missing);
-    if (!ModeAllowed(world, wearer, *mode))
+    if (!ItemModeAllowed(world, wearer, *mode))
         return Refused(EquipmentRefusal::Unmet);
     if (ItemModeOf(*item, record.Mode) == mode)
         return { .Refusal = EquipmentRefusal::None, .Record = key };
