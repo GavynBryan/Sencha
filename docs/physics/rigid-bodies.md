@@ -996,8 +996,10 @@ Position and turn are each held in one of two ways (`PoseDriveResponse`):
   the frequency times the length of a collision step. It rests below its target by gravity over the
   square of 2π times the frequency: 1 cm at 5 Hz.
 
-`MaxForce` and `MaxTorque` bound both, each along every world axis and about every axis of the
-follower's inertia, so along a diagonal they come to as much as 1.7 times the number.
+`MaxForce` bounds both, along each of three axes: the World's, or those its target turns them to
+(`DrivenPoseTarget::LimitAxes`), as a carry does for a carrier with a gravity of its own. `MaxTorque`
+bounds both about each axis of the follower's inertia. So along a diagonal they come to as much as
+1.7 times the number.
 
 The target is a frame and how fast it moves, so a follower does not trail one that moves steadily. A
 target not given again before a step drives nothing in it. `Teleported` puts the follower on the
@@ -1006,9 +1008,9 @@ target at once.
 **Through a link.** A driven pose holds its follower to a place in the world, so the follower meets an
 aperture as a wall (`docs/physics/local-collision.md`, "Who meets a set"). One made with
 `TargetFollowsThroughLinks` does not: whoever sets its target gives it in the space the follower is in, on
-either side of a link, and `IsHeld` does not count it. The motors push along the world's axes, so
-`TeleportBody`, which a crossing moves the follower by, starts the next step with none of the push left
-from the old place.
+either side of a link, and `IsHeld` does not count it. The motors push along the axes of the limit, which do
+not turn with the follower, so `TeleportBody`, which a crossing moves the follower by, starts the next step
+with none of the push left from the old place.
 
 `GetConstraintTelemetry` gives the force and torque over the last step, and how far off the follower was as it
 began. The force of one that hangs still is the weight it holds.

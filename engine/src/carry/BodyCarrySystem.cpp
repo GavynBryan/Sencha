@@ -467,7 +467,8 @@ void BodyCarrySystem::Drive(const World& world, Hold& hold, float dt)
     Simulation->SetDrivenPoseTarget(hold.Constraint,
                                     { .WorldFrame = TransformPose(toBody, hold.Target),
                                       .LinearVelocity = inBodySpace(targetVelocity),
-                                      .AngularVelocity = inBodySpace(UpOf(hold.Frame) * hold.Swing.Rate.Yaw) });
+                                      .AngularVelocity = inBodySpace(UpOf(hold.Frame) * hold.Swing.Rate.Yaw),
+                                      .LimitAxes = (toBody.Rotation * UnitRotationOf(hold.Frame)).Normalized() });
     hold.Target = target;
     hold.CarrierAsked = AskedOf(world, hold.Carrier);
     hold.CarrierPlace = PlaceOf(world, hold.Carrier);
@@ -546,8 +547,9 @@ void BodyCarrySystem::Hold::TurnWithGravity(const GravityFrame& after)
 // What a link does to the gravity of whoever crosses it is in `after`: turned by the same turn, or left as it was.
 void BodyCarrySystem::Hold::MeasureHeadingIn(const GravityFrame& after, const Quatf& worldTurn)
 {
-    const Quatf inTheFrame = WorldToFrame(after, worldTurn * UnitRotationOf(Frame));
-    const AimAngles heading = TurnAim({ Swing.Heading.Yaw, Swing.Heading.Pitch }, inTheFrame).Aim;
+    const Quatf headingToWorld = worldTurn * UnitRotationOf(Frame);
+    const Quatf turnOfHeading = WorldToFrame(after, headingToWorld);
+    const AimAngles heading = TurnAim({ Swing.Heading.Yaw, Swing.Heading.Pitch }, turnOfHeading).Aim;
     Swing.Heading = { heading.Yaw, heading.Pitch };
     Frame = after;
 }

@@ -5,7 +5,6 @@
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <string>
@@ -59,15 +58,6 @@ struct Moment
     std::string Name;
     Transform3f Crate;
 };
-
-bool StandsAlongAnAxis(const Quatf& turn)
-{
-    const auto along = [&](const Vec3d& axis) {
-        const Vec3d turned = turn.RotateVector(axis);
-        return std::max({ std::abs(turned.X), std::abs(turned.Y), std::abs(turned.Z) }) > 0.999f;
-    };
-    return along(Vec3d::Up()) && along(Vec3d::Forward());
-}
 
 // Everything a carrier does with a crate, and where the crate was after each, in the axes of the floor.
 std::vector<Moment> WhatIsDoneWithACrate(const Quatf& turn, float mass)
@@ -125,9 +115,6 @@ TEST(CarryGravity, WhatIsDoneWithACrateIsTheSameOnEveryWallAndSlopeAsOnTheFloor)
 {
     constexpr float kSame = 0.006f;
     constexpr float kSameTurn = 0.01f;
-    // A hold pulls at its limit as it takes a crate up, and the limit is along each of the World's axes
-    // (docs/physics/rigid-bodies.md, "Driven poses"): more along what lies between them.
-    constexpr float kPulledQuicker = 0.2f;
     for (const float mass : { 10.0f, 80.0f })
     {
         const std::vector<Moment> onTheFloor = WhatIsDoneWithACrate(Quatf::Identity(), mass);
@@ -139,10 +126,7 @@ TEST(CarryGravity, WhatIsDoneWithACrateIsTheSameOnEveryWallAndSlopeAsOnTheFloor)
             for (std::size_t i = 0; i < onTheFloor.size(); ++i)
             {
                 SCOPED_TRACE(turn.Name + ", " + onTheFloor[i].Name + ", " + std::to_string(mass) + " kg");
-                const bool isPulledAtTheLimit =
-                    onTheFloor[i].Name == "on its way up" && !StandsAlongAnAxis(turn.Rotation);
-                EXPECT_LT((turned[i].Crate.Position - onTheFloor[i].Crate.Position).Magnitude(),
-                          isPulledAtTheLimit ? kPulledQuicker : kSame);
+                EXPECT_LT((turned[i].Crate.Position - onTheFloor[i].Crate.Position).Magnitude(), kSame);
                 EXPECT_LT(AngleBetween(turned[i].Crate.Rotation, onTheFloor[i].Crate.Rotation), kSameTurn);
             }
         }

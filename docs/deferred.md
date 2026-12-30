@@ -3173,22 +3173,13 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Things that fall the World's way beside someone who does not
 
-- **What:** a seat that a character on a wall leaves puts it out upright. A seat that turns takes its occupant's look round by its turn about world up, so someone sitting
-  with a turned frame looks round otherwise than the seat does. Whoever rides a vehicle through a link that carries gravity
-  keeps their own, though the vehicle falls the turned way from there on.
+- **What:** a seat that a character on a wall leaves puts it out upright. A seat that turns takes its occupant's look
+  round by its turn about world up, so someone sitting with a turned frame looks round otherwise than the seat does.
+  Whoever rides a vehicle through a link that carries gravity keeps their own, though the vehicle falls the turned way
+  from there on.
 - **Where:** `seat/SeatSystem.cpp` asks `Vec3d::Up()`; `CarryCharacterThroughLink` (`LinkTraversal.cpp`) for riders.
 - **Trigger:** stage 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), before a game's level has a
   link that carries gravity. Only `templates/fps/assets/carried_doorway.sworld` has one.
-- **Consumer:** links that carry gravity, in a game.
-
-## A force limit along the World's axes
-
-- **What:** `MaxForce` of a driven pose bounds the pull along each of the World's axes, so along a diagonal it comes to as
-  much as 1.7 times the number. Someone on a slope that lies along none of them takes up a load that needs all of
-  the limit quicker than on a floor: 10 kg is up to 20 cm further on its way after five ticks. What is held is held the same.
-- **Where:** `engine/src/physics/PoseDriver.cpp`, whose anchor stands along the World's axes. `BodyCarrySystem` would give it
-  the carrier's frame. Measured by `CarryGravity.WhatIsDoneWithACrateIsTheSameOnEveryWallAndSlopeAsOnTheFloor`.
-- **Trigger:** a level whose link carries gravity onto a slope off the World's axes, with loads near what `max_force` lifts.
 - **Consumer:** links that carry gravity, in a game.
 
 ## A gravity frame changed in place

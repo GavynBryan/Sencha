@@ -149,9 +149,10 @@ the wall when it is let go.
   One too heavy to come round in time is let go as `too_far`.
 - **Through a link** the hold reads what the crossing left the carrier with, and not the link's setting ("Through a link").
 - **On a client** the frame arrives with the body (`GravityFrame` is replicated). Only the machine that holds it gives one.
-
-- **Up a slope that lies along none of the World's axes** a heavy load is taken up a little quicker than on a floor:
-  `max_force` holds along each of the World's axes (`docs/deferred.md`, "A force limit along the World's axes").
+- **`max_force` is along the carrier's own axes too** (`DrivenPoseTarget::LimitAxes`), so on any slope it lifts what it
+  lifts on a floor, and as quickly.
+- **A vehicle's chassis** is taken as any dynamic body is. Only a link it goes through writes its gravity besides, and that
+  comes to what the carrier's does.
 
 `CarryGravity*` in `test/physics/` compares everything done with a crate on walls, a ceiling and slopes with the same on a
 floor, in the carrier's axes, and through each kind of link with a plain doorway.
@@ -235,8 +236,8 @@ opening (`docs/physics/rigid-bodies.md`, "Driven poses"), so the body crosses as
   straight again, and the body neither jumps nor is pushed. `LinkTraversalSystem` tells the carry once the
   step's bodies and characters have crossed, before it answers the crossings
   (`BodyCarrySystem::FollowThroughLinks`). A crossing the carry follows is not a relocation that parts it.
-- **One link.** A crossing that would leave two links between them ends the carry as `parted`, and the
-  body stays where it is.
+- **One link.** A body held through more than one opening is let go: a crossing that would leave two links between
+  them ends the carry as `parted`, and the body stays where it is.
 - **Break distance** is measured through the way: from where the aim asks for the body to its middle,
   taken back into the carrier's space. Never straight across the world.
 - **In line.** A body reached or held through an opening has to be in line with the eye by it (`EyeMeetsBodyBy`):
