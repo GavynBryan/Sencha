@@ -14,6 +14,7 @@
 #include <gameplay_tags/GameplayTagRegistry.h>
 
 #include <algorithm>
+#include <ranges>
 #include <array>
 #include <cmath>
 #include <format>
@@ -22,6 +23,25 @@ namespace
 {
 constexpr std::array<std::string_view, 2> kScopes{ "Cosmetic", "Gameplay" };
 constexpr std::string_view kInputKey = "inputs.";
+
+// Null when the binding takes nothing of that name from an event.
+const VerbCompiledInput* FindSuppliedInput(const CompiledVerbBinding& binding, std::string_view name)
+{
+    const auto input = std::ranges::find(binding.Inputs, name, &VerbCompiledInput::Name);
+    return input != binding.Inputs.end() && IsSuppliedByAnEvent(*input) ? &*input : nullptr;
+}
+
+std::string ArgumentsFilledBy(const VerbCompiledInput& input, const VerbDefinition* definition)
+{
+    std::string names;
+    for (const VerbInputDestination& destination : input.Destinations)
+    {
+        const bool known = definition != nullptr && destination.ArgumentSlot < definition->Arguments.Children.size();
+        names += std::format("{}{}", names.empty() ? "" : ", ",
+                             known ? definition->Arguments.Children[destination.ArgumentSlot].Key : std::string("?"));
+    }
+    return names;
+}
 
 DataFieldKind InputKind(const VerbCompiledInput& input)
 {
@@ -255,6 +275,11 @@ std::vector<PropertyNode> AnimationEventProperties::BindingNodes(const Animation
         for (const VerbCompiledInput& input : compiled->Inputs)
         {
             const std::string key = std::string(kInputKey) + input.Name;
+            if (!IsSuppliedByAnEvent(input))
+            {
+                inputs.Children.push_back(NoteProperty(key, input.Name, "Whatever plays the animation"));
+                continue;
+            }
             const auto supplied = std::ranges::find(event.Inputs, input.Name, &VerbBindingArgument::Key);
             if (supplied == event.Inputs.end())
             {
@@ -264,16 +289,7 @@ std::vector<PropertyNode> AnimationEventProperties::BindingNodes(const Animation
                 continue;
             }
             PropertyNode value = InputNode(key, input.Name, InputKind(input), *supplied, simulation.Tags());
-            std::string destinations;
-            for (const VerbInputDestination& destination : input.Destinations)
-            {
-                const std::string argument = definition != nullptr
-                                                     && destination.ArgumentSlot < definition->Arguments.Children.size()
-                                                 ? definition->Arguments.Children[destination.ArgumentSlot].Key
-                                                 : std::string("?");
-                destinations += std::format("{}{}", destinations.empty() ? "" : ", ", argument);
-            }
-            value.Descriptor.Tooltip = "Fills " + destinations;
+            value.Descriptor.Tooltip = "Fills " + ArgumentsFilledBy(input, definition);
             inputs.Children.push_back(std::move(value));
             if (const auto check = std::ranges::find(checks, input.Name, &AnimationEventInputCheck::Input);
                 check != checks.end() && !check->Valid)
@@ -399,7 +415,7 @@ PropertyEditResult AnimationEventProperties::CommitEdit(std::string_view key, st
             const CompiledVerbBinding* compiled = rig != nullptr ? rig->Bindings.Find(event.Binding) : nullptr;
             std::vector<VerbBindingArgument> inputs;
             if (compiled != nullptr)
-                for (const VerbCompiledInput& input : compiled->Inputs)
+                for (const VerbCompiledInput& input : compiled->Inputs | std::views::filter(IsSuppliedByAnEvent))
                 {
                     const auto kept = std::ranges::find(event.Inputs, input.Name, &VerbBindingArgument::Key);
                     inputs.push_back(kept != event.Inputs.end() ? *kept : DefaultInput(input.Name, InputKind(input)));
@@ -469,10 +485,8 @@ PropertyEditResult AnimationEventProperties::Act(std::string_view key, std::stri
         if (verb != "supply")
             return false;
         const CompiledVerbBinding* compiled = rig != nullptr ? rig->Bindings.Find(edited.Binding) : nullptr;
-        if (compiled == nullptr)
-            return false;
-        const auto input = std::ranges::find(compiled->Inputs, name, &VerbCompiledInput::Name);
-        if (input == compiled->Inputs.end())
+        const VerbCompiledInput* input = compiled != nullptr ? FindSuppliedInput(*compiled, name) : nullptr;
+        if (input == nullptr)
             return false;
         edited.Inputs.push_back(DefaultInput(name, InputKind(*input)));
         return true;
