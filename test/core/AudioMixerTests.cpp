@@ -447,6 +447,20 @@ TEST(AudioMixer, ALoopBegunPartWayThroughComesInWithoutAClickAndGoesRoundWhole)
         ASSERT_NEAR(late[frame], all[frame + passed], 0.06f) << frame;
 }
 
+TEST(AudioMixer, WhatDoesNotLoopOrIsGivenNoPlaceInItsClipBeginsAtItsBeginning)
+{
+    const AudioClip clip = Constant(4800, 0.5f);
+    const auto first = [&](bool looping, float beginsAt) {
+        AudioMixer mixer(1);
+        EXPECT_TRUE(mixer.Start(0, { .Body = &clip, .Looping = looping, .LoopBeginsAt = beginsAt }, {}));
+        return RenderFrames(mixer, 480);
+    };
+    const std::vector<float> whole = first(false, 0.0f);
+    EXPECT_EQ(first(false, 0.5f), whole) << "played once, its attack is not softened";
+    for (const float nowhere : { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(), 1.0f, -1.0f })
+        EXPECT_EQ(first(true, nowhere), whole) << nowhere;
+}
+
 TEST(AudioMixer, ALoopLetGoGoesToItsEndInTheNextBlockAndIsOverWithIt)
 {
     const AudioClip body = Constant(100, 0.1f);

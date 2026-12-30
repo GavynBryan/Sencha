@@ -12,7 +12,7 @@ ClipReader::ClipReader(const SoundClips& clips)
     , Looping(clips.Looping)
 {
     assert(clips.IsPlayable());
-    if (Looping && Start.Count == 0)
+    if (clips.BeginsPartWay())
         Skip(static_cast<double>(clips.LoopBeginsAt) * static_cast<double>(Body.Count));
 }
 

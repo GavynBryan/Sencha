@@ -15,6 +15,11 @@ struct SoundClips
     bool Looping = false;
     float LoopBeginsAt = 0.0f; // how much of the body a loop passes over the first time round, 0 to 1
 
+    [[nodiscard]] bool BeginsPartWay() const
+    {
+        return Looping && Start == nullptr && LoopBeginsAt > 0.0f && LoopBeginsAt < 1.0f;
+    }
+
     // Mono or stereo, and all of one sample rate and channel count, so one runs into the
     // next with nothing to convert.
     [[nodiscard]] bool IsPlayable() const
