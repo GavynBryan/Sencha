@@ -1011,6 +1011,9 @@ aperture as a wall (`docs/physics/local-collision.md`, "Who meets a set"). One m
 either side of a link, and `IsHeld` does not count it. The motors push along the axes of the limit, which do
 not turn with the follower, so `TeleportBody`, which a crossing moves the follower by, starts the next step
 with none of the push left from the old place.
+Axes that turn with nobody going through a link need no such start: the three pushes disturb neither each other
+nor the turning, so what is left over from the old axes is taken back within the step, to under 1e-5 m/s
+(`PoseDrive.TurningTheAxesOfItsLimitPushesNothingAside`).
 
 `GetConstraintTelemetry` gives the force and torque over the last step, and how far off the follower was as it
 began. The force of one that hangs still is the weight it holds.

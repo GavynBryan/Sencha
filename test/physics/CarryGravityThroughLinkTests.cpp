@@ -194,6 +194,38 @@ TEST(CarryGravityThroughLink, ACrateGoesThereAndBackAsThroughAPlainDoorwayWhoeve
     }
 }
 
+// Held with a little less than it weighs, so the pull is at its limit in every tick and the crate sinks as it goes.
+TEST(CarryGravityThroughLink, ACrateThatIsJustTooHeavySinksAsItCrossesAsInAPlainDoorway)
+{
+    constexpr float kTooLittle = 0.97f * kMass * 9.81f;
+    const auto sinksAsItCrosses = [=](const WayThrough& way) {
+        GravityDoorway scene(way);
+        scene.FloorPastTheDoorwayGoesOn();
+        scene.CarrierWithACrate(kApproaches[0]);
+        scene.Entities().TryGet<BodyCarry>(scene.Carrier)->MaxForce = kTooLittle;
+        scene.WalkAlong(Vec3d(0.0f, 0.0f, -kWalk));
+        std::vector<Vec3d> places;
+        for (int tick = 0; tick < 70; ++tick)
+        {
+            scene.Tick();
+            const PhysicsConstraintId hold = scene.Carry.ConstraintOf(scene.Carrier);
+            EXPECT_NEAR(scene.Simulation().GetConstraintTelemetry(hold).Force, kTooLittle, 0.5f) << tick;
+            places.push_back(scene.AsIfNothingWereThere(scene.Body).Position);
+        }
+        EXPECT_TRUE(scene.IsPast(scene.Body));
+        return places;
+    };
+    const std::vector<Vec3d> plain = sinksAsItCrosses({ "plain", {}, {} });
+    EXPECT_LT(plain.back().Y, plain.front().Y - 0.1f);
+    for (const WayThrough& way : LevelWaysThrough())
+    {
+        SCOPED_TRACE(way.Name);
+        const std::vector<Vec3d> places = sinksAsItCrosses(way);
+        for (std::size_t tick = 0; tick < places.size(); ++tick)
+            ASSERT_LT((places[tick] - plain[tick]).Magnitude(), 0.01f) << tick;
+    }
+}
+
 // The pull is at its limit as a crate is taken up, along the axes that the carrier has where the crate is.
 TEST(CarryGravityThroughLink, ACrateThatLiesPastTheDoorwayIsTakenUpAsThroughAPlainOne)
 {
@@ -263,8 +295,8 @@ TEST(CarryGravityThroughLink, GravityTurnedFromOutsideInTheTickItGoesThroughFlin
         BetweenTheStepAndTheLink,
         AfterTheTick,
     };
-    // As CarryGravity's own: 100 for one put straight where it is held.
-    constexpr float kFastestSwing = 16.0f;
+    // The crate has a quarter turn to come round, which it does at 7.5. Put straight where it is held it would go at 100.
+    constexpr float kFastestSwing = 9.0f;
     for (const Turned when : { Turned::BeforeTheTick, Turned::BetweenTheStepAndTheLink, Turned::AfterTheTick })
     {
         SCOPED_TRACE(static_cast<int>(when));
