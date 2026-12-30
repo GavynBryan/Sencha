@@ -58,6 +58,11 @@ namespace
         count.Scope = AuthoredScope::Cosmetic;
         count.Arguments.Children = { Arg("Amount", DataFieldKind::Int), Arg("Scale", DataFieldKind::Float) };
         (void)scope.Declare(std::move(count));
+        VerbDefinition sound;
+        sound.Name = "test.sound";
+        sound.Scope = AuthoredScope::Cosmetic;
+        sound.Arguments.Children = { Arg("Target", DataFieldKind::Entity), Arg("Volume", DataFieldKind::Float) };
+        (void)scope.Declare(std::move(sound));
         (void)scope.Commit();
     }
 
@@ -236,6 +241,31 @@ TEST(AnimationEventEditing, ACreatedBindingIsOneTheEventsCanName)
     ASSERT_EQ(workspace.Rig.Simulation.Rig()->Contents.at(0).Events.size(), 1u);
     EXPECT_TRUE(workspace.Rig.Simulation.Rig()->Contents[0].Events[0].Resolved)
         << (workspace.Rig.Simulation.Rig()->Diagnostics.empty() ? "" : workspace.Rig.Simulation.Rig()->Diagnostics.back().Message);
+    workspace.Sources.DiscardAll();
+}
+
+TEST(AnimationEventEditing, AnEntityArgumentIsWhateverPlaysTheAnimationAndTheCardAsksForTheRest)
+{
+    EventProject project;
+    EditorDocuments documents(*project.Assets);
+    AnimationPreviewWorkspace workspace(*project.Assets, documents.Sources, documents.Store, &Vocabulary);
+    ASSERT_TRUE(workspace.OpenRig("asset://anim/hero.rig.sdata"));
+    ASSERT_TRUE(CreateAnimationBinding(workspace.Documents, workspace.Rig.Simulation, "asset://anim/hero.bindings.sdata",
+                                       "anim.creak", "test.sound", workspace.DocumentError))
+        << workspace.DocumentError;
+    workspace.Rig.Simulation.Rebind();
+    AnimationClipEventsDocument* events = workspace.ClipEvents.OpenOrFocus(std::string(kClip), workspace.DocumentError);
+    ASSERT_NE(events, nullptr) << workspace.DocumentError;
+    const std::uint32_t key = workspace.ClipEvents.Add(*events, Footstep(0.25f));
+    AnimationEventProperties card(workspace, [&] { return std::optional(key); });
+
+    ASSERT_EQ(card.CommitEdit("binding", "anim.creak"), PropertyEditResult::Applied);
+    ASSERT_EQ(events->Find(key)->Inputs.size(), 1u);
+    EXPECT_EQ(events->Find(key)->Inputs[0].Key, "Volume");
+    ASSERT_NE(FindProperty(card.Nodes(), "inputs.self"), nullptr);
+    EXPECT_EQ(FindProperty(card.Nodes(), "inputs.self")->Value, "Whatever plays the animation");
+    EXPECT_EQ(card.Act("inputs.self", "supply", ""), PropertyEditResult::Refused);
+    EXPECT_TRUE(workspace.Rig.Simulation.Rig()->Contents.at(0).Events.at(0).Resolved);
     workspace.Sources.DiscardAll();
 }
 
