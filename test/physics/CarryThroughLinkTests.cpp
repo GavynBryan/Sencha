@@ -1,10 +1,8 @@
 // Carrying a body through a world link (docs/gameplay/carrying.md, "Through a link").
 
-#include "CarryScene.h"
-#include "LinkedScene.h"
+#include "LinkedCarryScene.h"
 
 #include <math/geometry/3d/ApertureFrame.h>
-#include <movement/components/LinkCrossing.h>
 #include <physics/LinkPath.h>
 #include <world/relocation/Relocation.h>
 
@@ -45,7 +43,7 @@ struct DoorwayOptions
 };
 
 // A doorway ahead of the carrier that leads out of a wall far off, turned `degrees` about up from it.
-struct CarryThroughLink : LinkedScene<CarryScene>
+struct CarryThroughLink : LinkedCarryScene
 {
     explicit CarryThroughLink(float degrees, const DoorwayOptions& options = {})
         : ExitFacing(Quatf::FromAxisAngle(Vec3d::Up(), ToRadians(degrees)))
@@ -60,7 +58,6 @@ struct CarryThroughLink : LinkedScene<CarryScene>
             (void)Solid(At(options.Exit + outward * (kWallBeyond + 0.05f), ExitFacing), Vec3d(8.0f, 8.0f, 0.05f),
                         std::nullopt);
         }
-        Step.GetCharacterMovers().RecordSweeps(true);
     }
 
     void FloorAt(const Vec3d& place)
@@ -80,8 +77,7 @@ struct CarryThroughLink : LinkedScene<CarryScene>
 
     EntityId Walker(const Vec3d& feet, float yaw)
     {
-        const EntityId character = Character(feet);
-        Entities().AddComponent<LinkCrossing>(character, LinkCrossing{});
+        const EntityId character = CharacterThatCrosses(At(feet));
         Look(character, yaw);
         return character;
     }
@@ -143,17 +139,6 @@ struct CarryThroughLink : LinkedScene<CarryScene>
     }
 
     Quatf ExitFacing;
-
-protected:
-    void AfterStep(PhysicsContext& context) override
-    {
-        Mover.Physics(context);
-        Traversal->Physics(context);
-        PropagateTransforms(Entities(), context.Partitions, TransformPropagationDomain::Simulation);
-        FixedLogicContext logic{ .Config = context.Config, .Runtime = context.Runtime, .Time = context.Time,
-                                 .Entities = context.Entities, .Partitions = context.Partitions };
-        Traversal->FixedLogic(logic);
-    }
 };
 
 // A doorway that comes out beside the carrier, so that what it sees through it is nearer the straight way.

@@ -1,10 +1,13 @@
 #pragma once
 
 #include <ecs/EntityId.h>
+#include <ecs/StoragePartitionId.h>
 #include <math/Vec.h>
+#include <math/geometry/3d/Transform3d.h>
 #include <physics/LinkPath.h>
 #include <physics/LinkedPhysicsQueries.h>
 #include <world/GravityFrame.h>
+#include <zone/CrossingAdmission.h>
 
 #include <cstddef>
 #include <optional>
@@ -35,6 +38,23 @@ struct HeldPoint
 // what comes back is already past them. With `sets`, a link whose sets are not built is solid.
 [[nodiscard]] HeldPoint HeldPointFromOwner(const World& world, EntityId owner, const Vec3d& point,
                                            const LocalCollisionSets* sets);
+
+// The end of the last opening of `past`, as it was entered. None where it passes none.
+[[nodiscard]] std::optional<CrossingEnd> LastOpeningPassed(const World& world, const LinkPath& past);
+
+// Where something is that `owner` puts into the world, on the side of a link where it really is.
+struct PlaceFromOwner
+{
+    Transform3f Pose = Transform3f::Identity();
+    // As HeldPoint's.
+    ::GravityFrame GravityFrame{};
+    // The one it belongs to: that of its owner, or past an opening the one there. None where no zone answers.
+    std::optional<StoragePartitionId> Zone{};
+};
+
+// HeldPointFromOwner for something put at `pose`, which each opening on the way turns too.
+[[nodiscard]] PlaceFromOwner PlaceFromOwnerAt(const World& world, EntityId owner, const Transform3f& pose,
+                                              const LocalCollisionSets* sets);
 
 // Where a ray sets out that `owner` fires or aims from a point they hold.
 struct RayStart
