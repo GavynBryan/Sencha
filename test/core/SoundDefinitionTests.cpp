@@ -117,6 +117,29 @@ TEST(SoundTake, TwiceTheWeightIsPickedTwiceAsOften)
     EXPECT_EQ(picked[2], 0);
 }
 
+TEST(SoundDefinition, OneThatStartsAnywhereHasNoStartClip)
+{
+    EXPECT_TRUE(Refusal(R"({ "variations": [ { "clip": "asset://audio/a.wav" } ], "starts_anywhere": true })").empty());
+    EXPECT_FALSE(Refusal(R"({ "variations": [ { "clip": "asset://audio/a.wav", "start": "asset://audio/b.wav" } ],
+        "starts_anywhere": true })").empty());
+}
+
+TEST(SoundTake, OnlyOneThatStartsAnywhereBeginsPartWayThrough)
+{
+    SoundDefinition sound = Weighted({ 1.0f });
+    std::uint64_t seed = 7;
+    EXPECT_EQ(DrawSoundTake(sound, seed).LoopBeginsAt, 0.0f);
+    sound.StartsAnywhere = true;
+    const float first = DrawSoundTake(sound, seed).LoopBeginsAt;
+    const float second = DrawSoundTake(sound, seed).LoopBeginsAt;
+    EXPECT_NE(first, second);
+    for (const float begins : { first, second })
+    {
+        EXPECT_GE(begins, 0.0f);
+        EXPECT_LT(begins, 1.0f);
+    }
+}
+
 TEST(SoundTake, GainAndPitchStayInTheirRange)
 {
     SoundDefinition sound = Weighted({ 1.0f });

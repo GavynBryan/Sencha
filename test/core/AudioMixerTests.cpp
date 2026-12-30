@@ -430,6 +430,23 @@ TEST(AudioMixer, AStartRunsIntoItsLoopAndIsNotHeardAgain)
         ASSERT_NEAR(looped[at], expected[at], 1e-3f) << "sample " << at;
 }
 
+TEST(AudioMixer, ALoopBegunPartWayThroughComesInWithoutAClickAndGoesRoundWhole)
+{
+    const AudioClip tone = Tone(440.0f, kRate / 10, 0.5f); // 44 whole turns
+    SoundClips partWay = Looped(tone);
+    partWay.LoopBeginsAt = 0.2557f; // near the top of a wave
+    AudioMixer whole(1), begun(1);
+    ASSERT_TRUE(whole.Start(0, Looped(tone), {}));
+    ASSERT_TRUE(begun.Start(0, partWay, {}));
+    const std::vector<float> all = Side(RenderFrames(whole, kRate / 2), 0);
+    const std::vector<float> late = Side(RenderFrames(begun, kRate / 2), 0);
+
+    EXPECT_LT(std::abs(late[0]), 0.01f);
+    const auto passed = static_cast<std::size_t>(partWay.LoopBeginsAt * static_cast<float>(tone.FrameCount()));
+    for (std::size_t frame = kFadeFrames; frame + passed + 1 < all.size(); ++frame)
+        ASSERT_NEAR(late[frame], all[frame + passed], 0.06f) << frame;
+}
+
 TEST(AudioMixer, ALoopLetGoGoesToItsEndInTheNextBlockAndIsOverWithIt)
 {
     const AudioClip body = Constant(100, 0.1f);

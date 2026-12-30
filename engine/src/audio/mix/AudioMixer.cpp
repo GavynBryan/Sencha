@@ -74,6 +74,11 @@ bool AudioMixer::Start(std::uint32_t voice, const SoundClips& clips, const Voice
         return false;
     Begin(Voices[voice], ClipReader(clips), settings);
     Voices[voice].EndClip = clips.End;
+    if (clips.LoopBeginsAt > 0.0f)
+    {
+        Voices[voice].Fade = LinearRamp(0.0f);
+        Voices[voice].Fade.SetTarget(1.0f, kFadeFrames); // it begins mid-wave, which would click
+    }
     return true;
 }
 

@@ -5061,3 +5061,8 @@ No save, wire or cooked format version changes: a grant entry writes its window 
 **An animation can say who plays it.** A binding's input named `self` is the animated entity, for a clip's events and for
 those of behaviors and sections ([animation.md](../gameplay/animation.md), "Events"). `AnimBoundEvent` gains `SelfInput`,
 and a clip event that supplies a value named `self` is refused. No wire, save or cooked format changes.
+
+## v296
+
+**A loop can begin anywhere in its clip.** `SoundDefinition` gains `StartsAnywhere` (`starts_anywhere`), `SoundTake` and
+`PlayParams` `LoopBeginsAt` ([sound-definitions.md](../audio/sound-definitions.md)). No wire, save or cooked format changes.

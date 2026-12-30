@@ -344,7 +344,11 @@ VoiceId AudioService::Play(AudioClipKey clipId, std::shared_ptr<const AudioClip>
 {
     if (!IsValid())
         return {};
-    SharedSoundClips clips{ .Start = params.Start, .Body = std::move(clip), .End = params.End, .Looping = params.Looping };
+    SharedSoundClips clips{ .Start = params.Start,
+                            .Body = std::move(clip),
+                            .End = params.End,
+                            .Looping = params.Looping,
+                            .LoopBeginsAt = params.LoopBeginsAt };
     if (!clips.View().IsPlayable())
     {
         if (Impl->BadClips.Record())

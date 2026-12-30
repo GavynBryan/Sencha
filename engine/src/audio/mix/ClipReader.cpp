@@ -12,6 +12,8 @@ ClipReader::ClipReader(const SoundClips& clips)
     , Looping(clips.Looping)
 {
     assert(clips.IsPlayable());
+    if (Looping && Start.Count == 0)
+        Skip(static_cast<double>(clips.LoopBeginsAt) * static_cast<double>(Body.Count));
 }
 
 ClipReader::Frames ClipReader::FramesOf(const AudioClip* clip)

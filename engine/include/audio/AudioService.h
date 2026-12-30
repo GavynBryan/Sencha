@@ -43,6 +43,7 @@ struct PlayParams
     float            RoomShare = 0.0f; // how loud the room hears it, on a bus that rings
     std::uint8_t     Priority = 0;     // higher is kept when there is not room for all
     bool             Looping = false;
+    float            LoopBeginsAt = 0.0f; // share of a loop with no Start passed over at first, 0 to 1
     VoiceId          Replaces{};       // stops once this has a voice, and not if it gets none
     // Heard before and after the clip, as one recording. Of its sample rate and channels.
     std::shared_ptr<const AudioClip> Start{};
