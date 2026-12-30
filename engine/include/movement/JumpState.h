@@ -31,8 +31,6 @@ JumpState
     SENCHA_FIELD("cooldown_remaining")
     SENCHA_OWNER_ONLY
     float CooldownRemaining = 0.0f;
-    // Whether it jumped in the tick last stepped.
-    bool Jumped = false;
 };
 
 static_assert(std::is_trivially_copyable_v<JumpState>,

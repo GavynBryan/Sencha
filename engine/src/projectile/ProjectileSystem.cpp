@@ -16,6 +16,7 @@
 #include <math/IsFinite.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/ConeScatter.h>
+#include <math/geometry/3d/AimAngles.h>
 #include <math/geometry/3d/FacingRotation.h>
 #include <net/NetSpawnPrefab.h>
 #include <net/NetTickEstimator.h>
@@ -62,8 +63,6 @@ namespace
 constexpr float kPassThroughStep = 0.001f;
 // Seconds of lifetime too few to fly.
 constexpr float kSpentLifetime = 1.0e-5f;
-// Ignored entities one tick's path may pass; a path crossing more flies on.
-constexpr std::size_t kMostPassedPerTick = 8;
 
 // One link a tick, as for a character: a remainder that reaches another aperture
 // stops in front of it and crosses it on the next tick.
@@ -85,6 +84,26 @@ float ShortOfAnotherAperture(const World& world, const LinkPassage& through, con
     const float readBackAlongPath = ApertureReadBackError(nextFrame) / approach;
     const float stopShortBy = std::max(ApertureTolerance::PlaneSide, readBackAlongPath);
     return std::max(next->Crossing.Fraction * length - stopShortBy, 0.0f);
+}
+
+bool HasFlight(const Projectile& p)
+{
+    const auto positive = [](float value) { return std::isfinite(value) && value > 0.0f; };
+    const auto notNegative = [](float value) { return std::isfinite(value) && value >= 0.0f; };
+    return positive(p.Speed) && positive(p.Lifetime) && notNegative(p.Radius) && notNegative(p.SplashRadius)
+        && std::isfinite(p.GravityScale);
+}
+
+bool FrontCanFly(const Projectile& p)
+{
+    return p.FrontHalfAngle == 0.0f || (p.FrontHalfAngle > 0.0f && p.FrontHalfAngle <= 90.0f && p.GravityScale == 0.0f);
+}
+
+// How much of the way a front spreads in its lifetime it has come. Never none, which has no inverse.
+float ShareSpread(const Projectile& authored, const ProjectileMotion& motion)
+{
+    constexpr float kLeast = 1.0e-3f;
+    return std::max(motion.Spread / (authored.Speed * authored.Lifetime), kLeast);
 }
 
 // A position that reads as behind the exit would send the next tick into the wall the exit is set on.
@@ -182,12 +201,9 @@ std::optional<std::uint32_t> ProjectileSystem::Resolve(AssetId prefab, EntityId 
     ResolvedProjectile resolved{ .Prefab = prefab, .Definition = *authored };
     Projectile& d = resolved.Definition;
     AuthoredNameResolver names(*Entities);
-    if (!std::isfinite(d.Speed) || d.Speed <= 0.0f || !std::isfinite(d.Radius) || d.Radius < 0.0f
-        || !std::isfinite(d.Lifetime) || d.Lifetime <= 0.0f || !std::isfinite(d.GravityScale)
-        || !std::isfinite(d.SplashRadius) || d.SplashRadius < 0.0f)
+    if (!HasFlight(d))
         names.Fail("its speed and lifetime must be positive, and its radius, gravity and splash finite");
-    if (!std::isfinite(d.FrontHalfAngle) || d.FrontHalfAngle < 0.0f || d.FrontHalfAngle > 90.0f
-        || (d.FrontHalfAngle > 0.0f && d.GravityScale != 0.0f))
+    if (!FrontCanFly(d))
         names.Fail("its front spreads at most 90 degrees either side, and one that spreads flies straight");
     d.MaxHits = std::clamp<std::uint32_t>(d.MaxHits, 1u, static_cast<std::uint32_t>(kProjectileMaxHits));
 
@@ -277,7 +293,9 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
                                 .Magnitude = launch.Magnitude,
                                 .SplashScale = launch.SplashScale,
                                 .Definition = *index });
-    PlaceSpawnedRoot(world, root, start.Origin, FrameToWorld(frame, FacingRotation(directionInFrame)));
+    const AimAngles heading = AimAlong(directionInFrame);
+    PlaceSpawnedRoot(world, root, start.Origin,
+                     FrameToWorld(frame, Quatf::FromPitchYawRoll(heading.Pitch, heading.Yaw, 0.0f)));
     SeedZoneTraversal(world, root, start.Origin);
     RecordZoneShotStartsIn(world, root, start);
     // Every machine draws it: the prefab names its body, and the root alone
@@ -363,6 +381,7 @@ bool ProjectileSystem::Adopt(EntityId projectile, std::uint64_t tick)
     if (!index.has_value() || motion == nullptr || flight == nullptr)
         return false;
     motion->Definition = *index;
+    motion->OpenRays &= kWholeProjectileFront;
     flight->LaunchTick = tick;
     ReplicateSpawnedPrefab(world, projectile, prefab);
     return true;
@@ -415,7 +434,7 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now, const G
 
     const Flight flying{ .Projectile = projectile, .Definition = definition, .Instigator = instigator, .Now = now };
     const bool spreads = authored.FrontHalfAngle > 0.0f;
-    const std::optional<Flown> flown = spreads ? FlyFront(flying, state, start, straight, remaining)
+    const std::optional<Flown> flown = spreads ? FlyFront(flying, state, start, local->Value.Rotation, straight, remaining)
                                                : FlyPath(flying, state, start, straight, remaining);
     if (!flown)
         return;
@@ -442,7 +461,7 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now, const G
     *motion = state;
     local->Value.Position = position;
     if (spreads)
-        local->Value.Scale = Vec3d::One() * state.Spread;
+        local->Value.Scale = Vec3d::One() * ShareSpread(authored, state);
     if (state.Velocity.SqrMagnitude() > 1.0e-10f)
         local->Value.Rotation = TurnFacingToward(local->Value.Rotation, state.Velocity.Normalized());
     if (ended)

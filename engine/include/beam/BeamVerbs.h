@@ -120,7 +120,11 @@ public:
         SENCHA_ARG("attack") SENCHA_LABEL("Attack") SENCHA_DESCRIPTION("Widening from nothing.") SENCHA_MIN(0)
             SENCHA_UNITS("s") float attack = 0.0f,
         SENCHA_ARG("release") SENCHA_LABEL("Release") SENCHA_DESCRIPTION("Narrowing away once let go.") SENCHA_MIN(0)
-            SENCHA_UNITS("s") float release = 0.0f);
+            SENCHA_UNITS("s") float release = 0.0f,
+        SENCHA_ARG("bend") SENCHA_LABEL("Bend")
+            SENCHA_DESCRIPTION("How far along the aim of `from` it goes before it turns to where it ends, from 0 to 1. It "
+                               "is straight at 0, and whenever the aim is on its end.")
+            SENCHA_RANGE(0, 1) float bend = 0.0f);
     SENCHA_LEASE_RELEASE("vfx.beam_hold")
     VerbAdmission EndHold(const VerbInvocation& invocation);
 

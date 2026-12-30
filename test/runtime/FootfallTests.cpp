@@ -12,7 +12,6 @@
 #include <ecs/World.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <movement/FootfallSystem.h>
-#include <movement/JumpState.h>
 #include <time/ActorTime.h>
 
 #include <memory>
@@ -59,7 +58,6 @@ struct Walker
         Entities.RegisterComponent<Footfalls>();
         Entities.RegisterComponent<SupportState>();
         Entities.RegisterComponent<ActorTime>();
-        Entities.RegisterComponent<JumpState>();
         Character = Entities.CreateEntity();
         Entities.AddComponent(Character, authored);
         Entities.AddComponent(Character, SupportState{});
@@ -125,19 +123,25 @@ TEST(Footfall, ALandingIsNotedOnceWithTheSpeedIntoTheGround)
     EXPECT_TRUE(walker.Tick(ArrivedAt(9.0f)).empty()) << "it is still there";
 }
 
+TEST(Footfall, AJumpBeforeItHasBeenSeenToStandIsNotNoted)
+{
+    Walker walker;
+    NoteJumped(walker.Entities, walker.Character, true);
+    EXPECT_TRUE(walker.Tick({}).empty()) << "as on the first tick after a load";
+}
+
 TEST(Footfall, AJumpIsNotedOnceWhereItPushedOff)
 {
     Walker walker;
-    walker.Entities.AddComponent(walker.Character, JumpState{});
     const GameplayTagId metal{ 7 };
     (void)walker.Tick(OnGround(metal));
-    walker.Entities.TryGet<JumpState>(walker.Character)->Jumped = true;
+    NoteJumped(walker.Entities, walker.Character, true);
     const std::vector<Footfall>& jumped = walker.Tick({});
     ASSERT_EQ(jumped.size(), 1u);
     EXPECT_EQ(jumped[0].Cause, FootfallCause::Jump);
     EXPECT_EQ(jumped[0].Point, kGround);
     EXPECT_EQ(jumped[0].SurfaceKind, metal);
-    walker.Entities.TryGet<JumpState>(walker.Character)->Jumped = false;
+    NoteJumped(walker.Entities, walker.Character, false);
     walker.Fall(20);
 }
 

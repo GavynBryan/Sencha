@@ -63,7 +63,10 @@ static_assert(std::is_trivially_copyable_v<Footfalls>);
 struct SENCHA_COMPONENT("sencha.footfall_state") FootfallState
 {
     float SecondsOffGround = 0.0f; // in the character's own time
-    // What it last stood on.
+    // Whether it jumped in the tick last begun, however many steps that tick took.
+    bool Jumped = false;
+    // What it last stood on, once it has stood.
+    bool Stood = false;
     Vec3d Point = Vec3d::Zero();
     Vec3d Normal = Vec3d::Up();
     GameplayTagId SurfaceKind{};

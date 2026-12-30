@@ -596,7 +596,8 @@ TEST_F(ProjectileFixture, AFrontWidensAsItFliesAndStrikesEachThingInItsArcOnce)
     const EntityId beyondItsArc = Character(Vec3d(0.5f, 0.0f, -5.0f));
     const EntityId front = Launch();
     Ticks(3);
-    EXPECT_NEAR(WorldState.TryGet<LocalTransform>(front)->Value.Scale.X, 3.0f, 1e-3f) << "as wide as it has flown";
+    EXPECT_NEAR(WorldState.TryGet<LocalTransform>(front)->Value.Scale.X, 3.0f / 20.0f, 1e-4f)
+        << "three of the twenty metres it reaches in its lifetime";
     EXPECT_FLOAT_EQ(HealthOf(ahead), 100.0f);
     Ticks(5);
     EXPECT_FLOAT_EQ(HealthOf(ahead), 90.0f);
@@ -633,6 +634,56 @@ TEST_F(ProjectileFixture, AFrontEndsOnceAllOfItIsStoppedOrItHasStruckItsMost)
     Ticks(2);
     EXPECT_FLOAT_EQ(HealthOf(near), 90.0f);
     EXPECT_FALSE(Flying(spent));
+}
+
+TEST_F(ProjectileFixture, AFrontIsLevelWhicheverWayItIsAimed)
+{
+    Bolt([](Projectile& p) { p.FrontHalfAngle = 45.0f; });
+    for (const Vec3d& aim : { Vec3d(1.0f, 0.5f, 0.0f), Vec3d(0.1f, 0.1f, 1.0f), Vec3d(-0.1f, 0.1f, -1.0f),
+                              Vec3d(-1.0f, -0.7f, 0.4f) })
+    {
+        const EntityId front = Launch(aim);
+        Ticks(2);
+        const Quatf facing = WorldState.TryGet<LocalTransform>(front)->Value.Rotation;
+        EXPECT_NEAR(facing.RotateVector(Vec3d(1.0f, 0.0f, 0.0f)).Y, 0.0f, 1e-3f)
+            << aim.X << ", " << aim.Y << ", " << aim.Z;
+        EXPECT_NEAR(facing.RotateVector(Vec3d::Forward()).Dot(aim.Normalized()), 1.0f, 1e-4f);
+    }
+}
+
+TEST_F(ProjectileFixture, AFrontThatPassesThroughWhatItStrikesStopsAtItsMost)
+{
+    Bolt([this](Projectile& p) {
+        p.FrontHalfAngle = 5.0f;
+        p.PassesThrough = Penetrable;
+        p.MaxHits = 2;
+        p.Speed = 60.0f;
+    });
+    std::vector<EntityId> row;
+    for (int i = 0; i < 4; ++i)
+        Tag(row.emplace_back(Box(Vec3d(1.0f + static_cast<float>(i), 0.0f, 0.0f), Vec3d(0.1f, 1.0f, 1.0f))), Penetrable);
+    const EntityId front = Launch();
+    Ticks(2);
+    EXPECT_FALSE(Flying(front));
+    EXPECT_EQ(std::ranges::count_if(row, [this](EntityId struck) { return HealthOf(struck) < 100.0f; }), 2);
+}
+
+TEST_F(ProjectileFixture, AFrontsSplashIsWhereItWasStopped)
+{
+    Bolt([](Projectile& p) {
+        p.FrontHalfAngle = 5.0f;
+        p.Speed = 60.0f;
+        p.SplashRadius = 1.5f;
+        p.SplashEffect = "asset://effects/burn.sdata";
+        p.SplashNeedsSight = true;
+    });
+    (void)Box(Vec3d(3.0f, 0.0f, 0.0f), Vec3d(0.2f, 5.0f, 8.0f), false);
+    const EntityId before = Box(Vec3d(2.0f, 0.0f, 1.0f), Vec3d(0.2f, 0.2f, 0.2f));
+    const EntityId front = Launch();
+    Ticks(1);
+    EXPECT_FALSE(Flying(front));
+    EXPECT_FLOAT_EQ(HealthOf(before), 97.0f);
+    EXPECT_NEAR(Position(front).X, 2.8f, 0.2f) << "not on past the wall";
 }
 
 TEST_F(ProjectileFixture, AFrontFliesStraightOrIsNotLaunched)

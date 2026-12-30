@@ -3,7 +3,6 @@
 #include <app/GameContexts.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
-#include <movement/JumpState.h>
 #include <time/ActorTimeSystem.h>
 
 #include <utility>
@@ -13,7 +12,7 @@ namespace
 FootfallState After(const FootfallState& before, const SupportState& support, float ownSeconds)
 {
     if (support.Kind == SupportKind::Stable)
-        return { .Point = support.ContactPoint, .Normal = support.Normal, .SurfaceKind = support.SurfaceKind };
+        return { .Stood = true, .Point = support.ContactPoint, .Normal = support.Normal, .SurfaceKind = support.SurfaceKind };
     FootfallState after = before;
     after.SecondsOffGround += ownSeconds;
     return after;
@@ -21,6 +20,8 @@ FootfallState After(const FootfallState& before, const SupportState& support, fl
 
 std::optional<Footfall> JumpFrom(const FootfallState& stood)
 {
+    if (!stood.Stood)
+        return std::nullopt;
     return Footfall{ .Cause = FootfallCause::Jump, .Point = stood.Point, .Normal = stood.Normal,
                      .SurfaceKind = stood.SurfaceKind };
 }
@@ -49,6 +50,12 @@ std::optional<Footfall> FootfallOf(const Footfalls& authored, float secondsOffGr
     return footfall;
 }
 
+void NoteJumped(World& world, EntityId character, bool jumped)
+{
+    if (FootfallState* state = world.IsRegistered<FootfallState>() ? world.TryGet<FootfallState>(character) : nullptr)
+        state->Jumped = jumped;
+}
+
 void FootfallSystem::PostFixed(PostFixedContext& ctx)
 {
     StepImpl(ctx.Entities, &ctx.Partitions, static_cast<float>(ctx.Time.DeltaSeconds));
@@ -67,8 +74,7 @@ void FootfallSystem::StepImpl(World& world, const StoragePartitionSet* partition
     world.EnsureResource<FootfallLog>();
     std::vector<Footfall>& rows = world.GetResource<FootfallLog>().Rows;
     rows.clear();
-    const bool jumps = world.IsRegistered<JumpState>();
-    const auto visit = [&world = std::as_const(world), &rows, tickSeconds, jumps](auto& view)
+    const auto visit = [&world = std::as_const(world), &rows, tickSeconds](auto& view)
     {
         const auto authored = view.template Read<Footfalls>();
         auto states = view.template Write<FootfallState>();
@@ -79,8 +85,7 @@ void FootfallSystem::StepImpl(World& world, const StoragePartitionSet* partition
             const FootfallState before = states[i];
             const float ownSeconds = tickSeconds * static_cast<float>(ActorScaleNow(world, view.Entity(i)));
             states[i] = After(before, supports[i], ownSeconds);
-            const JumpState* jump = jumps ? world.TryGet<JumpState>(view.Entity(i)) : nullptr;
-            if (std::optional<Footfall> footfall = jump != nullptr && jump->Jumped
+            if (std::optional<Footfall> footfall = before.Jumped
                     ? JumpFrom(before)
                     : FootfallOf(authored[i], before.SecondsOffGround, supports[i], strides[i]))
             {

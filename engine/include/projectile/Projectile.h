@@ -158,8 +158,8 @@ Projectile
     SENCHA_OPTIONAL
     SENCHA_LABEL("Front half angle")
     SENCHA_TOOLTIP("Degrees either side of its path, level with its launcher, over which it spreads as it flies, as a "
-                   "ripple does. Each part of it stops at what it meets and the rest goes on. Its root is scaled by the "
-                   "metres it has spread. Zero is a single sphere.")
+                   "ripple does. Each part of it stops at what it meets and the rest goes on. Its root grows "
+                   "to its full size by the end of its lifetime. Zero is a single sphere.")
     float FrontHalfAngle = 0.0f;
 };
 

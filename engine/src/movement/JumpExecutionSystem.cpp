@@ -2,6 +2,7 @@
 
 #include <app/GameContexts.h>
 #include <ecs/StoragePartitionSet.h>
+#include <movement/FootfallSystem.h>
 #include <movement/MotionComposition.h>
 #include <movement/components/MotionChannels.h>
 
@@ -18,7 +19,6 @@ bool StepJump(const SupportState& support,
     // Counts down whether or not a jump was asked for, so a step is a step.
     state.CooldownRemaining =
         std::max(0.0f, state.CooldownRemaining - deltaSeconds);
-    state.Jumped = false;
 
     if (!jumpRequested)
         return false;
@@ -28,7 +28,6 @@ bool StepJump(const SupportState& support,
         return false;
 
     state.CooldownRemaining = tuning.JumpCooldownSeconds;
-    state.Jumped = true;
     upVelocityOut = tuning.JumpSpeed;
     return true;
 }
@@ -52,12 +51,6 @@ void JumpExecutionSystem::Step(
         return;
     }
 
-    if (LastWorld != &world)
-    {
-        CachedQuery.emplace(world);
-        LastWorld = &world;
-    }
-
     const auto visit = [&](auto& view)
     {
         auto states = view.template Write<JumpState>();
@@ -67,6 +60,7 @@ void JumpExecutionSystem::Step(
 
         for (std::uint32_t i = 0; i < view.Count(); ++i)
         {
+            NoteJumped(world, view.Entity(i), false);
             float up = 0.0f;
             if (!StepJump(supports[i], tuning[i], intents[i].Jump, deltaSeconds,
                           states[i], up))
@@ -77,14 +71,14 @@ void JumpExecutionSystem::Step(
             // First-write-wins: a jump loses to an action that already claimed
             // the up channel this tick. The cooldown is spent either way, which
             // is what stops a held key retrying every tick.
-            (void)TrySetUpMotionOverride(world, view.Entity(i), up);
+            NoteJumped(world, view.Entity(i), TrySetUpMotionOverride(world, view.Entity(i), up));
         }
     };
 
     if (partitions != nullptr)
-        CachedQuery->ForEachChunkIn(*partitions, visit);
+        Jumpers.In(world).ForEachChunkIn(*partitions, visit);
     else
-        CachedQuery->ForEachChunk(visit);
+        Jumpers.In(world).ForEachChunk(visit);
 }
 
 void JumpExecutionSystem::FixedLogic(FixedLogicContext& ctx)
