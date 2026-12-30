@@ -317,7 +317,11 @@ the game keeps level state, and a save keeps it (`docs/gameplay/held-records.md`
 
 **Where a drop lands.** `inventory.drop` puts its pickup at `at`, or, with no
 `at`, where the entry's holder stands (its `WorldTransform`, the outermost
-holder when the entry is in a bag). The pickup joins a zone by the one rule
+holder when the entry is in a bag). The pickup stands along its holder's up and
+is given its holder's gravity, so on a wall it stands on the wall and a body added
+to it falls there. An `at` within reach of the holder that lies past an opening is
+taken through it, with the gravity and the zone that are there (`PlaceFromOwnerAt`,
+`zone/OwnedRay.h`). Otherwise the pickup joins a zone by the one rule
 every run-time entity a spawner makes follows, `ZonePartitionOf`
 (`zone/ZonePlacement.h`), which a kept projectile follows too with its
 instigator as the spawner:
