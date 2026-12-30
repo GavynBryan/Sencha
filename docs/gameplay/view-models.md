@@ -11,7 +11,7 @@ A game registers the system beside its first-person camera:
 
 ```cpp
 RegisterFirstPersonCamera(ctx.Schedule, log);
-RegisterViewModel(ctx.Schedule, engine.Content().Assets().DataAssets, &engine.Console().Registry());
+RegisterViewModel(ctx.Schedule, engine.Content().Assets(), &engine.Console().Registry());
 ```
 
 and an item names its view model under `equip`:
@@ -34,6 +34,9 @@ none.
     "placements": [
       { "name": "centered",   "offset": [0, -0.2, -0.18], "rotation": [0, 180, 0], "scale": 0.85 },
       { "name": "right_hand", "offset": [0.22, -0.2, -0.18], "rotation": [0, 180, 0], "scale": 0.85 } ],
+    "modes": [ { "mode": "ice", "materials": [ "asset://materials/rifle/body_ice.smat",
+                                               "asset://materials/rifle/screen_ice.smat" ] } ],
+    "mode_fade": 0.4,
     "shown_seated": false } }
 ```
 
@@ -44,8 +47,24 @@ none.
 | `rig` | optional; how it animates, and its sockets |
 | `placements` | one or more ways to hold it: metres along the camera's right, up and back, then pitch, yaw and roll in degrees and a scale |
 | `shown_seated` | still held while the holder sits, as a gunner's weapon is; off by default, for a driver's hands on a wheel |
+| `modes` | optional; its materials while its item is in a mode, by the mode's key (`docs/gameplay/equipment.md`, "Modes"), one per slot as `materials` are |
+| `mode_fade` | seconds to go from one mode's materials to another's; 0 by default, at once |
 
-A model with no placement, or with two of one name, is refused when it loads.
+A model with no placement, or with two of one name, is refused when it loads, as
+is a mode named twice or given another number of materials than the model's own.
+
+## Modes
+
+The model is drawn with a `MaterialFade` (`docs/renderer/material-fades.md`)
+whose set its `SkinnedMeshComponent` holds for as long as it is shown. It is
+raised already dressed for the mode its item is in, with no fade. When the
+record's mode changes, it fades to that mode's materials over `mode_fade`, or to
+the model's own for a mode it does not name. Only the fade's materials change:
+the entity, its rig and anything a game laid on it, such as a mesh sweep, stay.
+`ViewModelShown(world).ModeShare` says how far the last change has gone, 0 to 1,
+so whatever else a game changes with the mode can keep pace with it. Every
+mode's materials are held while the model is shown, so a change never waits for
+one to load.
 
 ## Which placement
 
@@ -76,15 +95,16 @@ loaded view model is shown:
 It is taken away, and the stand-in with it, when the item comes off, the camera
 or its subject changes, the holder sits and the model is not shown seated, or
 the holder ends. A reload of the item or of the view model shows the new one.
-Nothing is shown until the mesh and every material are resident.
+Nothing is shown until the mesh and every material, every mode's included, are
+resident.
 
 The model is cosmetic and local: never saved, never sent, never read by
 simulation. An aim or a launch point comes from the body.
 
 ## Drawing it apart
 
-`ViewModelShown(world)` gives the model being shown, its holder, its camera and
-its item, with no entity when nothing is shown. A pass that draws the view model
+`ViewModelShown(world)` gives the model being shown, its holder, its camera, its
+item and how far its mode's fade has gone, with no entity when nothing is shown. A pass that draws the view model
 apart from the world, with its own field of view and never cut by a wall, takes
 the entity from there rather than from a game's tag. Until such a pass exists
 it is drawn with the world's other meshes.

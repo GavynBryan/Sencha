@@ -38,6 +38,9 @@ struct LeasedMesh
     }
 };
 
+// Leases each material in order, resident or not; false when one is not resident or this World has no materials.
+bool LeaseMaterials(const World& world, std::span<const AssetRef> materials, std::vector<AssetLease>& out);
+
 // Takes only what is already resident: a mesh or a material still loading is Missing.
 LeasedMeshResult LeaseMesh(const World& world, const AssetRef& mesh, std::span<const AssetRef> materials,
                            LeasedMesh& out);

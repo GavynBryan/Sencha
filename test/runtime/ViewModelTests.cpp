@@ -11,6 +11,7 @@
 #include <components/ActiveCameraService.h>
 #include <core/config/EngineConfig.h>
 #include <core/console/ConsoleRegistry.h>
+#include <core/hash/Fnv1a.h>
 #include <ecs/StoragePartitionSet.h>
 #include <equipment/EquipmentComponents.h>
 #include <input/InputFrame.h>
@@ -82,10 +83,10 @@ namespace
             Entities.GetResource<ActiveCameraService>().SetActive(Camera);
 
             RegisterViewModelSettings(Console);
-            System.emplace(Data, &Console);
+            System.emplace(Data, Materials, Sets, &Console);
         }
 
-        void Wear(std::vector<ItemId> items)
+        void Wear(std::vector<ItemId> items, std::uint32_t mode = 0)
         {
             EquipmentRecordList worn{ .Layout = {}, .NextKey = 1, .Records = {} };
             for (const ItemId item : items)
@@ -93,9 +94,18 @@ namespace
                 EquipmentRecord record;
                 record.Key = worn.NextKey++;
                 record.Definition = item;
+                record.Mode = mode;
                 worn.Records.push_back(record);
             }
             SetEquipment(Entities, Body, worn);
+        }
+
+        // The colour its first material slot is drawn with now.
+        [[nodiscard]] Vec4 Drawn() const
+        {
+            const World& reader = Entities;
+            const MaterialSetHandle set = reader.TryGet<SkinnedMeshComponent>(Shown())->Materials;
+            return Materials.Get(Sets.Get(set)->front())->BaseColor;
         }
 
         void Frame()
@@ -286,4 +296,59 @@ TEST(ViewModel, AnItemNamesItsViewModelWhereItSaysHowItIsWorn)
     const DataAssetCompileResult refused = types.Find(kItemDefinitionType)->Compile(
         *JsonParse(R"({ "equip": { "occupies": [ "hand" ], "view_model": "asset://view_models/rifle.sdata" } })"));
     EXPECT_NE(refused.Error.find("view_model"), std::string::npos);
+}
+
+TEST(ViewModel, AModeIsDressedAtOnceWhenRaisedAndFadedToInPlace)
+{
+    ViewModelFixture fx;
+    Material ice;
+    ice.BaseColor = Vec4(0.0f, 0.5f, 1.0f, 1.0f);
+    (void)fx.Materials.Register("asset://materials/ice.smat", ice);
+    fx.Reload(kModel, kViewModelType,
+              R"({ "mesh": "asset://meshes/rifle.skmesh", "materials": [ "asset://materials/prop.smat" ],
+                   "modes": [ { "mode": "ice", "materials": [ "asset://materials/ice.smat" ] } ], "mode_fade": 0.4,
+                   "placements": [ { "name": "centered" } ] })");
+    const ItemId rifle = fx.Entities.GetResource<ItemRegistry>().Define(
+        kItem, ItemDefinition{ .ViewModel = kModel,
+                               .Modes = { ItemMode{ .Key = "plain", .WireKey = NameWireKey("plain") },
+                                          ItemMode{ .Key = "ice", .WireKey = NameWireKey("ice") } } });
+
+    fx.Wear({ rifle }, NameWireKey("ice"));
+    fx.Frame();
+    const EntityId model = fx.Shown();
+    ASSERT_TRUE(model.IsValid());
+    EXPECT_EQ(fx.Drawn(), ice.BaseColor) << "raised already in its mode, with no fade";
+    EXPECT_EQ(ViewModelShown(fx.Entities).ModeShare, 1.0f);
+    const MaterialSetHandle set = fx.Entities.TryGet<SkinnedMeshComponent>(model)->Materials;
+
+    fx.Wear({ rifle }, NameWireKey("plain"));
+    fx.Frame();
+    EXPECT_EQ(fx.Shown(), model) << "a mode is changed in place, so what else the entity holds stays";
+    EXPECT_EQ(fx.Entities.TryGet<SkinnedMeshComponent>(model)->Materials, set);
+    const float share = ViewModelShown(fx.Entities).ModeShare;
+    EXPECT_GT(share, 0.0f);
+    EXPECT_LT(share, 1.0f);
+    EXPECT_GT(fx.Drawn().X, 0.0f) << "on its way to the model's own";
+    EXPECT_LT(fx.Drawn().X, 1.0f);
+
+    for (int frame = 0; frame < 30; ++frame)
+        fx.Frame();
+    EXPECT_EQ(ViewModelShown(fx.Entities).ModeShare, 1.0f);
+    EXPECT_EQ(fx.Drawn(), Material{}.BaseColor) << "a mode with no materials of its own is drawn with the model's";
+}
+
+TEST(ViewModel, AModesMaterialsAreOnePerSlotAndGivenOnce)
+{
+    ViewModelFixture fx;
+    EXPECT_NE(fx.CompileError(kViewModelType, R"({ "mesh": "asset://meshes/rifle.skmesh", "materials": [ "asset://materials/a.smat" ],
+                                                   "modes": [ { "mode": "ice", "materials": [] } ],
+                                                   "placements": [ { "name": "a" } ] })")
+                  .find("mode 'ice' gives 0 materials, and the model is drawn with 1"),
+              std::string::npos);
+    EXPECT_NE(fx.CompileError(kViewModelType, R"({ "mesh": "asset://meshes/rifle.skmesh", "materials": [],
+                                                   "modes": [ { "mode": "ice", "materials": [] },
+                                                              { "mode": "ice", "materials": [] } ],
+                                                   "placements": [ { "name": "a" } ] })")
+                  .find("mode 'ice' is given materials twice"),
+              std::string::npos);
 }

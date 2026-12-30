@@ -5082,3 +5082,9 @@ authority-only and unpredicted, as `equipment.equip` is. Equipping derives the d
 and the worn grant entries cover every mode's effect. Formats: the net protocol goes to 29, since a record's wire words
 gain the mode; the `sencha.bodies` save section goes to 3 and still reads 2, whose records are in the default; the scene
 format stays 3, as a record's `"mode"` is optional and its absence is the default.
+
+A view model is dressed for its item's mode. `view.model` gains `modes` (`ViewModelMode`: a mode's key and its
+materials) and `mode_fade`; `ViewModelDefinition::MaterialsIn` reads them. The model is drawn with a `MaterialFade`, so a
+change of mode fades its materials in place and keeps the entity; `ShownViewModel` gains `ModeShare`. The
+`ViewModelSystem` constructor takes the material and material set caches, and `RegisterViewModel` takes `RuntimeAssets`.
+`LeaseMaterials` (`attach/LeasedMesh.h`) is the material half of `LeaseMesh`.
