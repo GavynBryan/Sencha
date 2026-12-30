@@ -53,6 +53,7 @@ void HeldSceneSpawns::SettleIfPublished(World& world, Spawned& spawned) const
     for (const EntityId entity : Spawns.Entities(spawned.Spawn))
         if (std::as_const(world).TryGetIfRegistered<Parent>(entity) == nullptr)
             spawned.Roots.push_back(entity);
+    // Not in a patch, as scene.spawn's is: that is for a scene with one root. Nothing has stepped them yet.
     if (spawned.Gravity)
         for (const EntityId root : spawned.Roots)
             InheritGravityFrame(world, root, *spawned.Gravity);

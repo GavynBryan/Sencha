@@ -5035,10 +5035,13 @@ No wire, save or cooked format changes.
 
 **What a character holds, drops and spawns is under its gravity.** `CarrierYaw`, `CarryHeadingOf`, `CarryTarget` and
 `CarryOrigin::Follow` (`carry/CarryHold.h`) take the carrier's `GravityFrame`, which a hold is measured in, and the body's
-root is given it ([carrying.md](../gameplay/carrying.md), "Whose gravity"). `BodyCarry::Turn` is measured in it too: a save
-made while someone with a turned frame carried holds the body another way round.
+root is given it ([carrying.md](../gameplay/carrying.md), "Whose gravity"). `DrivenPoseTarget` gains `LimitAxes`, before
+`Teleported`: the axes that the limit on force is along.
 
 `inventory.drop`, `scene.spawn` and `scene.spawn_hold` give what they make the gravity of whoever drops it or it is spawned
 at, and put it past an opening that lies between. `InventoryOperations` and `SceneSpawnOperations` take the local collision
 sets, and `HeldSceneSpawns::Take` the gravity. `PlaceFromOwnerAt` and `LastOpeningPassed` (`zone/OwnedRay.h`) and
-`SetSpawnedRootGravity` (`runtime/spawn/SceneSpawnOverlay.h`) are new. No save, wire, scene or cooked format changes.
+`SetSpawnedRootGravity` (`runtime/spawn/SceneSpawnOverlay.h`) are new.
+
+No save, wire, scene or cooked format changes, and an older save loads; but `BodyCarry::Turn` is now measured in the
+carrier's frame, so one made while someone with a turned frame carried holds that body turned another way.

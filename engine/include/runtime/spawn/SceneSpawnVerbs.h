@@ -59,7 +59,8 @@ public:
     VerbRefusal<SceneSpawnRefusal> Spawn(
         SENCHA_ARG("scene") SENCHA_LABEL("Scene") SENCHA_ASSET(Scene) const AssetRef& scene,
         SENCHA_TARGET("at") SENCHA_LABEL("At")
-            SENCHA_DESCRIPTION("The entity whose place and heading it takes. It falls the way that entity does.")
+            SENCHA_DESCRIPTION("The entity whose place and heading it takes. It falls the way that entity does, or "
+                               "at something with no gravity of its own, such as a marker, as the scene says.")
                 EntityId at);
 
     SENCHA_LEASE("scene.spawn_hold")
@@ -74,7 +75,8 @@ public:
         const VerbInvocation& invocation,
         SENCHA_ARG("scene") SENCHA_LABEL("Scene") SENCHA_ASSET(Scene) const AssetRef& scene,
         SENCHA_ARG("at") SENCHA_LABEL("At")
-            SENCHA_DESCRIPTION("The entity whose place and heading it takes. It falls the way that entity does.")
+            SENCHA_DESCRIPTION("The entity whose place and heading it takes. It falls the way that entity does, or "
+                               "at something with no gravity of its own, such as a marker, as the scene says.")
                 EntityId at);
     SENCHA_LEASE_RELEASE("scene.spawn_hold")
     VerbAdmission LetGo(const VerbInvocation& invocation);
