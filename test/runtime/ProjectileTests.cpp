@@ -955,7 +955,7 @@ TEST_F(ProjectileFixture, AMirroredProjectileAlreadyDueIsDrawnBetweenTicksFromIt
 {
     const EntityId bolt = Launch();
     WorldState.AddResource<SimulationAuthority>(SimulationAuthority{ .Authoritative = false });
-    Clock.Observe(0, 0, 0, kDt);
+    Clock.Join(0, 0, 0, kDt);
     while (TickIndex < 10 + Interpolation.PresentationLagTicks())
         Tick();
     // As it is when its prefab has just been built here.
