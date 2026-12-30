@@ -5056,8 +5056,13 @@ material another value.
 
 No save, wire or cooked format version changes: a grant entry writes its window only when it has one.
 
-<<<<<<< HEAD
-## v293
+## v294
+
+**An animation can say who plays it.** A binding's input named `self` is the animated entity, for a clip's events and for
+those of behaviors and sections ([animation.md](../gameplay/animation.md), "Events"). `AnimBoundEvent` gains `SelfInput`,
+and a clip event that supplies a value named `self` is refused. No wire, save or cooked format changes.
+
+## v295
 
 **What a character holds, drops and spawns is under its gravity.** `CarrierYaw`, `CarryHeadingOf`, `CarryTarget` and
 `CarryOrigin::Follow` (`carry/CarryHold.h`) take the carrier's `GravityFrame`, which a hold is measured in, and the body's
@@ -5071,10 +5076,3 @@ sets, and `HeldSceneSpawns::Take` the gravity. `PlaceFromOwnerAt` and `LastOpeni
 
 No save, wire, scene or cooked format changes, and an older save loads; but `BodyCarry::Turn` is now measured in the
 carrier's frame, so one made while someone with a turned frame carried holds that body turned another way.
-=======
-## v294
-
-**An animation can say who plays it.** A binding's input named `self` is the animated entity, for a clip's events and for
-those of behaviors and sections ([animation.md](../gameplay/animation.md), "Events"). `AnimBoundEvent` gains `SelfInput`,
-and a clip event that supplies a value named `self` is refused. No wire, save or cooked format changes.
->>>>>>> origin/main
