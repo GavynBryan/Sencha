@@ -99,6 +99,9 @@ struct AnimBoundLayer
     [[nodiscard]] bool Covers(std::size_t joint) const { return Mask.empty() || (joint < Mask.size() && Mask[joint] != 0); }
 };
 
+// A binding's input of this name is the entity that plays the animation. No event supplies it.
+inline constexpr std::string_view kAnimSelfInput = "self";
+
 // Resolved by key against the rig's binding set at each dispatch. A lifecycle
 // event has no key or time.
 struct AnimBoundEvent
@@ -111,6 +114,8 @@ struct AnimBoundEvent
     VerbBindingKey Binding;
     std::string BindingText;
     std::vector<AuthoredValue> Inputs;
+    // The one of Inputs that is kAnimSelfInput, filled at each dispatch.
+    std::optional<std::size_t> SelfInput;
     // An unresolved event is kept so a crossing still reports why nothing ran.
     bool Resolved = false;
 };

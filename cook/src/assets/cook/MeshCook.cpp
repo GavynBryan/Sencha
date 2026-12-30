@@ -1518,6 +1518,43 @@ std::uint64_t GltfMeshImporter::CookIdentity() const
     return CookFingerprint("gltf_mesh", kGltfMeshCookVersion).Value();
 }
 
+bool ApplyMeshImportSettings(MeshImportSettings settings, ImportedGltfScene& scene, std::string* error)
+{
+    const auto fail = [error](std::string why) {
+        if (error != nullptr)
+            *error = std::move(why);
+        return false;
+    };
+    for (auto& [clip, clipSettings] : settings.Clips)
+    {
+        const auto animation = std::ranges::find_if(scene.Animations, [&clip](const ImportedAnimation& candidate) {
+            return SanitizeMeshName(candidate.Name) == clip;
+        });
+        if (animation == scene.Animations.end())
+        {
+            std::string exported;
+            for (const ImportedAnimation& candidate : scene.Animations)
+                exported += (exported.empty() ? "" : ", ") + SanitizeMeshName(candidate.Name);
+            return fail(std::format("gives events to clip '{}', which the source does not export (it exports: {})", clip,
+                                    exported.empty() ? "no clips" : exported));
+        }
+        std::vector<AnimationClipEvent>& events = clipSettings.Events;
+        std::ranges::sort(events, [](const AnimationClipEvent& a, const AnimationClipEvent& b) {
+            return a.Time != b.Time ? a.Time < b.Time : a.Key < b.Key;
+        });
+        animation->Data.Events = std::move(events);
+        if (!clipSettings.ExtractRootMotion)
+            continue;
+        if (animation->SkinIndex < 0 || static_cast<std::size_t>(animation->SkinIndex) >= scene.Skeletons.size())
+            return fail(std::format("asks clip '{}' for root motion, but it poses no skeleton", clip));
+        std::string problem;
+        if (!ExtractAnimationRootMotion(animation->Data,
+                                        scene.Skeletons[static_cast<std::size_t>(animation->SkinIndex)].Data, &problem))
+            return fail(std::format("clip '{}' root motion: {}", clip, problem));
+    }
+    return true;
+}
+
 ImportResult GltfMeshImporter::Import(const ImportInput& input, ICookOutputWriter& output)
 {
     // A .gltf's buffer files are named relative to it and read through the
@@ -1541,37 +1578,8 @@ ImportResult GltfMeshImporter::Import(const ImportInput& input, ICookOutputWrite
     MeshImportSettings settings;
     if (!ParseMeshImportSettings(input.MetaBytes, settings, &error))
         return ImportResult{ .Error = "gltf import: " + std::string(input.SourceRelPath) + ".meta: " + error };
-    for (auto& [clip, clipSettings] : settings.Clips)
-    {
-        const auto animation = std::ranges::find_if(scene.Animations, [&clip](const ImportedAnimation& candidate) {
-            return SanitizeMeshName(candidate.Name) == clip;
-        });
-        if (animation == scene.Animations.end())
-        {
-            std::string exported;
-            for (const ImportedAnimation& candidate : scene.Animations)
-                exported += (exported.empty() ? "" : ", ") + SanitizeMeshName(candidate.Name);
-            return ImportResult{ .Error = std::format(
-                "gltf import: {}.meta gives events to clip '{}', which the source does not export (it exports: {})",
-                input.SourceRelPath, clip, exported.empty() ? "no clips" : exported) };
-        }
-        std::vector<AnimationClipEvent>& events = clipSettings.Events;
-        std::ranges::sort(events, [](const AnimationClipEvent& a, const AnimationClipEvent& b) {
-            return a.Time != b.Time ? a.Time < b.Time : a.Key < b.Key;
-        });
-        animation->Data.Events = std::move(events);
-        if (clipSettings.ExtractRootMotion)
-        {
-            if (animation->SkinIndex < 0 || static_cast<std::size_t>(animation->SkinIndex) >= scene.Skeletons.size())
-                return ImportResult{ .Error = std::format("gltf import: {}.meta asks clip '{}' for root motion, but it "
-                                                          "poses no skeleton",
-                                                          input.SourceRelPath, clip) };
-            if (!ExtractAnimationRootMotion(animation->Data,
-                                            scene.Skeletons[static_cast<std::size_t>(animation->SkinIndex)].Data,
-                                            &error))
-                return ImportResult{ .Error = std::format("gltf import: clip '{}' root motion: {}", clip, error) };
-        }
-    }
+    if (!ApplyMeshImportSettings(std::move(settings), scene, &error))
+        return ImportResult{ .Error = std::format("gltf import: {}.meta: {}", input.SourceRelPath, error) };
 
     const std::string source(input.SourceRelPath);
     const std::string virtualPrefix = AssetPathOf(source);

@@ -5056,6 +5056,12 @@ material another value.
 
 No save, wire or cooked format version changes: a grant entry writes its window only when it has one.
 
+## v294
+
+**An animation can say who plays it.** A binding's input named `self` is the animated entity, for a clip's events and for
+those of behaviors and sections ([animation.md](../gameplay/animation.md), "Events"). `AnimBoundEvent` gains `SelfInput`,
+and a clip event that supplies a value named `self` is refused. No wire, save or cooked format changes.
+
 ## ABI next
 
 **A worn item can be seen from inside its wearer's body.** An item's `equip.view_model` names a `view.model` data asset
