@@ -5019,6 +5019,20 @@ text, but one that names a tag nothing declares in either is refused, as with an
 
 ## v291
 
+**What a first use waited for is ready before it.** `NetPrefabSpawner::PrepareAhead` makes a prefab resident, and the
+host calls it for every prefab an ability names. A material's own shader builds only the pipelines its surfaces are
+drawn with (`OnDemandPipelines`), when the material comes and not when it is first in view.
+`INetPrefabSpawner::RootComponent` answers a pointer into the prefab's root, which is read once and again after a
+reload.
+
+A solid patch's shape is a `FluidSolidSlab`, whose points are shared; `FluidSolidTriangles` is gone.
+`CollisionShapeCache::BuildMesh` also takes triangles that share points. `BeamSpec` names its mesh and its material
+instead of holding them, so a held beam looks them up only when they change.
+
+No wire, save or cooked format changes.
+
+## v292
+
 **A client's input runs on the tick it names.** `NetPeerCommandBuffer` is no longer a queue: `Take(tick)` replaces `Next`,
 `RanThrough` `ConsumedThrough`, and `LeastLead`, `FilledTicks` and `LateRecords` say how the input arrives. Its depth target,
 and `PeerCommandRuntime`'s, are gone, and so is `AckFor`. `NetClientClock` replaces `NetTickEstimator`: ticks are commanded one

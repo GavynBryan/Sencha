@@ -11,8 +11,8 @@
 class StoragePartitionSet;
 class World;
 
-// Which FluidSolidTiles are new, hold other corners or are gone since it last looked. What is made from a tile's
-// corners asks one of its own when to make it again.
+// Which FluidSolidTiles are new, hold a slab of another shape or are gone since it last looked. What is made from a
+// tile's slab asks one of its own when to make it again.
 class FluidSolidChanges
 {
 public:
@@ -26,6 +26,7 @@ private:
     {
         EntityId Tile{};
         FluidSolidCornerWords Corners{};
+        FluidSolidCornerWords Outline{};
     };
 
     CachedQuery<Query<Read<FluidSolidTile>, With<FluidSolid>>> Tiles;

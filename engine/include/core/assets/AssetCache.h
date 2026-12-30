@@ -218,6 +218,14 @@ protected:
         return handle;
     }
 
+    template <typename Fn>
+    void ForEachLive(Fn&& fn) const
+    {
+        for (std::size_t i = 1; i < Entries.size(); ++i)
+            if (Derived().IsEntryLive(Entries[i]))
+                fn(Entries[i]);
+    }
+
     // Called by the derived destructor to free all live entries.
     void FreeAllEntries()
     {
