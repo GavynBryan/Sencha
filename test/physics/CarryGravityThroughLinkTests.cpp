@@ -3,6 +3,10 @@
 #include "../support/AngleBetween.h"
 #include "LinkedCarryScene.h"
 
+#include <math/geometry/3d/ApertureFrame.h>
+#include <world/relocation/Relocation.h>
+#include <zone/CrossingAdmission.h>
+
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -32,6 +36,7 @@ struct WayThrough
     Quatf Room;     // how the near room is turned, and its carrier's gravity with it
     Quatf LinkTurn; // what the link does to the World
     LinkGravity Gravity = LinkGravity::Preserved;
+    bool CarrierHasNoFrame = false;
 };
 
 // Who goes through when a carrier walks to the doorway and on, and back out of it again.
@@ -74,6 +79,8 @@ struct GravityDoorway : LinkedCarryScene
     {
         StartYaw = approach.Yaw;
         Carrier = CharacterThatCrosses(Room * At(Vec3d(approach.Aside, 0.0f, 2.5f - kDoorAhead)));
+        if (Way.CarrierHasNoFrame)
+            Entities().RemoveComponent<GravityFrame>(Carrier);
         Look(Carrier, StartYaw);
         const Vec3d ahead = Quatf::FromAxisAngle(Vec3d::Up(), StartYaw).RotateVector(Vec3d::Forward()) * 1.4f;
         Body = Solid(Room * At(Vec3d(approach.Aside, kHalf, 2.5f - kDoorAhead) + ahead), Vec3d(kHalf, kHalf, kHalf),
@@ -150,7 +157,8 @@ std::vector<WayThrough> LevelWaysThrough()
     const Quatf wall = TurnedByDegrees(0.0f, 0.0f, 90.0f);
     const Quatf ceiling = TurnedByDegrees(180.0f, 0.0f, 0.0f);
     const Quatf odd = TurnedByDegrees(37.0f, 71.0f, -112.0f);
-    return { { "carried from the floor onto a wall", {}, wall, LinkGravity::Carried },
+    return { { "carried onto no axis at all by one who had no frame", {}, odd, LinkGravity::Carried, true },
+             { "carried from the floor onto a wall", {}, wall, LinkGravity::Carried },
              { "carried from a wall onto no axis at all", wall, odd, LinkGravity::Carried },
              { "carried onto the ceiling", {}, ceiling, LinkGravity::Carried },
              { "carried and turned about up", {}, AboutUp(90.0f), LinkGravity::Carried },
@@ -183,6 +191,135 @@ TEST(CarryGravityThroughLink, ACrateGoesThereAndBackAsThroughAPlainDoorwayWhoeve
                 ASSERT_LT(AngleBetween(steps[tick].Crate.Rotation, plain[tick].Crate.Rotation), kSameTurn) << tick;
             }
         }
+    }
+}
+
+// The pull is at its limit as a crate is taken up, along the axes that the carrier has where the crate is.
+TEST(CarryGravityThroughLink, ACrateThatLiesPastTheDoorwayIsTakenUpAsThroughAPlainOne)
+{
+    const auto takenUp = [](const WayThrough& way) {
+        GravityDoorway scene(way);
+        scene.FloorPastTheDoorwayGoesOn();
+        scene.Carrier = scene.CharacterThatCrosses(scene.Room * scene.At(Vec3d(0.0f, 0.0f, 0.8f - kDoorAhead)));
+        const Transform3f lies = scene.Room * scene.At(Vec3d(0.0f, kHalf + 0.01f, -0.8f - kDoorAhead));
+        scene.Body = scene.Solid(scene.Door().AToB * lies, Vec3d(kHalf, kHalf, kHalf), BodyMotion::Dynamic,
+                                 scene.Runtime.FindZone(kHall)->Partition);
+        scene.Entities().TryGet<RigidBody>(scene.Body)->Mass = kMass;
+        const GravityFrame carriers = GravityFrameOf(scene.Reader(), scene.Carrier);
+        scene.Entities().AddComponent<GravityFrame>(scene.Body, GravityFramePast(scene.Door(), DockSide::A, carriers));
+        scene.Tick(2);
+        EXPECT_TRUE(scene.Take(scene.Carrier, scene.Body).Accepted());
+        std::vector<Vec3d> places;
+        for (int tick = 0; tick < 90; ++tick)
+        {
+            scene.Tick();
+            const Vec3d past = scene.Reader().TryGet<LocalTransform>(scene.Body)->Value.Position;
+            places.push_back(InverseRigidMapping(scene.Room).TransformPoint(scene.Door().BToA.TransformPoint(past)));
+        }
+        EXPECT_TRUE(scene.IsHeld(scene.Carrier));
+        EXPECT_EQ(scene.Relocated(scene.Body), 0u);
+        return places;
+    };
+    const std::vector<Vec3d> plain = takenUp({ "plain", {}, {} });
+    ASSERT_GT(plain.back().Y, 1.0f) << "it was taken up";
+    for (const WayThrough& way : LevelWaysThrough())
+    {
+        SCOPED_TRACE(way.Name);
+        const std::vector<Vec3d> places = takenUp(way);
+        for (std::size_t tick = 0; tick < places.size(); ++tick)
+            ASSERT_LT((places[tick] - plain[tick]).Magnitude(), 0.01f) << tick;
+    }
+}
+
+namespace
+{
+// A carrier that walks in at a doorway onto a wall with its crate ahead of it, up to the tick in which it goes through.
+struct AboutToGoThrough : GravityDoorway
+{
+    AboutToGoThrough()
+        : GravityDoorway({ "onto a wall", {}, TurnedByDegrees(0.0f, 0.0f, 90.0f), LinkGravity::Carried })
+    {
+        FloorPastTheDoorwayGoesOn();
+        CarrierWithACrate(kApproaches[0]);
+        WalkAlong(Vec3d(0.0f, 0.0f, -kWalk));
+        for (int tick = 0; tick < 400 && !GoesThroughThisTick(); ++tick)
+            Tick();
+    }
+
+    // Its middle is less than a tick's walk from the plane.
+    bool GoesThroughThisTick()
+    {
+        const Vec3d middle = Reader().TryGet<LocalTransform>(Carrier)->Value.Position;
+        return ApertureSignedDistance(Door().FrameA, middle) < kWalk * kDt;
+    }
+};
+} // namespace
+
+TEST(CarryGravityThroughLink, GravityTurnedFromOutsideInTheTickItGoesThroughFlingsNothing)
+{
+    enum class Turned
+    {
+        BeforeTheTick,
+        BetweenTheStepAndTheLink,
+        AfterTheTick,
+    };
+    // As CarryGravity's own: 100 for one put straight where it is held.
+    constexpr float kFastestSwing = 16.0f;
+    for (const Turned when : { Turned::BeforeTheTick, Turned::BetweenTheStepAndTheLink, Turned::AfterTheTick })
+    {
+        SCOPED_TRACE(static_cast<int>(when));
+        AboutToGoThrough scene;
+        // What was ahead is underfoot then, and the carrier goes on the way it went.
+        const auto turnGravity = [&] {
+            const Quatf turn = TurnedByDegrees(90.0f, 0.0f, 0.0f);
+            const Quatf before = UnitRotationOf(GravityFrameOf(scene.Reader(), scene.Carrier));
+            EXPECT_TRUE(SetGravityAndTurnBody(scene.Entities(), scene.Carrier, before * turn, { "test" }));
+            scene.Walk(scene.Carrier, turn.Conjugate().RotateVector(scene.Walks[scene.Carrier]));
+        };
+        if (when == Turned::BeforeTheTick)
+            turnGravity();
+        if (when == Turned::BetweenTheStepAndTheLink)
+            scene.BeforeCrossings = turnGravity;
+        ASSERT_EQ(scene.Relocated(scene.Carrier), 0u);
+        for (int tick = 0; tick < 60; ++tick)
+        {
+            scene.Tick();
+            scene.BeforeCrossings = nullptr;
+            if (tick == 0)
+            {
+                ASSERT_EQ(scene.Relocated(scene.Carrier), 1u) << "it goes through in this tick";
+                if (when == Turned::AfterTheTick)
+                    turnGravity();
+                continue;
+            }
+            ASSERT_TRUE(scene.IsHeld(scene.Carrier)) << tick;
+            ASSERT_LT((UpOf(scene.Reader(), scene.Body) - UpOf(scene.Reader(), scene.Carrier)).Magnitude(), 1.0e-5f);
+            const Vec3d carriers = scene.Reader().TryGet<KinematicState>(scene.Carrier)->Velocity;
+            const Vec3d crates = scene.Simulation().GetLinearVelocity(scene.BodyOf(scene.Body));
+            ASSERT_LT((crates - carriers).Magnitude(), kFastestSwing) << tick;
+        }
+        EXPECT_LT(scene.Off(), 0.05f);
+    }
+}
+
+TEST(CarryGravityThroughLink, ATeleportInTheTickOfACrossingLetsGo)
+{
+    for (const bool carrierIsMoved : { true, false })
+    {
+        SCOPED_TRACE(carrierIsMoved ? "the carrier" : "the crate");
+        AboutToGoThrough scene;
+        scene.BeforeCrossings = [&] {
+            const Transform3f aside(Vec3d(0.0f, 0.0f, 0.05f), Quatf::Identity(), Vec3d::One());
+            ASSERT_EQ(RelocateEntity(scene.Entities(), carrierIsMoved ? scene.Carrier : scene.Body,
+                                     { .Mapping = aside }).Outcome,
+                      RelocationOutcome::Relocated);
+        };
+        const std::uint32_t before = scene.Relocated(scene.Carrier);
+        scene.Tick();
+        scene.BeforeCrossings = nullptr;
+        ASSERT_EQ(scene.Relocated(scene.Carrier) - before, carrierIsMoved ? 2u : 1u) << "it went through as well";
+        scene.Tick();
+        EXPECT_TRUE(scene.IsOver(scene.Carrier));
     }
 }
 

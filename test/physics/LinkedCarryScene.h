@@ -5,6 +5,8 @@
 
 #include <movement/components/LinkCrossing.h>
 
+#include <functional>
+
 // Characters that carry bodies through the doorways between zones.
 struct LinkedCarryScene : LinkedScene<CarryScene>
 {
@@ -17,10 +19,15 @@ struct LinkedCarryScene : LinkedScene<CarryScene>
         return character;
     }
 
+    // Run in each tick after the characters have moved and before anyone goes through a link.
+    std::function<void()> BeforeCrossings;
+
 protected:
     void AfterStep(PhysicsContext& context) override
     {
         Mover.Physics(context);
+        if (BeforeCrossings)
+            BeforeCrossings();
         Traversal->Physics(context);
         PropagateTransforms(Entities(), context.Partitions, TransformPropagationDomain::Simulation);
         FixedLogicContext logic{ .Config = context.Config, .Runtime = context.Runtime, .Time = context.Time,
