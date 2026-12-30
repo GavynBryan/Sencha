@@ -94,10 +94,12 @@ private:
     UiModelPropertyId Rises;
     UiModelPropertyId Top;
     UiModelPropertyId Filters;
+    UiModelPropertyId FilterText;
     UiModelPropertyId FilterHint;
     UiModelPropertyId Tallest;
     UiModelRowsId Entries;
     UiActionId PopoverAction;
     UiActionId ChooseAction;
     UiActionId FilterAction;
+    UiActionId FilterKeyAction;
 };
