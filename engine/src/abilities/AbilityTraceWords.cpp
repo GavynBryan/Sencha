@@ -35,6 +35,7 @@ EventWords WordsOf(AbilityTraceEvent event)
     case AbilityTraceEvent::Blocked: return { "blocked", "Blocked" };
     case AbilityTraceEvent::AlreadyCommitted: return { "already_committed", "Already paid" };
     case AbilityTraceEvent::GrantRefused: return { "grant_refused", "Grant refused" };
+    case AbilityTraceEvent::PressForgotten: return { "press_forgotten", "Press forgotten" };
     }
     return { "event", "Event" };
 }

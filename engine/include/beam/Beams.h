@@ -39,6 +39,10 @@ struct BeamSpec
     float Width = 0.0625f;
     // A particle effect held where it ends, for a held beam; none when invalid.
     DataAssetHandle EndEffect{};
+    // Its start stays in the world where it is first drawn, and does not follow the socket.
+    bool StartStays = false;
+    // Seconds, the last of its time, in which its start runs to its end.
+    float DrawIn = 0.0f;
 };
 
 enum class BeamResult : std::uint8_t
@@ -83,7 +87,12 @@ private:
         // beam's start goes; none without one. It is the effect's holder too, so
         // ending one beam's effect never ends another's.
         EntityId End{};
+        SpanEnd To{};
         float Width = 0.0f;
+        float DrawIn = 0.0f;
+        bool StartStays = false;
+        // Where a start that stays was first drawn.
+        std::optional<Vec3d> StayedAt{};
         DataAssetHandle EndEffect{};
         EffectTiming Timing{};
     };
@@ -96,7 +105,7 @@ private:
     [[nodiscard]] EntityId MountEnd(World& world, const Shown& shown) const;
     void End(World& world, const Shown& shown) const;
     bool Place(World& world, Shown& shown, const PresentationClock& now) const;
-    static void PlaceEnd(World& world, const Shown& shown, double presentationAlpha);
+    static void PlaceEnds(World& world, Shown& shown, float drawnIn, double presentationAlpha);
 
     PresentationWriterId Writer;
     std::vector<Shown> Beams;

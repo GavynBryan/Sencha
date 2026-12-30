@@ -65,9 +65,10 @@ struct Beams : ::testing::Test, AttachFixture
         return CallGeneratedVerb(*Operations, AuthoredApiDefinition<BeamOperations>::Name_Hold, call).Status;
     }
 
-    VerbAdmission Timed(const Vec3d& to, float seconds, EntityId from = {})
+    VerbAdmission Timed(const Vec3d& to, float seconds, EntityId from = {}, bool startStays = false,
+                        float drawIn = 0.0f)
     {
-        AuthoredArguments arguments(10);
+        AuthoredArguments arguments(12);
         arguments.Set(0, AuthoredValue::Entity(from.IsValid() ? from : Body));
         arguments.Set(1, Point(to));
         arguments.Set(2, AuthoredValue::Asset(AssetRef{ AssetType::StaticMesh, "asset://meshes/prop.smesh" }));
@@ -75,6 +76,8 @@ struct Beams : ::testing::Test, AttachFixture
         arguments.Set(7, AuthoredValue::Float(0.1));
         arguments.Set(8, AuthoredValue::Float(seconds));
         arguments.Set(9, AuthoredValue::Float(0.0));
+        arguments.Set(10, AuthoredValue::Bool(startStays));
+        arguments.Set(11, AuthoredValue::Float(drawIn));
         VerbInvocation call;
         call.Arguments = &arguments;
         return CallGeneratedVerb(*Operations, AuthoredApiDefinition<BeamOperations>::Name_Beam, call).Status;
@@ -246,6 +249,48 @@ TEST_F(Beams, ABeamGoesWhenLetGoWhenItsHolderGoesAndWhenItsTimeIsUp)
     EXPECT_EQ(Shown(), 0u) << "its holder, which it starts at, is gone";
 }
 
+TEST_F(Beams, ABeamWhoseStartStaysIsLeftInTheWorldAndDrawsInToItsEnd)
+{
+    const Vec3d start = Entities.TryGet<WorldTransform>(Body)->Value.Position;
+    const Vec3d end = start + Vec3d(0.0f, 0.0f, -8.0f);
+    const auto from = [&] { return Entities.TryGet<SpanEnds>(Drawn())->From.Offset; };
+    ASSERT_EQ(Timed(end, 0.2f, {}, true, 0.1f), VerbAdmission::Accepted);
+    Frame();
+    EXPECT_LT((from() - start).Magnitude(), 1e-4f);
+
+    const Vec3d moved(3.0f, 0.0f, 0.0f);
+    Entities.TryGet<LocalTransform>(Body)->Value.Position += moved;
+    Entities.TryGet<WorldTransform>(Body)->Value.Position += moved;
+    Ticks(6);
+    Frame();
+    EXPECT_LT((from() - start).Magnitude(), 1e-4f);
+
+    float left = 8.0f;
+    for (int tick = 7; tick < 12; ++tick)
+    {
+        Ticks(1);
+        Frame();
+        const float now = (end - from()).Magnitude();
+        EXPECT_LT(now, left) << tick;
+        EXPECT_NEAR(from().X, start.X, 1e-4f) << "along its own line";
+        left = now;
+    }
+    EXPECT_LT(left, 4.0f);
+    EXPECT_LT((Entities.TryGet<SpanEnds>(Drawn())->To.Offset - end).Magnitude(), 1e-4f);
+    Ticks(2);
+    Frame();
+    EXPECT_EQ(Shown(), 0u);
+
+    ASSERT_EQ(Timed(end, 0.2f), VerbAdmission::Accepted);
+    Frame();
+    EXPECT_LT((from() - (start + moved)).Magnitude(), 1e-4f);
+    Entities.TryGet<LocalTransform>(Body)->Value.Position += moved;
+    Entities.TryGet<WorldTransform>(Body)->Value.Position += moved;
+    Frame();
+    EXPECT_LT((from() - (start + moved + moved)).Magnitude(), 1e-4f);
+    EXPECT_EQ(Timed(end, 0.2f, {}, true, 0.3f), VerbAdmission::InvalidArguments) << "longer than it shows";
+}
+
 TEST_F(Beams, ABeamFadingOutLeavesTheEndEffectOfTheOneThatTookItsPlace)
 {
     const ParticleRuntime& particles = Entities.AddResource<ParticleRuntime>();
@@ -326,7 +371,7 @@ TEST(BeamsUnpresented, AMachineThatPresentsNothingShowsNoBeam)
     FixedSimulationLoop clock(1.0 / 60.0);
     fixture.Entities.AddResource<BeamState>(fixture.Entities);
     BeamOperations operations(fixture.Entities, clock, verbs);
-    AuthoredArguments arguments(10);
+    AuthoredArguments arguments(12);
     arguments.Set(0, AuthoredValue::Entity(fixture.Body));
     arguments.Set(1, AuthoredValue::Vector({ .Components = { 0.0, 0.0, -5.0, 0.0 }, .Length = 3 }));
     arguments.Set(2, AuthoredValue::Asset(AssetRef{ AssetType::StaticMesh, "asset://meshes/prop.smesh" }));
@@ -334,6 +379,8 @@ TEST(BeamsUnpresented, AMachineThatPresentsNothingShowsNoBeam)
     arguments.Set(7, AuthoredValue::Float(0.1));
     arguments.Set(8, AuthoredValue::Float(0.1));
     arguments.Set(9, AuthoredValue::Float(0.0));
+    arguments.Set(10, AuthoredValue::Bool(false));
+    arguments.Set(11, AuthoredValue::Float(0.0));
     VerbInvocation call;
     call.Arguments = &arguments;
     EXPECT_EQ(CallGeneratedVerb(operations, AuthoredApiDefinition<BeamOperations>::Name_Beam, call).Status,

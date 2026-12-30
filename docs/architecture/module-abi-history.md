@@ -5033,6 +5033,31 @@ No wire, save or cooked format changes.
 
 ## v292
 
+**A projectile can be seen to leave its launcher's muzzle.** `Projectile` gains `muzzle_socket` and `joins_path_within`,
+both optional in a scene, and `ProjectileMuzzleSystem` draws children that inherit the root's `PresentationOffset` from
+that socket until the shot has joined its path ([projectiles.md](../gameplay/projectiles.md), "Leaving the muzzle").
+`ProjectileMuzzle` is this machine's own and neither saved nor sent.
+
+**An ability binding can listen back for a press nothing answered.** A binding gains `buffer_ticks`
+([abilitykit.md](../gameplay/abilitykit.md), "A press that waits"), and the waiting presses are in the new
+`AbilityPressBuffer`, neither saved nor sent. `AbilityPredictionJournal::Track` takes the last tick a guessed start could
+begin on. `SetPresentationOffset` is one function for the camera's targets and shots.
+
+**A one-shot asked for again can start over.** An animation behavior gains `on_repeat`, `continue` unless authored
+([animation.md](../gameplay/animation.md), "Content resolution"). It is part of a rig's timing identity.
+
+**A shot can be placed in its spread, and a beam can stay where it was fired.** `projectile.launch` takes `across` last
+([projectiles.md](../gameplay/projectiles.md), "Launching one"). `vfx.beam` takes `start_stays` and `draw_in` last, and
+`BeamSpec` gains both ([beams.md](../gameplay/beams.md)). `TurnedRight` (`controller/Aim.h`) is new.
+
+**A mesh's materials can change over some time.** `MaterialFade` and `MaterialBetween` (`render/MaterialFade.h`,
+[material-fades.md](../renderer/material-fades.md)) are new, over `MaterialCache::Change`, which gives a resident
+material another value.
+
+No save, wire or cooked format version changes: a grant entry writes its window only when it has one.
+
+## v293
+
 **What a character holds, drops and spawns is under its gravity.** `CarrierYaw`, `CarryHeadingOf`, `CarryTarget` and
 `CarryOrigin::Follow` (`carry/CarryHold.h`) take the carrier's `GravityFrame`, which a hold is measured in, and the body's
 root is given it ([carrying.md](../gameplay/carrying.md), "Whose gravity"). `DrivenPoseTarget` gains `LimitAxes`, before

@@ -340,6 +340,7 @@ struct AbilityBindingDecl
     std::optional<AbilityWhenBlocked> WhenBlocked{};
     std::optional<AbilityTagQueryDecl> Context{};
     std::optional<AbilityInterrupt> OnInterrupt{};
+    std::optional<std::uint16_t> BufferTicks{};
 
     friend bool operator==(const AbilityBindingDecl&, const AbilityBindingDecl&) = default;
 };

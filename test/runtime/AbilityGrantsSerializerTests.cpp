@@ -24,6 +24,9 @@
 
 #include <gtest/gtest.h>
 
+#include <format>
+#include <utility>
+
 namespace
 {
 struct GrantsScene
@@ -66,7 +69,8 @@ struct GrantsScene
 constexpr std::string_view kGrants = R"({ "grants": [
     { "key": "g_alt", "ability": "asset://abilities/charge.sdata",
       "binding": { "action": "Input.AltFire", "policy": "press_release", "priority": 50,
-                   "context": { "none": ["Mode.Alt"] }, "on_interrupt": "release" } },
+                   "context": { "none": ["Mode.Alt"] }, "on_interrupt": "release",
+                   "buffer_ticks": 6 } },
     { "key": "g_plain", "ability": "asset://abilities/primary.sdata" } ] })";
 }
 
@@ -79,6 +83,7 @@ TEST(AbilityGrantsSerializer, AGrantKeepsItsKeyAbilityAndOverrideThroughASaveAnd
     EXPECT_EQ(first.Entry(0).Override.Action, "Input.AltFire");
     EXPECT_EQ(first.Entry(0).Override.Priority, 50);
     EXPECT_EQ(first.Entry(0).Override.OnInterrupt, AbilityInterrupt::Release);
+    EXPECT_EQ(first.Entry(0).Override.BufferTicks, 6);
     ASSERT_TRUE(first.Entry(0).Override.Context.has_value());
     EXPECT_EQ(first.Entry(0).Override.Context->None, std::vector<std::string>{ "Mode.Alt" });
     EXPECT_FALSE(first.Entry(1).Override.Action.has_value()) << "a grant without an override inherits everything";
@@ -93,6 +98,18 @@ TEST(AbilityGrantsSerializer, AGrantKeepsItsKeyAbilityAndOverrideThroughASaveAnd
     EXPECT_EQ(second.Entry(0).Key, first.Entry(0).Key);
     EXPECT_TRUE(second.Entry(0).Override == first.Entry(0).Override);
     EXPECT_EQ(second.Entry(1).Key, "g_plain");
+}
+
+TEST(AbilityGrantsSerializer, ABufferThatIsNotWholeTicksInRangeIsRefused)
+{
+    for (const auto& [ticks, loads] : { std::pair{ "0", true }, std::pair{ "60", true }, std::pair{ "6.5", false },
+                                       std::pair{ "61", false }, std::pair{ "-1", false } })
+    {
+        SCOPED_TRACE(ticks);
+        GrantsScene scene;
+        EXPECT_EQ(scene.Load(*JsonParse(std::format(R"({{ "grants": [ {{ "key": "g", "ability": "asset://abilities/a.sdata",
+            "binding": {{ "buffer_ticks": {} }} }} ] }})", ticks))), loads);
+    }
 }
 
 TEST(AbilityGrantsSerializer, AGrantKeepsItsParametersThroughASaveAndLoad)
