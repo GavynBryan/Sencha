@@ -89,6 +89,9 @@ struct DrivenPoseTarget
     Vec3d LinearVelocity = Vec3d::Zero();
     Vec3d AngularVelocity = Vec3d::Zero();
 
+    // Of length one. The limit on force is along each of the three axes this turns the World's to.
+    Quatf LimitAxes = Quatf::Identity();
+
     // A discontinuity: the follower snaps to the frame instead of chasing it,
     // so a teleport never manufactures an enormous synthetic velocity.
     bool Teleported = false;

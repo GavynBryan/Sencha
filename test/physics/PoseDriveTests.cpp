@@ -156,6 +156,40 @@ TEST(PoseDrive, AForceLimitHoldsOnlyWhatItCan)
     }
 }
 
+// Pulled as hard as it may be, toward a target along the first of the axes its limit is named along.
+TEST(PoseDrive, AForceLimitIsAlongTheAxesItsTargetNames)
+{
+    constexpr float kMass = 10.0f;
+    constexpr float kLimit = 60.0f;
+    constexpr int kTicks = 10;
+    const auto speedAfter = [](PoseDriveResponse response, const Quatf& toward, const Quatf& axes) {
+        PhysicsWorld world(Weightless());
+        BodyDesc desc = CrateOf(kMass);
+        desc.Rotation = toward;
+        const PhysicsBodyId crate = world.AddBody(desc);
+        DrivenPoseConstraintDesc hold = Held(crate, response, 5.0f);
+        hold.LinearDrive.MaxForce = kLimit;
+        const auto held = world.AddDrivenPoseConstraint(hold);
+        DrivenPoseTarget target = Resting(kAt + toward.RotateVector(Vec3d(3.0f, 0.0f, 0.0f)), toward);
+        target.LimitAxes = axes;
+        Follow(world, held, target, kTicks);
+        EXPECT_LT(AngleBetween(world.GetBodyTransform(crate).Rotation, toward), 1e-3f);
+        return toward.Conjugate().RotateVector(world.GetLinearVelocity(crate));
+    };
+    const float asFastAsItsLimit = kLimit / kMass * static_cast<float>(kTicks) * kDt;
+    for (const PoseDriveResponse response : { PoseDriveResponse::Locked, PoseDriveResponse::Spring })
+        for (const Vec3d& degrees : { Vec3d(0.0f, 0.0f, 0.0f), Vec3d(0.0f, 0.0f, 90.0f), Vec3d(0.0f, 45.0f, 0.0f),
+                                      Vec3d(37.0f, 71.0f, -112.0f) })
+        {
+            const Quatf turn = Quatf::FromPitchYawRollDegrees(degrees);
+            const Vec3d speed = speedAfter(response, turn, turn);
+            EXPECT_NEAR(speed.X, asFastAsItsLimit, 2e-3f) << degrees;
+            EXPECT_LT(Vec3d(0.0f, speed.Y, speed.Z).Magnitude(), 2e-3f) << degrees;
+        }
+    EXPECT_GT(speedAfter(PoseDriveResponse::Spring, Yaw(kPi / 4.0f), Quatf::Identity()).X, 1.3f * asFastAsItsLimit)
+        << "between two axes the World's would allow more";
+}
+
 TEST(PoseDrive, ATorqueLimitTurnsNoFasterThanItCan)
 {
     for (const PoseDriveResponse response : { PoseDriveResponse::Locked, PoseDriveResponse::Spring })

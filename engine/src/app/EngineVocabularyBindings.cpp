@@ -124,9 +124,10 @@ void EngineVocabularyBindings::BindCounters(VerbDispatcher& verbs, AuthoredQuery
     Generated.push_back(BindAuthoredApi(&verbs, &queries, *Counters));
 }
 
-void EngineVocabularyBindings::BindInventory(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries)
+void EngineVocabularyBindings::BindInventory(const LocalCollisionSets* sets, VerbDispatcher& verbs,
+                                             AuthoredQueryDispatcher& queries)
 {
-    Items = std::make_unique<InventoryOperations>(Entities, Clock);
+    Items = std::make_unique<InventoryOperations>(Entities, Clock, sets);
     Generated.push_back(BindAuthoredApi(&verbs, &queries, *Items));
 }
 
@@ -221,9 +222,10 @@ void EngineVocabularyBindings::BindJoints(JointBinding& joints, VerbDispatcher& 
 }
 
 void EngineVocabularyBindings::BindSceneSpawns(RuntimeWorld& runtime, const SceneSpawnService& spawns,
-                                               HeldSceneSpawns& held, VerbDispatcher& verbs)
+                                               HeldSceneSpawns& held, const LocalCollisionSets* sets,
+                                               VerbDispatcher& verbs)
 {
-    SceneSpawns = std::make_unique<SceneSpawnOperations>(runtime, spawns, held);
+    SceneSpawns = std::make_unique<SceneSpawnOperations>(runtime, spawns, held, sets);
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *SceneSpawns));
 }
 

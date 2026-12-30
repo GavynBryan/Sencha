@@ -9,6 +9,7 @@
 #include <physics/PhysicsWorld.h>
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/RigidBody.h>
+#include <world/GravityFrame.h>
 
 #include <utility>
 
@@ -46,7 +47,8 @@ VerbRefusal<CarryRefusal> CarryOperations::Take(EntityId carrier, EntityId body,
     if (reached.Distance > reach)
         return CarryRefusal::OutOfReach;
 
-    const Quatf heading = Quatf::FromAxisAngle(Vec3d::Up(), CarrierYaw(world, carrier));
+    const GravityFrame frame = GravityFrameOf(world, carrier);
+    const Quatf heading = StandingRotation(frame, CarrierYaw(world, carrier, frame));
     const PhysicsBodyId id = std::as_const(world).TryGet<PhysicsBodyLink>(body)->Body;
     const Quatf rotationAsSeen = reached.BodyToCarrier * Physics->GetBodyTransform(id).Rotation;
     BodyCarry carry{

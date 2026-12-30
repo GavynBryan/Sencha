@@ -1,7 +1,6 @@
 #include <participant_spawn/ParticipantBodySpawns.h>
 
 #include <core/logging/Logger.h>
-#include <core/serialization/Serialize.h>
 #include <participant_spawn/RestoredBodies.h>
 #include <ecs/World.h>
 #include <world/ArrivalPoint.h>
@@ -9,19 +8,6 @@
 #include <algorithm>
 #include <cassert>
 #include <utility>
-
-namespace
-{
-    // In the overlay and not once the spawn lands, since ticks run between the two.
-    void SetStartingFrame(SceneSpawnOverlay& overlay, const GravityFrame& frame)
-    {
-        constexpr std::string_view kGravityFrame = TypeSchema<GravityFrame>::Name;
-        JsonValue::Object& patch = overlay.RootPatch.AsObject();
-        std::erase_if(patch, [&](const JsonValue::Object::value_type& component) { return component.first == kGravityFrame; });
-        // Null takes away what the prefab authors, and leaves the World's to a body that falls.
-        patch.emplace_back(std::string(kGravityFrame), TurnsNothing(frame) ? JsonValue() : ToJson(frame));
-    }
-}
 
 ParticipantBodySpawns::ParticipantBodySpawns(
     World& world, SceneSpawnService& spawns, Logger& log,
@@ -74,7 +60,7 @@ void ParticipantBodySpawns::StartSpawn(EntityId participant)
         restored->Local.reset();
     }
     if (place.Frame)
-        SetStartingFrame(overlay, *place.Frame);
+        SetSpawnedRootGravity(overlay.RootPatch, *place.Frame);
     const SceneSpawnId spawn = Spawns.RequestSpawn(
         selected->ScenePath, place.Root, selected->Partition,
         SceneSpawnLifetime::OwnedByRoot, std::move(overlay));

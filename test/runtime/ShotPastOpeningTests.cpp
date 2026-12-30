@@ -1,6 +1,8 @@
 // What somebody fires or aims starts on the side of an opening its origin really is, whichever side of it they are on
 // (docs/zone/links.md, "Which side a shot starts on").
 
+#include "../support/AngleBetween.h"
+#include "../support/TurnedUps.h"
 #include "GravityFrameChecks.h"
 #include "OpeningsInWalls.h"
 
@@ -995,6 +997,39 @@ TEST(ShotPastOpening, ItFallsTheWayOneThatFlewThroughDoes)
             const Vec3d gained = std::as_const(world).TryGet<ProjectileMotion>(startedPast)->Velocity - before;
             ExpectAt(gained, GravityOf(world, flewThrough).Acceleration() * static_cast<float>(kDt), "a tick's fall");
         }
+}
+
+// What inventory.drop and scene.spawn put into the world.
+TEST(ShotPastOpening, SomethingItsOwnerPutsPastTheOpeningIsTurnedStoredAndFallsAsOneThatWentThrough)
+{
+    AtEveryOpening([](const OpeningPair& pair, WallMadeOf wall) {
+        OpeningsInWalls scene(pair, wall);
+        World& world = scene.Entities();
+        world.AddComponent<GravityFrame>(scene.Shooter, GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f)));
+        const Transform3f stands{ scene.RoomDoor.TransformPoint(kOut * 0.5f), scene.RoomDoor.Rotation, Vec3d::One() };
+        const EntityId owner = world.CreateEntity(scene.Zones.PartitionOf(kRoom));
+        world.AddComponent<WorldTransform>(owner, WorldTransform{ stands });
+        world.AddComponent<GravityFrame>(owner, GravityFrameOf(world, scene.Shooter));
+        const auto putAt = [&](const Vec3d& held) {
+            const Quatf aside = stands.Rotation * Quatf::FromAxisAngle(Vec3d::Up(), 0.6f);
+            return Transform3f(stands.TransformPoint(held), aside, Vec3d::One());
+        };
+
+        const Transform3f shortOfIt = putAt(kIn * 0.3f);
+        const PlaceFromOwner before = PlaceFromOwnerAt(world, owner, shortOfIt, &scene.Sets);
+        EXPECT_TRUE(SameBytes(before.Pose.Position, shortOfIt.Position));
+        EXPECT_EQ(before.Pose.Rotation, shortOfIt.Rotation);
+        EXPECT_EQ(before.Zone, scene.Zones.PartitionOf(kRoom));
+
+        const Transform3f pastIt = putAt(kGunAhead);
+        const PlaceFromOwner past = PlaceFromOwnerAt(world, owner, pastIt, &scene.Sets);
+        const Transform3f wentThrough = scene.Door().AToB * pastIt;
+        ExpectAt(past.Pose.Position, wentThrough.Position);
+        EXPECT_LT(AngleBetween(past.Pose.Rotation, wentThrough.Rotation), 1.0e-5f);
+        EXPECT_EQ(past.Zone, scene.Zones.PartitionOf(kHall));
+        EXPECT_TRUE(SameFrameBytes(past.GravityFrame,
+                                   GravityFramePast(scene.Door(), DockSide::A, before.GravityFrame)));
+    });
 }
 
 TEST(ShotPastOpening, ItIsDrawnFromWhereItStartsAndNotFromItsOwner)

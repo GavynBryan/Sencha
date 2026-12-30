@@ -8,7 +8,6 @@
 #include <math/StoppingSpeed.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/RigidMapping.h>
-#include <world/GravityFrame.h>
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
@@ -33,27 +32,27 @@ constexpr float kLeastLoad = 1e-3f;   // kilogram metres
 constexpr float kMostTurning = 1e6f; // radians per second squared
 } // namespace
 
-float CarrierYaw(const World& world, EntityId carrier)
+float CarrierYaw(const World& world, EntityId carrier, const GravityFrame& frame)
 {
-    // A hold is measured about world up, and a look in its owner's gravity frame.
     if (const LookOrientation* look = world.TryGetIfRegistered<LookOrientation>(carrier))
-        return TurnAim({ look->Yaw, look->Pitch }, UnitRotationOf(GravityFrameOf(world, carrier))).Aim.Yaw;
+        return look->Yaw;
     const WorldTransform* placed = world.TryGetIfRegistered<WorldTransform>(carrier);
-    return placed != nullptr ? YawOfRotation(placed->Value.Rotation) : 0.0f;
+    return placed != nullptr ? StandingYaw(frame, placed->Value.Rotation) : 0.0f;
 }
 
-CarryHeading CarryHeadingOf(const World& world, EntityId carrier, const Aim& aim)
+CarryHeading CarryHeadingOf(const World& world, EntityId carrier, const GravityFrame& frame, const Aim& aim)
 {
-    return { CarrierYaw(world, carrier),
-             std::clamp(std::asin(std::clamp(aim.Direction.Y, -1.0f, 1.0f)), kLowestPitch, kHighestPitch) };
+    const float rise = WorldToFrame(frame, aim.Direction).Y;
+    return { CarrierYaw(world, carrier, frame),
+             std::clamp(std::asin(std::clamp(rise, -1.0f, 1.0f)), kLowestPitch, kHighestPitch) };
 }
 
-BodyTransform CarryTarget(const BodyCarry& carry, const Vec3d& origin, const CarryHeading& heading,
-                          const Aabb3d& localBounds)
+BodyTransform CarryTarget(const BodyCarry& carry, const GravityFrame& frame, const Vec3d& origin,
+                          const CarryHeading& heading, const Aabb3d& localBounds)
 {
-    const Vec3d direction =
-        Quatf::FromPitchYawRoll(heading.Pitch, heading.Yaw, 0.0f).RotateVector(Vec3d::Forward());
-    const Quatf rotation = (Quatf::FromAxisAngle(Vec3d::Up(), heading.Yaw) * carry.Turn).Normalized();
+    const Vec3d direction = FrameToWorld(
+        frame, Quatf::FromPitchYawRoll(heading.Pitch, heading.Yaw, 0.0f).RotateVector(Vec3d::Forward()));
+    const Quatf rotation = (StandingRotation(frame, heading.Yaw) * carry.Turn).Normalized();
     const float halfDepth =
         BoxSupportInterval(localBounds, localBounds.Center(), rotation.Inverse().RotateVector(direction)).Far;
     return { origin + direction * (carry.Distance + halfDepth), rotation };
@@ -72,13 +71,20 @@ void CarrySwing::Follow(const CarryHeading& wanted, const SwingLimits& round, co
     StepToStopAt(Heading.Pitch, Rate.Pitch, wanted.Pitch, upDown.Speed, upDown.Acceleration, dt);
 }
 
-void CarryOrigin::Follow(const Vec3d& wanted, const Vec3d& velocity, float level, float upDown, float dt)
+void CarryOrigin::Follow(const GravityFrame& frame, const Vec3d& wanted, const Vec3d& velocity, float level,
+                         float upDown, float dt)
 {
     constexpr float kAsFastAsItStops = std::numeric_limits<float>::infinity();
     Place += velocity * dt;
-    StepToStopAt(Place.X, Catching.X, wanted.X, kAsFastAsItStops, level, dt);
-    StepToStopAt(Place.Y, Catching.Y, wanted.Y, kAsFastAsItStops, upDown, dt);
-    StepToStopAt(Place.Z, Catching.Z, wanted.Z, kAsFastAsItStops, level, dt);
+    // From where it is and not from the World's origin, whose distance would be rounded with each turn.
+    const Vec3d left = WorldToFrame(frame, wanted - Place);
+    Vec3d speed = WorldToFrame(frame, Catching);
+    Vec3d gone = Vec3d::Zero();
+    StepToStopAt(gone.X, speed.X, left.X, kAsFastAsItStops, level, dt);
+    StepToStopAt(gone.Y, speed.Y, left.Y, kAsFastAsItStops, upDown, dt);
+    StepToStopAt(gone.Z, speed.Z, left.Z, kAsFastAsItStops, level, dt);
+    Catching = FrameToWorld(frame, speed);
+    Place += FrameToWorld(frame, gone);
 }
 
 EntityId CarriedBy(const World& world, EntityId carrier)

@@ -13,6 +13,7 @@
 #include <cstdint>
 
 class HeldSceneSpawns;
+class LocalCollisionSets;
 class RuntimeWorld;
 class SceneSpawnService;
 class World;
@@ -38,10 +39,13 @@ struct EnumSchema<SceneSpawnRefusal>
 class SceneSpawnOperations
 {
 public:
-    SceneSpawnOperations(RuntimeWorld& runtime, const SceneSpawnService& spawns, HeldSceneSpawns& held)
+    // `sets`, where the game has physics, says which openings an entity reaches through.
+    SceneSpawnOperations(RuntimeWorld& runtime, const SceneSpawnService& spawns, HeldSceneSpawns& held,
+                         const LocalCollisionSets* sets = nullptr)
         : Runtime(&runtime)
         , Spawns(&spawns)
         , Held(&held)
+        , Sets(sets)
     {
     }
 
@@ -54,8 +58,10 @@ public:
                        "its top. Scene spawned is announced at the same entity once it is here.")
     VerbRefusal<SceneSpawnRefusal> Spawn(
         SENCHA_ARG("scene") SENCHA_LABEL("Scene") SENCHA_ASSET(Scene) const AssetRef& scene,
-        SENCHA_TARGET("at") SENCHA_LABEL("At") SENCHA_DESCRIPTION("The entity whose place and heading it takes.")
-            EntityId at);
+        SENCHA_TARGET("at") SENCHA_LABEL("At")
+            SENCHA_DESCRIPTION("The entity whose place and heading it takes. It falls the way that entity does, or "
+                               "at something with no gravity of its own, such as a marker, as the scene says.")
+                EntityId at);
 
     SENCHA_LEASE("scene.spawn_hold")
     SENCHA_LABEL("Hold spawned scene")
@@ -68,8 +74,10 @@ public:
     VerbRefusal<SceneSpawnRefusal> Hold(
         const VerbInvocation& invocation,
         SENCHA_ARG("scene") SENCHA_LABEL("Scene") SENCHA_ASSET(Scene) const AssetRef& scene,
-        SENCHA_ARG("at") SENCHA_LABEL("At") SENCHA_DESCRIPTION("The entity whose place and heading it takes.")
-            EntityId at);
+        SENCHA_ARG("at") SENCHA_LABEL("At")
+            SENCHA_DESCRIPTION("The entity whose place and heading it takes. It falls the way that entity does, or "
+                               "at something with no gravity of its own, such as a marker, as the scene says.")
+                EntityId at);
     SENCHA_LEASE_RELEASE("scene.spawn_hold")
     VerbAdmission LetGo(const VerbInvocation& invocation);
     SENCHA_LEASE_STANDING("scene.spawn_hold")
@@ -81,6 +89,7 @@ private:
     RuntimeWorld* Runtime;
     const SceneSpawnService* Spawns;
     HeldSceneSpawns* Held;
+    const LocalCollisionSets* Sets;
 };
 
 #if !defined(SENCHA_CODEGEN)

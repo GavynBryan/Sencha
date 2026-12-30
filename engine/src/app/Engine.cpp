@@ -1615,9 +1615,7 @@ int Engine::Run(Game& game)
     // Answered whether or not the game registers perception: a World nobody
     // scans has an empty frame, which answers Unavailable.
     VocabularyBindings->BindSavedGames(*SavedGameState, *VerbDispatcherState);
-    VocabularyBindings->BindSceneSpawns(*RuntimeWorldState, *SpawnServiceState,
-                                        EngineSystems.Register<HeldSceneSpawns>(*SpawnServiceState),
-                                        *VerbDispatcherState);
+    HeldSceneSpawns& heldSpawns = EngineSystems.Register<HeldSceneSpawns>(*SpawnServiceState);
     VocabularyBindings->BindPerception(*QueryDispatcherState);
     VocabularyBindings->BindAttributes(*QueryDispatcherState);
     VocabularyBindings->BindAim(*QueryDispatcherState);
@@ -1645,13 +1643,16 @@ int Engine::Run(Game& game)
     const std::vector<std::string> kitErrors = KitInstallationErrors(RuntimeWorldState->Entities(), EngineSystems);
     for (const std::string& error : kitErrors)
         LoggingState.GetLogger<Engine>().Error("Kit installation failed: {}", error);
-    if (EngineSystems.Has<InventorySystem>())
-        VocabularyBindings->BindInventory(*VerbDispatcherState, *QueryDispatcherState);
     if (EngineSystems.Has<EquipmentSystem>())
         VocabularyBindings->BindEquipment(*VerbDispatcherState, *QueryDispatcherState);
     // After the game's systems, which is where physics is registered if at all.
     {
         PhysicsStepSystem* physics = EngineSystems.Get<PhysicsStepSystem>();
+        const LocalCollisionSets* sets = physics != nullptr ? physics->GetCharacterMovers().LocalCollision() : nullptr;
+        if (EngineSystems.Has<InventorySystem>())
+            VocabularyBindings->BindInventory(sets, *VerbDispatcherState, *QueryDispatcherState);
+        VocabularyBindings->BindSceneSpawns(*RuntimeWorldState, *SpawnServiceState, heldSpawns, sets,
+                                            *VerbDispatcherState);
         PhysicsWorld* simulation = physics != nullptr ? &physics->GetSimulation() : nullptr;
         if (physics != nullptr)
         {
@@ -1784,8 +1785,7 @@ int Engine::Run(Game& game)
                 ParticleSources{ .Physics = simulation,
                                  .Presentation = presentation != nullptr ? &presentation->Current() : nullptr,
                                  .Jobs = &Jobs(),
-                                 .LocalCollision =
-                                     physics != nullptr ? physics->GetCharacterMovers().LocalCollision() : nullptr,
+                                 .LocalCollision = sets,
                                  .Marks = &marks,
                                  .Materials = &ContentState->Assets().Materials });
         }
