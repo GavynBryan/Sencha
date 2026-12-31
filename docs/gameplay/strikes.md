@@ -42,7 +42,8 @@ actor may strike: a weapon in hand, being alive or a mode is what the ability
 requires before it runs them.
 
 `strike.trace` strikes the first thing a ray meets. The ray starts at the
-instigator's aim (`AimOf`) and is scattered within `spread` degrees by a seed
+instigator's aim (`AimOf`), goes along it or along `direction` where one is given
+(a beam that trails the aim asks `aim.turned_toward` for one), and is scattered within `spread` degrees by a seed
 drawn the way a projectile's is (`NextShotSeed`, `strike/ShotSeeds.h`): from
 who fired, on which tick, and which of their shots that tick it is. It passes
 through a world link for one hop, as `physics.trace` does, and one aimed from

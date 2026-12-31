@@ -82,7 +82,10 @@ public:
                 std::optional<GameplayTagId> impactCue = std::nullopt,
         SENCHA_ARG("hit_scale_query") SENCHA_LABEL("Hit scale query")
             SENCHA_DESCRIPTION("A query taking {target, region, kind} whose answer scales the effect.")
-                std::optional<std::string_view> hitScaleQuery = std::nullopt);
+                std::optional<std::string_view> hitScaleQuery = std::nullopt,
+        SENCHA_ARG("direction") SENCHA_LABEL("Direction")
+            SENCHA_DESCRIPTION("Which way it goes from where the instigator aims from. The instigator's aim when absent.")
+                SENCHA_WIDGET("direction") std::optional<Vec3d> direction = std::nullopt);
 
     SENCHA_VERB("strike.area")
     SENCHA_LABEL("Strike an area")

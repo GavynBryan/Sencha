@@ -123,6 +123,37 @@ TEST(Footfall, ALandingIsNotedOnceWithTheSpeedIntoTheGround)
     EXPECT_TRUE(walker.Tick(ArrivedAt(9.0f)).empty()) << "it is still there";
 }
 
+TEST(Footfall, AJumpBeforeItHasBeenSeenToStandIsNotNoted)
+{
+    Walker walker;
+    NoteJumped(walker.Entities, walker.Character, true);
+    EXPECT_TRUE(walker.Tick({}).empty()) << "as on the first tick after a load";
+}
+
+TEST(Footfall, AJumpIsNotedOnceThoughNothingStepsTheCharacterAfter)
+{
+    Walker walker;
+    (void)walker.Tick(OnGround());
+    NoteJumped(walker.Entities, walker.Character, true);
+    EXPECT_EQ(walker.Tick({}).size(), 1u);
+    EXPECT_TRUE(walker.Tick({}).empty());
+}
+
+TEST(Footfall, AJumpIsNotedOnceWhereItPushedOff)
+{
+    Walker walker;
+    const GameplayTagId metal{ 7 };
+    (void)walker.Tick(OnGround(metal));
+    NoteJumped(walker.Entities, walker.Character, true);
+    const std::vector<Footfall>& jumped = walker.Tick({});
+    ASSERT_EQ(jumped.size(), 1u);
+    EXPECT_EQ(jumped[0].Cause, FootfallCause::Jump);
+    EXPECT_EQ(jumped[0].Point, kGround);
+    EXPECT_EQ(jumped[0].SurfaceKind, metal);
+    NoteJumped(walker.Entities, walker.Character, false);
+    walker.Fall(20);
+}
+
 TEST(Footfall, ComingDownGentlyIsNoLanding)
 {
     Walker walker(Footfalls{ .LeastLandSpeed = 2.0f });

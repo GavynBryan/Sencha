@@ -5121,6 +5121,20 @@ ability data reads a number a mode's effect sets.
 
 ## v298
 
+**A projectile can spread as a front.** `Projectile` gains `FrontHalfAngle` (`front_half_angle`) and `ProjectileMotion` `Spread`
+and `OpenRays`, both optional in a save, so an older one loads ([projectiles.md](../gameplay/projectiles.md), "A front"). Every
+projectile is now launched level with its launcher's floor; before, its roll was whichever the shortest turn gave.
+
+**A beam can bend.** `vfx.beam_hold` and `BeamSpec` gain `bend` ([beams.md](../gameplay/beams.md)), and `CubicBezier` is new.
+`strike.trace` gains an optional `direction`, and `AimQueries` (`aim.turned_toward`) is new.
+
+**A jump can be heard.** `Footfalls` gains `JumpCue` (`jump_cue`), `FootfallCause` `Jump`, and `FootfallState` `Jumped` and
+where the character last stood. Whatever steps a character says whether it jumped (`NoteJumped`).
+
+No wire or cooked format changes.
+
+## v299
+
 **Whoever sits in a vehicle is under its gravity.** `SeatSystem` gives an occupant the `GravityFrame` of what they sit in,
 where that falls, and a link that carries gravity turns them with it ([seats.md](../gameplay/seats.md), "Whose gravity").
 `FallingBodyUnder` (`seat/SeatRelations.h`), `VehicleGravityToOccupant` (`seat/SeatsThroughLinks.h`) and a `GravityFramePast`

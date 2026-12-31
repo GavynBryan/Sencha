@@ -1618,6 +1618,7 @@ int Engine::Run(Game& game)
     HeldSceneSpawns& heldSpawns = EngineSystems.Register<HeldSceneSpawns>(*SpawnServiceState);
     VocabularyBindings->BindPerception(*QueryDispatcherState);
     VocabularyBindings->BindAttributes(*QueryDispatcherState);
+    VocabularyBindings->BindAim(*QueryDispatcherState);
     VocabularyBindings->BindNavigation(*QueryDispatcherState);
     VocabularyBindings->BindGravity(*VerbDispatcherState, *QueryDispatcherState);
     VocabularyBindings->BindCounters(*VerbDispatcherState, *QueryDispatcherState,
