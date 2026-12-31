@@ -228,25 +228,25 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
         "sencha.posed_hit_body",
     };
 
-// The wire contract: two builds refuse each other unless these agree. Moving
-// it is a deliberate act with a reason, never a side effect: the last move was
-// EquipmentState, whose records each send the mode their item is in (net protocol 29).
-constexpr std::uint64_t kFrozenReplicationTableHash = 0x71A840D1FBCD7805ULL;
+    // The wire contract: two builds refuse each other unless these agree. Moving
+    // it is a deliberate act with a reason, never a side effect: the last move was
+    // MotionBurstProgress and TetherProgress, which tell the owner how far its held
+    // motion has run (net protocol after 29).
+    constexpr std::uint64_t kFrozenReplicationTableHash = 0xB9B809846189CD9DULL;
 
-struct EngineVocabulary
-{
-    EngineVocabulary()
-        : Registrar(&Schema, &Serializers, &Replication)
+    struct EngineVocabulary
     {
-        RegisterEngineComponents(Registrar);
-        Schema.Seal();
-    }
+        EngineVocabulary() : Registrar(&Schema, &Serializers, &Replication)
+        {
+            RegisterEngineComponents(Registrar);
+            Schema.Seal();
+        }
 
-    WorldComponentSchema        Schema;
-    ComponentSerializerRegistry Serializers;
-    ReplicationLayout           Replication;
-    ComponentRegistrar          Registrar;
-};
+        WorldComponentSchema Schema;
+        ComponentSerializerRegistry Serializers;
+        ReplicationLayout Replication;
+        ComponentRegistrar Registrar;
+    };
 
 std::string HexLiteral(std::uint64_t value)
 {
