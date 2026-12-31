@@ -66,7 +66,10 @@ both refuse rather than queue: at `projectile.capacity` in flight a launch is
 
 A shot scatters anywhere in the cone of its `spread`. One with `across` goes to a set place in it instead, level with the
 instigator: -1 is the spread's left edge, 0 its middle and 1 its right edge. Three launches at -1, 0 and 1 are a fan as
-wide as the spread. Aimed straight along the instigator's own up there is no level, and it goes along the aim.
+wide as the spread. `scatter_across` and `scatter_up` let it land around that place, as shares of the spread: to either
+side, never past the spread's edges, and above and below. Two barrels that each scatter over their own side of a wide, flat
+spread are `across` -0.6 and 0.6 with `scatter_across` 0.4. Aimed straight along the instigator's own up there is no level,
+and it goes along the aim.
 
 `ProjectileSystem::AuthoredOf(prefab)` answers what a prefab is authored with
 before anything has launched it, so an aim can lead its first shot by its speed.

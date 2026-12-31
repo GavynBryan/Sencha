@@ -67,6 +67,8 @@ public:
 
     static void Order(SystemOrder& order);
     void FrameUpdate(FrameUpdateContext& ctx);
+    // Lets go of its materials, whose caches go before the systems do.
+    void Close();
 
 private:
     struct Wanted
