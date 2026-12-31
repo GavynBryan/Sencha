@@ -748,13 +748,20 @@ do the work and delete the entry.
 - **Impact:** a reaction to a kind of sound takes code.
 - **Trigger:** the first authored reaction to a kind of sound.
 
+## Paths along a curve
+
+- **What:** `CubicBezier` is one curve between two points. A path needs several joined, a loop, distance along
+  it, so that what travels it keeps its speed, and which way is up along it; authored in Kyusu, and followed by a component.
+- **Where:** `math/geometry/3d/CubicBezier.h`, which draws a bent beam today.
+- **Consumer:** moving platforms on tracks and level design along a path, which the owner has asked for as work of its own.
+- **Trigger:** that ticket. How its roll goes with gravity is not decided.
+
 ## Queries kept per world by hand
 
 - **What:** `CachedQuery` (`ecs/CachedQuery.h`) keeps a query and makes it again for another
   world. Movement uses it; other systems write the same lines themselves.
-- **Where:** `SightScan`, `ObservationMemorySystem`, `MeshOverrideSystem`, `LightWalk` and
-  `JumpExecutionSystem`.
-- **Impact:** the same few lines in five places.
+- **Where:** `SightScan`, `ObservationMemorySystem`, `MeshOverrideSystem` and `LightWalk`.
+- **Impact:** the same few lines in four places.
 - **Trigger:** the next change to one of those systems; it moves over with the change.
 
 ## Navigation agents
@@ -3171,25 +3178,17 @@ described in `docs/navigation/runtime.md`, "Agents".
   above.
 - **Consumer:** that level; none is planned yet.
 
-## Things that fall the World's way beside someone who does not
-
-- **What:** a seat that a character on a wall leaves puts it out upright. A seat that turns takes its occupant's look
-  round by its turn about world up, so someone sitting with a turned frame looks round otherwise than the seat does.
-  Whoever rides a vehicle through a link that carries gravity keeps their own, though the vehicle falls the turned way
-  from there on.
-- **Where:** `seat/SeatSystem.cpp` asks `Vec3d::Up()`; `CarryCharacterThroughLink` (`LinkTraversal.cpp`) for riders.
-- **Trigger:** stage 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), before a game's level has a
-  link that carries gravity. Only `templates/fps/assets/carried_doorway.sworld` has one.
-- **Consumer:** links that carry gravity, in a game.
-
 ## A gravity frame changed in place
 
 - **What:** when a character's gravity turns with no crossing, its view and body turn at once, within a tick. After a
   link that leaves gravity as it was both ease over `camera.righting.seconds`, and one that carries it turns neither.
-- **Where:** `SetGravityAndTurnBody` (`engine/src/world/GravityFrame.cpp`); `PoseLean`, `PresentationLeans` and
-  `ViewRighting` ease what a crossing leaves and would ease this.
-- **Trigger:** the first volume, ability or platform that turns a character's gravity in play. Today only the
-  console does, and a return to a start.
+  Whoever sits in a vehicle whose gravity turns is turned so too. Their first-person view stays, since it leans with the
+  vehicle; an orbit camera that follows them turns at once.
+- **Where:** `SetGravityAndTurnBody` (`engine/src/world/GravityFrame.cpp`) and `SeatSystem::TakeVehiclesGravity`;
+  `PoseLean`, `PresentationLeans` and `ViewRighting` ease what a crossing leaves and would ease this.
+- **Trigger:** the first volume, ability or platform that turns a character's or a vehicle's gravity in play. Today only
+  the console does, and a return to a start. Sitting down in something that falls another way is no trigger: the view
+  jumps to the seat then in any case.
 - **Consumer:** that feature.
 
 ## Navigation on tilted ground

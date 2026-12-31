@@ -3,6 +3,7 @@
 #include <attach/Attachment.h>
 #include <attach/LeasedMesh.h>
 #include <ecs/World.h>
+#include <math/geometry/3d/CubicBezier.h>
 #include <particles/ParticleRuntime.h>
 #include <presentation/EffectResources.h>
 #include <presentation/HeldEffects.h>
@@ -29,6 +30,24 @@ float ShareDrawnIn(const EffectTiming& timing, float drawIn, double elapsed)
     const double left = timing.ReleaseAt + timing.Envelope.Release - elapsed;
     const float share = static_cast<float>(1.0 - std::clamp(left / drawIn, 0.0, 1.0));
     return share * share;
+}
+
+// The pieces a beam that bends is drawn in; none so short that a span would hide it.
+std::size_t PiecesOver(float length)
+{
+    constexpr float kLeastPiece = 2.0f * kShortestSpan;
+    return std::clamp<std::size_t>(static_cast<std::size_t>(length / kLeastPiece), 1, kBentBeamPieces);
+}
+
+// From `from` towards what `body` aims at, `bend` of the way there, and round to `to`.
+CubicBezier BentByAim(const World& world, EntityId body, const Vec3d& from, const Vec3d& to, float bend, double alpha)
+{
+    const auto aimed = [&](float reach) {
+        return DrawnSpanEnd(world, { .Anchor = SpanAnchor::Aim, .Entity = body, .Offset = Vec3d(0.0f, 0.0f, reach) }, alpha)
+            .value_or(to);
+    };
+    const float reach = (to - aimed(0.0f)).Magnitude();
+    return CubicBezier::Bent(from, from + (aimed(reach) - from) * bend, to);
 }
 
 SpanEnd InTheWorld(const Vec3d& point)
@@ -85,9 +104,6 @@ BeamResult BeamState::Show(World& world, const BeamSpec& spec, const EffectTimin
 
 BeamResult BeamState::Start(World& world, const BeamSpec& spec, const EffectTiming& timing)
 {
-    LeasedMesh leased;
-    if (const BeamResult found = ResultOf(LeaseMesh(world, spec.Mesh, std::span(&spec.Material, 1), leased)); found != BeamResult::Shown)
-        return found;
     const EntityId anchor = world.CreateEntity(world.GetEntityPartition(spec.From));
     world.AddComponent<LocalTransform>(anchor, LocalTransform{});
     world.AddComponent<WorldTransform>(anchor, WorldTransform{});
@@ -96,37 +112,55 @@ BeamResult BeamState::Start(World& world, const BeamSpec& spec, const EffectTimi
         world.DestroyEntity(anchor);
         return anchored;
     }
-    const MeshAttachmentSpec mesh{ .Root = spec.From,
+    Shown shown{ .From = spec.From,
+                 .Anchor = anchor,
+                 .Pieces = {},
+                 .MeshAsked = spec.Mesh,
+                 .MaterialAsked = spec.Material,
+                 .End = {},
+                 .To = spec.To,
+                 .Width = spec.Width,
+                 .Bend = spec.Bend,
+                 .DrawIn = spec.DrawIn,
+                 .StartStays = spec.StartStays,
+                 .StayedAt = {},
+                 .EndEffect = {},
+                 .Timing = timing };
+    if (const BeamResult mounted = MountPieces(world, shown, spec); mounted != BeamResult::Shown)
+    {
+        DestroyAttachment(world, anchor);
+        return mounted;
+    }
+    HoldEndEffect(world, Beams.emplace_back(shown), spec.EndEffect);
+    return BeamResult::Shown;
+}
+
+BeamResult BeamState::MountPieces(World& world, Shown& shown, const BeamSpec& spec) const
+{
+    const std::size_t wanted = spec.Bend > 0.0f ? kBentBeamPieces : 1;
+    if (shown.Pieces[wanted - 1].IsValid())
+        return BeamResult::Shown;
+    LeasedMesh leased;
+    if (const BeamResult found = ResultOf(LeaseMesh(world, spec.Mesh, std::span(&spec.Material, 1), leased)); found != BeamResult::Shown)
+        return found;
+    const MeshAttachmentSpec mesh{ .Root = shown.From,
                                    .Socket = {},
-                                   .Mount = anchor,
+                                   .Mount = shown.Anchor,
                                    .Placement = { .Offset = Transform3f::Identity(),
-                                                  .Owner = { Writer, timing.Holder } },
+                                                  .Owner = { Writer, shown.Timing.Holder } },
                                    .Mesh = leased.MeshHandle(),
                                    .Materials = leased.MaterialsHandle(),
                                    .CastShadows = false };
-    const EntityId drawn = CreateMeshAttachment(world, mesh);
-    if (!drawn.IsValid())
+    for (EntityId& piece : std::span(shown.Pieces).first(wanted))
     {
-        DestroyAttachment(world, anchor);
-        return BeamResult::NoStart;
+        if (piece.IsValid())
+            continue;
+        piece = CreateMeshAttachment(world, mesh);
+        if (!piece.IsValid())
+            return BeamResult::NoStart;
+        world.AddComponent<Span>(piece, Span{ .MeshLength = 1.0f });
+        world.AddComponent<SpanEnds>(piece, SpanEnds{});
     }
-    world.AddComponent<Span>(drawn, Span{ .MeshLength = 1.0f });
-    world.AddComponent<SpanEnds>(
-        drawn, SpanEnds{ .From = { .Anchor = SpanAnchor::Entity, .Entity = anchor, .Offset = {} }, .To = spec.To });
-    Shown& shown = Beams.emplace_back(Shown{ .From = spec.From,
-                                             .Anchor = anchor,
-                                             .Mesh = drawn,
-                                             .MeshAsked = spec.Mesh,
-                                             .MaterialAsked = spec.Material,
-                                             .End = {},
-                                             .To = spec.To,
-                                             .Width = spec.Width,
-                                             .DrawIn = spec.DrawIn,
-                                             .StartStays = spec.StartStays,
-                                             .StayedAt = {},
-                                             .EndEffect = {},
-                                             .Timing = timing });
-    HoldEndEffect(world, shown, spec.EndEffect);
     return BeamResult::Shown;
 }
 
@@ -138,8 +172,11 @@ BeamResult BeamState::Change(World& world, Shown& shown, const BeamSpec& spec)
         anchored != BeamResult::Shown)
         return anchored;
     shown.From = spec.From;
+    if (const BeamResult mounted = MountPieces(world, shown, spec); mounted != BeamResult::Shown)
+        return mounted;
     shown.To = spec.To;
     shown.Width = spec.Width;
+    shown.Bend = spec.Bend;
     shown.DrawIn = spec.DrawIn;
     shown.StartStays = spec.StartStays;
     if (!spec.StartStays)
@@ -156,12 +193,16 @@ BeamResult BeamState::ChangeMesh(World& world, Shown& shown, const BeamSpec& spe
     LeasedMesh leased;
     if (const BeamResult found = ResultOf(LeaseMesh(world, spec.Mesh, std::span(&spec.Material, 1), leased)); found != BeamResult::Shown)
         return found;
-    if (const StaticMeshComponent* mesh = world.TryGet<StaticMeshComponent>(shown.Mesh))
+    for (const EntityId piece : shown.Pieces)
     {
+        const StaticMeshComponent* mesh =
+            world.IsAlive(piece) ? world.TryGet<StaticMeshComponent>(piece) : nullptr;
+        if (mesh == nullptr)
+            continue;
         StaticMeshComponent changed = *mesh;
         changed.Mesh = leased.MeshHandle();
         changed.Materials = leased.MaterialsHandle();
-        (void)world.ReplaceComponent<StaticMeshComponent>(shown.Mesh, changed);
+        (void)world.ReplaceComponent<StaticMeshComponent>(piece, changed);
     }
     shown.MeshAsked = spec.Mesh;
     shown.MaterialAsked = spec.Material;
@@ -227,36 +268,57 @@ void BeamState::End(World& world, const Shown& shown) const
 
 bool BeamState::Place(World& world, Shown& shown, const PresentationClock& now) const
 {
-    LocalTransform* local = world.IsAlive(shown.Mesh) ? world.TryGet<LocalTransform>(shown.Mesh) : nullptr;
     const double elapsed = shown.Timing.Elapsed(now);
-    if (local == nullptr || !world.IsAlive(shown.Anchor) || !world.IsAlive(shown.From) || shown.Timing.Expired(elapsed))
+    if (!world.IsAlive(shown.Pieces.front()) || !world.IsAlive(shown.Anchor) || !world.IsAlive(shown.From) || shown.Timing.Expired(elapsed))
         return false;
     const float across = shown.Width * shown.Timing.Level(elapsed);
-    local->Value.Scale.X = across;
-    local->Value.Scale.Y = across;
+    for (const EntityId piece : shown.Pieces)
+    {
+        if (LocalTransform* local = world.IsAlive(piece) ? world.TryGet<LocalTransform>(piece) : nullptr)
+        {
+            local->Value.Scale.X = across;
+            local->Value.Scale.Y = across;
+        }
+    }
     PlaceEnds(world, shown, ShareDrawnIn(shown.Timing, shown.DrawIn, elapsed), now.Alpha);
     return true;
 }
 
-// The span and the end effect, where this frame draws the ends.
+// The pieces and the end effect, where this frame draws the ends.
 void BeamState::PlaceEnds(World& world, Shown& shown, float drawnIn, double presentationAlpha)
 {
-    SpanEnds* ends = world.TryGet<SpanEnds>(shown.Mesh);
-    if (ends == nullptr)
-        return;
+    for (const EntityId piece : shown.Pieces)
+        if (SpanEnds* ends = world.IsAlive(piece) ? world.TryGet<SpanEnds>(piece) : nullptr)
+            *ends = {};
     const std::optional<Vec3d> to = DrawnSpanEnd(world, shown.To, presentationAlpha);
     if (!to)
-    {
-        ends->To = {};
         return;
-    }
     const Transform3f anchor = PresentationPoseOf(world, shown.Anchor, presentationAlpha);
     const Vec3d from = shown.StayedAt.value_or(anchor.Position);
     if (shown.StartStays)
         shown.StayedAt = from;
-    const Vec3d reached = SpanReachBeforeLinks(world, from, *to);
-    ends->From = InTheWorld(from + (reached - from) * drawnIn);
-    ends->To = InTheWorld(reached);
+    Vec3d reached = from;
+    if (shown.Bend > 0.0f)
+    {
+        const CubicBezier curve = BentByAim(world, shown.From, from, *to, shown.Bend, presentationAlpha);
+        const std::size_t pieces = PiecesOver((*to - from).Magnitude());
+        for (std::size_t i = 0; i < pieces; ++i)
+        {
+            const Vec3d onward = curve.PointAt(static_cast<float>(i + 1) / static_cast<float>(pieces));
+            const Vec3d begins = reached;
+            reached = SpanReachBeforeLinks(world, begins, onward);
+            *world.TryGet<SpanEnds>(shown.Pieces[i]) = { .From = InTheWorld(begins), .To = InTheWorld(reached) };
+            // What is past a link's opening is elsewhere.
+            if (reached != onward)
+                break;
+        }
+    }
+    else
+    {
+        reached = SpanReachBeforeLinks(world, from, *to);
+        *world.TryGet<SpanEnds>(shown.Pieces.front()) = { .From = InTheWorld(from + (reached - from) * drawnIn),
+                                                          .To = InTheWorld(reached) };
+    }
     if (LocalTransform* end = world.IsAlive(shown.End) ? world.TryGet<LocalTransform>(shown.End) : nullptr)
         end->Value.Position = anchor.InverseTransformPoint(reached);
 }

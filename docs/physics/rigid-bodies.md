@@ -102,8 +102,8 @@ A character stands, falls, walks, looks, aims and is drawn by it, on a wall as o
 (`docs/gameplay/projectiles.md`, "Which way it falls"), and particles fall the way what gives them off does
 (`docs/particles/runtime.md`, "Which way they fall"). A rigid body falls by its root's ("A body's own gravity").
 What a character carries is held about its up and falls its way from then on (`docs/gameplay/carrying.md`, "Whose gravity"),
-and so does what it drops from its inventory and what is spawned at it. Seats and whoever rides a vehicle through a link do
-not go by it yet (`docs/deferred.md`, "Things that fall the World's way beside someone who does not").
+and so does what it drops from its inventory and what is spawned at it. Whoever sits in a vehicle is given the vehicle's
+(`docs/gameplay/seats.md`, "Whose gravity").
 
 - **Which to ask.** `WorldGravityOf(world)` for something with no way down of its own, such as water
   or a room. `GravityOf(world, entity)` for anything that falls or stands, and `UpOf(world, entity)` where only
@@ -1011,6 +1011,9 @@ aperture as a wall (`docs/physics/local-collision.md`, "Who meets a set"). One m
 either side of a link, and `IsHeld` does not count it. The motors push along the axes of the limit, which do
 not turn with the follower, so `TeleportBody`, which a crossing moves the follower by, starts the next step
 with none of the push left from the old place.
+Axes that turn with nobody going through a link need no such start: the three pushes disturb neither each other
+nor the turning, so what is left over from the old axes is taken back within the step, to under 1e-5 m/s
+(`PoseDrive.TurningTheAxesOfItsLimitPushesNothingAside`).
 
 `GetConstraintTelemetry` gives the force and torque over the last step, and how far off the follower was as it
 began. The force of one that hangs still is the weight it holds.

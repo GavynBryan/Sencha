@@ -190,6 +190,39 @@ TEST(PoseDrive, AForceLimitIsAlongTheAxesItsTargetNames)
         << "between two axes the World's would allow more";
 }
 
+// What the motors pushed along the old axes in the step before is on them as the step begins, and is solved away in it.
+TEST(PoseDrive, TurningTheAxesOfItsLimitPushesNothingAside)
+{
+    for (const Vec3d& degrees : { Vec3d(0.0f, 0.0f, 90.0f), Vec3d(180.0f, 0.0f, 0.0f), Vec3d(37.0f, 71.0f, -112.0f) })
+    {
+        PhysicsWorld world;
+        const PhysicsBodyId crate = world.AddBody(CrateOf(80.0f));
+        DrivenPoseConstraintDesc hold = Held(crate, PoseDriveResponse::Spring, 5.0f);
+        hold.LinearDrive.MaxForce = 1500.0f;
+        const auto held = world.AddDrivenPoseConstraint(hold);
+        DrivenPoseTarget target = Resting(kAt);
+        Follow(world, held, target, 240);
+        target.LimitAxes = Quatf::FromPitchYawRollDegrees(degrees);
+        for (int tick = 0; tick < 3; ++tick)
+        {
+            Follow(world, held, target);
+            EXPECT_LT(world.GetLinearVelocity(crate).Magnitude(), 1e-5f) << degrees << " " << tick;
+        }
+    }
+}
+
+#if !defined(NDEBUG) && GTEST_HAS_DEATH_TEST
+TEST(PoseDrive, AxesThatAreNoTurnAreCaught)
+{
+    PhysicsWorld world(Weightless());
+    const PhysicsBodyId crate = world.AddBody(CrateOf(1.0f));
+    const auto held = world.AddDrivenPoseConstraint(Held(crate, PoseDriveResponse::Spring, 5.0f));
+    DrivenPoseTarget target = Resting(kAt);
+    target.LimitAxes = { 0.0f, 0.0f, 0.0f, 0.5f };
+    EXPECT_DEATH(world.SetDrivenPoseTarget(held, target), "length one");
+}
+#endif
+
 TEST(PoseDrive, ATorqueLimitTurnsNoFasterThanItCan)
 {
     for (const PoseDriveResponse response : { PoseDriveResponse::Locked, PoseDriveResponse::Spring })
@@ -209,7 +242,9 @@ TEST(PoseDrive, ATorqueLimitTurnsNoFasterThanItCan)
 TEST(PoseDrive, ATargetThatMovesIsFollowedWithoutTrailing)
 {
     for (const PoseDriveResponse response : { PoseDriveResponse::Locked, PoseDriveResponse::Spring })
-        for (const int collisionSteps : { 1, 4 })
+        for (const auto& [collisionSteps, axes] :
+             { std::pair(1, Quatf::Identity()), std::pair(4, Quatf::Identity()),
+               std::pair(3, Quatf::FromPitchYawRollDegrees(Vec3d(37.0f, 71.0f, -112.0f))) })
         {
             PhysicsWorld world(Weightless());
             const PhysicsBodyId crate = world.AddBody(CrateOf(30.0f));
@@ -223,6 +258,7 @@ TEST(PoseDrive, ATargetThatMovesIsFollowedWithoutTrailing)
                 DrivenPoseTarget target = Resting(at, Yaw(turn));
                 target.LinearVelocity = velocity;
                 target.AngularVelocity = Vec3d(0.0f, spin, 0.0f);
+                target.LimitAxes = axes;
                 Follow(world, held, target, 1, collisionSteps);
                 at = at + velocity * kDt;
                 turn += spin * kDt;

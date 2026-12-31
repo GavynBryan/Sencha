@@ -5119,7 +5119,34 @@ is dressed for, and `ModeShare`. The `ViewModelSystem` constructor takes the mat
 New query `attribute.value` (`AttributeQueries::Value`): an attribute's current value, its lasting effects included, so
 ability data reads a number a mode's effect sets.
 
-## next
+## v298
+
+**A projectile can spread as a front.** `Projectile` gains `FrontHalfAngle` (`front_half_angle`) and `ProjectileMotion` `Spread`
+and `OpenRays`, both optional in a save, so an older one loads ([projectiles.md](../gameplay/projectiles.md), "A front"). Every
+projectile is now launched level with its launcher's floor; before, its roll was whichever the shortest turn gave.
+
+**A beam can bend.** `vfx.beam_hold` and `BeamSpec` gain `bend` ([beams.md](../gameplay/beams.md)), and `CubicBezier` is new.
+`strike.trace` gains an optional `direction`, and `AimQueries` (`aim.turned_toward`) is new.
+
+**A jump can be heard.** `Footfalls` gains `JumpCue` (`jump_cue`), `FootfallCause` `Jump`, and `FootfallState` `Jumped` and
+where the character last stood. Whatever steps a character says whether it jumped (`NoteJumped`).
+
+No wire or cooked format changes.
+
+## v299
+
+**Whoever sits in a vehicle is under its gravity.** `SeatSystem` gives an occupant the `GravityFrame` of what they sit in,
+where that falls, and a link that carries gravity turns them with it ([seats.md](../gameplay/seats.md), "Whose gravity").
+`FallingBodyUnder` (`seat/SeatRelations.h`), `VehicleGravityToOccupant` (`seat/SeatsThroughLinks.h`) and a `GravityFramePast`
+that takes an opening (`zone/CrossingAdmission.h`) are new. The seat turns an occupant's look the way it faces as it puts
+them in it, in the tick of `seat.enter` and no longer within that call.
+
+`SetDrivenPoseTarget` asserts that `LimitAxes` has length one.
+
+No save, wire, scene or cooked format changes. In a save made at the wheel of a vehicle that falls another way than its
+driver did, the driver takes the vehicle's gravity on loading.
+
+## v301
 
 **A correction replays held motion as it ran.** `MotionBurst` and `Tether` gain `Hold`, which names a taking of the slot
 by its holder's key and tick (`HeldMotionHold`, `movement/components/HeldMotion.h`); `MotionBurst::RemainingSeconds` is
@@ -5131,5 +5158,5 @@ had run, so a replay keeps the client's own progress for a hold the authority's 
 resources `InstallMovementVocabulary` adds (`InstallHeldMotion`). `LetGoOfFinishedHeldMotion` empties what a live step
 finished, which `StepHeldMotion` no longer does. `HeldMotionSystem::Step` takes the tick. `ExpectReplayMatchesLive`
 (`sencha/testing/ReplayMatchesLive.h`) checks a pawn's replayed ticks against its live ones
-([movement.md](../gameplay/movement.md#held-motion-on-a-predicting-client)). Formats: the net protocol moves and the
+([movement.md](../gameplay/movement.md#held-motion-on-a-predicting-client)). Formats: protocol 30, and the
 replication table hash moves; no save, scene or cooked format changes.

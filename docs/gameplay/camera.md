@@ -50,7 +50,7 @@ the system finds that child, makes it active, and gives it
 body's `LookOrientation` plus whatever look input has accumulated since the
 last tick; yaw and position come through the transform hierarchy from the body,
 which `AimFacing` already turns. A crouching body's eye is drawn at its
-`CharacterCrouch` height, and a body in a seat leans with what it sits in. While
+`CharacterCrouch` height, and a body in a seat leans with what it sits in, from its own up. While
 the body is still drawn before a crossing that tilts it, or, seated, before any
 crossing of it or its seat, the camera keeps the pose it went in with. The camera is part of the body's authored
 content, so it travels with the prefab.
@@ -90,6 +90,19 @@ camera. When the play zone attaches, `FirstAuthoredCamera` on that partition
 becomes active; when it detaches, nothing is. Nothing follows anybody. Cutting
 between several authored cameras as the player crosses a threshold is the
 obvious next step and deliberately absent.
+
+### Whose up
+
+A camera that follows someone goes by that one's up, never the World's:
+
+| What | By which up |
+|---|---|
+| First person | the body's, which it hangs from; in a seat it leans from there to the up of what the body sits in |
+| Orbit, its boom, its steering and its righting | the body's gravity frame, which is the vehicle's while they sit in one |
+| Authored, and a camera a game places by hand | the level's or the game's: it follows nobody |
+| Shake, bob, tilt | the camera's own axes |
+| Righting | from the way a link left the view to the way the camera is placed |
+| `KeepEyeClearOfFluid` | the World's: a fluid's surface is level in the World |
 
 ## Writing one
 

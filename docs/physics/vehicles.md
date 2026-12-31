@@ -123,7 +123,8 @@ The physics log says once of one whose parent is no vehicle, or has no wheel of 
 `ApplyVehicleControls` is the only way to drive one. It takes a tick's `VehicleControls`, and they stand
 until others are given. The server, a game of one player and a predicting client all call it.
 
-A character drives one from a seat (`docs/gameplay/seats.md`). Anything else that drives writes the
+A character drives one from a seat, and is under its gravity while it sits there (`docs/gameplay/seats.md`, "Whose
+gravity"). Anything else that drives writes the
 vehicle's `VehicleControls`.
 
 - Throttle runs from -1, backward, to 1, forward. Against the way the vehicle rolls it brakes until the

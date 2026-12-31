@@ -366,9 +366,8 @@
 27	engine/src/platform/WindowFrameHit.cpp	ClassifyWindowFrameHit
 19	engine/src/prediction/PawnStateReplay.cpp	ReplayPawnState
 16	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::FixedLogic
-40	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Fly
+22	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Fly
 25	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Launch
-18	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Resolve
 27	engine/src/render/FrameComposition.cpp	FrameComposition::Resolve
 22	engine/src/render/MeshOverrides.cpp	ComposeMeshOverrides
 22	engine/src/render/ShadowSlotPool.cpp	ScheduleShadowSubViews

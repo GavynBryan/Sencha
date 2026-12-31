@@ -51,7 +51,8 @@ Projectile
     SENCHA_FIELD("max_hits")
     SENCHA_LABEL("Most hits")
     SENCHA_TOOLTIP("How many entities it may strike before it stops, at most 16. Only entities carrying the "
-                   "pass-through tag let it go on; anything else stops it whatever this is.")
+                   "pass-through tag let it go on; anything else stops it whatever this is, or the part of a front that met "
+                   "it.")
     std::uint32_t MaxHits = 1;
 
     SENCHA_FIELD("passes_through")
@@ -153,6 +154,14 @@ Projectile
     SENCHA_LABEL("Joins its path within")
     SENCHA_TOOLTIP("Metres of flight over which what is drawn from the muzzle socket comes onto its path.")
     float JoinsPathWithin = 8.0f;
+
+    SENCHA_FIELD("front_half_angle")
+    SENCHA_OPTIONAL
+    SENCHA_LABEL("Front half angle")
+    SENCHA_TOOLTIP("Degrees either side of its path, level with its launcher, over which it spreads as it flies, as a "
+                   "ripple does. Each part of it stops at what it meets and the rest goes on. Its root grows "
+                   "to its full size by the end of its lifetime. Zero is a single sphere.")
+    float FrontHalfAngle = 0.0f;
 };
 
 static_assert(std::is_trivially_copyable_v<Projectile>, "Projectile must be trivially copyable to live in ECS chunks");

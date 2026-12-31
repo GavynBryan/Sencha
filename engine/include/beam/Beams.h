@@ -9,6 +9,7 @@
 #include <presentation/PresentationOwner.h>
 #include <span/Span.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -22,6 +23,8 @@ class World;
 
 // The most beams one machine shows at once; past it a new one is refused, and counted.
 inline constexpr std::size_t kMostBeams = 32;
+// The straight pieces a bent beam is drawn in, each a mesh of its own.
+inline constexpr std::size_t kBentBeamPieces = 8;
 
 struct BeamSpec
 {
@@ -37,6 +40,8 @@ struct BeamSpec
     AssetRef Material{};
     // Metres across, for a mesh one metre across and one long.
     float Width = 0.0625f;
+    // How far along the aim of `From` it goes before it turns to its end, from 0, straight, to 1.
+    float Bend = 0.0f;
     // A particle effect held where it ends, for a held beam; none when invalid.
     DataAssetHandle EndEffect{};
     // Its start stays in the world where it is first drawn, and does not follow the socket.
@@ -79,8 +84,9 @@ private:
     {
         EntityId From{};
         EntityId Anchor{};
-        EntityId Mesh{};
-        // What Mesh draws, as it was asked for.
+        // One piece, or all of them once it has been bent.
+        std::array<EntityId, kBentBeamPieces> Pieces{};
+        // What Pieces draw, as it was asked for.
         AssetRef MeshAsked{};
         AssetRef MaterialAsked{};
         // Where its end effect is held, mounted on the anchor so it goes where the
@@ -89,6 +95,7 @@ private:
         EntityId End{};
         SpanEnd To{};
         float Width = 0.0f;
+        float Bend = 0.0f;
         float DrawIn = 0.0f;
         bool StartStays = false;
         // Where a start that stays was first drawn.
@@ -100,6 +107,8 @@ private:
     BeamResult Start(World& world, const BeamSpec& spec, const EffectTiming& timing);
     BeamResult Change(World& world, Shown& shown, const BeamSpec& spec);
     static BeamResult ChangeMesh(World& world, Shown& shown, const BeamSpec& spec);
+    // Makes the pieces it takes to draw `spec` that it does not have.
+    BeamResult MountPieces(World& world, Shown& shown, const BeamSpec& spec) const;
     BeamResult Anchor(World& world, EntityId anchor, const BeamSpec& spec, const LeaseOwner& holder) const;
     void HoldEndEffect(World& world, Shown& shown, DataAssetHandle effect) const;
     [[nodiscard]] EntityId MountEnd(World& world, const Shown& shown) const;

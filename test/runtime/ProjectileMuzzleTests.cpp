@@ -93,6 +93,18 @@ TEST(ProjectileMuzzle, AShotIsSeenToLeaveTheSocketAndJoinsItsPath)
     ExpectAt(fx.SeenAt(seen), Vec3d(0.0f, 0.0f, -kJoinsWithin - 20.0f));
 }
 
+TEST(ProjectileMuzzle, AShotThatGrowsIsAsFarFromItsPathAsOneThatDoesNot)
+{
+    ShotFromAHand fx;
+    const auto [shot, seen] = fx.Shoot("hand_r");
+    fx.Entities.TryGet<LocalTransform>(shot)->Value.Scale = Vec3d::One() * 0.1f;
+    fx.PoseByTick(shot);
+    ExpectAt(fx.SeenAt(seen), kHand);
+    fx.Entities.TryGet<LocalTransform>(shot)->Value.Scale = Vec3d::One() * 0.5f;
+    fx.Fly(shot, kJoinsWithin * 0.5f);
+    ExpectAt(fx.SeenAt(seen), Vec3d(0.0f, 0.0f, -kJoinsWithin * 0.5f) + kHand * 0.5f);
+}
+
 TEST(ProjectileMuzzle, TheShotItselfNeverLeavesItsPath)
 {
     ShotFromAHand fx;

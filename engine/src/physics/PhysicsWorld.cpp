@@ -19,6 +19,7 @@
 #include <Jolt/Physics/Collision/TransformedShape.h>
 #include <Jolt/Physics/StateRecorderImpl.h>
 
+#include <math/UnitRotation.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <physics/CollisionShapeCache.h>
@@ -920,6 +921,7 @@ bool PhysicsWorld::IsConstraintValid(PhysicsConstraintId id) const
 
 void PhysicsWorld::SetDrivenPoseTarget(PhysicsConstraintId id, const DrivenPoseTarget& target)
 {
+    assert(IsUnitLength(target.LimitAxes) && "a limit is along the axes a turn of length one makes of the World's");
     if (!IsConstraintValid(id))
         return;
     if (DrivenPose* driven = std::get_if<DrivenPose>(&Impl->Constraints[id.Index].Held))

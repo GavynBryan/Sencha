@@ -26,6 +26,13 @@ std::optional<Vec3d> OffsetToMuzzle(World& world, const Projectile& authored, En
     const Vec3d offset = drawn.Rotation.Inverse().RotateVector(muzzle->Position - drawn.Position);
     return offset.Magnitude() <= authored.JoinsPathWithin ? std::optional(offset) : std::nullopt;
 }
+
+// The offset stands in the projectile's own frame, which a front's growth scales.
+Transform3f OffsetUnder(const Transform3f& drawn, const Vec3d& metres)
+{
+    return Transform3f(Vec3d(metres.X / drawn.Scale.X, metres.Y / drawn.Scale.Y, metres.Z / drawn.Scale.Z),
+                       Quatf::Identity(), Vec3d::One());
+}
 } // namespace
 
 float MuzzleOffsetLeft(float metresDrawn, float joinsWithin)
@@ -81,7 +88,7 @@ void ProjectileMuzzleSystem::PlaceOne(World& world, EntityId projectile, double 
                                                            .LastDrawnSerial = sample.Serial,
                                                            .MetresDrawn = offset ? 0.0f : joinsWithin });
         if (offset)
-            SetPresentationOffset(world, projectile, Transform3f(*offset, Quatf::Identity(), Vec3d::One()));
+            SetPresentationOffset(world, projectile, OffsetUnder(drawn, *offset));
         return;
     }
     ProjectileMuzzle* const muzzle = world.TryGet<ProjectileMuzzle>(projectile);
@@ -90,5 +97,5 @@ void ProjectileMuzzleSystem::PlaceOne(World& world, EntityId projectile, double 
     muzzle->LastDrawnAt = drawn.Position;
     muzzle->LastDrawnSerial = sample.Serial;
     const Vec3d left = muzzle->Offset * MuzzleOffsetLeft(muzzle->MetresDrawn, joinsWithin);
-    SetPresentationOffset(world, projectile, Transform3f(left, Quatf::Identity(), Vec3d::One()));
+    SetPresentationOffset(world, projectile, OffsetUnder(drawn, left));
 }

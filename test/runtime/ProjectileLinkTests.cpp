@@ -176,6 +176,30 @@ TEST_F(ProjectileThroughLinkTest, AZoneOutsideThePhysicsSetIsNotEnteredAndTheWal
     EXPECT_EQ(RelocationSerialOf(Entities(), bolt), 0u);
 }
 
+TEST_F(ProjectileThroughLinkTest, AFrontWhoseMiddleEntersALinkSpreadsAgainFromTheOtherAperture)
+{
+    Bolt([](Projectile& p) { p.FrontHalfAngle = 20.0f; p.MaxHits = 16; });
+    const EntityId front = Launch(Vec3d(0.0f, 1.0f, -4.5f));
+    Ticks(5);
+    ASSERT_TRUE(Flying(front));
+    EXPECT_EQ(RelocationSerialOf(Entities(), front), 1u);
+    EXPECT_FLOAT_EQ(Entities().TryGet<ProjectileMotion>(front)->Spread, 0.0f);
+    Ticks(8);
+    EXPECT_FLOAT_EQ(HealthOf(Target), 90.0f);
+    EXPECT_FLOAT_EQ(HealthOf(Wall), 100.0f);
+}
+
+TEST_F(ProjectileThroughLinkTest, AFrontRefusedByALinkGoesOnToWhatIsBehindTheAperture)
+{
+    Zones.Participate(kHall, ZoneParticipation{ .Visible = true, .Logic = true });
+    Zones.Resolve();
+    Bolt([](Projectile& p) { p.FrontHalfAngle = 2.0f; p.MaxHits = 16; });
+    const EntityId front = Launch(Vec3d(0.0f, 1.0f, -4.5f));
+    Ticks(12);
+    EXPECT_FLOAT_EQ(HealthOf(Wall), 90.0f);
+    EXPECT_EQ(RelocationSerialOf(Entities(), front), 0u);
+}
+
 TEST_F(ProjectileThroughLinkTest, ARemainderReachingASecondApertureStopsInFrontOfItAndCrossesNextTick)
 {
     constexpr ZoneId kAnnex{ 0x83 };

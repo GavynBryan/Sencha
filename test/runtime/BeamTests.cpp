@@ -15,6 +15,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace attach_test;
 
@@ -43,9 +44,9 @@ struct Beams : ::testing::Test, AttachFixture
 
     // vfx.beam_hold from the body's hand, ending as `end` says.
     VerbAdmission Hold(LeaseStep step, std::string_view follows, const AuthoredValue& point = {},
-                       const AuthoredValue& target = {}, float range = 30.0f, EntityId from = {})
+                       const AuthoredValue& target = {}, float range = 30.0f, EntityId from = {}, float bend = 0.0f)
     {
-        AuthoredArguments arguments(14);
+        AuthoredArguments arguments(15);
         arguments.Set(0, AuthoredValue::Entity(from.IsValid() ? from : Body));
         arguments.Set(1, AuthoredValue::Asset(AssetRef{ AssetType::StaticMesh, "asset://meshes/prop.smesh" }));
         arguments.Set(2, AuthoredValue::Asset(AssetRef{ AssetType::Material, "asset://materials/prop.smat" }));
@@ -58,6 +59,7 @@ struct Beams : ::testing::Test, AttachFixture
         arguments.Set(10, AuthoredValue::Float(0.1));
         arguments.Set(12, AuthoredValue::Float(0.0));
         arguments.Set(13, AuthoredValue::Float(0.0));
+        arguments.Set(14, AuthoredValue::Float(bend));
         VerbInvocation call;
         call.Arguments = step == LeaseStep::Release ? nullptr : &arguments;
         call.Step = step;
@@ -132,6 +134,18 @@ struct Beams : ::testing::Test, AttachFixture
         return found;
     }
 
+    // Where the drawn pieces of the World's beams begin and end, from the first.
+    [[nodiscard]] std::vector<std::pair<Vec3d, Vec3d>> DrawnPieces() const
+    {
+        std::vector<std::pair<Vec3d, Vec3d>> pieces;
+        const World& reader = Entities;
+        reader.ForEachComponent<SpanEnds>([&](EntityId, const SpanEnds& ends) {
+            if (ends.To.Anchor != SpanAnchor::None)
+                pieces.emplace_back(ends.From.Offset, ends.To.Offset);
+        });
+        return pieces;
+    }
+
     // Where the hand's socket is at bind: the hand two up, the socket half a metre along +Z.
     static Vec3d Hand() { return Vec3d(0.0f, 2.0f, 0.5f); }
 };
@@ -152,6 +166,56 @@ TEST_F(Beams, AHeldBeamRunsFromItsSocketToItsPointAndMovesThereWithoutStartingAg
     EXPECT_NEAR(Local(drawn).Scale.Z, 8.0f, 1.0e-4f);
     ASSERT_EQ(Hold(LeaseStep::Acquire, "point", Point(Hand() + Vec3d(0.0f, 0.0f, -8.0f))), VerbAdmission::Accepted);
     EXPECT_EQ(Shown(), 1u) << "acquired again, as a replay does, it is still one beam";
+}
+
+TEST_F(Beams, ABentBeamLeavesAlongTheAimAndComesRoundToItsEnd)
+{
+    const Vec3d aside(6.0f, 0.0f, -8.0f);
+    ASSERT_EQ(Hold(LeaseStep::Acquire, "point", Point(aside), {}, 30.0f, {}, 0.5f), VerbAdmission::Accepted);
+    Frame();
+    const auto pieces = DrawnPieces();
+    ASSERT_EQ(pieces.size(), kBentBeamPieces);
+    EXPECT_NEAR((pieces.front().first - Hand()).Magnitude(), 0.0f, 1e-4f);
+    EXPECT_NEAR((pieces.back().second - aside).Magnitude(), 0.0f, 1e-3f);
+    for (std::size_t i = 1; i < pieces.size(); ++i)
+        EXPECT_NEAR((pieces[i].first - pieces[i - 1].second).Magnitude(), 0.0f, 1e-5f) << "unbroken at " << i;
+    const Vec3d aimed = (Vec3d(0.0f, 0.0f, -aside.Magnitude()) - Hand()).Normalized();
+    const Vec3d straight = (aside - Hand()).Normalized();
+    const Vec3d leaves = (pieces.front().second - pieces.front().first).Normalized();
+    EXPECT_GT(leaves.Dot(aimed), leaves.Dot(straight));
+}
+
+TEST_F(Beams, ABentBeamIsStraightWhenTheAimIsOnItsEndHoweverNear)
+{
+    for (const float reach : { 0.6f, 2.0f, 25.0f })
+    {
+        const Vec3d end(0.0f, 0.0f, -reach);
+        ASSERT_EQ(Hold(LeaseStep::Acquire, "point", Point(end), {}, 30.0f, {}, 0.5f), VerbAdmission::Accepted);
+        Frame();
+        const Vec3d straight = (end - Hand()).Normalized();
+        for (const auto& [from, to] : DrawnPieces())
+            EXPECT_NEAR((to - from).Normalized().Dot(straight), 1.0f, 1e-4f) << reach << " m";
+    }
+}
+
+TEST_F(Beams, AHeldBeamThatStartsToBendGoesOnAsTheSameBeamAndTakesAllItsPiecesWithIt)
+{
+    const Vec3d aside(6.0f, 0.0f, -8.0f);
+    ASSERT_EQ(Hold(LeaseStep::Acquire, "point", Point(aside)), VerbAdmission::Accepted);
+    Frame();
+    EXPECT_EQ(DrawnPieces().size(), 1u);
+    ASSERT_EQ(Hold(LeaseStep::Update, "point", Point(aside), {}, 30.0f, {}, 0.5f), VerbAdmission::Accepted);
+    Frame();
+    EXPECT_EQ(DrawnPieces().size(), kBentBeamPieces);
+    ASSERT_EQ(Hold(LeaseStep::Update, "point", Point(aside)), VerbAdmission::Accepted);
+    Frame();
+    EXPECT_EQ(DrawnPieces().size(), 1u);
+    EXPECT_EQ(Shown(), 1u);
+    ASSERT_EQ(Hold(LeaseStep::Release, "point"), VerbAdmission::Accepted);
+    Ticks(1);
+    Frame();
+    EXPECT_EQ(Shown(), 0u);
+    EXPECT_FALSE(Drawn().IsValid());
 }
 
 TEST_F(Beams, AHeldBeamEndsAtATargetOrAlongItsStartsAim)
