@@ -58,12 +58,16 @@ Vec3d AimPointOf(const World& world, EntityId entity, const Vec3d& offset)
     return aim.Origin + *right * offset.X + right->Cross(aim.Direction) * offset.Y + aim.Direction * offset.Z;
 }
 
-Vec3d TurnedRight(const World& world, EntityId entity, const Vec3d& direction, float degrees)
+Vec3d TurnedRightAndUp(const World& world, EntityId entity, const Vec3d& direction, float rightDegrees, float upDegrees)
 {
     const Vec3d ahead = direction.Normalized();
     const std::optional<Vec3d> right = LevelRightOf(ahead, UpOf(world, entity));
-    const float turn = ToRadians(degrees);
-    return right ? ahead * std::cos(turn) + *right * std::sin(turn) : direction;
+    if (!right)
+        return direction;
+    const float aside = ToRadians(rightDegrees);
+    const float rise = ToRadians(upDegrees);
+    const Vec3d turned = ahead * std::cos(aside) + *right * std::sin(aside);
+    return turned * std::cos(rise) + right->Cross(ahead) * std::sin(rise);
 }
 
 LookOrientation LookOf(const World& world, EntityId entity)

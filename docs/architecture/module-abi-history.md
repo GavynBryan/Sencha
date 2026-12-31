@@ -5148,6 +5148,20 @@ driver did, the driver takes the vehicle's gravity on loading.
 
 ## v300
 
+**A shot can scatter over its own part of a flat spread.** `projectile.launch` gains `scatter_across` and `scatter_up`
+([projectiles.md](../gameplay/projectiles.md)), and `ProjectileOperations::Launch` the two arguments. `TurnedRight`
+(`controller/Aim.h`) is now `TurnedRightAndUp`. A launch that names neither scatters as before.
+
+**A sound's pitch can follow an attribute.** `SoundDefinition` gains `PitchFollows` (`pitch_follows`), and `SoundStart` and
+the `audio.play` and `audio.loop` verbs an `of` ([sound-definitions.md](../audio/sound-definitions.md)). `AttributeFraction`
+(`attributes/AttributeFraction.h`) is what `attribute.fraction` answers, for native code. A sound that names none is unchanged.
+
+**View models let go before the caches do.** `ViewModelSystem` gains `Close`, which the schedule calls at the end.
+
+No save, wire, scene or cooked format changes.
+
+## v301
+
 **A cue can be given at each of several.** A `cue` op takes `targets` in an ability's file, and is given at each entity of
 the list ([abilitykit.md](../gameplay/abilitykit.md), "A cue at each of a list"). In a pulse as well such a cue goes to the
 actor's `AbilityCueLog` and is none of `AbilityRecord::PulseCues`. `AbilityDefinition` gains `GivesCuesAtTargets`.

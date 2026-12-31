@@ -35,6 +35,18 @@ struct SENCHA_RECORD SoundVariation
     float Weight = 1.0f;
 };
 
+struct SENCHA_RECORD SoundPitchFollow
+{
+    SENCHA_FIELD("attribute") SENCHA_LABEL("Attribute")
+    SENCHA_TOOLTIP("One with a declared most, as Health has MaxHealth. Whatever holds not both leaves the pitch alone.")
+    std::string Attribute;
+
+    SENCHA_FIELD("semitones") SENCHA_LABEL("Semitones")
+    SENCHA_TOOLTIP("How much higher it is with the attribute at its most, or lower below zero. Half as much half way.")
+    SENCHA_UNITS("semitones") SENCHA_RANGE(-36, 36)
+    float Semitones = 0.0f;
+};
+
 // How a sound plays: which recordings, how they vary, how far it carries and what gives
 // way when there is too much of it. Docs: docs/audio/sound-definitions.md.
 struct SENCHA_DATA_TYPE("sound.definition", 1)
@@ -66,6 +78,10 @@ SoundDefinition
     SENCHA_TOOLTIP("Each time plays up to this many semitones higher or lower. One or two is enough for footsteps.")
     SENCHA_UNITS("semitones") SENCHA_RANGE(0, 12) SENCHA_OPTIONAL
     float PitchSpreadSemitones = 0.0f;
+
+    SENCHA_FIELD("pitch_follows") SENCHA_LABEL("Pitch follows")
+    SENCHA_TOOLTIP("Rises or falls with an attribute of whatever it comes from. A loop goes on doing so while it is held.")
+    std::optional<SoundPitchFollow> PitchFollows;
 
     SENCHA_FIELD("starts_anywhere") SENCHA_LABEL("Starts anywhere")
     SENCHA_TOOLTIP("A loop begins at a random place in its clip, so that several near each other are not in step.")

@@ -20,6 +20,18 @@ do the work and delete the entry.
   `ShadowTwin` run fails; the twins hold 50 km to a looser bound than 2 and 10 km. Make the products light-relative, after `EyeRelativeViewProjection`, and carry the
   forward pass's positions from the eye, or the receiver's own rounding remains.
 
+## Attributes every player is sent
+
+- **What:** an attribute reaches only the client that owns the entity, so a sound whose pitch follows one (`pitch_follows`)
+  keeps its own pitch for everyone else. A tint or light a graph drives from `attribute.fraction` does reach them, as the
+  authority sends the number.
+- **Where:** `AttributeWire` in `engine/include/attributes/AttributeSetWire.h`, whose every field is `OwnerOnly`, and
+  `SoundPlayer::FollowPitch`.
+- **Impact:** in a joined game a regenerating door reddens for everyone, and its hum and hits climb for the host alone.
+- **Trigger:** the first networked playtest of a level with such a door, or anything else that must show an attribute of
+  what a client does not own, such as an enemy's health. Let an attribute's declaration say it is sent to everyone, as
+  `GameplayTagRegistry::SetReplicatedToAll` does for tags. It changes the wire format and its protocol number.
+
 ## Continuous sensor trajectories
 
 - **What:** sensor observations query exact endpoint shapes and cast the linear

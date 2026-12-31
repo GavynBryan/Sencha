@@ -97,7 +97,8 @@ It is taken away, and the stand-in with it, when the item comes off, the camera
 or its subject changes, the holder sits and the model is not shown seated, or
 the holder ends. A reload of the item or of the view model shows the new one.
 Nothing is shown until the mesh and every material, every mode's included, are
-resident.
+resident. As a run ends, `ViewModelSystem::Close` lets go of those materials, since
+their caches go before the systems do (`docs/architecture/engine-lifetime.md`).
 
 The model is cosmetic and local: never saved, never sent, never read by
 simulation. An aim or a launch point comes from the body.
