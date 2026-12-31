@@ -372,7 +372,8 @@ EntityId PlaceSignalledGraph(Engine& engine)
 std::string StateOfGraph(Engine& engine, EntityId entity)
 {
     const LogicGraphRun* run = engine.Schedule().Get<LogicGraphSystem>()->RunOf(entity);
-    return run != nullptr && run->IsStarted() ? run->StateOf(run->Parts.front()).Key : "";
+    const bool inAState = run != nullptr && run->IsStarted() && run->Parts.front().State != kNoLogicState;
+    return inAState ? run->StateOf(run->Parts.front()).Key : "";
 }
 
 class SignallingGame final : public HostGame
