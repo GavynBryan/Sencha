@@ -17,6 +17,7 @@
 #include <effects/EffectCost.h>
 #include <effects/EffectId.h>
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -34,6 +35,16 @@ struct AbilityCueEmission
     std::uint16_t Op = 0;
     EntityId Target;
     std::uint8_t Count = 0;
+};
+
+// An entity a cue is given at.
+struct AbilityCueTarget
+{
+    // Place.Target is the entity.
+    AbilityCuePlace Place;
+    std::uint64_t Name = 0; // AbilityCueEntry::TargetName
+    // Whether other machines are told of it at all.
+    bool IsReplicated = false;
 };
 
 struct AbilityCostBatch
@@ -152,7 +163,14 @@ private:
     // Where it was given.
     Vec3d GiveCue(const AbilityActor& actor, std::size_t slot, const AbilityOp& op, const AbilityInputs& inputs,
                   std::uint16_t index);
-    void GivePulseCue(AbilityRecord& record, const AbilityOp& op, const AbilityCuePlace& place);
+    static void GivePulseCue(AbilityRecord& record, const AbilityOp& op, const AbilityCuePlace& place);
+    void LogCue(const AbilityActor& actor, const AbilityRecord& record, std::uint16_t op, GameplayTagId cue,
+                const AbilityCuePlace& place, const AbilityCueTarget& target);
+    [[nodiscard]] AbilityCueTarget CueTargetOf(EntityId entity) const;
+    // Keeps where each of the entities local is, before the ops of a list run on them.
+    void NoteCueTargets(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition);
+    // Null for one that was gone before the list.
+    [[nodiscard]] const AbilityCueTarget* NotedCueTarget(EntityId entity) const;
     bool Operate(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                  std::uint16_t index);
     bool GoesOnAfter(const AbilityActor& actor, std::size_t slot, VerbAnswer answer, AbilityEndReason refused,
@@ -191,9 +209,10 @@ private:
     EntityId Target;
     // The grant being admitted, which has no record yet:
     AbilityGrant Admitting{};
-    // A bit for each cue the pulse at hand has given.
-    std::uint8_t GivenInThisPulse = 0;
-    static_assert(kAbilityPulseCueCapacity <= 8);
+    // The entities local of activation NotedOf as the list of ops at hand found it, for a cue given at one that an
+    // earlier op of the list ended.
+    std::array<AbilityCueTarget, kAbilityEntityListCapacity> Noted{};
+    std::uint64_t NotedOf = 0;
     // Borrowed from the World's AbilityPassBuffers, so a warm pass allocates nothing.
     AuthoredEvaluator& Evaluator;
     AuthoredValue& Scratch;

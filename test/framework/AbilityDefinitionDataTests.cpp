@@ -114,6 +114,10 @@ constexpr Rejection kRejections[] = {
     { "lease outside hold", "schema", "o_hold", R"({ "phases": [ { "key": "p_a",
             "enter": [ { "key": "o_hold", "lease": "anim.hold" } ],
             "then": [ { "key": "t_1", "to": "end" } ] } ] })" },
+    { "a cue at each of something that is no list", "local_type", "o_cue", R"({
+        "locals": [ { "key": "l_hit", "type": "hit" } ],
+        "phases": [ { "key": "p_a", "enter": [ { "key": "o_cue", "op": "cue", "cue": "cue.impact", "targets": "l_hit" } ],
+            "then": [ { "key": "t_1", "to": "end" } ] } ] })" },
     { "target port without targets", "port_unknown", "o_hit", R"({ "phases": [ { "key": "p_a",
             "enter": [ { "key": "o_hit", "op": "invoke", "verb": "effect.apply",
                          "arguments": { "target": { "port": "target" } } } ],

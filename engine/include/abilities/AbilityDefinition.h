@@ -94,7 +94,7 @@ struct AbilityOp
     // The local when `At` is a whole hit, whose normal and entity the cue has with its point.
     std::uint8_t AtHit = kAbilityNoLocal;
     // Its number among the cues of its phase's pulse, which AbilityRecord::PulseCues carries. None for a discrete cue,
-    // which the cue log does.
+    // which the cue log does: one outside a pulse, or given at each of `Targets`.
     std::uint8_t PulseCue = kAbilityNoPulseCue;
 };
 
@@ -165,6 +165,8 @@ struct AbilityDefinition
     std::uint8_t Instances = 1;
     std::vector<AbilityLocalDecl> Locals;
     std::uint8_t EntitiesLocal = kAbilityNoLocal;
+    // Some op gives a cue at each of them.
+    bool GivesCuesAtTargets = false;
     std::vector<AuthoredParameter> Parameters;
     std::vector<AbilityOp> Ops;
     // Stable names of the components its operations act on in whoever runs it, each once.

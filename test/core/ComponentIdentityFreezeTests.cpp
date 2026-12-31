@@ -230,8 +230,8 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
 
 // The wire contract: two builds refuse each other unless these agree. Moving
 // it is a deliberate act with a reason, never a side effect: the last move was
-// EquipmentState, whose records each send the mode their item is in (net protocol 29).
-constexpr std::uint64_t kFrozenReplicationTableHash = 0x71A840D1FBCD7805ULL;
+// AbilityCueLog, whose sixteen entries are one list, each with its gravity frame (net protocol 30).
+constexpr std::uint64_t kFrozenReplicationTableHash = 0x714F1F3EFF45968FULL;
 
 struct EngineVocabulary
 {

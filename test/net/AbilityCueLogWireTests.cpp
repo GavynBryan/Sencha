@@ -25,11 +25,9 @@
 namespace
 {
 constexpr std::size_t kFrameBits = 8 * sizeof(Quatf);
-constexpr std::size_t kRunsAnEntry = 4;
-constexpr std::size_t kPresenceBits = kRunsAnEntry * kAbilityCueLogCapacity + 1;
-constexpr std::size_t kListIsAsItWas = 1;
-// Its length, and a bit for each of its frames that says whether that is sent.
-constexpr std::size_t kListWithoutAFrame = 8 + kAbilityCueLogCapacity;
+constexpr std::size_t kRunsAnEntry = 5;
+// Whether the counters and the list are sent, the length of the list, and for each entry whether that is.
+constexpr std::size_t kListWithoutACue = 2 + 8 + kAbilityCueLogCapacity;
 static_assert(kAbilityCueLogCapacity < 0x80, "A length under 128 is one group of eight bits.");
 
 struct SeenActor
@@ -124,38 +122,37 @@ TEST(AbilityCueLogWire, EveryCueArrivesWithTheWayItFallsAsTheRingGoesRound)
         EXPECT_TRUE(TurnsNothing(entry.GravityFrame));
 }
 
-TEST(AbilityCueLogWire, ACueOnTheFloorCostsOneBitForItsFrameAndASlotIsSentAFrameOnlyWhenItChanges)
+TEST(AbilityCueLogWire, ACueOnTheFloorCostsNoFrameAndASlotIsSentOneOnlyWhenItChanges)
 {
-    constexpr std::size_t kCueWithoutAFrame = kPresenceBits + 8 * sizeof(AbilityCueWireTicks) + 8 * sizeof(AbilityCueWireWords)
-                                            + 3 * kAbilityHitPointBits + 3 * kAbilityHitNormalBits
-                                            + 8 * sizeof(AbilityCueWireCounters);
+    constexpr std::size_t kCueWithoutAFrame = kListWithoutACue + kRunsAnEntry + 8 * sizeof(AbilityCueWireTicks)
+                                            + 8 * sizeof(AbilityCueWireWords) + 3 * kAbilityHitPointBits
+                                            + 3 * kAbilityHitNormalBits + 8 * sizeof(AbilityCueWireCounters);
     SeenActor onTheFloor;
-    EXPECT_EQ(onTheFloor.BitsOfOneMore({}), kCueWithoutAFrame + kListIsAsItWas);
+    EXPECT_EQ(onTheFloor.BitsOfOneMore({}), kCueWithoutAFrame);
 
     // As someone keeps who went through a doorway that turned them about up.
     SeenActor turnedAboutUp;
     const GravityFrame yawed = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 57.0f, 0.0f));
-    EXPECT_EQ(turnedAboutUp.BitsOfOneMore(yawed), kCueWithoutAFrame + kListIsAsItWas);
+    EXPECT_EQ(turnedAboutUp.BitsOfOneMore(yawed), kCueWithoutAFrame);
     EXPECT_EQ(UpOf(turnedAboutUp.Received().Entries[1].GravityFrame), UpOf(yawed));
 
-    constexpr std::size_t kOneFrame = kListWithoutAFrame + kFrameBits;
     SeenActor onAWall;
     const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
     // Half round the ring on the floor first: the slots before the one that turns are not sent with it.
     for (std::size_t made = 0; made < kAbilityCueLogCapacity / 2; ++made)
-        EXPECT_EQ(onAWall.BitsOfOneMore({}), kCueWithoutAFrame + kListIsAsItWas);
+        EXPECT_EQ(onAWall.BitsOfOneMore({}), kCueWithoutAFrame);
     for (std::size_t made = 0; made < 3 * kAbilityCueLogCapacity; ++made)
         EXPECT_EQ(onAWall.BitsOfOneMore(wall),
-                  kCueWithoutAFrame + kListIsAsItWas + (made < kAbilityCueLogCapacity ? kOneFrame : 0))
+                  kCueWithoutAFrame + (made < kAbilityCueLogCapacity ? kFrameBits : 0))
             << made << ": once a slot, for every cue after falls as the one before it there did";
 }
 
-TEST(AbilityCueLogWire, AnActorNobodyTurnedIsFirstSentTheListOfFramesAndNoFrame)
+TEST(AbilityCueLogWire, AnActorThatMadeNoCueIsFirstSentTheListAndNoneOfItsEntries)
 {
     SeenActor seen;
     seen.AddUnsentActor();
     const OwedToAPeer first = seen.Owed();
-    EXPECT_EQ(first.Bits, kPresenceBits + kListIsAsItWas + kListWithoutAFrame);
+    EXPECT_EQ(first.Bits, kListWithoutACue);
     EXPECT_EQ(first.Elements, std::vector<std::uint64_t>(kAbilityCueLogCapacity, 0));
     seen.Send();
     EXPECT_EQ(seen.Owed().Bits, 0u) << "not mentioned again";

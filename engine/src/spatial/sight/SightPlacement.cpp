@@ -1,6 +1,8 @@
 #include <spatial/sight/SightPlacement.h>
 
+#include <ecs/World.h>
 #include <math/IsFinite.h>
+#include <world/transform/TransformComponents.h>
 
 #include <cmath>
 #include <numbers>
@@ -26,4 +28,11 @@ std::optional<SightObserver> PlaceSightObserver(const SightSensor& sensor, const
 Vec3d PlaceSightTarget(const SightTarget& target, const Transform3f& world)
 {
     return world.TransformPoint(target.SampleOffset);
+}
+
+std::optional<Vec3d> SightTargetPointOf(const World& world, EntityId entity)
+{
+    const SightTarget* target = world.TryGetIfRegistered<SightTarget>(entity);
+    const WorldTransform* placed = world.TryGetIfRegistered<WorldTransform>(entity);
+    return target != nullptr && placed != nullptr ? std::optional(PlaceSightTarget(*target, placed->Value)) : std::nullopt;
 }

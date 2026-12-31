@@ -349,7 +349,7 @@ An ability declares up to 8 slots of typed locals:
 | `vec3` | 1 | zero | `set`, `query` | arguments |
 | `entity` | 1 | invalid | `set`, `query` | arguments, behind an `entity` guard (§3.4) |
 | `hit` | 2 | no hit | `query` | fields `point`, `normal` (valid when `hit(l)`), `entity` (an entity source, possibly invalid even when `hit(l)`) |
-| `entities` (≤ 8) | 2 | empty | `query` (e.g. overlap) | `targets:` of leases and invokes, each element behind an `entity` guard |
+| `entities` (≤ 8) | 2 | empty | `query` (e.g. overlap) | `targets:` of leases, invokes and cues, each element of the first two behind an `entity` guard |
 
 - `hit` means "the trace struck something": a world surface, a static body or an
   entity. It says nothing about whether `entity` is alive, has components, or is a
@@ -624,7 +624,7 @@ journal handles (§6.8).
 |---|---|---|
 | **Sustained** | phase `present` entries (charge glow, tether beam, Overclock) | derived from the replicated record's phase, on every presenting machine |
 | **Pulse** | `cue` ops inside `while` (automatic fire's muzzle and impacts) | derived from the replicated record's pulse counter and last hit |
-| **Discrete** | every other `cue` op (charge release, single shots, tether attach) | `AbilityCueLog` ring |
+| **Discrete** | every other `cue` op (charge release, single shots, tether attach), and one with `targets:` in a `while` too | `AbilityCueLog` ring |
 
 All three are state that snapshots already carry; none adds a message type. Every
 occurrence carries its simulation tick and is presented when the presenting machine's

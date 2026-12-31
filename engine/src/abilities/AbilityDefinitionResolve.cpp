@@ -839,6 +839,7 @@ namespace
                 break;
             case AbilityOpKind::Cue:
                 op.Cue = Tag(declared.Cue, declared.Key, declared.Path);
+                Out.GivesCuesAtTargets |= op.Targets != kAbilityNoLocal;
                 if (declared.At)
                     PlaceCue(*declared.At, declared, op);
                 break;
@@ -868,7 +869,7 @@ namespace
         {
             std::size_t cues = 0;
             for (const std::uint16_t op : phase.PulseOps)
-                if (Out.Ops[op].Kind == AbilityOpKind::Cue)
+                if (Out.Ops[op].Kind == AbilityOpKind::Cue && Out.Ops[op].Targets == kAbilityNoLocal)
                     Out.Ops[op].PulseCue = static_cast<std::uint8_t>(cues++);
             if (cues > kAbilityPulseCueCapacity)
                 Error("capacity", phase.Key, declared.Path + ".while.ops",
