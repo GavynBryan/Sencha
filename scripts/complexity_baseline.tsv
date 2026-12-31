@@ -135,7 +135,7 @@
 18	editor/level_editor/src/render/ZoneBoundsRenderer.cpp	ZoneBoundsRenderer::DrawViewport
 21	editor/level_editor/src/viewport/Picking.cpp	GatherRayPieceCandidates
 21	editor/level_editor/src/viewport/Picking.cpp	PickingService::PickBrushElement
-37	editor/level_editor/src/viewport/Picking.cpp	PickingService::PickInRect
+38	editor/level_editor/src/viewport/Picking.cpp	PickingService::PickInRect
 17	editor/level_editor/src/viewport/ViewportArrangement.cpp	ViewsShownIn
 20	editor/level_editor/src/workspace/EditorWorkspace.cpp	EditorWorkspace::DeleteSelection
 16	editor/level_editor/src/workspace/EditorWorkspace.cpp	EditorWorkspace::SetSelectedBrushOrigin
@@ -225,7 +225,7 @@
 18	engine/src/anim/AnimRootMotionSource.cpp	SampleAnimRootMotion
 34	engine/src/anim/AnimSelectSystem.cpp	AnimSelectSystem::SelectImpl
 23	engine/src/anim/AnimSelectSystem.cpp	SelectAnimEntity
-87	engine/src/anim/AnimSelectSystem.cpp	SelectAnimLayer
+88	engine/src/anim/AnimSelectSystem.cpp	SelectAnimLayer
 17	engine/src/anim/AnimSelectorBinding.cpp	SelectorFlattener::Flatten
 32	engine/src/anim/AnimSelectorData.cpp	Compile
 32	engine/src/anim/AnimSlotMapBinding.cpp	AnimRigBinder::BindSlotMaps
@@ -353,7 +353,7 @@
 21	engine/src/particles/ParticleEffect.cpp	Emission
 26	engine/src/particles/ParticleRuntime.cpp	ParticleRuntime::FindApertures
 17	engine/src/particles/ParticleRuntime.cpp	ParticleRuntime::MayBeSeen
-19	engine/src/particles/ParticleRuntime.cpp	ParticleRuntime::MoveAhead
+20	engine/src/particles/ParticleRuntime.cpp	ParticleRuntime::MoveAhead
 17	engine/src/particles/ParticleStateStep.cpp	EmitterStep::MoveEach
 27	engine/src/particles/ParticleStateStep.cpp	EmitterStep::Spawn
 20	engine/src/particles/ParticleStateStep.cpp	EmitterStep::Sweep
@@ -373,7 +373,7 @@
 22	engine/src/render/MeshOverrides.cpp	ComposeMeshOverrides
 22	engine/src/render/ShadowSlotPool.cpp	ScheduleShadowSubViews
 19	engine/src/render/extract/RenderViewExtraction.cpp	RenderViewExtraction::ExtractLinkedViews
-23	engine/src/render/extract/ShadowCasterExtractionSystem.cpp	ShadowCasterExtractionSystem::Extract
+24	engine/src/render/extract/ShadowCasterExtractionSystem.cpp	ShadowCasterExtractionSystem::Extract
 17	engine/src/render/feature/SkinnedPoseRenderFeature.cpp	SkinnedPoseRenderFeature::PublishOutcome
 16	engine/src/render/feature/SkinnedPoseRenderFeature.cpp	SkinnedPoseRenderFeature::RecordPoses
 16	engine/src/runtime/FrameDriver.cpp	FrameDriver::StepOnce
@@ -467,7 +467,7 @@
 16	level/src/brush/SolidFaces.cpp	SolidFaceRegionOf
 23	level/src/cook/BrushCookInput.cpp	CollectCookBrushes
 28	level/src/cook/BrushCookInput.cpp	CookStream
-21	level/src/cook/CookGraph.cpp	ResolveDocumentCookGraph
+22	level/src/cook/CookGraph.cpp	ResolveDocumentCookGraph
 28	level/src/cook/CookProfile.cpp	ReadCookProfiles
 19	level/src/cook/CookReceipt.cpp	ReadDocumentCookReceipt
 28	level/src/cook/DocumentCook.cpp	ExecuteDocumentCook
