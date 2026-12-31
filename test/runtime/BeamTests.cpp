@@ -177,7 +177,7 @@ TEST_F(Beams, AHeldBeamStartsAtTheStandInsSocketAndAtTheBodysOnceThatIsGone)
 {
     const EntityId standIn = MakeBody(kElsewhere);
     Entities.TryGet<LocalTransform>(standIn)->Value.Position = Vec3d(0.0f, 10.0f, 0.0f);
-    Entities.AddComponent<SocketStandIn>(Body, SocketStandIn{ standIn });
+    Entities.AddComponent<BodyStandIn>(Body, BodyStandIn{ standIn });
     const Vec3d end = Hand() + Vec3d(0.0f, 0.0f, -5.0f);
     ASSERT_EQ(Hold(LeaseStep::Acquire, "point", Point(end)), VerbAdmission::Accepted);
     Frame();
@@ -217,7 +217,7 @@ TEST_F(Beams, AHeldBeamToldWhereToStartWithoutTheSocketGoesToTheSocketOnceAStand
     const AuthoredValue end = Point(Hand() + Vec3d(0.0f, 0.0f, -5.0f));
     ASSERT_EQ(Hold(LeaseStep::Acquire, "point", end, {}, 30.0f, bare), VerbAdmission::Accepted);
     Frame();
-    Entities.AddComponent<SocketStandIn>(bare, SocketStandIn{ MakeBody(kZone) });
+    Entities.AddComponent<BodyStandIn>(bare, BodyStandIn{ MakeBody(kZone) });
     ASSERT_EQ(Hold(LeaseStep::Update, "point", end, {}, 30.0f, bare), VerbAdmission::Accepted);
     Frame();
     EXPECT_NEAR(Local(Drawn()).Scale.Z, 5.0f, 1.0e-4f) << "from the stand-in's hand";

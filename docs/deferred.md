@@ -3711,3 +3711,14 @@ described in `docs/navigation/runtime.md`, "Agents".
   defaults in `ReplicationApplySnapshot` (`engine/src/net/ReplicationSnapshot.cpp`).
 - **Trigger:** the first list with an owner-local field; none has one. Show its element runs in the introduction and
   keep the owner's own elements where it holds the component, as the head's are kept.
+
+## A view model drawn apart from the world
+
+- **What:** a view model (`docs/gameplay/view-models.md`) is drawn with the world's other meshes, at the camera's field
+  of view, so a wall the holder stands against cuts through it, and its size on screen follows the player's field of
+  view setting.
+- **Where:** the render pipeline's mesh passes; the pass would take its entity from `ViewModelShown`
+  (`engine/include/view_model/ViewModelSystem.h`), never from a game's tag.
+- **Trigger:** the first game that holds a weapon close enough for a wall to reach it, or lets the player change the
+  field of view. Then add a pass that draws the shown entity after the world's depth is cleared, with its own field
+  of view.

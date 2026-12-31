@@ -2,13 +2,13 @@
 
 #include <anim/AnimPosePool.h>
 #include <anim/AnimPoseState.h>
-#include <anim/AnimRig.h>
 #include <anim/AnimRigBinding.h>
 #include <anim/SkeletonCache.h>
 #include <anim/SkinningPalette.h>
 #include <core/logging/Logger.h>
 #include <ecs/Query.h>
 #include <net/NetReplicationComponents.h>
+#include <presentation/BodyStandInOf.h>
 #include <render/PresentedWith.h>
 #include <render/extract/SkinnedMeshPose.h>
 #include <render/StaticMeshComponent.h>
@@ -49,25 +49,10 @@ namespace
         return bindScratch[joint];
     }
 
-    const AnimBoundRig* BoundRigOf(World& world, EntityId root)
-    {
-        if (!world.IsRegistered<AnimRig>())
-            return nullptr;
-        const AnimRig* rig = world.TryGet<AnimRig>(root);
-        AnimRigBindings* bindings = world.TryGetResource<AnimRigBindings>();
-        return rig != nullptr && bindings != nullptr ? bindings->Resolve(rig->Rig, world) : nullptr;
-    }
-
-    EntityId StandInOf(const World& world, EntityId root)
-    {
-        const SocketStandIn* standIn = world.IsRegistered<SocketStandIn>() ? world.TryGet<SocketStandIn>(root) : nullptr;
-        return standIn != nullptr && world.IsAlive(standIn->Entity) ? standIn->Entity : EntityId{};
-    }
-
     // The entity whose rig answers for `root`'s socket.
     EntityId SocketBodyOf(World& world, EntityId root, std::string_view socket)
     {
-        const EntityId standIn = StandInOf(world, root);
+        const EntityId standIn = BodyStandInOf(world, root);
         const AnimBoundRig* rig = standIn.IsValid() ? BoundRigOf(world, standIn) : nullptr;
         return rig != nullptr && rig->FindSocket(socket).IsValid() ? standIn : root;
     }
@@ -308,7 +293,7 @@ namespace
             {
                 const Attachment& at = attachments[i];
                 if (at.Binding != AttachmentBinding::Origin && reader.IsAlive(at.Root)
-                    && (at.Mount != at.Root || StandInOf(reader, at.Root).IsValid()))
+                    && (at.Mount != at.Root || BodyStandInOf(reader, at.Root).IsValid()))
                     runtime.MayRemount.push_back(view.Entity(i));
             }
         });

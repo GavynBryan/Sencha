@@ -355,6 +355,10 @@ An ability is content: an `ability.definition` data asset
   a phase that holds none is `complete_unheld`. A hold with `"scope": "activation"`
   is kept past its phase and let go when the activation ends; it counts toward
   `complete` only in the phase that declares it.
+- **Attributes as numbers.** A condition reads an attribute of the actor
+  (`"attribute": { "name": "Health", "above": 0 }`); an op that needs one as a
+  number queries `attribute.value` into a local, so a value an effect sets, such
+  as a worn mode's spread, reaches a verb's argument.
 - **Ops.** `invoke` a verb, `query` into a local, `set` a local, `commit` cost
   groups, emit a `cue`, or (in `hold`) a `lease`. Each may carry a `when` guard.
   An `invoke` in `while` may say `every_pulses`: it runs on the first pulse and on each so many after it, for what

@@ -11,6 +11,7 @@
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
+#include <span>
 
 namespace
 {
@@ -85,7 +86,7 @@ BeamResult BeamState::Show(World& world, const BeamSpec& spec, const EffectTimin
 BeamResult BeamState::Start(World& world, const BeamSpec& spec, const EffectTiming& timing)
 {
     LeasedMesh leased;
-    if (const BeamResult found = ResultOf(LeaseMesh(world, spec.Mesh, spec.Material, leased)); found != BeamResult::Shown)
+    if (const BeamResult found = ResultOf(LeaseMesh(world, spec.Mesh, std::span(&spec.Material, 1), leased)); found != BeamResult::Shown)
         return found;
     const EntityId anchor = world.CreateEntity(world.GetEntityPartition(spec.From));
     world.AddComponent<LocalTransform>(anchor, LocalTransform{});
@@ -153,7 +154,7 @@ BeamResult BeamState::ChangeMesh(World& world, Shown& shown, const BeamSpec& spe
     if (shown.MeshAsked == spec.Mesh && shown.MaterialAsked == spec.Material)
         return BeamResult::Shown;
     LeasedMesh leased;
-    if (const BeamResult found = ResultOf(LeaseMesh(world, spec.Mesh, spec.Material, leased)); found != BeamResult::Shown)
+    if (const BeamResult found = ResultOf(LeaseMesh(world, spec.Mesh, std::span(&spec.Material, 1), leased)); found != BeamResult::Shown)
         return found;
     if (const StaticMeshComponent* mesh = world.TryGet<StaticMeshComponent>(shown.Mesh))
     {

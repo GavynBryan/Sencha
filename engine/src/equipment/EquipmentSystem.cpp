@@ -244,6 +244,7 @@ void RunEquipmentPass(World& world, const FixedSimTime& now)
                 record.Derivation = EquipmentDerivation::Pending;
         SettleSources(world, *lists, wearer);
         Rebind(world, *lists, wearer, state);
+        FallBackToAllowedModes(world, wearer);
         DeriveDueEquipmentRecords(world, wearer, now);
     }
     std::ranges::sort(state.NextScans, {}, &EquipmentPassState::RebindScan::Wearer);

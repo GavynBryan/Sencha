@@ -1,9 +1,11 @@
 #include <equipment/EquipmentSerializers.h>
 
+#include <core/hash/Fnv1a.h>
 #include <core/metadata/DataSchema.h>
 #include <core/serialization/Archive.h>
 #include <core/serialization/FourCC.h>
 #include <equipment/EquipmentComponents.h>
+#include <inventory/Inventory.h>
 #include <world/serialization/SceneAssetRef.h>
 #include <world/serialization/TypedComponentSerializer.h>
 
@@ -21,6 +23,7 @@ namespace
     constexpr std::string_view kDefinition = "definition";
     constexpr std::string_view kSlots = "slots";
     constexpr std::string_view kSource = "source";
+    constexpr std::string_view kMode = "mode";
 
     DataFieldSchema MakeCompositionSchema()
     {
@@ -44,6 +47,15 @@ namespace
         return slots;
     }
 
+    // Written only when it is not the default; a key the item no longer has reads as the default too.
+    const ItemMode* SelectedMode(const World& world, const EquipmentRecord& record)
+    {
+        const ItemDefinition* item = record.Mode != 0 ? FindItemDefinition(world, record.Definition) : nullptr;
+        const ItemMode* mode = item != nullptr ? ItemModeOf(*item, record.Mode) : nullptr;
+        const bool named = mode != nullptr && mode->WireKey == record.Mode;
+        return named && mode != &item->Modes[item->DefaultMode] ? mode : nullptr;
+    }
+
     bool WriteRecord(IWriteArchive& archive, const EquipmentRecord& record, const EquipmentLayout* layout,
                      const World& world, SceneSerializationContext& context)
     {
@@ -63,6 +75,8 @@ namespace
             archive.Field(std::string_view{}, std::string_view(layout->Slots[slot].Key));
         }
         archive.End();
+        if (const ItemMode* mode = SelectedMode(world, record))
+            archive.Field(kMode, std::string_view(mode->Key));
         // The id the source carries now: a moved or changed entry may have taken a runtime one.
         PersistableRef source = PersistableRefOf(world, ResolvePersistableRef(world, record.Source));
         if (!source.Target.IsValid())
@@ -107,6 +121,12 @@ namespace
             return false;
         }
         held |= record.Slots;
+        if (archive.HasField(kMode))
+        {
+            std::string mode;
+            archive.Field(kMode, mode);
+            record.Mode = NameWireKey(mode);
+        }
         if (archive.HasField(kSource) && !SceneFieldCodec<PersistableRef>::Load(archive, kSource, record.Source, context))
             return false;
         archive.End();
