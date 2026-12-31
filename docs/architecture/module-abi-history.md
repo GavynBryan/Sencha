@@ -5164,7 +5164,8 @@ No save, wire, scene or cooked format changes.
 
 **A cue can be given at each of several.** A `cue` op takes `targets` in an ability's file, and is given at each entity of
 the list ([abilitykit.md](../gameplay/abilitykit.md), "A cue at each of a list"). In a pulse as well such a cue goes to the
-actor's `AbilityCueLog` and is none of `AbilityRecord::PulseCues`. `AbilityDefinition` gains `GivesCuesAtTargets`.
+actor's `AbilityCueLog` and is none of `AbilityRecord::PulseCues`. The op lists of an `AbilityPhase` are each an
+`AbilityOpSequence`, which says whether it gives such cues.
 
 `kAbilityCueLogCapacity` is 16 where it was 8. `AbilityCueEntry` gains `TargetName`, the target's `NetEntityId`, by which
 `AbilityCueOccurrence` matches a guess; `Target` is set for one that is not replicated too. What an owner has shown of its

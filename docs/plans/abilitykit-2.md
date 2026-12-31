@@ -1853,7 +1853,7 @@ Against `3ead98f`: the five findings above confirmed fixed, plus two more.
    shots, then a held glow the authority never hears.)
 2. **Cue ordinals could repeat after the ring dropped an entry.** Fixed rather than
    documented. The pass counts each op's cues per target in its per-tick buffers
-   (`AbilityPassBuffers::Emitted`, cleared when a pass starts, so a warm pass
+   (`AbilityPassBuffers::CueCounts`, cleared when a pass starts, so a warm pass
    allocates nothing). Content reached it only through a phase loop the compiler's
    `zero_time_cycle` check did not see: `on: release` stays true after a release,
    so A →release→ B →immediate→ A repeated until the step budget ended it. The

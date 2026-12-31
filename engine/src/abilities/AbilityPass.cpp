@@ -81,10 +81,10 @@ AbilityPass::AbilityPass(World& world, AbilityPassBuffers& buffers, const Abilit
     , CostRowArguments(buffers.CostRowArguments)
     , CostBatches(buffers.CostBatches)
     , CostTranslating(buffers.CostTranslating)
-    , Emitted(buffers.Emitted)
+    , CueCounts(buffers.CueCounts)
     , StartTags(buffers.StartTags)
 {
-    Emitted.clear();
+    CueCounts.Clear();
 }
 
 AbilityInputs AbilityPass::InputsOf(const AbilityActor& actor, std::size_t slot,
@@ -113,23 +113,6 @@ bool AbilityPass::AllHold(const AbilityActor& actor, std::size_t slot, const Abi
         Evaluator.FirstUnmet(definition.Conditions, conditions, Reading(inputs));
     failing = unmet.value_or(failing);
     return !unmet;
-}
-
-std::uint8_t AbilityPass::NextCueOrdinal(EntityId actor, std::uint64_t activation, std::uint16_t op, EntityId target)
-{
-    const auto same = [&](const AbilityCueEmission& emitted) {
-        return emitted.Actor == actor && emitted.Activation == activation && emitted.Op == op
-            && emitted.Target == target;
-    };
-    auto found = std::ranges::find_if(Emitted, same);
-    if (found == Emitted.end())
-    {
-        Emitted.push_back({ .Actor = actor, .Activation = activation, .Op = op, .Target = target });
-        found = Emitted.end() - 1;
-    }
-    const std::uint8_t ordinal = found->Count;
-    found->Count = static_cast<std::uint8_t>(std::min<int>(ordinal + 1, 0xFF));
-    return ordinal;
 }
 
 const AbilityDefinition* AbilityPass::DefinitionOf(const AbilityRecord& record) const
@@ -391,7 +374,7 @@ bool AbilityPass::HoldsCompleted(const AbilityActor& actor, std::size_t slot)
     const AbilityDefinition* definition = DefinitionOf(record);
     if (definition == nullptr)
         return false;
-    const std::vector<std::uint16_t>& phaseHolds = definition->Phases[record.Phase].Hold;
+    const AbilityOpSequence& phaseHolds = definition->Phases[record.Phase].Hold;
     bool completing = false;
     const LeaseKeys keys = AbilityLeaseKeys(actor.Entity, record);
     for (const HeldLease& held : Host.Verbs->LeasesUnder(keys))
@@ -503,9 +486,10 @@ AbilityCuePlace AbilityPass::PlaceOf(const AbilityActor& actor, std::size_t slot
 }
 
 bool AbilityPass::RunOps(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
-                         const std::vector<std::uint16_t>& ops)
+                         const AbilityOpSequence& ops)
 {
-    NoteCueTargets(actor, slot, definition);
+    NotesCueTargets = ops.GivesCuesAtTargets;
+    NoteCueTargets(actor, slot);
     for (const std::uint16_t op : ops)
         if (!RunOp(actor, slot, definition, op) || !Live(actor, slot))
             return false;
@@ -584,7 +568,9 @@ Vec3d AbilityPass::GiveCue(const AbilityActor& actor, std::size_t slot, const Ab
     AbilityRecord& running = actor.Record(slot);
     if (op.Targets != kAbilityNoLocal)
     {
-        const AbilityCueTarget target = Entities.IsAlive(Target) ? CueTargetOf(Target) : *NotedCueTarget(Target);
+        const AbilityCueTarget* const noted = NotedCueTarget(Target);
+        assert((Entities.IsAlive(Target) || noted != nullptr) && "RunOp skips a target that was gone before it was noted");
+        const AbilityCueTarget target = Entities.IsAlive(Target) ? CueTargetOf(Target) : *noted;
         const AbilityCuePlace place = op.At ? PlaceOf(actor, slot, op, inputs) : target.Place;
         LogCue(actor, running, index, op.Cue, place, target);
         return place.Point;
@@ -610,7 +596,8 @@ void AbilityPass::LogCue(const AbilityActor& actor, const AbilityRecord& record,
                            { .Cue = cue, .Activation = record.Identity, .Op = op, .Tick = Now.TickIndex,
                              .Point = place.Point, .Normal = place.Normal, .Target = target.Place.Target,
                              .TargetName = target.Name,
-                             .Ordinal = NextCueOrdinal(actor.Entity, record.Identity, op, counted) });
+                             .Ordinal = CueCounts.CountOneMore(
+                                 { .Actor = actor.Entity, .Activation = record.Identity, .Target = counted, .Op = op }) });
 }
 
 AbilityCueTarget AbilityPass::CueTargetOf(EntityId entity) const
@@ -623,22 +610,15 @@ AbilityCueTarget AbilityPass::CueTargetOf(EntityId entity) const
              .IsReplicated = ::IsReplicated(Entities, entity) };
 }
 
-void AbilityPass::NoteCueTargets(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition)
+void AbilityPass::NoteCueTargets(const AbilityActor& actor, std::size_t slot)
 {
-    if (!definition.GivesCuesAtTargets)
+    if (!NotesCueTargets)
         return;
-    const std::uint64_t activation = actor.Record(slot).Identity;
     const AbilityRecordLocals& locals = actor.Locals(slot);
-    for (std::size_t i = 0; i < Noted.size(); ++i)
-    {
-        const EntityId entity = i < locals.EntityCount ? locals.Entities[i] : EntityId{};
-        const bool wasNoted = NotedOf == activation && Noted[i].Place.Target == entity;
-        if (Entities.IsAlive(entity))
-            Noted[i] = CueTargetOf(entity);
-        else if (!wasNoted)
-            Noted[i] = {};
-    }
-    NotedOf = activation;
+    Noted.fill({});
+    for (std::size_t i = 0; i < locals.EntityCount; ++i)
+        if (Entities.IsAlive(locals.Entities[i]))
+            Noted[i] = CueTargetOf(locals.Entities[i]);
 }
 
 const AbilityCueTarget* AbilityPass::NotedCueTarget(EntityId entity) const
@@ -778,7 +758,7 @@ void AbilityPass::Write(const AbilityActor& actor, std::size_t slot, const Abili
                 locals.Entities[locals.EntityCount++] = entity;
         }
         value.Set = true;
-        NoteCueTargets(actor, slot, definition);
+        NoteCueTargets(actor, slot);
         break;
     }
 }

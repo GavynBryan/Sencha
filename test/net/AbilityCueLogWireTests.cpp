@@ -19,6 +19,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -166,6 +167,43 @@ TEST(AbilityCueLogWire, ACueWhoseEntrySaysWhichWayItFallsIsRefusedLoudly)
     EXPECT_DEATH((void)AppendAbilityCue(log, {}, { .Cue = {}, .Target = {}, .GravityFrame = wall }), "beside the entry");
 }
 #endif
+
+// None of these is what an authority of this build writes.
+TEST(AbilityCueLogWire, EntriesThatMakeNoSenseArriveAsNoCueOrAsOneThatNamesNothing)
+{
+    SeenActor seen;
+    seen.MakeCue({});
+    const ReplicatedComponent& component = *seen.Machines.Layout.Find(ResolveComponentTypeId<AbilityCueLog>());
+    const ReplicationWireContext context{ .Entities = &seen.Machines.Client, .Entity = {} };
+    ReplicationImage image(component);
+    const std::span<AbilityCueWireEntry> sent = image.Resize<AbilityCueWireEntry>(0, 3);
+    sent[0].Words.Values[1] = 5; // with a serial of zero
+    sent[0].Ticks.Values[2] = 9;
+    sent[0].Point = Vec3d(1.0f, 2.0f, 3.0f);
+    sent[1].Words.Values[0] = 1;
+    sent[1].Words.Values[1] = 0xDEADBEEF; // no tag's
+    sent[1].Words.Values[2] = 256;
+    sent[1].Ticks.Values[2] = 1u << 30;
+    sent[2].Words.Values[0] = 2 | 7u << 16;
+
+    AbilityCueLog received = seen.Made();
+    for (AbilityCueEntry& entry : received.Entries)
+        entry.Seq = 40; // what the ring held before
+    ReplicationCodec<AbilityCueLog>::FromWire(context, image, received);
+
+    EXPECT_EQ(received.Entries[0].Seq, 0u);
+    EXPECT_FALSE(received.Entries[0].Cue.IsValid());
+    EXPECT_EQ(received.Entries[0].TargetName, 0u);
+    EXPECT_EQ(received.Entries[0].Point, Vec3d::Zero());
+    EXPECT_EQ(received.Entries[1].Seq, 1u);
+    EXPECT_FALSE(received.Entries[1].Cue.IsValid());
+    EXPECT_EQ(received.Entries[1].Ordinal, 255u) << "and not the first at its target";
+    EXPECT_FALSE(received.Entries[1].Target.IsValid());
+    EXPECT_EQ(received.Entries[2].Seq, 2u);
+    EXPECT_EQ(received.Entries[2].Op, 7u);
+    for (std::size_t slot = sent.size(); slot < kAbilityCueLogCapacity; ++slot)
+        EXPECT_EQ(received.Entries[slot].Seq, 0u) << "slot " << slot << ", past the end of the list";
+}
 
 TEST(AbilityCueLogWire, AFrameThatIsNotFiniteIsRefusedAndAnyOtherGivesAnUp)
 {

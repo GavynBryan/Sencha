@@ -26,8 +26,8 @@ struct AbilityCueEntry
     Vec3d Point = Vec3d::Zero();
     Vec3d Normal = Vec3d::Zero();
     EntityId Target;
-    // The target's NetEntityId, or zero where it has none. A guess and the authority's entry for it are matched by this
-    // one, since by the time the entry arrives the target may have ended.
+    // The target's NetEntityId, or zero where it has none and in an entry no ability made (AppendSourcedCue). A guess and
+    // the authority's entry for it are matched by this one, since by the time the entry arrives the target may have ended.
     std::uint64_t TargetName = 0;
     // Which of the op's cues at this target this tick it is, from zero, counted by
     // the pass that made it rather than by what the ring still holds.
@@ -47,6 +47,8 @@ struct SENCHA_COMPONENT("sencha.ability_cue_log") AbilityCueLog
 };
 
 static_assert(std::is_trivially_copyable_v<AbilityCueLog>);
+static_assert(0x10000 % kAbilityCueLogCapacity == 0, "NextSeq picks the slot, and wraps.");
+static_assert(0x10000 % kAbilityGuessedCueMemory == 0, "AbilityPredictedCues::NextShown picks the slot, and wraps.");
 
 // The discrete cues this machine's guesses made, never sent: a guess written into
 // the authority's serial stream would hide the authority's entries.

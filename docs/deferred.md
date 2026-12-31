@@ -3107,16 +3107,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   past it is in its Physics set. Keep the zones past the links near a predicted pawn in
   Physics on its machine.
 
-## Numbering the cues of a crowd
-
-- **What:** a cue's ordinal is counted by looking through every cue the pass has logged this tick, of whichever actor. A
-  cue at each of a list logs up to eight.
-- **Where:** `AbilityPass::NextCueOrdinal` (`engine/src/abilities/AbilityPass.cpp`).
-- **Impact:** the search alone, timed by itself at -O2: 0.05 ms where 64 actors each give a cue at eight targets in one tick,
-  0.45 ms where 256 do.
-- **Trigger:** `ability.pass.actors_256.sweeping` of `scripts/bench_abilities.sh` over 1 ms in the profile preset, or a game
-  in which more than 64 actors give cues at lists in one tick. Count per activation then.
-
 ## What a discrete cue at a hit struck
 
 - **What:** a discrete cue at a hit says where it struck and the normal there, and not what it struck, so nothing its

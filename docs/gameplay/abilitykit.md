@@ -401,9 +401,9 @@ An ability is content: an `ability.definition` data asset
   does. With an `at` they are all at that place, and fall as any other cue there. Either way the presentation's `target` is
   the entity. What a hit may kill is best shown at `point`: an operation on `target` finds nobody once it has ended.
 
-  A target that an earlier op of the same list of ops ended has its cue all the same, where it was as those ops began. Most
-  of what ends an entity waits for the end of the tick (`docs/ecs/entity-destruction.md`), but `inventory.take` does not. One
-  that was gone before the ops began is skipped.
+  A cue is given at every target that was there as its list of ops (`enter`, a pulse or `exit`) began, or as a query of that
+  list found it. One that an op in between has ended has its cue where it stood then: most of what ends an entity waits for
+  the end of the tick (`docs/ecs/entity-destruction.md`), but `inventory.take` does not. One that was gone before is skipped.
 - **Cues of a pulse.** The pulse of a phase gives up to `kAbilityPulseCueCapacity` (4) cues, each with a condition and a
   place of its own; a fifth is refused (`capacity`). A cue with `targets` is none of them. Each one costs every record
   its place in memory and every pulse its bits on the wire. Four is enough because a cue is needed only where the place
@@ -900,7 +900,8 @@ replicated log, and the presenter remembers each occurrence (`AbilityCueOccurren
 name and ordinal, and not where it is or which way it falls) so the authority's entry for it is not presented again, and
 an entry the guess did not make, such as a target only the authority struck, still is. It remembers 64
 (`kAbilityGuessedCueMemory`), eight full lists of targets: of more guesses than that before the authority's word for the
-first arrives, the oldest are shown twice. Records are followed by identity, not slot, and one that went away and comes
+first arrives, the oldest are shown twice. A full list on every tick fills it in eight ticks, so it is outrun at a round
+trip over about 130 ms; such an ability is better given an `every`. Records are followed by identity, not slot, and one that went away and comes
 back on the wire is not presented again. A guess's pulses fall by the owner's own frame, as the guess is what is
 presented while it stands.
 
@@ -963,6 +964,10 @@ Medians per tick over 240 ticks after 60 of warm-up; "firing" is a pulse with a 
 every second tick on every actor. The pass is linear in actors, well under the 1 ms
 mark at which a query is worth parallelising, so it stays serial. A firing actor
 costs a peer 1,570 B/s, 490 more than a moving one ("Replication").
+
+The bench's `sweeping` rows have every actor give a cue at each of eight targets in every tick. They have not been run on the
+profile preset yet. What such a cue is numbered by is found by its hash (`AbilityCueCounts`), so its cost does not grow with
+the cues of the tick: timed by itself at -O2 it is about 30 ns a cue, 0.07 ms for the 2,048 cues of 256 actors.
 
 Under many lasting effects, each folding one modifier and some granting abilities
 (the shape equipment gives content), measured before the composition work was

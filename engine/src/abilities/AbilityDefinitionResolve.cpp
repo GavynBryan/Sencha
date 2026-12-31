@@ -839,7 +839,6 @@ namespace
                 break;
             case AbilityOpKind::Cue:
                 op.Cue = Tag(declared.Cue, declared.Key, declared.Path);
-                Out.GivesCuesAtTargets |= op.Targets != kAbilityNoLocal;
                 if (declared.At)
                     PlaceCue(*declared.At, declared, op);
                 break;
@@ -848,12 +847,15 @@ namespace
             return static_cast<std::uint16_t>(Out.Ops.size() - 1);
         }
 
-        std::vector<std::uint16_t> Ops(const std::vector<AbilityOpDecl>& declared)
+        AbilityOpSequence Ops(const std::vector<AbilityOpDecl>& declared)
         {
-            std::vector<std::uint16_t> ops;
+            AbilityOpSequence list;
             for (const AbilityOpDecl& op : declared)
-                ops.push_back(Op(op));
-            return ops;
+            {
+                list.Ops.push_back(Op(op));
+                list.GivesCuesAtTargets |= op.Kind == AbilityOpKind::Cue && !op.Targets.empty();
+            }
+            return list;
         }
 
         [[nodiscard]] bool HoldsCompleting(const AbilityPhase& phase) const

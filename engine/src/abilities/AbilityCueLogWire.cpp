@@ -33,7 +33,7 @@ AbilityCueEntry EntryFromWire(const ReplicationWireContext& context, const Abili
         return entry;
     entry.Op = static_cast<std::uint16_t>(in.Words.Values[0] >> 16);
     entry.Cue = LocalTag(context, in.Words.Values[1]);
-    entry.Ordinal = static_cast<std::uint8_t>(in.Words.Values[2]);
+    entry.Ordinal = static_cast<std::uint8_t>(std::min(in.Words.Values[2], 0xFFu));
     entry.Activation = in.Ticks.Values[0];
     entry.Tick = in.Ticks.Values[1];
     entry.TargetName = in.Ticks.Values[2];
@@ -61,7 +61,7 @@ void ReplicationCodec<AbilityCueLog>::FromWire(const ReplicationWireContext& con
     // A cue is shown as it arrives, so a target that arrives after it is not waited for.
     ReplicationWireContext now = context;
     now.Unresolved = nullptr;
-    // A peer may send a list of any length up to its most.
+    // A peer may send a list of any length up to its most. The rest of the ring is empty then.
     const std::span<const AbilityCueWireEntry> sent = image.List<AbilityCueWireEntry>(0);
     for (std::size_t i = 0; i < kAbilityCueLogCapacity; ++i)
         log.Entries[i] = i < sent.size() ? EntryFromWire(now, sent[i]) : AbilityCueEntry{};

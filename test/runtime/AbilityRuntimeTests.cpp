@@ -2913,6 +2913,32 @@ TEST_F(AbilityCueAtTargets, OneThatWasGoneBeforeTheOpsBeganHasNone)
     EXPECT_EQ(log.Entries[1].Point.X, 2.0f) << "where it is now";
 }
 
+// The first list of ops ends one, and the next is run in the same tick.
+TEST_F(AbilityCueAtTargets, OneThatAnEarlierListOfTheSameTickEndedHasNone)
+{
+    const AbilityId twoLists = Define("asset://abilities/two_lists.sdata", R"({
+        "input_default": { "action": "Input.PrimaryFire" },
+        "locals": [ { "key": "l_near", "type": "entities" } ],
+        "phases": [
+          { "key": "p_take", "enter": [
+              { "key": "o_find", "op": "query", "query": "physics.overlap", "into": "l_near",
+                "arguments": { "position": { "port": "aim.origin" }, "radius": { "const": 10.0 }, "ignore": { "port": "actor" } } },
+              { "key": "o_first", "op": "cue", "cue": "cue.shot", "targets": "l_near" },
+              { "key": "o_mark", "op": "invoke", "verb": "test.mark" } ],
+            "then": [ { "key": "t_show", "to": "p_show" } ] },
+          { "key": "p_show", "enter": [ { "key": "o_spark", "op": "cue", "cue": "cue.impact", "targets": "l_near" } ],
+            "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+    Grant(Shooter, twoLists);
+    const EntityId kept = TargetAt(Vec3d(1.0f, 0.0f, -3.0f));
+    const EntityId taken = TargetAt(Vec3d(-1.0f, 0.0f, -3.0f));
+    Marks.Then = [&] { Entities.DestroyEntity(taken); };
+    const std::vector<AbilityCueEntry> cues = CuesOf(kFire);
+    ASSERT_EQ(cues.size(), 3u);
+    EXPECT_EQ(std::ranges::count(cues, Tag("cue.shot"), &AbilityCueEntry::Cue), 2) << "before it went";
+    const auto spark = std::ranges::find(cues, Tag("cue.impact"), &AbilityCueEntry::Cue);
+    EXPECT_EQ(spark->Target, kept);
+}
+
 // All that a list can name, beside as many cues of other ops. Of one more, the oldest goes.
 TEST_F(AbilityCueAtTargets, TheLogHoldsAFullListBesideEightOthersAndOneMoreLosesOnlyTheOldest)
 {

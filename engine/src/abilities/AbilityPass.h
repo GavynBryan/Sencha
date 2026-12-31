@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AbilityActor.h"
+#include "AbilityCueCounts.h"
 #include "AbilityInputs.h"
 
 #include <abilities/AbilityCapacity.h>
@@ -26,16 +27,6 @@ class AbilityPredictionJournal;
 class AbilityRegistry;
 class AttributeRegistry;
 class GameplayTagRegistry;
-
-// How many cues one op has logged at one target this tick: the next one's ordinal.
-struct AbilityCueEmission
-{
-    EntityId Actor;
-    std::uint64_t Activation = 0;
-    std::uint16_t Op = 0;
-    EntityId Target;
-    std::uint8_t Count = 0;
-};
 
 // An entity a cue is given at.
 struct AbilityCueTarget
@@ -66,7 +57,7 @@ struct AbilityPassBuffers
     std::vector<std::uint32_t> CostRowArguments;
     std::vector<AbilityCostBatch> CostBatches;
     std::vector<AuthoredValue> CostTranslating;
-    std::vector<AbilityCueEmission> Emitted;
+    AbilityCueCounts CueCounts;
     std::vector<GameplayTagId> StartTags;
 };
 
@@ -157,7 +148,7 @@ private:
                     bool runExit);
     void ReleaseLeases(const AbilityActor& actor, std::size_t slot);
     bool RunOps(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
-                const std::vector<std::uint16_t>& ops);
+                const AbilityOpSequence& ops);
     bool RunOp(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                std::uint16_t index);
     // Where it was given.
@@ -167,9 +158,8 @@ private:
     void LogCue(const AbilityActor& actor, const AbilityRecord& record, std::uint16_t op, GameplayTagId cue,
                 const AbilityCuePlace& place, const AbilityCueTarget& target);
     [[nodiscard]] AbilityCueTarget CueTargetOf(EntityId entity) const;
-    // Keeps where each of the entities local is, before the ops of a list run on them.
-    void NoteCueTargets(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition);
-    // Null for one that was gone before the list.
+    void NoteCueTargets(const AbilityActor& actor, std::size_t slot);
+    // Null for one that was gone already when they were noted.
     [[nodiscard]] const AbilityCueTarget* NotedCueTarget(EntityId entity) const;
     bool Operate(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                  std::uint16_t index);
@@ -190,8 +180,6 @@ private:
     void Write(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition, const AbilityOp& op,
                const AuthoredValue* found, const std::optional<GravityFrame>& atPlace);
     int ClaimSlot(const AbilityActor& actor);
-    [[nodiscard]] std::uint8_t NextCueOrdinal(EntityId actor, std::uint64_t activation, std::uint16_t op,
-                                              EntityId target);
 
     World& Entities;
     AbilityHost Host;
@@ -209,10 +197,11 @@ private:
     EntityId Target;
     // The grant being admitted, which has no record yet:
     AbilityGrant Admitting{};
-    // The entities local of activation NotedOf as the list of ops at hand found it, for a cue given at one that an
-    // earlier op of the list ended.
+    // Each of the entities local where it stood as the list of ops at hand began, or as a query of that list found it: a
+    // cue is given there at one that an op in between has ended.
     std::array<AbilityCueTarget, kAbilityEntityListCapacity> Noted{};
-    std::uint64_t NotedOf = 0;
+    // Whether the list at hand gives such cues.
+    bool NotesCueTargets = false;
     // Borrowed from the World's AbilityPassBuffers, so a warm pass allocates nothing.
     AuthoredEvaluator& Evaluator;
     AuthoredValue& Scratch;
@@ -223,6 +212,6 @@ private:
     std::vector<std::uint32_t>& CostRowArguments;
     std::vector<AbilityCostBatch>& CostBatches;
     std::vector<AuthoredValue>& CostTranslating;
-    std::vector<AbilityCueEmission>& Emitted;
+    AbilityCueCounts& CueCounts;
     std::vector<GameplayTagId>& StartTags;
 };

@@ -107,19 +107,30 @@ struct AbilityTransition
     std::uint8_t To = kAbilityEndPhase;
 };
 
+// Indices into AbilityDefinition::Ops, run one after another.
+struct AbilityOpSequence
+{
+    std::vector<std::uint16_t> Ops;
+    // One of them gives a cue at each of the entities local.
+    bool GivesCuesAtTargets = false;
+
+    [[nodiscard]] auto begin() const { return Ops.begin(); }
+    [[nodiscard]] auto end() const { return Ops.end(); }
+};
+
 struct AbilityPhase
 {
     std::string Key;
     std::string Name;
     AbilityTimeDomain Domain = AbilityTimeDomain::Actor;
     std::uint32_t ProgressTicks = 0;
-    std::vector<std::uint16_t> Enter;
+    AbilityOpSequence Enter;
     bool Pulses = false;
     std::uint32_t PulseEvery = 1;
     bool PulseFirstOnEntry = true;
-    std::vector<std::uint16_t> PulseOps;
-    std::vector<std::uint16_t> Hold;
-    std::vector<std::uint16_t> Exit;
+    AbilityOpSequence PulseOps;
+    AbilityOpSequence Hold;
+    AbilityOpSequence Exit;
     std::vector<GameplayTagId> Present;
     std::vector<std::uint16_t> Continue;
     std::vector<AbilityTransition> Then;
@@ -165,8 +176,6 @@ struct AbilityDefinition
     std::uint8_t Instances = 1;
     std::vector<AbilityLocalDecl> Locals;
     std::uint8_t EntitiesLocal = kAbilityNoLocal;
-    // Some op gives a cue at each of them.
-    bool GivesCuesAtTargets = false;
     std::vector<AuthoredParameter> Parameters;
     std::vector<AbilityOp> Ops;
     // Stable names of the components its operations act on in whoever runs it, each once.
