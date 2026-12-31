@@ -13,6 +13,7 @@
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
+#include <cstring>
 #include <iterator>
 #include <optional>
 
@@ -225,6 +226,47 @@ void LetGoOfFinishedTethers(World& world, EntityId character)
         if (Cut(world, session->Leashes[slot]))
             world.TryGet<TetherSession>(character)->Leashes[slot] = {};
 }
+
+// A burst the authority's progress has no entry for runs on from the client's own entry.
+void KeepOwnBurstProgress(World& world, EntityId character, const void* ownProgress)
+{
+    const World& reader = world;
+    const MotionBursts* bursts = reader.TryGet<MotionBursts>(character);
+    const MotionBurstProgress* sent = reader.TryGet<MotionBurstProgress>(character);
+    if (bursts == nullptr || sent == nullptr)
+        return;
+    MotionBurstProgress own;
+    std::memcpy(&own, ownProgress, sizeof own);
+    for (const MotionBurst& burst : bursts->Slots)
+    {
+        const auto& ownHolds = own.Holds.Values;
+        const auto* mine = std::ranges::find(ownHolds, burst.Hold);
+        if (!burst.Owner.IsSet() || mine == std::end(ownHolds)
+            || std::ranges::find(sent->Holds.Values, burst.Hold) != std::end(sent->Holds.Values))
+            continue;
+        const auto from = static_cast<std::size_t>(mine - std::begin(ownHolds));
+        MotionBurstProgress& progress = *world.TryGet<MotionBurstProgress>(character);
+        const std::size_t to = EntryFor(progress, *bursts, burst.Hold);
+        progress.Seconds.Values[to] = own.Seconds.Values[from];
+        if (Spent(own, from))
+            progress.SpentBits = static_cast<std::uint8_t>(progress.SpentBits | (1u << to));
+    }
+}
+
+// So does the active tether, when the authority's progress is of another.
+void KeepOwnTetherProgress(World& world, EntityId character, const void* ownProgress)
+{
+    const World& reader = world;
+    const TetherSession* session = reader.TryGet<TetherSession>(character);
+    const TetherProgress* sent = reader.TryGet<TetherProgress>(character);
+    if (session == nullptr || sent == nullptr)
+        return;
+    TetherProgress own;
+    std::memcpy(&own, ownProgress, sizeof own);
+    const Tether& active = session->Active;
+    if (active.Owner.IsSet() && sent->Hold != active.Hold && own.Hold == active.Hold)
+        *world.TryGet<TetherProgress>(character) = own;
+}
 } // namespace
 
 std::uint64_t HeldMotionHold(const LeaseOwner& owner, std::uint64_t tick)
@@ -253,12 +295,16 @@ void InstallHeldMotion(World& world)
     {
         kinds.Add({ .Name = "movement.burst",
                     .Holds = ResolveComponentTypeId<MotionBursts>(),
+                    .Progress = ResolveComponentTypeId<MotionBurstProgress>(),
                     .Step = &StepBursts,
-                    .LetGoOfFinished = &LetGoOfFinishedBursts });
+                    .LetGoOfFinished = &LetGoOfFinishedBursts,
+                    .KeepOwnProgress = &KeepOwnBurstProgress });
         kinds.Add({ .Name = "movement.tether",
                     .Holds = ResolveComponentTypeId<TetherSession>(),
+                    .Progress = ResolveComponentTypeId<TetherProgress>(),
                     .Step = &StepTethers,
-                    .LetGoOfFinished = &LetGoOfFinishedTethers });
+                    .LetGoOfFinished = &LetGoOfFinishedTethers,
+                    .KeepOwnProgress = &KeepOwnTetherProgress });
     }
     (void)world.EnsureResource<HeldMotionHistory>();
 }

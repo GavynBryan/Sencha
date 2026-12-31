@@ -40,10 +40,16 @@ void PutBackHeldMotion(World& world, EntityId character, std::span<const std::by
 class HeldMotionHistory
 {
 public:
-    // Keeps what holds `character` on `tick`, before that tick's step.
+    // Keeps what holds `character` on `tick`, and how far it had run, before that tick's step.
     void Record(const World& world, EntityId character, std::uint64_t tick);
     // Puts back what held `character` on `tick`; false when that tick is not kept.
     bool Restore(World& world, EntityId character, std::uint64_t tick) const;
+    // As a replay steps `tick`, after the holds of that tick are back: a hold the
+    // progress the authority sent does not know -- the two machines took it under
+    // different ticks, or the authority never took it -- runs on from how far this
+    // client had run it, so the replay does as the client predicted. A hold taken
+    // on `tick` itself has run nowhere yet, and begins there.
+    void KeepOwnProgress(World& world, EntityId character, std::uint64_t tick) const;
 
 private:
     struct Entry
@@ -52,7 +58,10 @@ private:
         std::uint64_t Tick = 0;
         bool Kept = false;
         std::vector<std::byte> Holds;
+        std::vector<std::byte> Progress;
     };
+
+    [[nodiscard]] const Entry* Find(EntityId character, std::uint64_t tick) const;
 
     std::array<Entry, kHeldMotionHistoryTicks> Entries{};
 };

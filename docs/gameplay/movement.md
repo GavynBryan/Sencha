@@ -655,8 +655,9 @@ level is `simulation`.
 
 `StepHeldMotion` steps each kind in `HeldMotionKinds` (`movement/HeldMotionKinds.h`,
 a World resource) for one step of the character's time: burst, then tether, so a
-tether's force replaces a burst's. Each kind names the component holding its
-holds, its step and what it lets go of when finished. The engine registers its
+tether's force replaces a burst's. Each kind names the components holding its
+holds and its progress, its step, what it lets go of when finished, and how a
+replay keeps the client's own progress for a hold the authority does not know. The engine registers its
 two with movement; games cannot add kinds yet.
 `HeldMotionSystem` calls it for undilated characters after root motion and
 before composition; `StepCharacterTick`
@@ -675,7 +676,10 @@ holds before stepping it and the live holds after the last, and the authority's
 progress comes with the rest of the predicted state. So a burst taken after the
 acknowledged tick is not run before it, one let go of is run up to the tick it was
 let go of, and a timed burst replayed from the middle ends on the tick the
-authority ended it on. `ExpectReplayMatchesLive` (`sencha/testing/ReplayMatchesLive.h`)
+authority ended it on. The record keeps the client's own progress too: a hold the
+authority's progress does not name -- the two machines took it under different
+ticks, or the authority never took it -- runs on from how far the client had run
+it (`HeldMotionKind::KeepOwnProgress`). `ExpectReplayMatchesLive` (`sencha/testing/ReplayMatchesLive.h`)
 checks that a pawn's replayed ticks end byte for byte where its live ones did.
 
 Not yet replayed: a hold only the authority takes, which the client never

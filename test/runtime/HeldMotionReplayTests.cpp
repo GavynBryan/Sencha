@@ -36,6 +36,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <vector>
 
@@ -210,11 +211,56 @@ struct Session
         Sent.emplace_back(tick, std::move(state));
     }
 
-    void Replay(std::uint64_t ack)
+    // How a run went for a client hearing the authority `lag` ticks late.
+    struct Count
+    {
+        int Corrections = 0;
+        float WorstMeters = 0.0f;
+        std::uint64_t ClientEnd = 0;
+        std::uint64_t AuthorityEnd = 0;
+    };
+
+    // As Run, counting the snapshots that moved the client's pawn rather than
+    // requiring none, and the tick each machine's burst ended on.
+    template <typename Ops>
+    Count RunCounting(std::uint64_t first, std::uint64_t last, std::uint64_t lag, Ops&& ops)
+    {
+        Count count;
+        const auto ended = [](const Machine& machine) {
+            const MotionBursts* bursts = machine.Entities.TryGet<MotionBursts>(machine.Pawn);
+            return std::ranges::none_of(bursts->Slots, [](const MotionBurst& burst) { return burst.Owner.IsSet(); });
+        };
+        bool begun = false;
+        for (std::uint64_t tick = first; tick <= last; ++tick)
+        {
+            ops(Authority, tick);
+            ops(Client.Live, tick);
+            Authority.Tick(tick);
+            Client.Tick(tick);
+            if (tick >= first + lag)
+            {
+                const float moved = Replay(tick - lag);
+                count.Corrections += moved > 1.0e-4f ? 1 : 0;
+                count.WorstMeters = std::max(count.WorstMeters, moved);
+            }
+            begun = begun || !ended(Client.Live) || !ended(Authority);
+            if (begun && count.ClientEnd == 0 && ended(Client.Live))
+                count.ClientEnd = tick;
+            if (begun && count.AuthorityEnd == 0 && ended(Authority))
+                count.AuthorityEnd = tick;
+            Keep(tick);
+        }
+        return count;
+    }
+
+    // Puts the client back on the authority's word for `ack` and replays since; how far that moved its pawn.
+    float Replay(std::uint64_t ack)
     {
         const auto sent =
             std::ranges::find(Sent, ack, &std::pair<std::uint64_t, std::vector<std::vector<std::byte>>>::first);
-        ASSERT_NE(sent, Sent.end());
+        EXPECT_NE(sent, Sent.end());
+        if (sent == Sent.end())
+            return 0.0f;
         std::size_t index = 0;
         for (const ReplicatedComponent& component : Authority.Layout.Components())
         {
@@ -232,8 +278,9 @@ struct Session
         request.AckTick = ack;
         request.FixedDeltaSeconds = kDt;
         const PawnReplayResult result = ReplayPawnState(request);
-        ASSERT_TRUE(result.Ran);
-        ASSERT_FALSE(result.Snapped);
+        EXPECT_TRUE(result.Ran);
+        EXPECT_FALSE(result.Snapped);
+        return result.ResetMeters;
     }
 };
 
@@ -257,6 +304,32 @@ TEST(HeldMotionReplay, ATimedBurstACorrectionCrossesEndsOnTheAuthoritysTick)
         if (tick == kFirstTick + 10)
             machine.TakeBurst(tick, 7, Vec3d(0.0f, 0.0f, -12.0f), 0.25f);
     });
+}
+
+// Until the authority runs a command on the tick its client named it for
+// (docs/plans/networking.md, 7.3), an ability it runs for that command takes its
+// burst under another tick, so the two machines name the burst differently and
+// the authority's progress is of a burst the client does not hold. The client
+// then keeps its own: its burst ends where it predicted, and no snapshot moves it.
+TEST(HeldMotionReplay, ABurstTheAuthorityTookOnAnotherTickRunsOnTheClientsOwnProgress)
+{
+    for (const std::uint64_t late : { 0u, 1u, 2u })
+    {
+        Session session;
+        const Session::Count count =
+            session.RunCounting(kFirstTick, kFirstTick + 50, 4, [&](Machine& machine, std::uint64_t tick) {
+                if (tick == kFirstTick + 10)
+                    machine.TakeBurst(&machine == &session.Authority ? tick + late : tick, 7, Vec3d(0.0f, 0.0f, -12.0f),
+                                      0.25f);
+            });
+        std::printf("authority %llu tick(s) late: %d corrections, worst %.4f m, client's burst ended on %llu, "
+                    "the authority's on %llu\n",
+                    static_cast<unsigned long long>(late), count.Corrections, count.WorstMeters,
+                    static_cast<unsigned long long>(count.ClientEnd - kFirstTick),
+                    static_cast<unsigned long long>(count.AuthorityEnd - kFirstTick));
+        EXPECT_EQ(count.Corrections, 0) << "taken " << late << " tick(s) late";
+        EXPECT_EQ(count.ClientEnd, count.AuthorityEnd) << "taken " << late << " tick(s) late";
+    }
 }
 
 // The client took the burst on a tick the authority has not answered yet. A

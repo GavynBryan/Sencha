@@ -26,18 +26,24 @@ struct HeldMotionStepInput
 
 using HeldMotionStepFn = void (*)(const HeldMotionStepInput& step);
 using HeldMotionLetGoFn = void (*)(World& world, EntityId character);
+using HeldMotionKeepOwnFn = void (*)(World& world, EntityId character, const void* ownProgress);
 
 // A kind of motion a holder keeps a character in. Holds is the component its
-// leases write, which a predicting client records on each tick. Step advances it
-// by one step, writing only the kind's own progress and the overrides, as replay
-// runs it too. LetGoOfFinished, run by the live tick alone, empties the holds
-// its step finished, as a timed burst's whose time is up.
+// leases write and Progress the one its step writes, both of which a predicting
+// client records on each tick. Step advances it by one step, writing only the
+// progress and the overrides, as replay runs it too. LetGoOfFinished, run by the
+// live tick alone, empties the holds its step finished, as a timed burst's whose
+// time is up. KeepOwnProgress is given the client's own progress, as its record
+// has it, where a replay begins: for a hold the authority's progress does not
+// know, it keeps the client's.
 struct HeldMotionKind
 {
     std::string_view Name;
     ComponentTypeId Holds;
+    ComponentTypeId Progress;
     HeldMotionStepFn Step = nullptr;
     HeldMotionLetGoFn LetGoOfFinished = nullptr;
+    HeldMotionKeepOwnFn KeepOwnProgress = nullptr;
 };
 
 //=============================================================================

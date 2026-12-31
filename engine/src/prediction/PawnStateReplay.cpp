@@ -69,11 +69,15 @@ namespace
     }
 
     // What held the pawn on `tick` live, or with no record of it, what holds it now.
+    // A hold the progress being replayed does not know runs on from the client's
+    // own; after the first tick that is only one the authority named otherwise.
     void HoldAsOn(World& world, EntityId pawn, const LiveState& live, std::uint64_t tick)
     {
         const HeldMotionHistory* history = world.TryGetResource<HeldMotionHistory>();
         if (history == nullptr || !history->Restore(world, pawn, tick))
             PutBackHeldMotion(world, pawn, live.Holds);
+        else
+            history->KeepOwnProgress(world, pawn, tick);
     }
 
     struct TurnEntry

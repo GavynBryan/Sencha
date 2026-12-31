@@ -1413,7 +1413,10 @@ progress -- each burst's actor seconds, whether a reel has arrived -- is replica
 owner-only and predicted, so a correction restores the authority's and the replay
 steps it on. A hold is named by its holder's key and the tick it was taken on, which
 match on both machines only while the client's command tick names the authority tick
-the command runs on (Section 7.3). A hold only the authority takes -- an ability the
+the command runs on (Section 7.3). Where they do not, the authority's progress is of
+a hold the client does not have, so the replay runs the client's hold on from the
+client's own progress, recorded beside the holds: the client's burst then ends where
+it predicted rather than starting again at every snapshot. A hold only the authority takes -- an ability the
 client does not predict -- is not in the record and is not replayed, as before. The
 tether reads its anchor where it is now on every replayed tick, so a tether to a
 moving anchor is out by how far the anchor moved within the window; past anchor
