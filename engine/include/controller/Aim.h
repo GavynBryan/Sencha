@@ -24,8 +24,10 @@ struct Aim
 // levelled by its up. The aim origin itself for no offset, or when it has no level right.
 [[nodiscard]] Vec3d AimPointOf(const World& world, EntityId entity, const Vec3d& offset);
 
-// `direction` turned `degrees` to its right, levelled by `entity`'s up. Unturned when it has no level right.
-[[nodiscard]] Vec3d TurnedRight(const World& world, EntityId entity, const Vec3d& direction, float degrees);
+// `direction` turned that many degrees to its right and then up, levelled by `entity`'s up. Unturned when it has no
+// level right.
+[[nodiscard]] Vec3d TurnedRightAndUp(const World& world, EntityId entity, const Vec3d& direction, float rightDegrees,
+                                     float upDegrees);
 
 // `entity`'s LookOrientation, or for a body with none, level along the way it faces. In its gravity frame.
 [[nodiscard]] LookOrientation LookOf(const World& world, EntityId entity);

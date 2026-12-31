@@ -356,7 +356,7 @@ protected:
     VerbAdmission Trace(float range = 10.0f, std::string_view scaleQuery = {},
                         std::string effect = "asset://effects/damage.sdata", std::optional<Vec3d> along = {})
     {
-        AuthoredArguments arguments(9);
+        AuthoredArguments arguments(11);
         if (along)
             arguments.Set(8, AuthoredValue::Vector({ { along->X, along->Y, along->Z }, 3 }));
         arguments.Set(0, AuthoredValue::Entity(Shooter));
@@ -377,7 +377,7 @@ protected:
     // strike.area of burn at `point`.
     VerbAdmission Area(const Vec3d& point, float radius, bool strikesInstigator = false, float scale = 1.0f)
     {
-        AuthoredArguments arguments(9);
+        AuthoredArguments arguments(11);
         arguments.Set(0, AuthoredValue::Entity(Shooter));
         arguments.Set(1, AuthoredValue::Vector({ { point.X, point.Y, point.Z }, 3 }));
         arguments.Set(2, AuthoredValue::Float(radius));
@@ -435,13 +435,15 @@ protected:
     // projectile.launch from the Shooter's aim, scattering over `spread` degrees.
     [[nodiscard]] AuthoredArguments LaunchArguments(AssetRef prefab, double spread = 0.0) const
     {
-        AuthoredArguments arguments(9);
+        AuthoredArguments arguments(11);
         arguments.Set(0, AuthoredValue::Entity(Shooter));
         arguments.Set(1, AuthoredValue::Asset(std::move(prefab)));
         arguments.Set(4, AuthoredValue::Float(spread));
         arguments.Set(5, AuthoredValue::Float(1.0));
         arguments.Set(6, AuthoredValue::Float(0.0));
         arguments.Set(7, AuthoredValue::Float(1.0));
+        arguments.Set(9, AuthoredValue::Float(0.0));
+        arguments.Set(10, AuthoredValue::Float(0.0));
         return arguments;
     }
 
@@ -1026,6 +1028,36 @@ TEST_F(ProjectileFixture, AShotPlacedAcrossTheSpreadGoesThereHoweverItsLauncherL
             EXPECT_NEAR(went.X, std::sin(ToRadians(across * 6.0f)), 1e-4f) << "its right is +X";
         }
     }
+}
+
+TEST_F(ProjectileFixture, AShotScattersOverItsOwnPartOfAFlatSpreadAndNeverPastIt)
+{
+    WorldState.AddComponent<LookOrientation>(Shooter, LookOrientation{});
+    constexpr float kSpread = 10.0f;
+    constexpr int kShots = 40;
+    const AssetRef bolt{ AssetType::Scene, "asset://prefabs/bolt.smap", Prefab };
+    for (int shot = 0; shot < kShots; ++shot)
+    {
+        VerbInvocation call;
+        call.Tick = static_cast<std::uint64_t>(shot);
+        ASSERT_EQ(Launcher->Launch(call, Shooter, bolt, {}, {}, kSpread, 1.0f, 0.0f, 0.0f, 0.7f, 0.5f, 0.1f),
+                  VerbAdmission::Accepted);
+    }
+    float least = kSpread, most = -kSpread, highest = 0.0f;
+    const World& reader = WorldState;
+    reader.ForEachComponent<ProjectileMotion>([&](EntityId, const ProjectileMotion& motion) {
+        const Vec3d way = motion.Velocity.Normalized();
+        const float right = ToDegrees(std::atan2(way.X, -way.Z));
+        least = std::min(least, right);
+        most = std::max(most, right);
+        highest = std::max(highest, std::abs(ToDegrees(std::asin(way.Y))));
+    });
+    EXPECT_GE(least, 0.2f * kSpread - 0.01f);
+    EXPECT_LT(least, 0.35f * kSpread) << "it uses all of its part";
+    EXPECT_LE(most, kSpread + 0.01f) << "stopped at the spread's edge";
+    EXPECT_GT(most, 0.95f * kSpread);
+    EXPECT_LE(highest, 0.1f * kSpread + 0.01f);
+    EXPECT_GT(highest, 0.02f * kSpread);
 }
 
 TEST_F(ProjectileFixture, TheLaunchVerbRefusesWhatItCannotResolve)
