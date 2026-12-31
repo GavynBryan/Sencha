@@ -32,6 +32,9 @@ struct SoundStart
     bool Looping = false;
     EntityId Target{};            // followed while it has a transform
     std::optional<Vec3d> Point{}; // where it is when it has no target to follow
+    EntityId Of{};                // whose attribute its pitch follows; the target when not given
+
+    [[nodiscard]] EntityId AttributeHolder() const { return Of.IsValid() ? Of : Target; }
 };
 
 // Plays sounds as their definitions say, and keeps each one where it belongs, muffled by what is in
@@ -87,9 +90,11 @@ private:
     [[nodiscard]] const SoundDefinition* DefinitionOf(DataAssetHandle sound) const;
     void FollowListener(const Transform3f& listener);
     // Again each frame, so a change made while the game runs is heard at once.
-    void FollowDefinition(const SoundDefinition& definition, PlayingSound& playing) const;
+    void FollowDefinition(const World& world, const SoundDefinition& definition, PlayingSound& playing) const;
     // Its target's place, and the speed of its time. A target that has gone leaves both as they were.
     void FollowTarget(const World& world, PlayingSound& playing) const;
+    // Moves its pitch `share` of the way to where the attribute it follows has it. Whatever has none leaves it as it was.
+    void FollowPitch(const World& world, PlayingSound& playing, float share) const;
     // How loud it would be with nothing in the way, before its own gain.
     [[nodiscard]] float ClearGainOf(const PlayingSound& playing) const;
     // Whether it has a place, near enough to hear with nothing in the way.

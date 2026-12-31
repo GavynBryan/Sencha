@@ -107,6 +107,12 @@ void ScaleToSpread(const Projectile& authored, const ProjectileMotion& motion, T
         root.Scale = Vec3d::One() * std::max(motion.Spread / (authored.Speed * authored.Lifetime), kLeast);
 }
 
+void ScaleToNoSpread(World& world, EntityId root, const Projectile& authored)
+{
+    if (LocalTransform* placed = world.TryGet<LocalTransform>(root))
+        ScaleToSpread(authored, {}, placed->Value);
+}
+
 // Past what stopped a front's middle, the end of its path may be behind a wall.
 bool ReachesTheEndOfItsPath(const Projectile& authored, const ProjectileMotion& motion)
 {
@@ -303,7 +309,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     const AimAngles heading = AimAlong(directionInFrame);
     PlaceSpawnedRoot(world, root, start.Origin,
                      FrameToWorld(frame, Quatf::FromPitchYawRoll(heading.Pitch, heading.Yaw, 0.0f)));
-    ScaleToSpread(definition.Definition, {}, world.TryGet<LocalTransform>(root)->Value);
+    ScaleToNoSpread(world, root, definition.Definition);
     SeedZoneTraversal(world, root, start.Origin);
     RecordZoneShotStartsIn(world, root, start);
     // Every machine draws it: the prefab names its body, and the root alone

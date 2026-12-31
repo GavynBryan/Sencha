@@ -51,19 +51,22 @@ VoiceId AudioOperations::Start(AuthoredDataRef sound, const SoundStart& start, V
 }
 
 VerbAdmission AudioOperations::Play(AuthoredDataRef sound, std::optional<EntityId> target, std::optional<Vec3d> point,
-                                    float gain)
+                                    float gain, std::optional<EntityId> of)
 {
     VerbAdmission admission = VerbAdmission::Accepted;
-    (void)Start(sound, { .Gain = gain, .Target = target.value_or(EntityId{}), .Point = point }, admission);
+    (void)Start(sound, { .Gain = gain, .Target = target.value_or(EntityId{}), .Point = point,
+                         .Of = of.value_or(EntityId{}) }, admission);
     return admission;
 }
 
 VerbAdmission AudioOperations::Loop(const VerbInvocation& invocation, AuthoredDataRef sound,
-                                    std::optional<EntityId> target, std::optional<Vec3d> point, float gain)
+                                    std::optional<EntityId> target, std::optional<Vec3d> point, float gain,
+                                    std::optional<EntityId> of)
 {
     VerbAdmission admission = VerbAdmission::Accepted;
     const VoiceId voice = Start(
-        sound, { .Gain = gain, .Looping = true, .Target = target.value_or(EntityId{}), .Point = point }, admission);
+        sound, { .Gain = gain, .Looping = true, .Target = target.value_or(EntityId{}), .Point = point,
+                 .Of = of.value_or(EntityId{}) }, admission);
     if (admission != VerbAdmission::Accepted)
         return admission;
     LetGoOfLoop(invocation.Owner);

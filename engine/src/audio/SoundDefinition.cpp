@@ -43,7 +43,8 @@ float PitchOffBy(const SoundDefinition& sound, float semitones)
 
 float LowestPitch(const SoundDefinition& sound)
 {
-    return PitchOffBy(sound, -sound.PitchSpreadSemitones);
+    const float follows = sound.PitchFollows ? std::min(sound.PitchFollows->Semitones, 0.0f) : 0.0f;
+    return PitchOffBy(sound, follows - sound.PitchSpreadSemitones);
 }
 
 std::string SoundDefinition::Finish(SoundDefinition& sound)
@@ -52,6 +53,8 @@ std::string SoundDefinition::Finish(SoundDefinition& sound)
         return std::format("a sound has from 1 to {} variations", kMaxSoundVariations);
     if (TotalWeight(sound, std::nullopt) <= 0.0f)
         return "no variation has a weight above zero, so none could be picked";
+    if (sound.PitchFollows && sound.PitchFollows->Attribute.empty())
+        return "a pitch that follows an attribute names one";
     if (sound.StartsAnywhere
         && !std::ranges::all_of(sound.Variations, &std::string::empty, &SoundVariation::Start))
         return "a sound that starts anywhere in its clip has no start clip to run into it";

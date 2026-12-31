@@ -269,9 +269,9 @@ private:
     // A projectile a load made: its definition resolved again and its launch tick the tick it is loaded on.
     bool Adopt(EntityId projectile, std::uint64_t tick);
     void Fly(EntityId projectile, const FixedSimTime& now, const Gravity& worldGravity);
-    // One tick along `direction`. Neither answers for a projectile that a strike of its own removed.
     // Its time ran out at `at`.
     void EndPath(const Flight& flight, ProjectileMotion& state, const Vec3d& at, const Vec3d& back);
+    // One tick along `direction`. Neither answers for a projectile that a strike of its own removed.
     std::optional<Flown> FlyPath(const Flight& flight, ProjectileMotion& state, const Vec3d& start,
                                  const Vec3d& direction, float length);
     std::optional<Flown> FlyFront(const Flight& flight, ProjectileMotion& state, const Vec3d& start,

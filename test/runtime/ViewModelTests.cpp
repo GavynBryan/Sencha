@@ -354,3 +354,17 @@ TEST(ViewModel, AModesMaterialsAreOnePerSlotAndGivenOnce)
                   .find("mode 'ice' is given materials twice"),
               std::string::npos);
 }
+
+TEST(ViewModel, ClosingItLetsGoOfTheMaterialsOfAModelStillInHand)
+{
+    ViewModelFixture fx;
+    fx.Wear({ fx.Rifle });
+    fx.Frame();
+    ASSERT_TRUE(fx.Shown().IsValid());
+
+    fx.System->Close();
+    fx.Entities.DestroyEntity(fx.Shown());
+    fx.Materials.Release(fx.PropMaterial);
+    EXPECT_FALSE(fx.Materials.IsResident("asset://materials/prop.smat"))
+        << "the caches go before the systems, so nothing may be left holding them";
+}

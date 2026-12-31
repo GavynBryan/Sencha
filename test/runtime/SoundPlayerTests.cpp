@@ -2,6 +2,8 @@
 
 #include "SoundTestContent.h"
 
+#include <attributes/AttributeRegistry.h>
+#include <attributes/AttributeSet.h>
 #include <audio/AudioVerbs.h>
 #include <time/ActorTime.h>
 #include <world/transform/TransformComponents.h>
@@ -290,6 +292,67 @@ TEST_F(SoundPlaying, AtHalfSpeedItTakesTwiceAsLong)
     EXPECT_TRUE(Sounds.IsPlaying(slowed));
     ASSERT_TRUE(Scene.WaitUntilOver(slowed));
     EXPECT_TRUE(Sounds.IsPlaying(longer));
+}
+
+// Three octaves up at the most, so that a second is over in an eighth of one.
+class SoundPitchFollowing : public SoundPlaying
+{
+protected:
+    static constexpr std::string_view kFollows = R"(, "pitch_follows": { "attribute": "Heat", "semitones": 36 })";
+
+    void SetUp() override
+    {
+        SoundPlaying::SetUp();
+        AttributeRegistry& attributes = Entities.AddResource<AttributeRegistry>();
+        Heat = attributes.RegisterAttribute("Heat");
+        Most = attributes.RegisterAttribute("MaxHeat");
+        ASSERT_TRUE(attributes.SetBounds(Heat, { .Lower = {}, .Upper = Most }));
+        Entities.RegisterComponent<AttributeSet>();
+    }
+
+    EntityId StandAtHeat(float degrees)
+    {
+        const EntityId thing = Scene.Stand(Vec3d::Zero());
+        AttributeSet held;
+        held.Add(Heat, degrees);
+        held.Add(Most, 10.0f);
+        Entities.AddComponent(thing, held);
+        return thing;
+    }
+
+    void Warm(EntityId thing) { *Entities.TryGet<AttributeSet>(thing)->CurrentPtr(Heat) = 10.0f; }
+
+    AttributeId Heat;
+    AttributeId Most;
+};
+
+TEST_F(SoundPitchFollowing, OnePlayedOnceStartsAsHighAsWhatItComesFromOrIsOf)
+{
+    const DataAssetHandle tone = Scene.AddTone("struck", kFollows);
+    const EntityId warms = StandAtHeat(0.0f);
+    const VoiceId withNone = Sounds.Play(Entities, tone, { .Target = Scene.Stand(Vec3d::Zero()) });
+    const VoiceId warmedLater = Sounds.Play(Entities, tone, { .Target = warms });
+    const VoiceId hot = Sounds.Play(Entities, tone, { .Target = StandAtHeat(10.0f) });
+    const VoiceId ofHot = Sounds.Play(Entities, tone, { .Point = Vec3d::Zero(), .Of = StandAtHeat(10.0f) });
+    Warm(warms);
+    EXPECT_TRUE(Scene.WaitUntilOver(hot));
+    EXPECT_TRUE(Scene.WaitUntilOver(ofHot));
+    EXPECT_TRUE(Sounds.IsPlaying(warmedLater)) << "it keeps the pitch it began at";
+    EXPECT_TRUE(Sounds.IsPlaying(withNone)) << "it has no heat to follow";
+}
+
+TEST_F(SoundPitchFollowing, ALoopFollowsWhileItIsHeldAndItsEndKeepsWhereItGotTo)
+{
+    const DataAssetHandle rifle = Scene.AddRifle(kFollows, 1.0f);
+    const EntityId warms = StandAtHeat(0.0f);
+    const VoiceId warmed = Sounds.Play(Entities, rifle, { .Looping = true, .Target = warms });
+    const VoiceId cold = Sounds.Play(Entities, rifle, { .Looping = true, .Target = StandAtHeat(0.0f) });
+    Warm(warms);
+    Scene.Frame(Vec3d::Zero(), 1.0);
+    Sounds.LetGo(warmed);
+    Sounds.LetGo(cold);
+    EXPECT_TRUE(Scene.WaitUntilOver(warmed));
+    EXPECT_TRUE(Sounds.IsPlaying(cold));
 }
 
 TEST(AudioVerbs, LettingGoOfALoopPlaysItsEndAndThenMakesRoom)

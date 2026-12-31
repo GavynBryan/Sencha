@@ -206,6 +206,12 @@ void ViewModelSystem::Hide(World& world)
     Fade.reset();
 }
 
+void ViewModelSystem::Close()
+{
+    Fade.reset();
+    Dressing.clear();
+}
+
 // In place: the entity keeps its set, and only what the set's materials are moves.
 void ViewModelSystem::Dress(World& world, const Wanted& wanted, float seconds)
 {

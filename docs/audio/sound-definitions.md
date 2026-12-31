@@ -29,6 +29,7 @@ definition, never a recording, so a sound can be changed everywhere at once.
 | `bus` | The mixer bus it plays on. | `Sfx` |
 | `gain`, `gain_drop` | How loud, and how much quieter it may randomly be: 0.2 is up to a fifth. | 1, 0 |
 | `pitch`, `pitch_spread` | How high, and how many semitones it may randomly be off either way. | 1, 0 |
+| `pitch_follows` | An attribute its pitch follows as it plays, below. | none |
 | `starts_anywhere` | A loop begins at a random place in its clip, so several near each other, such as a row of humming doors, are not heard in step. Not with a `start`. | false |
 | `actor_time` | Whether it runs on the time of whatever it comes from, below. | false |
 | `falloff` | How it fades with distance, below. | heard the same everywhere |
@@ -38,12 +39,26 @@ definition, never a recording, so a sound can be changed everywhere at once.
 | `shortest_gap` | Asked for again within this many seconds, it does not play. | 0 |
 
 A definition is refused when it has no variations, too many, or none with a weight above zero, or
-when its falloff's `inner` is not below its `outer`.
+when its falloff's `inner` is not below its `outer`, or when its `pitch_follows` names no attribute.
 
 `most_at_once` never ends a loop: something is holding it. When only loops are playing, the new
 sound is refused instead, and so is one out of reach when all of the others are in reach. The old sound
 ends only once the new one has started. Leave it out of a loop placed many times in a level: the
 first few would hold every place, however far away they are.
+
+## A pitch that follows something
+
+`"pitch_follows": { "attribute": "Heat", "semitones": 7 }` makes a sound 7 semitones higher when `Heat` is at its most, half
+of that half way, and as recorded at nothing. Below zero it falls instead. A loop climbs and sinks
+with the attribute while it is held, eased over about a tenth of a second. A sound played once, and a loop's end clip, keep
+the pitch they began at. Give one that should be heard to climb a `pitch_spread` smaller than each step up.
+
+The attribute is that of the sound's target, or of the `of` that `audio.play` and `audio.loop` take, for a sound at a point.
+It needs a declared most, as `Health` has `MaxHealth`. Whatever holds not both leaves the sound at its own pitch, so
+one sound serves things that have the attribute and things that do not. A name nothing declares does the same, and the log
+says so the first time it plays.
+
+A client is sent the attributes of its own player only, so for anything else it hears the sound at its own pitch.
 
 ## Start, loop and end
 

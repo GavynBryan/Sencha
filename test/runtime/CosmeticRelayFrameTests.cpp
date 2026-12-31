@@ -259,7 +259,7 @@ public:
         if (JoinedFrames == 0 || Played)
             return;
         Played = true;
-        AuthoredArguments play(4);
+        AuthoredArguments play(5);
         play.Set(0, AuthoredValue::DataAsset({ .Type = AssetType::Data, .Path = "asset://clang.sdata" }));
         play.Set(1, AuthoredValue::Entity(world.CreateEntity()));
         play.Set(2, AuthoredValue::Vector({ { 1.0, 2.0, 3.0 }, 3 }));
@@ -288,7 +288,7 @@ public:
         if (!Owner.IsSet())
         {
             Owner = { .Entity = world.CreateEntity(), .Key = 1 };
-            AuthoredArguments rain(4);
+            AuthoredArguments rain(5);
             rain.Set(0, AuthoredValue::DataAsset({ .Type = AssetType::Data, .Path = "asset://rain.sdata" }));
             rain.Set(3, AuthoredValue::Float(1.0));
             Rain = BindingOf("audio.loop", std::move(rain));

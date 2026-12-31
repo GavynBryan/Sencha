@@ -4,6 +4,8 @@
 #include "mix/SoundClips.h"
 
 #include <assets/data/DataAssetCache.h>
+#include <attributes/AttributeFraction.h>
+#include <attributes/AttributeRegistry.h>
 #include <audio/AudioClipCache.h>
 #include <audio/AudioService.h>
 #include <audio/SoundDefinition.h>
@@ -27,13 +29,23 @@ struct SoundPlayer::PlayingSound
     EntityId Target{};
     std::optional<Vec3d> LastPlace{};
     float Gain = 1.0f; // before distance
-    float Pitch = 1.0f; // before the actor's time
+    float Pitch = 1.0f; // before the actor's time and any attribute
     bool OnActorTime = false;
     float ActorSpeed = 1.0f;
+    AttributeId PitchAttribute{};
+    std::optional<std::uint64_t> PitchFoundAt{}; // the definition's reload version it was looked up at
+    float SemitonesAtMost = 0.0f;
+    float AttributeShare = 0.0f; // as heard now
+    EntityId Of{};
     bool Looping = false;
     bool InReach = true;
     std::optional<SoundObstruction> Obstruction{}; // as heard now; nothing while too far away to hear
     SoundObstruction Answer{}; // the last one asked for, which it moves to
+
+    [[nodiscard]] float PitchNow() const
+    {
+        return Pitch * ActorSpeed * std::exp2(SemitonesAtMost * AttributeShare / 12.0f);
+    }
 };
 
 namespace
@@ -74,6 +86,14 @@ std::string_view WhyNotPlayable(const SoundVariation& variation, const SharedSou
     if (!clips.View().IsPlayable())
         return "its start, clip and end must be mono or stereo, and alike in that and in sample rate";
     return {};
+}
+
+// Invalid when it follows none.
+AttributeId PitchAttributeOf(const World& world, const SoundDefinition& sound)
+{
+    const AttributeRegistry* attributes = world.TryGetResource<AttributeRegistry>();
+    return attributes != nullptr && sound.PitchFollows ? attributes->FindAttribute(sound.PitchFollows->Attribute)
+                                                       : AttributeId{};
 }
 
 float SecondsOf(const AudioClip* clip)
@@ -118,11 +138,14 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
     PlayingSound playing{ .Sound = sound,
                           .Target = start.Target,
                           .LastPlace = start.Point,
+                          .Of = start.AttributeHolder(),
                           .Looping = start.Looping };
-    FollowDefinition(*definition, playing);
+    FollowDefinition(world, *definition, playing);
     FollowTarget(world, playing);
     if (playing.Falloff && !playing.LastPlace)
         return Refuse(Definitions.GetName(sound), "it fades with distance and has no point, nor a target with a transform");
+
+    FollowPitch(world, playing, 1.0f);
 
     const SoundTake take = DrawSoundTake(
         *definition, Seed, last != LastPlayed.end() ? std::optional(last->second.Variation) : std::nullopt);
@@ -146,7 +169,7 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
                                  { .Bus = definition->Bus,
                                    .Gain = playing.Gain * placement.Gain,
                                    .Pan = placement.Pan,
-                                   .Pitch = playing.Pitch * playing.ActorSpeed,
+                                   .Pitch = playing.PitchNow(),
                                    .LowPassHz = placement.LowPassHz,
                                    .RoomShare = playing.Gain * placement.RoomShare,
                                    .Priority = definition->Priority,
@@ -232,7 +255,7 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
     for (PlayingSound& playing : Playing)
     {
         if (const SoundDefinition* definition = DefinitionOf(playing.Sound))
-            FollowDefinition(*definition, playing);
+            FollowDefinition(world, *definition, playing);
         FollowTarget(world, playing);
     }
     // A link can bring near what is far off, and only a walk tells. So does its going.
@@ -248,11 +271,13 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
     {
         if (playing.Obstruction)
             playing.Obstruction = playing.Obstruction->BlendedWith(playing.Answer, settled);
+        if (playing.Looping)
+            FollowPitch(world, playing, settled);
         const SoundPlacement placement = PlacementOf(playing);
         playing.InReach = placement.Gain > 0.0f;
         Service.Set(playing.Voice, { .Gain = playing.Gain * placement.Gain,
                                      .Pan = placement.Pan,
-                                     .Pitch = playing.Pitch * playing.ActorSpeed,
+                                     .Pitch = playing.PitchNow(),
                                      .LowPassHz = placement.LowPassHz,
                                      .RoomShare = playing.Gain * placement.RoomShare });
     }
@@ -272,11 +297,28 @@ void SoundPlayer::FollowListener(const Transform3f& listener)
     Listener = listener;
 }
 
-void SoundPlayer::FollowDefinition(const SoundDefinition& definition, PlayingSound& playing) const
+void SoundPlayer::FollowDefinition(const World& world, const SoundDefinition& definition, PlayingSound& playing) const
 {
     playing.Falloff = definition.Falloff;
     playing.OnActorTime = definition.OnActorTime;
+    if (const std::uint64_t version = Definitions.GetReloadVersion(playing.Sound); version != playing.PitchFoundAt)
+    {
+        playing.PitchFoundAt = version;
+        playing.PitchAttribute = PitchAttributeOf(world, definition);
+        if (definition.PitchFollows && !playing.PitchAttribute.IsValid() && !LastPlayed.contains(playing.Sound))
+            Log.Warn("'{}' follows '{}', which nothing declares as an attribute", Definitions.GetName(playing.Sound),
+                     definition.PitchFollows->Attribute);
+    }
+    playing.SemitonesAtMost = definition.PitchFollows ? definition.PitchFollows->Semitones : 0.0f;
     playing.HeldMixState = definition.HeldMixState.empty() ? DataAssetHandle{} : Definitions.Find(definition.HeldMixState);
+}
+
+void SoundPlayer::FollowPitch(const World& world, PlayingSound& playing, float share) const
+{
+    if (!playing.PitchAttribute.IsValid())
+        return;
+    if (const std::optional<float> held = AttributeFraction(world, playing.Of, playing.PitchAttribute))
+        playing.AttributeShare += (*held - playing.AttributeShare) * share;
 }
 
 void SoundPlayer::FollowTarget(const World& world, PlayingSound& playing) const
