@@ -151,6 +151,7 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
                                    .RoomShare = playing.Gain * placement.RoomShare,
                                    .Priority = definition->Priority,
                                    .Looping = start.Looping,
+                                   .LoopBeginsAt = take.LoopBeginsAt,
                                    .Replaces = *replaced,
                                    .Start = std::move(clips.Start),
                                    .End = std::move(clips.End) });

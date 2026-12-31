@@ -124,7 +124,7 @@ WorldLink
                    "stood before, and its view rights itself where one end is tilted against the other. Turns with "
                    "the doorway: its own down turns too, so it can walk out onto a wall or a ceiling and see nothing "
                    "tilt. Shots and loose objects that go through turn the same way, and shots it fires there fall "
-                   "towards that wall or ceiling. What it picks up, drops or throws there falls as it did before.")
+                   "towards that wall or ceiling. So does what it picks up, drops or throws there.")
     LinkGravity Gravity = LinkGravity::Preserved;
 };
 

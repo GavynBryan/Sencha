@@ -1390,7 +1390,9 @@ so past an opening they are not. `zone/OwnedRay.h` is the one answer to where su
   each of three cases. A ray that started past an opening and met no more says that one, at distance zero. One that went
   through another says the other. One that came back through the last says the one before it, or none when that leaves it on
   the owner's side.
-- All three functions say which way something falls there that the owner lets go of (`GravityFrame`): as the owner does, changed by
+- `PlaceFromOwnerAt` is `HeldPointFromOwner` for something the owner puts into the world: its rotation is turned by each
+  opening too, and it says which zone the thing belongs to. `inventory.drop` and `scene.spawn` go by it.
+- All of these say which way something falls there that the owner lets go of (`GravityFrame`): as the owner does, changed by
   the rule of every link on the way.
 - `RaycastFromOwner` answers the straight stretches the ray ran along too (`OwnedRayStretch`): from its start, and from the
   opening it went through if it did. Each says which link it is past and which way something falls there, and `Last` is

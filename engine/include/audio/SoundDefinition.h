@@ -67,6 +67,11 @@ SoundDefinition
     SENCHA_UNITS("semitones") SENCHA_RANGE(0, 12) SENCHA_OPTIONAL
     float PitchSpreadSemitones = 0.0f;
 
+    SENCHA_FIELD("starts_anywhere") SENCHA_LABEL("Starts anywhere")
+    SENCHA_TOOLTIP("A loop begins at a random place in its clip, so that several near each other are not in step.")
+    SENCHA_OPTIONAL
+    bool StartsAnywhere = false;
+
     SENCHA_FIELD("actor_time") SENCHA_LABEL("Actor time")
     SENCHA_TOOLTIP("Speeds up and slows down with the time of whatever it comes from. At half speed it is an octave lower.")
     SENCHA_OPTIONAL
@@ -104,6 +109,7 @@ struct SoundTake
     std::size_t Variation = 0;
     float Gain = 1.0f;
     float Pitch = 1.0f;
+    float LoopBeginsAt = 0.0f; // 0 to 1 of its clip
 };
 
 [[nodiscard]] float LowestPitch(const SoundDefinition& sound);

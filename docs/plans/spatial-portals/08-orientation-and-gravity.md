@@ -309,7 +309,7 @@ a live cvar until tuned).
 | Projectiles | gravity by frame; launched with the launcher's; changed by carried links. Done | 16C |
 | Particles | gravity kept apart from authored acceleration; each state of particles falls by the frame of what gave it off, turned by carried links; `upright` and `flat` quads take that up. Done | 16C |
 | Rigid bodies | fall by their root's frame, turned by carried links; buoyancy, link contacts and a vehicle's upright go by it. Done | 16C |
-| Things an entity drops or spawns | inherit its frame | 16C |
+| What an entity carries, drops or spawns | held in its frame, and given it. Done | 16C |
 | Loss Function: `VectorAbilities`, `CompassHud`, `Sway`, `AimWriter`, squad spacing | its own change after 16B | 16D |
 | Spawn, respawn, placement | a new body takes its spawn point's frame; `PlaceEntity` keeps the entity's. Done | 16B |
 | Sensors, sight, hearing, dock crossing, root motion, stride, jump | already follow the transform or the up axis | tests only |
@@ -401,7 +401,7 @@ Each is one branch and one pull request, buildable on its own.
 | 16.0 | One owner for gravity (2.3). No behaviour change: the trace hash and the movement tests stay as they are. Done. | |
 | 16A | Floor openings work: reach, support, rim, refused mouths. Speed limits. Floor to ceiling playable. Done. | 16.0 |
 | 16B | `GravityFrame` on characters: mover, locomotion, look, aim, facts, prediction, replication, inspection. Proved by an authored value and the console, no link change. | 16A |
-| 16C | Projectiles, particles and bodies (done), then what a character drops, throws and holds, then vehicles, seats and the remaining cameras. | 16B |
+| 16C | Projectiles, particles, bodies and what a character holds, throws, drops and spawns (done), then vehicles, seats and the remaining cameras. | 16B |
 | 16D | Carried links: data, cook, crossing, editor, maps. Done. | 16B |
 | 16E | Preserved tilted links. Done ahead of 16B, for characters under world gravity: re-expression, commands, room at the exit, the cook and Kyusu no longer warning. Linking a face at any angle in Kyusu, the minimum exit rise and the righting of an orbit camera are done. Left: the righting of a body others see, and travellers with a frame of their own. | Nothing for the first half; the last of the rest needs 16D |
 | 16F | Bodies through links under both behaviours (with portal Stage 7). | 16C, 16E, physics 1f |

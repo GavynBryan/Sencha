@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../support/TurnedUps.h"
 #include "AuthoredJointScene.h"
 #include "VerbRefused.h"
 
@@ -17,6 +18,7 @@
 #include <physics/PhysicsRegistration.h>
 #include <physics/components/CharacterController.h>
 #include <time/ActorTime.h>
+#include <world/GravityFrame.h>
 #include <world/transform/TransformPropagation.h>
 
 #include <map>
@@ -41,8 +43,15 @@ public:
 
     EntityId Character(const Vec3d& feet, StoragePartitionId partition = kHere)
     {
-        const EntityId character = Place(At(feet + Vec3d(0.0f, kStand, 0.0f)), partition);
+        return CharacterStanding(At(feet), partition);
+    }
+
+    // Its feet at `feet`, along whose up it stands and falls.
+    EntityId CharacterStanding(const Transform3f& feet, StoragePartitionId partition = kHere)
+    {
+        const EntityId character = Place(feet * At(Vec3d(0.0f, kStand, 0.0f)), partition);
         World& world = Entities();
+        world.AddComponent<GravityFrame>(character, GravityFrameTurnedBy(feet.Rotation));
         world.AddComponent<CharacterController>(character, CharacterController{});
         world.AddComponent<LookOrientation>(character, LookOrientation{});
         world.AddComponent<AimOrigin>(character, AimOrigin{ Vec3d(0.0f, kEye, 0.0f) });
@@ -60,6 +69,7 @@ public:
         return box;
     }
 
+    // In the character's own axes, as its look is.
     void Walk(EntityId character, const Vec3d& velocity) { Walks[character] = velocity; }
     void Look(EntityId character, float yaw, float pitch = 0.0f)
     {
@@ -90,8 +100,9 @@ public:
     Vec3d HeldAt(EntityId carrier, EntityId body)
     {
         const Aim aim = AimOf(Reader(), carrier);
-        return CarryTarget(*Reader().TryGet<BodyCarry>(carrier), aim.Origin, CarryHeadingOf(Reader(), carrier, aim),
-                           Simulation().GetLocalBounds(BodyOf(body)))
+        const GravityFrame frame = GravityFrameOf(Reader(), carrier);
+        return CarryTarget(*Reader().TryGet<BodyCarry>(carrier), frame, aim.Origin,
+                           CarryHeadingOf(Reader(), carrier, frame, aim), Simulation().GetLocalBounds(BodyOf(body)))
             .Position;
     }
     float Off(EntityId carrier, EntityId body) { return (PoseOf(body).Position - HeldAt(carrier, body)).Magnitude(); }
@@ -114,9 +125,12 @@ protected:
                 continue;
             const SupportState& ground = *Reader().TryGet<SupportState>(character);
             const bool stands = ground.Kind == SupportKind::Stable;
-            const float falling = Reader().TryGet<KinematicState>(character)->Velocity.Y - 9.81f * kDt;
+            const GravityFrame frame = GravityFrameOf(Reader(), character);
+            const float falling =
+                WorldToFrame(frame, Reader().TryGet<KinematicState>(character)->Velocity).Y - 9.81f * kDt;
             MotionRequest& request = *Entities().TryGet<MotionRequest>(character);
-            request.Velocity = Vec3d(walk.X, walk.Y != 0.0f || stands ? walk.Y : falling, walk.Z);
+            request.Velocity =
+                FrameToWorld(frame, Vec3d(walk.X, walk.Y != 0.0f || stands ? walk.Y : falling, walk.Z));
             if (stands)
                 request.Velocity += ground.SurfaceVelocity;
             // One on its own clock moves by itself, before anything else.

@@ -577,7 +577,8 @@ it in its holder's zone (`docs/gameplay/inventory.md`, "Where a drop lands").
   requests. A capture before it lands writes it as a `from_source` member with
   two more keys: `"new": true`, since it has never been made and its transform
   is therefore where its scene is placed rather than where its root stood, and
-  `asked_at_entity`, the persistent id of the entity it was asked for at. So a save or
+  `asked_at_entity`, the persistent id of the entity it was asked for at. The gravity its root
+  is to have (`GravityFrame`) is in its patch already. So a save or
   an unload in between loses neither the scene nor the news of it. An older
   build ignores both: it makes the scene with its root standing at the place
   itself, and tells nobody. One that lands while the zone of whoever asked for it

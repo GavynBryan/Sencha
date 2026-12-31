@@ -194,14 +194,27 @@ TEST(LookInFrame, AFrameTurnedAboutUpTurnsTheWishAndTheLookTogether)
     EXPECT_LT((IntentInWorld(world.Entities, character, { .WishDir = ahead }).WishDir - expected).Magnitude(), kSameTurn);
 }
 
-// A hold is still measured about world up (docs/deferred.md, "Things that fall the World's way beside someone who
-// does not"), so it asks where the look points in the world.
-TEST(LookInFrame, ACarrierBackOnTheFloorWithATurnedFrameHoldsAheadOfItsAim)
+// A hold is measured in its carrier's frame, so its heading is the look as it is stored, or the body's own turn.
+TEST(LookInFrame, ACarriersHeadingIsMeasuredInItsFrame)
 {
-    StillWorld world;
-    const EntityId carrier = world.Character(Quatf::FromAxisAngle(Vec3d::Up(), 1.1f));
-    world.Entities.AddComponent<LookOrientation>(carrier, LookOrientation{ .Yaw = 0.4f, .Pitch = 0.3f });
-    EXPECT_NEAR(CarrierYaw(world.Entities, carrier), 1.5f, kSameTurn);
+    for (const TurnedUp& turn : StoredFrames())
+    {
+        SCOPED_TRACE(turn.Name);
+        StillWorld world;
+        const EntityId carrier = world.Character(turn.Rotation, Quatf::FromAxisAngle(Vec3d::Up(), 0.7f));
+        const GravityFrame frame = GravityFrameOf(world.Entities, carrier);
+        EXPECT_NEAR(CarrierYaw(world.Entities, carrier, frame), 0.7f, kSameTurn) << "with no look";
+
+        world.Entities.AddComponent<LookOrientation>(carrier, LookOrientation{ .Yaw = 0.4f, .Pitch = 0.3f });
+        const auto headingAt = [&](float pitch) {
+            world.Entities.TryGet<LookOrientation>(carrier)->Pitch = pitch;
+            return CarryHeadingOf(world.Entities, carrier, frame, AimOf(world.Entities, carrier));
+        };
+        EXPECT_EQ(headingAt(0.3f).Yaw, 0.4f);
+        EXPECT_NEAR(headingAt(0.3f).Pitch, 0.3f, kSameTurn);
+        EXPECT_NEAR(headingAt(1.5f).Pitch, ToRadians(70.0f), kSameTurn) << "above its own horizon";
+        EXPECT_NEAR(headingAt(-1.5f).Pitch, ToRadians(-45.0f), kSameTurn);
+    }
 }
 
 TEST(LookInFrame, TurningGravityTurnsTheBodyWithIt)

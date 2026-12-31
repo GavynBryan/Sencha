@@ -143,7 +143,7 @@ JPH::MotorSettings MotorOf(PoseDriveResponse response, float hertz, float dampin
 } // namespace
 
 // Joined at the follower's centre of mass and turned about its own axes of inertia, where no
-// motor disturbs another. The anchor keeps the world's axes, so a limit is along each of those.
+// motor disturbs another. The anchor stands along the axes its target names, so a limit is along each of those.
 void PoseDriver::Realize(DrivenPose& driven, const DrivenPoseConstraintDesc& desc, JPH::Body& follower,
                          const JPH::BodyInterface& bodies)
 {
@@ -187,8 +187,8 @@ void PoseDriver::BeginStep(JPH::PhysicsSystem& system, float dt)
         const JPH::Body& follower = *driven->Backend->GetBody2();
         system.GetBodyInterface().ActivateBody(follower.GetID());
         // Where its motion is cheapest to state, and the only time the backend lets a body be placed.
-        driven->Anchor->SetPositionAndRotationInternal(follower.GetCenterOfMassPosition(), JPH::Quat::sIdentity(),
-                                                       false);
+        driven->Anchor->SetPositionAndRotationInternal(follower.GetCenterOfMassPosition(),
+                                                       ToJph(driven->Target.LimitAxes), false);
     }
     if (!Driven.empty())
         system.AddStepListener(this);
@@ -225,6 +225,7 @@ void PoseDriver::Aim(DrivenPose& driven, float seconds) const
                              .AngularError = pursuit.TurnError.Magnitude() };
 
     const float remaining = StepSeconds - Elapsed;
+    const Quatf worldToAnchor = target.LimitAxes.Conjugate();
     Vec3d spin = target.AngularVelocity;
     Vec3d followerSpin = FromJph(follower.GetAngularVelocity());
     if (driven.AngularResponse == PoseDriveResponse::Locked)
@@ -235,8 +236,8 @@ void PoseDriver::Aim(DrivenPose& driven, float seconds) const
     }
     else
     {
-        driven.Backend->SetTargetOrientationBS(
-            ToJph(SpringTargetRotation(pursuit, MaxClosingAngularSpeed * driven.AngularReachPerSpeed)));
+        const Quatf rotation = SpringTargetRotation(pursuit, MaxClosingAngularSpeed * driven.AngularReachPerSpeed);
+        driven.Backend->SetTargetOrientationBS(ToJph(worldToAnchor * rotation));
     }
 
     Vec3d velocity = target.LinearVelocity;
@@ -250,8 +251,8 @@ void PoseDriver::Aim(DrivenPose& driven, float seconds) const
     else
     {
         velocity = velocity - target.AngularVelocity.Cross(pursuit.TargetCentreToFrame);
-        driven.Backend->SetTargetPositionCS(
-            ToJph(SpringTargetCentre(pursuit, MaxClosingSpeed * driven.LinearReachPerSpeed) - anchorAt));
+        const Vec3d centre = SpringTargetCentre(pursuit, MaxClosingSpeed * driven.LinearReachPerSpeed);
+        driven.Backend->SetTargetPositionCS(ToJph(worldToAnchor.RotateVector(centre - anchorAt)));
     }
     // The motors measure the anchor's velocity where the follower is.
     driven.Anchor->SetLinearVelocity(ToJph(velocity - spin.Cross(pursuit.Centre - anchorAt)));

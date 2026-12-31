@@ -18,6 +18,7 @@
 #include <vector>
 
 class FixedSimulationLoop;
+class LocalCollisionSets;
 class World;
 
 void DeclareInventoryVocabulary(VerbRegistrationScope& verbs, AuthoredQueryRegistrationScope& queries);
@@ -33,9 +34,11 @@ void DeclareInventoryVocabulary(VerbRegistrationScope& verbs, AuthoredQueryRegis
 class InventoryOperations
 {
 public:
-    InventoryOperations(World& world, const FixedSimulationLoop& clock)
+    // `sets`, where the game has physics, says which openings a holder reaches through.
+    InventoryOperations(World& world, const FixedSimulationLoop& clock, const LocalCollisionSets* sets = nullptr)
         : Entities(&world)
         , Clock(&clock)
+        , Sets(sets)
     {
     }
 
@@ -88,12 +91,15 @@ public:
     SENCHA_LABEL("Drop item")
     SENCHA_PHRASE("Drop {entry}[ at {at}]")
     SENCHA_CATEGORY("Inventory")
-    SENCHA_DESCRIPTION("Takes an entry out of its container into a pickup, in the zone its holder is in.")
+    SENCHA_DESCRIPTION("Takes an entry out of its container into a pickup, in the zone its holder is in. The pickup "
+                       "stands and falls the way its holder does.")
     VerbRefusal<InventoryRefusal> Drop(
         const VerbInvocation& invocation,
         SENCHA_TARGET("entry", ItemEntry) SENCHA_LABEL("Entry") SENCHA_DESCRIPTION("What is dropped.") EntityId entry,
-        SENCHA_ARG("at") SENCHA_LABEL("At") SENCHA_DESCRIPTION("Where it lands; where its holder stands when absent.")
-            std::optional<Vec3d> at = std::nullopt,
+        SENCHA_ARG("at") SENCHA_LABEL("At")
+            SENCHA_DESCRIPTION("Where it lands; where its holder stands when absent. It falls its holder's way "
+                               "wherever it is put.")
+                std::optional<Vec3d> at = std::nullopt,
         SENCHA_ARG("force") SENCHA_LABEL("Force")
             SENCHA_DESCRIPTION("What the World decides (a death's loot): no layer above can refuse it.")
                 bool force = false,
@@ -197,6 +203,7 @@ public:
 private:
     World* Entities;
     const FixedSimulationLoop* Clock;
+    const LocalCollisionSets* Sets;
 };
 
 #if !defined(SENCHA_CODEGEN)

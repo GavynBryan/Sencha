@@ -7,7 +7,7 @@
 #include <time/SimClock.h>
 #include <world/transform/TransformComponents.h>
 #include <zone/KeptWithZone.h>
-#include <zone/ZonePlacement.h>
+#include <zone/OwnedRay.h>
 
 #include <optional>
 
@@ -74,14 +74,19 @@ VerbRefusal<InventoryRefusal> InventoryOperations::Drop(const VerbInvocation& in
         where.Position = *at;
     else if (const WorldTransform* placed = held ? Entities->TryGet<WorldTransform>(holder) : nullptr)
         where.Position = placed->Value.Position;
-    const std::optional<StoragePartitionId> partition = ZonePartitionOf(*Entities, holder, where.Position);
-    if (!partition.has_value())
+    const PlaceFromOwner place = PlaceFromOwnerAt(*Entities, holder, where, Sets);
+    if (!place.Zone.has_value())
         return InventoryRefusal::NoZone;
+    where.Position = place.Pose.Position;
+    where.Rotation = StandingRotation(place.GravityFrame, 0.0f);
     const InventoryResult dropped = Inventory(*Entities, Clock->TimeOfTick(invocation.Tick))
-                                        .Drop(entry, where, *partition, ItemChangeOf(force));
-    if (dropped.Refusal == InventoryRefusal::None && keep)
+                                        .Drop(entry, where, *place.Zone, ItemChangeOf(force));
+    if (dropped.Refusal != InventoryRefusal::None)
+        return dropped.Refusal;
+    InheritGravityFrame(*Entities, dropped.Entry, place.GravityFrame);
+    if (keep)
         (void)KeepWithZone(*Entities, dropped.Entry);
-    return dropped.Refusal;
+    return InventoryRefusal::None;
 }
 
 VerbRefusal<InventoryRefusal> InventoryOperations::Remove(const VerbInvocation& invocation, EntityId entry,
