@@ -5118,3 +5118,17 @@ is dressed for, and `ModeShare`. The `ViewModelSystem` constructor takes the mat
 
 New query `attribute.value` (`AttributeQueries::Value`): an attribute's current value, its lasting effects included, so
 ability data reads a number a mode's effect sets.
+
+## v298
+
+**A projectile can spread as a front.** `Projectile` gains `FrontHalfAngle` (`front_half_angle`) and `ProjectileMotion` `Spread`
+and `OpenRays`, both optional in a save, so an older one loads ([projectiles.md](../gameplay/projectiles.md), "A front"). Every
+projectile is now launched level with its launcher's floor; before, its roll was whichever the shortest turn gave.
+
+**A beam can bend.** `vfx.beam_hold` and `BeamSpec` gain `bend` ([beams.md](../gameplay/beams.md)), and `CubicBezier` is new.
+`strike.trace` gains an optional `direction`, and `AimQueries` (`aim.turned_toward`) is new.
+
+**A jump can be heard.** `Footfalls` gains `JumpCue` (`jump_cue`), `FootfallCause` `Jump`, and `FootfallState` `Jumped` and
+where the character last stood. Whatever steps a character says whether it jumped (`NoteJumped`).
+
+No wire or cooked format changes.

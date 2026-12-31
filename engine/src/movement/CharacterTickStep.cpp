@@ -4,6 +4,7 @@
 #include <movement/CharacterTuning.h>
 #include <movement/CrouchStep.h>
 #include <movement/IntentInWorld.h>
+#include <movement/FootfallSystem.h>
 #include <movement/JumpExecutionSystem.h>
 #include <movement/JumpState.h>
 #include <movement/ImmersionSampling.h>
@@ -152,6 +153,7 @@ namespace
             float up = 0.0f;
             if (StepJump(carried, *tuning, tick.Intent.Jump, dt, *jump, up) && !overrides.HasUp)
             {
+                NoteJumped(world, entity, true);
                 overrides.UpVelocity = up;
                 overrides.HasUp = true;
             }
@@ -186,6 +188,7 @@ void StepScaledCharacterTick(World& world,
                              std::int64_t scaleQ16,
                              const CharacterTickContributions* contributions)
 {
+    NoteJumped(world, entity, false);
     if (!CharacterTickModeSupported(world, entity) || scaleQ16 <= 0)
         return;
     const double scale = ActorScaleValue(scaleQ16);

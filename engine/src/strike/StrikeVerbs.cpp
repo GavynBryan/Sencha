@@ -5,6 +5,7 @@
 #include <controller/Aim.h>
 #include <ecs/World.h>
 #include <effects/EffectRegistry.h>
+#include <math/IsFinite.h>
 #include <math/geometry/3d/ConeScatter.h>
 #include <physics/PhysicsQueries.h>
 #include <strike/ShotSeeds.h>
@@ -112,7 +113,7 @@ void StrikeOperations::StrikeAlong(EntityId instigator, EffectId effect, Authore
 VerbAnswer StrikeOperations::Trace(const VerbInvocation& invocation, EntityId instigator, AuthoredDataRef effect,
                                    float range, float spread, std::optional<GameplayTagId> kind,
                                    std::optional<GameplayTagId> cue, std::optional<GameplayTagId> impactCue,
-                                   std::optional<std::string_view> hitScaleQuery)
+                                   std::optional<std::string_view> hitScaleQuery, std::optional<Vec3d> heading)
 {
     const std::string_view scaleName = hitScaleQuery.value_or("");
     const AuthoredQueryHandle scaleQuery = ScaleQuery(scaleName);
@@ -124,9 +125,12 @@ VerbAnswer StrikeOperations::Trace(const VerbInvocation& invocation, EntityId in
     World& world = *Entities;
     if (Host.Physics == nullptr || !world.IsAlive(instigator))
         return VerbAdmission::Refused;
+    if (heading && (!IsFinite(*heading) || heading->SqrMagnitude() == 0.0f))
+        return VerbArgumentAnswer(VerbAdmission::InvalidArguments, 8);
 
     const Aim aim = AimOf(world, instigator);
-    const Vec3d direction = ScatterInCone(aim.Direction, spread, NextShotSeed(world, instigator, invocation.Tick));
+    const Vec3d direction = ScatterInCone(heading ? heading->Normalized() : aim.Direction, spread,
+                                          NextShotSeed(world, instigator, invocation.Tick));
     const std::array<EntityId, 1> ignored{ instigator };
     const PhysicsQueryFilter filter{ .IncludeTriggers = false, .IgnoreEntities = ignored, .Collision = kShotQuery };
     const OwnedRaycastHit traced = RaycastFromOwner(world, instigator, PhysicsQueries(*Host.Physics),

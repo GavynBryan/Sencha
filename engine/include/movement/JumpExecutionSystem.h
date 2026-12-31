@@ -1,13 +1,12 @@
 #pragma once
 
+#include <ecs/CachedQuery.h>
 #include <ecs/Query.h>
 #include <time/ActorTime.h>
 #include <movement/JumpState.h>
 #include <movement/components/CharacterFacts.h>
 #include <movement/components/MovementTuning.h>
 #include <movement/MovementIntent.h>
-
-#include <optional>
 
 struct FixedLogicContext;
 class StoragePartitionSet;
@@ -56,10 +55,9 @@ private:
     void Step(World& world, const StoragePartitionSet* partitions,
               float deltaSeconds);
 
-    const World* LastWorld = nullptr;
-    std::optional<Query<Write<JumpState>,
-                        Read<MovementIntent>,
-                        Read<SupportState>,
-                        Read<ResolvedMovementTuning>,
-                        Without<ActorTimeDilated>>> CachedQuery;
+    CachedQuery<Query<Write<JumpState>,
+                      Read<MovementIntent>,
+                      Read<SupportState>,
+                      Read<ResolvedMovementTuning>,
+                      Without<ActorTimeDilated>>> Jumpers;
 };
