@@ -5106,7 +5106,7 @@ default, so the record's layout moves. `Equipment` gains `SelectMode` and `NextM
 wearer meets a mode's requirement, and `FallBackToAllowedModes` runs in the equipment pass. New verbs
 `equipment.mode.select` and `equipment.mode.next` and the query `equipment.mode`, all authority-only and unpredicted, as
 `equipment.equip` is. Equipping derives the default mode's effect beside the item's, and the worn grant entries cover
-every mode's effect. Formats: the net protocol goes to 29, since a record's wire words gain the mode; the
+every mode's effect. Formats: the net protocol goes to 29 and the replication table hash moves, since a record's wire words gain the mode; the
 `sencha.bodies` save section goes to 3 and still reads 2, whose records are in the default; the scene format stays 3, as
 a record's `"mode"` is optional and its absence is the default.
 
