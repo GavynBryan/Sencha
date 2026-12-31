@@ -5118,3 +5118,17 @@ is dressed for, and `ModeShare`. The `ViewModelSystem` constructor takes the mat
 
 New query `attribute.value` (`AttributeQueries::Value`): an attribute's current value, its lasting effects included, so
 ability data reads a number a mode's effect sets.
+
+## next
+
+**A correction replays held motion as it ran.** `MotionBurst` and `Tether` gain `Hold`, which names a taking of the slot
+by its holder's key and tick (`HeldMotionHold`, `movement/components/HeldMotion.h`); `MotionBurst::RemainingSeconds` is
+`Seconds`, how long the burst lasts, no longer counted down. New components `MotionBurstProgress`
+(`sencha.motion_burst_progress`) and `TetherProgress` (`sencha.tether_progress`), replicated owner-only and predicted,
+which every character carries. `HeldMotionKinds` (`movement/HeldMotionKinds.h`) lists the kinds a step walks, and
+`HeldMotionHistory` (`movement/HeldMotionHistory.h`) records what held the predicted pawn on each tick; both are World
+resources `InstallMovementVocabulary` adds (`InstallHeldMotion`). `LetGoOfFinishedHeldMotion` empties what a live step
+finished, which `StepHeldMotion` no longer does. `HeldMotionSystem::Step` takes the tick. `ExpectReplayMatchesLive`
+(`sencha/testing/ReplayMatchesLive.h`) checks a pawn's replayed ticks against its live ones
+([movement.md](../gameplay/movement.md#held-motion-on-a-predicting-client)). Formats: the net protocol moves and the
+replication table hash moves; no save, scene or cooked format changes.

@@ -114,7 +114,9 @@ struct ComponentTraits<CharacterMovement>
         WorldTransformHistory,
         ActorTime,
         MotionBursts,
+        MotionBurstProgress,
         TetherSession,
+        TetherProgress,
         LocomotionModeLease,
         LinkCrossing,
         GravityFrame>;
