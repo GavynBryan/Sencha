@@ -17,6 +17,8 @@ class CharacterMoverPool;
 class StoragePartitionSet;
 class World;
 struct FixedLogicContext;
+struct FixedSimTime;
+struct GravityFrame;
 struct PhysicsContext;
 
 // Keeps whoever has a SeatOccupancy in their seat, and gives the vehicle the input of whoever is in its
@@ -51,6 +53,7 @@ private:
         // The aperture between the vehicle's middle and the seat, gone in by from the vehicle.
         std::optional<LocalCollisionKey> Through{};
         bool IsPlaced = false;
+        bool SatDownInPlay = false; // and not in a save, which has them looking about already
     };
     // What a SeatOccupancy names; no seat where it is not here.
     struct Claim
@@ -80,7 +83,10 @@ private:
                                   const std::optional<LocalCollisionKey>& opening, const Vec3d& place);
     [[nodiscard]] bool TakeThrough(World& world, Sitting& sitting, const LocalCollisionKey& entered, LinkWay way,
                                    const Vec3d& to);
-    void Place(World& world, Sitting& sitting, float dt);
+    void Place(World& world, Sitting& sitting, const FixedSimTime& time);
+    // Has the occupant fall as what they sit in does, if it falls, and answers how they fall now.
+    static GravityFrame TakeVehiclesGravity(World& world, const Sitting& sitting, std::uint64_t tick);
+    static void LookTheWayTheSeatFaces(World& world, const Sitting& sitting, const GravityFrame& frame);
 
     CharacterMoverPool* Movers;
     const BodiesAtApertures* AtApertures;

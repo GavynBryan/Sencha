@@ -3,7 +3,9 @@
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/Transform3d.h>
 #include <physics/LocalCollisionSets.h>
+#include <world/GravityFrame.h>
 
+#include <optional>
 #include <vector>
 
 class World;
@@ -26,3 +28,6 @@ struct SeatsThroughLinks
 // Takes a place in the vehicle `occupant` sits in to where it is for them: identity unless an opening is
 // between the vehicle's middle and their seat.
 [[nodiscard]] Transform3f VehicleSpaceToOccupant(const World& world, EntityId occupant);
+// Which way what `occupant` sits in falls, as it is on their side of that opening. None for a seat that falls with
+// nothing.
+[[nodiscard]] std::optional<GravityFrame> VehicleGravityToOccupant(const World& world, EntityId occupant);

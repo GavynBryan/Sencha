@@ -108,14 +108,6 @@ std::optional<HoldLink> HoldLinkOf(const World& world, const std::optional<Local
                      .Opening = EndOf(*link, throughLink->Side).Frame };
 }
 
-// How what is held falls whose carrier's gravity is `carriers`.
-GravityFrame FrameOfBody(const World& world, const std::optional<LocalCollisionKey>& throughLink,
-                         const GravityFrame& carriers)
-{
-    const ResolvedLink* link = throughLink ? FindActiveLink(world, throughLink->Link) : nullptr;
-    return link != nullptr ? GravityFramePast(*link, throughLink->Side, carriers) : carriers;
-}
-
 BodyTransform TransformPose(const Transform3f& mapping, const BodyTransform& pose)
 {
     return { mapping.TransformPoint(pose.Position), (mapping.Rotation * pose.Rotation).Normalized() };
@@ -435,7 +427,7 @@ void BodyCarrySystem::TakeCarriersGravity(World& world, Hold& hold)
     const GravityFrame frame = GravityFrameOf(world, hold.Carrier);
     if (!SameFrameBytes(hold.Frame, frame))
         hold.TurnWithGravity(frame);
-    const GravityFrame ofBody = FrameOfBody(world, hold.ThroughLink, frame);
+    const GravityFrame ofBody = GravityFramePast(world, hold.ThroughLink, frame);
     const EntityId root = PresentationRootOf(world, hold.Body);
     if (!FallAlike(GravityFrameOf(world, root), ofBody))
         InheritGravityFrame(world, root, ofBody);

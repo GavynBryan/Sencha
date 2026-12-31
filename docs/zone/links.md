@@ -991,11 +991,11 @@ A projectile goes the same way: its velocity and which way it falls turn togethe
 was before it (`docs/gameplay/projectiles.md`, "Through a world link"). So do particles (`docs/particles/runtime.md`,
 "Which way they fall"), which are no entities: `GravityFramePast`, beside `RelocationThrough`, turns the frame they fall by. So
 do rigid bodies and vehicles (`docs/physics/rigid-bodies.md`, "A body's own gravity"): a crate that lies across the plane
-falls the same way seen from either side, so neither pulls it over. Whoever sits in a
-vehicle keeps their gravity
-(`CarryCharacterThroughLink`), since a seat holds them by the World's up. A prop in someone's hands goes through as any body
-does and is still held upright to the World. `docs/deferred.md`, "Things that fall the World's way beside someone who
-does not", is what is left of that. An agent is refused one that tilts it, `NotUpright`, as any tilted link, and the cook gives its zone no navigation link through it.
+falls the same way seen from either side, so neither pulls it over. Whoever sits in a vehicle is turned with it, each
+as their own seat goes through (`CarryCharacterThroughLink`, `docs/gameplay/seats.md`, "Whose gravity"). A prop in
+someone's hands goes through as any body does and is held by its carrier's up (`docs/gameplay/carrying.md`, "Whose
+gravity"). An agent is refused one that tilts it, `NotUpright`, as any tilted link, and the cook gives its zone no
+navigation link through it.
 
 `templates/fps/assets/carried_doorway.sworld` is the map to try it on. From the start, face north and hold forward. The red
 doorway leads onto the blue wall; walk up it, into the yellow opening in the ceiling at its top, and out

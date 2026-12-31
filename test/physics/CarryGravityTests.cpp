@@ -1,6 +1,7 @@
 // What a character carries is held about its own up and falls its way (docs/gameplay/carrying.md, "Whose gravity").
 
 #include "../support/AngleBetween.h"
+#include "AuthoredVehicleScene.h"
 #include "ClientScene.h"
 
 #include <gtest/gtest.h>
@@ -129,6 +130,43 @@ TEST(CarryGravity, WhatIsDoneWithACrateIsTheSameOnEveryWallAndSlopeAsOnTheFloor)
                 EXPECT_LT((turned[i].Crate.Position - onTheFloor[i].Crate.Position).Magnitude(), kSame);
                 EXPECT_LT(AngleBetween(turned[i].Crate.Rotation, onTheFloor[i].Crate.Rotation), kSameTurn);
             }
+        }
+    }
+}
+
+// One light enough to lift. Only what holds it writes its gravity: a link is the one other thing that would.
+TEST(CarryGravity, ACarIsHeldByItsChassisAndSetDownOnItsWheelsOnEveryWall)
+{
+    const auto heldAndSetDown = [](const Quatf& turn) {
+        OnAFloorTurned<WithVehicles<CarryScene>> scene(turn, 10.0f);
+        scene.Body = scene.Drivable(scene.kCar, scene.Floor * scene.At(Vec3d(0.0f, scene.kRide, -3.5f)));
+        scene.Entities().template TryGet<RigidBody>(scene.Body)->Mass = 90.0f;
+        scene.Tick(2);
+        scene.Steer(scene.Body, { .Handbrake = 1.0f });
+        EXPECT_TRUE(scene.Take(scene.Carrier, scene.Body).Accepted());
+        scene.Tick(kSettle);
+        EXPECT_TRUE(scene.IsHeld(scene.Carrier));
+        EXPECT_EQ(scene.UpOfBody(), scene.UpOfCarrier());
+        std::vector<Transform3f> places{ scene.SeenFromTheFloor(scene.Body) };
+        EXPECT_TRUE(scene.Drop(scene.Carrier).Accepted());
+        scene.Tick(3 * kSettle);
+        places.push_back(scene.SeenFromTheFloor(scene.Body));
+        EXPECT_EQ(scene.Simulation().GetUp(scene.BodyOf(scene.Body)), scene.UpOfCarrier());
+        return places;
+    };
+    const std::vector<Transform3f> onTheFloor = heldAndSetDown(Quatf::Identity());
+    ASSERT_GT(onTheFloor[0].Position.Y, 1.2f) << "in the air";
+    ASSERT_LT(onTheFloor[1].Position.Y, 1.0f) << "on its wheels";
+    for (const TurnedUp& turn : TurnsOntoAnything())
+    {
+        const std::vector<Transform3f> turned = heldAndSetDown(turn.Rotation);
+        // Its springs bounce so light a car as it lands, and where it comes to rest is a matter of centimetres.
+        const std::pair<const char*, float> moments[] = { { "held", 0.01f }, { "set down", 0.05f } };
+        for (std::size_t i = 0; i < turned.size(); ++i)
+        {
+            SCOPED_TRACE(turn.Name + ", " + moments[i].first);
+            EXPECT_LT((turned[i].Position - onTheFloor[i].Position).Magnitude(), moments[i].second);
+            EXPECT_LT(AngleBetween(turned[i].Rotation, onTheFloor[i].Rotation), moments[i].second);
         }
     }
 }

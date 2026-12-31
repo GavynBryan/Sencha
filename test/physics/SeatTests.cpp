@@ -3,6 +3,7 @@
 #include "SeatScene.h"
 
 #include <controller/Aim.h>
+#include <core/json/JsonStringify.h>
 #include <math/geometry/3d/RigidMapping.h>
 #include <movement/CharacterTickStep.h>
 #include <time/ActorTime.h>
@@ -11,6 +12,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <utility>
@@ -461,6 +463,46 @@ TEST(Seat, ASaveMidDriveDrivesOn)
     EXPECT_FLOAT_EQ(scene.Controls(scene.Find(car)).Throttle, 1.0f);
 }
 
+// The rest of the zone comes a few ticks after whoever sits in it.
+TEST(Seat, OneWhoLoadsBeforeTheirSeatStillLooksAsTheyDidWhenItComes)
+{
+    Driven scene;
+    scene.Entities().TryGet<LookOrientation>(scene.Driver)->Yaw = 0.6f;
+    scene.Tick(2);
+    const PersistentEntityId driver = scene.Ref(scene.Driver).Target;
+    const PersistentEntityId seat = scene.Ref(scene.Driving).Target;
+    const PersistentEntityId car = scene.Ref(scene.Car).Target;
+    std::vector<JsonValue> rest = scene.Save(SeatScene::kHere);
+    const auto [later, end] = std::ranges::partition(rest, [](const JsonValue& record) {
+        return JsonStringify(record).find("SeatOccupancy") == std::string::npos;
+    });
+    const std::vector<JsonValue> first(later, end);
+    rest.erase(later, end);
+    ASSERT_EQ(first.size(), 1u);
+    scene.Unload(SeatScene::kHere);
+    scene.Characters.clear();
+    scene.Wake(SeatScene::kHere);
+    scene.Load(first, SeatScene::kHere);
+    scene.Tick(3);
+    scene.Load(rest, SeatScene::kHere);
+    scene.Entities().AddComponent<Parent>(scene.Find(seat), { scene.Find(car) });
+    scene.Tick(2);
+    EXPECT_TRUE(scene.IsIn(scene.Find(driver), scene.Find(seat)));
+    EXPECT_NEAR(scene.YawOf(scene.Find(driver)), 0.6f, 0.01f);
+}
+
+TEST(Seat, OneWhoChangesSeatsWithinATickFacesAsTheNewOneDoes)
+{
+    Driven scene;
+    const EntityId backward =
+        scene.SeatIn(scene.Car, Vec3d(0.4f, 0.5f, 1.2f), false, Quatf::FromAxisAngle(Vec3d::Up(), kPi));
+    ASSERT_TRUE(scene.Leave(scene.Driver).Accepted());
+    ASSERT_TRUE(scene.Enter(scene.Driver, backward).Accepted());
+    scene.Tick();
+    EXPECT_TRUE(scene.IsIn(scene.Driver, backward));
+    EXPECT_NEAR(std::abs(std::remainder(scene.YawOf(scene.Driver), 2.0f * kPi)), kPi, 0.01f);
+}
+
 TEST(Seat, OneWhoseSeatIsNotHereYetWaitsAndMayGetUp)
 {
     Driven scene;
@@ -485,6 +527,7 @@ TEST(Seat, OneWhoseGravityIsTurnedAboutUpLooksTheWayTheSeatFacesWhenTheySit)
     ASSERT_TRUE(SetGravityFrame(scene.Entities(), player, Quatf::FromAxisAngle(Vec3d::Up(), 1.1f), { "test" }));
     scene.Tick(2);
     ASSERT_TRUE(scene.Enter(player, scene.Driving).Accepted());
+    scene.Tick();
     const Vec3d ahead =
         ComposeWorldTransform(scene.Reader(), scene.Driving).Rotation.RotateVector(Vec3d::Forward());
     EXPECT_LT((AimOf(scene.Reader(), player).Direction - ahead).Magnitude(), 1.0e-3f);

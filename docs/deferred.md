@@ -20,6 +20,18 @@ do the work and delete the entry.
   `ShadowTwin` run fails; the twins hold 50 km to a looser bound than 2 and 10 km. Make the products light-relative, after `EyeRelativeViewProjection`, and carry the
   forward pass's positions from the eye, or the receiver's own rounding remains.
 
+## Attributes every player is sent
+
+- **What:** an attribute reaches only the client that owns the entity, so a sound whose pitch follows one (`pitch_follows`)
+  keeps its own pitch for everyone else. A tint or light a graph drives from `attribute.fraction` does reach them, as the
+  authority sends the number.
+- **Where:** `AttributeWire` in `engine/include/attributes/AttributeSetWire.h`, whose every field is `OwnerOnly`, and
+  `SoundPlayer::FollowPitch`.
+- **Impact:** in a joined game a regenerating door reddens for everyone, and its hum and hits climb for the host alone.
+- **Trigger:** the first networked playtest of a level with such a door, or anything else that must show an attribute of
+  what a client does not own, such as an enemy's health. Let an attribute's declaration say it is sent to everyone, as
+  `GameplayTagRegistry::SetReplicatedToAll` does for tags. It changes the wire format and its protocol number.
+
 ## Continuous sensor trajectories
 
 - **What:** sensor observations query exact endpoint shapes and cast the linear
@@ -3178,25 +3190,17 @@ described in `docs/navigation/runtime.md`, "Agents".
   above.
 - **Consumer:** that level; none is planned yet.
 
-## Things that fall the World's way beside someone who does not
-
-- **What:** a seat that a character on a wall leaves puts it out upright. A seat that turns takes its occupant's look
-  round by its turn about world up, so someone sitting with a turned frame looks round otherwise than the seat does.
-  Whoever rides a vehicle through a link that carries gravity keeps their own, though the vehicle falls the turned way
-  from there on.
-- **Where:** `seat/SeatSystem.cpp` asks `Vec3d::Up()`; `CarryCharacterThroughLink` (`LinkTraversal.cpp`) for riders.
-- **Trigger:** stage 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), before a game's level has a
-  link that carries gravity. Only `templates/fps/assets/carried_doorway.sworld` has one.
-- **Consumer:** links that carry gravity, in a game.
-
 ## A gravity frame changed in place
 
 - **What:** when a character's gravity turns with no crossing, its view and body turn at once, within a tick. After a
   link that leaves gravity as it was both ease over `camera.righting.seconds`, and one that carries it turns neither.
-- **Where:** `SetGravityAndTurnBody` (`engine/src/world/GravityFrame.cpp`); `PoseLean`, `PresentationLeans` and
-  `ViewRighting` ease what a crossing leaves and would ease this.
-- **Trigger:** the first volume, ability or platform that turns a character's gravity in play. Today only the
-  console does, and a return to a start.
+  Whoever sits in a vehicle whose gravity turns is turned so too. Their first-person view stays, since it leans with the
+  vehicle; an orbit camera that follows them turns at once.
+- **Where:** `SetGravityAndTurnBody` (`engine/src/world/GravityFrame.cpp`) and `SeatSystem::TakeVehiclesGravity`;
+  `PoseLean`, `PresentationLeans` and `ViewRighting` ease what a crossing leaves and would ease this.
+- **Trigger:** the first volume, ability or platform that turns a character's or a vehicle's gravity in play. Today only
+  the console does, and a return to a start. Sitting down in something that falls another way is no trigger: the view
+  jumps to the seat then in any case.
 - **Consumer:** that feature.
 
 ## Navigation on tilted ground

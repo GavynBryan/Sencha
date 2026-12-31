@@ -2,6 +2,7 @@
 
 #include <ecs/World.h>
 #include <physics/components/Collider.h>
+#include <physics/components/RigidBody.h>
 #include <seat/Seat.h>
 #include <world/transform/NearestAbove.h>
 
@@ -42,6 +43,13 @@ EntityId HostOf(const World& world, EntityId seat)
         const Collider* collider = world.TryGetIfRegistered<Collider>(at);
         return collider != nullptr && !collider->IsTrigger;
     });
+}
+
+EntityId FallingBodyUnder(const World& world, EntityId seat)
+{
+    const EntityId body = NearestAtOrAbove(
+        world, seat, [&](EntityId at) { return world.TryGetIfRegistered<RigidBody>(at) != nullptr; });
+    return body.IsValid() && world.TryGet<RigidBody>(body)->Motion == BodyMotion::Dynamic ? body : EntityId{};
 }
 
 std::vector<EntityId> SeatsOn(const World& world, EntityId target)

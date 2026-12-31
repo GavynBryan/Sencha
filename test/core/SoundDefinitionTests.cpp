@@ -74,6 +74,17 @@ TEST(SoundDefinition, OneThatCouldNeverPlayIsRefused)
     EXPECT_NE(Refusal(R"({ "variations": [ { "clip": "asset://audio/a.wav" } ], "falloff": { "inner": 5, "outer": 5 } })"),
               "");
     EXPECT_NE(Refusal(R"({ "variations": [ { "clip": "asset://audio/a.wav" } ], "pitch": 0 })"), "");
+    EXPECT_NE(Refusal(R"({ "variations": [ { "clip": "asset://audio/a.wav" } ],
+        "pitch_follows": { "attribute": "", "semitones": 5 } })"), "");
+}
+
+TEST(SoundDefinition, TheLowestPitchCountsOneThatFallsWithAnAttribute)
+{
+    SoundDefinition sound = Weighted({ 1.0f });
+    sound.PitchFollows = SoundPitchFollow{ .Attribute = "Heat", .Semitones = 12.0f };
+    EXPECT_FLOAT_EQ(LowestPitch(sound), 1.0f);
+    sound.PitchFollows->Semitones = -12.0f;
+    EXPECT_FLOAT_EQ(LowestPitch(sound), 0.5f);
 }
 
 TEST(SoundDefinition, SixteenVariationsAreAllowedAndSeventeenAreNot)

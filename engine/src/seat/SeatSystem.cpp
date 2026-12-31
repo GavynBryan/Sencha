@@ -7,6 +7,7 @@
 #include <input/InputActionSource.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/RigidMapping.h>
+#include <math/geometry/3d/ShortestTurnFromUp.h>
 #include <movement/LinkTraversal.h>
 #include <movement/LocomotionMode.h>
 #include <movement/components/CharacterFacts.h>
@@ -21,6 +22,8 @@
 #include <seat/SeatRelations.h>
 #include <seat/SeatsThroughLinks.h>
 #include <time/ActorTimeSystem.h>
+#include <world/GravityFrame.h>
+#include <world/SimulationAuthority.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
@@ -33,8 +36,8 @@
 
 namespace
 {
-// Radians about world up that what faced `from` and now faces `to` has gone round. By its heading, since the
-// turns between ticks of what leans do not add up to where it heads.
+// Radians about up that what faced `from` and now faces `to` has gone round, both measured in one gravity frame. By its
+// heading, since the turns between ticks of what leans do not add up to where it heads.
 float TurnedRound(const Quatf& from, const Quatf& to)
 {
     constexpr float kSteep = 0.9f;
@@ -47,15 +50,34 @@ float TurnedRound(const Quatf& from, const Quatf& to)
     return std::remainder(YawOfRotation(to) - YawOfRotation(from), 2.0f * std::numbers::pi_v<float>);
 }
 
+// Turns a look measured in `before` into one in `after`, as though its owner were tipped the shortest way from the
+// one up to the other.
+Quatf TurnOfLookBetween(const GravityFrame& before, const GravityFrame& after)
+{
+    const Quatf tipped = ShortestTurnFromUp(WorldToFrame(before, UpOf(after)));
+    return WorldToFrame(after, FrameToWorld(before, tipped));
+}
+
+const LocomotionModeEntry* SeatedModeOf(const World& world)
+{
+    const LocomotionModeRegistry* modes = world.TryGetResource<LocomotionModeRegistry>();
+    return modes != nullptr ? modes->Find(kSeatedMode) : nullptr;
+}
+
+bool IsInSeatedMode(const World& world, EntityId character)
+{
+    const LocomotionModeEntry* seated = SeatedModeOf(world);
+    const CharacterMovement* movement = world.TryGetIfRegistered<CharacterMovement>(character);
+    return seated != nullptr && movement != nullptr && movement->Mode == seated->Id;
+}
+
 void SitDown(World& world, EntityId character)
 {
-    const LocomotionModeRegistry* modes = std::as_const(world).TryGetResource<LocomotionModeRegistry>();
-    const LocomotionModeEntry* seated = modes != nullptr ? modes->Find(kSeatedMode) : nullptr;
+    const LocomotionModeEntry* seated = SeatedModeOf(world);
     if (seated == nullptr)
         return;
-    const CharacterMovement* movement = std::as_const(world).TryGetIfRegistered<CharacterMovement>(character);
     // A save keeps the mode and not what the mode holds.
-    if (movement != nullptr && movement->Mode == seated->Id)
+    if (IsInSeatedMode(world, character))
         seated->EnterSession(world, character);
     else
         (void)RequestLocomotionMode(world, character, seated->Id, ModeRequestClass::Forced);
@@ -134,7 +156,8 @@ std::optional<SeatSystem::Sitting> SeatSystem::Settle(const World& world, const 
                  .Host = host,
                  .OccupantSerial = RelocationSerialOf(world, claim.Occupant),
                  .SeatSerial = SeatSerialOf(world, claim.Seat, host),
-                 .Last = ComposeWorldTransform(world, claim.Seat) };
+                 .Last = ComposeWorldTransform(world, claim.Seat),
+                 .SatDownInPlay = hasSat || !IsInSeatedMode(world, claim.Occupant) };
     if (!hasSat || before->Seat != claim.Seat)
         return now;
     // The vehicle went, or a teleport took one from the other. Going through a link in it does not.
@@ -299,36 +322,71 @@ bool SeatSystem::TakeThrough(World& world, Sitting& sitting, const LocalCollisio
 void SeatSystem::Physics(PhysicsContext& ctx)
 {
     const World& world = ctx.Entities;
-    const float dt = static_cast<float>(ctx.Time.DeltaSeconds);
-    if (!(dt > 0.0f))
+    if (!(ctx.Time.DeltaSeconds > 0.0))
         return;
     for (Sitting& sitting : Sittings)
     {
         const bool stillSits = world.HasComponent<SeatOccupancy>(sitting.Occupant) && world.IsAlive(sitting.Seat);
         // One whose seat was teleported this tick stays behind, and is on foot from the next.
         if (stillSits && SeatSerialOf(world, sitting.Seat, sitting.Host) == sitting.SeatSerial)
-            Place(ctx.Entities, sitting, dt);
+            Place(ctx.Entities, sitting, ctx.Time);
     }
 }
 
-void SeatSystem::Place(World& world, Sitting& sitting, float dt)
+GravityFrame SeatSystem::TakeVehiclesGravity(World& world, const Sitting& sitting, std::uint64_t tick)
 {
     const World& reader = world;
     const EntityId occupant = sitting.Occupant;
+    const GravityFrame before = GravityFrameOf(reader, occupant);
+    const std::optional<GravityFrame> vehicles = VehicleGravityToOccupant(reader, occupant);
+    if (!vehicles || FallAlike(before, *vehicles) || !IsSimulationAuthority(reader)
+        || !SetGravityFrame(world, occupant, UnitRotationOf(*vehicles), { "seat", sitting.Seat, tick }))
+        return before;
+
+    const GravityFrame after = GravityFrameOf(reader, occupant);
+    if (reader.TryGetIfRegistered<LookOrientation>(occupant) == nullptr)
+        return after;
+    LookOrientation& look = *world.TryGet<LookOrientation>(occupant);
+    const AimAngles kept = TurnedLook(look, TurnOfLookBetween(before, after)).Aim;
+    ApplyLook(look, kept.Yaw, kept.Pitch);
+    world.TryGet<LocalTransform>(occupant)->Value.Rotation = StandingRotation(after, look.Yaw);
+    return after;
+}
+
+void SeatSystem::LookTheWayTheSeatFaces(World& world, const Sitting& sitting, const GravityFrame& frame)
+{
+    if (std::as_const(world).TryGetIfRegistered<LookOrientation>(sitting.Occupant) == nullptr)
+        return;
+    LookOrientation& look = *world.TryGet<LookOrientation>(sitting.Occupant);
+    ApplyLook(look, StandingYaw(frame, sitting.Last.Rotation), 0.0f);
+    world.TryGet<LocalTransform>(sitting.Occupant)->Value.Rotation = StandingRotation(frame, look.Yaw);
+}
+
+void SeatSystem::Place(World& world, Sitting& sitting, const FixedSimTime& time)
+{
+    const World& reader = world;
+    const EntityId occupant = sitting.Occupant;
+    const float dt = static_cast<float>(time.DeltaSeconds);
+    // First, since their capsule is placed along their up.
+    const GravityFrame frame = TakeVehiclesGravity(world, sitting, time.TickIndex);
     const Transform3f seat = VehicleSpaceToOccupant(reader, occupant) * ComposeWorldTransform(reader, sitting.Seat);
     PlaceCharacterCentre(world, Movers, occupant, seat.Position,
                          sitting.IsPlaced ? CharacterPlacement::Continuous : CharacterPlacement::Snapped);
-    // Sitting down is itself a snap, which the serial counts.
     if (!std::exchange(sitting.IsPlaced, true))
+    {
+        // Sitting down is itself a snap, which the serial counts.
         sitting.OccupantSerial = RelocationSerialOf(reader, occupant);
+        if (sitting.SatDownInPlay)
+            LookTheWayTheSeatFaces(world, sitting, frame);
+    }
 
-    const float turned = TurnedRound(sitting.Last.Rotation, seat.Rotation);
+    const float turned = TurnedRound(WorldToFrame(frame, sitting.Last.Rotation), WorldToFrame(frame, seat.Rotation));
     const LookOrientation* look = reader.TryGetIfRegistered<LookOrientation>(occupant);
     if (look != nullptr && turned != 0.0f)
         ApplyLook(*world.TryGet<LookOrientation>(occupant), look->Yaw + turned, look->Pitch);
     if (!reader.HasComponent<AimFacing>(occupant))
         world.TryGet<LocalTransform>(occupant)->Value.Rotation =
-            Quatf::FromAxisAngle(Vec3d::Up(), YawOfRotation(seat.Rotation));
+            StandingRotation(frame, StandingYaw(frame, seat.Rotation));
 
     if (reader.TryGetIfRegistered<KinematicState>(occupant) != nullptr)
         world.TryGet<KinematicState>(occupant)->Velocity = (seat.Position - sitting.Last.Position) / dt;
