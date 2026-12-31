@@ -179,12 +179,24 @@ namespace
     // For a character that keeps its up: the body turns about that up by the change in the yaw of the look, and moves by
     // `stoodUp`, how far the capsule had to move to have room to stand.
     void MakeRelocationKeepStanding(RigidRelocation& relocation, const StancePastLink& stance, const Vec3d& centre,
-                                    const Vec3d& stoodUp = Vec3d::Zero())
+                                    const Vec3d& stoodUp)
     {
         relocation.PoseMapping =
             PoseMappingAbout(relocation.Mapping, centre, stance.Look.YawChange, UpOf(stance.Gravity));
         relocation.PoseMapping->Position += stoodUp;
         relocation.AimRotation = stance.AimRotation;
+    }
+
+    // What the link does to a character whose centre passes at `centre`: it is turned whole with its gravity, or keeps
+    // its up and stands `stoodUp` from where it was carried.
+    RigidRelocation CharacterRelocationThrough(const World& world, const ResolvedLinkEnd& entered,
+                                               const StancePastLink& stance, const Vec3d& centre,
+                                               const Vec3d& stoodUp = Vec3d::Zero())
+    {
+        RigidRelocation relocation = RelocationThrough(world, *entered.Link, entered.Side);
+        if (!relocation.GravityCarriedBy)
+            MakeRelocationKeepStanding(relocation, stance, centre, stoodUp);
+        return relocation;
     }
 
     // Where a centre that passed `entered` comes out: the swept centre carried through the link, moved to
@@ -221,9 +233,7 @@ namespace
             arrival.StoppedAtSecondAperture = true;
             stoodUp = Vec3d::Zero();
         }
-        arrival.Relocation = RelocationThrough(world, link, entered.Side);
-        if (!arrival.Relocation.GravityCarriedBy)
-            MakeRelocationKeepStanding(arrival.Relocation, stance, sweep.Centre, stoodUp);
+        arrival.Relocation = CharacterRelocationThrough(world, entered, stance, sweep.Centre, stoodUp);
         arrival.RiseOutOfFloor = ApertureFacesUp(exit, sweep.Up) ? link.ExitRise : 0.0f;
         arrival.Adjusted = arrival.Centre != carried + stoodUp;
         arrival.HasRoom = movers == nullptr
@@ -497,16 +507,12 @@ bool CarryCharacterThroughLink(World& world, EntityId character, const ResolvedL
     if (admitted.Refusal != CrossingRefusal::None)
         return false;
 
-    const Transform3f& mapping = MappingFrom(*entered.Link, entered.Side);
-    RigidRelocation relocation{ .Mapping = mapping };
-    // A seat holds and lets go of its occupant by the World's up (docs/gameplay/seats.md, "Through a link").
-    constexpr LinkGravity gravityOfARider = LinkGravity::Preserved;
-    MakeRelocationKeepStanding(relocation, StancePastEnd(reader, character, entered, gravityOfARider),
-                               placed->Value.Position);
+    const Vec3d centre = placed->Value.Position;
+    const StancePastLink stance = StancePastEnd(reader, character, entered, entered.Link->Gravity);
     const LinkArrival arrival{
-        .Relocation = relocation,
+        .Relocation = CharacterRelocationThrough(reader, entered, stance, centre),
         .Zone = ExitZone(*entered.Link, entered.Side),
-        .Centre = mapping.TransformPoint(placed->Value.Position),
+        .Centre = MappingFrom(*entered.Link, entered.Side).TransformPoint(centre),
         .SweepFraction = tickFraction,
     };
     LinkCrossings& log = EnsureLinkCrossings(world);

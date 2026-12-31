@@ -3,6 +3,7 @@
 #include "AuthoredVehicleScene.h"
 #include "VerbRefused.h"
 
+#include <controller/AimFacingSystem.h>
 #include <controller/AimOrigin.h>
 #include <controller/LookOrientation.h>
 #include <gameplay_tags/GameplayTagContainer.h>
@@ -22,12 +23,13 @@
 #include <seat/SeatSystem.h>
 #include <seat/SeatVerbs.h>
 
+#include <world/GravityFrame.h>
 #include <world/transform/DerivedTransform.h>
 
 #include <functional>
 #include <vector>
 
-// Characters, and cars with seats in them, run as a game runs them: seats, locomotion modes, crouches, the
+// Characters, and cars with seats in them, run as a game runs them: facings, seats, locomotion modes, crouches, the
 // step, the characters and then whoever sits.
 class SeatScene : public AuthoredVehicleScene
 {
@@ -51,7 +53,12 @@ public:
 
     EntityId Character(const Vec3d& feet, StoragePartitionId partition = kHere)
     {
-        const EntityId character = Place(At(feet + Vec3d(0.0f, kStand, 0.0f)), partition);
+        return CharacterStanding(At(feet), partition);
+    }
+    // Its feet at `feet`, along whose up it stands and falls.
+    EntityId CharacterStanding(const Transform3f& feet, StoragePartitionId partition = kHere)
+    {
+        const EntityId character = Place(feet * At(Vec3d(0.0f, kStand, 0.0f)), partition);
         World& world = Entities();
         world.AddComponent<CharacterController>(character, CharacterController{});
         // This brings the rest of what a character walks with.
@@ -60,13 +67,15 @@ public:
         world.AddComponent<LookOrientation>(character, LookOrientation{});
         world.AddComponent<AimFacing>(character, AimFacing{});
         world.AddComponent<GameplayTagContainer>(character, GameplayTagContainer{});
+        EXPECT_TRUE(SetGravityFrame(world, character, feet.Rotation, { "test" }));
         Characters.push_back(character);
         return character;
     }
     // One whose input comes from this machine.
-    EntityId Player(const Vec3d& feet)
+    EntityId Player(const Vec3d& feet) { return PlayerStanding(At(feet)); }
+    EntityId PlayerStanding(const Transform3f& feet)
     {
-        const EntityId player = Character(feet);
+        const EntityId player = CharacterStanding(feet);
         Entities().AddComponent<InputActionSourceRef>(player, InputActionSourceRef{});
         return player;
     }
@@ -78,10 +87,11 @@ public:
         Entities().AddComponent<Seat>(seat, Seat{ .Drives = drives });
         return seat;
     }
-    // A car that has come to rest, with two seats.
-    void ParkACar(const Transform3f& pose = At(Vec3d(0.0f, kRide, 0.0f)))
+    // A car that has come to rest, with two seats, and falls the way `gravity` says.
+    void ParkACar(const Transform3f& pose = At(Vec3d(0.0f, kRide, 0.0f)), const GravityFrame& gravity = {})
     {
         Car = Drivable(kCar, pose);
+        InheritGravityFrame(Entities(), Car, gravity);
         Driving = SeatIn(Car, kDriver, true);
         Beside = SeatIn(Car, kBeside, false);
         Tick(60);
@@ -112,6 +122,7 @@ public:
     float YawOf(EntityId character) { return Reader().TryGet<LookOrientation>(character)->Yaw; }
     const VehicleControls& Controls(EntityId vehicle) { return *Reader().TryGet<VehicleControls>(vehicle); }
 
+    AimFacingSystem Facings;
     SeatSystem Seats;
     CharacterControllerSystem Mover;
     CharacterCrouchSystem Crouches;
@@ -135,6 +146,7 @@ protected:
         values[1] = { .Flags = Handbrake ? InputActionFlags::Held : InputActionFlags::None };
         FixedLogicContext logic{ .Config = context.Config, .Runtime = context.Runtime, .Time = context.Time,
                                  .Entities = context.Entities, .Partitions = context.Partitions };
+        Facings.FixedLogic(logic);
         Seats.FixedLogic(logic);
         if (AfterSettling)
             AfterSettling();
@@ -144,9 +156,10 @@ protected:
         for (const EntityId character : Characters)
         {
             const bool stands = Reader().TryGet<SupportState>(character)->Kind == SupportKind::Stable;
-            Vec3d velocity = Reader().TryGet<KinematicState>(character)->Velocity;
+            const GravityFrame frame = GravityFrameOf(Reader(), character);
+            Vec3d velocity = WorldToFrame(frame, Reader().TryGet<KinematicState>(character)->Velocity);
             velocity.Y = stands ? 0.0f : velocity.Y - 9.81f * kDt;
-            Entities().TryGet<MotionRequest>(character)->Velocity = velocity;
+            Entities().TryGet<MotionRequest>(character)->Velocity = FrameToWorld(frame, velocity);
         }
     }
     void AfterStep(PhysicsContext& context) override

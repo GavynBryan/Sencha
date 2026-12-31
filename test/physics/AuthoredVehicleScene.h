@@ -25,27 +25,36 @@ inline constexpr std::string_view kTankData = R"({ "tracked": { "tracks": {
     "height": -0.2, "spacing": 1.6, "wheels": [1.5, 0.5, -0.5, -1.5] } } })";
 
 // Vehicles as a level places them, on a wide floor, with the definitions they name.
-class AuthoredVehicleScene : public AuthoredJointScene
+template <typename Scene>
+class WithVehicles : public Scene
 {
 public:
     static constexpr std::string_view kCar = "asset://vehicles/car.sdata";
     static constexpr std::string_view kTank = "asset://vehicles/tank.sdata";
     static constexpr float kRide = 0.874f;
+    using Scene::At;
+    using Scene::Entities;
+    using Scene::kHere;
+    using Scene::Place;
+    using Scene::Reader;
+    using Scene::Simulation;
+    using Scene::Solid;
+    using Scene::Step;
 
-    AuthoredVehicleScene()
-        : Content(Logging, Serializers)
+    WithVehicles()
+        : Content(this->Logging, this->Serializers)
     {
-        Context.Assets = &Content.Assets;
+        this->Context.Assets = &Content.Assets;
         Entities().SetResource(Content.Assets.Stores());
         Step.SetDataAssets(&Content.DataAssets);
         Define(kCar, kCarData);
         Define(kTank, kTankData);
         Floor = Solid(At(Vec3d(0.0f, -0.5f, 0.0f)), Vec3d(500.0f, 0.5f, 500.0f), std::nullopt);
-        Entities().TryGet<Collider>(Floor)->Friction = 1.0f;
+        Entities().template TryGet<Collider>(Floor)->Friction = 1.0f;
     }
 
     // The caches go before the base's World, so its teardown must not reach them.
-    ~AuthoredVehicleScene() override { Entities().SetResource(AssetStoreTable{}); }
+    ~WithVehicles() override { Entities().SetResource(AssetStoreTable{}); }
 
     static std::shared_ptr<const VehicleDefinition> Compiled(std::string_view data)
     {
@@ -70,8 +79,8 @@ public:
     EntityId Drivable(std::string_view definition, const Transform3f& pose, StoragePartitionId partition = kHere)
     {
         const EntityId entity = Solid(pose, Vec3d(0.9f, 0.3f, 2.0f), BodyMotion::Dynamic, partition);
-        Entities().TryGet<RigidBody>(entity)->Mass = 1500.0f;
-        Entities().AddComponent<Vehicle>(entity, Vehicle{ Content.DataAssets.Find(definition) });
+        Entities().template TryGet<RigidBody>(entity)->Mass = 1500.0f;
+        Entities().template AddComponent<Vehicle>(entity, Vehicle{ Content.DataAssets.Find(definition) });
         return entity;
     }
     EntityId Drivable(std::string_view definition = kCar, const Vec3d& position = Vec3d(0.0f, kRide, 0.0f),
@@ -83,19 +92,21 @@ public:
     EntityId WheelOf(EntityId vehicle, std::uint32_t wheel)
     {
         const EntityId visual = Place(Transform3f::Identity(), Reader().GetEntityPartition(vehicle));
-        Entities().AddComponent<Parent>(visual, { vehicle });
-        Entities().AddComponent<VehicleWheelVisual>(visual, { wheel });
+        Entities().template AddComponent<Parent>(visual, { vehicle });
+        Entities().template AddComponent<VehicleWheelVisual>(visual, { wheel });
         return visual;
     }
 
     void Steer(EntityId vehicle, const VehicleControls& controls)
     {
-        *Entities().TryGet<VehicleControls>(vehicle) = controls;
+        *Entities().template TryGet<VehicleControls>(vehicle) = controls;
     }
-    const VehicleState& StateOf(EntityId vehicle) { return *Reader().TryGet<VehicleState>(vehicle); }
+    const VehicleState& StateOf(EntityId vehicle) { return *Reader().template TryGet<VehicleState>(vehicle); }
     const VehicleBinding& Vehicles() { return Step.GetVehicles(); }
     bool IsDriven(EntityId vehicle) { return Simulation().IsConstraintValid(Vehicles().ConstraintOf(vehicle)); }
 
     RuntimeAssets Content;
     EntityId Floor;
 };
+
+using AuthoredVehicleScene = WithVehicles<AuthoredJointScene>;

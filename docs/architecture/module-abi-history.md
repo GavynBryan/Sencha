@@ -5132,3 +5132,16 @@ projectile is now launched level with its launcher's floor; before, its roll was
 where the character last stood. Whatever steps a character says whether it jumped (`NoteJumped`).
 
 No wire or cooked format changes.
+
+## v299
+
+**Whoever sits in a vehicle is under its gravity.** `SeatSystem` gives an occupant the `GravityFrame` of what they sit in,
+where that falls, and a link that carries gravity turns them with it ([seats.md](../gameplay/seats.md), "Whose gravity").
+`FallingBodyUnder` (`seat/SeatRelations.h`), `VehicleGravityToOccupant` (`seat/SeatsThroughLinks.h`) and a `GravityFramePast`
+that takes an opening (`zone/CrossingAdmission.h`) are new. The seat turns an occupant's look the way it faces as it puts
+them in it, in the tick of `seat.enter` and no longer within that call.
+
+`SetDrivenPoseTarget` asserts that `LimitAxes` has length one.
+
+No save, wire, scene or cooked format changes. In a save made at the wheel of a vehicle that falls another way than its
+driver did, the driver takes the vehicle's gravity on loading.
