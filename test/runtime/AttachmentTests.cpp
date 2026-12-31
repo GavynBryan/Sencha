@@ -439,7 +439,7 @@ TEST(Attachments, AStandInAnswersForTheSocketsItHasWhileItLasts)
     ASSERT_EQ(AttachToOrigin(fx.Entities, rifle, scope), AttachResult::Attached);
     const EntityId standIn = fx.MakeBody(kElsewhere);
     fx.Entities.TryGet<LocalTransform>(standIn)->Value.Position = Vec3d(0.0f, 10.0f, 0.0f);
-    fx.Entities.AddComponent<SocketStandIn>(fx.Body, SocketStandIn{ standIn });
+    fx.Entities.AddComponent<BodyStandIn>(fx.Body, BodyStandIn{ standIn });
 
     PlaceAttachments(fx.Entities, 1.0);
     (void)DispatchPartitionMoves(fx.Entities);
@@ -463,7 +463,7 @@ TEST(Attachments, AStandInWithoutTheSocketLeavesItToTheBody)
     AttachFixture fx;
     const EntityId bare = fx.Entities.CreateEntity(kZone);
     (void)ComponentStorageTraits<LocalTransform>::Add(fx.Entities, bare, LocalTransform{});
-    fx.Entities.AddComponent<SocketStandIn>(fx.Body, SocketStandIn{ bare });
+    fx.Entities.AddComponent<BodyStandIn>(fx.Body, BodyStandIn{ bare });
     const EntityId rifle = fx.Mesh("hand_r");
     PlaceAttachments(fx.Entities, 1.0);
     EXPECT_EQ(std::as_const(fx.Entities).TryGet<Parent>(rifle)->Entity, fx.Body);

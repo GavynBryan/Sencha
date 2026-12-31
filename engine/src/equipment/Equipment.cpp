@@ -130,6 +130,40 @@ namespace
         return world.IsAlive(wearer) && world.IsRegistered<EquipmentState>() ? world.TryGet<EquipmentState>(wearer)
                                                                              : nullptr;
     }
+
+    // Whether the wearer has room for `wanted`, worn in `slot`, once `ending` is gone.
+    EquipmentRefusal CheckWorn(const World& world, EntityId wearer, const EquipmentSlot& slot,
+                               const ItemDefinition& item, std::span<const ItemEquipEffect> wanted,
+                               std::span<const EntityId> ending)
+    {
+        std::vector<std::uint16_t> worn;
+        for (const ItemEquipEffect& equipped : wanted)
+        {
+            if (!IsMaintainable(world, equipped.Effect))
+                return EquipmentRefusal::NotMaintained;
+            if (!FindWornGrantEntries(world, equipped.Effect, slot, item, worn))
+            {
+                assert(false && "an item's worn grant entries are declared with content (DeclareWornGrantEntries)");
+                return EquipmentRefusal::Undeclared;
+            }
+        }
+        if (!HasEveryAttribute(world, wearer, wanted))
+            return EquipmentRefusal::MissingAttribute;
+        if (GrantsWanted(world, wanted) > AbilityGrantRoom(world, wearer, ending))
+            return EquipmentRefusal::GrantRoom;
+        if (!TagsFit(world, wearer, wanted, ending))
+            return EquipmentRefusal::TagRoom;
+        return EquipmentRefusal::None;
+    }
+}
+
+bool ItemModeAllowed(const World& world, EntityId wearer, const ItemMode& mode)
+{
+    if (!mode.HasRequire)
+        return true;
+    const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
+    const GameplayTagContainer* held = world.IsAlive(wearer) ? world.TryGet<GameplayTagContainer>(wearer) : nullptr;
+    return tags != nullptr && mode.Require.Matches(held != nullptr ? *held : GameplayTagContainer{}, *tags);
 }
 
 EquipmentRefusal ResolveEquipmentSlots(const World& world, const EquipmentLayout& layout,
@@ -265,23 +299,11 @@ EquipmentResult Equipment::Equip(EntityId wearer, EntityId entry, std::string_vi
             for (const EntityId effect : Maintained(world, records[i]))
                 ending.push_back(effect);
         }
-    std::vector<std::uint16_t> worn;
-    for (const ItemEquipEffect& equipped : item->EquipEffects)
-    {
-        if (!IsMaintainable(world, equipped.Effect))
-            return Refused(EquipmentRefusal::NotMaintained);
-        if (!FindWornGrantEntries(world, equipped.Effect, layout->Slots[primary], *item, worn))
-        {
-            assert(false && "an item's worn grant entries are declared with content (DeclareWornGrantEntries)");
-            return Refused(EquipmentRefusal::Undeclared);
-        }
-    }
-    if (!HasEveryAttribute(world, wearer, item->EquipEffects))
-        return Refused(EquipmentRefusal::MissingAttribute);
-    if (GrantsWanted(world, item->EquipEffects) > AbilityGrantRoom(world, wearer, ending))
-        return Refused(EquipmentRefusal::GrantRoom);
-    if (!TagsFit(world, wearer, item->EquipEffects, ending))
-        return Refused(EquipmentRefusal::TagRoom);
+    // Put on in its default mode.
+    const std::vector<ItemEquipEffect> wanted = WornEffects(*item, ItemModeOf(*item, 0));
+    if (const EquipmentRefusal refusal = CheckWorn(world, wearer, layout->Slots[primary], *item, wanted, ending);
+        refusal != EquipmentRefusal::None)
+        return Refused(refusal);
 
     // Minting the entry's id moves the entry's row, so its definition is read first.
     const ItemId definition = held->Definition;
@@ -295,7 +317,7 @@ EquipmentResult Equipment::Equip(EntityId wearer, EntityId entry, std::string_vi
                                                                    .Primary = primary,
                                                                    .Source = source,
                                                                    .Derivation = EquipmentDerivation::Maintained });
-    for (const ItemEquipEffect& equipped : item->EquipEffects)
+    for (const ItemEquipEffect& equipped : wanted)
     {
         [[maybe_unused]] const EntityId instance =
             Maintain(world, wearer, entry, key, layout->Slots[primary], *item, equipped, Now);
@@ -422,7 +444,8 @@ namespace
         }
         const EquipmentSlot& slot = layout->Slots[record.Primary];
         const EntityId source = ResolvePersistableRef(world, record.Source);
-        const std::vector<ItemEquipEffect> want = source.IsValid() ? item->EquipEffects : std::vector<ItemEquipEffect>{};
+        const std::vector<ItemEquipEffect> want =
+            source.IsValid() ? WornEffects(*item, ItemModeOf(*item, record.Mode)) : std::vector<ItemEquipEffect>{};
         std::vector<std::vector<std::uint16_t>> worn(want.size());
         for (std::size_t w = 0; w < want.size(); ++w)
             if (!IsMaintainable(world, want[w].Effect) || !FindWornGrantEntries(world, want[w].Effect, slot, *item, worn[w]))
@@ -527,7 +550,8 @@ void DeriveDueEquipmentRecords(World& world, EntityId wearer, const FixedSimTime
             return true;
         const ItemDefinition* item = FindItemDefinition(world, record.Definition);
         return record.Derivation == EquipmentDerivation::RefusedForRoom && item != nullptr
-            && GrantsWanted(world, item->EquipEffects) <= AbilityGrantRoom(world, wearer);
+            && GrantsWanted(world, WornEffects(*item, ItemModeOf(*item, record.Mode)))
+                   <= AbilityGrantRoom(world, wearer);
     };
     const EquipmentState* state = std::as_const(world).TryGet<EquipmentState>(wearer);
     if (state == nullptr || std::ranges::none_of(EquipmentRecordsOf(world, *state), due))
@@ -538,6 +562,84 @@ void DeriveDueEquipmentRecords(World& world, EntityId wearer, const FixedSimTime
         if (index != kNoEquipmentRecord && due(EquipmentRecordsOf(world, wearer)[index]))
             DeriveRecord(world, wearer, key, now);
     }
+}
+
+void FallBackToAllowedModes(World& world, EntityId wearer)
+{
+    const std::size_t count = EquipmentRecordsOf(world, wearer).size();
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        const EquipmentRecord& record = EquipmentRecordsOf(world, wearer)[i];
+        const ItemDefinition* item = record.Mode != 0 ? FindItemDefinition(world, record.Definition) : nullptr;
+        const ItemMode* mode = item != nullptr ? ItemModeOf(*item, record.Mode) : nullptr;
+        if (item == nullptr
+            || (mode != nullptr && mode->WireKey == record.Mode && ItemModeAllowed(world, wearer, *mode)))
+            continue;
+        EquipmentRecord& fallen = EditEquipmentRecords(world, wearer)[i];
+        fallen.Mode = 0;
+        fallen.Derivation = EquipmentDerivation::Pending;
+    }
+}
+
+EquipmentResult Equipment::SelectMode(EntityId wearer, std::uint32_t key, std::string_view name)
+{
+    World& world = *Entities;
+    if (!IsSimulationAuthority(world))
+        return Refused(EquipmentRefusal::NotAuthority);
+    const std::size_t index = RecordIndex(world, wearer, key);
+    if (index == kNoEquipmentRecord)
+        return Refused(EquipmentRefusal::Missing);
+    const EquipmentRecord record = EquipmentRecordsOf(world, wearer)[index];
+    const ItemDefinition* item = FindItemDefinition(world, record.Definition);
+    const EquipmentLayout* layout = FindEquipmentLayout(world, StateOf(world, wearer)->Layout);
+    const ItemMode* mode = item != nullptr ? ItemModeNamed(*item, name) : nullptr;
+    if (mode == nullptr || layout == nullptr || record.Primary >= layout->Slots.size())
+        return Refused(EquipmentRefusal::Missing);
+    if (!ItemModeAllowed(world, wearer, *mode))
+        return Refused(EquipmentRefusal::Unmet);
+    if (ItemModeOf(*item, record.Mode) == mode)
+        return { .Refusal = EquipmentRefusal::None, .Record = key };
+    if (ResolvePersistableRef(world, record.Source).IsValid())
+        if (const EquipmentRefusal refusal = CheckWorn(world, wearer, layout->Slots[record.Primary], *item,
+                                                       WornEffects(*item, mode), Maintained(world, record));
+            refusal != EquipmentRefusal::None)
+            return Refused(refusal);
+    EditEquipmentRecords(world, wearer)[index].Mode = mode->WireKey;
+    DeriveRecord(world, wearer, key, Now);
+    return { .Refusal = EquipmentRefusal::None, .Record = key };
+}
+
+EquipmentResult Equipment::NextMode(EntityId wearer, std::uint32_t key, std::string_view group)
+{
+    World& world = *Entities;
+    if (!IsSimulationAuthority(world))
+        return Refused(EquipmentRefusal::NotAuthority);
+    const std::size_t index = RecordIndex(world, wearer, key);
+    const EquipmentRecord record =
+        index != kNoEquipmentRecord ? EquipmentRecordsOf(world, wearer)[index] : EquipmentRecord{};
+    const ItemDefinition* item = index != kNoEquipmentRecord ? FindItemDefinition(world, record.Definition) : nullptr;
+    std::vector<const ItemMode*> cycled;
+    if (item != nullptr)
+        for (const ItemMode& mode : item->Modes)
+            if (group.empty() || mode.Group == group)
+                cycled.push_back(&mode);
+    if (cycled.empty())
+        return Refused(EquipmentRefusal::Missing);
+    const ItemMode* current = ItemModeOf(*item, record.Mode);
+    const auto at = std::ranges::find(cycled, current);
+    const std::size_t start = at == cycled.end() ? 0 : static_cast<std::size_t>(at - cycled.begin()) + 1;
+    // The last refusal, when every other mode is refused; none when there is no other.
+    EquipmentResult last{ .Refusal = EquipmentRefusal::None, .Record = key };
+    for (std::size_t n = 0; n < cycled.size(); ++n)
+    {
+        const ItemMode* next = cycled[(start + n) % cycled.size()];
+        if (next == current)
+            continue;
+        last = SelectMode(wearer, key, next->Key);
+        if (last.Refusal == EquipmentRefusal::None)
+            return last;
+    }
+    return last;
 }
 
 EquipmentLayoutId RedefineEquipmentLayout(World& world, std::string_view name, EquipmentLayout layout)

@@ -27,6 +27,15 @@ public:
     std::optional<float> Fraction(SENCHA_ARG("target") SENCHA_LABEL("Target") EntityId target,
                                   SENCHA_ARG("attribute") SENCHA_LABEL("Attribute") std::string_view attribute) const;
 
+    SENCHA_QUERY("attribute.value")
+    SENCHA_LABEL("Attribute value")
+    SENCHA_PHRASE("{target}'s {attribute}")
+    SENCHA_CATEGORY("Attribute")
+    SENCHA_DESCRIPTION("An attribute's current value, its lasting effects included; unavailable where the target "
+                       "holds no such attribute.")
+    std::optional<float> Value(SENCHA_ARG("target") SENCHA_LABEL("Target") EntityId target,
+                               SENCHA_ARG("attribute") SENCHA_LABEL("Attribute") std::string_view attribute) const;
+
     [[nodiscard]] const World& AuthoredWorld() const { return Entities; }
 
 private:

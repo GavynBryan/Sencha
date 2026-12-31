@@ -90,7 +90,8 @@ public:
     SENCHA_LABEL("Present animation")
     SENCHA_PHRASE("Show {target} playing {intent}")
     SENCHA_CATEGORY("Animation")
-    SENCHA_DESCRIPTION("Plays an intent on the entity's presentation layers, on this machine alone.")
+    SENCHA_DESCRIPTION("Plays an intent on the entity's presentation layers, on this machine alone. On a body drawn "
+                       "here by a stand-in such as a view model, the stand-in plays it when its rig has it.")
     SENCHA_COSMETIC
     VerbAdmission Present(
         const VerbInvocation& invocation,

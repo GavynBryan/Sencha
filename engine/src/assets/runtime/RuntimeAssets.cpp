@@ -44,6 +44,7 @@
 #include <particles/ParticleEffect.h>
 #include <render/PresentationSettings.h>
 #include <render/decal_marks/DecalMarkDefinition.h>
+#include <view_model/ViewModelDefinition.h>
 #include <zone/CookedWorldFile.h>
 
 #include <string_view>
@@ -157,6 +158,7 @@ RuntimeAssets::RuntimeAssets(LoggingProvider& logging,
     (void)RegisterDataType<OptionsCatalog>(DataTypes, DataSchemas);
     (void)RegisterDataType<PresentationSettingsLayer>(DataTypes, DataSchemas);
     (void)RegisterDataType<PawnSettings>(DataTypes, DataSchemas);
+    (void)RegisterDataType<ViewModelDefinition>(DataTypes, DataSchemas);
     RegisterCandidateEvaluationData(DataTypes, DataSchemas, CandidateOperations);
     RegisterDecisionTacticData(DataTypes, DataSchemas);
     RegisterLogicGraphData(DataTypes, DataSchemas);

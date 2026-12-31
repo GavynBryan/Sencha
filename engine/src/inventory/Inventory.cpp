@@ -466,6 +466,37 @@ EntityId FindItemEntry(const World& world, EntityId container, const ItemFilter&
     return found;
 }
 
+const ItemMode* ItemModeOf(const ItemDefinition& item, std::uint32_t mode)
+{
+    if (item.Modes.empty())
+        return nullptr;
+    const auto found = std::ranges::find(item.Modes, mode, &ItemMode::WireKey);
+    return mode != 0 && found != item.Modes.end() ? &*found : &item.Modes[item.DefaultMode];
+}
+
+const ItemMode* ItemModeNamed(const ItemDefinition& item, std::string_view key)
+{
+    const auto found = std::ranges::find(item.Modes, key, &ItemMode::Key);
+    return found != item.Modes.end() ? &*found : nullptr;
+}
+
+std::vector<ItemEquipEffect> WornEffects(const ItemDefinition& item, const ItemMode* mode)
+{
+    std::vector<ItemEquipEffect> worn = item.EquipEffects;
+    if (mode != nullptr && mode->Effect.has_value())
+        worn.push_back(*mode->Effect);
+    return worn;
+}
+
+std::vector<ItemEquipEffect> EveryWornEffect(const ItemDefinition& item)
+{
+    std::vector<ItemEquipEffect> every = item.EquipEffects;
+    for (const ItemMode& mode : item.Modes)
+        if (mode.Effect.has_value())
+            every.push_back(*mode.Effect);
+    return every;
+}
+
 const AuthoredValue* ItemPropertyOf(const ItemDefinition& item, GameplayTagId name)
 {
     const auto found = std::ranges::find(item.Properties, name, &ItemProperty::Name);

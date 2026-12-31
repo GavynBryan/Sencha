@@ -5084,6 +5084,43 @@ carrier's frame, so one made while someone with a turned frame carried holds tha
 
 ## v297
 
+**A worn item can be seen from inside its wearer's body.** An item's `equip.view_model` names a `view.model` data asset
+(`view_model/ViewModelDefinition.h`: mesh, materials, rig, named placements, `shown_seated`); `ItemDeclaration` and
+`ItemDefinition` gain `ViewModel`, its path. `RegisterViewModel` (`view_model/ViewModelSystem.h`) registers the system
+that shows it as a child of the camera, the archived setting `view_model.placement` that picks its placement by name,
+and `ViewModelShown`, which names the shown entity for a pass that draws it apart
+([view-models.md](../gameplay/view-models.md)).
+
+`SocketStandIn` is `BodyStandIn` (`sencha.body_stand_in`), moved to `presentation/BodyStandIn.h` with
+`BodyStandInOf` (`presentation/BodyStandInOf.h`). `anim.present` on a body plays on its stand-in when the stand-in's rig
+has the intent. `BoundRigOf` (`anim/AnimRigBinding.h`) is the rig an entity draws with. `LeaseMesh` takes a span of
+materials and leases a static or skinned mesh, as its reference says; `LeasedMesh::Material` is a list and
+`SkinnedHandle` gives a skinned mesh's handle. No save, wire, scene or cooked format changes.
+
+**A worn item has modes.** An item's `equip.modes` names the ways it works, each with a key, an optional Infinite
+effect, a group, a requirement and a default mark ([equipment.md](../gameplay/equipment.md#modes)). `ItemDefinition`
+gains `Modes` (`ItemMode`: `Key`, `WireKey`, `Effect`, `Group`, `Require`, `HasRequire`) and `DefaultMode`, and
+`ItemDeclaration` gains `Modes`; `ItemModeOf`, `ItemModeNamed`, `WornEffects` and `EveryWornEffect`
+(`inventory/Inventory.h`) read them. `EquipmentRecord` gains `Mode`, the selected mode's `NameWireKey` with 0 as the
+default, so the record's layout moves. `Equipment` gains `SelectMode` and `NextMode`, `ItemModeAllowed` says whether a
+wearer meets a mode's requirement, and `FallBackToAllowedModes` runs in the equipment pass. New verbs
+`equipment.mode.select` and `equipment.mode.next` and the query `equipment.mode`, all authority-only and unpredicted, as
+`equipment.equip` is. Equipping derives the default mode's effect beside the item's, and the worn grant entries cover
+every mode's effect. Formats: the net protocol goes to 29 and the replication table hash moves, since a record's wire words gain the mode; the
+`sencha.bodies` save section goes to 3 and still reads 2, whose records are in the default; the scene format stays 3, as
+a record's `"mode"` is optional and its absence is the default.
+
+A view model is dressed for its item's mode. `view.model` gains `modes` (`ViewModelMode`: a mode's key and its
+materials) and `mode_fade`; `ViewModelDefinition::MaterialsIn` reads them. The model is drawn with a `MaterialFade`, so a
+change of mode fades its materials in place and keeps the entity; `ShownViewModel` gains `Mode`, the key of the mode it
+is dressed for, and `ModeShare`. The `ViewModelSystem` constructor takes the material and material set caches, and
+`RegisterViewModel` takes `RuntimeAssets`. `LeaseMaterials` (`attach/LeasedMesh.h`) is the material half of `LeaseMesh`.
+
+New query `attribute.value` (`AttributeQueries::Value`): an attribute's current value, its lasting effects included, so
+ability data reads a number a mode's effect sets.
+
+## v298
+
 **Whoever sits in a vehicle is under its gravity.** `SeatSystem` gives an occupant the `GravityFrame` of what they sit in,
 where that falls, and a link that carries gravity turns them with it ([seats.md](../gameplay/seats.md), "Whose gravity").
 `FallingBodyUnder` (`seat/SeatRelations.h`), `VehicleGravityToOccupant` (`seat/SeatsThroughLinks.h`) and a `GravityFramePast`

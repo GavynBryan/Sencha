@@ -22,6 +22,7 @@ void ReplicationCodec<EquipmentState>::ToWire(const ReplicationWireContext& cont
         words[1] = items != nullptr ? items->WireKey(record.Definition) : 0u;
         words[2] = record.Slots;
         words[3] = record.Primary;
+        words[4] = record.Mode;
         sent[i].Source = context.WireEntity(ResolvePersistableRef(world, record.Source));
     }
 }
@@ -48,6 +49,7 @@ void ReplicationCodec<EquipmentState>::FromWire(const ReplicationWireContext& co
         record.Definition = items != nullptr ? items->FindByWireKey(words[1]) : ItemId{};
         record.Slots = words[2];
         record.Primary = static_cast<std::uint8_t>(words[3]);
+        record.Mode = words[4];
         record.Source = PersistableRef{ .Entity = context.LocalEntity(sent.Source), .Target = {} };
         worn.Records.push_back(record);
     }
