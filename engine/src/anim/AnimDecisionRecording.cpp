@@ -101,13 +101,6 @@ JsonValue::Object MoreOf(const AnimDecisionRecord& record, const DecisionNames& 
                                                                 { "overridden", JsonValue(record.BlendOverridden) } }));
     return more;
 }
-
-const AnimBoundRig* RigOf(World& world, EntityId entity)
-{
-    AnimRigBindings* bindings = world.TryGetResource<AnimRigBindings>();
-    const AnimRig* rig = std::as_const(world).TryGet<AnimRig>(entity);
-    return bindings != nullptr && rig != nullptr ? bindings->Resolve(rig->Rig, world) : nullptr;
-}
 } // namespace
 
 void WriteAnimDecisions(World& world, PlayRecordingWriter& out)
@@ -122,7 +115,7 @@ void WriteAnimDecisions(World& world, PlayRecordingWriter& out)
         const std::uint64_t fresh = log.Written - (seen <= log.Written ? seen : 0);
         if (fresh == 0)
             return;
-        const DecisionNames names{ .Tags = tags, .Rig = RigOf(world, entity) };
+        const DecisionNames names{ .Tags = tags, .Rig = BoundRigOf(world, entity) };
         const std::uint32_t lane = out.Lane(key, [&] {
             return PlayLane{ .Kind = std::string(kAnimRigLane), .Entity = EntityNameForLog(world, entity),
                              .Asset = names.Rig != nullptr ? names.Rig->RigPath : std::string() };

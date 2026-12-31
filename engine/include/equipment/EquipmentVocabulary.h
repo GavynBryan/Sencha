@@ -13,6 +13,7 @@
 #include <inventory/ItemDefinitionData.h>
 
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -75,6 +76,46 @@ public:
             EntityId wearer,
         SENCHA_ARG("group") SENCHA_LABEL("Group") SENCHA_DESCRIPTION("The slots cycled, as their group's name.")
             std::string_view group);
+
+    SENCHA_VERB("equipment.mode.select")
+    SENCHA_LABEL("Select mode")
+    SENCHA_PHRASE("Switch {wearer}'s[ {slot}] to {mode}")
+    SENCHA_CATEGORY("Equipment")
+    SENCHA_DESCRIPTION("Selects a mode of a worn item: the one in the slot named, else the first worn that has it.")
+    VerbRefusal<EquipmentRefusal> SelectMode(
+        const VerbInvocation& invocation,
+        SENCHA_TARGET("wearer", EquipmentState) SENCHA_LABEL("Wearer") SENCHA_DESCRIPTION("Whose equipment.")
+            EntityId wearer,
+        SENCHA_ARG("mode") SENCHA_LABEL("Mode") SENCHA_DESCRIPTION("The mode's key.") std::string_view mode,
+        SENCHA_ARG("slot") SENCHA_LABEL("Slot") SENCHA_DESCRIPTION("A slot the item holds.")
+            std::optional<std::string_view> slot = std::nullopt);
+
+    SENCHA_VERB("equipment.mode.next")
+    SENCHA_LABEL("Next mode")
+    SENCHA_PHRASE("Switch {wearer}'s[ {slot}] to its next[ {group}] mode")
+    SENCHA_CATEGORY("Equipment")
+    SENCHA_DESCRIPTION("Selects a worn item's next mode it can, in the order its item names them: the item in the "
+                       "slot named, else the first worn that has modes.")
+    VerbRefusal<EquipmentRefusal> NextMode(
+        const VerbInvocation& invocation,
+        SENCHA_TARGET("wearer", EquipmentState) SENCHA_LABEL("Wearer") SENCHA_DESCRIPTION("Whose equipment.")
+            EntityId wearer,
+        SENCHA_ARG("group") SENCHA_LABEL("Group") SENCHA_DESCRIPTION("Steps through only the modes in this group.")
+            std::optional<std::string_view> group = std::nullopt,
+        SENCHA_ARG("slot") SENCHA_LABEL("Slot") SENCHA_DESCRIPTION("A slot the item holds.")
+            std::optional<std::string_view> slot = std::nullopt);
+
+    SENCHA_QUERY("equipment.mode")
+    SENCHA_LABEL("Worn mode")
+    SENCHA_PHRASE("the mode of what {wearer} has[ in {slot}]")
+    SENCHA_CATEGORY("Equipment")
+    SENCHA_DESCRIPTION("The key of the mode a worn item is in: the item in the slot named, else the first worn that "
+                       "has modes.")
+    std::optional<std::string> Mode(
+        SENCHA_TARGET("wearer", EquipmentState) SENCHA_LABEL("Wearer") SENCHA_DESCRIPTION("Whose equipment.")
+            EntityId wearer,
+        SENCHA_ARG("slot") SENCHA_LABEL("Slot") SENCHA_DESCRIPTION("A slot the item holds.")
+            std::optional<std::string_view> slot = std::nullopt) const;
 
     SENCHA_QUERY("equipment.in_slot")
     SENCHA_LABEL("Worn in slot")

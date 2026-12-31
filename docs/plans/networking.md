@@ -653,6 +653,7 @@ no migration; this list is what each version changed.
 | 26 | A cue, a pulse, a phase that presents something and a relayed cosmetic verb say which way what they show falls, where that is turned (section 7.5). |
 | 27 | A record says of each cue of its pulses how often it was given, where, and which way things fall there, and no longer how often it pulsed. |
 | 28 | An introduction to an entity's owner carries its owner-local runs, which the owner takes where the record first binds it to the entity (section 6.3). |
+| 29 | A worn record says which mode its item is in (`docs/gameplay/equipment.md`, "Modes"). |
 
 ---
 

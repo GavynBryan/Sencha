@@ -30,6 +30,8 @@ struct EquipmentRecord
     ItemId Definition;
     std::uint32_t Slots = 0;
     std::uint8_t Primary = kNoEquipmentSlot;
+    // The selected mode's WireKey (ItemMode); 0, or one the item lacks, is its default.
+    std::uint32_t Mode = 0;
     PersistableRef Source;
     EquipmentDerivation Derivation = EquipmentDerivation::Pending;
 

@@ -141,7 +141,7 @@ BeamResult BeamState::MountPieces(World& world, Shown& shown, const BeamSpec& sp
     if (shown.Pieces[wanted - 1].IsValid())
         return BeamResult::Shown;
     LeasedMesh leased;
-    if (const BeamResult found = ResultOf(LeaseMesh(world, spec.Mesh, spec.Material, leased)); found != BeamResult::Shown)
+    if (const BeamResult found = ResultOf(LeaseMesh(world, spec.Mesh, std::span(&spec.Material, 1), leased)); found != BeamResult::Shown)
         return found;
     const MeshAttachmentSpec mesh{ .Root = shown.From,
                                    .Socket = {},
@@ -191,7 +191,7 @@ BeamResult BeamState::ChangeMesh(World& world, Shown& shown, const BeamSpec& spe
     if (shown.MeshAsked == spec.Mesh && shown.MaterialAsked == spec.Material)
         return BeamResult::Shown;
     LeasedMesh leased;
-    if (const BeamResult found = ResultOf(LeaseMesh(world, spec.Mesh, spec.Material, leased)); found != BeamResult::Shown)
+    if (const BeamResult found = ResultOf(LeaseMesh(world, spec.Mesh, std::span(&spec.Material, 1), leased)); found != BeamResult::Shown)
         return found;
     for (const EntityId piece : shown.Pieces)
     {

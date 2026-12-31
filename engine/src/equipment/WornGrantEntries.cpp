@@ -82,7 +82,8 @@ void DeclareWornGrantEntries(World& world, std::vector<std::string>& errors)
     last = now;
 
     items->ForEachDefined([&](ItemId itemId, const ItemDefinition& item) {
-        if (item.EquipEffects.empty())
+        const std::vector<ItemEquipEffect> every = EveryWornEffect(item);
+        if (every.empty())
             return;
         layouts->ForEachDefined([&](EquipmentLayoutId layoutId, const EquipmentLayout& layout) {
             for (std::size_t index = 0; index < layout.Slots.size(); ++index)
@@ -90,7 +91,7 @@ void DeclareWornGrantEntries(World& world, std::vector<std::string>& errors)
                 if (!ItemTakesSlotFirst(world, layout, static_cast<std::uint8_t>(index), item))
                     continue;
                 const EquipmentSlot& slot = layout.Slots[index];
-                for (const ItemEquipEffect& equipped : item.EquipEffects)
+                for (const ItemEquipEffect& equipped : every)
                     for (AbilityGrantEntry& worn : WornGrantEntries(world, equipped.Effect, slot, item))
                     {
                         const std::string key = worn.Key;

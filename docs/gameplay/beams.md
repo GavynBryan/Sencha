@@ -15,7 +15,7 @@ The mesh is one metre long along +Z, centred, and one metre across; the beam
 scales its length to the distance and its width to `width`. It starts at
 `from`'s socket, or its origin, `offset` metres from it in the socket's space,
 and follows it as it is drawn, so a beam from a rifle's muzzle stays on the
-muzzle however the rifle moves between ticks. A body with a `SocketStandIn`
+muzzle however the rifle moves between ticks. A body with a `BodyStandIn`
 (`docs/gameplay/attachments.md`) starts it at the view model's muzzle. A `from` with no
 such socket shows no beam, unless `without_socket` says how many metres from its origin to start.
 

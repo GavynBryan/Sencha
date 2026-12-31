@@ -2,8 +2,10 @@
 
 #include <anim/AnimPresentationRequests.h>
 #include <anim/AnimRequestJournal.h>
+#include <anim/AnimRigBinding.h>
 #include <ecs/Query.h>
 #include <ecs/World.h>
+#include <presentation/BodyStandInOf.h>
 #include <time/SimClock.h>
 
 #include <utility>
@@ -11,6 +13,14 @@
 
 namespace
 {
+    // What plays `intent` for `target` here: what is drawn in its place, when that has it.
+    EntityId PresenterOf(World& world, EntityId target, GameplayTagId intent)
+    {
+        const EntityId standIn = BodyStandInOf(world, target);
+        const AnimBoundRig* rig = standIn.IsValid() ? BoundRigOf(world, standIn) : nullptr;
+        return rig != nullptr && rig->FindIntent(intent) != nullptr ? standIn : target;
+    }
+
     // Who asked: the participant behind the invocation, else whatever produced it.
     EntityId SourceOf(const VerbInvocation& invocation, EntityId target)
     {
@@ -90,8 +100,10 @@ VerbAdmission AnimRequestOperations::Hold(const VerbInvocation& invocation, Enti
 VerbAdmission AnimRequestOperations::Present(const VerbInvocation& invocation, EntityId target, GameplayTagId intent,
                                              AnimPresentLifetime lifetime, std::uint32_t ticks)
 {
-    AnimPresentationRequests* presented =
-        Entities->IsRegistered<AnimPresentationRequests>() ? Entities->TryGet<AnimPresentationRequests>(target) : nullptr;
+    const EntityId presenter = PresenterOf(*Entities, target, intent);
+    AnimPresentationRequests* presented = Entities->IsRegistered<AnimPresentationRequests>()
+                                              ? Entities->TryGet<AnimPresentationRequests>(presenter)
+                                              : nullptr;
     if (presented == nullptr)
         return VerbAdmission::Refused;
     AnimRequestDesc desc;

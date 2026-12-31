@@ -5,6 +5,7 @@
 #include <core/hash/Fnv1a.h>
 
 #include <anim/AnimFactProviders.h>
+#include <anim/AnimRig.h>
 #include <anim/AnimRigTimingIdentity.h>
 #include <anim/AnimationClipCache.h>
 #include <anim/SkeletonCache.h>
@@ -453,6 +454,15 @@ bool AnimRigBindings::IsCurrent(const Entry& entry, const World& world) const
         && entry.ProviderRevision == (providers != nullptr ? providers->Revision() : 0)
         && entry.Catalog == (verbs != nullptr ? verbs->Catalog() : VerbCatalogId{})
         && entry.CatalogGeneration == (verbs != nullptr ? verbs->Generation() : 0);
+}
+
+const AnimBoundRig* BoundRigOf(World& world, EntityId entity)
+{
+    if (!world.IsRegistered<AnimRig>())
+        return nullptr;
+    const AnimRig* rig = std::as_const(world).TryGet<AnimRig>(entity);
+    AnimRigBindings* bindings = world.TryGetResource<AnimRigBindings>();
+    return rig != nullptr && bindings != nullptr ? bindings->Resolve(rig->Rig, world) : nullptr;
 }
 
 const AnimBoundRig* AnimRigBindings::Resolve(DataAssetHandle rig, const World& world)
