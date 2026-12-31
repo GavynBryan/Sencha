@@ -12,6 +12,7 @@
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
 #include <physics/components/PhysicsBodyLink.h>
+#include <world/SimulationAuthority.h>
 
 #include <gtest/gtest.h>
 
@@ -275,6 +276,10 @@ TEST_F(PhysicsAuthoredQueryTest, SpeedIsThatOfACharacterOrABodyAndOfNothingElse)
         ASSERT_TRUE(Result.TryGetFloat(speed));
         EXPECT_NEAR(speed, expected, 1e-4);
     }
+    Entities.AddResource<SimulationAuthority>().Authoritative = false;
+    const AuthoredValue another = AuthoredValue::Entity(runner);
+    EXPECT_EQ(Ask("physics.speed", std::span(&another, 1)), AuthoredQueryStatus::Unavailable)
+        << "a client is not sent how fast another player's character goes";
     const AuthoredValue still = AuthoredValue::Entity(Entities.CreateEntity());
     EXPECT_EQ(Ask("physics.speed", std::span(&still, 1)), AuthoredQueryStatus::Unavailable);
 }

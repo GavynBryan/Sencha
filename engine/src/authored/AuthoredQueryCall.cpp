@@ -100,6 +100,19 @@ std::optional<std::string_view> AskerArgumentOf(const AuthoredQueryDefinition& q
     return asker != query.Arguments.Children.end() ? std::optional<std::string_view>(asker->Key) : std::nullopt;
 }
 
+bool CanBeConstant(DataFieldKind kind)
+{
+    return kind != DataFieldKind::Entity && kind != DataFieldKind::AssetRef && kind != DataFieldKind::DataAssetRef;
+}
+
+bool TakesConstantsAlone(const AuthoredQueryDefinition& query)
+{
+    const std::optional<std::string_view> asker = AskerArgumentOf(query);
+    return std::ranges::all_of(query.Arguments.Children, [&](const DataFieldSchema& argument) {
+        return !argument.Required || argument.Key == asker || CanBeConstant(argument.Kind);
+    });
+}
+
 std::optional<std::string_view> AskerArgumentLeftOpen(const AuthoredQueryRegistry& registry, std::string_view query,
                                                       const JsonValue& constants)
 {
@@ -125,6 +138,8 @@ bool CompileAskedQueryCall(const AuthoredQueryRegistry& registry, const Gameplay
 AuthoredQueryStatus AskFor(const AskedQueryCall& asked, EntityId asker, const AuthoredQueryDispatcher& queries,
                            AuthoredArguments& arguments, AuthoredValue& answer)
 {
+    if (asked.AskerSlot && !asker.IsValid())
+        return AuthoredQueryStatus::Unavailable;
     arguments = asked.Call.Arguments;
     if (asked.AskerSlot)
         arguments.Set(*asked.AskerSlot, AuthoredValue::Entity(asker));

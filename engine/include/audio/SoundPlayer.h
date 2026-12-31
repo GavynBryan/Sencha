@@ -95,8 +95,8 @@ private:
     void FollowDefinition(const SoundDefinition& definition, PlayingSound& playing) const;
     // Its target's place, and the speed of its time. A target that has gone leaves both as they were.
     void FollowTarget(const World& world, PlayingSound& playing) const;
-    // Moves its pitch `share` of the way to where what it follows has it. No answer leaves it as it was.
-    void FollowPitch(const World& world, PlayingSound& playing, float share);
+    // Moves its pitch `blend` of the way to where what it follows has it. No answer leaves it as it was.
+    void FollowPitch(const World& world, PlayingSound& playing, float blend);
     // How loud it would be with nothing in the way, before its own gain.
     [[nodiscard]] float ClearGainOf(const PlayingSound& playing) const;
     // Whether it has a place, near enough to hear with nothing in the way.

@@ -42,7 +42,12 @@ struct AuthoredQueryCall
 // The argument that takes whoever is asking when content names nobody for it: the query's first entity argument
 // that must be given. None for a query nobody asks for themselves.
 [[nodiscard]] std::optional<std::string_view> AskerArgumentOf(const AuthoredQueryDefinition& query);
-// The same, unless `constants` states it, or there is no such query.
+// Whether content can write a value of this kind as a query's constant.
+[[nodiscard]] bool CanBeConstant(DataFieldKind kind);
+// Whether constants are all `query` needs besides whoever is asking.
+[[nodiscard]] bool TakesConstantsAlone(const AuthoredQueryDefinition& query);
+
+// The asker argument, unless `constants` states it, or there is no such query.
 [[nodiscard]] std::optional<std::string_view> AskerArgumentLeftOpen(const AuthoredQueryRegistry& registry,
                                                                     std::string_view query, const JsonValue& constants);
 
@@ -57,7 +62,7 @@ struct AskedQueryCall
                                          std::string_view query, const JsonValue& constants, std::string_view subject,
                                          AskedQueryCall& out, std::vector<std::string>& errors);
 
-// `arguments` is scratch, so that asking again allocates nothing.
+// Unavailable with nobody to ask for. `arguments` is scratch: kept for one call, asking again allocates nothing.
 [[nodiscard]] AuthoredQueryStatus AskFor(const AskedQueryCall& asked, EntityId asker,
                                          const AuthoredQueryDispatcher& queries, AuthoredArguments& arguments,
                                          AuthoredValue& answer);

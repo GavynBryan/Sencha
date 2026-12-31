@@ -260,7 +260,7 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
     {
         if (playing.Obstruction)
             playing.Obstruction = playing.Obstruction->BlendedWith(playing.Answer, settled);
-        if (playing.Looping)
+        if (playing.Looping && playing.InReach)
             FollowPitch(world, playing, settled);
         const SoundPlacement placement = PlacementOf(playing);
         playing.InReach = placement.Gain > 0.0f;
@@ -294,13 +294,13 @@ void SoundPlayer::FollowDefinition(const SoundDefinition& definition, PlayingSou
     playing.HeldMixState = definition.HeldMixState.empty() ? DataAssetHandle{} : Definitions.Find(definition.HeldMixState);
 }
 
-void SoundPlayer::FollowPitch(const World& world, PlayingSound& playing, float share)
+void SoundPlayer::FollowPitch(const World& world, PlayingSound& playing, float blend)
 {
     const SoundDefinition* definition = DefinitionOf(playing.Sound);
     if (definition == nullptr || !definition->PitchFollows)
         return;
-    if (const auto held = PitchQuestions.ShareFor(world, playing.Sound, *definition->PitchFollows, playing.Of))
-        playing.PitchShare += (*held - playing.PitchShare) * share;
+    if (const auto target = PitchQuestions.ShareFor(world, playing.Sound, *definition->PitchFollows, playing.Of))
+        playing.PitchShare += (*target - playing.PitchShare) * blend;
 }
 
 void SoundPlayer::FollowTarget(const World& world, PlayingSound& playing) const

@@ -245,7 +245,7 @@ public:
                 out[first].Descriptor.Verbs.push_back(
                     { .Id = "remove", .Label = "Remove: back to its default", .Removes = true });
         }
-        if (record.OpenMembers)
+        if (path == ArgumentsPath)
             UndescribedMembers(out, value, record, path);
     }
 
@@ -305,9 +305,22 @@ private:
         MeasuredKind Answer = MeasuredKind::Number;
     };
 
-    void Record(PropertyNode& node, const JsonValue& value, const DataFieldSchema& open, const std::string& path) const
+    void Record(PropertyNode& node, const JsonValue& value, const DataFieldSchema& field, const std::string& path) const
     {
-        const DataFieldSchema field = Names != nullptr ? WithArgumentFields(open, value, *Names) : open;
+        if (const std::optional<DataFieldSchema> described =
+                Names != nullptr ? WithArgumentFields(field, value, *Names) : std::nullopt)
+        {
+            Layout inside = *this;
+            inside.ArgumentsPath = std::format("{}.{}", path, kArgumentsKey);
+            inside.JudgedMembers(node, value, *described, path);
+            return;
+        }
+        JudgedMembers(node, value, field, path);
+    }
+
+    void JudgedMembers(PropertyNode& node, const JsonValue& value, const DataFieldSchema& field,
+                       const std::string& path) const
+    {
         const std::optional<MeasuredKind> answer = Names != nullptr ? Names->AnswerTo(field, value) : std::nullopt;
         if (!answer)
         {
@@ -536,6 +549,8 @@ private:
     const DeclaredParameters* Parameters = nullptr;
     const MeasuredNames* Names = nullptr;
     std::optional<JudgedRule> Rule;
+    // The arguments being laid out, whose question is known.
+    std::string ArgumentsPath;
 };
 
 PropertyEditResult AppliedIf(bool found)

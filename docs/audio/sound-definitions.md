@@ -65,9 +65,9 @@ A loop climbs and sinks with the answer while it is held, eased over about a ten
 loop's end clip, keep the pitch they began at. Give one that should be heard to climb a `pitch_spread` smaller than each step up.
 
 The query is asked for the sound's target, or for the `of` that `audio.play` and `audio.loop` take, for a sound at a point.
-Where it has no answer the sound keeps its own pitch, so one sound serves things that have an attribute and things
+Where it has no answer the sound starts at its own pitch, and a loop keeps the pitch it has got to, so one sound serves things that have an attribute and things
 that do not. A query nobody declares, or an argument it refuses, does the same, and the log says so once until the sound is
-reloaded. Each playing loop asks its query once a frame, so a loop placed hundreds of times should follow something cheap: an
+reloaded. Each loop within reach asks its query once a frame, so a loop heard from many places at once should follow something cheap: an
 attribute or a speed, not a trace.
 
 A client is sent the attributes of its own player only, and the speed of its own character, so for anyone else's it hears the

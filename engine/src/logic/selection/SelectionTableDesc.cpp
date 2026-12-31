@@ -76,7 +76,7 @@ bool CompileSelectionConsideration(const JsonValue& step, std::span<const std::s
 DataFieldSchema MakeSelectionConsiderationField()
 {
     DataFieldSchema consideration = MakeDataField(DataFieldKind::Record, "consideration", "Consideration");
-    consideration.Children = MakeAuthoredQuestionFields();
+    consideration.Children = MakeAuthoredQuestionFields(kMeasurableQueryNames);
     consideration.Children.push_back(OpenRecord("entities", "Entity arguments"));
     for (DataFieldSchema& field : MakeConsiderationRuleFields("Score an unmeasured value instead of disqualifying the option."))
         consideration.Children.push_back(std::move(field));

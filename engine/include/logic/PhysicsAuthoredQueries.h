@@ -175,7 +175,7 @@ public:
     SENCHA_PHRASE("how fast {target} is going")
     SENCHA_CATEGORY("Physics")
     SENCHA_DESCRIPTION("How fast a character or a physics body is going, in metres a second, whichever way. Unavailable "
-                       "for anything else.")
+                       "for anything else, and for another player's character on a client, which is not sent it.")
     SENCHA_UNITS("m/s")
     std::optional<float> Speed(SENCHA_ARG("target") SENCHA_LABEL("Target") EntityId target) const;
 

@@ -1,15 +1,14 @@
 #include <authored/AuthoredQuestion.h>
 
-#include <authored/AuthoredQueryRegistry.h>
 #include <core/json/JsonStringify.h>
 
 #include <utility>
 
-std::vector<DataFieldSchema> MakeAuthoredQuestionFields()
+std::vector<DataFieldSchema> MakeAuthoredQuestionFields(std::string_view queries)
 {
     DataFieldSchema query = MakeDataField(DataFieldKind::String, "query", "Query",
                                           "What is asked: an authored query that answers a number or a yes or no.");
-    query.Reference.NamedIn = kMeasurableQueryNames;
+    query.Reference.NamedIn = queries;
     DataFieldSchema constants = MakeOptionalDataField(DataFieldKind::Record, "arguments", "Arguments");
     constants.OpenMembers = true;
     return { std::move(query), std::move(constants) };

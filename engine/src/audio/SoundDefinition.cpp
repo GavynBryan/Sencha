@@ -49,7 +49,8 @@ float LowestPitch(const SoundDefinition& sound)
 
 float SoundPitchFollow::ShareAt(float answer) const
 {
-    return std::clamp((answer - From) / (To - From), 0.0f, 1.0f);
+    const double whole = static_cast<double>(To) - From; // the difference of two floats can be past what one holds
+    return static_cast<float>(std::clamp((answer - static_cast<double>(From)) / whole, 0.0, 1.0));
 }
 
 std::string SoundPitchFollow::Finish(SoundPitchFollow& follow)

@@ -37,7 +37,11 @@ protected:
                                      MakeDataField(DataFieldKind::GameplayTag, "tag", "Kind"),
                                      MakeOptionalDataField(DataFieldKind::Float, "within", "Within") };
         count.Result = MakeDataField(DataFieldKind::Int, "result", "Result");
-        (void)scope.Declare(std::move(count));
+        AuthoredQueryDefinition between = count;
+        between.Name = "test.between";
+        between.Arguments.Children.push_back(MakeDataField(DataFieldKind::Entity, "and", "And"));
+        ASSERT_TRUE(scope.Declare(std::move(count)));
+        ASSERT_TRUE(scope.Declare(std::move(between)));
         ASSERT_TRUE(scope.Commit());
 
         std::filesystem::create_directories(Root);
@@ -135,4 +139,12 @@ TEST_F(ArgumentFieldsTest, AnotherQueryHasItsOwnArguments)
     EXPECT_EQ(Properties->Act(kArguments, "add", "Within"), PropertyEditResult::Applied);
     EXPECT_EQ(Commit(std::format("{}.within", kArguments), "2.5"), PropertyEditResult::Applied);
     EXPECT_DOUBLE_EQ(Arguments().Find("within")->AsNumber(), 2.5);
+}
+
+TEST_F(ArgumentFieldsTest, OnlyAQueryThatNeedsNobodyElseIsOffered)
+{
+    Nodes = Properties->Nodes();
+    const PropertyNode* query = Within(Nodes, "$.data.pitch_follows.query");
+    ASSERT_NE(query, nullptr);
+    EXPECT_EQ(query->Descriptor.Choices, (std::vector<std::string>{ "attribute.fraction", "attribute.value", "test.count" }));
 }

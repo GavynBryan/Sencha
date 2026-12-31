@@ -10,19 +10,23 @@
 
 namespace
 {
-DataFieldSchema* ArgumentsIn(DataFieldSchema& record)
+// What the arguments of `record` are while it holds `value`, when it has any left open and they are known.
+std::optional<std::vector<DataFieldSchema>> FieldsOfArguments(const DataFieldSchema& record, const JsonValue& value,
+                                                              const MeasuredNames& names)
 {
-    const auto found = std::ranges::find(record.Children, "arguments", &DataFieldSchema::Key);
-    return found != record.Children.end() && found->OpenMembers ? &*found : nullptr;
+    const DataFieldSchema* arguments = record.Kind == DataFieldKind::Record ? FindChild(record, kArgumentsKey) : nullptr;
+    return arguments != nullptr && arguments->OpenMembers ? names.ArgumentsOf(record, value) : std::nullopt;
+}
+
+void SetArgumentFields(DataFieldSchema& record, std::vector<DataFieldSchema> fields)
+{
+    std::ranges::find(record.Children, kArgumentsKey, &DataFieldSchema::Key)->Children = std::move(fields);
 }
 
 void DescribeArguments(DataFieldSchema& record, const JsonValue& value, const MeasuredNames& names)
 {
-    DataFieldSchema* arguments = record.Kind == DataFieldKind::Record ? ArgumentsIn(record) : nullptr;
-    if (arguments == nullptr)
-        return;
-    if (std::optional<std::vector<DataFieldSchema>> taken = names.ArgumentsOf(record, value))
-        arguments->Children = std::move(*taken);
+    if (std::optional<std::vector<DataFieldSchema>> fields = FieldsOfArguments(record, value, names))
+        SetArgumentFields(record, std::move(*fields));
 }
 
 DataFieldSchema& Unwrapped(DataFieldSchema& field)
@@ -54,10 +58,14 @@ Place Follow(const Place& from, const DataPathStep& step)
 }
 } // namespace
 
-DataFieldSchema WithArgumentFields(const DataFieldSchema& record, const JsonValue& value, const MeasuredNames& names)
+std::optional<DataFieldSchema> WithArgumentFields(const DataFieldSchema& record, const JsonValue& value,
+                                                  const MeasuredNames& names)
 {
+    std::optional<std::vector<DataFieldSchema>> fields = FieldsOfArguments(record, value, names);
+    if (!fields)
+        return std::nullopt;
     DataFieldSchema described = record;
-    DescribeArguments(described, value, names);
+    SetArgumentFields(described, std::move(*fields));
     return described;
 }
 

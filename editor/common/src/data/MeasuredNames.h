@@ -36,6 +36,8 @@ public:
                                                                           const JsonValue& rule) const;
 
 private:
+    // Null when `catalog` does not name queries, or there is no such one.
+    [[nodiscard]] const AuthoredQueryDefinition* QueryNamed(std::string_view catalog, std::string_view name) const;
     [[nodiscard]] std::vector<std::string> List(std::string_view catalog) const;
 
     const CandidateCatalogs& Candidates;

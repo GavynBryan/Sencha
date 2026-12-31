@@ -122,7 +122,7 @@ namespace candidate_operation
                                  "side of the call allocates nothing with non-string constants; the game's "
                                  "implementation is its own.";
         definition.Arguments = Record({});
-        definition.Arguments.Children = MakeAuthoredQuestionFields();
+        definition.Arguments.Children = MakeAuthoredQuestionFields(kMeasurableQueryNames);
         definition.Arguments.Children.push_back(
             MakeDataField(DataFieldKind::String, "entity_argument", "Entity argument",
                           "The query's Entity argument that receives the candidate."));

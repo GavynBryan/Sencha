@@ -29,29 +29,31 @@ std::optional<float> SoundPitchQuestions::ShareFor(const World& world, DataAsset
     Question& question = QuestionOf(world, sound, follow);
     if (!question.Call)
         return std::nullopt;
-    const AuthoredQueryStatus status = AskFor(*question.Call, asker, *Queries, Arguments, Answer);
+    const AuthoredQueryStatus status = AskFor(*question.Call, asker, *Queries, question.Arguments, Answer);
     double number = 0.0;
     if (status == AuthoredQueryStatus::Value && Answer.TryGetNumber(number))
         return follow.ShareAt(static_cast<float>(number));
-    if (status == AuthoredQueryStatus::Stale)
-        Questions.erase(sound);
+    if (status == AuthoredQueryStatus::InvalidArguments)
+        Report(question, sound, std::format("'{}' refuses what it is given", follow.Question.Query));
     else if (status != AuthoredQueryStatus::Unavailable && status != AuthoredQueryStatus::NotYetKnown)
-        Report(question, sound, std::format("'{}' cannot be asked with what it is given", follow.Question.Query));
+        Report(question, sound, std::format("nothing here answers '{}'", follow.Question.Query));
     return std::nullopt;
 }
 
 SoundPitchQuestions::Question& SoundPitchQuestions::QuestionOf(const World& world, DataAssetHandle sound,
                                                                const SoundPitchFollow& follow)
 {
-    const std::uint64_t version = Definitions.GetReloadVersion(sound);
-    const auto [found, added] = Questions.try_emplace(sound);
-    Question& question = found->second;
-    if (!added && question.ReloadVersion == version)
+    const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
+    const CompiledFor now{ .Reload = Definitions.GetReloadVersion(sound),
+                           .Queries = CatalogStamp::Of(Queries->Registry()),
+                           .Tags = tags != nullptr ? TagVocabularyStamp::Of(*tags) : TagVocabularyStamp{} };
+    Question& question = Questions[sound];
+    if (question.For == now)
         return question;
-    question = { .ReloadVersion = version };
+    question = Question{ .For = now };
     std::vector<std::string> errors;
     AskedQueryCall call;
-    const bool compiled = CompileAskedQueryCall(Queries->Registry(), world.TryGetResource<GameplayTagRegistry>(),
+    const bool compiled = CompileAskedQueryCall(Queries->Registry(), tags,
                                                 follow.Question.Query, follow.Question.Constants, "pitch_follows", call,
                                                 errors);
     if (!compiled)

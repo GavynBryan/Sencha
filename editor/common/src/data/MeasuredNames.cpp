@@ -1,11 +1,17 @@
 #include "data/MeasuredNames.h"
 
+#include <authored/AuthoredQueryCall.h>
 #include <spatial/candidates/CandidateCatalogs.h>
 
 #include <algorithm>
 
 namespace
 {
+bool IsQueryCatalog(std::string_view catalog)
+{
+    return catalog == kMeasurableQueryNames || catalog == kMeasurableQueryNamesOfOne;
+}
+
 struct AskedName
 {
     std::string_view Catalog;
@@ -21,11 +27,6 @@ std::optional<AskedName> NameAskedBy(const DataFieldSchema& record, const JsonVa
     const JsonValue* asked = question != record.Children.end() && rule.IsObject() ? rule.Find(question->Key) : nullptr;
     return asked != nullptr && asked->IsString() ? std::optional(AskedName{ question->Reference.NamedIn, asked->AsString() })
                                                  : std::nullopt;
-}
-
-bool CanBeConstant(DataFieldKind kind)
-{
-    return kind != DataFieldKind::Entity && kind != DataFieldKind::AssetRef && kind != DataFieldKind::DataAssetRef;
 }
 
 // `argument` as a query's constants spell it: left out when it has no value, and a tag as an object that names it.
@@ -54,15 +55,21 @@ const std::vector<std::string>& MeasuredNames::In(std::string_view catalog) cons
     return listed->second;
 }
 
+const AuthoredQueryDefinition* MeasuredNames::QueryNamed(std::string_view catalog, std::string_view name) const
+{
+    return IsQueryCatalog(catalog) && Queries != nullptr ? Queries->Get(Queries->Find(name)) : nullptr;
+}
+
 std::vector<std::string> MeasuredNames::List(std::string_view catalog) const
 {
     std::vector<std::string> names;
     if (catalog == kCandidateMeasureNames)
         for (const CandidateMeasureId id : Candidates.Measures().Live())
             names.push_back(Candidates.Measures().Get(id)->Name);
-    if (catalog == kMeasurableQueryNames && Queries != nullptr)
+    if (IsQueryCatalog(catalog) && Queries != nullptr)
         for (const AuthoredQueryId id : Queries->Live())
-            if (MeasuredKindOf(Queries->Get(id)->Result.Kind))
+            if (MeasuredKindOf(Queries->Get(id)->Result.Kind)
+                && (catalog == kMeasurableQueryNames || TakesConstantsAlone(*Queries->Get(id))))
                 names.push_back(Queries->Get(id)->Name);
     std::ranges::sort(names);
     return names;
@@ -83,7 +90,7 @@ std::optional<MeasuredKind> MeasuredNames::AnswerTo(const DataFieldSchema& recor
         const JsonValue* arguments = rule.Find("arguments");
         return arguments != nullptr ? AnswerTo(measure->Arguments, *arguments) : std::nullopt;
     }
-    const AuthoredQueryDefinition* query = Queries != nullptr ? Queries->Get(Queries->Find(asked->Name)) : nullptr;
+    const AuthoredQueryDefinition* query = QueryNamed(asked->Catalog, asked->Name);
     return query != nullptr ? MeasuredKindOf(query->Result.Kind) : std::nullopt;
 }
 
@@ -98,7 +105,7 @@ std::optional<std::vector<DataFieldSchema>> MeasuredNames::ArgumentsOf(const Dat
         const CandidateMeasureDefinition* measure = Candidates.Measures().Get(Candidates.Measures().Find(asked->Name));
         return measure != nullptr ? std::optional(measure->Arguments.Children) : std::nullopt;
     }
-    const AuthoredQueryDefinition* query = Queries != nullptr ? Queries->Get(Queries->Find(asked->Name)) : nullptr;
+    const AuthoredQueryDefinition* query = QueryNamed(asked->Catalog, asked->Name);
     if (query == nullptr)
         return std::nullopt;
     std::vector<DataFieldSchema> constants;

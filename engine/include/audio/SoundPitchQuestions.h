@@ -2,6 +2,7 @@
 
 #include <assets/data/DataAssetHandle.h>
 #include <authored/AuthoredQueryCall.h>
+#include <authored/BindingDependencyStamp.h>
 #include <ecs/EntityId.h>
 
 #include <cstdint>
@@ -16,7 +17,7 @@ class World;
 struct SoundPitchFollow;
 
 // Asks what each sound's pitch follows (SoundDefinition::PitchFollows). A question is compiled once for all
-// playings of its sound, and again once the sound is reloaded. Main thread only.
+// playings of its sound, and again once the sound or what the World declares changes. Main thread only.
 class SoundPitchQuestions
 {
 public:
@@ -30,10 +31,20 @@ public:
     void ForgetUnloaded();
 
 private:
+    struct CompiledFor
+    {
+        std::uint64_t Reload = 0;
+        CatalogStamp Queries;
+        TagVocabularyStamp Tags;
+
+        bool operator==(const CompiledFor&) const = default;
+    };
+
     struct Question
     {
-        std::uint64_t ReloadVersion = 0;
+        std::optional<CompiledFor> For{};
         std::optional<AskedQueryCall> Call{};
+        AuthoredArguments Arguments{}; // kept for its storage
         bool Reported = false;
     };
 
@@ -44,6 +55,5 @@ private:
     const DataAssetCache& Definitions;
     const AuthoredQueryDispatcher* Queries;
     std::unordered_map<DataAssetHandle, Question> Questions;
-    AuthoredArguments Arguments; // kept for its storage
-    AuthoredValue Answer;
+    AuthoredValue Answer; // kept for its storage
 };
