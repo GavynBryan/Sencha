@@ -55,7 +55,8 @@ the pitch they began at. Give one that should be heard to climb a `pitch_spread`
 
 The attribute is that of the sound's target, or of the `of` that `audio.play` and `audio.loop` take, for a sound at a point.
 It needs a declared most, as `Health` has `MaxHealth`. Whatever holds not both leaves the sound at its own pitch, so
-one sound serves things that have the attribute and things that do not.
+one sound serves things that have the attribute and things that do not. A name nothing declares does the same, and the log
+says so the first time it plays.
 
 A client is sent the attributes of its own player only, so for anything else it hears the sound at its own pitch.
 

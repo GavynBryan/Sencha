@@ -305,6 +305,9 @@ void SoundPlayer::FollowDefinition(const World& world, const SoundDefinition& de
     {
         playing.PitchFoundAt = version;
         playing.PitchAttribute = PitchAttributeOf(world, definition);
+        if (definition.PitchFollows && !playing.PitchAttribute.IsValid() && !LastPlayed.contains(playing.Sound))
+            Log.Warn("'{}' follows '{}', which nothing declares as an attribute", Definitions.GetName(playing.Sound),
+                     definition.PitchFollows->Attribute);
     }
     playing.SemitonesAtMost = definition.PitchFollows ? definition.PitchFollows->Semitones : 0.0f;
     playing.HeldMixState = definition.HeldMixState.empty() ? DataAssetHandle{} : Definitions.Find(definition.HeldMixState);
