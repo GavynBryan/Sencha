@@ -5145,3 +5145,18 @@ them in it, in the tick of `seat.enter` and no longer within that call.
 
 No save, wire, scene or cooked format changes. In a save made at the wheel of a vehicle that falls another way than its
 driver did, the driver takes the vehicle's gravity on loading.
+
+## v300
+
+**A cue can be given at each of several.** A `cue` op takes `targets` in an ability's file, and is given at each entity of
+the list ([abilitykit.md](../gameplay/abilitykit.md), "A cue at each of a list"). In a pulse as well such a cue goes to the
+actor's `AbilityCueLog` and is none of `AbilityRecord::PulseCues`. `AbilityDefinition` gains `GivesCuesAtTargets`.
+
+`kAbilityCueLogCapacity` is 16 where it was 8. `AbilityCueEntry` gains `TargetName`, the target's `NetEntityId`, by which
+`AbilityCueOccurrence` matches a guess; `Target` is set for one that is not replicated too. What an owner has shown of its
+guesses moves from `AbilityPresentationState` to `AbilityPredictedCues`, and is 64 occurrences where it was 16.
+`AbilityHost` gains `NameOnTheWire`, which `ReplicationRuntime::NameOf` answers for the engine. `SightTargetPointOf`
+(`spatial/sight/SightPlacement.h`) is new: the point of an entity that whoever looks for it aims at.
+
+Formats: the net protocol goes to 30 and the replication table hash moves, since the cue log is sent as one list of its
+entries. No save, scene or cooked format changes, and an ability's file as it was reads the same.
