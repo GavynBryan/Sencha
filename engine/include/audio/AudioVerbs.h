@@ -48,7 +48,7 @@ public:
                        SENCHA_ARG("gain") SENCHA_LABEL("Gain") SENCHA_DESCRIPTION("Multiplies the sound's own gain.")
                            SENCHA_RANGE(0, 1) float gain = 1.0f,
                        SENCHA_ARG("of") SENCHA_LABEL("Of")
-                           SENCHA_DESCRIPTION("Whose attribute its pitch follows, when its sound says it follows one. "
+                           SENCHA_DESCRIPTION("Whose number its pitch follows, when its sound says it follows one. "
                                               "The target when not given.") SENCHA_OMIT_UNREPLICATED
                                std::optional<EntityId> of = std::nullopt);
 
@@ -70,7 +70,7 @@ public:
                        SENCHA_ARG("gain") SENCHA_LABEL("Gain") SENCHA_DESCRIPTION("Multiplies the sound's own gain.")
                            SENCHA_RANGE(0, 1) float gain = 1.0f,
                        SENCHA_ARG("of") SENCHA_LABEL("Of")
-                           SENCHA_DESCRIPTION("Whose attribute its pitch follows, when its sound says it follows one. "
+                           SENCHA_DESCRIPTION("Whose number its pitch follows, when its sound says it follows one. "
                                               "The target when not given.") SENCHA_OMIT_UNREPLICATED
                                std::optional<EntityId> of = std::nullopt);
     SENCHA_LEASE_RELEASE("audio.loop")

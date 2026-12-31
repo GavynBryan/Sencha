@@ -22,11 +22,11 @@ do the work and delete the entry.
 
 ## Attributes every player is sent
 
-- **What:** an attribute reaches only the client that owns the entity, so a sound whose pitch follows one (`pitch_follows`)
-  keeps its own pitch for everyone else. A tint or light a graph drives from `attribute.fraction` does reach them, as the
+- **What:** an attribute reaches only the client that owns the entity, and so does a character's velocity, so a sound whose
+  pitch follows one (`pitch_follows` with `attribute.fraction` or `physics.speed`) keeps its own pitch for everyone else. A tint or light a graph drives from `attribute.fraction` does reach them, as the
   authority sends the number.
 - **Where:** `AttributeWire` in `engine/include/attributes/AttributeSetWire.h`, whose every field is `OwnerOnly`, and
-  `SoundPlayer::FollowPitch`.
+  `KinematicState` in `engine/include/movement/components/CharacterFacts.h`.
 - **Impact:** in a joined game a regenerating door reddens for everyone, and its hum and hits climb for the host alone.
 - **Trigger:** the first networked playtest of a level with such a door, or anything else that must show an attribute of
   what a client does not own, such as an enemy's health. Let an attribute's declaration say it is sent to everyone, as

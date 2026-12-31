@@ -4,8 +4,6 @@
 #include "mix/SoundClips.h"
 
 #include <assets/data/DataAssetCache.h>
-#include <attributes/AttributeFraction.h>
-#include <attributes/AttributeRegistry.h>
 #include <audio/AudioClipCache.h>
 #include <audio/AudioService.h>
 #include <audio/SoundDefinition.h>
@@ -29,13 +27,11 @@ struct SoundPlayer::PlayingSound
     EntityId Target{};
     std::optional<Vec3d> LastPlace{};
     float Gain = 1.0f; // before distance
-    float Pitch = 1.0f; // before the actor's time and any attribute
+    float Pitch = 1.0f; // before the actor's time and what it follows
     bool OnActorTime = false;
     float ActorSpeed = 1.0f;
-    AttributeId PitchAttribute{};
-    std::optional<std::uint64_t> PitchFoundAt{}; // the definition's reload version it was looked up at
     float SemitonesAtMost = 0.0f;
-    float AttributeShare = 0.0f; // as heard now
+    float PitchShare = 0.0f; // as heard now
     EntityId Of{};
     bool Looping = false;
     bool InReach = true;
@@ -44,7 +40,7 @@ struct SoundPlayer::PlayingSound
 
     [[nodiscard]] float PitchNow() const
     {
-        return Pitch * ActorSpeed * std::exp2(SemitonesAtMost * AttributeShare / 12.0f);
+        return Pitch * ActorSpeed * std::exp2(SemitonesAtMost * PitchShare / 12.0f);
     }
 };
 
@@ -88,14 +84,6 @@ std::string_view WhyNotPlayable(const SoundVariation& variation, const SharedSou
     return {};
 }
 
-// Invalid when it follows none.
-AttributeId PitchAttributeOf(const World& world, const SoundDefinition& sound)
-{
-    const AttributeRegistry* attributes = world.TryGetResource<AttributeRegistry>();
-    return attributes != nullptr && sound.PitchFollows ? attributes->FindAttribute(sound.PitchFollows->Attribute)
-                                                       : AttributeId{};
-}
-
 float SecondsOf(const AudioClip* clip)
 {
     return clip != nullptr && clip->IsValid()
@@ -105,11 +93,12 @@ float SecondsOf(const AudioClip* clip)
 } // namespace
 
 SoundPlayer::SoundPlayer(LoggingProvider& logging, AudioService& service, const AudioClipCache& clips,
-                         const DataAssetCache& definitions)
+                         const DataAssetCache& definitions, const AuthoredQueryDispatcher* queries)
     : Log(logging.GetLogger<SoundPlayer>())
     , Service(service)
     , Clips(clips)
     , Definitions(definitions)
+    , PitchQuestions(Log, definitions, queries)
 {
 }
 
@@ -138,9 +127,9 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
     PlayingSound playing{ .Sound = sound,
                           .Target = start.Target,
                           .LastPlace = start.Point,
-                          .Of = start.AttributeHolder(),
+                          .Of = start.PitchAsker(),
                           .Looping = start.Looping };
-    FollowDefinition(world, *definition, playing);
+    FollowDefinition(*definition, playing);
     FollowTarget(world, playing);
     if (playing.Falloff && !playing.LastPlace)
         return Refuse(Definitions.GetName(sound), "it fades with distance and has no point, nor a target with a transform");
@@ -255,7 +244,7 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
     for (PlayingSound& playing : Playing)
     {
         if (const SoundDefinition* definition = DefinitionOf(playing.Sound))
-            FollowDefinition(world, *definition, playing);
+            FollowDefinition(*definition, playing);
         FollowTarget(world, playing);
     }
     // A link can bring near what is far off, and only a walk tells. So does its going.
@@ -297,28 +286,21 @@ void SoundPlayer::FollowListener(const Transform3f& listener)
     Listener = listener;
 }
 
-void SoundPlayer::FollowDefinition(const World& world, const SoundDefinition& definition, PlayingSound& playing) const
+void SoundPlayer::FollowDefinition(const SoundDefinition& definition, PlayingSound& playing) const
 {
     playing.Falloff = definition.Falloff;
     playing.OnActorTime = definition.OnActorTime;
-    if (const std::uint64_t version = Definitions.GetReloadVersion(playing.Sound); version != playing.PitchFoundAt)
-    {
-        playing.PitchFoundAt = version;
-        playing.PitchAttribute = PitchAttributeOf(world, definition);
-        if (definition.PitchFollows && !playing.PitchAttribute.IsValid() && !LastPlayed.contains(playing.Sound))
-            Log.Warn("'{}' follows '{}', which nothing declares as an attribute", Definitions.GetName(playing.Sound),
-                     definition.PitchFollows->Attribute);
-    }
     playing.SemitonesAtMost = definition.PitchFollows ? definition.PitchFollows->Semitones : 0.0f;
     playing.HeldMixState = definition.HeldMixState.empty() ? DataAssetHandle{} : Definitions.Find(definition.HeldMixState);
 }
 
-void SoundPlayer::FollowPitch(const World& world, PlayingSound& playing, float share) const
+void SoundPlayer::FollowPitch(const World& world, PlayingSound& playing, float share)
 {
-    if (!playing.PitchAttribute.IsValid())
+    const SoundDefinition* definition = DefinitionOf(playing.Sound);
+    if (definition == nullptr || !definition->PitchFollows)
         return;
-    if (const std::optional<float> held = AttributeFraction(world, playing.Of, playing.PitchAttribute))
-        playing.AttributeShare += (*held - playing.AttributeShare) * share;
+    if (const auto held = PitchQuestions.ShareFor(world, playing.Sound, *definition->PitchFollows, playing.Of))
+        playing.PitchShare += (*held - playing.PitchShare) * share;
 }
 
 void SoundPlayer::FollowTarget(const World& world, PlayingSound& playing) const
@@ -435,6 +417,7 @@ std::optional<VoiceId> SoundPlayer::VoiceToReplace(const PlayingSound& starting,
 void SoundPlayer::ForgetUnloaded()
 {
     std::erase_if(LastPlayed, [&](const auto& played) { return DefinitionOf(played.first) == nullptr; });
+    PitchQuestions.ForgetUnloaded();
 }
 
 VoiceId SoundPlayer::Refuse(std::string_view path, std::string_view reason)

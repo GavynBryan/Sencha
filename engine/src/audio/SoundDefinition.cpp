@@ -47,14 +47,26 @@ float LowestPitch(const SoundDefinition& sound)
     return PitchOffBy(sound, follows - sound.PitchSpreadSemitones);
 }
 
+float SoundPitchFollow::ShareAt(float answer) const
+{
+    return std::clamp((answer - From) / (To - From), 0.0f, 1.0f);
+}
+
+std::string SoundPitchFollow::Finish(SoundPitchFollow& follow)
+{
+    if (follow.Question.Query.empty())
+        return "a pitch that follows something names a query";
+    if (follow.From == follow.To)
+        return "a pitch that follows something has a 'to' other than its 'from'";
+    return {};
+}
+
 std::string SoundDefinition::Finish(SoundDefinition& sound)
 {
     if (sound.Variations.empty() || sound.Variations.size() > kMaxSoundVariations)
         return std::format("a sound has from 1 to {} variations", kMaxSoundVariations);
     if (TotalWeight(sound, std::nullopt) <= 0.0f)
         return "no variation has a weight above zero, so none could be picked";
-    if (sound.PitchFollows && sound.PitchFollows->Attribute.empty())
-        return "a pitch that follows an attribute names one";
     if (sound.StartsAnywhere
         && !std::ranges::all_of(sound.Variations, &std::string::empty, &SoundVariation::Start))
         return "a sound that starts anywhere in its clip has no start clip to run into it";

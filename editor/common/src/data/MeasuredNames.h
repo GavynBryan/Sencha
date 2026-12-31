@@ -30,6 +30,10 @@ public:
     [[nodiscard]] const std::vector<std::string>& In(std::string_view catalog) const;
     // What the question `rule` asks is answered with, when it asks one that is known.
     [[nodiscard]] std::optional<MeasuredKind> AnswerTo(const DataFieldSchema& record, const JsonValue& rule) const;
+    // The constants the question `rule` asks can be given, for the open record it gives them in: nothing for a
+    // question that is not known, or a record with other members of its own.
+    [[nodiscard]] std::optional<std::vector<DataFieldSchema>> ArgumentsOf(const DataFieldSchema& record,
+                                                                          const JsonValue& rule) const;
 
 private:
     [[nodiscard]] std::vector<std::string> List(std::string_view catalog) const;

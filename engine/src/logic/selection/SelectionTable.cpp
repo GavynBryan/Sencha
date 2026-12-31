@@ -25,9 +25,8 @@ namespace
             arguments.push_back(argument.Argument);
             out.Entities.push_back(argument.Entity);
         }
-        const AuthoredQueryDefinition* definition = queries->Get(queries->Find(desc.Query));
-        const std::optional<std::string_view> asker = definition != nullptr ? AskerArgumentOf(*definition) : std::nullopt;
-        if (asker && desc.Constants.Find(*asker) == nullptr && std::ranges::find(arguments, *asker) == arguments.end())
+        const std::optional<std::string_view> asker = AskerArgumentLeftOpen(*queries, desc.Query, desc.Constants);
+        if (asker && std::ranges::find(arguments, *asker) == arguments.end())
         {
             arguments.push_back(*asker);
             out.Entities.push_back(0);

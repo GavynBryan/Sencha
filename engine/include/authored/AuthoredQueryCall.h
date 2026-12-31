@@ -2,6 +2,8 @@
 
 #include <authored/AuthoredQueryId.h>
 #include <authored/AuthoredQueryRegistry.h>
+#include <authored/AuthoredQueryStatus.h>
+#include <ecs/EntityId.h>
 #include <authored/AuthoredValue.h>
 #include <core/json/JsonValue.h>
 
@@ -12,6 +14,7 @@
 #include <string_view>
 #include <vector>
 
+class AuthoredQueryDispatcher;
 class GameplayTagRegistry;
 
 // A query with its constant arguments compiled against its declaration. The
@@ -39,3 +42,22 @@ struct AuthoredQueryCall
 // The argument that takes whoever is asking when content names nobody for it: the query's first entity argument
 // that must be given. None for a query nobody asks for themselves.
 [[nodiscard]] std::optional<std::string_view> AskerArgumentOf(const AuthoredQueryDefinition& query);
+// The same, unless `constants` states it, or there is no such query.
+[[nodiscard]] std::optional<std::string_view> AskerArgumentLeftOpen(const AuthoredQueryRegistry& registry,
+                                                                    std::string_view query, const JsonValue& constants);
+
+// A query asked for one entity at a time. One with no asker argument answers every entity alike.
+struct AskedQueryCall
+{
+    AuthoredQueryCall Call;
+    std::optional<std::size_t> AskerSlot;
+};
+
+[[nodiscard]] bool CompileAskedQueryCall(const AuthoredQueryRegistry& registry, const GameplayTagRegistry* tags,
+                                         std::string_view query, const JsonValue& constants, std::string_view subject,
+                                         AskedQueryCall& out, std::vector<std::string>& errors);
+
+// `arguments` is scratch, so that asking again allocates nothing.
+[[nodiscard]] AuthoredQueryStatus AskFor(const AskedQueryCall& asked, EntityId asker,
+                                         const AuthoredQueryDispatcher& queries, AuthoredArguments& arguments,
+                                         AuthoredValue& answer);

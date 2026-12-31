@@ -2,9 +2,12 @@
 
 #include "SoundTestContent.h"
 
+#include <attributes/AttributeQueries.h>
 #include <attributes/AttributeRegistry.h>
 #include <attributes/AttributeSet.h>
 #include <audio/AudioVerbs.h>
+#include <authored/AuthoredApi.h>
+#include <authored/AuthoredQueryDispatcher.h>
 #include <time/ActorTime.h>
 #include <world/transform/TransformComponents.h>
 
@@ -29,7 +32,10 @@ protected:
         Scene.Frame();
     }
 
-    SoundWorld Scene;
+    // Answers nothing until a test declares and binds something.
+    AuthoredQueryRegistry Declared;
+    AuthoredQueryDispatcher Queries{ Declared };
+    SoundWorld Scene{ SoundTestContent::Bus("Sfx", 8), &Queries };
     SoundPlayer& Sounds = Scene.Sounds;
     World& Entities = Scene.Entities;
 };
@@ -170,7 +176,7 @@ TEST(SoundPlayer, StopsWhatItPlaysWhenItGoes)
         GTEST_SKIP() << "no audio backend";
     VoiceId voice;
     {
-        SoundPlayer passing(scene.Logging, scene.Audio, scene.Clips, scene.Definitions);
+        SoundPlayer passing(scene.Logging, scene.Audio, scene.Clips, scene.Definitions, nullptr);
         voice = passing.Play(scene.Entities, scene.AddTone("hum"), { .Looping = true });
         ASSERT_TRUE(scene.Audio.IsPlaying(voice));
     }
@@ -298,7 +304,8 @@ TEST_F(SoundPlaying, AtHalfSpeedItTakesTwiceAsLong)
 class SoundPitchFollowing : public SoundPlaying
 {
 protected:
-    static constexpr std::string_view kFollows = R"(, "pitch_follows": { "attribute": "Heat", "semitones": 36 })";
+    static constexpr std::string_view kFollows = R"(, "pitch_follows": {
+        "query": "attribute.fraction", "arguments": { "attribute": "Heat" }, "semitones": 36 })";
 
     void SetUp() override
     {
@@ -308,6 +315,10 @@ protected:
         Most = attributes.RegisterAttribute("MaxHeat");
         ASSERT_TRUE(attributes.SetBounds(Heat, { .Lower = {}, .Upper = Most }));
         Entities.RegisterComponent<AttributeSet>();
+        AuthoredQueryRegistrationScope scope(Declared, "engine");
+        DeclareAuthoredApi<AttributeQueries>(nullptr, &scope);
+        ASSERT_TRUE(scope.Commit());
+        Bound = BindAuthoredApi(nullptr, &Queries, Answers);
     }
 
     EntityId StandAtHeat(float degrees)
@@ -322,6 +333,8 @@ protected:
 
     void Warm(EntityId thing) { *Entities.TryGet<AttributeSet>(thing)->CurrentPtr(Heat) = 10.0f; }
 
+    AttributeQueries Answers{ Entities };
+    AuthoredApiBindings Bound;
     AttributeId Heat;
     AttributeId Most;
 };
@@ -339,6 +352,48 @@ TEST_F(SoundPitchFollowing, OnePlayedOnceStartsAsHighAsWhatItComesFromOrIsOf)
     EXPECT_TRUE(Scene.WaitUntilOver(ofHot));
     EXPECT_TRUE(Sounds.IsPlaying(warmedLater)) << "it keeps the pitch it began at";
     EXPECT_TRUE(Sounds.IsPlaying(withNone)) << "it has no heat to follow";
+}
+
+TEST_F(SoundPitchFollowing, ItIsAllTheWayThereAtTheEndOfTheAnswersItNames)
+{
+    const DataAssetHandle tone = Scene.AddTone("revs", R"(, "pitch_follows": { "query": "attribute.value",
+        "arguments": { "attribute": "Heat" }, "from": 2, "to": 6, "semitones": 36 })");
+    const VoiceId below = Sounds.Play(Entities, tone, { .Target = StandAtHeat(2.0f) });
+    const VoiceId past = Sounds.Play(Entities, tone, { .Target = StandAtHeat(9.0f) });
+    const VoiceId there = Sounds.Play(Entities, tone, { .Target = StandAtHeat(6.0f) });
+    EXPECT_TRUE(Scene.WaitUntilOver(there));
+    EXPECT_TRUE(Scene.WaitUntilOver(past));
+    EXPECT_TRUE(Sounds.IsPlaying(below));
+}
+
+TEST_F(SoundPitchFollowing, WhatCannotBeAskedLeavesThePitchAlone)
+{
+    const EntityId hot = StandAtHeat(10.0f);
+    const auto play = [&](std::string_view name, std::string_view question) {
+        return Sounds.Play(Entities, Scene.AddTone(name, std::format(R"(, "pitch_follows": {{ {}, "semitones": 36 }})", question)),
+                           { .Target = hot });
+    };
+    const VoiceId follows = play("follows", R"("query": "attribute.fraction", "arguments": { "attribute": "Heat" })");
+    const VoiceId misspelt = play("misspelt", R"("query": "attribute.fraction", "arguments": { "attribute": "Heta" })");
+    const VoiceId undeclared = play("undeclared", R"("query": "attribute.share", "arguments": { "attribute": "Heat" })");
+    const VoiceId unnamed = play("unnamed", R"("query": "attribute.fraction")");
+    ASSERT_TRUE(Scene.WaitUntilOver(follows));
+    for (const VoiceId voice : { misspelt, undeclared, unnamed })
+        EXPECT_TRUE(Sounds.IsPlaying(voice));
+}
+
+TEST_F(SoundPitchFollowing, ASoundReloadedAsksWhatItNowNames)
+{
+    const DataAssetHandle tone = Scene.AddTone("reloaded", R"(, "pitch_follows": { "query": "attribute.fraction",
+        "arguments": { "attribute": "MaxHeat" }, "semitones": 36 })");
+    const EntityId hot = StandAtHeat(10.0f);
+    const VoiceId before = Sounds.Play(Entities, tone, { .Target = hot });
+    ASSERT_TRUE(Scene.Definitions.ReloadInPlace("asset://sounds/reloaded.sdata", kSoundDefinitionType,
+        SoundTestContent::Compile(std::format(R"({{ "variations": [ {{ "clip": "asset://audio/reloaded.wav" }} ]{} }})",
+                                              kFollows))));
+    const VoiceId after = Sounds.Play(Entities, tone, { .Target = hot });
+    ASSERT_TRUE(Scene.WaitUntilOver(after));
+    EXPECT_TRUE(Sounds.IsPlaying(before)) << "nothing bounds MaxHeat, and one played once keeps its pitch";
 }
 
 TEST_F(SoundPitchFollowing, ALoopFollowsWhileItIsHeldAndItsEndKeepsWhereItGotTo)

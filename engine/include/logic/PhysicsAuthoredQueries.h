@@ -84,7 +84,8 @@ public:
     // With `sets`, a trace meets the local collision sets at the apertures it passes.
     PhysicsQueryOperations(const PhysicsWorld& physics, const World& entities,
                            const LocalCollisionSets* sets = nullptr)
-        : Physics(physics)
+        : Bodies(physics)
+        , Physics(physics)
         , Sets(sets)
         , Entities(entities)
     {
@@ -169,11 +170,21 @@ public:
                                "meets and what meets that; left out, it meets everything.")
             std::optional<CollisionProfileId> profile = std::nullopt) const;
 
+    SENCHA_QUERY("physics.speed")
+    SENCHA_LABEL("Speed")
+    SENCHA_PHRASE("how fast {target} is going")
+    SENCHA_CATEGORY("Physics")
+    SENCHA_DESCRIPTION("How fast a character or a physics body is going, in metres a second, whichever way. Unavailable "
+                       "for anything else.")
+    SENCHA_UNITS("m/s")
+    std::optional<float> Speed(SENCHA_ARG("target") SENCHA_LABEL("Target") EntityId target) const;
+
     [[nodiscard]] const World& AuthoredWorld() const { return Entities; }
 
 private:
     [[nodiscard]] CollisionFilter FilterOf(const std::optional<CollisionProfileId>& profile) const;
 
+    const PhysicsWorld& Bodies;
     PhysicsQueries Physics;
     const LocalCollisionSets* Sets = nullptr;
     const World& Entities;

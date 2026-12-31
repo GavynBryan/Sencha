@@ -1,6 +1,6 @@
 #include <logic/selection/SelectionTableDesc.h>
 
-#include <authored/AuthoredQueryRegistry.h>
+#include <authored/AuthoredQuestion.h>
 #include <core/json/JsonEquals.h>
 
 #include <algorithm>
@@ -76,12 +76,8 @@ bool CompileSelectionConsideration(const JsonValue& step, std::span<const std::s
 DataFieldSchema MakeSelectionConsiderationField()
 {
     DataFieldSchema consideration = MakeDataField(DataFieldKind::Record, "consideration", "Consideration");
-    DataFieldSchema query = MakeDataField(DataFieldKind::String, "query", "Query",
-                                          "What is asked: an authored query that answers a number or a yes or no.");
-    query.Reference.NamedIn = kMeasurableQueryNames;
-    consideration.Children.push_back(std::move(query));
+    consideration.Children = MakeAuthoredQuestionFields();
     consideration.Children.push_back(OpenRecord("entities", "Entity arguments"));
-    consideration.Children.push_back(OpenRecord("arguments", "Constant arguments"));
     for (DataFieldSchema& field : MakeConsiderationRuleFields("Score an unmeasured value instead of disqualifying the option."))
         consideration.Children.push_back(std::move(field));
     return consideration;

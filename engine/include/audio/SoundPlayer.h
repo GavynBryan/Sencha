@@ -3,6 +3,7 @@
 #include <assets/data/DataAssetHandle.h>
 #include <audio/AudioVoice.h>
 #include <audio/ListenerRoom.h>
+#include <audio/SoundPitchQuestions.h>
 #include <core/logging/RepeatedFailureLog.h>
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/Transform3d.h>
@@ -19,6 +20,7 @@
 
 class AudioClipCache;
 class AudioService;
+class AuthoredQueryDispatcher;
 class DataAssetCache;
 class Logger;
 class LoggingProvider;
@@ -32,9 +34,9 @@ struct SoundStart
     bool Looping = false;
     EntityId Target{};            // followed while it has a transform
     std::optional<Vec3d> Point{}; // where it is when it has no target to follow
-    EntityId Of{};                // whose attribute its pitch follows; the target when not given
+    EntityId Of{};                // whose number its pitch follows; the target when not given
 
-    [[nodiscard]] EntityId AttributeHolder() const { return Of.IsValid() ? Of : Target; }
+    [[nodiscard]] EntityId PitchAsker() const { return Of.IsValid() ? Of : Target; }
 };
 
 // Plays sounds as their definitions say, and keeps each one where it belongs, muffled by what is in
@@ -45,9 +47,9 @@ public:
     // How many sounds a frame are asked again what is in their way. The rest go by their last answer.
     static constexpr std::size_t kMostAskedAgain = 16;
 
-    // Everything given outlives it.
+    // Everything given outlives it. `queries` answers what a pitch follows, and may be null (SoundPitchQuestions).
     SoundPlayer(LoggingProvider& logging, AudioService& service, const AudioClipCache& clips,
-                const DataAssetCache& definitions);
+                const DataAssetCache& definitions, const AuthoredQueryDispatcher* queries);
     ~SoundPlayer(); // stops what it plays
 
     SoundPlayer(const SoundPlayer&) = delete;
@@ -90,11 +92,11 @@ private:
     [[nodiscard]] const SoundDefinition* DefinitionOf(DataAssetHandle sound) const;
     void FollowListener(const Transform3f& listener);
     // Again each frame, so a change made while the game runs is heard at once.
-    void FollowDefinition(const World& world, const SoundDefinition& definition, PlayingSound& playing) const;
+    void FollowDefinition(const SoundDefinition& definition, PlayingSound& playing) const;
     // Its target's place, and the speed of its time. A target that has gone leaves both as they were.
     void FollowTarget(const World& world, PlayingSound& playing) const;
-    // Moves its pitch `share` of the way to where the attribute it follows has it. Whatever has none leaves it as it was.
-    void FollowPitch(const World& world, PlayingSound& playing, float share) const;
+    // Moves its pitch `share` of the way to where what it follows has it. No answer leaves it as it was.
+    void FollowPitch(const World& world, PlayingSound& playing, float share);
     // How loud it would be with nothing in the way, before its own gain.
     [[nodiscard]] float ClearGainOf(const PlayingSound& playing) const;
     // Whether it has a place, near enough to hear with nothing in the way.
@@ -118,6 +120,7 @@ private:
     const AudioClipCache& Clips;
     const DataAssetCache& Definitions;
 
+    SoundPitchQuestions PitchQuestions;
     std::vector<PlayingSound> Playing; // oldest first
     std::unordered_map<DataAssetHandle, SoundHistory> LastPlayed;
     std::optional<Transform3f> Listener;
