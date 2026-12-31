@@ -102,8 +102,8 @@ A character stands, falls, walks, looks, aims and is drawn by it, on a wall as o
 (`docs/gameplay/projectiles.md`, "Which way it falls"), and particles fall the way what gives them off does
 (`docs/particles/runtime.md`, "Which way they fall"). A rigid body falls by its root's ("A body's own gravity").
 What a character carries is held about its up and falls its way from then on (`docs/gameplay/carrying.md`, "Whose gravity"),
-and so does what it drops from its inventory and what is spawned at it. Seats and whoever rides a vehicle through a link do
-not go by it yet (`docs/deferred.md`, "Things that fall the World's way beside someone who does not").
+and so does what it drops from its inventory and what is spawned at it. Whoever sits in a vehicle is given the vehicle's
+(`docs/gameplay/seats.md`, "Whose gravity").
 
 - **Which to ask.** `WorldGravityOf(world)` for something with no way down of its own, such as water
   or a room. `GravityOf(world, entity)` for anything that falls or stands, and `UpOf(world, entity)` where only
