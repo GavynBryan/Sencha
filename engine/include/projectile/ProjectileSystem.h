@@ -243,7 +243,6 @@ private:
         const FixedSimTime& Now;
     };
 
-    // Where a tick's flight left a projectile.
     // The last thing that stopped or was passed by a ray of a front this tick.
     struct FrontStop
     {
@@ -255,6 +254,7 @@ private:
     // Ignored entities one tick's path may pass; a path crossing more flies on.
     static constexpr std::size_t kMostPassedPerTick = 8;
 
+    // Where a tick's flight left a projectile.
     struct Flown
     {
         Vec3d Position = Vec3d::Zero();
@@ -270,6 +270,8 @@ private:
     bool Adopt(EntityId projectile, std::uint64_t tick);
     void Fly(EntityId projectile, const FixedSimTime& now, const Gravity& worldGravity);
     // One tick along `direction`. Neither answers for a projectile that a strike of its own removed.
+    // Its time ran out at `at`.
+    void EndPath(const Flight& flight, ProjectileMotion& state, const Vec3d& at, const Vec3d& back);
     std::optional<Flown> FlyPath(const Flight& flight, ProjectileMotion& state, const Vec3d& start,
                                  const Vec3d& direction, float length);
     std::optional<Flown> FlyFront(const Flight& flight, ProjectileMotion& state, const Vec3d& start,

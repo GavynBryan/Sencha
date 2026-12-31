@@ -75,8 +75,8 @@ Add `Footfalls` to a character and name its cues. Any may be left out.
 | `least_land_speed` | Metres per second into the ground below which coming down is no landing. | 2 |
 | `full_land_speed` | Metres per second into the ground at which a landing's `strength` is 1. | 12 |
 | `hard_land_cue` | Presented in place of `land_cue` when it lands hard. | every landing is `land_cue` |
-| `jump_cue` | Presented where it jumps from. A jump an action overrode is none. | jumps are not presented |
 | `hard_land_speed` | Metres per second into the ground from which a landing is hard. | 8 |
+| `jump_cue` | Presented where it jumps from. A jump an action overrode is none. | jumps are not presented |
 
 Less than a tenth of a second off the ground is never a landing, whatever the speed, so running over a bump is not. In ordinary
 gravity a fall of one metre lands at about 4.4 metres per second, two at 6.3 and four at 8.9.

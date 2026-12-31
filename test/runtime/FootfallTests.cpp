@@ -130,6 +130,15 @@ TEST(Footfall, AJumpBeforeItHasBeenSeenToStandIsNotNoted)
     EXPECT_TRUE(walker.Tick({}).empty()) << "as on the first tick after a load";
 }
 
+TEST(Footfall, AJumpIsNotedOnceThoughNothingStepsTheCharacterAfter)
+{
+    Walker walker;
+    (void)walker.Tick(OnGround());
+    NoteJumped(walker.Entities, walker.Character, true);
+    EXPECT_EQ(walker.Tick({}).size(), 1u);
+    EXPECT_TRUE(walker.Tick({}).empty());
+}
+
 TEST(Footfall, AJumpIsNotedOnceWhereItPushedOff)
 {
     Walker walker;

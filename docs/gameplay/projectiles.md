@@ -166,7 +166,9 @@ out level from where it was launched, each sweeping the projectile's sphere, the
 - **What it looks like is drawn at its full size.** The root's scale runs from almost nothing to 1 over its lifetime, so
   author its children as they are to look at the end of it, `speed` times `lifetime` metres from the root. The whole
   of it is drawn, the part a wall has stopped too.
-- **It splashes** where the last of it was stopped.
+- **Raise `max_hits`.** At its default of 1 the whole front ends at the first entity it strikes.
+- **It splashes** where the last of it was stopped, or, with
+  `splash_on_expire`, at the end of its path if nothing stopped its middle ray.
 - **It flies straight.** One with a `gravity_scale`, or wider than 90 degrees either side, is not launched.
 - **Through a link** its middle ray takes it, and it spreads again from the other opening from the next tick. The other
   rays stop at an opening.

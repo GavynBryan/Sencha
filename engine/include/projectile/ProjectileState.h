@@ -17,6 +17,7 @@ class World;
 // The rays a spreading projectile's front is swept along, the middle one its path.
 inline constexpr std::uint32_t kProjectileFrontRays = 31;
 inline constexpr std::uint32_t kWholeProjectileFront = (1u << kProjectileFrontRays) - 1;
+inline constexpr std::uint32_t kMiddleOfProjectileFront = 1u << (kProjectileFrontRays / 2);
 
 // Entities one projectile may strike in its life, directly or by splash.
 inline constexpr std::size_t kProjectileMaxHits = 16;

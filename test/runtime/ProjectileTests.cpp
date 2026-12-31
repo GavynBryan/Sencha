@@ -686,6 +686,29 @@ TEST_F(ProjectileFixture, AFrontsSplashIsWhereItWasStopped)
     EXPECT_NEAR(Position(front).X, 2.8f, 0.2f) << "not on past the wall";
 }
 
+TEST_F(ProjectileFixture, AFrontWhoseMiddleWasStoppedSplashesNothingBehindWhatStoppedIt)
+{
+    Bolt([](Projectile& p) {
+        p.FrontHalfAngle = 60.0f;
+        p.Lifetime = 0.5f;
+        p.SplashRadius = 1.5f;
+        p.SplashEffect = "asset://effects/burn.sdata";
+        p.SplashOnExpire = true;
+    });
+    (void)Box(Vec3d(2.0f, 0.0f, 0.0f), Vec3d(0.2f, 1.0f, 1.0f), false);
+    const EntityId behind = Box(Vec3d(5.0f, 0.0f, 0.0f), Vec3d(0.2f, 0.2f, 0.2f));
+    const EntityId front = Launch();
+    Ticks(8);
+    EXPECT_FALSE(Flying(front));
+    EXPECT_FLOAT_EQ(HealthOf(behind), 100.0f);
+}
+
+TEST_F(ProjectileFixture, AFrontIsSmallFromTheMomentItIsLaunched)
+{
+    Bolt([](Projectile& p) { p.FrontHalfAngle = 45.0f; });
+    EXPECT_LT(WorldState.TryGet<LocalTransform>(Launch())->Value.Scale.X, 0.01f);
+}
+
 TEST_F(ProjectileFixture, AFrontFliesStraightOrIsNotLaunched)
 {
     ProjectileLaunchResult result{};

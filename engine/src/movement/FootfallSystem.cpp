@@ -14,6 +14,7 @@ FootfallState After(const FootfallState& before, const SupportState& support, fl
     if (support.Kind == SupportKind::Stable)
         return { .Stood = true, .Point = support.ContactPoint, .Normal = support.Normal, .SurfaceKind = support.SurfaceKind };
     FootfallState after = before;
+    after.Jumped = false;
     after.SecondsOffGround += ownSeconds;
     return after;
 }

@@ -124,6 +124,7 @@ bool ProjectileSystem::MeetWithRay(const Flight& flight, ProjectileMotion& state
                                    FrontStop& last)
 {
     const Projectile& authored = flight.Definition.Definition;
+    const bool passes = Carries(contact.Entity, authored.PassesThrough);
     const bool ofTheLevel = contact.Level && !contact.Entity.IsValid();
     // The level is met by many rays in one tick, and shown it once.
     if (!HasStruck(state, contact.Entity) && !(ofTheLevel && last.LevelShown))
@@ -131,6 +132,6 @@ bool ProjectileSystem::MeetWithRay(const Flight& flight, ProjectileMotion& state
     last.Normal = contact.Normal;
     last.Kind = contact.Level ? ProjectileStopKind::Level : ProjectileStopKind::Struck;
     last.LevelShown = last.LevelShown || ofTheLevel;
-    return Carries(contact.Entity, authored.PassesThrough) && state.HitCount < authored.MaxHits
+    return passes && state.HitCount < authored.MaxHits
         && Entities->IsAlive(flight.Projectile);
 }

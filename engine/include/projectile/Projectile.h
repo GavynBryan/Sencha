@@ -51,7 +51,8 @@ Projectile
     SENCHA_FIELD("max_hits")
     SENCHA_LABEL("Most hits")
     SENCHA_TOOLTIP("How many entities it may strike before it stops, at most 16. Only entities carrying the "
-                   "pass-through tag let it go on; anything else stops it whatever this is.")
+                   "pass-through tag let it go on; anything else stops it whatever this is, or the part of a front that met "
+                   "it.")
     std::uint32_t MaxHits = 1;
 
     SENCHA_FIELD("passes_through")

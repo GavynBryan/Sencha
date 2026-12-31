@@ -58,7 +58,7 @@ All movement systems run in the `FixedLogic` phase; the motor runs in the
 | 9 | `MotionCompositionSystem` | Composes the single `MotionRequest`; clears the channel mailboxes. |
 | 10 | `CharacterControllerSystem` → `CharacterMoverPool::Drive` (Physics phase) | Collide-and-slide against the request; writes back `LocalTransform`, achieved `KinematicState`, and the new `SupportState`. |
 | 11 | `StrideCycleSystem` (PostFixed phase) | Counts the `StrideCycle` of each character that carries one, from the ground the tick covered. |
-| 12 | `FootfallSystem` (PostFixed phase) | Notes the steps and landings of each character with `Footfalls`; see "Footfalls". |
+| 12 | `FootfallSystem` (PostFixed phase) | Notes the steps, landings and jumps of each character with `Footfalls`; see "Footfalls". |
 
 Facts therefore describe the *previous* step: locomotion at tick N reads the
 support and velocity the motor produced at tick N-1. That one-tick latency is
@@ -82,7 +82,7 @@ Components (all POD, `engine/include/movement/MovementComponents.h`):
 | `MotionAxisOverride` | action producers via `MotionComposition.h` helpers | composition | One-tick mailbox; planar/up channels, first-write-wins, forced variants replace. |
 | `MotionImpulse` | `AddMotionImpulse` | composition | One-tick additive velocity (knockback, explosions). |
 | `StrideCycle` | `StrideCycleSystem` only | camera bob, rigs, anything keyed to footfalls | How far through its stride a character is (0 to 1, a step with each foot, then wraps), counted by distance over the ground it stands on at the tick's resolved `stride_length`, and the speed across that ground. Opt-in: a character carries one only when its content says so (`"StrideCycle": {}` in a prefab), so a crowd of characters nobody watches from inside pays nothing. A neutral component (`components/StrideCycle.h`) so cameras and animation read it without depending on movement. In the air, or with a stride length of zero (the default), it holds its place and reports no ground speed. Never replicated: each machine counts what it sees, so a client's replay does not count a stride twice. |
-| `Footfalls` | authored | `FootfallSystem`, `FootfallCueSystem` | Asks for a character's steps and landings to be noted, and names the cues they are presented with. Brings a `StrideCycle` and the `FootfallState` the system keeps. |
+| `Footfalls` | authored | `FootfallSystem`, `FootfallCueSystem` | Asks for a character's steps, landings and jumps to be noted, and names the cues they are presented with. Brings a `StrideCycle` and the `FootfallState` the system keeps. |
 | `MotionRequest` | `MotionCompositionSystem` only (a dilated character's step writes its last step's) | `CharacterMoverPool`, path followers | The single composed motor request. `PlanarOverridden` records that an action, root motion or held motion replaced locomotion's planar velocity. |
 | `ModeTransitionRequest` | `RequestLocomotionMode` | transition system | The arbitrated transition mailbox. |
 | mode session components (`ClingSession`, …) | mode registry hooks | that mode's systems | Added on entry, removed on exit; see Modes. |
@@ -384,8 +384,8 @@ owns the character, so ticks replayed after a correction start with the right gr
 
 ### Footfalls
 
-`FootfallSystem` fills the World's `FootfallLog` (`movement/FootfallLog.h`) with each time a foot met the ground in the tick:
-who, a step or a landing, how fast, where, and what the ground is made of. A game reads it to decide what a landing means,
+`FootfallSystem` fills the World's `FootfallLog` (`movement/FootfallLog.h`) with each time a foot met or pushed off the ground in the tick:
+who, a step, a landing or a jump, how fast, where, and what the ground is made of. A game reads it to decide what a landing means,
 such as damage or a noise enemies hear. It is cleared and filled at the end of each tick, so fixed logic, which runs before that, reads the previous tick's.
 
 - A step is the stride passing its start or its half way while on stable ground.
@@ -393,6 +393,9 @@ such as damage or a noise enemies hear. It is cleared and filled at the end of e
   run over is not. Its speed is `SupportState`'s `ArrivalSpeed`: how fast the character and the ground closed along the
   ground's normal, as the sweep that met the ground was asked to move. A lift falling as fast as the character is met at no
   speed, so it is not landed on. A step on the same tick is not noted.
+- A jump is one that took the character's up axis, noted where it last stood, in place of a step or landing on the same tick.
+  Whatever steps a character says each tick whether it jumped (`NoteJumped`); one that has not been seen to stand since it
+  was made or loaded notes none.
 
 The tenth of a second and both speeds are in the character's own time, so a slowed character lands as hard as it would have and steps as hard, less
 often.

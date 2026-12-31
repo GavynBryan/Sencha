@@ -99,11 +99,18 @@ bool FrontCanFly(const Projectile& p)
     return p.FrontHalfAngle == 0.0f || (p.FrontHalfAngle > 0.0f && p.FrontHalfAngle <= 90.0f && p.GravityScale == 0.0f);
 }
 
-// How much of the way a front spreads in its lifetime it has come. Never none, which has no inverse.
-float ShareSpread(const Projectile& authored, const ProjectileMotion& motion)
+// A front's root stands at how much of the way it spreads in its lifetime it has come. Never at none, which has no inverse.
+void ScaleToSpread(const Projectile& authored, const ProjectileMotion& motion, Transform3f& root)
 {
     constexpr float kLeast = 1.0e-3f;
-    return std::max(motion.Spread / (authored.Speed * authored.Lifetime), kLeast);
+    if (authored.FrontHalfAngle > 0.0f)
+        root.Scale = Vec3d::One() * std::max(motion.Spread / (authored.Speed * authored.Lifetime), kLeast);
+}
+
+// Past what stopped a front's middle, the end of its path may be behind a wall.
+bool ReachesTheEndOfItsPath(const Projectile& authored, const ProjectileMotion& motion)
+{
+    return authored.FrontHalfAngle == 0.0f || (motion.OpenRays & kMiddleOfProjectileFront) != 0;
 }
 
 // A position that reads as behind the exit would send the next tick into the wall the exit is set on.
@@ -296,6 +303,7 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
     const AimAngles heading = AimAlong(directionInFrame);
     PlaceSpawnedRoot(world, root, start.Origin,
                      FrameToWorld(frame, Quatf::FromPitchYawRoll(heading.Pitch, heading.Yaw, 0.0f)));
+    ScaleToSpread(definition.Definition, {}, world.TryGet<LocalTransform>(root)->Value);
     SeedZoneTraversal(world, root, start.Origin);
     RecordZoneShotStartsIn(world, root, start);
     // Every machine draws it: the prefab names its body, and the root alone
@@ -446,9 +454,8 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now, const G
     if (!ended && state.Remaining <= kSpentLifetime)
     {
         ended = true;
-        if (authored.SplashOnExpire)
-            Splash(state, definition, instigator, position, -flown->Direction, now);
-        Cue(instigator, projectile, definition.Definition.ImpactCue, position, -flown->Direction, EntityId{}, now.TickIndex);
+        if (ReachesTheEndOfItsPath(authored, state))
+            EndPath(flying, state, position, -flown->Direction);
     }
 
     if (!world.IsAlive(projectile))
@@ -460,8 +467,7 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now, const G
     position = KeptInFrontOfExit(world, flown->Crossed, position);
     *motion = state;
     local->Value.Position = position;
-    if (spreads)
-        local->Value.Scale = Vec3d::One() * ShareSpread(authored, state);
+    ScaleToSpread(authored, state, local->Value);
     if (state.Velocity.SqrMagnitude() > 1.0e-10f)
         local->Value.Rotation = TurnFacingToward(local->Value.Rotation, state.Velocity.Normalized());
     if (ended)
@@ -470,6 +476,14 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now, const G
             ProjectileStop{ .Projectile = projectile, .Kind = flown->Stop, .Point = position, .Normal = flown->EndNormal });
         End(projectile, now.TickIndex);
     }
+}
+
+void ProjectileSystem::EndPath(const Flight& flight, ProjectileMotion& state, const Vec3d& at, const Vec3d& back)
+{
+    if (flight.Definition.Definition.SplashOnExpire)
+        Splash(state, flight.Definition, flight.Instigator, at, back, flight.Now);
+    Cue(flight.Instigator, flight.Projectile, flight.Definition.Definition.ImpactCue, at, back, EntityId{},
+        flight.Now.TickIndex);
 }
 
 std::optional<ProjectileSystem::Flown> ProjectileSystem::FlyPath(const Flight& flight, ProjectileMotion& state,
