@@ -16,7 +16,7 @@ public:
     [[nodiscard]] std::string_view GetDisplayName() const override { return "Chain"; }
     [[nodiscard]] IconId GetIcon() const override { return IconId::Chain; }
     [[nodiscard]] Shortcut GetShortcut() const override;
-    [[nodiscard]] bool UsesTransformGizmo() const override { return false; }
+    [[nodiscard]] ToolGizmo Gizmo() const override { return ToolGizmo::None; }
     [[nodiscard]] std::span<const ResourceRole> Resources() const override;
 
     void OnDeactivate(ToolContext& ctx) override;

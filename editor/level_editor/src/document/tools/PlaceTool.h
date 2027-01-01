@@ -20,7 +20,7 @@ public:
     [[nodiscard]] std::string_view GetDisplayName() const override { return "Entity"; }
     [[nodiscard]] IconId GetIcon() const override { return IconId::Pawn; }
     [[nodiscard]] Shortcut GetShortcut() const override;
-    [[nodiscard]] bool UsesTransformGizmo() const override { return false; }
+    [[nodiscard]] ToolGizmo Gizmo() const override { return ToolGizmo::None; }
     [[nodiscard]] std::span<const ResourceRole> Resources() const override;
     [[nodiscard]] std::span<const Variant> GetVariants() const override;
     [[nodiscard]] int GetActiveVariant(const ToolContext& ctx) const override;

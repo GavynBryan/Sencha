@@ -1,20 +1,25 @@
 #include "authoring/SplineEditorAdapter.h"
 
+#include "EditorTheme.h"
+#include "authoring/AffordanceStrokes.h"
+#include "authoring/EntityValueTransaction.h"
 #include "commands/CommandStack.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/SplineAuthoring.h"
 #include "document/commands/ValueCommand.h"
 #include "properties/PropertyMoveVerbs.h"
 #include "properties/PropertyTree.h"
 #include "properties/SettingProperties.h"
 
 #include <ecs/World.h>
+#include <math/Angle.h>
+#include <math/Quat.h>
 #include <spline/Spline.h>
 
 #include <cstddef>
 #include <format>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -26,24 +31,10 @@ constexpr std::string_view kClosed = "closed";
 constexpr std::string_view kPoints = "points";
 constexpr std::string_view kPoint = "points.";
 constexpr double kRollStep = 5.0; // degrees
-constexpr Vec3d kFirstStretch{ 0.0f, 0.0f, -2.0f };
-
-struct SplineForm
-{
-    std::vector<SplineKnot> Knots;
-    bool Closed = false;
-
-    bool operator==(const SplineForm&) const = default;
-};
-
-std::optional<SplineForm> SplineOn(const World& world, EntityId entity)
-{
-    const Spline* spline = world.TryGetIfRegistered<Spline>(entity);
-    if (spline == nullptr)
-        return std::nullopt;
-    const std::span<const SplineKnot> knots = SplineKnotsOf(world, entity);
-    return SplineForm{ .Knots = { knots.begin(), knots.end() }, .Closed = spline->Closed };
-}
+constexpr float kPointPixels = 8.0f;
+constexpr float kHandlePixels = 5.0f;
+constexpr float kRollReachDp = 44.0f;
+constexpr double kArrowLength = 0.5; // metres
 
 PropertyNode PointRow(const SplineKnot& knot, std::size_t index, std::size_t count)
 {
@@ -61,15 +52,6 @@ PropertyNode PointRow(const SplineKnot& knot, std::size_t index, std::size_t cou
     AppendMoveVerbs(row.Descriptor.Verbs, index, count);
     row.Descriptor.Verbs.push_back({ .Id = "remove", .Label = "Remove point", .Removes = true });
     return row;
-}
-
-// On from the last, as far as the last is from the one before.
-SplineKnot PointAfter(std::span<const SplineKnot> knots)
-{
-    if (knots.empty())
-        return {};
-    const Vec3d stretch = knots.size() > 1 ? knots.back().Position - knots[knots.size() - 2].Position : kFirstStretch;
-    return { .Position = knots.back().Position + stretch };
 }
 
 PropertyEditResult SetPoint(SplineKnot& knot, std::string_view field, std::string_view value)
@@ -110,15 +92,130 @@ PropertyEditResult ActOnPoint(std::vector<SplineKnot>& knots, std::size_t index,
     return PropertyEditResult::Applied;
 }
 
+// One past what a curve can be made through stays where it was.
+SplineForm KeptWithinReach(const SplineForm& before, SplineForm after)
+{
+    return IsWithinReach(after) ? std::move(after) : before;
+}
+
+PointEditTarget GripTarget(const EditorComponentContext& context, const SplineForm& spline, const SplineGrip& grip)
+{
+    PointEditTarget target{ .World = context.Transform.TransformPoint(SplineGripPlace(spline, grip)),
+                            .Pixels = grip.Part == SplineGripPart::Point ? kPointPixels : kHandlePixels,
+                            .BeginEdit = [context, spline, grip] {
+                                const auto drag = [toWorld = context.Transform, grip](const SplineForm& before,
+                                                                                      const DraggedPoint& dragged) {
+                                    return KeptWithinReach(before,
+                                                           WithGripAt(before, grip, toWorld.InverseTransformPoint(dragged.Place),
+                                                                      dragged.Alone));
+                                };
+                                return std::make_unique<EntityValueTransaction<DraggedPoint, SplineForm>>(context, spline, drag,
+                                                                                                          WriteSplineForm);
+                            },
+                            .Remove = {} };
+    if (grip.Part == SplineGripPart::Point)
+        target.Remove = [context, spline, knot = grip.Knot] {
+            context.Commands.Execute(MakeEntityValueCommand(context.Entity, spline, WithoutPoint(spline, knot),
+                                                            WriteSplineForm, context.Document));
+        };
+    return target;
+}
+
+void DrawPath(const EditorComponentContext& context, const SplineForm& spline, const Vec4& colour,
+              ViewportAffordanceOutput& output)
+{
+    for (std::size_t stretch = 0; stretch < SplineStretchCount(spline); ++stretch)
+    {
+        auto places = SplineStretchLines(SplineStretchAt(spline, stretch));
+        for (Vec3d& place : places)
+            place = context.Transform.TransformPoint(place);
+        for (std::size_t i = 1; i < places.size(); ++i)
+        {
+            AppendLine(output, places[i - 1], places[i], colour, 2.0f);
+            output.PickLines.push_back({ context.Entity, places[i - 1], places[i] });
+        }
+    }
+}
+
+// Which way it goes, and which way up it is there, halfway along.
+void DrawWay(const Transform3f& toWorld, const CubicSpline& curve, const Vec4& colour, ViewportAffordanceOutput& output)
+{
+    if (curve.Length() <= 0.0)
+        return;
+    const SplinePoint middle = curve.At(curve.Length() * 0.5);
+    const Vec3d tip = toWorld.TransformPoint(middle.Position);
+    const Vec3d way = toWorld.TransformVector(middle.Direction);
+    AppendArrow(output, tip - way * static_cast<float>(kArrowLength), tip,
+                toWorld.TransformVector(middle.Direction.Cross(middle.Up)), colour);
+}
+
+ValueHandle RollHandle(const EditorComponentContext& context, const SplineForm& spline, const CubicSpline& curve,
+                       std::size_t knot)
+{
+    const SplinePoint at = curve.At(curve.DistanceOfKnot(knot));
+    const float roll = spline.Knots[knot].RollDegrees;
+    const Vec3d level = Quatf::FromAxisAngle(at.Direction, -ToRadians(roll)).RotateVector(at.Up);
+    return { .Key = std::format("{}{}.roll", kPoint, knot),
+             .Label = "Roll",
+             .Shape = TurnDial{ .Centre = context.Transform.TransformPoint(at.Position),
+                                .Axis = context.Transform.Rotation.RotateVector(at.Direction),
+                                .Zero = context.Transform.Rotation.RotateVector(level),
+                                .Value = roll,
+                                .ReachDp = kRollReachDp },
+             .BeginEdit = [context, spline, knot] {
+                 const auto turn = [knot](const SplineForm& before, float degrees) {
+                     SplineForm after = before;
+                     after.Knots[knot].RollDegrees = degrees;
+                     return KeptWithinReach(before, std::move(after));
+                 };
+                 return std::make_unique<EntityValueTransaction<float, SplineForm>>(context, spline, turn, WriteSplineForm);
+             } };
+}
+
 class SplineEditorAdapter final : public IEditorComponentAdapter
 {
 public:
     ComponentTypeId Type() const override { return ResolveComponentTypeId<Spline>(); }
+
+    bool AuthorsViewportAffordances() const override { return true; }
+
+    void BuildViewport(const EditorComponentContext& context, ViewportAffordanceOutput& output) const override
+    {
+        const World& world = context.Scene.GetRegistry().Components;
+        const std::optional<SplineForm> spline = SplineFormOf(world, context.Entity);
+        if (!spline)
+            return;
+        const Vec4& colour = context.Selected ? EditorTheme::Selection : EditorTheme::SplineEdge;
+        DrawPath(context, *spline, colour, output);
+        if (!context.Selected)
+            return;
+        DrawWay(context.Transform, *SplineCurveOf(world, context.Entity), colour, output);
+        for (const SplineGrip& grip : SplineGrips(*spline))
+        {
+            output.Points.push_back(GripTarget(context, *spline, grip));
+            if (grip.Part != SplineGripPart::Point)
+                AppendLine(output, context.Transform.TransformPoint(spline->Knots[grip.Knot].Position),
+                           output.Points.back().World, EditorTheme::Handle);
+        }
+    }
+
+    std::vector<ValueHandle> Handles(const EditorComponentContext& context) const override
+    {
+        const World& world = context.Scene.GetRegistry().Components;
+        const std::optional<SplineForm> spline = SplineFormOf(world, context.Entity);
+        const CubicSpline* curve = SplineCurveOf(world, context.Entity);
+        std::vector<ValueHandle> handles;
+        if (spline && curve != nullptr && curve->Length() > 0.0)
+            for (std::size_t knot = 0; knot < spline->Knots.size(); ++knot)
+                handles.push_back(RollHandle(context, *spline, *curve, knot));
+        return handles;
+    }
+
     bool AuthorsInspectorRows() const override { return true; }
 
     std::vector<PropertyNode> InspectorNodes(const EditorComponentInspectorContext& context) const override
     {
-        const std::optional<SplineForm> spline = SplineOn(context.Scene.GetRegistry().Components, context.Entity);
+        const std::optional<SplineForm> spline = SplineFormOf(context.Scene.GetRegistry().Components, context.Entity);
         if (!spline)
             return {};
         PropertyNode points = GroupProperty(std::string(kPoints), "Points");
@@ -155,8 +252,8 @@ public:
         return Edit(context, [&](SplineForm& spline) {
             if (key == kPoints && verb == "add")
             {
-                spline.Knots.push_back(PointAfter(spline.Knots));
-                return IsWithinReach(spline.Knots.back()) ? PropertyEditResult::Applied : PropertyEditResult::Refused;
+                spline = WithPointAfterLast(std::move(spline));
+                return IsWithinReach(spline) ? PropertyEditResult::Applied : PropertyEditResult::Refused;
             }
             const std::optional<PropertyKeyIndex> point = ParsePropertyKeyIndex(key, kPoint);
             return point && point->Index < spline.Knots.size() ? ActOnPoint(spline.Knots, point->Index, verb)
@@ -168,7 +265,7 @@ private:
     template <typename Change>
     static PropertyEditResult Edit(EditorComponentInspectorContext& context, Change&& change)
     {
-        std::optional<SplineForm> before = SplineOn(context.Scene.GetRegistry().Components, context.Entity);
+        std::optional<SplineForm> before = SplineFormOf(context.Scene.GetRegistry().Components, context.Entity);
         if (!before)
             return PropertyEditResult::Gone;
         SplineForm after = *before;
@@ -177,11 +274,7 @@ private:
         if (after == *before)
             return PropertyEditResult::Unchanged;
         context.Commands.Execute(MakeEntityValueCommand(
-            context.Entity, std::move(*before), std::move(after),
-            [](EditorScene& scene, EntityId entity, const SplineForm& spline) {
-                SetSpline(scene.GetRegistry().Components, entity, spline.Knots, spline.Closed);
-            },
-            context.Document));
+            context.Entity, std::move(*before), std::move(after), WriteSplineForm, context.Document));
         return PropertyEditResult::Applied;
     }
 };

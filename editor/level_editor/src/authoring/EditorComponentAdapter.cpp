@@ -10,6 +10,7 @@
 #include "viewport/EditorViewport.h"
 
 #include <world/serialization/SceneSerializer.h>
+#include <math/geometry/Segment.h>
 
 #include <algorithm>
 #include <cmath>
@@ -17,6 +18,8 @@
 
 namespace
 {
+constexpr float kLineReachPixels = 7.0f;
+
 class ZoneBoundsTransaction final : public IValueEditTransaction<Aabb3d>
 {
 public:
@@ -244,12 +247,26 @@ std::optional<std::pair<SelectableRef, float>> EditorAffordanceService::Pick(
         if (const std::optional<float> distance = IntersectRectangle(ray, proxy))
             consider(proxy.Entity, *distance);
 
-    // A marker is its icon, drawn over everything in the view: the pointer on
-    // it picks it ahead of whatever lies behind, and of two under the pointer,
-    // the one it is nearer on screen.
+    // A marker is its icon and a line its stroke, drawn over everything in the
+    // view: the pointer on one picks it ahead of whatever lies behind, and of
+    // two under the pointer, the one it is nearer on screen.
     const PixelProjection projection = viewport.Projection();
-    float nearest = EditorTheme::MarkerPixels * 0.5f;
     std::optional<EntityId> onTop;
+    float nearest = kLineReachPixels;
+    for (const EditorPickLine& line : output.PickLines)
+    {
+        const std::optional<ProjectedPoint> from = projection.WorldToPixel(line.From);
+        const std::optional<ProjectedPoint> to = projection.WorldToPixel(line.To);
+        if (!from || !to || scene.IsEntityEffectivelyLocked(line.Entity))
+            continue;
+        const float offset = std::sqrt(SqrDistanceToSegment(point, from->Pixel, to->Pixel));
+        if (offset <= nearest)
+        {
+            nearest = offset;
+            onTop = line.Entity;
+        }
+    }
+    nearest = onTop ? nearest : EditorTheme::MarkerPixels * 0.5f;
     for (const EditorMarker& marker : output.Markers)
     {
         if (scene.IsEntityEffectivelyLocked(marker.Entity))
@@ -288,5 +305,5 @@ bool EditorAffordanceService::HasEditTargets() const
 {
     ViewportAffordanceOutput output;
     Build(output);
-    return !output.Aabbs.empty() || !output.Rectangles.empty();
+    return output.HasEditTargets();
 }

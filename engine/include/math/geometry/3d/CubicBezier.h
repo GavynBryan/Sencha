@@ -2,6 +2,8 @@
 
 #include <math/Vec.h>
 
+#include <array>
+
 // A curve from P0 to P3 that leaves towards P1 and arrives from P2. It stays within the hull of the four.
 struct CubicBezier
 {
@@ -29,5 +31,17 @@ struct CubicBezier
     {
         const float s = 1.0f - t;
         return (P1 - P0) * (3.0f * s * s) + (P2 - P1) * (6.0f * s * t) + (P3 - P2) * (3.0f * t * t);
+    }
+
+    // The two curves that are this one before `t` and after it.
+    [[nodiscard]] std::array<CubicBezier, 2> SplitAt(float t) const
+    {
+        const Vec3d a = Vec3d::Lerp(P0, P1, t);
+        const Vec3d b = Vec3d::Lerp(P1, P2, t);
+        const Vec3d c = Vec3d::Lerp(P2, P3, t);
+        const Vec3d ab = Vec3d::Lerp(a, b, t);
+        const Vec3d bc = Vec3d::Lerp(b, c, t);
+        const Vec3d at = Vec3d::Lerp(ab, bc, t);
+        return { CubicBezier{ .P0 = P0, .P1 = a, .P2 = ab, .P3 = at }, CubicBezier{ .P0 = at, .P1 = bc, .P2 = c, .P3 = P3 } };
     }
 };

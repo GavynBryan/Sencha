@@ -26,7 +26,7 @@ public:
     [[nodiscard]] std::string_view GetId() const override { return "entity_pick"; }
     [[nodiscard]] std::string_view GetDisplayName() const override { return "Pick an Entity"; }
     [[nodiscard]] IconId GetIcon() const override { return IconId::Pointer; }
-    [[nodiscard]] bool UsesTransformGizmo() const override { return false; }
+    [[nodiscard]] ToolGizmo Gizmo() const override { return ToolGizmo::None; }
     [[nodiscard]] std::string Hint(const ToolContext& ctx) const override;
 
     void OnActivate(ToolContext& ctx) override;

@@ -27,6 +27,9 @@ inline constexpr float kSplineKnotReach = 1'000'000.0f;
 // A curve is made only through knots this is true of. Nothing that is not a number is within it.
 [[nodiscard]] bool IsWithinReach(const SplineKnot& knot);
 
+// The curve from one knot to the next; a handle of no length reaches a third of the way there.
+[[nodiscard]] CubicBezier SplineStretch(const SplineKnot& from, const SplineKnot& to);
+
 struct SplinePoint
 {
     Vec3d Position = Vec3d::Zero();

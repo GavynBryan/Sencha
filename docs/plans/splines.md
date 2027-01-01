@@ -1,6 +1,6 @@
 # Splines
 
-Date: 2027-01-01. Status: tickets 1 and 2 are built.
+Date: 2027-01-01. Status: tickets 1 to 3 are built.
 Scope: curves a designer draws in a level, things laid out along them, and platforms that travel them.
 
 Written with a second reviewer, whose findings and what became of each are at the end.

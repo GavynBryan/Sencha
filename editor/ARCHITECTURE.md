@@ -627,6 +627,11 @@ firewall above.
   are (`authoring/ColliderHandles`). Either way `common/handles/ValueHandles`
   runs the drag, and the marks go in the overlay's `Handles`, which no tool
   writes.
+- A point on a level object that is dragged through the world: a `PointEditTarget` in the
+  adapter's `ViewportAffordanceOutput`, beside its boxes and rectangles.
+  `editmodes/PointDrag` runs it for every component. A tool that draws such a component answers
+  `ITool::Gizmo` with `ToolGizmo::ComponentHandles`, so they stay in reach while it is in hand.
+  `PickLines` make what an adapter strokes clickable.
 - A handle in another workspace: a `ValueHandles` given the views it shows in
   and the handles there are now, whose `Publish` returns each view's marks and
   whose `OnInput` joins the workspace's router. A new way of laying a number out
