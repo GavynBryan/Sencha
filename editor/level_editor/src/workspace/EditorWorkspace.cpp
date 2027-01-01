@@ -25,6 +25,7 @@
 #include "authoring/ResponsesEditorAdapter.h"
 #include "authoring/CharacterFactEditorAdapters.h"
 #include "authoring/LinkEditorAdapters.h"
+#include "authoring/SplineEditorAdapter.h"
 #include "authoring/WorldDockEditorAdapter.h"
 #include "brush/BrushBounds.h"
 #include "document/EditorScene.h"
@@ -230,6 +231,7 @@ void EditorWorkspace::Build()
     Affordances->Registry().Register(MakeColliderEditorAdapter());
     Affordances->Registry().Register(MakeJointEditorAdapter());
     Affordances->Registry().Register(MakeDecalEditorAdapter());
+    Affordances->Registry().Register(MakeSplineEditorAdapter());
     CreationRecipes.Register("world_dock", std::make_unique<WorldDockRecipe>());
     Picking.SetEntityProxyProvider(
         [this](const EditorViewport& viewport, Vec2d point, const Ray3d& ray, const EditorScene& scene)

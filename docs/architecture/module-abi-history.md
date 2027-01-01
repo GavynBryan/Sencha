@@ -5228,6 +5228,14 @@ participants too. A game that worked around it by adding an `InputActionSourceRe
 
 ## v305
 
+**Curves are placed in levels.** The `Spline` component (`spline/Spline.h`, "sencha.spline") is new in the engine's set, with
+`SplineStore`, `SplineCurveOf`, `SplineKnotsOf` and `SetSpline`. `SplineKnot` compares for equality, and
+`IsWithinReach` says whether a curve can be made through it. `TypedComponentSerializer` has `HoldsLists`. See `docs/gameplay/splines.md`.
+
+A scene can hold a "Spline". No existing save, wire, scene or cooked form changes.
+
+## v306
+
 A host is told what it runs (docs/gameplay/launch.md). `RunGameHost` and `ConfigureGameHost` take a
 `LaunchDescriptor`, and what the launch says comes after the game's `OnConfigure`: a game can no longer choose its
 content roots, or open a window in a headless process. `EngineRuntimeConfig::ContentRoots` is empty by default where it

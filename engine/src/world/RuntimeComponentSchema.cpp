@@ -26,6 +26,7 @@
 #include <render/RenderComponentRegistration.h>
 #include <seat/SeatRegistration.h>
 #include <span/SpanRegistration.h>
+#include <spline/SplineRegistration.h>
 #include <spatial/acoustic/AcousticComponentRegistration.h>
 #include <spatial/sight/SightComponentRegistration.h>
 #include <time/TimeComponentRegistration.h>
@@ -66,6 +67,7 @@ namespace
         ProjectileComponents,
         ContactLineComponents,
         SpanComponents,
+        SplineComponents,
         BodyCarryComponents,
         SeatComponents,
         AttachmentComponents,
@@ -129,6 +131,7 @@ void RegisterEngineComponents(ComponentRegistrar& registrar)
     RegisterProjectileComponents(registrar);
     RegisterContactLineComponents(registrar);
     RegisterSpanComponents(registrar);
+    RegisterSplineComponents(registrar);
     RegisterBodyCarryComponents(registrar);
     RegisterSeatComponents(registrar);
     RegisterAttachmentComponents(registrar);

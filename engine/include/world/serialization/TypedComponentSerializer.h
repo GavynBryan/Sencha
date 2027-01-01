@@ -7,6 +7,7 @@
 #include <world/serialization/WriteLoadedRow.h>
 
 #include <cstring>
+#include <string_view>
 #include <vector>
 
 // What every hand-written serializer of T does alike: T's identity, persistence,
@@ -51,6 +52,15 @@ struct TypedComponentSerializer : IComponentSerializer
     }
 
 protected:
+    // A binary archive holds no lists; `list` is then the field at fault.
+    template <typename Archive>
+    static bool HoldsLists(Archive& archive, std::string_view list)
+    {
+        if (!archive.IsText())
+            archive.MarkInvalidField(list);
+        return archive.IsText();
+    }
+
     static bool Place(World& world, EntityId entity, const T& value, const SceneSerializationContext& context)
     {
         if (world.HasComponent<T>(entity))
