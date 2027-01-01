@@ -26,7 +26,8 @@ travels it goes at the speed it is given. It knows no entity and no world.
 - **Up** is level at every knot, turned by the knot's roll, and carried between knots by the least turn. What is left over is
   eased in between the two. So a ramp that climbs as it turns stays level from side to side, and a closed curve meets itself.
 - **Upside down** counts as level too, when that is how the curve comes to the knot. So a loop keeps its up to the inside with no
-  roll given, and a knot's roll is counted from there.
+  roll given, and a knot's roll is counted from there. A track that bends up and back over itself, like a C, ends upside down by
+  the same rule; a platform on it keeps its own facing, or its upper knots are rolled half a turn.
 - **Roll** is turned exactly, however many turns. A closed curve takes the shorter way from its last knot back to its first, so a
   barrel roll belongs between two others. Two knots on one place with different rolls turn it there at once.
 - **Straight up**, within ten degrees, level means nothing: there it keeps the up it came with. A curve that starts so takes its
