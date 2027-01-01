@@ -6,6 +6,7 @@
 #include "document/WorldDocument.h"
 
 #include <ecs/World.h>
+#include <math/Angle.h>
 #include <spline/Spline.h>
 #include <zone/ContentRiskRecord.h>
 
@@ -157,6 +158,23 @@ SplineForm WithPointAdded(SplineForm spline, const Vec3d& place, bool smooth)
         BendThrough(knots.back(), knots[knots.size() - 2].Position, place);
     knots.push_back({ .Position = place });
     return spline;
+}
+
+bool HasSharpCorner(const SplineForm& spline)
+{
+    constexpr float kTurnDegrees = 5.0f;
+    for (std::size_t knot = 0; knot < spline.Knots.size(); ++knot)
+    {
+        if (!ArrivesSomewhere(spline, knot) || !LeavesForSomewhere(spline, knot))
+            continue;
+        const CubicBezier before = SplineStretchAt(spline, KnotBefore(spline, knot));
+        const CubicBezier after = SplineStretchAt(spline, knot);
+        const Vec3d arriving = before.P3 - before.P2;
+        const Vec3d leaving = after.P1 - after.P0;
+        if (std::atan2(arriving.Cross(leaving).Magnitude(), arriving.Dot(leaving)) > ToRadians(kTurnDegrees))
+            return true;
+    }
+    return false;
 }
 
 SplineForm WithPointAfterLast(SplineForm spline)

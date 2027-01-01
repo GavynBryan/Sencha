@@ -1,6 +1,6 @@
 # Splines
 
-Date: 2027-01-01. Status: tickets 1 to 3 are built.
+Date: 2027-01-01. Status: tickets 1 to 4 are built, but for a client's own player on a moving platform (`docs/deferred.md`).
 Scope: curves a designer draws in a level, things laid out along them, and platforms that travel them.
 
 Written with a second reviewer, whose findings and what became of each are at the end.
@@ -63,7 +63,7 @@ would be flung.
 
 **Its distance is kept, not worked out from a start tick.** A save holds no absolute tick, a zone with nobody in it does not
 run, and a switch can stop it anywhere. The host moves it and its pose is sent, as a dynamic body's is; a client shows it a
-little late and its riders are carried there. Kinematic bodies are not sent today, so this is part of ticket 4. A client's zones
+little late and its riders are carried there (`SharedMotion`). A client's zones
 do run gameplay, so the system moves only what is simulated here (`IsSimulatedHere`).
 
 **It is not stopped by what is in its way.** A kinematic body pushes what it meets. One that gives way is ticket 7.
@@ -94,10 +94,10 @@ A straight lift or a turning door needs none of this: a slider or a hinge with a
 ## Limits
 
 - Knots: no count is fixed. One follower costs one search and a handful of curve evaluations a tick, whatever the length.
-  Measured in ticket 4 with a thousand followers on one spline.
+  A thousand on one spline take 15 ms a tick in a Debug build, on one of 4 knots and on one of 400. No optimised build was measured.
 - A platform that brakes downward harder than gravity leaves its riders in the air. The default acceleration stays below it.
-- A sharp corner turns a follower that faces its way in one tick, which flings its riders. Kyusu warns of one from ticket 4, where
-  it is known what follows the curve; a follower can keep its own facing.
+- A sharp corner turns a follower that faces its way in one tick, which flings its riders. Kyusu warns of one where
+  a follower faces along it; a follower can keep its own facing.
 
 ## What the reviewer said
 

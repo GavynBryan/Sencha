@@ -111,6 +111,7 @@
 #include <spatial/acoustic/AcousticLinkSystem.h>
 #include <spatial/acoustic/AcousticVolumeSystem.h>
 #include <spatial/acoustic/SoundBlockerSystem.h>
+#include <spline/SplineFollowSystem.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
@@ -1738,6 +1739,7 @@ int Engine::Run(Game& game)
             EngineSystems.Register<SoundBlockerSystem>(physics->GetSimulation());
         }
         EngineSystems.Register<AcousticVolumeSystem>();
+        EngineSystems.Register<SplineFollowSystem>();
         // Every host crosses links: with none resolved a tick costs a resource
         // lookup. After the bulk sweep it judges and before sensors observe it.
         LinkTraversalSystem::Services traversal = TraversalOfPhysics(physics, EngineSystems.Get<SeatSystem>(),

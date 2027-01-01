@@ -328,7 +328,7 @@ In a session the host simulates every dynamic body, and the clients follow it. A
 everything. `IsFollowedHere` (`physics/BodyFollowing.h`) is the one rule: a dynamic body that this machine neither has
 authority over nor predicts (`IsSimulatedHere`, `world/SimulationTimeline.h`), and that is not debris ("Debris").
 
-**What is sent.** Before each snapshot `SharedBodies` (`app/SharedBodies.h`) marks every dynamic body but debris `NetReplicated`. A
+**What is sent.** Before each snapshot `SharedMotion` (`app/SharedMotion.h`) marks every dynamic body but debris `NetReplicated`. A
 client has to know the entity to have the same one, so the level authored it or it is the root of a prefab. Any other
 moves on the host alone, and the host's log names it once. What travels is its pose (`LocalTransform`), and its
 `GravityFrame` when it has one. A body at rest costs nothing, and one that moves and turns costs about 600 bytes a

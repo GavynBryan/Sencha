@@ -3732,3 +3732,13 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first game that holds a weapon close enough for a wall to reach it, or lets the player change the
   field of view. Then add a pass that draws the shown entity after the world's depth is cleared, with its own field
   of view.
+
+## A client's own player on moving ground
+
+- **What:** a correction puts a client's pawn where the host had it and re-runs its unanswered ticks over ground that stands still
+  where the client shows it, some ticks behind the host. On a lift the pawn then floats or sinks by that delay times the speed.
+  Each replayed tick needs the ground where this client had it on that tick, and the restored pawn needs its place on the ground
+  as the host had it.
+- **Where:** `engine/src/prediction/PawnStateReplay.cpp`, with a history kept as `HeldMotionHistory` keeps what holds a pawn.
+- **Trigger:** PR #501, which changes the clock and the replay this builds on, is merged.
+- **Consumer:** `SplineFollower`, and crates and motor lifts a client follows.

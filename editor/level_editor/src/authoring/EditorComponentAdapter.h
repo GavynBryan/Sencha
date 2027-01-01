@@ -224,7 +224,8 @@ public:
     }
     // What the entity-reference property `key` may name, asked when its picker
     // opens; none for a key that is not one. Picking and clearing arrive as
-    // SetInspectorValue, the target's identity as text or empty.
+    // SetInspectorValue, the target's identity as text or empty. Asked too with the name of each
+    // plain field that refers to an entity, where none admits any and the field writes itself.
     [[nodiscard]] virtual std::optional<EntityReferenceFilter> ReferenceFilter(const EditorComponentInspectorContext&,
                                                                                std::string_view /*key*/) const
     {

@@ -123,6 +123,8 @@ private:
     // What a property holds when it is an entity reference, a field's or an adapter's.
     [[nodiscard]] std::optional<std::string> ReferenceValue(std::string_view key) const;
     [[nodiscard]] std::optional<EntityReferenceFilter> ReferenceFilterOf(std::string_view key) const;
+    // What the component's adapter says of a plain field, or any entity.
+    [[nodiscard]] EntityReferenceFilter FieldReferenceFilter(const Field& field) const;
     // A reference cleared, its target selected, or a new target asked for from the views.
     [[nodiscard]] PropertyEditResult ActOnReference(std::string_view key, std::string_view value,
                                                     std::string_view verb);

@@ -514,6 +514,10 @@ and Escape puts it back.
 The arrow halfway along says which way it goes. Click its line with Select to pick it; one with a single point shows an icon instead. A locked one is not drawn on or dragged. The sheet has the same values as numbers.
 A spline that passes through a portal is warned of, as what follows it does not.
 
+**To make something travel one**, give it a Spline Follower and pick the spline; only things with a spline are offered. A platform
+to ride needs a Collider and a Kinematic Rigid Body too. While it is selected a line shows where on the spline it starts. Its
+settings are in `docs/gameplay/splines.md`, "Following one".
+
 ## Workflows
 
 | Task | Pointer | Keys |

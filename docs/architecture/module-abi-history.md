@@ -5200,4 +5200,9 @@ No save, wire, scene or cooked format changes. A sound's authored form changes a
 `SplineStore`, `SplineCurveOf`, `SplineKnotsOf` and `SetSpline`. `SplineKnot` compares for equality, and
 `IsWithinReach` says whether a curve can be made through it. `TypedComponentSerializer` has `HoldsLists`. See `docs/gameplay/splines.md`.
 
-A scene can hold a "Spline". No existing save, wire, scene or cooked form changes.
+**Things travel them.** The `SplineFollower` component (`spline/SplineFollower.h`, "sencha.spline_follower") moves its entity along
+a spline, by `SplineFollowSystem` and the travel maths in `spline/SplineTravel.h`. The host sends its pose: `SharedBodies` is
+`SharedMotion` (`app/SharedMotion.h`). A character stays on ground that rises as fast as it does, where one on a platform that
+climbed and tilted fell off.
+
+A scene can hold a "Spline" and a "SplineFollower". No existing save, wire, scene or cooked form changes.

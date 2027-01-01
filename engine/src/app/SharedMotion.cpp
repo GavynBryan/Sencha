@@ -1,4 +1,4 @@
-#include <app/SharedBodies.h>
+#include <app/SharedMotion.h>
 
 #include <core/logging/Logger.h>
 #include <ecs/World.h>
@@ -20,17 +20,28 @@ bool MakeKnownToClients(World& world, EntityId body)
 }
 } // namespace
 
-void SharedBodies::Share(World& world, Logger& log)
+void SharedMotion::FindUnshared(World& world)
 {
-    if (!world.IsRegistered<RigidBody>() || !world.IsRegistered<NetReplicated>())
-        return;
     Found.clear();
-    Unshared.In(world).ForEachChunk([&](auto& view) {
+    Bodies.In(world).ForEachChunk([&](auto& view) {
         const auto bodies = view.template Read<RigidBody>();
         for (std::uint32_t row = 0; row < view.Count(); ++row)
             if (bodies[row].Motion == BodyMotion::Dynamic && !IsDebris(bodies[row]))
                 Found.push_back(view.Entity(row));
     });
+    if (!world.IsRegistered<SplineFollower>())
+        return;
+    Followers.In(world).ForEachChunk([&](auto& view) {
+        for (std::uint32_t row = 0; row < view.Count(); ++row)
+            Found.push_back(view.Entity(row));
+    });
+}
+
+void SharedMotion::Share(World& world, Logger& log)
+{
+    if (!world.IsRegistered<RigidBody>() || !world.IsRegistered<NetReplicated>())
+        return;
+    FindUnshared(world);
     std::erase_if(Told, [&](EntityId body) { return !world.IsAlive(body); });
     for (const EntityId body : Found)
     {
@@ -39,7 +50,7 @@ void SharedBodies::Share(World& world, Logger& log)
         else if (std::ranges::find(Told, body) == Told.end())
         {
             Told.push_back(body);
-            log.Warn("Body {} moves on the host alone: no level authored it and it is not the root of a prefab, so "
+            log.Warn("Entity {} moves on the host alone: no level authored it and it is not the root of a prefab, so "
                      "clients cannot know it",
                      EntityNameForLog(world, body));
         }

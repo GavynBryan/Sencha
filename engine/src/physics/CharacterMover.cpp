@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <optional>
 #include <utility>
 
 #include <Jolt/Physics/Character/CharacterVirtual.h>
@@ -53,6 +54,15 @@ float FallOntoSlowedGround(JPH::CharacterVirtual& character, const CharacterMove
     const float rise = (request.Velocity - FromJph(character.GetGroundVelocity())).Dot(up);
     const float fall = -gravity.Dot(up) * request.DeltaSeconds;
     return rise > 0.0f && rise < fall ? rise + fall : 0.0f;
+}
+
+// How fast the ground a character stands on rises now, or none for one that stands on nothing.
+std::optional<float> RiseOfGround(JPH::CharacterVirtual& character, const Vec3d& up)
+{
+    if (!character.IsSupported())
+        return std::nullopt;
+    character.UpdateGroundVelocity();
+    return FromJph(character.GetGroundVelocity()).Dot(up);
 }
 
 // The character's velocity is in its own time, and that of what strikes it in the world's.
@@ -228,6 +238,8 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
         updateSettings.mStickToFloorStepDown = JPH::Vec3::sZero();
     }
 
+    const Vec3d before = FromJphR(character.GetPosition());
+    const std::optional<float> groundRise = RiseOfGround(character, up);
     Impl->Contacts.BeginMove(request.DeltaSeconds);
     character.ExtendedUpdate(
         request.DeltaSeconds,
@@ -238,6 +250,12 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
         bodies,
         {},
         Impl->Scene->Temp);
+    // The backend keeps no one on the floor who moved up, though the floor may have risen as fast.
+    constexpr float kNoHigher = 1.0e-4f; // metres
+    const float climbed = (FromJphR(character.GetPosition()) - before).Dot(up);
+    if (request.AllowGroundSnap && groundRise && *groundRise > 0.0f && !character.IsSupported()
+        && climbed <= *groundRise * request.DeltaSeconds + kNoHigher)
+        character.StickToFloor(updateSettings.mStickToFloorStepDown, broadPhase, layers, bodies, {}, Impl->Scene->Temp);
     Impl->Contacts.EndMove(character, ToJph(gravity));
 
     CharacterMoveResult result;
