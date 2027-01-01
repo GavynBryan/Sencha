@@ -507,16 +507,23 @@ TEST_F(AbilityPresentation, APulseGivesUpToItsMostCuesAndOneMoreIsRefused)
               "'Fire' gives 5 cues in a pulse; limit 4. One cue can show any number of things at its place");
 }
 
-TEST_F(AbilityPresentation, ACueThatRunsOverTargetsIsGivenOnceAPulse)
+TEST_F(AbilityPresentation, ACueAtEachTargetIsShownOnceForEachAndIsNoneOfThePulsesMost)
 {
-    AbilityDeclaration declaration = Declared(R"({
+    AbilityDeclaration most = Declared(PulseOf(kAbilityPulseCueCapacity + 1));
+    most.Locals = Declared(R"({ "locals": [ { "key": "l_near", "type": "entities" } ],
+        "phases": [ { "key": "p", "then": [ { "key": "t", "to": "end" } ] } ] })").Locals;
+    most.Phases[0].While->Ops[1].Targets = "l_near";
+    std::vector<AbilityDiagnostic> diagnostics;
+    AbilityDefinition definition;
+    EXPECT_TRUE(ResolveAbilityDeclaration(most, "asset://abilities/b.sdata", MakeAbilityResolveEnvironment(Entities),
+                                          definition, diagnostics));
+
+    Grant(R"({
         "input_default": { "action": "Input.PrimaryFire", "policy": "press_release" },
         "locals": [ { "key": "l_near", "type": "entities" } ],
         "phases": [ { "key": "p_fire", "while": { "every": 1, "first": "after_interval", "ops": [
-                        { "key": "o_muzzle", "op": "cue", "cue": "cue.muzzle" } ] },
+                        { "key": "o_muzzle", "op": "cue", "cue": "cue.muzzle", "targets": "l_near" } ] },
                       "then": [ { "key": "t_stop", "on": "release", "to": "end" } ] } ] })");
-    declaration.Phases[0].While->Ops[0].Targets = "l_near";
-    Grant(declaration);
     Step({ { kFire, InputEdgeKind::Press } });
     AbilityRecordLocals& locals =
         Entities.GetResource<AbilityActivations>().Locals(*std::as_const(Entities).TryGet<ActiveAbilities>(Actor), 0);
@@ -525,8 +532,9 @@ TEST_F(AbilityPresentation, ACueThatRunsOverTargetsIsGivenOnceAPulse)
     for (std::size_t near = 0; near < 3; ++near)
         locals.Entities[near] = Entities.CreateEntity();
     Step();
-    ASSERT_EQ(Showings.Calls.size(), 1u);
-    EXPECT_EQ(Showings.Calls[0].first, 1);
+    ASSERT_EQ(Showings.Calls.size(), 3u);
+    for (const auto& [count, where] : Showings.Calls)
+        EXPECT_EQ(count, 1);
 }
 
 // The ocarina: a prop shown for exactly as long as the phase that plays it,

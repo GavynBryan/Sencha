@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AbilityActor.h"
+#include "AbilityCueCounts.h"
 #include "AbilityInputs.h"
 
 #include <abilities/AbilityCapacity.h>
@@ -17,6 +18,7 @@
 #include <effects/EffectCost.h>
 #include <effects/EffectId.h>
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -26,14 +28,14 @@ class AbilityRegistry;
 class AttributeRegistry;
 class GameplayTagRegistry;
 
-// How many cues one op has logged at one target this tick: the next one's ordinal.
-struct AbilityCueEmission
+// An entity a cue is given at.
+struct AbilityCueTarget
 {
-    EntityId Actor;
-    std::uint64_t Activation = 0;
-    std::uint16_t Op = 0;
-    EntityId Target;
-    std::uint8_t Count = 0;
+    // Place.Target is the entity.
+    AbilityCuePlace Place;
+    std::uint64_t Name = 0; // AbilityCueEntry::TargetName
+    // Whether other machines are told of it at all.
+    bool IsReplicated = false;
 };
 
 struct AbilityCostBatch
@@ -55,7 +57,7 @@ struct AbilityPassBuffers
     std::vector<std::uint32_t> CostRowArguments;
     std::vector<AbilityCostBatch> CostBatches;
     std::vector<AuthoredValue> CostTranslating;
-    std::vector<AbilityCueEmission> Emitted;
+    AbilityCueCounts CueCounts;
     std::vector<GameplayTagId> StartTags;
 };
 
@@ -146,13 +148,19 @@ private:
                     bool runExit);
     void ReleaseLeases(const AbilityActor& actor, std::size_t slot);
     bool RunOps(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
-                const std::vector<std::uint16_t>& ops);
+                const AbilityOpSequence& ops);
     bool RunOp(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                std::uint16_t index);
     // Where it was given.
     Vec3d GiveCue(const AbilityActor& actor, std::size_t slot, const AbilityOp& op, const AbilityInputs& inputs,
                   std::uint16_t index);
-    void GivePulseCue(AbilityRecord& record, const AbilityOp& op, const AbilityCuePlace& place);
+    static void GivePulseCue(AbilityRecord& record, const AbilityOp& op, const AbilityCuePlace& place);
+    void LogCue(const AbilityActor& actor, const AbilityRecord& record, std::uint16_t op, GameplayTagId cue,
+                const AbilityCuePlace& place, const AbilityCueTarget& target);
+    [[nodiscard]] AbilityCueTarget CueTargetOf(EntityId entity) const;
+    void NoteCueTargets(const AbilityActor& actor, std::size_t slot);
+    // Null for one that was gone already when they were noted.
+    [[nodiscard]] const AbilityCueTarget* NotedCueTarget(EntityId entity) const;
     bool Operate(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
                  std::uint16_t index);
     bool GoesOnAfter(const AbilityActor& actor, std::size_t slot, VerbAnswer answer, AbilityEndReason refused,
@@ -172,8 +180,6 @@ private:
     void Write(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition, const AbilityOp& op,
                const AuthoredValue* found, const std::optional<GravityFrame>& atPlace);
     int ClaimSlot(const AbilityActor& actor);
-    [[nodiscard]] std::uint8_t NextCueOrdinal(EntityId actor, std::uint64_t activation, std::uint16_t op,
-                                              EntityId target);
 
     World& Entities;
     AbilityHost Host;
@@ -191,9 +197,11 @@ private:
     EntityId Target;
     // The grant being admitted, which has no record yet:
     AbilityGrant Admitting{};
-    // A bit for each cue the pulse at hand has given.
-    std::uint8_t GivenInThisPulse = 0;
-    static_assert(kAbilityPulseCueCapacity <= 8);
+    // Each of the entities local where it stood as the list of ops at hand began, or as a query of that list found it: a
+    // cue is given there at one that an op in between has ended.
+    std::array<AbilityCueTarget, kAbilityEntityListCapacity> Noted{};
+    // Whether the list at hand gives such cues.
+    bool NotesCueTargets = false;
     // Borrowed from the World's AbilityPassBuffers, so a warm pass allocates nothing.
     AuthoredEvaluator& Evaluator;
     AuthoredValue& Scratch;
@@ -204,6 +212,6 @@ private:
     std::vector<std::uint32_t>& CostRowArguments;
     std::vector<AbilityCostBatch>& CostBatches;
     std::vector<AuthoredValue>& CostTranslating;
-    std::vector<AbilityCueEmission>& Emitted;
+    AbilityCueCounts& CueCounts;
     std::vector<GameplayTagId>& StartTags;
 };

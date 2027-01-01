@@ -624,8 +624,9 @@ namespace
                 break;
             }
             case AbilityOpKind::Cue:
-                CheckFields(value, { "key", "op", "when", "cue", "at" }, out.Key, path);
+                CheckFields(value, { "key", "op", "when", "cue", "at", "targets" }, out.Key, path);
                 out.Cue = Text(value, "cue", out.Key, path, true);
+                out.Targets = Text(value, "targets", out.Key, path, false);
                 if (const JsonValue* at = value.Find("at"))
                 {
                     AbilityValueDecl where;
@@ -1575,7 +1576,9 @@ namespace
         op.Children.push_back(Field(DataFieldKind::String, "lease", "Lease"));
         op.Children.push_back(Field(DataFieldKind::String, "into", "Into", "The local a query writes."));
         op.Children.push_back(Field(DataFieldKind::String, "local", "Local", "The local a set writes."));
-        op.Children.push_back(Field(DataFieldKind::String, "targets", "Targets", "An entities local to repeat over."));
+        op.Children.push_back(Field(DataFieldKind::String, "targets", "Targets",
+                                    "An entities local. The op is done once for each in it, as Target. A cue with no "
+                                    "place of its own is given at each."));
         op.Children.push_back(Field(DataFieldKind::String, "scope", "Scope",
                                     "A hold's lifetime: 'phase' (default) or 'activation'."));
         op.Children.push_back(Field(DataFieldKind::GameplayTag, "cue", "Cue"));

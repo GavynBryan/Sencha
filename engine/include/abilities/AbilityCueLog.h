@@ -26,6 +26,9 @@ struct AbilityCueEntry
     Vec3d Point = Vec3d::Zero();
     Vec3d Normal = Vec3d::Zero();
     EntityId Target;
+    // The target's NetEntityId, or zero where it has none and in an entry no ability made (AppendSourcedCue). A guess and
+    // the authority's entry for it are matched by this one, since by the time the entry arrives the target may have ended.
+    std::uint64_t TargetName = 0;
     // Which of the op's cues at this target this tick it is, from zero, counted by
     // the pass that made it rather than by what the ring still holds.
     std::uint8_t Ordinal = 0;
@@ -33,8 +36,8 @@ struct AbilityCueEntry
     ::GravityFrame GravityFrame{};
 };
 
-// The actor's recent discrete cues, newest overwriting oldest. Pulse cues are not
-// here: the activation's record carries them (AbilityRecord::PulseCues).
+// The actor's recent discrete cues, newest overwriting oldest. A pulse's cues are not here, but for those given at each
+// of a list: the activation's record carries them (AbilityRecord::PulseCues).
 struct SENCHA_COMPONENT("sencha.ability_cue_log") AbilityCueLog
 {
     AbilityCueEntry Entries[kAbilityCueLogCapacity] = {};
@@ -44,12 +47,19 @@ struct SENCHA_COMPONENT("sencha.ability_cue_log") AbilityCueLog
 };
 
 static_assert(std::is_trivially_copyable_v<AbilityCueLog>);
+static_assert(0x10000 % kAbilityCueLogCapacity == 0, "NextSeq picks the slot, and wraps.");
+static_assert(0x10000 % kAbilityGuessedCueMemory == 0, "AbilityPredictedCues::NextShown picks the slot, and wraps.");
 
 // The discrete cues this machine's guesses made, never sent: a guess written into
 // the authority's serial stream would hide the authority's entries.
 struct SENCHA_COMPONENT("sencha.ability_predicted_cues") AbilityPredictedCues
 {
     AbilityCueLog Log;
+    // The last serial presented, and the occurrences (AbilityCueOccurrence) whose authority entries are not presented
+    // again, newest overwriting oldest.
+    std::uint16_t Seen = 0;
+    std::uint16_t NextShown = 0;
+    std::uint64_t Shown[kAbilityGuessedCueMemory] = {};
 };
 
 // Appends `entry` under the next serial number, which it returns. The entry's gravity frame is made from `gravityFrame`, of
@@ -62,8 +72,8 @@ std::uint16_t AppendAbilityCue(AbilityCueLog& log, const GravityFrame& gravityFr
 void AppendSourcedCue(World& world, EntityId instigator, std::uint16_t family, EntityId source,
                       const GravityFrame& gravityFrame, AbilityCueEntry entry);
 
-// One occurrence as every machine names it: the activation, op, tick, target and
-// ordinal, which a guess and the authority's entry for it share.
+// One occurrence as every machine names it: the activation, op, tick, target's name
+// and ordinal, which a guess and the authority's entry for it share.
 [[nodiscard]] std::uint64_t AbilityCueOccurrence(const AbilityCueEntry& entry);
 
 // The serial last appended, or zero.

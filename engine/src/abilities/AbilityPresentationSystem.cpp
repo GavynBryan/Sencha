@@ -89,7 +89,7 @@ private:
         const AbilityPredictedCues* guessed = reader.TryGet<AbilityPredictedCues>(actor);
         return state.Follow == AbilityPresentationFollow::Unseen
             || (log != nullptr && AbilityCountAfter(NewestAbilityCue(*log), state.CueSeen))
-            || (guessed != nullptr && AbilityCountAfter(NewestAbilityCue(guessed->Log), state.GuessedCueSeen));
+            || (guessed != nullptr && AbilityCountAfter(NewestAbilityCue(guessed->Log), guessed->Seen));
     }
 
     // One in any slot, or shown last time: what a live one holds is let go unless it is named in each pass.
@@ -107,10 +107,16 @@ private:
     {
         const World& reader = Entities;
         Due.clear();
-        if (const AbilityPredictedCues* guessed = reader.TryGet<AbilityPredictedCues>(actor))
-            CollectDue(guessed->Log, state, state.GuessedCueSeen, first, true);
+        AbilityPredictedCues* const guessed = Entities.TryGet<AbilityPredictedCues>(actor);
+        if (guessed != nullptr)
+            CollectDue(guessed->Log, guessed->Seen, first, [&](std::uint64_t occurrence) {
+                guessed->Shown[guessed->NextShown++ % kAbilityGuessedCueMemory] = occurrence;
+                return true;
+            });
         if (const AbilityCueLog* log = reader.TryGet<AbilityCueLog>(actor))
-            CollectDue(*log, state, state.CueSeen, first, false);
+            CollectDue(*log, state.CueSeen, first, [&](std::uint64_t occurrence) {
+                return guessed == nullptr || std::ranges::find(guessed->Shown, occurrence) == std::end(guessed->Shown);
+            });
         for (const AbilityCueEntry& cue : Due)
             Cues.Once(cue.Cue, { .Actor = actor, .Target = cue.Target, .Point = cue.Point, .Normal = cue.Normal,
                                  .Seed = cue.Seq, .Count = 1, .GravityFrame = &cue.GravityFrame });
@@ -155,9 +161,9 @@ private:
                 state.Departed[state.NextDeparted++ % kAbilitySlotCapacity] = known[was];
     }
 
-    // Adds to Due a log's entries since `seen` that are to be shown, oldest first; a guessed log's are remembered.
-    void CollectDue(const AbilityCueLog& log, AbilityPresentationState& state, std::uint16_t& seen, bool first,
-                    bool guessing)
+    // Adds to Due a log's entries since `seen` whose occurrence `isToShow` accepts, oldest first.
+    template <typename IsToShow>
+    void CollectDue(const AbilityCueLog& log, std::uint16_t& seen, bool first, IsToShow&& isToShow)
     {
         std::array<const AbilityCueEntry*, kAbilityCueLogCapacity> pending{};
         std::size_t count = 0;
@@ -176,12 +182,8 @@ private:
             // An actor seen for the first time presents only what is still recent.
             if (first && entry.Tick + kAbilityCueWindowTicks < Tick)
                 continue;
-            const std::uint64_t occurrence = AbilityCueOccurrence(entry);
-            if (guessing)
-                state.Guessed[state.NextGuessed++ % kAbilityGuessedCueMemory] = occurrence;
-            else if (std::ranges::find(state.Guessed, occurrence) != std::end(state.Guessed))
-                continue;
-            Due.push_back(entry);
+            if (isToShow(AbilityCueOccurrence(entry)))
+                Due.push_back(entry);
         }
         // First sight takes the log as it stands, so serials far along compare from there.
         if (first)
