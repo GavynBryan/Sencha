@@ -11,13 +11,8 @@
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
 
-
 namespace
 {
-// Further than a correction puts a character from where it was.
-constexpr float kReach = 3.0f; // metres
-constexpr std::uint64_t kLongJump = 120; // ticks
-
 const PhysicsBodyLink* MovedBodyOf(const World& world, EntityId entity)
 {
     const RigidBody* body = world.IsAlive(entity) ? world.TryGetIfRegistered<RigidBody>(entity) : nullptr;
@@ -33,7 +28,7 @@ void GroundHistory::Record(const World& world, const PhysicsWorld& physics, Enti
         return;
     static const CollisionShape reach = CollisionShape::MakeSphere(kReach);
     PhysicsQueries(physics).OverlapShape(reach, pose->Value.Position, Quatf::Identity(), Near,
-                                         PhysicsQueryFilter{ .IncludeCharacters = false });
+                                         PhysicsQueryFilter{ .IncludeCharacters = false, .IncludeStatic = false });
     const SupportState* support = world.TryGetIfRegistered<SupportState>(character);
     const bool stood = support != nullptr && support->Kind != SupportKind::None;
     const EntityId ridden = stood && MovedBodyOf(world, support->Surface) != nullptr ? support->Surface : EntityId{};
@@ -57,7 +52,13 @@ const GroundHistory::Tick* GroundHistory::Find(EntityId character, std::uint64_t
     return kept.Number == tick && kept.Character.IsValid() && kept.Character == character ? &kept : nullptr;
 }
 
-Vec3d GroundHistory::LagOn(std::uint64_t tick) const
+void GroundHistory::KeepLag(const Vec3d& lag, const Tick& stood)
 {
-    return tick <= Lag.Tick + kLongJump ? Lag.Offset : Vec3d::Zero();
+    Lag = { .Character = stood.Character, .CharacterSerial = stood.CharacterSerial, .Since = stood.Number, .Offset = lag };
+}
+
+Vec3d GroundHistory::LagOn(const Tick& tick) const
+{
+    const bool isSame = tick.Character == Lag.Character && tick.CharacterSerial == Lag.CharacterSerial;
+    return isSame && tick.Number >= Lag.Since && tick.Number - Lag.Since <= kLongJump ? Lag.Offset : Vec3d::Zero();
 }

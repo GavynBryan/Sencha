@@ -1758,9 +1758,6 @@ int Engine::Run(Game& game)
             EngineSystems.After<LinkTraversalSystem, PhysicsStepSystem>();
             EngineSystems.After<SeatSystem, LinkTraversalSystem>();
             EngineSystems.Register<GroundHistorySystem>(physics->GetSimulation());
-            EngineSystems.After<GroundHistorySystem, LinkTraversalSystem>();
-            if (EngineSystems.Has<DilatedCharacterStepSystem>())
-                EngineSystems.After<GroundHistorySystem, DilatedCharacterStepSystem>();
         }
         if (EngineSystems.Has<CharacterControllerSystem>())
             EngineSystems.After<LinkTraversalSystem, CharacterControllerSystem>();

@@ -5266,6 +5266,7 @@ A scene can hold "SplineStops". No existing save, wire, scene or cooked form cha
 
 **A client's own player rides what the host moves.** `PawnReplayRequest` takes `Ground` (`ReplayedGround`), which the engine fills
 from its new `GroundHistorySystem` (`prediction/GroundHistorySystem.h`). `PhysicsWorld` has `GetBodyMotion` and `StandBodyAt`, and
-`CharacterMoverPool` and `CharacterMover` have `FindContacts`. See [movement.md](../gameplay/movement.md#moving-ground-on-a-predicting-client).
+`CharacterMoverPool` and `CharacterMover` have `FindContacts`. `PhysicsQueryFilter` takes
+`IncludeStatic`. See [movement.md](../gameplay/movement.md#moving-ground-on-a-predicting-client).
 
 No save, wire, scene or cooked form changes.

@@ -29,6 +29,7 @@
 #include <cmath>
 #include <cstddef>
 #include <optional>
+#include <utility>
 #include <vector>
 
 static_assert(kHeldMotionHistoryTicks >= PawnCommandRing::kDepth,
@@ -179,6 +180,17 @@ namespace
             ForgetLinkExit(world, pawn);
     }
 
+    // Through the mover, or the restore is a copy the next sweep discards.
+    void PutMoverBack(World& world, CharacterMoverPool& movers, EntityId pawn)
+    {
+        if (const LocalTransform* restored = std::as_const(world).TryGet<LocalTransform>(pawn))
+        {
+            (void)movers.RestorePosition(world, pawn, restored->Value.Position);
+            // On its ground of that tick, before the next one moves it.
+            movers.FindContacts(world, pawn);
+        }
+    }
+
     void PutBackLive(World& world, EntityId pawn, const LiveState& live, bool snapped,
                      std::uint32_t& uncarried)
     {
@@ -254,24 +266,10 @@ PawnReplayResult ReplayPawnState(const PawnReplayRequest& request)
     RestoreLinkExit(world, pawn, live.Serial);
 
     GroundReplay ground(world, request.Ground, pawn);
-    if (request.Replay)
-    {
-        ground.CarryPawnOver(request.AckTick);
-        ground.StandAsOn(request.AckTick);
-    }
-
+    if (request.Replay && CharacterTickModeSupported(world, pawn))
+        ground.ReturnTo(request.AckTick);
     if (request.Movers != nullptr)
-    {
-        // Through the mover, or the restore is a copy the next sweep discards.
-        const LocalTransform* restored = world.TryGet<LocalTransform>(pawn);
-        if (restored != nullptr)
-        {
-            (void)request.Movers->RestorePosition(world, pawn,
-                                                  restored->Value.Position);
-            // On its ground of that tick, before the next one moves it.
-            request.Movers->FindContacts(world, pawn);
-        }
-    }
+        PutMoverBack(world, *request.Movers, pawn);
 
     // Ticks at or below the acknowledgement are accounted for by the state just
     // restored, so re-running them would apply the same input twice.

@@ -63,6 +63,7 @@ struct PhysicsQueryFilter
     std::span<const EntityId> IgnoreEntities{};
     // A character's capsule and a body made of parts, which queries strike and the step does not collide.
     bool IncludeCharacters = true;
+    bool IncludeStatic = true;
     StaticCollisionSource StaticCollision{};
     CollisionFilter Collision = kAnyQuery;
 };

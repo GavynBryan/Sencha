@@ -708,7 +708,8 @@ ground would have moved on first, and a jump on that tick was lost.
 
 What is left is real: on a lift that speeds up, a jump starts at the speed the client saw, and is put right by a few centimetres.
 On ground that turns, so is a jump's landing. A host that had no room for the ground in a snapshot leaves the pawn off by that
-many ticks of its way until the next.
+many ticks of its way until the next. Stepping off a platform, the pawn is put along with it for the ticks in which the client
+still had it aboard. What is further than 3 m from the pawn is replayed where it is now.
 
 ## Dilated characters
 

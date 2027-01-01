@@ -5,7 +5,10 @@
 #include <net/PawnCommandRing.h>
 #include <net/ReplicationInterpolation.h>
 #include <physics/PhysicsWorld.h>
+#include <physics/components/CharacterMoverSuspended.h>
 #include <physics/components/PhysicsBodyLink.h>
+#include <time/ActorTime.h>
+#include <time/ActorTimeSystem.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
 
@@ -22,9 +25,12 @@ namespace
 std::optional<BodyTransform> AuthorityPoseOf(const World& world, const ReplicationInterpolation& poses, EntityId entity,
                                              std::uint32_t serial)
 {
-    const LocalTransform* local = poses.TryAuthoritative(entity);
+    // Without interpolation a snapshot writes the entity itself.
+    const bool held = poses.IsEnabled();
+    const LocalTransform* local = held ? poses.TryAuthoritative(entity) : world.TryGet<LocalTransform>(entity);
     const PoseCompanions* with = poses.TryAuthoritativeCompanions(entity);
-    if (local == nullptr || (with != nullptr ? with->Serial.Value : 0) != serial)
+    const std::uint32_t heldSerial = with != nullptr ? with->Serial.Value : 0;
+    if (local == nullptr || (held ? heldSerial : RelocationSerialOf(world, entity)) != serial)
         return std::nullopt;
     const Parent* parent = world.TryGetIfRegistered<Parent>(entity);
     const WorldTransform* above = parent != nullptr ? world.TryGetIfRegistered<WorldTransform>(parent->Entity) : nullptr;
@@ -45,21 +51,30 @@ GroundReplay::~GroundReplay()
             Ground.Physics->StandBodyAt(link->Body, body.Motion);
 }
 
+void GroundReplay::ReturnTo(std::uint64_t tick)
+{
+    CarryPawnOver(tick);
+    StandAsOn(tick);
+}
+
 void GroundReplay::CarryPawnOver(std::uint64_t tick)
 {
     LocalTransform* pose = Entities.TryGet<LocalTransform>(Pawn);
     const SupportState* support = std::as_const(Entities).TryGet<SupportState>(Pawn);
     if (Ground.History == nullptr || pose == nullptr || support == nullptr)
         return;
+    const bool isSeated = Entities.IsRegistered<CharacterMoverSuspended>()
+        && std::as_const(Entities).HasComponent<CharacterMoverSuspended>(Pawn);
     const GroundHistory::Tick* kept = Ground.History->Find(Pawn, tick);
-    if (kept == nullptr || kept->CharacterSerial != RelocationSerialOf(Entities, Pawn))
+    if (isSeated || kept == nullptr || kept->CharacterSerial != RelocationSerialOf(Entities, Pawn))
         Ground.History->ForgetLag();
     else if (support->Kind == SupportKind::None || !kept->Stood)
-        pose->Value.Position += Ground.History->LagOn(tick);
+        pose->Value.Position += Ground.History->LagOn(*kept);
     else if (const std::optional<RiddenGround> ridden = RiddenOn(*kept))
     {
-        const Vec3d lag = CarryPawn(*ridden, kept->RiddenVelocity);
-        Ground.History->KeepLag(lag, tick);
+        const double timeScale = ActorScaleValue(ActorScaleOnTick(Entities, Pawn, tick));
+        const Vec3d lag = CarryPawn(*ridden, kept->RiddenVelocity, static_cast<float>(timeScale));
+        Ground.History->KeepLag(lag, *kept);
     }
     else
         Ground.History->ForgetLag();
@@ -75,7 +90,7 @@ std::optional<GroundReplay::RiddenGround> GroundReplay::RiddenOn(const GroundHis
     return there ? std::optional(RiddenGround{ .There = *there, .Here = here->Motion.Pose }) : std::nullopt;
 }
 
-Vec3d GroundReplay::CarryPawn(const RiddenGround& ridden, const Vec3d& velocityHere)
+Vec3d GroundReplay::CarryPawn(const RiddenGround& ridden, const Vec3d& velocityHere, float timeScale)
 {
     const Quatf turn = (ridden.Here.Rotation * ridden.There.Rotation.Conjugate()).Normalized();
     LocalTransform& pose = *Entities.TryGet<LocalTransform>(Pawn);
@@ -83,8 +98,10 @@ Vec3d GroundReplay::CarryPawn(const RiddenGround& ridden, const Vec3d& velocityH
     pose.Value.Position = ridden.Here.Position + turn.RotateVector(from - ridden.There.Position);
 
     SupportState& support = *Entities.TryGet<SupportState>(Pawn);
-    if (KinematicState* motion = Entities.TryGet<KinematicState>(Pawn))
-        motion->Velocity = velocityHere + turn.RotateVector(motion->Velocity - support.SurfaceVelocity);
+    // The pawn's velocity is in its own time, and its ground's in the world's.
+    if (KinematicState* motion = Entities.TryGet<KinematicState>(Pawn); motion != nullptr && timeScale > 0.0f)
+        motion->Velocity = velocityHere / timeScale
+            + turn.RotateVector(motion->Velocity - support.SurfaceVelocity / timeScale);
     support.SurfaceVelocity = velocityHere;
     return pose.Value.Position - from;
 }

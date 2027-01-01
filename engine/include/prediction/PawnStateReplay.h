@@ -79,7 +79,7 @@ struct PawnReplayRequest
     // Where characters actually live. Null in a configuration with no physics,
     // where the transform is all there is to restore.
     CharacterMoverPool* Movers = nullptr;
-    ReplayedGround Ground;
+    ReplayedGround Ground{};
 
     // The newest command tick the authority has finished with. Everything the
     // client kept above it is what this owes.

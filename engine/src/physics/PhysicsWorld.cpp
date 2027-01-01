@@ -560,12 +560,15 @@ BodyMotionState PhysicsWorld::GetBodyMotion(PhysicsBodyId id) const
 
 void PhysicsWorld::StandBodyAt(PhysicsBodyId id, const BodyMotionState& state)
 {
-    Impl->System.GetBodyInterface().SetPositionAndRotation(ToJph(id), ToJphR(state.Pose.Position),
-                                                           ToJph(state.Pose.Rotation), JPH::EActivation::DontActivate);
+    JPH::BodyInterface& bodies = Impl->System.GetBodyInterface();
+    if (bodies.GetMotionType(ToJph(id)) != JPH::EMotionType::Kinematic)
+        return;
+    bodies.SetPositionAndRotation(ToJph(id), ToJphR(state.Pose.Position), ToJph(state.Pose.Rotation),
+                                  JPH::EActivation::DontActivate);
     {
         // Through the body, as the interface wakes one it gives a velocity.
         const JPH::BodyLockWrite lock(Impl->System.GetBodyLockInterface(), ToJph(id));
-        if (!lock.Succeeded() || !lock.GetBody().IsKinematic())
+        if (!lock.Succeeded())
             return;
         lock.GetBody().SetLinearVelocity(ToJph(state.Linear));
         lock.GetBody().SetAngularVelocity(ToJph(state.Angular));
