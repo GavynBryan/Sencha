@@ -116,6 +116,7 @@ inline constexpr Vec4 DialStop{ 0.55f, 0.62f, 0.7f, 1.0f };
 // An entity's marker in the views -- a light, a camera, an empty -- and how
 // near the pointer has to be to pick it.
 inline constexpr float MarkerPixels = 20.0f;
+inline constexpr float LinePickPixels = 7.0f; // how near the pointer picks a stroke
 // The active selection's mesh edges: a vivid blue authored above 1.0 so the bloom pass
 // (editor.bloom.*) extracts the bright excess into a glow. Exceeding 1.0 is intended
 // now: it renders into the RGBA16F viewport target, and only the > threshold part blooms

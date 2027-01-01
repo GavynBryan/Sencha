@@ -26,7 +26,6 @@
 
 namespace
 {
-constexpr float kLineReachPixels = 7.0f;
 constexpr double kHighest = 1000.0; // metres
 
 struct PlaceOnSpline
@@ -40,7 +39,7 @@ std::optional<PlaceOnSpline> PlaceUnderPointer(const SplineForm& spline, const T
                                                const PixelProjection& view, Vec2d pixel)
 {
     std::optional<PlaceOnSpline> under;
-    float nearest = kLineReachPixels * kLineReachPixels;
+    float nearest = EditorTheme::LinePickPixels * EditorTheme::LinePickPixels;
     for (std::size_t stretch = 0; stretch < SplineStretchCount(spline); ++stretch)
     {
         const auto places = SplineStretchLines(SplineStretchAt(spline, stretch));

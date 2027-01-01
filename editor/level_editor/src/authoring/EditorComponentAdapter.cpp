@@ -18,7 +18,46 @@
 
 namespace
 {
-constexpr float kLineReachPixels = 7.0f;
+// What is drawn over everything in a view is picked by where it is on screen.
+std::optional<EntityId> LineUnder(std::span<const EditorPickLine> lines, const PixelProjection& view, Vec2d point,
+                                  const EditorScene& scene)
+{
+    std::optional<EntityId> under;
+    float nearest = EditorTheme::LinePickPixels * EditorTheme::LinePickPixels;
+    for (const EditorPickLine& line : lines)
+    {
+        const std::optional<ProjectedPoint> from = view.WorldToPixel(line.From);
+        const std::optional<ProjectedPoint> to = view.WorldToPixel(line.To);
+        if (!from || !to || scene.IsEntityEffectivelyLocked(line.Entity))
+            continue;
+        if (const float away = SqrDistanceToSegment(point, from->Pixel, to->Pixel); away <= nearest)
+        {
+            nearest = away;
+            under = line.Entity;
+        }
+    }
+    return under;
+}
+
+std::optional<EntityId> MarkerUnder(std::span<const EditorMarker> markers, const PixelProjection& view, Vec2d point,
+                                    const EditorScene& scene)
+{
+    std::optional<EntityId> under;
+    float nearest = EditorTheme::MarkerPixels * 0.5f;
+    for (const EditorMarker& marker : markers)
+    {
+        const std::optional<ProjectedPoint> at = view.WorldToPixel(marker.World);
+        if (!at || scene.IsEntityEffectivelyLocked(marker.Entity))
+            continue;
+        if (const float away = (at->Pixel - point).Magnitude(); away <= nearest)
+        {
+            nearest = away;
+            under = marker.Entity;
+        }
+    }
+    return under;
+}
+
 
 class ZoneBoundsTransaction final : public IValueEditTransaction<Aabb3d>
 {
@@ -247,41 +286,13 @@ std::optional<std::pair<SelectableRef, float>> EditorAffordanceService::Pick(
         if (const std::optional<float> distance = IntersectRectangle(ray, proxy))
             consider(proxy.Entity, *distance);
 
-    // A marker is its icon and a line its stroke, drawn over everything in the
-    // view: the pointer on one picks it ahead of whatever lies behind, and of
-    // two under the pointer, the one it is nearer on screen.
+    // Both are drawn over everything in the view, so they are picked ahead of
+    // whatever lies behind: an icon first, as the smaller of the two.
     const PixelProjection projection = viewport.Projection();
-    std::optional<EntityId> onTop;
-    float nearest = kLineReachPixels;
-    for (const EditorPickLine& line : output.PickLines)
-    {
-        const std::optional<ProjectedPoint> from = projection.WorldToPixel(line.From);
-        const std::optional<ProjectedPoint> to = projection.WorldToPixel(line.To);
-        if (!from || !to || scene.IsEntityEffectivelyLocked(line.Entity))
-            continue;
-        const float offset = std::sqrt(SqrDistanceToSegment(point, from->Pixel, to->Pixel));
-        if (offset <= nearest)
-        {
-            nearest = offset;
-            onTop = line.Entity;
-        }
-    }
-    nearest = onTop ? nearest : EditorTheme::MarkerPixels * 0.5f;
-    for (const EditorMarker& marker : output.Markers)
-    {
-        if (scene.IsEntityEffectivelyLocked(marker.Entity))
-            continue;
-        const std::optional<ProjectedPoint> at = projection.WorldToPixel(marker.World);
-        if (!at.has_value())
-            continue;
-        const float offset = (at->Pixel - point).Magnitude();
-        if (offset <= nearest)
-        {
-            nearest = offset;
-            onTop = marker.Entity;
-        }
-    }
-    if (onTop.has_value())
+    std::optional<EntityId> onTop = MarkerUnder(output.Markers, projection, point, scene);
+    if (!onTop)
+        onTop = LineUnder(output.PickLines, projection, point, scene);
+    if (onTop)
         return std::pair{ SelectableRef::EntitySelection(scene.GetRegistry().Id, *onTop), 0.0f };
     return best;
 }
