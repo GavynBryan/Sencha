@@ -50,6 +50,7 @@
 #include <net/ReplicationSnapshot.h>
 #include <participant/LocalControl.h>
 #include <physics/PhysicsStepSystem.h>
+#include <prediction/GroundHistorySystem.h>
 #include <prediction/PawnStateReplay.h>
 #include <world/transform/TransformPropagation.h>
 
@@ -597,6 +598,10 @@ void Engine::RegisterNetFramePhases()
                     // The snapshot may have changed what the replayed ticks collide with.
                     physics->SyncBodiesBetweenTicks(world);
                     replay.Movers = &physics->GetCharacterMovers();
+                    if (GroundHistorySystem* ground = engine.Schedule().Get<GroundHistorySystem>())
+                        replay.Ground = { .Physics = &physics->GetSimulation(),
+                                          .History = &ground->History(),
+                                          .AuthorityPoses = &engine.Interpolation() };
                 }
                 replay.AckTick = applied.CommandAck;
                 replay.FixedDeltaSeconds =

@@ -6,6 +6,9 @@
 
 class CharacterMoverPool;
 class ClientPrediction;
+class GroundHistory;
+class PhysicsWorld;
+class ReplicationInterpolation;
 class ReplicationLayout;
 class World;
 class WorldComponentSchema;
@@ -60,6 +63,14 @@ class WorldComponentSchema;
 // which is four lines and shares no state.
 //=============================================================================
 
+// What stands a client's moving ground where it was on each replayed tick. Without a history it stays where it is.
+struct ReplayedGround
+{
+    PhysicsWorld* Physics = nullptr;
+    GroundHistory* History = nullptr;
+    const ReplicationInterpolation* AuthorityPoses = nullptr;
+};
+
 struct PawnReplayRequest
 {
     World* Entities = nullptr;
@@ -68,6 +79,7 @@ struct PawnReplayRequest
     // Where characters actually live. Null in a configuration with no physics,
     // where the transform is all there is to restore.
     CharacterMoverPool* Movers = nullptr;
+    ReplayedGround Ground;
 
     // The newest command tick the authority has finished with. Everything the
     // client kept above it is what this owes.

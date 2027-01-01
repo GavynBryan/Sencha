@@ -69,9 +69,9 @@ at a sharp corner, which flings them: round the corner with the point's handles.
 not move.
 
 **In a session** the host moves it and sends clients its pose, as it does a crate's (`docs/physics/rigid-bodies.md`, "Bodies on a
-client"). A client shows it a little behind the host. A client's own player on a moving one is corrected again and again and does not ride
-smoothly yet (`docs/deferred.md`, "A client's own player on moving ground"). A follower that is part of a prefab spawned during
-play moves on the host alone, since only a prefab's root can be sent: place it in the level, or make it the root.
+client"). A client shows it a little behind the host, and its own player rides it there
+([movement.md](movement.md#moving-ground-on-a-predicting-client)). A follower that is part of a prefab spawned during play moves on
+the host alone, since only a prefab's root can be sent: place it in the level, or make it the root.
 
 ## Stops
 

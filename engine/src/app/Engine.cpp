@@ -99,6 +99,7 @@
 #include <debug/PhysicsBodyLines.h>
 #include <jobs/AsyncTaskQueue.h>
 #include <jobs/JobSystem.h>
+#include <prediction/GroundHistorySystem.h>
 #include <prediction/PawnStateReplay.h>
 #include <runtime/FrameDriver.h>
 #include <runtime/spawn/GainedMemberSpawns.h>
@@ -1756,6 +1757,10 @@ int Engine::Run(Game& game)
         {
             EngineSystems.After<LinkTraversalSystem, PhysicsStepSystem>();
             EngineSystems.After<SeatSystem, LinkTraversalSystem>();
+            EngineSystems.Register<GroundHistorySystem>(physics->GetSimulation());
+            EngineSystems.After<GroundHistorySystem, LinkTraversalSystem>();
+            if (EngineSystems.Has<DilatedCharacterStepSystem>())
+                EngineSystems.After<GroundHistorySystem, DilatedCharacterStepSystem>();
         }
         if (EngineSystems.Has<CharacterControllerSystem>())
             EngineSystems.After<LinkTraversalSystem, CharacterControllerSystem>();

@@ -1,5 +1,7 @@
 #include <prediction/PawnStateReplay.h>
 
+#include "GroundReplay.h"
+
 #include <controller/Aim.h>
 #include <controller/LookOrientation.h>
 #include <ecs/World.h>
@@ -251,6 +253,13 @@ PawnReplayResult ReplayPawnState(const PawnReplayRequest& request)
     result.Ran = true;
     RestoreLinkExit(world, pawn, live.Serial);
 
+    GroundReplay ground(world, request.Ground, pawn);
+    if (request.Replay)
+    {
+        ground.CarryPawnOver(request.AckTick);
+        ground.StandAsOn(request.AckTick);
+    }
+
     if (request.Movers != nullptr)
     {
         // Through the mover, or the restore is a copy the next sweep discards.
@@ -259,6 +268,8 @@ PawnReplayResult ReplayPawnState(const PawnReplayRequest& request)
         {
             (void)request.Movers->RestorePosition(world, pawn,
                                                   restored->Value.Position);
+            // On its ground of that tick, before the next one moves it.
+            request.Movers->FindContacts(world, pawn);
         }
     }
 
@@ -306,6 +317,7 @@ PawnReplayResult ReplayPawnState(const PawnReplayRequest& request)
                     if (!carried)
                         ++result.CommandsRunAsSampled;
                     HoldAsOn(world, pawn, live, command.Tick);
+                    ground.StandAsOn(command.Tick);
                     StepScaledCharacterTick(world, request.Movers, pawn, carried.value_or(command.Intent),
                                             command.Tick, request.FixedDeltaSeconds,
                                             ActorScaleOnTick(world, pawn, command.Tick));

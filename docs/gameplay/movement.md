@@ -689,6 +689,27 @@ Not yet replayed: a hold only the authority takes, which the client never
 recorded, and where a tether's moving anchor was on a replayed tick -- it is read
 where it is now (`docs/plans/networking.md`, 7.4).
 
+### Moving ground on a predicting client
+
+A client shows a platform or a crate some ticks behind the host, which moves it. Its own pawn rides what it sees there, so the
+host's word on where the pawn is has to be taken with the ground under it. `GroundHistorySystem` keeps, for each of the last 64
+command ticks, where every body that is moved for it stood within 3 m of the predicted pawn and which one it stood on
+(`GroundHistory`, `prediction/GroundHistory.h`). A correction then:
+
+1. puts the pawn on its ground as the client had that ground on the acknowledged tick, at the same spot and the same speed over
+   it as the host has it;
+2. moves the ground through the ticks it replays, and back where it is after the last.
+
+A pawn in the air no longer moves with what it left. It keeps the offset it took off with until it lands, or for two seconds.
+Nothing is carried over when the pawn or its ground has gone through a link since.
+
+`CharacterMover::FindContacts` has a pawn that was put back stand at once as the host had it standing. Left to its next move, its
+ground would have moved on first, and a jump on that tick was lost.
+
+What is left is real: on a lift that speeds up, a jump starts at the speed the client saw, and is put right by a few centimetres.
+On ground that turns, so is a jump's landing. A host that had no room for the ground in a snapshot leaves the pawn off by that
+many ticks of its way until the next.
+
 ## Dilated characters
 
 A character owns a clock (`ActorTime`, derived from `CharacterMovement`); its

@@ -5261,3 +5261,11 @@ A scene can hold a "SplineFollower". No existing save, wire, scene or cooked for
 `LeastScaledBy`. `SplineTravel::Speed` is signed in place of `Backwards`, and `SplinePace` has `Braking`.
 
 A scene can hold "SplineStops". No existing save, wire, scene or cooked form changes.
+
+## v312
+
+**A client's own player rides what the host moves.** `PawnReplayRequest` takes `Ground` (`ReplayedGround`), which the engine fills
+from its new `GroundHistorySystem` (`prediction/GroundHistorySystem.h`). `PhysicsWorld` has `GetBodyMotion` and `StandBodyAt`, and
+`CharacterMoverPool` and `CharacterMover` have `FindContacts`. See [movement.md](../gameplay/movement.md#moving-ground-on-a-predicting-client).
+
+No save, wire, scene or cooked form changes.
