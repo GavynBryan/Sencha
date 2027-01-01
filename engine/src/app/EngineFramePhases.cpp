@@ -374,46 +374,10 @@ void Engine::RegisterNetFramePhases()
             // all after the first time.
             (void)engine.RetireLocalParticipant();
 
-            // Seeded from admission, then kept fresh by the snapshots below.
-            // Only the seed comes from here: the keepalive's copy is refreshed
-            // every few seconds, and feeding a stale number in every frame
-            // would drag the estimate away from what snapshots just said.
-            if (!engine.NetClock().HasEstimate())
+            if (!engine.NetClock().HasJoined())
             {
-                engine.NetClock().Observe(session->AuthorityTick(),
-                                          simulation.GetTickIndex(),
-                                          session->RoundTripMicroseconds(),
-                                          simulation.GetFixedDt());
-            }
-
-            // How much margin the authority wants on arriving input. It is the
-            // machine doing the buffering, so it decides; the value reaches
-            // here as a replicated cvar rather than as a second protocol field.
-            if (const CVarMetadata* slack =
-                    engine.Console().Registry().FindCVar("net.command_slack"))
-            {
-                if (const std::int64_t* ticks =
-                        std::get_if<std::int64_t>(&slack->CurrentValue))
-                {
-                    engine.NetClock().SetSlackTicks(
-                        static_cast<std::uint32_t>(std::max<std::int64_t>(0, *ticks)));
-                }
-            }
-
-            // How often the authority speaks, for the same reason and by the
-            // same route. Presenting a mirrored entity ahead of the newest
-            // sample that can physically exist holds the last pose instead of
-            // blending, so this term has to come from the machine that decides
-            // it rather than be assumed to be every tick.
-            if (const CVarMetadata* interval =
-                    engine.Console().Registry().FindCVar("net.snapshot_interval"))
-            {
-                if (const std::int64_t* ticks =
-                        std::get_if<std::int64_t>(&interval->CurrentValue))
-                {
-                    engine.Interpolation().SetSnapshotInterval(
-                        static_cast<std::uint32_t>(std::max<std::int64_t>(1, *ticks)));
-                }
+                engine.NetClock().Join(session->AuthorityTick(), simulation.GetTickIndex(),
+                                       session->RoundTripMicroseconds(), simulation.GetFixedDt());
             }
         }
         if (isAdmitted && !wasAdmitted)
@@ -463,13 +427,10 @@ void Engine::RegisterNetFramePhases()
                      session->JoinFailureReason().empty()
                          ? "disconnected"
                          : session->JoinFailureReason());
-            // Whatever this machine was driving belonged to a session that no
-            // longer exists. A timeout does not destroy the session, so without
-            // this the client goes on predicting a pawn nothing will ever
-            // correct, and holds the look control that stops it being given a
-            // fresh one.
-            (void)SetLocalControlSubject(engine.World().Entities(), EntityId{});
-            engine.Prediction().SetPredicted(EntityId{});
+            // A timeout does not destroy the session, so without this the
+            // client goes on predicting a pawn nothing will ever correct, and
+            // holds the look control that stops it being given a fresh one.
+            engine.ParticipantProjection.ReleaseClientControl(engine.World().Entities(), engine.Prediction());
             ForgetToldContent(engine, log);
         }
         wasClient = isClient;
@@ -643,14 +604,11 @@ void Engine::RegisterNetFramePhases()
                 replay.Replay = engine.Prediction().IsEnabled();
                 (void)ReplayPawnState(replay);
             }
-            // Every snapshot is also a clock sample, and the freshest one
-            // available: it leaves the authority stamped with the tick that
-            // produced it, once a frame rather than once a keepalive.
             if (applied.Ok() && isAdmitted)
             {
-                engine.NetClock().Observe(applied.Tick, simulation.GetTickIndex(),
-                                          session->RoundTripMicroseconds(),
-                                          simulation.GetFixedDt());
+                engine.NetClock().Heard(applied.Tick, simulation.GetTickIndex());
+                if (applied.LeastLead)
+                    engine.NetClock().Steer(*applied.LeastLead, applied.Tick, simulation.GetTickIndex());
                 // Before this frame's ticks, which read what the snapshot
                 // just said against the authority's count.
                 engine.PublishSimulationAuthority();
@@ -807,6 +765,16 @@ void Engine::RegisterNetFramePhases()
 // Everything a frame does that does not need a window: the async commit point,
 // zone residency, the tick budget, the fixed ticks themselves, and the
 // per-frame update. A headless host runs exactly this set.
+namespace
+{
+// Real time outside a session: the clock may be waiting for an authority that is gone by now.
+double ClockPaceOf(Engine& engine)
+{
+    const NetSession* session = engine.TryNet();
+    return session != nullptr && session->IsConnected() ? engine.NetClock().Pace() : 1.0;
+}
+} // namespace
+
 void Engine::RegisterSimulationFramePhases()
 {
     Engine& engine = *this;
@@ -904,6 +872,7 @@ void Engine::RegisterSimulationFramePhases()
         const FrameZoneView& zones = engine.World().BuildFrameView();
         ctx.Zones = &zones;
         engine.ApplyPauseRequests();
+        ctx.Runtime->SetClockPace(ClockPaceOf(engine));
         ctx.Runtime->ScheduleFixedTicks();
 
         // After the tick budget so the frame view is settled, and before the

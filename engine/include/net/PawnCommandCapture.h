@@ -2,7 +2,7 @@
 
 #include <app/GameContexts.h>
 #include <net/ClientPrediction.h>
-#include <net/NetTickEstimator.h>
+#include <net/NetClientClock.h>
 
 //=============================================================================
 // PawnCommandCaptureSystem
@@ -24,7 +24,7 @@ class PawnCommandCaptureSystem
 {
 public:
     PawnCommandCaptureSystem(ClientPrediction& prediction,
-                             const NetTickEstimator& clock)
+                             const NetClientClock& clock)
         : Prediction(&prediction), Clock(&clock)
     {
     }
@@ -33,5 +33,5 @@ public:
 
 private:
     ClientPrediction* Prediction = nullptr;
-    const NetTickEstimator* Clock = nullptr;
+    const NetClientClock* Clock = nullptr;
 };

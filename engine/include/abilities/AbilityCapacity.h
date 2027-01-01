@@ -35,4 +35,7 @@ inline constexpr std::size_t kAbilityDormantRequestCapacity = 32;
 
 // Discrete cues an actor keeps until the oldest is overwritten: a peer misses one
 // only if this many newer ones are made before a snapshot carrying it arrives.
-inline constexpr std::size_t kAbilityCueLogCapacity = 8;
+// Room for one at each entity of a full list, beside as many others.
+inline constexpr std::size_t kAbilityCueLogCapacity = 2 * kAbilityEntityListCapacity;
+// Guesses a predicting client remembers having shown, to not show the authority's word for them again: eight full lists.
+inline constexpr std::size_t kAbilityGuessedCueMemory = 8 * kAbilityEntityListCapacity;

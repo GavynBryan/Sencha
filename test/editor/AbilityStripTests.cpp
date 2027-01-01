@@ -169,6 +169,17 @@ TEST(AbilityPalette, ANewOpGoesWhereItWasAskedForAndALeaseOnlyWhereItIsHeld)
     EXPECT_FALSE(at({}, "l_hit", false).has_value()) << "no phase to put it in";
 }
 
+TEST(AbilityWords, ACueSaysWhetherItIsGivenAtEachOfAList)
+{
+    const JsonValue data = *JsonParse(R"({ "locals": [ { "key": "l_near", "name": "Near", "type": "entities" } ] })");
+    const VocabularyCatalog names;
+    const auto text = [&](std::string_view json) { return AbilityOpWords(data, *JsonParse(json), names.Declared()); };
+    EXPECT_EQ(text(R"({ "op": "cue", "cue": "cue.spark" })"), "Cue cue.spark");
+    EXPECT_EQ(text(R"({ "op": "cue", "cue": "cue.spark", "targets": "l_near" })"), "Cue cue.spark at each of Near");
+    EXPECT_EQ(text(R"({ "op": "cue", "cue": "cue.spark", "targets": "l_near", "at": { "port": "aim.origin" } })"),
+              "Cue cue.spark for each of Near");
+}
+
 TEST(AbilityWords, AGuardReadsAsWhatItChecks)
 {
     const JsonValue data = TwoPhases();

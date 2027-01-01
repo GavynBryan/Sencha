@@ -105,13 +105,15 @@ public:
     //
     // Reset distance is the one that matters: how far the pawn moved when the
     // authority's state replaced this machine's guess and the unanswered ticks
-    // were re-run. A steady few centimetres is a healthy connection. A rising
-    // floor is the two simulations drifting apart faster than they are being
-    // pulled together, which is the shape of the failure this exists to make
-    // impossible.
+    // were re-run. It is noise while both machines run the same input on the
+    // same ticks; a jump is one the player feels, and the last alone would hide
+    // it, so jumps are counted and the worst is kept.
     //-------------------------------------------------------------------------
     void NoteReconcile(std::uint32_t ticksReplayed, float resetMeters, bool snapped);
     [[nodiscard]] float LastResetMeters() const { return LastReset; }
+    static constexpr float kFeltResetMeters = 0.01f;
+    [[nodiscard]] std::uint64_t FeltResets() const { return Felt; }
+    [[nodiscard]] float WorstResetMeters() const { return WorstReset; }
     [[nodiscard]] std::uint32_t LastReplayedTicks() const { return LastReplayed; }
     [[nodiscard]] std::uint64_t Reconciles() const { return Reconciled; }
     [[nodiscard]] std::uint64_t Snaps() const { return SnapCount; }
@@ -157,6 +159,8 @@ private:
     bool Enabled = true;
 
     float LastReset = 0.0f;
+    float WorstReset = 0.0f;
+    std::uint64_t Felt = 0;
     std::uint32_t LastReplayed = 0;
     std::uint64_t Reconciled = 0;
     std::uint64_t SnapCount = 0;

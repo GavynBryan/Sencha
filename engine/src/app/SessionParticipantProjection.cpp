@@ -1,6 +1,7 @@
 #include <app/SessionParticipantProjection.h>
 
 #include <ecs/World.h>
+#include <input/InputActionSource.h>
 #include <net/ClientPrediction.h>
 #include <net/NetDrivenSubject.h>
 #include <net/NetOwnership.h>
@@ -301,12 +302,25 @@ SessionParticipantRetirement SessionParticipantProjection::RetirePeer(
 void SessionParticipantProjection::ReconcileClientControl(
     World& world, PeerId self, ClientPrediction& prediction)
 {
-    if (!self.IsValid())
-        return;
-    const EntityId subject = NetDrivenSubjectForPeer(world, self);
+    if (self.IsValid())
+        SetClientSubject(world, NetDrivenSubjectForPeer(world, self), prediction);
+}
+
+void SessionParticipantProjection::ReleaseClientControl(World& world, ClientPrediction& prediction)
+{
+    SetClientSubject(world, EntityId{}, prediction);
+}
+
+// A client has no participant whose binding would connect these.
+void SessionParticipantProjection::SetClientSubject(World& world, EntityId subject, ClientPrediction& prediction)
+{
     const LocalControlChange change = SetLocalControlSubject(world, subject);
-    if (change.Changed)
-        prediction.SetPredicted(subject);
+    if (!change.Changed)
+        return;
+    ReleaseInputSource(world, change.Previous);
+    if (change.Current.IsValid())
+        AssignInputSource(world, change.Current, kLocalInputActionSource);
+    prediction.SetPredicted(change.Current);
 }
 
 std::optional<FocusSourceId> FocusSourceFollowing(const World& world, EntityId entity)

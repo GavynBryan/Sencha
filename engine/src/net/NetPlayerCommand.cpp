@@ -175,11 +175,11 @@ namespace
         return true;
     }
 
-    // What a starved tick keeps.
+    // What a tick that is filled in keeps.
     //
     // Held survives: a player holding forward through a dropped datagram is
     // still holding forward. The edges do not: repeating a press would fire the
-    // same jump again on every starved tick. Fired is the action's own mode
+    // same jump again on every filled tick. Fired is the action's own mode
     // stamped by the sender, and the receiver does not know which mode that
     // was -- but a fire that is still held is a hold-mode fire and belongs with
     // the hold, while one that is not is an edge and goes with the edges.
@@ -196,11 +196,9 @@ namespace
         value.Flags = flags;
     }
 
-    // What a collapsed tick keeps. Levels and axes come from the newest record
-    // of the batch -- they are states, and the newest state is the true one --
-    // but the edges carry forward, in order, ahead of the newer record's own,
-    // because a press that lived only in a shed tick is a request the player
-    // made exactly once and shedding backlog must not be how it disappears.
+    // Puts the edges of a record that is not run ahead of a newer one's own, in
+    // order: a press that lived only there is a request the player made once.
+    // Levels and axes are states, and the newer record's are the true ones.
     void CarryEdges(const NetCommandRecord& older, NetCommandRecord& newer)
     {
         constexpr std::uint8_t edgeMask =
@@ -387,115 +385,88 @@ void NetPeerCommandBuffer::Receive(const NetPlayerCommand& command)
 {
     // An acknowledgement travels alone while a client simulates nothing.
     AckedSnapshot.Merge(command.SnapshotAck);
-    if (command.RecordCount == 0)
-        return;
-
-    const std::uint64_t newest = command.Records[0].Tick;
-
-    // First contact takes the newest record only. The window behind it is
-    // insurance for ticks this authority never ran; queueing it would seed a
-    // backlog exactly one window deep, and since records then arrive at the
-    // same rate ticks consume them, that backlog would never drain -- every
-    // command this peer ever sends would be simulated a full window late.
-    if (!SeenCommand)
-    {
-        SeenCommand = true;
-        AdmitFloor = newest;
-    }
-
-    // Oldest first, so the queue fills in order and the insert below almost
-    // never has to move anything.
-    for (std::size_t index = command.RecordCount; index-- > 0; )
-        Insert(command.Records[index]);
+    // Oldest first, so that late edges join in the order they were made.
+    for (std::size_t index = command.RecordCount; index-- > 0;)
+        Keep(command.Records[index]);
 }
 
-void NetPeerCommandBuffer::Insert(const NetCommandRecord& record)
+void NetPeerCommandBuffer::Keep(const NetCommandRecord& record)
 {
-    // Below the floor is input nobody wants: consumed already, or older than
-    // first contact. This is the redundancy window doing its job -- most of
-    // what a command carries is insurance the authority did not need.
-    if (record.Tick < AdmitFloor)
+    // Before anything is refused: a peer far ahead has to be told how far.
+    Newest = std::max(Newest, record.Tick);
+    if (HasRun && record.Tick <= Ran)
+    {
+        KeepEdgesOfLate(record);
         return;
-
-    for (std::size_t index = 0; index < Count; ++index)
-    {
-        if (Queue[(Head + index) % kCapacity].Tick == record.Tick)
-            return;
     }
-
-    if (Count == kCapacity)
+    if (HasRun && record.Tick - Ran > kCapacity)
     {
-        // A peer running this far ahead is buffering its own latency, and the
-        // oldest record is the one the authority is least likely to still want.
-        Head = (Head + 1) % kCapacity;
-        --Count;
+        // This machine stalled. How early the input was before says nothing now.
+        LeadCount = 0;
+        return;
     }
-
-    Queue[(Head + Count) % kCapacity] = record;
-    ++Count;
-
-    for (std::size_t index = Count - 1; index > 0; --index)
-    {
-        NetCommandRecord& previous = Queue[(Head + index - 1) % kCapacity];
-        NetCommandRecord& current = Queue[(Head + index) % kCapacity];
-        if (previous.Tick <= current.Tick)
-            break;
-        std::swap(previous, current);
-    }
+    std::optional<NetCommandRecord>& place = Records[record.Tick % kCapacity];
+    if (!place || place->Tick != record.Tick)
+        place = record;
 }
 
-bool NetPeerCommandBuffer::Next(NetCommandRecord& out)
+// The records sent again behind each new one have mostly been run; what counts
+// is one whose tick was filled in, and only the first time it comes.
+void NetPeerCommandBuffer::KeepEdgesOfLate(const NetCommandRecord& record)
 {
-    if (Count > 0)
-    {
-        out = Queue[Head];
-        Head = (Head + 1) % kCapacity;
-        --Count;
+    const std::uint64_t back = Ran - record.Tick;
+    if (back >= kNetMaxCommandRecords || (Awaited & (1u << back)) == 0)
+        return;
+    Awaited &= ~(1u << back);
+    ++Late;
 
-        // Catch-up. Depth above the slack that persists across consumes is
-        // backlog -- a stall's burst, or a peer whose clock runs slightly fast
-        // -- and every record of it is a tick of lag paid on every input from
-        // now on. It is shed here in one consume, collapsed into the record
-        // handed out. The streak is what keeps a frame that runs several ticks
-        // safe: its burst falls with every consume and never reads as backlog.
-        if (Count > Target)
-        {
-            ++BacklogTicks;
-            if (BacklogTicks >= kCollapseStreak)
-            {
-                while (Count > Target)
-                {
-                    NetCommandRecord newer = Queue[Head];
-                    Head = (Head + 1) % kCapacity;
-                    --Count;
-                    CarryEdges(out, newer);
-                    out = newer;
-                }
-                BacklogTicks = 0;
-            }
-        }
-        else
-        {
-            BacklogTicks = 0;
-        }
+    NetCommandRecord edges = record;
+    if (LateEdges)
+        CarryEdges(*LateEdges, edges);
+    LateEdges = edges;
+    if (!Held || record.Tick > Held->Tick)
+        Held = record;
+}
 
-        Last = out;
-        HasLast = true;
-        AdmitFloor = out.Tick + 1;
-        return true;
-    }
-
-    // Nothing has ever arrived. A peer that has not spoken has no input, which
-    // is not the same as input that is all zero: zeroing would stop a pawn that
-    // was never started.
-    if (!HasLast)
+bool NetPeerCommandBuffer::Take(std::uint64_t tick, NetCommandRecord& out)
+{
+    std::optional<NetCommandRecord>& place = Records[tick % kCapacity];
+    const bool arrived = place && place->Tick == tick;
+    if (arrived)
+        Held = *std::exchange(place, std::nullopt);
+    NoteTaken(tick, !arrived);
+    if (!Held)
         return false;
 
-    BacklogTicks = 0;
-    ++Starved;
-    for (std::uint8_t index = 0; index < Last.ActionCount; ++index)
-        ClearEdges(Last.Actions[index]);
-    Last.Edges.Clear();
-    out = Last;
+    out = *Held;
+    if (!arrived)
+    {
+        out.Tick = tick;
+        out.Edges.Clear();
+        for (std::uint8_t index = 0; index < out.ActionCount; ++index)
+            ClearEdges(out.Actions[index]);
+        ++Filled;
+    }
+    if (LateEdges)
+        CarryEdges(*std::exchange(LateEdges, std::nullopt), out);
     return true;
+}
+
+void NetPeerCommandBuffer::NoteTaken(std::uint64_t tick, bool filled)
+{
+    const std::uint64_t since = HasRun ? tick - Ran : kCapacity;
+    Awaited = since < kCapacity ? Awaited << since : 0;
+    Awaited |= filled ? 1u : 0u;
+    Ran = tick;
+    HasRun = true;
+    if (Newest != 0)
+        Leads[LeadCount++ % kLeadWindow] = static_cast<std::int64_t>(Newest) - static_cast<std::int64_t>(tick);
+}
+
+std::optional<std::int64_t> NetPeerCommandBuffer::LeastLead() const
+{
+    if (LeadCount == 0)
+        return std::nullopt;
+    const std::span<const std::int64_t> noted = std::span(Leads).first(std::min(LeadCount, kLeadWindow));
+    return std::ranges::min(noted);
 }

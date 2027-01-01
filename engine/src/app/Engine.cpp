@@ -880,12 +880,12 @@ void Engine::PublishSimulationAuthority()
     ::World& entities = RuntimeWorldState->Entities();
     SimulationAuthority& fact = entities.EnsureResource<SimulationAuthority>();
     fact.Authoritative = NetState == nullptr || NetState->Role() != NetSessionRole::Client;
-    fact.TickOffset = !fact.Authoritative && NetClockState.HasEstimate() ? NetClockState.Offset() : 0;
+    fact.TickOffset = !fact.Authoritative && NetClockState.HasJoined() ? NetClockState.ArrivalOffset() : 0;
 
     // The pawn this client runs ahead is named on the timeline its commands are
     // stamped in, so what it does on a tick is what the authority does on that tick.
     PredictedSimulation predicted;
-    if (!fact.Authoritative && NetClockState.HasEstimate())
+    if (!fact.Authoritative && NetClockState.HasJoined())
     {
         predicted.Entity = Prediction().Predicted();
         predicted.CommandTickOffset = NetClockState.CommandOffset();
@@ -1601,7 +1601,10 @@ int Engine::Run(Game& game)
                                            .Queries = QueryDispatcherState.get(),
                                            .Console = &console.Registry(),
                                            .Presents = PresentsAWindow(Configuration),
-                                           .Logging = &LoggingState });
+                                           .Logging = &LoggingState,
+                                           .NameOnTheWire = [&replication = ReplicationState](EntityId entity) {
+                                               return replication.NameOf(entity).Value;
+                                           } });
 
     // Every host answers effects with reactions: an entity whose EffectReactions
     // name a profile is pushed and shaken in a process whose game registered

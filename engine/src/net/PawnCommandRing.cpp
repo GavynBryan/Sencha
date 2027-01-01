@@ -2,8 +2,11 @@
 
 #include <math/geometry/3d/AimAngles.h>
 
+#include <cassert>
+
 void PawnCommandRing::Push(const PawnCommandTick& record)
 {
+    assert((Count == 0 || record.Tick > Newest) && "no tick is commanded twice, nor after a later one");
     if (Count == kDepth)
     {
         // The oldest goes, and the ring remembers losing it: a replay asked to

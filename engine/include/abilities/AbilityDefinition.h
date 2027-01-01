@@ -94,7 +94,7 @@ struct AbilityOp
     // The local when `At` is a whole hit, whose normal and entity the cue has with its point.
     std::uint8_t AtHit = kAbilityNoLocal;
     // Its number among the cues of its phase's pulse, which AbilityRecord::PulseCues carries. None for a discrete cue,
-    // which the cue log does.
+    // which the cue log does: one outside a pulse, or given at each of `Targets`.
     std::uint8_t PulseCue = kAbilityNoPulseCue;
 };
 
@@ -107,19 +107,30 @@ struct AbilityTransition
     std::uint8_t To = kAbilityEndPhase;
 };
 
+// Indices into AbilityDefinition::Ops, run one after another.
+struct AbilityOpSequence
+{
+    std::vector<std::uint16_t> Ops;
+    // One of them gives a cue at each of the entities local.
+    bool GivesCuesAtTargets = false;
+
+    [[nodiscard]] auto begin() const { return Ops.begin(); }
+    [[nodiscard]] auto end() const { return Ops.end(); }
+};
+
 struct AbilityPhase
 {
     std::string Key;
     std::string Name;
     AbilityTimeDomain Domain = AbilityTimeDomain::Actor;
     std::uint32_t ProgressTicks = 0;
-    std::vector<std::uint16_t> Enter;
+    AbilityOpSequence Enter;
     bool Pulses = false;
     std::uint32_t PulseEvery = 1;
     bool PulseFirstOnEntry = true;
-    std::vector<std::uint16_t> PulseOps;
-    std::vector<std::uint16_t> Hold;
-    std::vector<std::uint16_t> Exit;
+    AbilityOpSequence PulseOps;
+    AbilityOpSequence Hold;
+    AbilityOpSequence Exit;
     std::vector<GameplayTagId> Present;
     std::vector<std::uint16_t> Continue;
     std::vector<AbilityTransition> Then;

@@ -387,11 +387,28 @@ An ability is content: an `ability.definition` data asset
   that ignores nobody has nobody holding its origin and answers none. A game's
   query that fills a hit may answer an `up` too (a `vector3`). For one that does not, and at any other place, what a cue shows
   falls as the actor does.
+- **A cue at each of a list.** A `cue` with `targets`, an `entities` local, is given once for each entity in it, and its
+  `when` is asked of each:
+
+  ```json
+  { "key": "o_near", "op": "query", "query": "physics.overlap", "into": "l_near",
+    "arguments": { "position": { "port": "aim.origin" }, "radius": { "const": 4.0 }, "ignore": { "port": "actor" } } },
+  { "key": "o_spark", "op": "cue", "cue": "cue.spark", "targets": "l_near" }
+  ```
+
+  Without an `at` each is at its target: at the point whoever looks for the target has to see, which is also what an enemy
+  aims at (`SightTarget`, `SightTargetPointOf`), or at the entity's position where it has none. It falls the way the target
+  does. With an `at` they are all at that place, and fall as any other cue there. Either way the presentation's `target` is
+  the entity. What a hit may kill is best shown at `point`: an operation on `target` finds nobody once it has ended.
+
+  A cue is given at every target that was there as its list of ops (`enter`, a pulse or `exit`) began, or as a query of that
+  list found it. One that an op in between has ended has its cue where it stood then: most of what ends an entity waits for
+  the end of the tick (`docs/ecs/entity-destruction.md`), but `inventory.take` does not. One that was gone before is skipped.
 - **Cues of a pulse.** The pulse of a phase gives up to `kAbilityPulseCueCapacity` (4) cues, each with a condition and a
-  place of its own; a fifth is refused (`capacity`). Each one costs every record its place in memory and every pulse
-  its bits on the wire. Four is enough because a cue is needed only where the place or the condition differs: a shot has
-  a muzzle, a breech, a path and an impact, and the light, the smoke and the sound at one of them are one cue that several
-  entries present.
+  place of its own; a fifth is refused (`capacity`). A cue with `targets` is none of them. Each one costs every record
+  its place in memory and every pulse its bits on the wire. Four is enough because a cue is needed only where the place
+  or the condition differs: a shot has a muzzle, a breech, a path and an impact, and the light, the smoke and the sound
+  at one of them are one cue that several entries present.
 - **Parameters.** Declared and given as every definition's are
   (`docs/gameplay/authored-api.md`, "Parameters"). Up to eight
   (`kAbilityParameterCapacity`; a ninth is refused at declaration), each a `number`, a `string` or a `tag` (`type`, `number` when left
@@ -728,23 +745,26 @@ away is answered by the row for any surface.
 
 Three channels carry what happened, all in replicated state:
 
-- **Discrete cues** — a `cue` op outside a pulse appends to the actor's
-  `AbilityCueLog`, a ring of eight entries with a u16 serial, the activation, the
-  op, the tick and the place (a hit's point and normal, or a vector). What a hit struck is left out: a shot that was
-  mispredicted would be shown twice (`docs/deferred.md`, "What a discrete cue at a hit struck"). An op run over
-  a target list makes one entry per target, which names the target if it is replicated (`IsReplicated`). The target is part of
-  what a guess is matched by, and one without a name on the wire would arrive as none. An entry carries its ordinal among the
-  op's entries that tick with the same target, those without one together, counted by the pass rather than read back from the
-  ring. It keeps which way what made it fell then, the actor or a shot, and what
-  presents it falls by that on every machine ([particles/runtime.md](../particles/runtime.md), "Which way they fall").
-  Code that appends one gives that frame beside the entry (`AppendAbilityCue`, `AppendSourcedCue`), and one set in the entry
-  asserts.
-- **Pulse cues** — a `cue` op in a pulse list writes no log entry, so an automatic weapon costs none. The record keeps, for
-  each cue of the pulse (`AbilityRecord::PulseCues`), where it was last given, with the normal and the entity where that is a
-  hit, which way things fall there, and in how many pulses of the phase it was given. What it struck is named on the machines
-  that ran the pulse, and to the others only if it is replicated. One whose `when` fails, or that the pulse never reached, is not counted. One
-  given before an op that ended the activation in the same pulse is. An op that runs over a target list counts once a
-  pulse, at the last target.
+- **Discrete cues** — a `cue` op outside a pulse, and one with `targets` anywhere, appends to the actor's
+  `AbilityCueLog`, a ring of sixteen entries with a u16 serial, the activation, the op, the tick and the place (a hit's
+  point and normal, or a vector). Sixteen are two full lists of targets, or one beside eight other cues; past them the
+  oldest goes first and is counted in `Overwritten`. What a hit struck is left out: a shot that was mispredicted would
+  be shown twice (`docs/deferred.md`, "What a discrete cue at a hit struck"). An op run over a target list makes one
+  entry per target. An entry keeps the target's `NetEntityId` (`TargetName`) beside its `Target`, as it was when the cue
+  was made. A guess is matched by that name, so it is matched also where the target has ended by the time the
+  authority's entry arrives. A target that is not replicated is known only on the machine that made the cue, and arrives
+  as none. An entry carries its ordinal among the op's entries that tick with the same target, those without one
+  together, counted by the pass rather than read back from the ring. It keeps which way things fell where it was made,
+  as the actor, a shot or the target it is at did, and what presents it falls by that on every machine
+  ([particles/runtime.md](../particles/runtime.md), "Which way they fall"). Code that appends one gives that frame
+  beside the entry (`AppendAbilityCue`, `AppendSourcedCue`), and one set in the entry asserts.
+- **Pulse cues** — a `cue` op without `targets` in a pulse list writes no log entry, so an automatic weapon costs none.
+  The record keeps, for each cue of the pulse (`AbilityRecord::PulseCues`), where it was last given, with the normal and
+  the entity where that is a hit, which way things fall there, and in how many pulses of the phase it was given. What it
+  struck is named on the machines that ran the pulse, and to the others only if it is replicated. One whose `when`
+  fails, or that the pulse never reached, is not counted. One given before an op that ended the activation in the same
+  pulse is. Pulses between two snapshots are shown as one occurrence, at the place of the last; those of a cue with
+  `targets` are in the log and are each shown.
 - **Sustained presentation** — a phase's `present` entries are held as leases while
   that phase is live, and released when it ends or the record goes. They read the place of the pulse cue given last
   (`AbilityPulseCues::LatestCue`), in this phase or in one before it. A held lease
@@ -784,14 +804,14 @@ ability by `AbilityRegistry::WireKey` (its path's `NameWireKey`), a tag by
 they change, so a pulse resends only how often its cues were given and where, and a hit is sent at
 `kAbilityHitPointBits` and `kAbilityHitNormalBits` (about three centimetres and a
 degree). The pulse cues are three lists of one element a record: the counts and points, what was struck, and the gravity
-frames. A pulse with one cue costs 116 bits and each further cue 48, with 32 more where a third or fourth was given. A cue the phase
-does not have or a pulse did not give costs nothing, and a frame is sent only when it changes. The log's gravity frames are a list too. A list that has not
-changed costs one bit in each change of its component, and about two bytes when the
-actor is first sent. The first frame sent costs 18 bytes and each further one of the record 16
-(`docs/plans/networking.md`, section 7.5). A
-receiving machine gets the cue log and presentation state with the records (`ActiveAbilities` derives both), and presents
-them with the same
-`AbilityPresentationSystem` and the same first-sight rule.
+frames. A pulse with one cue costs 116 bits and each further cue 48, with 32 more where a third or fourth was given. A
+cue the phase does not have or a pulse did not give costs nothing, and a frame is sent only when it changes. The log is
+one list, an element an entry with its gravity frame. A new cue costs 455 bits, and 128 more where its slot of the ring
+last fell another way. A list that has not changed costs one bit in each change of its component, and two or three bytes
+when the actor is first sent. The first frame sent costs 18 bytes and each further one of the record 16
+(`docs/plans/networking.md`, section 7.5). A receiving machine gets the cue log and presentation state with the records
+(`ActiveAbilities` derives both), and presents them with the same `AbilityPresentationSystem` and the same first-sight
+rule.
 
 The actor's own state goes to its owner, who predicts with it: `AbilityGrants`
 (a replicated list in grant order, `docs/plans/networking.md` 6.2, at most
@@ -826,10 +846,13 @@ The loss bounds, each pinned by `test/runtime/AbilityReplicationTests.cpp`:
 - a record's last pulses are lost only if every publish of its linger is;
 - a phase's last pulses are kept until a pulse of another phase gives a cue. What was not shown by then is lost, on the
   authority too where one tick runs both pulses;
-- a discrete cue is lost only if eight newer ones are logged before a publish
+- a discrete cue is lost only if sixteen newer ones are logged before a publish
   that carries it arrives;
 - an older state applied after a newer one presents nothing again, and a log's
   serial wraps without losing order.
+
+A cue at each of a full list of eight costs a peer 2,818 bits (353 B) a pulse, and an actor whose log is full 694 B as a
+peer is first sent it. The whole of the log is sent to one who joins late, though they are shown only what is recent.
 
 At the default cadence, with its aim sweeping so every pulse lands somewhere new,
 a firing actor costs a peer 1,570 B/s in all and a moving one 1,080 B/s
@@ -872,13 +895,15 @@ record beside a guess for the same activation is shadowed: not counted for
 admission, not run and not presented (`IsAbilityRecordShadowed`), and an ended
 guess stays until the authority's copy stops running.
 
-The owner presents its guesses at once: discrete cues go to its machine-local
-`AbilityPredictedCues`, never the replicated log, and the presenter remembers each
-occurrence (`AbilityCueOccurrence`: activation, op, tick, target and ordinal, and not where it is or which way it falls) so
-the authority's entry for it is not presented again, and an entry the guess did not
-make, such as a target only the authority struck, still is. Records are followed by identity, not slot, and one
-that went away and comes back on the wire is not presented again. A guess's pulses fall by the owner's own frame, as the
-guess is what is presented while it stands.
+The owner presents its guesses at once: discrete cues go to its machine-local `AbilityPredictedCues`, never the
+replicated log, and the presenter remembers each occurrence (`AbilityCueOccurrence`: activation, op, tick, the target's
+name and ordinal, and not where it is or which way it falls) so the authority's entry for it is not presented again, and
+an entry the guess did not make, such as a target only the authority struck, still is. It remembers 64
+(`kAbilityGuessedCueMemory`), eight full lists of targets: of more guesses than that before the authority's word for the
+first arrives, the oldest are shown twice. A full list on every tick fills it in eight ticks, so it is outrun at a round
+trip over about 130 ms; such an ability is better given an `every`. Records are followed by identity, not slot, and one that went away and comes
+back on the wire is not presented again. A guess's pulses fall by the owner's own frame, as the guess is what is
+presented while it stands.
 
 ## Authoring
 
@@ -913,12 +938,12 @@ The CTX modes are three more grants: keys 2 and 3 toggle abilities owning
 
 Measured by `scripts/bench_abilities.sh` (profile preset, performance cores):
 
-Per actor with grants, 1,468 bytes on its row: `AbilityCueLog` 712,
-`AbilityPresentationState` 624, `ActiveAbilities` 96 (a handle per slot),
+Per actor with grants, 2,164 bytes on its row: `AbilityCueLog` 1,544,
+`AbilityPresentationState` 488, `ActiveAbilities` 96 (a handle per slot),
 `AbilityGrants` 20 (a handle, counts of all, effect-held and transient grants,
 and the next id) and `ActorTime` 16. Each
 grant adds 48 in `AbilityGrantLists`, and each running or lingering activation 1,008
-in `AbilityActivations`. The 712 bytes of `AbilityPredictedCues` are only on the
+in `AbilityActivations`. The 2,064 bytes of `AbilityPredictedCues` are only on the
 actor a client predicts.
 
 | Actors | Pass, idle | Pass, every actor firing an automatic | Presenting them |
@@ -939,6 +964,10 @@ Medians per tick over 240 ticks after 60 of warm-up; "firing" is a pulse with a 
 every second tick on every actor. The pass is linear in actors, well under the 1 ms
 mark at which a query is worth parallelising, so it stays serial. A firing actor
 costs a peer 1,570 B/s, 490 more than a moving one ("Replication").
+
+The bench's `sweeping` rows have every actor give a cue at each of eight targets in every tick. They have not been run on the
+profile preset yet. What such a cue is numbered by is found by its hash (`AbilityCueCounts`), so its cost does not grow with
+the cues of the tick: timed by itself at -O2 it is about 30 ns a cue, 0.07 ms for the 2,048 cues of 256 actors.
 
 Under many lasting effects, each folding one modifier and some granting abilities
 (the shape equipment gives content), measured before the composition work was
