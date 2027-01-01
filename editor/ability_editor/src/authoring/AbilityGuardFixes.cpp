@@ -1,9 +1,9 @@
 #include "authoring/AbilityGuardFixes.h"
 
-#include "authoring/AbilityArguments.h"
-#include "authoring/AbilityWords.h"
 #include "authoring/AbilityDocumentEdits.h"
 #include "authoring/AbilityElements.h"
+#include "authoring/AbilityOpContract.h"
+#include "authoring/AbilityWords.h"
 #include "data/DataPath.h"
 #include "json/JsonObjectEdit.h"
 #include "identity/RandomKey.h"
@@ -23,15 +23,15 @@ const JsonValue* GuardedValue(const JsonValue& data, std::string_view path)
              : nullptr;
 }
 
-std::string Identity(const JsonValue& op, std::string_view path, const VocabularyCatalog& names)
+std::string Identity(const JsonValue& data, const JsonValue& op, std::string_view path, const VocabularyCatalog& names)
 {
     const std::size_t at = path.rfind(".arguments.");
-    const DataFieldSchema* contract = AbilityOpContract(op, names);
-    if (at == std::string_view::npos || contract == nullptr)
+    const std::optional<AbilityOpContract> contract = AbilityOpContractOf(data, op, names);
+    if (at == std::string_view::npos || !contract)
         return {};
     const std::string_view argument = path.substr(at + std::string_view(".arguments.").size());
-    const auto field = std::ranges::find(contract->Children, argument, &DataFieldSchema::Key);
-    if (field == contract->Children.end())
+    const auto field = std::ranges::find(contract->Fields.Children, argument, &DataFieldSchema::Key);
+    if (field == contract->Fields.Children.end())
         return {};
     return UnwrapDataField(*field).Reference.ComponentIdentity;
 }
@@ -58,7 +58,7 @@ std::optional<AbilityGuardFix> AbilityGuardFixFor(const JsonValue& data, const A
     else
     {
         JsonValue entity(JsonValue::Object{ { "of", *value } });
-        if (const std::string identity = Identity(*FindDataValue(data, op->Path), diagnostic.Path, names);
+        if (const std::string identity = Identity(data, *FindDataValue(data, op->Path), diagnostic.Path, names);
             !identity.empty())
             SetMember(entity, "has", JsonValue(JsonValue::Array{ JsonValue(identity) }));
         SetMember(condition, "entity", std::move(entity));

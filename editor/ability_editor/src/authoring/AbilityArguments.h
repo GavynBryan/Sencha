@@ -1,9 +1,9 @@
 #pragma once
 
+#include "authoring/AbilityOpContract.h"
 #include "properties/PropertySource.h"
 
 #include <core/json/JsonValue.h>
-#include <core/metadata/DataSchema.h>
 
 #include <functional>
 #include <optional>
@@ -12,13 +12,8 @@
 #include <vector>
 
 class AbilityWorkbench;
-class VocabularyCatalog;
 
-// The arguments the verb, lease or query `op` runs takes, as its catalog
-// declares them; null for an op that runs none of them, or one nothing declares.
-[[nodiscard]] const DataFieldSchema* AbilityOpContract(const JsonValue& op, const VocabularyCatalog& names);
-
-// The selected op's arguments, laid out from its contract: each a source and a
+// What the selected op is given, laid out from its contract: each a source and a
 // value, set as one step of the ability's journal.
 class AbilityArgumentProperties final : public CommitOnlyPropertySource
 {
@@ -37,8 +32,7 @@ private:
     {
         std::string Path;
         const JsonValue& Op;
-        const DataFieldSchema& Contract;
-        const JsonValue& Ability;
+        AbilityOpContract Contract;
     };
     [[nodiscard]] std::optional<SelectedOp> Selected() const;
 

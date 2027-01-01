@@ -109,6 +109,11 @@ JsonValue* FindDataValue(JsonValue& data, std::string_view path)
     return const_cast<JsonValue*>(Find(data, nullptr, path));
 }
 
+JsonValue* FindDataValue(JsonValue& data, const DataFieldSchema& root, std::string_view path)
+{
+    return const_cast<JsonValue*>(Find(data, &root, path));
+}
+
 const JsonValue* FindDataValue(const JsonValue& data, const DataFieldSchema& root, std::string_view path)
 {
     return Find(data, &root, path);

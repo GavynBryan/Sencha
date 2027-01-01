@@ -41,6 +41,7 @@ struct DataPathStep
 [[nodiscard]] std::optional<std::size_t> DataPathLastIndex(std::string_view path);
 [[nodiscard]] JsonValue* FindDataValue(JsonValue& data, std::string_view path);
 [[nodiscard]] const JsonValue* FindDataValue(const JsonValue& data, std::string_view path);
+[[nodiscard]] JsonValue* FindDataValue(JsonValue& data, const DataFieldSchema& root, std::string_view path);
 [[nodiscard]] const JsonValue* FindDataValue(const JsonValue& data, const DataFieldSchema& root, std::string_view path);
 [[nodiscard]] const JsonValue* FindKeyedElement(const JsonValue& list, const DataFieldSchema& field, std::string_view key);
 [[nodiscard]] JsonValue* FindKeyedElement(JsonValue& list, const DataFieldSchema& field, std::string_view key);

@@ -90,12 +90,13 @@ constexpr AuthoredConditionWords kAbilityConditions[] = {
 
 std::string WordsForCue(const AuthoredWording& wording, const JsonValue& op)
 {
-    const std::string cue = std::format("Cue {}", ReadMemberString(op, "cue"));
-    const std::string targets = ReadMemberString(op, "targets");
-    if (targets.empty())
-        return cue;
-    const bool isAtThem = FindMember(op, "at") == nullptr;
-    return std::format("{} {} each of {}", cue, isAtThem ? "at" : "for", WordsForNamed(wording, "locals", targets));
+    std::string cue = std::format("Cue {}", ReadMemberString(op, "cue"));
+    const JsonValue* at = FindMember(op, "at");
+    if (at != nullptr)
+        cue += std::format(" at {}", WordsForValue(wording, *at));
+    if (const std::string targets = ReadMemberString(op, "targets"); !targets.empty())
+        cue += std::format(" {} each of {}", at != nullptr ? "for" : "at", WordsForNamed(wording, "locals", targets));
+    return cue;
 }
 
 AuthoredWording WordingOf(const JsonValue& data, const AuthoringNames& names)
@@ -130,4 +131,11 @@ std::string AbilityOpWords(const JsonValue& data, const JsonValue& op, const Aut
     if (kind == "cue")
         return WordsForCue(wording, op);
     return kind;
+}
+
+std::string AbilityUnplacedCueWords(const JsonValue& data, const JsonValue& cue, const AuthoringNames& names)
+{
+    const std::string targets = ReadMemberString(cue, "targets");
+    return targets.empty() ? std::string("On the actor, with no point of its own")
+                           : std::format("At each of {}", WordsForNamed(WordingOf(data, names), "locals", targets));
 }

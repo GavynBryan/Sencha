@@ -297,8 +297,8 @@ void AppendAuthoredFieldRows(const std::string& key, const DataFieldSchema& cont
                                                  values != nullptr ? FindMember(*values, field.Key) : nullptr));
 }
 
-bool SetAuthoredField(JsonValue& owner, std::string_view member, const DataFieldSchema& contract, std::string_view key,
-                      std::string_view value, const AuthoringNames& names)
+bool SetAuthoredFieldIn(JsonValue& values, const DataFieldSchema& contract, std::string_view key,
+                        std::string_view value, const AuthoringNames& names)
 {
     const std::size_t dot = key.find('.');
     if (dot == std::string_view::npos)
@@ -307,19 +307,25 @@ bool SetAuthoredField(JsonValue& owner, std::string_view member, const DataField
     const auto field = std::ranges::find(contract.Children, name, &DataFieldSchema::Key);
     if (field == contract.Children.end())
         return false;
-    const JsonValue* values = FindMember(owner, member);
-    const std::optional<JsonValue> edited =
-        EditedAuthoredValue({ .Field = *field, .Names = names }, values != nullptr ? FindMember(*values, name) : nullptr,
-                            key.substr(dot + 1), value);
+    const std::optional<JsonValue> edited = EditedAuthoredValue({ .Field = *field, .Names = names },
+                                                                FindMember(values, name), key.substr(dot + 1), value);
     if (!edited)
         return false;
-    if (values == nullptr || !values->IsObject())
-        SetMember(owner, member, JsonValue(JsonValue::Object{}));
-    JsonValue& written = *FindMember(owner, member);
     if (edited->IsNull())
-        EraseMember(written, name);
+        EraseMember(values, name);
     else
-        SetMember(written, name, *edited);
+        SetMember(values, name, *edited);
+    return true;
+}
+
+bool SetAuthoredField(JsonValue& owner, std::string_view member, const DataFieldSchema& contract, std::string_view key,
+                      std::string_view value, const AuthoringNames& names)
+{
+    const JsonValue* written = FindMember(owner, member);
+    JsonValue values = written != nullptr && written->IsObject() ? *written : JsonValue(JsonValue::Object{});
+    if (!SetAuthoredFieldIn(values, contract, key, value, names))
+        return false;
+    SetMember(owner, member, std::move(values));
     return true;
 }
 

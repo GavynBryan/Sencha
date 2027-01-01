@@ -38,7 +38,10 @@ struct AuthoredValueUse
 // A row for each field of `contract`, keyed "<key>.<field>".
 void AppendAuthoredFieldRows(const std::string& key, const DataFieldSchema& contract, const JsonValue* values,
                              const AuthoringNames& names, PropertyNode& into);
-// Sets "<field>.<part>" of the values `owner` has under `member`. False when refused.
+// Sets "<field>.<part>" of `values`, an object. False when refused.
+[[nodiscard]] bool SetAuthoredFieldIn(JsonValue& values, const DataFieldSchema& contract, std::string_view key,
+                                      std::string_view value, const AuthoringNames& names);
+// The same, of the values `owner` has under `member`.
 [[nodiscard]] bool SetAuthoredField(JsonValue& owner, std::string_view member, const DataFieldSchema& contract,
                                     std::string_view key, std::string_view value, const AuthoringNames& names);
 

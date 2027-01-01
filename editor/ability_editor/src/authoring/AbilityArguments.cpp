@@ -1,14 +1,12 @@
 #include "authoring/AbilityArguments.h"
 
 #include "authoring/AbilityElements.h"
-#include "authoring/AbilityReadables.h"
 #include "authoring/AbilityWorkbench.h"
 #include "data/DataPath.h"
 #include "json/JsonObjectEdit.h"
 #include "properties/PropertyTree.h"
 #include "properties/SettingProperties.h"
 #include "vocabulary/AuthoredValueRows.h"
-#include "vocabulary/VocabularyCatalog.h"
 
 #include <core/json/JsonEquals.h>
 #include <effects/EffectDefinitionData.h>
@@ -18,9 +16,15 @@
 
 namespace
 {
-constexpr std::string_view kArguments = "arguments";
+// What the values an op holds itself are keyed under.
+constexpr std::string_view kOnOp = "op";
 constexpr std::string_view kArgumentKey = "arguments.";
 constexpr std::string_view kValueSuffix = ".value";
+
+std::string_view KeyOf(const AbilityOpContract& contract)
+{
+    return contract.Under.empty() ? kOnOp : contract.Under;
+}
 
 // The argument whose value `key` is, or empty.
 std::string_view ArgumentValued(std::string_view key)
@@ -41,24 +45,6 @@ void OfferNewEffect(const DataFieldSchema& field, PropertyNode& row)
 }
 } // namespace
 
-const DataFieldSchema* AbilityOpContract(const JsonValue& op, const VocabularyCatalog& names)
-{
-    const std::string lease = ReadMemberString(op, "lease");
-    const std::string verb = lease.empty() ? ReadMemberString(op, "verb") : lease;
-    if (!verb.empty() && (!lease.empty() || ReadMemberString(op, "op") == "invoke"))
-    {
-        const VerbDefinition* definition = names.Verbs().Get(names.Verbs().Find(verb));
-        return definition != nullptr ? &definition->Arguments : nullptr;
-    }
-    if (ReadMemberString(op, "op") == "query")
-    {
-        const AuthoredQueryDefinition* definition =
-            names.Queries().Get(names.Queries().Find(ReadMemberString(op, "query")));
-        return definition != nullptr ? &definition->Arguments : nullptr;
-    }
-    return nullptr;
-}
-
 AbilityArgumentProperties::AbilityArgumentProperties(AbilityWorkbench& workbench,
                                                      std::function<void(std::string)> createEffect)
     : Workbench(workbench)
@@ -73,33 +59,48 @@ std::optional<AbilityArgumentProperties::SelectedOp> AbilityArgumentProperties::
     if (!element || element->Kind != AbilityElementKind::Op || data == nullptr)
         return std::nullopt;
     const JsonValue* op = FindDataValue(*data, element->Path);
-    const DataFieldSchema* contract = op != nullptr ? AbilityOpContract(*op, Workbench.Names()) : nullptr;
-    if (contract == nullptr)
+    std::optional<AbilityOpContract> contract =
+        op != nullptr ? AbilityOpContractOf(*data, *op, Workbench.Names()) : std::nullopt;
+    if (!contract)
         return std::nullopt;
-    return SelectedOp{ .Path = element->Path, .Op = *op, .Contract = *contract, .Ability = *data };
+    return SelectedOp{ .Path = element->Path, .Op = *op, .Contract = std::move(*contract) };
 }
 
 std::vector<PropertyNode> AbilityArgumentProperties::Nodes() const
 {
     const std::optional<SelectedOp> selected = Selected();
-    if (!selected || selected->Contract.Children.empty())
+    if (!selected)
         return {};
-    PropertyNode group = GroupProperty(std::string(kArguments), "Arguments");
-    AppendAuthoredFieldRows(std::string(kArguments), selected->Contract, FindMember(selected->Op, kArguments),
-                            AbilityAuthoringNames(selected->Ability, Workbench.Names()), group);
+    const AbilityOpContract& contract = selected->Contract;
+    const std::string key(KeyOf(contract));
+    PropertyNode group = GroupProperty(key, "Arguments");
+    AppendAuthoredFieldRows(key, contract.Fields, contract.Under.empty() ? &selected->Op
+                                                                        : FindMember(selected->Op, contract.Under),
+                            contract.Names, group);
     for (std::size_t index = 0; index < group.Children.size(); ++index)
-        OfferNewEffect(selected->Contract.Children[index], group.Children[index]);
+        OfferNewEffect(contract.Fields.Children[index], group.Children[index]);
+    if (contract.Now)
+        group.Children.push_back(NoteProperty(key + ".now", contract.Now->Label, contract.Now->Text));
+    if (contract.Under.empty() || group.Children.empty())
+        return std::move(group.Children);
     return { std::move(group) };
 }
 
 PropertyEditResult AbilityArgumentProperties::CommitEdit(std::string_view key, std::string_view value)
 {
     const std::optional<SelectedOp> selected = Selected();
-    if (!selected || !key.starts_with(kArgumentKey))
+    if (!selected)
         return PropertyEditResult::Gone;
+    const AbilityOpContract& contract = selected->Contract;
+    const std::string_view held = KeyOf(contract);
+    if (!key.starts_with(held) || key.substr(held.size(), 1) != ".")
+        return PropertyEditResult::Gone;
+    const std::string_view field = key.substr(held.size() + 1);
     JsonValue edited = selected->Op;
-    if (!SetAuthoredField(edited, kArguments, selected->Contract, key.substr(kArgumentKey.size()), value,
-                          AbilityAuthoringNames(selected->Ability, Workbench.Names())))
+    const bool set = contract.Under.empty()
+        ? SetAuthoredFieldIn(edited, contract.Fields, field, value, contract.Names)
+        : SetAuthoredField(edited, contract.Under, contract.Fields, field, value, contract.Names);
+    if (!set)
         return PropertyEditResult::Refused;
     if (JsonEquals(edited, selected->Op))
         return PropertyEditResult::Unchanged;
