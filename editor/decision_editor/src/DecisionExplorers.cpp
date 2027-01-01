@@ -25,7 +25,7 @@ std::vector<OutlineNode> DecisionPartNodes(const JsonValue& data, std::span<cons
         add({ .State = state, .Exit = std::nullopt }, 0);
         addExits(state);
     }
-    if (FindDecisionPart(data, {}) != nullptr)
+    if (FindDecisionPart(data, { .State = std::nullopt, .Exit = 0 }) != nullptr)
     {
         add({}, 0);
         addExits(std::nullopt);

@@ -5,12 +5,13 @@
 
 #include "actions/ActionOffer.h"
 #include "data/DataDocument.h"
+#include "data/DataDocumentOffers.h"
 #include "data/DataProperties.h"
 #include "documents/DocumentSourceSet.h"
+#include "json/JsonObjectEdit.h"
 #include "problems/ProblemList.h"
 #include "project/Project.h"
 #include "text/PathLeaf.h"
-#include "workspaces/ProjectFileNodes.h"
 
 #include <app/Engine.h>
 #include <app/GameContexts.h>
@@ -57,14 +58,8 @@ DecisionWorkspace::~DecisionWorkspace()
 void DecisionWorkspace::DefineActions(ActionCatalog& catalog)
 {
     const auto open = [this] { return Workbench.Profile() != nullptr; };
-    OfferAction(catalog, ActionHandlers, SaveAction(), { .Invoke = [this] {
-                    if (const std::optional<DocumentRef> active = Sheet.ActiveRef())
-                        (void)Sources.Save(*active);
-                } });
-    OfferAction(catalog, ActionHandlers,
-                { .Id = std::string(kClose), .Label = "Close", .Category = "File",
-                  .DefaultChords = { { SDLK_W, { .Ctrl = true } } } },
-                { .Invoke = [this] { Sheet.CloseActive(); }, .Enabled = open });
+    OfferSave(catalog, ActionHandlers, Sheet, Sources);
+    OfferClose(catalog, ActionHandlers, Sheet, std::string(kClose));
     OfferAction(catalog, ActionHandlers, StepBackAction(), { .Invoke = [this] {
                     const bool held = Pane.IsHeld();
                     Interrupt();
@@ -84,20 +79,12 @@ void DecisionWorkspace::DefineActions(ActionCatalog& catalog)
 void DecisionWorkspace::DefineExplorers(ActionCatalog& catalog)
 {
     ExplorerRows.Offer(catalog, ActionHandlers,
-                       { .Id = std::string(kProfilesExplorer), .Title = "Behaviors", .Icon = IconId::Folder,
-                         .Chords = { { SDLK_A, {} } },
-                         .Explore =
-                             [this](const ExplorerQuery& query) {
-                                 const DataDocument* open = Workbench.Profile();
-                                 ExplorerPage page = ProfileOutline.Explore(
-                                     ProjectFileNodes(Workbench.Profiles(),
-                                                      open != nullptr ? open->VirtualPath() : std::string_view{}),
-                                     query);
-                                 page.Actions = { std::string(kCheck) };
-                                 page.Empty = "No behavior's name holds that.";
-                                 return page;
-                             },
-                         .Choose = [this](std::string_view key, ExplorerChoice, std::size_t) { (void)Sheet.Open(key); } });
+                       DataFileExplorer({ .Id = std::string(kProfilesExplorer), .Title = "Behaviors",
+                                          .Files = [this] { return std::span<const ProjectFile>(Workbench.Profiles()); },
+                                          .InHand = [this] { return Workbench.Profile(); },
+                                          .Actions = { std::string(kCheck) },
+                                          .Empty = "No behavior's name holds that.",
+                                          .Choose = [this](std::string_view path) { (void)Sheet.Open(path); } }));
     ExplorerRows.Offer(catalog, ActionHandlers,
                        { .Id = std::string(kPartsExplorer), .Title = "States",
                          .Chords = { { SDLK_E, {} } },
@@ -131,7 +118,7 @@ void DecisionWorkspace::RevealPart(std::string_view path)
 void DecisionWorkspace::Tick(FrameUpdateContext&)
 {
     (void)Workbench.Documents.Store().PushWaiting();
-    Lab.Update(Workbench.Profile(), Workbench.Documents.Store());
+    Lab.Update(Workbench.Profile(), Workbench.Documents.Store(), Visible);
     PublishProblems();
     if (Visible)
         Sheet.Update();
@@ -141,8 +128,8 @@ void DecisionWorkspace::Tick(FrameUpdateContext&)
 void DecisionWorkspace::PublishProblems()
 {
     std::vector<Problem> problems = Sheet.Problems();
-    for (std::string& advice : Lab.Advice())
-        problems.push_back({ .Severity = ProblemSeverity::Info, .Message = std::move(advice),
+    for (const std::string& advice : Lab.Advice())
+        problems.push_back({ .Severity = ProblemSeverity::Info, .Message = advice,
                              .Document = Sheet.ActiveRef() });
     Problems.Publish(kProblemSource, std::move(problems));
 }
@@ -168,8 +155,12 @@ void DecisionWorkspace::ShowMap()
 
 std::string DecisionWorkspace::EmptyNote() const
 {
-    return Workbench.Profile() == nullptr ? "Open a behavior (A)."
-                                          : "This one has no states: it always chooses from one list of tactics.";
+    const JsonValue* data = Workbench.Data();
+    if (data == nullptr)
+        return "Open a behavior (A).";
+    return FindMember(*data, "states") != nullptr
+             ? "This one has no states yet."
+             : "This one has no states: it always chooses from one list of tactics.";
 }
 
 void DecisionWorkspace::Interrupt()
@@ -228,9 +219,7 @@ bool DecisionWorkspace::RevealProblem(const Problem& problem)
 
 std::vector<WorkspaceResourceFacet> DecisionWorkspace::Resources()
 {
-    const DataDocument* open = Workbench.Profile();
-    return { { .Role = "Behavior", .Primary = true, .Explorer = std::string(kProfilesExplorer),
-               .Active = { .Label = open != nullptr ? std::string(PathLeaf(open->VirtualPath())) : std::string{} } } };
+    return { DataFileInHand("Behavior", kProfilesExplorer, Workbench.Profile()) };
 }
 
 WorkspaceSelectionFacet DecisionWorkspace::Selection()

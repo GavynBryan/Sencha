@@ -298,6 +298,18 @@ TEST_F(SituationLabTest, WhatCameOfItIsSaidInTheProfilesOwnParts)
     EXPECT_FALSE(Lab->Moment().has_value()) << "it has no states to be in";
 }
 
+TEST_F(SituationLabTest, NotSeenItDecidesOnlyOnceTheProfileChanges)
+{
+    Lab->PutIn("angry");
+    const std::optional<DecisionMoment> before = Lab->Moment();
+    Lab->Update(Document, Store, false);
+    EXPECT_EQ(Lab->Moment(), before);
+    Lab->Update(Document, Store, true);
+    EXPECT_NE(Lab->Moment(), before);
+    Lab->Update(nullptr, Store, false);
+    EXPECT_FALSE(Lab->Moment().has_value());
+}
+
 TEST_F(SituationLabTest, AStateNothingLeadsToIsAdvisedOn)
 {
     EXPECT_TRUE(Lab->Advice().empty());

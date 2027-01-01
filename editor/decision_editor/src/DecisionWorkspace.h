@@ -75,7 +75,6 @@ private:
     ProblemList& Problems;
     ActionContext ActionHandlers;
     ExplorerTable ExplorerRows;
-    TreeOutline ProfileOutline;
     TreeOutline PartOutline;
     SelectionRevision Subjects;
     bool Visible = false;

@@ -115,7 +115,7 @@ std::string DecisionPartPath(const DecisionPart& part)
 std::string DecisionPartPathByName(const JsonValue& data, const DecisionPart& part)
 {
     const std::vector<std::string> names = NamesOfStates(data);
-    if (!part.State || *part.State >= names.size() || !NamesOnlyOne(names, names[*part.State]))
+    if (!part.State || !IsToldByName(names, *part.State))
         return DecisionPartPath(part);
     return PathIn(std::format("{}.{}{{{}}}", kDataPathRoot, kStates, names[*part.State]), part);
 }

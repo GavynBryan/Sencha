@@ -27,24 +27,27 @@ void TitleBox(MapBox& box, std::string_view text, std::size_t mostLines)
         box.Notes.push_back({ std::move(lines[i]) });
 }
 
+void NoteProblem(MapBox& box, std::string_view problem, MapTone tone)
+{
+    for (std::string& line : WrapForBox(box, problem, kProblemLines))
+        box.Notes.push_back({ std::move(line), tone });
+    if (box.Tone != MapTone::Failed)
+        box.Tone = tone;
+}
+
 void NoteSaidAt(MapBox& box, std::string_view path, std::span<const DataValidationError> said, MapTone tone)
 {
     for (const DataValidationError& each : said)
-    {
-        if (each.Path != path)
-            continue;
-        for (std::string& line : WrapForBox(box, each.Message, kProblemLines))
-            box.Notes.push_back({ std::move(line), tone });
-        if (box.Tone != MapTone::Failed)
-            box.Tone = tone;
-    }
+        if (each.Path == path)
+            NoteProblem(box, each.Message, tone);
 }
 
 void NoteProblemsWithin(MapBox& box, std::string_view path, std::span<const DataValidationError> problems)
 {
-    const std::string within = std::format("{}.", path);
-    const auto count = std::ranges::count_if(
-        problems, [&](const DataValidationError& problem) { return problem.Path.starts_with(within); });
+    const auto count = std::ranges::count_if(problems, [&](const DataValidationError& problem) {
+        return problem.Path.size() > path.size() && problem.Path.starts_with(path)
+            && (problem.Path[path.size()] == '.' || problem.Path[path.size()] == '[');
+    });
     if (count == 0)
         return;
     box.Notes.push_back({ count == 1 ? std::string("1 problem inside") : std::format("{} problems inside", count),

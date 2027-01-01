@@ -30,8 +30,9 @@ public:
     {
     }
 
-    // Decides again, by the profile as it stands now. Another profile starts from a moment of its own.
-    void Update(const DataDocument* profile, const DataDocumentStore& documents);
+    // Decides again, by the profile as it stands now: each frame while it `isSeen`, and else once the profile has
+    // changed. Another profile starts from a moment of its own.
+    void Update(const DataDocument* profile, const DataDocumentStore& documents, bool isSeen = true);
     // The moment, with the agent in the state of that name.
     void PutIn(std::string state);
 
@@ -42,10 +43,11 @@ public:
     // Moves on whenever Moment does.
     [[nodiscard]] std::uint64_t Revision() const { return Moments; }
     // What the author should know of the profile though its agents can decide.
-    [[nodiscard]] std::vector<std::string> Advice() const { return Trial.IsBound() ? Trial.Advice() : std::vector<std::string>{}; }
+    [[nodiscard]] const std::vector<std::string>& Advice() const { return Trial.Advice(); }
 
 private:
-    void ReadAgain(const DataDocument* profile, const DataDocumentStore& documents);
+    // Whether there was anything new to read.
+    bool ReadAgain(const DataDocument* profile, const DataDocumentStore& documents);
     [[nodiscard]] std::optional<DecisionMoment> WhatCame() const;
 
     std::string Path;

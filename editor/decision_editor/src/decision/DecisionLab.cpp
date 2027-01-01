@@ -25,22 +25,24 @@ DecisionPart ExitMet(const DecisionProfile& profile, std::size_t state, std::siz
 }
 } // namespace
 
-void DecisionLab::ReadAgain(const DataDocument* profile, const DataDocumentStore& documents)
+bool DecisionLab::ReadAgain(const DataDocument* profile, const DataDocumentStore& documents)
 {
     const std::string path = profile != nullptr ? profile->VirtualPath() : std::string();
     const std::uint64_t revision = documents.Revision();
     if (Path == path && ReadAt == revision)
-        return;
+        return false;
     if (Path != path)
         Situation = {};
     Path = path;
     ReadAt = revision;
     Profile = profile != nullptr ? ReadDecisionProfile(documents, Path) : std::nullopt;
+    return true;
 }
 
-void DecisionLab::Update(const DataDocument* profile, const DataDocumentStore& documents)
+void DecisionLab::Update(const DataDocument* profile, const DataDocumentStore& documents, bool isSeen)
 {
-    ReadAgain(profile, documents);
+    if (!ReadAgain(profile, documents) && !isSeen)
+        return;
     if (Profile)
         Trial.Update(*Profile);
     else

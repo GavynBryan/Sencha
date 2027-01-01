@@ -22,6 +22,7 @@
 #include "actions/ActionOffer.h"
 #include "data/DataCreation.h"
 #include "data/DataDocument.h"
+#include "data/DataDocumentOffers.h"
 #include "data/DataDocumentSheet.h"
 #include "data/DataPath.h"
 #include "data/DataProperties.h"
@@ -32,7 +33,6 @@
 #include "project/Project.h"
 #include "vocabulary/GameVocabulary.h"
 #include "render/RenderFeatureDetach.h"
-#include "workspaces/ProjectFileNodes.h"
 #include "workspaces/TimelineTransport.h"
 #include "workspaces/WorkspaceWindow.h"
 
@@ -144,15 +144,8 @@ void AbilityWorkspace::DefineActions(ActionCatalog& catalog)
                     Creation->Clear();
                     Subject = CardSubject::Creating;
                 } });
-    OfferAction(catalog, ActionHandlers, SaveAction(), { .Invoke = [this] {
-                    if (const std::optional<DocumentRef> active = Sheet->ActiveRef())
-                        (void)Sources.Save(*active);
-                } });
-    OfferAction(catalog, ActionHandlers,
-                { .Id = "ability.close", .Label = "Close", .Category = "File",
-                  .DefaultChords = { { SDLK_W, { .Ctrl = true } } } },
-                { .Invoke = [this] { Sheet->CloseActive(); },
-                  .Enabled = [this] { return Workbench->Documents.Active() != nullptr; } });
+    OfferSave(catalog, ActionHandlers, *Sheet, Sources);
+    OfferClose(catalog, ActionHandlers, *Sheet, "ability.close");
     OfferAction(catalog, ActionHandlers, StepBackAction(), { .Invoke = [this] {
                     Sources.CancelEdits();
                     Workbench->Select({});
@@ -272,21 +265,12 @@ void AbilityWorkspace::InsertOp(std::string_view entry)
 void AbilityWorkspace::DefineExplorers(ActionCatalog& catalog)
 {
     ExplorerRows.Offer(catalog, ActionHandlers,
-                       { .Id = std::string(kAssetsExplorer), .Title = "Abilities", .Icon = IconId::Folder,
-                         .Chords = { { SDLK_A, {} } },
-                         .Explore =
-                             [this](const ExplorerQuery& query) {
-                                 const DataDocument* open = Workbench->Ability();
-                                 ExplorerPage page = AssetOutline.Explore(
-                                     ProjectFileNodes(Workbench->Abilities(),
-                                                       open != nullptr ? open->VirtualPath() : std::string_view{}),
-                                     query);
-                                 page.Actions = { NewAbilityAction().Id, "ability.refresh_names" };
-                                 page.Empty = "No ability's name holds that.";
-                                 return page;
-                             },
-                         .Choose = [this](std::string_view key, ExplorerChoice,
-                                          std::size_t) { (void)OpenDocument(std::string(key)); } });
+                       DataFileExplorer({ .Id = std::string(kAssetsExplorer), .Title = "Abilities",
+                                          .Files = [this] { return std::span<const ProjectFile>(Workbench->Abilities()); },
+                                          .InHand = [this] { return Workbench->Ability(); },
+                                          .Actions = { NewAbilityAction().Id, "ability.refresh_names" },
+                                          .Empty = "No ability's name holds that.",
+                                          .Choose = [this](std::string_view path) { (void)OpenDocument(std::string(path)); } }));
     ExplorerRows.Offer(catalog, ActionHandlers,
                        { .Id = std::string(kElementsExplorer), .Title = "Elements", .Chords = { { SDLK_E, {} } },
                          .Explore =
@@ -613,9 +597,7 @@ bool AbilityWorkspace::RevealProblem(const Problem& problem)
 
 std::vector<WorkspaceResourceFacet> AbilityWorkspace::Resources()
 {
-    const DataDocument* open = Workbench->Ability();
-    return { { .Role = "Ability", .Primary = true, .Explorer = std::string(kAssetsExplorer),
-               .Active = { .Label = open != nullptr ? std::string(PathLeaf(open->VirtualPath())) : std::string{} } } };
+    return { DataFileInHand("Ability", kAssetsExplorer, Workbench->Ability()) };
 }
 
 WorkspaceSelectionFacet AbilityWorkspace::Selection()

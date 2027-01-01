@@ -82,6 +82,7 @@ void DecisionTrial::ReleaseQuestions()
     OfAgentBound.Reset();
     AgentQueries.reset();
     Questions_.clear();
+    Advice_.clear();
 }
 
 void DecisionTrial::Clear()
@@ -122,6 +123,7 @@ void DecisionTrial::BindQuestions()
         if (Questions_.back().Source == TrialAnswerSource::Situation)
             ByHand->Take(index);
     }
+    Advice_ = FindDecisionStateProblems(Graph_, Table(), &Vocabulary.Names().Queries(), Profile.DecisionSeconds);
 }
 
 TrialQuestion DecisionTrial::Describe(const SelectionQuestion& question) const
@@ -134,11 +136,6 @@ TrialQuestion DecisionTrial::Describe(const SelectionQuestion& question) const
              .Limits = result.Numeric,
              .Source = SourceOf(question),
              .Tag = TagAskedAbout(question) };
-}
-
-std::vector<std::string> DecisionTrial::Advice() const
-{
-    return FindDecisionStateProblems(Graph_, Table(), &Vocabulary.Names().Queries(), Profile.DecisionSeconds);
 }
 
 const std::string& DecisionTrial::PlaceName(std::uint32_t option) const

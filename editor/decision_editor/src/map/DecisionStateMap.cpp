@@ -8,7 +8,9 @@
 #include <algorithm>
 #include <format>
 #include <optional>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace
 {
@@ -17,11 +19,29 @@ constexpr std::size_t kTitleLines = 2;
 // How many of a state's tactics are told on its box.
 constexpr std::size_t kMostNotes = 8;
 
+std::string NameOfTactic(const JsonValue& tactic)
+{
+    const std::string name = ReadMemberString(tactic, "name");
+    return name.empty() ? std::string("\xE2\x80\xA6") : name;
+}
+
+// The problems that are in a part of the profile, each at its place by the keys of the map: those of a profile that
+// inherits tell a state by its name.
+std::vector<DataValidationError> ProblemsByMapKey(const DecisionMapSource& profile)
+{
+    std::vector<DataValidationError> problems;
+    for (const DataValidationError& problem : profile.Problems)
+        if (const std::optional<DecisionPartAt> at = FindDecisionPartAt(profile.Data, problem.Path))
+            problems.push_back({ .Path = DecisionPartPath(at->Part) + std::string(at->Rest), .Message = problem.Message });
+    return problems;
+}
+
 class DecisionMapBuilder
 {
 public:
     explicit DecisionMapBuilder(const DecisionMapSource& profile)
         : Profile(profile)
+        , Problems(ProblemsByMapKey(profile))
     {
     }
 
@@ -34,7 +54,8 @@ public:
             AddExits(state, state);
         if (states > 0 && FindDecisionPart(Profile.Data, { .State = std::nullopt, .Exit = 0 }) != nullptr)
         {
-            AddBox({});
+            MapBox& box = AddBox({});
+            NoteProblemsWithin(box, box.Key, Problems);
             AddExits(std::nullopt, states);
         }
         return std::move(Map);
@@ -53,7 +74,7 @@ private:
         box.Width = kStateWidth;
         box.Selected = IsSelected(box.Key);
         TitleBox(box, DecisionPartTitle(Profile.Data, part), kTitleLines);
-        NoteSaidAt(box, box.Key, Profile.Problems, MapTone::Failed);
+        NoteSaidAt(box, box.Key, Problems, MapTone::Failed);
         return box;
     }
 
@@ -68,11 +89,11 @@ private:
             box.Notes.push_back({ std::format("Stays at least {} s", NumberText(stay)), MapTone::Quiet });
         const JsonValue::Array& tactics = JsonElementsOf(FindMember(state, "tactics"));
         for (const JsonValue& tactic : tactics)
-            box.Notes.push_back({ ReadMemberString(tactic, "name") });
+            box.Notes.push_back({ NameOfTactic(tactic) });
         if (tactics.empty())
             box.Notes.push_back({ "Does nothing", MapTone::Quiet });
         CutNotes(box, kMostNotes);
-        NoteProblemsWithin(box, box.Key, Profile.Problems);
+        NoteProblemsWithin(box, box.Key, Problems);
     }
 
     // Those of `state`, from the box at `from`.
@@ -83,7 +104,13 @@ private:
         {
             const std::optional<std::size_t> to = DecisionStateLedTo(Profile.Data, *exit);
             if (!to)
+            {
+                // One that names no state yet is a problem of its own already.
+                if (const std::string named = ReadMemberString(*exit, "to"); !named.empty())
+                    NoteProblem(Map.Boxes[from], std::format("{}: leads to \"{}\", which is no state", *part.Exit + 1, named),
+                                MapTone::Failed);
                 continue;
+            }
             std::string path = DecisionPartPath(part);
             const bool selected = IsSelected(path);
             // They are looked at in order, and the first that can be taken is.
@@ -94,6 +121,7 @@ private:
     }
 
     const DecisionMapSource& Profile;
+    std::vector<DataValidationError> Problems;
     BoxMap Map;
 };
 

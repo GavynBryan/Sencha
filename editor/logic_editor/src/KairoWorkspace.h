@@ -104,7 +104,6 @@ private:
     ProblemList& Problems;
     ActionContext ActionHandlers;
     ExplorerTable ExplorerRows;
-    TreeOutline GraphOutline;
     TreeOutline ElementOutline;
     TreeOutline StepOutline;
     CardSubject Subject = CardSubject::Graph;

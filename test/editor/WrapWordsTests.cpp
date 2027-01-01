@@ -31,6 +31,7 @@ TEST(WrapWords, ANumberStaysWithItsUnitsAndWithWhatItIsComparedBy)
     EXPECT_EQ(WrapWords("since then \u2264 3 s", 14.0f, 3), (Lines{ "since then", "\u2264 3 s" }));
     EXPECT_EQ(WrapWords("within 20 m of it", 9.0f, 3), (Lines{ "within", "20 m of", "it" }));
     EXPECT_EQ(WrapWords("20 metres", 5.0f, 3), (Lines{ "20 m", "etres" })) << "unless it has a line to itself";
+    EXPECT_EQ(WrapWords("to room3 is shut", 9.0f, 3), (Lines{ "to room3", "is shut" })) << "a name is no number";
 }
 
 TEST(WrapWords, WiderLettersFillALineSooner)

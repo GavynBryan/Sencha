@@ -25,9 +25,7 @@ std::vector<std::string> KeysOfItsList(const JsonValue& data, const LogicGraphEl
 
 bool IsToldByKey(const JsonValue& data, const LogicGraphElement& element)
 {
-    const std::vector<std::string> keys = KeysOfItsList(data, element);
-    return element.Index < keys.size() && NamesOnlyOne(keys, keys[element.Index])
-        && keys[element.Index].find_first_of("{}#") == std::string_view::npos;
+    return IsToldByName(KeysOfItsList(data, element), element.Index);
 }
 } // namespace
 

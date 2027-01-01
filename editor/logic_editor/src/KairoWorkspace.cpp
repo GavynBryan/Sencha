@@ -8,6 +8,7 @@
 #include "actions/ActionOffer.h"
 #include "data/DataCreation.h"
 #include "data/DataDocument.h"
+#include "data/DataDocumentOffers.h"
 #include "data/DataDocumentSheet.h"
 #include "data/DataProperties.h"
 #include "documents/DocumentSourceSet.h"
@@ -20,7 +21,6 @@
 #include "project/Project.h"
 #include "vocabulary/GameVocabulary.h"
 #include "text/PathLeaf.h"
-#include "workspaces/ProjectFileNodes.h"
 
 #include <app/Engine.h>
 #include <app/Game.h>
@@ -122,14 +122,8 @@ void KairoWorkspace::DefineActions(ActionCatalog& catalog)
                     Creation->Clear();
                     Subject = CardSubject::Creating;
                 } });
-    OfferAction(catalog, ActionHandlers, SaveAction(), { .Invoke = [this] {
-                    if (const std::optional<DocumentRef> active = Sheet->ActiveRef())
-                        (void)Sources.Save(*active);
-                } });
-    OfferAction(catalog, ActionHandlers,
-                { .Id = std::string(kClose), .Label = "Close", .Category = "File",
-                  .DefaultChords = { { SDLK_W, { .Ctrl = true } } } },
-                { .Invoke = [this] { Sheet->CloseActive(); }, .Enabled = open });
+    OfferSave(catalog, ActionHandlers, *Sheet, Sources);
+    OfferClose(catalog, ActionHandlers, *Sheet, std::string(kClose));
     OfferAction(catalog, ActionHandlers, StepBackAction(), { .Invoke = [this] { StepBack(); } });
     OfferAction(catalog, ActionHandlers, FrameAction(), { .Invoke = [this] { Pane.FrameAll(); }, .Enabled = open });
     OfferAction(catalog, ActionHandlers,
@@ -159,21 +153,12 @@ void KairoWorkspace::DefineEdits(ActionCatalog& catalog)
 void KairoWorkspace::DefineExplorers(ActionCatalog& catalog)
 {
     ExplorerRows.Offer(catalog, ActionHandlers,
-                       { .Id = std::string(kGraphsExplorer), .Title = "Graphs", .Icon = IconId::Folder,
-                         .Chords = { { SDLK_A, {} } },
-                         .Explore =
-                             [this](const ExplorerQuery& query) {
-                                 const DataDocument* open = Workbench->Graph();
-                                 ExplorerPage page = GraphOutline.Explore(
-                                     ProjectFileNodes(Workbench->Graphs(),
-                                                     open != nullptr ? open->VirtualPath() : std::string_view{}),
-                                     query);
-                                 page.Actions = { NewLogicGraphAction().Id, std::string(kCheck) };
-                                 page.Empty = "No graph's name holds that.";
-                                 return page;
-                             },
-                         .Choose = [this](std::string_view key, ExplorerChoice,
-                                          std::size_t) { (void)OpenGraph(std::string(key)); } });
+                       DataFileExplorer({ .Id = std::string(kGraphsExplorer), .Title = "Graphs",
+                                          .Files = [this] { return std::span<const ProjectFile>(Workbench->Graphs()); },
+                                          .InHand = [this] { return Workbench->Graph(); },
+                                          .Actions = { NewLogicGraphAction().Id, std::string(kCheck) },
+                                          .Empty = "No graph's name holds that.",
+                                          .Choose = [this](std::string_view path) { (void)OpenGraph(std::string(path)); } }));
     ExplorerRows.Offer(catalog, ActionHandlers,
                        { .Id = std::string(kElementsExplorer), .Title = "States and Steps",
                          .Chords = { { SDLK_E, {} } },
@@ -409,9 +394,7 @@ bool KairoWorkspace::RevealProblem(const Problem& problem)
 
 std::vector<WorkspaceResourceFacet> KairoWorkspace::Resources()
 {
-    const DataDocument* open = Workbench->Graph();
-    return { { .Role = "Graph", .Primary = true, .Explorer = std::string(kGraphsExplorer),
-               .Active = { .Label = open != nullptr ? std::string(PathLeaf(open->VirtualPath())) : std::string{} } } };
+    return { DataFileInHand("Graph", kGraphsExplorer, Workbench->Graph()) };
 }
 
 IWorkspaceTimeline* KairoWorkspace::Timeline()

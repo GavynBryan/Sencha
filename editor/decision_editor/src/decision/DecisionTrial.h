@@ -93,6 +93,9 @@ public:
     // Why it is not bound.
     [[nodiscard]] const std::string& Problem() const { return Problem_; }
 
+    // What the author should know though its agents can decide, such as a state nothing leads to.
+    [[nodiscard]] const std::vector<std::string>& Advice() const { return Advice_; }
+
     // The rest only while it is bound.
     [[nodiscard]] const SelectionTable& Table() const { return *Tactics->Table(); }
     [[nodiscard]] const DecisionStateGraph& Graph() const { return Graph_; }
@@ -106,9 +109,6 @@ public:
     [[nodiscard]] std::uint32_t StateOf(const DecisionSituation& situation) const;
     // The tactic it runs, when its state lists that.
     [[nodiscard]] std::optional<std::uint32_t> RunningIn(const DecisionSituation& situation) const;
-
-    // What the author should know though its agents can decide, such as a state nothing leads to.
-    [[nodiscard]] std::vector<std::string> Advice() const;
 
     [[nodiscard]] std::vector<TrialStep> Decide(const DecisionSituation& situation);
 
@@ -131,6 +131,7 @@ private:
     DecisionStateGraph Graph_;
     std::vector<TrialQuestion> Questions_;
     std::string Problem_;
+    std::vector<std::string> Advice_;
 
     // Holds the agent, for the questions that are about it.
     World Scene;

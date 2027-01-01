@@ -32,6 +32,16 @@ do the work and delete the entry.
   what a client does not own, such as an enemy's health. Let an attribute's declaration say it is sent to everyone, as
   `GameplayTagRegistry::SetReplicatedToAll` does for tags. It changes the wire format and its protocol number.
 
+## Which exit an agent's decision took, by the profile's own count
+
+- **What:** a bound state lists its exits without those of `from_any_state` that it leaves out, so an outcome's exit is
+  no index into the profile. `ExitMet` leaves out the same ones again to find the exit an author wrote.
+- **Where:** `ExitMet` in `editor/decision_editor/src/decision/DecisionLab.cpp`, and `AddExit` in
+  `engine/src/logic/decision/DecisionStateGraph.cpp`.
+- **Impact:** none today; a test holds the two together. Changing the engine's rule alone would light the wrong arrow.
+- **Trigger:** the next change to the module ABI that touches `BoundDecisionExit`, or playback of an agent's decisions on
+  its map (`docs/plans/enemy-behaviour.md`, 6.8), which must name exits too. Let the bound exit carry where it was written.
+
 ## Continuous sensor trajectories
 
 - **What:** sensor observations query exact endpoint shapes and cast the linear

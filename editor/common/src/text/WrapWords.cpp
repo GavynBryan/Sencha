@@ -36,14 +36,20 @@ bool IsDigit(char byte)
     return byte >= '0' && byte <= '9';
 }
 
+// "3" or "0.5", before `end`, but not "room3".
+bool EndsInNumber(std::string_view text, std::size_t end)
+{
+    const std::string_view word = text.substr(0, end).substr(text.substr(0, end).rfind(' ') + 1);
+    return !word.empty() && IsDigit(word.back()) && word.find_first_not_of("0123456789.-") == std::string_view::npos;
+}
+
 // Not where a number would lose its units, or what it is compared by its number: "\u2264 3 s".
 bool BreaksAt(std::string_view text, std::size_t space)
 {
     if (space == 0 || space + 1 == text.size())
         return true;
-    const char before = text[space - 1];
     const char after = text[space + 1];
-    return !(IsDigit(before) && after != ' ') && !(IsInsideLetter(before) && IsDigit(after));
+    return !(EndsInNumber(text, space) && after != ' ') && !(IsInsideLetter(text[space - 1]) && IsDigit(after));
 }
 
 // Where a line of `text` ends: all of it, or before the last word begun, or inside the only one.

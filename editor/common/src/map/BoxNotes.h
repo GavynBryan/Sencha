@@ -15,7 +15,9 @@
 [[nodiscard]] std::vector<std::string> WrapForBox(const MapBox& box, std::string_view text, std::size_t mostLines);
 // The first line is its title.
 void TitleBox(MapBox& box, std::string_view text, std::size_t mostLines);
-// What is said about the element at `path` itself. The box takes `tone` unless it has failed already.
+// The box takes `tone` unless it has failed already.
+void NoteProblem(MapBox& box, std::string_view problem, MapTone tone);
+// What is said about the element at `path` itself.
 void NoteSaidAt(MapBox& box, std::string_view path, std::span<const DataValidationError> said, MapTone tone);
 // How much is wrong further inside it.
 void NoteProblemsWithin(MapBox& box, std::string_view path, std::span<const DataValidationError> problems);

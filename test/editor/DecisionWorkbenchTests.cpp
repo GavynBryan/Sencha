@@ -139,6 +139,39 @@ TEST_F(DecisionWorkbenchTest, AnUnfinishedProfileIsStillDrawnWithWhatIsWrong)
     EXPECT_EQ(Bench->Map().Map.Arrows.size(), 1u) << "one leads nowhere";
 }
 
+TEST_F(DecisionWorkbenchTest, AnExitToAStateThereIsNotIsSaidOnTheBoxItLeaves)
+{
+    Change([](JsonValue& data) { *StatesIn(data)[1].Find("name") = JsonValue("furious"); });
+    EXPECT_EQ(Bench->Map().Map.Arrows.size(), 1u);
+    EXPECT_EQ(BoxAt(kCalm)->Tone, MapTone::Failed);
+    EXPECT_EQ(NotesOf(*BoxAt(kCalm)).at(2), "1: leads to \"angry\", which is");
+    EXPECT_NE(BoxAt(kAngry)->Tone, MapTone::Failed);
+}
+
+TEST_F(DecisionWorkbenchTest, AProblemIsSaidOnTheBoxItIsInHoweverThatIsReached)
+{
+    Write("slow.sdata", R"({ "type": "test.agent", "version": 1, "extends": "asset://data/brute.sdata", "data": {
+        "states": { "angry": { "stay_at_least": "a while" } } } })");
+    Scan();
+    Open("slow");
+    ASSERT_FALSE(Bench->Profile()->ValidationErrors().empty());
+    ASSERT_EQ(Bench->Map().Map.Boxes.size(), 2u);
+    EXPECT_EQ(BoxAt(kAngry)->Tone, MapTone::Failed) << "told by its name there";
+    EXPECT_NE(BoxAt(kCalm)->Tone, MapTone::Failed);
+
+    Open(WriteAgent(R"("states": [ { "name": "a", "tactics": [] }, { "name": "b", "tactics": [] } ],
+        "from_any_state": [ { "to": "b", "interrupts": "often" } ])"));
+    ASSERT_NE(BoxAt("$.data.from_any_state"), nullptr);
+    EXPECT_EQ(BoxAt("$.data.from_any_state")->Tone, MapTone::Failed);
+    EXPECT_EQ(NotesOf(*BoxAt("$.data.from_any_state")), Paths{ "1 problem inside" });
+}
+
+TEST_F(DecisionWorkbenchTest, ATacticWithoutANameHasARowAllTheSame)
+{
+    Change([](JsonValue& data) { StatesIn(data)[0].Find("tactics")->AsArray()[0].AsObject().clear(); });
+    EXPECT_EQ(NotesOf(*BoxAt(kCalm)).at(1), "\xE2\x80\xA6");
+}
+
 TEST_F(DecisionWorkbenchTest, AProfileOfOneListOfTacticsHasNoMap)
 {
     Open(WriteAgent(R"("tactics": [ { "name": "wait", "tactic": "asset://data/wait.sdata" } ])"));
@@ -240,6 +273,10 @@ TEST_F(DecisionWorkbenchTest, AProfileThatInheritsIsScopedByTheNamesItsSheetUses
     Bench->Reveal("$.data.states{angry}.exits[0].to");
     EXPECT_EQ(Bench->ShownPath(), "$.data.states{angry}.exits[0]");
     EXPECT_EQ(Bench->Focus(), "$.data.states{angry}.exits[0].to");
+
+    Change([](JsonValue& data) { *StatesIn(data)[1].Find("name") = JsonValue("{angry}"); });
+    Bench->Select({ std::string(kAngry) });
+    EXPECT_EQ(Bench->ShownPath(), kAngry) << "a path has no way to write that name";
 }
 
 TEST_F(DecisionWorkbenchTest, TheProjectsProfilesAreListedAndTheirPartsOutlined)
