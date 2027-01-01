@@ -13,7 +13,7 @@
 #include <net/ClientPrediction.h>
 #include <net/NetPlayerCommand.h>
 #include <net/NetReplicationComponents.h>
-#include <net/NetTickEstimator.h>
+#include <net/NetClientClock.h>
 #include <net/PeerCommandRuntime.h>
 #include <net/ReplicationInterpolation.h>
 #include <runtime/RuntimeFrameLoop.h>
@@ -94,7 +94,7 @@ namespace
             // pair of snapshots would leave it.
             Interpolation.Commit(Body, 1, PoseFacing(kAuthorityYaw));
             Interpolation.Commit(Body, 2, PoseFacing(kAuthorityYaw));
-            Clock.Observe(100, 100, 0, 1.0 / 60.0);
+            Clock.Join(100, 100, 0, 1.0 / 60.0);
 
             // The order the engine documents, and the order a game registers
             // them in: controller first, so the net edges have something to name.
@@ -124,7 +124,7 @@ namespace
         PeerCommandRuntime Commands;
         ClientPrediction Prediction;
         ReplicationInterpolation Interpolation;
-        NetTickEstimator Clock;
+        NetClientClock Clock;
         EntityId Body;
     };
 }

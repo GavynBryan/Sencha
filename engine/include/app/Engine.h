@@ -42,7 +42,7 @@
 #include <net/ReplicationInterpolation.h>
 #include <net/NetStats.h>
 #include <net/NetZoneStreaming.h>
-#include <net/NetTickEstimator.h>
+#include <net/NetClientClock.h>
 #include <net/PeerCommandRuntime.h>
 #include <net/ReplicationRuntime.h>
 #include <profiling/CpuScopeTimings.h>
@@ -225,8 +225,8 @@ public:
     [[nodiscard]] const NetStats& NetTraffic() const { return NetStatsState; }
     // What the authority's clock is called, as seen from a client. Meaningless
     // on an authority, which is the machine defining it.
-    [[nodiscard]] NetTickEstimator& NetClock() { return NetClockState; }
-    [[nodiscard]] const NetTickEstimator& NetClock() const { return NetClockState; }
+    [[nodiscard]] NetClientClock& NetClock() { return NetClockState; }
+    [[nodiscard]] const NetClientClock& NetClock() const { return NetClockState; }
     // The one entity this machine simulates for itself rather than mirrors.
     // Inert until a client is given a pawn, which is every other configuration.
     [[nodiscard]] ClientPrediction& Prediction() { return PredictionState; }
@@ -683,7 +683,7 @@ private:
     NetZoneStreaming ZoneStreamingState;
     WorldPartitionRuntime* StreamedWorld = nullptr;
     AsyncZoneLoader* StreamedWorldLoader = nullptr;
-    NetTickEstimator NetClockState;
+    NetClientClock NetClockState;
     ClientPrediction PredictionState;
     ReplicationInterpolation InterpolationState;
     SessionParticipantProjection ParticipantProjection;

@@ -73,3 +73,20 @@ InputActionView InputActionSources::TickFor(EntityId entity) const
     }
     return InputActionView{};
 }
+
+void AssignInputSource(World& world, EntityId body, InputActionSourceId source)
+{
+    if (!world.IsRegistered<InputActionSourceRef>())
+        return;
+    if (InputActionSourceRef* ref = world.TryGet<InputActionSourceRef>(body))
+        ref->Source = source;
+    else
+        world.AddComponent<InputActionSourceRef>(body, InputActionSourceRef{ .Source = source });
+}
+
+void ReleaseInputSource(World& world, EntityId body)
+{
+    if (body.IsValid() && world.IsAlive(body) && world.IsRegistered<InputActionSourceRef>()
+        && world.HasComponent<InputActionSourceRef>(body))
+        world.RemoveComponent<InputActionSourceRef>(body);
+}

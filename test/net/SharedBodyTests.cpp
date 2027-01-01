@@ -9,7 +9,7 @@
 #include <net/NetReplicationComponents.h>
 #include <net/NetSnapshotAck.h>
 #include <net/NetSpawnPrefab.h>
-#include <net/NetTickEstimator.h>
+#include <net/NetClientClock.h>
 #include <net/ReplicationChangeStore.h>
 #include <net/ReplicationInterpolation.h>
 #include <net/ReplicationRuntime.h>
@@ -91,14 +91,14 @@ public:
     {
         Prediction.Bind(layout);
         Playback.SetSnapshotInterval(kSnapshotEvery);
-        Clock.Observe(100, 100, kRoundTripMicroseconds, kDt);
+        Clock.Join(100, 100, kRoundTripMicroseconds, kDt);
     }
 
     std::uint64_t Shows(std::uint64_t tick) const { return Playback.PresentedAuthorityTick(Clock, tick); }
 
     ReplicationInterpolation Playback;
     ClientPrediction Prediction;
-    NetTickEstimator Clock;
+    NetClientClock Clock;
     std::uint64_t Now = 0;
 
 protected:
