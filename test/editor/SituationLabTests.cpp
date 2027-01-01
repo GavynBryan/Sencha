@@ -12,8 +12,8 @@
 
 namespace
 {
-constexpr std::string_view kFar = "how far the agent's target is (m)";
-constexpr std::string_view kSees = "the agent sees its target";
+constexpr std::string_view kFar = "how far its target is (m)";
+constexpr std::string_view kSees = "it sees its target";
 
 struct SituationLabTest : DecisionProfileFixture
 {
@@ -109,7 +109,7 @@ TEST_F(SituationLabTest, ARuleSaysWhatItReadAndWhatThatWasWorth)
     Give(kFar, "5");
     const std::optional<PropertyNode> refused = Labelled("throw: cannot run");
     ASSERT_TRUE(refused.has_value());
-    EXPECT_EQ(refused->Descriptor.Tooltip, "the agent sees its target: no, needs yes");
+    EXPECT_EQ(refused->Descriptor.Tooltip, "it sees its target: no, needs yes");
     EXPECT_EQ(refused->Children.at(0).Value, "no, needs yes");
     EXPECT_EQ(refused->Children.at(1).Value, "not asked, needs at least 4");
     const std::optional<PropertyNode> weighed = Labelled("flank: scores 0.25");
@@ -139,7 +139,7 @@ TEST_F(SituationLabTest, WhatItRunsAnswersForItselfAndHoldsItWhenItCommits)
     Give(kFar, "5");
     Give("Running", "leap");
     Give("Since (s)", "80");
-    EXPECT_FALSE(Labelled("how long the agent has held its option (s)").has_value()) << "said by 'Since'";
+    EXPECT_FALSE(Labelled("how long it has held its option (s)").has_value()) << "said by 'Since'";
     EXPECT_EQ(Reads("It does"), "Goes on with leap");
     EXPECT_EQ(Reads("Because"), "It commits, so nothing else is weighed");
 
@@ -164,7 +164,7 @@ TEST_F(SituationLabTest, ATacticsRestRunsFromItsClock)
 {
     Give(kFar, "5");
     Give(kSees, "Yes");
-    Give("how long ago the agent ended a tactic tagged movement.grounded (s)", "2");
+    Give("how long ago it ended a tactic tagged movement.grounded (s)", "2");
     EXPECT_EQ(Reads("It does"), "flank") << "it threw 2 s ago and must rest for 4";
 }
 

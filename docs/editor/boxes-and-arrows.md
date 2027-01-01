@@ -54,10 +54,13 @@ One from an outlet keeps its curve.
 
 A label is written on up to four lines of 200 units. Its words are wrapped
 (`text/WrapWords`) by widths no letter exceeds, since text is measured only when it is drawn;
-a longer word is broken, and a label with no room for all of it ends in an ellipsis. The
+a longer word is broken, a number stays with its units,
+and a label with no room for all of it ends in an ellipsis. The
 labels of arrows that join the same two boxes are stacked. A stack lies on its arrows where they run
 together and it is clear of every box and of the stacks before it, as near as that is to two fifths
-of the way, or clear of the boxes alone. Where its arrows never run together in a clear place, as when
+of the way, or clear of the boxes alone. Where only an earlier stack is in the way it is slid a
+quarter of its height up or down, and a single label is put
+along the left or the right of its arrow. Where its arrows never run together in a clear place, as when
 one goes over a box and the other under it, it is split between those that are apart at two fifths of
 the way, or into single labels if none are.
 Room is made for labels where their arrows first leave a column or a row, so only boxes put by hand
@@ -96,7 +99,7 @@ and a selected arrow's label is lit with it.
 A map is laid out again when it is shown and while boxes are dragged. Placing the boxes takes
 time in proportion to boxes and arrows. Each arrow and each label is then held against every
 box, a label also against the labels before it, and one whose usual place is taken tries up to
-150 more along its arrow, against what is near it.
+450 more along its arrow and beside it, against what is near it.
 
 `MapSurface` takes a `MapDrawing`, not a `BoxMap`: plates and text, lines over those,
 and marks over the lines, each in one of five tones. Kyusu's world map is drawn by it

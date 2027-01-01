@@ -34,7 +34,7 @@ enum class TrialAnswerSource : std::uint8_t
 // Something the profile asks, once however many of its rules do.
 struct TrialQuestion
 {
-    // "how far the agent's target is".
+    // "how far its target is".
     std::string Words;
     DataFieldKind Kind = DataFieldKind::Float;
     std::string Units;

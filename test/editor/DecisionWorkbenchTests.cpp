@@ -91,7 +91,7 @@ TEST_F(DecisionWorkbenchTest, AnArrowForEachExitSaysWhenItIsTaken)
     ASSERT_NE(arrow, nullptr);
     EXPECT_EQ(arrow->From, 0u);
     EXPECT_EQ(arrow->To, 1u);
-    EXPECT_EQ(arrow->Label, "1: how far the agent's target is \xE2\x89\xA4 10 m");
+    EXPECT_EQ(arrow->Label, "1: how far its target is \xE2\x89\xA4 10 m");
 }
 
 TEST_F(DecisionWorkbenchTest, EachWayOfTakingAnExitIsSaid)
@@ -104,7 +104,7 @@ TEST_F(DecisionWorkbenchTest, EachWayOfTakingAnExitIsSaid)
             { "to": "b", "on": "nothing_possible" } ] },
         { "name": "b", "tactics": [], "exits": [ { "to": "a", "on": "done" } ] } ])"));
     EXPECT_EQ(ArrowAt("$.data.states[0].exits[0]")->Label,
-              "1: when rush is done, not (the agent sees its target) and the agent has a target, whatever it is doing");
+              "1: when rush is done, not (it sees its target) and it has a target, whatever it is doing");
     EXPECT_EQ(ArrowAt("$.data.states[0].exits[1]")->Label, "2: with nothing possible");
     EXPECT_EQ(ArrowAt("$.data.states[1].exits[0]")->Label, "1: when done");
     EXPECT_EQ(NotesOf(*BoxAt("$.data.states[1]")), Paths{ "Does nothing" });
@@ -206,7 +206,7 @@ TEST_F(DecisionWorkbenchTest, WhatIsSelectedStaysTheSamePartThroughEdits)
     Change([](JsonValue& data) { StatesIn(data).erase(StatesIn(data).begin()); });
     EXPECT_TRUE(Bench->Selected().empty());
 
-    Bench->Profile()->Undo();
+    Bench->Documents.Store().StepDocument(Bench->Profile()->VirtualPath(), DocumentStep::Undo);
     EXPECT_EQ(Bench->Map().Map.Boxes.size(), 2u);
 }
 

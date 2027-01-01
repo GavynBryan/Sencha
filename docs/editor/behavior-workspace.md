@@ -11,8 +11,8 @@ one file edit one document, and everything done here is a step of the shared jou
 ## What it shows
 
 **A map of its states** (`boxes-and-arrows.md`). Each state is a box that lists its tactics, and each exit an arrow
-with when it is taken, in the words the rest of Kyusu uses: "2: with nothing possible, the time since the agent knew
-where its target was ≥ 4 s". The number is its turn, since exits are looked at in order and the first that can be taken
+with when it is taken, in the words the rest of Kyusu uses: "2: with nothing possible, the time since it knew where
+its target was ≥ 4 s". "It" is the agent everywhere in this workspace. The number is its turn, since exits are looked at in order and the first that can be taken
 is. What every state has leaves one box, **From any state**, rather than an arrow from every box.
 
 The card is the selected part's own rows, those of the Data workspace's sheet: a state's are its tactics and its exits.

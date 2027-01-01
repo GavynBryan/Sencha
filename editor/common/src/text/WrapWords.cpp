@@ -31,6 +31,21 @@ float WidthOfByte(char byte)
     return 1.0f;
 }
 
+bool IsDigit(char byte)
+{
+    return byte >= '0' && byte <= '9';
+}
+
+// Not where a number would lose its units, or what it is compared by its number: "\u2264 3 s".
+bool BreaksAt(std::string_view text, std::size_t space)
+{
+    if (space == 0 || space + 1 == text.size())
+        return true;
+    const char before = text[space - 1];
+    const char after = text[space + 1];
+    return !(IsDigit(before) && after != ' ') && !(IsInsideLetter(before) && IsDigit(after));
+}
+
 // Where a line of `text` ends: all of it, or before the last word begun, or inside the only one.
 std::size_t LineEnd(std::string_view text, float length)
 {
@@ -38,7 +53,7 @@ std::size_t LineEnd(std::string_view text, float length)
     std::size_t lastSpace = 0;
     for (std::size_t i = 0; i < text.size(); ++i)
     {
-        if (text[i] == ' ')
+        if (text[i] == ' ' && BreaksAt(text, i))
             lastSpace = i;
         across += WidthOfByte(text[i]);
         if (across <= length || i == 0 || IsInsideLetter(text[i]))

@@ -26,6 +26,13 @@ TEST(WrapWords, AWordLongerThanALineIsBrokenBetweenLetters)
     EXPECT_EQ(WrapWords("WW", 0.5f, 3), (Lines{ "W", "W" })) << "a line holds a letter however short it is";
 }
 
+TEST(WrapWords, ANumberStaysWithItsUnitsAndWithWhatItIsComparedBy)
+{
+    EXPECT_EQ(WrapWords("since then \u2264 3 s", 14.0f, 3), (Lines{ "since then", "\u2264 3 s" }));
+    EXPECT_EQ(WrapWords("within 20 m of it", 9.0f, 3), (Lines{ "within", "20 m of", "it" }));
+    EXPECT_EQ(WrapWords("20 metres", 5.0f, 3), (Lines{ "20 m", "etres" })) << "unless it has a line to itself";
+}
+
 TEST(WrapWords, WiderLettersFillALineSooner)
 {
     EXPECT_EQ(WrapWords("no wave", 7.8f, 2).size(), 1u);

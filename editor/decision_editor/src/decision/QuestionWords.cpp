@@ -18,7 +18,7 @@
 namespace
 {
 // Those of kDecisionEntities, in its order.
-constexpr std::array<std::string_view, 2> kEntityWords{ "the agent", "its target" };
+constexpr std::array<std::string_view, 2> kEntityWords{ "it", "its target" };
 static_assert(kEntityWords.size() == std::tuple_size_v<std::remove_cvref_t<decltype(kDecisionEntities)>>);
 
 JsonValue SaidAs(std::string_view words)
@@ -76,6 +76,15 @@ JsonValue AsCondition(const AuthoringNames& names, const JsonValue& rule)
     }
     return condition;
 }
+// A phrase says whose something is with "'s", and "it" has a word of its own for that.
+std::string WithIts(std::string words)
+{
+    constexpr std::string_view kItIs = "it's ";
+    for (std::size_t at = words.find(kItIs); at != std::string::npos; at = words.find(kItIs, at + 1))
+        if (at == 0 || words[at - 1] == ' ' || words[at - 1] == '(')
+            words.replace(at, kItIs.size(), "its ");
+    return words;
+}
 } // namespace
 
 std::string WordsForQuestion(const AuthoringNames& names, const GameplayTagRegistry* tags, const SelectionQuestion& question)
@@ -95,7 +104,7 @@ std::string WordsForQuestion(const AuthoringNames& names, const GameplayTagRegis
             arguments.emplace_back(field.Key, std::move(*said));
     }
     const JsonValue given(std::move(arguments));
-    return WordsForQuery(AuthoredWording{ .Names = names }, question.Query, &given);
+    return WithIts(WordsForQuery(AuthoredWording{ .Names = names }, question.Query, &given));
 }
 
 std::string WordsForRules(const AuthoringNames& names, const JsonValue* rules)
@@ -104,5 +113,5 @@ std::string WordsForRules(const AuthoringNames& names, const JsonValue* rules)
     for (const JsonValue& rule : JsonElementsOf(rules))
         conditions.push_back(AsCondition(names, rule));
     const JsonValue all(std::move(conditions));
-    return WordsForConditions(AuthoredWording{ .Names = names }, &all);
+    return WithIts(WordsForConditions(AuthoredWording{ .Names = names }, &all));
 }
