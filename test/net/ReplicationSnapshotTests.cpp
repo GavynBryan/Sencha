@@ -3493,7 +3493,7 @@ TEST(ReplicationSnapshot, AnOwnerIsNotSentOwnerOnlyFieldsStillAtTheirDefault)
     EXPECT_EQ(bytes[0], bytes[1]);
 }
 
-// What is worn is everyone's to see; which entry it came from is its owner's.
+// What is worn, and its mode, is everyone's to see; which entry it came from is its owner's.
 TEST(ReplicationEquipment, AnOwnerSeesWhereItsEquipmentCameFromAndOthersSeeOnlyWhatIsWorn)
 {
     for (const std::uint32_t viewer : { 5u, 6u })
@@ -3517,6 +3517,7 @@ TEST(ReplicationEquipment, AnOwnerSeesWhereItsEquipmentCameFromAndOthersSeeOnlyW
                      { .Layout = humanoid,
                        .NextKey = 2,
                        .Records = { EquipmentRecord{ .Key = 1, .Definition = ring, .Slots = 1u << 1, .Primary = 1,
+                                                     .Mode = 0xB0A7,
                                                      .Source = { .Entity = band, .Target = {} },
                                                      .Derivation = EquipmentDerivation::Pending } } });
         pair.Replicate(viewer);
@@ -3531,6 +3532,7 @@ TEST(ReplicationEquipment, AnOwnerSeesWhereItsEquipmentCameFromAndOthersSeeOnlyW
         EXPECT_EQ(pair.Client.GetResource<ItemRegistry>().GetName(worn.Definition), "asset://items/ring.sdata");
         EXPECT_EQ(worn.Slots, 1u << 1);
         EXPECT_EQ(worn.Primary, 1u);
+        EXPECT_EQ(worn.Mode, 0xB0A7u) << "everyone sees the mode, as they see what is worn";
         if (viewer == 5)
             EXPECT_EQ(worn.Source.Entity, pair.Mirror(band)) << "the owner knows which entry it wears";
         else

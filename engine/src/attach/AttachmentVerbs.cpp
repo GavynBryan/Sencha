@@ -43,7 +43,7 @@ VerbAdmission AttachmentOperations::Acquire(const VerbInvocation& invocation, En
         return VerbAdmission::Unavailable;
 
     LeasedMesh drawn;
-    const LeasedMeshResult leased = LeaseMesh(*Entities, meshRef, materialRef, drawn);
+    const LeasedMeshResult leased = LeaseMesh(*Entities, meshRef, std::span(&materialRef, 1), drawn);
     if (leased != LeasedMeshResult::Leased)
         return leased == LeasedMeshResult::Unavailable ? VerbAdmission::Unavailable : VerbAdmission::Refused;
 

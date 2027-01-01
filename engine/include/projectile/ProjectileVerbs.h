@@ -60,7 +60,14 @@ public:
         SENCHA_ARG("across") SENCHA_LABEL("Across the spread")
             SENCHA_DESCRIPTION("Where across the spread it goes, from -1 at its left edge to 1 at its right. It "
                                "scatters anywhere in the spread when absent.") SENCHA_MIN(-1) SENCHA_MAX(1)
-                std::optional<float> across = std::nullopt);
+                std::optional<float> across = std::nullopt,
+        SENCHA_ARG("scatter_across") SENCHA_LABEL("Scatter across")
+            SENCHA_DESCRIPTION("How far to either side of its place across the spread it may land, as a share of the "
+                               "spread. It never leaves the spread.") SENCHA_MIN(0) SENCHA_MAX(1)
+                float scatterAcross = 0.0f,
+        SENCHA_ARG("scatter_up") SENCHA_LABEL("Scatter up and down")
+            SENCHA_DESCRIPTION("How far above and below its place across the spread it may land, as a share of the "
+                               "spread.") SENCHA_MIN(0) SENCHA_MAX(1) float scatterUp = 0.0f);
 
 private:
     World* Entities;

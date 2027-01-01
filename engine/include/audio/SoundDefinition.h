@@ -2,6 +2,7 @@
 
 #include <audio/MixState.h>
 #include <authored/AuthoredAnnotations.h>
+#include <authored/AuthoredQuestion.h>
 #include <math/DistanceFalloff.h>
 
 #include <cstddef>
@@ -35,6 +36,31 @@ struct SENCHA_RECORD SoundVariation
     float Weight = 1.0f;
 };
 
+struct SENCHA_RECORD SoundPitchFollow
+{
+    // Asked for whatever the sound comes from, or is of. No answer leaves the pitch alone.
+    SENCHA_INLINE
+    AuthoredQuestion Question{};
+
+    SENCHA_FIELD("from") SENCHA_LABEL("From") SENCHA_TOOLTIP("The answer at which it plays at its own pitch.")
+    SENCHA_OPTIONAL
+    float From = 0.0f;
+
+    SENCHA_FIELD("to") SENCHA_LABEL("To")
+    SENCHA_TOOLTIP("The answer at which its pitch is all the way there. It goes no further past it.") SENCHA_OPTIONAL
+    float To = 1.0f;
+
+    SENCHA_FIELD("semitones") SENCHA_LABEL("Semitones")
+    SENCHA_TOOLTIP("How much higher it is once all the way there, or lower below zero. Half as much half way.")
+    SENCHA_UNITS("semitones") SENCHA_RANGE(-36, 36)
+    float Semitones = 0.0f;
+
+    // How far `answer` is from From to To, 0 to 1.
+    [[nodiscard]] float ShareAt(float answer) const;
+    // Refuses no query, and an end where it starts.
+    static std::string Finish(SoundPitchFollow& follow);
+};
+
 // How a sound plays: which recordings, how they vary, how far it carries and what gives
 // way when there is too much of it. Docs: docs/audio/sound-definitions.md.
 struct SENCHA_DATA_TYPE("sound.definition", 1)
@@ -66,6 +92,15 @@ SoundDefinition
     SENCHA_TOOLTIP("Each time plays up to this many semitones higher or lower. One or two is enough for footsteps.")
     SENCHA_UNITS("semitones") SENCHA_RANGE(0, 12) SENCHA_OPTIONAL
     float PitchSpreadSemitones = 0.0f;
+
+    SENCHA_FIELD("pitch_follows") SENCHA_LABEL("Pitch follows")
+    SENCHA_TOOLTIP("Rises or falls with a number the game answers, such as a speed or a share of health. A loop goes on doing so while held.")
+    std::optional<SoundPitchFollow> PitchFollows;
+
+    SENCHA_FIELD("starts_anywhere") SENCHA_LABEL("Starts anywhere")
+    SENCHA_TOOLTIP("A loop begins at a random place in its clip, so that several near each other are not in step.")
+    SENCHA_OPTIONAL
+    bool StartsAnywhere = false;
 
     SENCHA_FIELD("actor_time") SENCHA_LABEL("Actor time")
     SENCHA_TOOLTIP("Speeds up and slows down with the time of whatever it comes from. At half speed it is an octave lower.")
@@ -104,6 +139,7 @@ struct SoundTake
     std::size_t Variation = 0;
     float Gain = 1.0f;
     float Pitch = 1.0f;
+    float LoopBeginsAt = 0.0f; // 0 to 1 of its clip
 };
 
 [[nodiscard]] float LowestPitch(const SoundDefinition& sound);

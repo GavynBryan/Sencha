@@ -11,14 +11,16 @@ enum class FootfallCause : std::uint8_t
 {
     Step,
     Landing,
+    Jump,
 };
 
-// One time a character's foot met the ground.
+// One time a character's foot met the ground, or pushed off it.
 struct Footfall
 {
     EntityId Entity{};
     FootfallCause Cause = FootfallCause::Step;
-    // Metres per second in the character's own time: across the ground for a step, into it for a landing.
+    // Metres per second in the character's own time: across the ground for a step, into it for a landing, none for a
+    // jump.
     float Speed = 0.0f;
     Vec3d Point = Vec3d::Zero();
     Vec3d Normal = Vec3d::Up();

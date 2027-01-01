@@ -354,9 +354,11 @@ protected:
 
     // strike.trace from the shooter along its aim, which is forward (-Z).
     VerbAdmission Trace(float range = 10.0f, std::string_view scaleQuery = {},
-                        std::string effect = "asset://effects/damage.sdata")
+                        std::string effect = "asset://effects/damage.sdata", std::optional<Vec3d> along = {})
     {
-        AuthoredArguments arguments(8);
+        AuthoredArguments arguments(11);
+        if (along)
+            arguments.Set(8, AuthoredValue::Vector({ { along->X, along->Y, along->Z }, 3 }));
         arguments.Set(0, AuthoredValue::Entity(Shooter));
         arguments.Set(1, EffectNamed(std::move(effect)));
         arguments.Set(2, AuthoredValue::Float(range));
@@ -375,7 +377,7 @@ protected:
     // strike.area of burn at `point`.
     VerbAdmission Area(const Vec3d& point, float radius, bool strikesInstigator = false, float scale = 1.0f)
     {
-        AuthoredArguments arguments(9);
+        AuthoredArguments arguments(11);
         arguments.Set(0, AuthoredValue::Entity(Shooter));
         arguments.Set(1, AuthoredValue::Vector({ { point.X, point.Y, point.Z }, 3 }));
         arguments.Set(2, AuthoredValue::Float(radius));
@@ -433,13 +435,15 @@ protected:
     // projectile.launch from the Shooter's aim, scattering over `spread` degrees.
     [[nodiscard]] AuthoredArguments LaunchArguments(AssetRef prefab, double spread = 0.0) const
     {
-        AuthoredArguments arguments(9);
+        AuthoredArguments arguments(11);
         arguments.Set(0, AuthoredValue::Entity(Shooter));
         arguments.Set(1, AuthoredValue::Asset(std::move(prefab)));
         arguments.Set(4, AuthoredValue::Float(spread));
         arguments.Set(5, AuthoredValue::Float(1.0));
         arguments.Set(6, AuthoredValue::Float(0.0));
         arguments.Set(7, AuthoredValue::Float(1.0));
+        arguments.Set(9, AuthoredValue::Float(0.0));
+        arguments.Set(10, AuthoredValue::Float(0.0));
         return arguments;
     }
 
@@ -584,6 +588,135 @@ TEST_F(ProjectileFixture, AnythingWithoutThePassThroughTagStopsIt)
     EXPECT_FLOAT_EQ(HealthOf(wall), 90.0f);
     EXPECT_FLOAT_EQ(HealthOf(beyond), 100.0f);
     EXPECT_FALSE(Flying(bolt));
+}
+
+TEST_F(ProjectileFixture, AFrontWidensAsItFliesAndStrikesEachThingInItsArcOnce)
+{
+    Bolt([](Projectile& p) { p.FrontHalfAngle = 45.0f; p.MaxHits = 16; });
+    const EntityId ahead = Character(Vec3d(4.5f, 0.0f, 0.0f));
+    const EntityId aside = Character(Vec3d(4.0f, 0.0f, 3.0f));
+    const EntityId beyondItsArc = Character(Vec3d(0.5f, 0.0f, -5.0f));
+    const EntityId front = Launch();
+    Ticks(3);
+    EXPECT_NEAR(WorldState.TryGet<LocalTransform>(front)->Value.Scale.X, 3.0f / 20.0f, 1e-4f)
+        << "three of the twenty metres it reaches in its lifetime";
+    EXPECT_FLOAT_EQ(HealthOf(ahead), 100.0f);
+    Ticks(5);
+    EXPECT_FLOAT_EQ(HealthOf(ahead), 90.0f);
+    EXPECT_FLOAT_EQ(HealthOf(aside), 90.0f);
+    EXPECT_FLOAT_EQ(HealthOf(beyondItsArc), 100.0f);
+    EXPECT_EQ(Cues(Impact), 2u);
+    EXPECT_TRUE(Flying(front)) << "what it did not meet goes on";
+}
+
+TEST_F(ProjectileFixture, WhatStopsPartOfAFrontShieldsWhatIsBehindItAndNothingElse)
+{
+    Bolt([](Projectile& p) { p.FrontHalfAngle = 45.0f; p.MaxHits = 16; });
+    (void)Box(Vec3d(2.0f, 0.0f, 0.0f), Vec3d(0.2f, 1.0f, 1.0f), false);
+    const EntityId behind = Character(Vec3d(6.0f, 0.0f, 0.0f));
+    const EntityId clear = Character(Vec3d(4.0f, 0.0f, 3.8f));
+    const EntityId front = Launch();
+    Ticks(9);
+    EXPECT_FLOAT_EQ(HealthOf(behind), 100.0f) << "even the middle of it is stopped";
+    EXPECT_FLOAT_EQ(HealthOf(clear), 90.0f);
+    EXPECT_TRUE(Flying(front));
+}
+
+TEST_F(ProjectileFixture, AFrontEndsOnceAllOfItIsStoppedOrItHasStruckItsMost)
+{
+    Bolt([](Projectile& p) { p.FrontHalfAngle = 30.0f; p.MaxHits = 16; });
+    (void)Box(Vec3d(3.0f, 0.0f, 0.0f), Vec3d(0.2f, 5.0f, 8.0f), false);
+    const EntityId stopped = Launch();
+    Ticks(6);
+    EXPECT_FALSE(Flying(stopped));
+
+    Bolt([](Projectile& p) { p.FrontHalfAngle = 30.0f; p.MaxHits = 1; });
+    const EntityId near = Character(Vec3d(1.5f, 0.0f, 0.0f));
+    const EntityId spent = Launch();
+    Ticks(2);
+    EXPECT_FLOAT_EQ(HealthOf(near), 90.0f);
+    EXPECT_FALSE(Flying(spent));
+}
+
+TEST_F(ProjectileFixture, AFrontIsLevelWhicheverWayItIsAimed)
+{
+    Bolt([](Projectile& p) { p.FrontHalfAngle = 45.0f; });
+    for (const Vec3d& aim : { Vec3d(1.0f, 0.5f, 0.0f), Vec3d(0.1f, 0.1f, 1.0f), Vec3d(-0.1f, 0.1f, -1.0f),
+                              Vec3d(-1.0f, -0.7f, 0.4f) })
+    {
+        const EntityId front = Launch(aim);
+        Ticks(2);
+        const Quatf facing = WorldState.TryGet<LocalTransform>(front)->Value.Rotation;
+        EXPECT_NEAR(facing.RotateVector(Vec3d(1.0f, 0.0f, 0.0f)).Y, 0.0f, 1e-3f)
+            << aim.X << ", " << aim.Y << ", " << aim.Z;
+        EXPECT_NEAR(facing.RotateVector(Vec3d::Forward()).Dot(aim.Normalized()), 1.0f, 1e-4f);
+    }
+}
+
+TEST_F(ProjectileFixture, AFrontThatPassesThroughWhatItStrikesStopsAtItsMost)
+{
+    Bolt([this](Projectile& p) {
+        p.FrontHalfAngle = 5.0f;
+        p.PassesThrough = Penetrable;
+        p.MaxHits = 2;
+        p.Speed = 60.0f;
+    });
+    std::vector<EntityId> row;
+    for (int i = 0; i < 4; ++i)
+        Tag(row.emplace_back(Box(Vec3d(1.0f + static_cast<float>(i), 0.0f, 0.0f), Vec3d(0.1f, 1.0f, 1.0f))), Penetrable);
+    const EntityId front = Launch();
+    Ticks(2);
+    EXPECT_FALSE(Flying(front));
+    EXPECT_EQ(std::ranges::count_if(row, [this](EntityId struck) { return HealthOf(struck) < 100.0f; }), 2);
+}
+
+TEST_F(ProjectileFixture, AFrontsSplashIsWhereItWasStopped)
+{
+    Bolt([](Projectile& p) {
+        p.FrontHalfAngle = 5.0f;
+        p.Speed = 60.0f;
+        p.SplashRadius = 1.5f;
+        p.SplashEffect = "asset://effects/burn.sdata";
+        p.SplashNeedsSight = true;
+    });
+    (void)Box(Vec3d(3.0f, 0.0f, 0.0f), Vec3d(0.2f, 5.0f, 8.0f), false);
+    const EntityId before = Box(Vec3d(2.0f, 0.0f, 1.0f), Vec3d(0.2f, 0.2f, 0.2f));
+    const EntityId front = Launch();
+    Ticks(1);
+    EXPECT_FALSE(Flying(front));
+    EXPECT_FLOAT_EQ(HealthOf(before), 97.0f);
+    EXPECT_NEAR(Position(front).X, 2.8f, 0.2f) << "not on past the wall";
+}
+
+TEST_F(ProjectileFixture, AFrontWhoseMiddleWasStoppedSplashesNothingBehindWhatStoppedIt)
+{
+    Bolt([](Projectile& p) {
+        p.FrontHalfAngle = 60.0f;
+        p.Lifetime = 0.5f;
+        p.SplashRadius = 1.5f;
+        p.SplashEffect = "asset://effects/burn.sdata";
+        p.SplashOnExpire = true;
+    });
+    (void)Box(Vec3d(2.0f, 0.0f, 0.0f), Vec3d(0.2f, 1.0f, 1.0f), false);
+    const EntityId behind = Box(Vec3d(5.0f, 0.0f, 0.0f), Vec3d(0.2f, 0.2f, 0.2f));
+    const EntityId front = Launch();
+    Ticks(8);
+    EXPECT_FALSE(Flying(front));
+    EXPECT_FLOAT_EQ(HealthOf(behind), 100.0f);
+}
+
+TEST_F(ProjectileFixture, AFrontIsSmallFromTheMomentItIsLaunched)
+{
+    Bolt([](Projectile& p) { p.FrontHalfAngle = 45.0f; });
+    EXPECT_LT(WorldState.TryGet<LocalTransform>(Launch())->Value.Scale.X, 0.01f);
+}
+
+TEST_F(ProjectileFixture, AFrontFliesStraightOrIsNotLaunched)
+{
+    ProjectileLaunchResult result{};
+    Bolt([](Projectile& p) { p.FrontHalfAngle = 30.0f; p.GravityScale = 1.0f; });
+    EXPECT_FALSE(Launch(Vec3d(1.0f, 0.0f, 0.0f), 0.0f, &result).IsValid());
+    EXPECT_EQ(result, ProjectileLaunchResult::Unresolved);
 }
 
 TEST_F(ProjectileFixture, ASplashReachesWhatItCanSeeButNeitherItsInstigatorNorWhatItStruck)
@@ -897,6 +1030,36 @@ TEST_F(ProjectileFixture, AShotPlacedAcrossTheSpreadGoesThereHoweverItsLauncherL
     }
 }
 
+TEST_F(ProjectileFixture, AShotScattersOverItsOwnPartOfAFlatSpreadAndNeverPastIt)
+{
+    WorldState.AddComponent<LookOrientation>(Shooter, LookOrientation{});
+    constexpr float kSpread = 10.0f;
+    constexpr int kShots = 40;
+    const AssetRef bolt{ AssetType::Scene, "asset://prefabs/bolt.smap", Prefab };
+    for (int shot = 0; shot < kShots; ++shot)
+    {
+        VerbInvocation call;
+        call.Tick = static_cast<std::uint64_t>(shot);
+        ASSERT_EQ(Launcher->Launch(call, Shooter, bolt, {}, {}, kSpread, 1.0f, 0.0f, 0.0f, 0.7f, 0.5f, 0.1f),
+                  VerbAdmission::Accepted);
+    }
+    float least = kSpread, most = -kSpread, highest = 0.0f;
+    const World& reader = WorldState;
+    reader.ForEachComponent<ProjectileMotion>([&](EntityId, const ProjectileMotion& motion) {
+        const Vec3d way = motion.Velocity.Normalized();
+        const float right = ToDegrees(std::atan2(way.X, -way.Z));
+        least = std::min(least, right);
+        most = std::max(most, right);
+        highest = std::max(highest, std::abs(ToDegrees(std::asin(way.Y))));
+    });
+    EXPECT_GE(least, 0.2f * kSpread - 0.01f);
+    EXPECT_LT(least, 0.35f * kSpread) << "it uses all of its part";
+    EXPECT_LE(most, kSpread + 0.01f) << "stopped at the spread's edge";
+    EXPECT_GT(most, 0.95f * kSpread);
+    EXPECT_LE(highest, 0.1f * kSpread + 0.01f);
+    EXPECT_GT(highest, 0.02f * kSpread);
+}
+
 TEST_F(ProjectileFixture, TheLaunchVerbRefusesWhatItCannotResolve)
 {
     // Compiled with nothing to check against, so it names only its path.
@@ -1025,6 +1188,17 @@ TEST_F(ProjectileFixture, ATraceStrikesTheFirstThingAlongTheAimAndItHearsProject
     ASSERT_NE(LastCue(Shot), nullptr);
     EXPECT_NEAR(LastCue(Shot)->Point.Z, -2.5f, 1e-3f) << "the ray ends where it struck";
     EXPECT_EQ(Striker->Struck(), 1u);
+}
+
+TEST_F(ProjectileFixture, ATraceGivenADirectionGoesThatWayInsteadOfTheAims)
+{
+    const EntityId aimedAt = Box(Vec3d(0.0f, 0.0f, -3.0f), Vec3d(0.5f, 0.5f, 0.5f));
+    const EntityId given = Box(Vec3d(3.0f, 0.0f, 0.0f), Vec3d(0.5f, 0.5f, 0.5f));
+    const std::string damage = "asset://effects/damage.sdata";
+    ASSERT_EQ(Trace(10.0f, {}, damage, Vec3d(2.0f, 0.0f, 0.0f)), VerbAdmission::Accepted);
+    EXPECT_FLOAT_EQ(HealthOf(aimedAt), 100.0f);
+    EXPECT_FLOAT_EQ(HealthOf(given), 90.0f);
+    EXPECT_EQ(Trace(10.0f, {}, damage, Vec3d::Zero()), VerbAdmission::InvalidArguments);
 }
 
 TEST_F(ProjectileFixture, ATraceThatMeetsNothingEndsAtItsRangeStrikingNothing)

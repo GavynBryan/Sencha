@@ -19,7 +19,7 @@ class World;
 // share, and what implements its verbs and queries. Reached through
 // Engine::Services from OnStart onwards.
 //
-//   WeaponModes& modes = engine.Services().Add<WeaponModes>(world, assets);
+//   DoorLocks& locks = engine.Services().Add<DoorLocks>(world, assets);
 //
 // Add constructs the service, binds every verb and query its header annotates,
 // and logs any that did not bind. It owns the service and is not a way to find

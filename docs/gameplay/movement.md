@@ -58,7 +58,7 @@ All movement systems run in the `FixedLogic` phase; the motor runs in the
 | 9 | `MotionCompositionSystem` | Composes the single `MotionRequest`; clears the channel mailboxes. |
 | 10 | `CharacterControllerSystem` → `CharacterMoverPool::Drive` (Physics phase) | Collide-and-slide against the request; writes back `LocalTransform`, achieved `KinematicState`, and the new `SupportState`. |
 | 11 | `StrideCycleSystem` (PostFixed phase) | Counts the `StrideCycle` of each character that carries one, from the ground the tick covered. |
-| 12 | `FootfallSystem` (PostFixed phase) | Notes the steps and landings of each character with `Footfalls`; see "Footfalls". |
+| 12 | `FootfallSystem` (PostFixed phase) | Notes the steps, landings and jumps of each character with `Footfalls`; see "Footfalls". |
 
 Facts therefore describe the *previous* step: locomotion at tick N reads the
 support and velocity the motor produced at tick N-1. That one-tick latency is
@@ -82,7 +82,7 @@ Components (all POD, `engine/include/movement/MovementComponents.h`):
 | `MotionAxisOverride` | action producers via `MotionComposition.h` helpers | composition | One-tick mailbox; planar/up channels, first-write-wins, forced variants replace. |
 | `MotionImpulse` | `AddMotionImpulse` | composition | One-tick additive velocity (knockback, explosions). |
 | `StrideCycle` | `StrideCycleSystem` only | camera bob, rigs, anything keyed to footfalls | How far through its stride a character is (0 to 1, a step with each foot, then wraps), counted by distance over the ground it stands on at the tick's resolved `stride_length`, and the speed across that ground. Opt-in: a character carries one only when its content says so (`"StrideCycle": {}` in a prefab), so a crowd of characters nobody watches from inside pays nothing. A neutral component (`components/StrideCycle.h`) so cameras and animation read it without depending on movement. In the air, or with a stride length of zero (the default), it holds its place and reports no ground speed. Never replicated: each machine counts what it sees, so a client's replay does not count a stride twice. |
-| `Footfalls` | authored | `FootfallSystem`, `FootfallCueSystem` | Asks for a character's steps and landings to be noted, and names the cues they are presented with. Brings a `StrideCycle` and the `FootfallState` the system keeps. |
+| `Footfalls` | authored | `FootfallSystem`, `FootfallCueSystem` | Asks for a character's steps, landings and jumps to be noted, and names the cues they are presented with. Brings a `StrideCycle` and the `FootfallState` the system keeps. |
 | `MotionRequest` | `MotionCompositionSystem` only (a dilated character's step writes its last step's) | `CharacterMoverPool`, path followers | The single composed motor request. `PlanarOverridden` records that an action, root motion or held motion replaced locomotion's planar velocity. |
 | `ModeTransitionRequest` | `RequestLocomotionMode` | transition system | The arbitrated transition mailbox. |
 | mode session components (`ClingSession`, …) | mode registry hooks | that mode's systems | Added on entry, removed on exit; see Modes. |
@@ -384,8 +384,8 @@ owns the character, so ticks replayed after a correction start with the right gr
 
 ### Footfalls
 
-`FootfallSystem` fills the World's `FootfallLog` (`movement/FootfallLog.h`) with each time a foot met the ground in the tick:
-who, a step or a landing, how fast, where, and what the ground is made of. A game reads it to decide what a landing means,
+`FootfallSystem` fills the World's `FootfallLog` (`movement/FootfallLog.h`) with each time a foot met or pushed off the ground in the tick:
+who, a step, a landing or a jump, how fast, where, and what the ground is made of. A game reads it to decide what a landing means,
 such as damage or a noise enemies hear. It is cleared and filled at the end of each tick, so fixed logic, which runs before that, reads the previous tick's.
 
 - A step is the stride passing its start or its half way while on stable ground.
@@ -393,6 +393,9 @@ such as damage or a noise enemies hear. It is cleared and filled at the end of e
   run over is not. Its speed is `SupportState`'s `ArrivalSpeed`: how fast the character and the ground closed along the
   ground's normal, as the sweep that met the ground was asked to move. A lift falling as fast as the character is met at no
   speed, so it is not landed on. A step on the same tick is not noted.
+- A jump is one that took the character's up axis, noted where it last stood, in place of a step or landing on the same tick.
+  Whatever steps a character says each tick whether it jumped (`NoteJumped`); one that has not been seen to stand since it
+  was made or loaded notes none.
 
 The tenth of a second and both speeds are in the character's own time, so a slowed character lands as hard as it would have and steps as hard, less
 often.
@@ -637,19 +640,54 @@ release.
 - **Mode:** a locomotion mode requested for the lease's scope; released, the
   character is asked back to free if it is still in the leased mode.
 
+A slot is the hold: what its holder asked for, written only when the holder
+takes or lets go, and named by the holder's key and the tick it was taken on
+(`HeldMotionHold`). How far a hold has run is its kind's progress:
+`MotionBurstProgress` keeps each burst's actor seconds and whether its time is
+up, `TetherProgress` whether the active tether's reel has arrived. Stepping
+writes progress and never a hold. After the live tick's step,
+`LetGoOfFinishedHeldMotion` empties a burst whose time is up, an arrived reel and
+a leash whose holder or anchor is gone, so their holders find them let go of.
+
 A timed burst and a tether complete (`VerbDefinition::Completes`): the burst when
 its time is up, the tether when it arrives. A tether whose anchor entity has ended
 has failed, which is as over as complete, so a phase holding one can
 wait on `on: complete` (`docs/gameplay/abilitykit.md`, "Ability definitions"). A
 client predicts the three leases for its own pawn when the ability's prediction
-level is `simulation`; replay then steps them as it does the live tick.
+level is `simulation`.
 
-`StepHeldMotion` steps bursts and tethers for one step of the character's time.
+`StepHeldMotion` steps each kind in `HeldMotionKinds` (`movement/HeldMotionKinds.h`,
+a World resource) for one step of the character's time: burst, then tether, so a
+tether's force replaces a burst's. Each kind names the components holding its
+holds and its progress, its step, what it lets go of when finished, and how a
+replay keeps the client's own progress for a hold the authority does not know. The engine registers its
+two with movement; games cannot add kinds yet.
 `HeldMotionSystem` calls it for undilated characters after root motion and
 before composition; `StepCharacterTick`
 calls it inside every step, so a dilated character and replay step held motion
-exactly as the live tick does, and the burst and tether slots are among the
+exactly as the live tick does, and the slots and their progress are among the
 components replay resumes.
+
+### Held motion on a predicting client
+
+A correction re-runs the ticks the authority has not answered, and an ability
+that took or let go of a hold in those ticks does not run again. So
+`HeldMotionSystem` records the holds of the character its World predicts before
+every tick's step (`HeldMotionHistory`, `movement/HeldMotionHistory.h`), under the
+command tick, 64 ticks deep like the command ring. Replay puts back each tick's
+holds before stepping it and the live holds after the last, and the authority's
+progress comes with the rest of the predicted state. So a burst taken after the
+acknowledged tick is not run before it, one let go of is run up to the tick it was
+let go of, and a timed burst replayed from the middle ends on the tick the
+authority ended it on. The record keeps the client's own progress too: a hold the
+authority's progress does not name -- the two machines took it under different
+ticks, or the authority never took it -- runs on from how far the client had run
+it (`HeldMotionKind::KeepOwnProgress`). `ExpectReplayMatchesLive` (`sencha/testing/ReplayMatchesLive.h`)
+checks that a pawn's replayed ticks end byte for byte where its live ones did.
+
+Not yet replayed: a hold only the authority takes, which the client never
+recorded, and where a tether's moving anchor was on a replayed tick -- it is read
+where it is now (`docs/plans/networking.md`, 7.4).
 
 ## Dilated characters
 

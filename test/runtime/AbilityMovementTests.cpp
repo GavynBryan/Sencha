@@ -337,8 +337,9 @@ TEST_F(AbilityMovement, ReplayStepsABurstAsTheLiveTickDid)
     settle(20);
     const Vec3d liveStart = Position(Character);
     const Vec3d kernelStart = kernel.TryGet<LocalTransform>(replayed)->Value.Position;
-    const MotionBurst burst{ .Owner = {}, .Velocity = Vec3d(0.0f, 0.0f, -10.0f), .RemainingSeconds = 0.2f,
-                             .Expires = true };
+    const MotionBurst burst{
+        .Owner = {}, .Hold = 1, .Velocity = Vec3d(0.0f, 0.0f, -10.0f), .Seconds = 0.2f, .Expires = true
+    };
     Entities.TryGet<MotionBursts>(Character)->Slots[0] = burst;
     Entities.TryGet<MotionBursts>(Character)->Slots[0].Owner = { .Entity = Character };
     kernel.TryGet<MotionBursts>(replayed)->Slots[0] = burst;
@@ -351,7 +352,9 @@ TEST_F(AbilityMovement, ReplayStepsABurstAsTheLiveTickDid)
     const Vec3d live = Position(Character) - liveStart;
     const Vec3d replay = kernel.TryGet<LocalTransform>(replayed)->Value.Position - kernelStart;
     EXPECT_NEAR(replay.Z, live.Z, 1e-3f);
-    EXPECT_FALSE(kernel.TryGet<MotionBursts>(replayed)->Slots[0].Owner.IsSet());
+    EXPECT_FALSE(Entities.TryGet<MotionBursts>(Character)->Slots[0].Owner.IsSet()) << "the live tick lets go";
+    // Replay leaves the holds to the live tick, and keeps how far each ran.
+    EXPECT_TRUE(kernel.TryGet<MotionBurstProgress>(replayed)->SpentBits & 1u);
     movers.EvictAll(kernel);
 }
 

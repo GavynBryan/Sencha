@@ -3,15 +3,19 @@
 #include <ecs/EntityId.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <physics/PhysicsTypes.h>
+#include <world/GravityFrame.h>
 
 class World;
 struct Aim;
 struct BodyCarry;
 
-// Radians about world up that the carrier faces: its look, or its own turn without one.
-[[nodiscard]] float CarrierYaw(const World& world, EntityId carrier);
+// A hold is measured in its carrier's gravity frame, so that on a wall it is what it is on a floor. Whoever holds one
+// takes that frame once a tick and gives it to each of these.
 
-// Radians about world up, and above the horizon, at which a body is held round its carrier's aim.
+// Radians that the carrier faces in `frame`: its look, or its own turn without one.
+[[nodiscard]] float CarrierYaw(const World& world, EntityId carrier, const GravityFrame& frame);
+
+// Radians in the carrier's frame, about its up and above its horizon, at which a body is held round its aim.
 struct CarryHeading
 {
     float Yaw = 0.0f;
@@ -20,11 +24,12 @@ struct CarryHeading
 
 // Where the carrier faces. An aim far up or down counts only as far as keeps the body off the
 // carrier's head and feet.
-[[nodiscard]] CarryHeading CarryHeadingOf(const World& world, EntityId carrier, const Aim& aim);
+[[nodiscard]] CarryHeading CarryHeadingOf(const World& world, EntityId carrier, const GravityFrame& frame,
+                                          const Aim& aim);
 
-// Where the middle of the body's bounds is held at `heading`, and how the body is turned.
-[[nodiscard]] BodyTransform CarryTarget(const BodyCarry& carry, const Vec3d& origin, const CarryHeading& heading,
-                                        const Aabb3d& localBounds);
+// Where the middle of the body's bounds is held at `heading`, and how the body is turned, in the world.
+[[nodiscard]] BodyTransform CarryTarget(const BodyCarry& carry, const GravityFrame& frame, const Vec3d& origin,
+                                        const CarryHeading& heading, const Aabb3d& localBounds);
 
 // How fast a body can be brought round its carrier.
 struct SwingLimits
@@ -52,8 +57,9 @@ struct CarryOrigin
     Vec3d Place = Vec3d::Zero();
     Vec3d Catching = Vec3d::Zero(); // metres per second beyond the carrier's own
 
-    // `level` and `upDown` are metres per second squared.
-    void Follow(const Vec3d& wanted, const Vec3d& velocity, float level, float upDown, float dt);
+    // `level` and `upDown` are metres per second squared, across and along the up of `frame`.
+    void Follow(const GravityFrame& frame, const Vec3d& wanted, const Vec3d& velocity, float level, float upDown,
+                float dt);
 };
 
 // What `carrier` carries; none when that is nothing or is not here.

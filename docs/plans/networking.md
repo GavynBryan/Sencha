@@ -89,8 +89,8 @@ client's pawn is the one entity a client predicts locally, and prediction is a
 client-local replay, never authority (Section 7). No client-authoritative transforms,
 no shared-authority objects, no host migration in v1 (trigger recorded in
 Section 13). The enforcement mechanism is composition, not branching: clients simply
-do not run authority systems, and replicated zones on a client carry participation
-without Logic, so gameplay systems never see them (Section 7.2).
+do not run authority systems. Replicated zones on a client do take part in Logic
+(`NetZoneStreaming`), so a gameplay system asks `IsSimulatedHere` before it moves anything.
 
 **4. Security's spine is three cheap structural facts, then hardening.** (a) Clients
 send inputs and requests, never state, so the class of "teleport/health/ammo hacks"
@@ -653,7 +653,9 @@ no migration; this list is what each version changed.
 | 26 | A cue, a pulse, a phase that presents something and a relayed cosmetic verb say which way what they show falls, where that is turned (section 7.5). |
 | 27 | A record says of each cue of its pulses how often it was given, where, and which way things fall there, and no longer how often it pulsed. |
 | 28 | An introduction to an entity's owner carries its owner-local runs, which the owner takes where the record first binds it to the entity (section 6.3). |
-| 29 | A snapshot says how many ticks early its client's input has been. The echoed cookie carries when it was sent, and the accept returns it. |
+| 29 | A worn record says which mode its item is in (`docs/gameplay/equipment.md`, "Modes"). |
+| 30 | The owner is told how far its held motion has run (`MotionBurstProgress`, `TetherProgress`, section 7.4). |
+| 31 | A snapshot says how many ticks early its client's input has been. The echoed cookie carries when it was sent, and the accept returns it. |
 
 ---
 
@@ -800,6 +802,12 @@ scene serialization (`SceneChunkId`) and asset fields (`.AsAsset(...)`):
   grant order), `EquipmentState` (records), `GameplayTagContainer` (owned and
   shared tags) and `AttributeSet` (attributes). A component of lists alone
   names `ReplicationNoHead` as its `Wire`.
+
+  A component a codec translates is never predicted, so state a replay resumes
+  that names an entity is split in two. Held motion is the first: its holds name
+  their holder and anchor and stay on each machine, and its progress
+  (`MotionBurstProgress`, `TetherProgress`) is plain numbers, replicated
+  owner-only and predicted (Section 7.4, "Held motion").
 
 There is no separate replication registry to drift: `ComponentRegistrar::Add<T>`
 puts one component into storage, the scene serializers, and the replicated table at
@@ -1181,7 +1189,8 @@ the component.
   maintained beside the systems that require it rather than restated in every game.
   `EngineSchedule::AddDependency` refuses an edge whose ends share no phase rather
   than silently dropping it, which is how a mis-declared one is now found.
-- **Client-side gating of zone content** rides participation, which already exists:
+- **Client-side gating of zone content** was planned as below and built otherwise: a granted zone
+  takes part in Logic too (`NetZoneStreaming`), and each system asks `IsSimulatedHere`. The plan was that
   on a client, granted zones converge to participation without Logic
   (Visible, Physics, Audio per the normal demand policy), so fixed-logic systems
   never see replicated zone partitions (`EngineFramePhases.cpp` binds FixedLogic
@@ -1415,6 +1424,25 @@ Gravity and the up axis belong to the character (`GravityOf`, `docs/physics/rigi
 "An entity's own gravity"), and the replay request carries neither: the correction puts back the
 authority's `GravityFrame`, and the re-run tick asks as the live tick did, so it cannot integrate
 under different physics than the tick it corrects.
+
+**Held motion** (`docs/gameplay/movement.md`, "Held motion on a predicting client") is a
+holder's ask -- a burst, a tether, a leash -- and how far it has run. The ask is taken and
+let go of by abilities and contact lines, which a replay does not run, and it names
+entities, so it is not predicted state. The client records the pawn's holds on every
+tick in `HeldMotionHistory`, under the command tick, as deep as the command ring; a
+replayed tick steps with its own tick's holds, and the live ones go back after. The
+progress -- each burst's actor seconds, whether a reel has arrived -- is replicated
+owner-only and predicted, so a correction restores the authority's and the replay
+steps it on. A hold is named by its holder's key and the tick it was taken on, which
+match on both machines only while the client's command tick names the authority tick
+the command runs on (Section 7.3). Where they do not, the authority's progress is of
+a hold the client does not have, so the replay runs the client's hold on from the
+client's own progress, recorded beside the holds: the client's burst then ends where
+it predicted rather than starting again at every snapshot. A hold only the authority takes -- an ability the
+client does not predict -- is not in the record and is not replayed, as before. The
+tether reads its anchor where it is now on every replayed tick, so a tether to a
+moving anchor is out by how far the anchor moved within the window; past anchor
+poses come with the carrier pose history.
 
 A command's yaw, pitch and wish are measured in that frame, and so are the turns that carry them across a relocation
 (`RelocationTurns::AimTurnsInFrame`). The bytes are what they were for everyone whose frame is the identity. For anyone

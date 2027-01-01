@@ -5,7 +5,9 @@
 #include <core/assets/AssetLease.h>
 #include <core/logging/Logger.h>
 #include <core/logging/LoggingProvider.h>
+#include <core/serialization/Serialize.h>
 #include <ecs/World.h>
+#include <world/GravityFrame.h>
 #include <world/build/EntityBuildPackage.h>
 #include <world/identity/PersistentIdComponent.h>
 #include <world/serialization/EntityPatch.h>
@@ -32,6 +34,15 @@ namespace
         }
         return root;
     }
+}
+
+void SetSpawnedRootGravity(JsonValue& rootPatch, const GravityFrame& frame)
+{
+    constexpr std::string_view kGravityFrame = TypeSchema<GravityFrame>::Name;
+    JsonValue::Object& patch = rootPatch.AsObject();
+    std::erase_if(patch,
+                  [&](const JsonValue::Object::value_type& component) { return component.first == kGravityFrame; });
+    patch.emplace_back(std::string(kGravityFrame), TurnsNothing(frame) ? JsonValue() : ToJson(frame));
 }
 
 SceneSpawnOverlay CaptureSpawnOverlay(const World& world, EntityId root, const EntityBuildPackage& prefab,

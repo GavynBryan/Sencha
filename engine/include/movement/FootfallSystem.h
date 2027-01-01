@@ -23,6 +23,9 @@ inline constexpr float kLeastSecondsOffGround = 0.1f;
 [[nodiscard]] std::optional<Footfall> FootfallOf(const Footfalls& authored, float secondsOffGround,
                                                  const SupportState& support, const StrideCycle& stride);
 
+// Said of each tick a character is stepped, by whatever steps it. Nothing for one without footfalls.
+void NoteJumped(World& world, EntityId character, bool jumped);
+
 // Fills the World's FootfallLog. The ticks a client replays after a correction do not run this system, so
 // none is noted twice.
 class FootfallSystem

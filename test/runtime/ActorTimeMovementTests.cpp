@@ -17,6 +17,7 @@
 #include <movement/components/MotionChannels.h>
 #include <abilities/AbilityKit.h>
 #include <assets/data/DataAssetCache.h>
+#include <movement/components/Footfalls.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <time/ActorTime.h>
 #include <time/ActorTimeLeases.h>
@@ -81,6 +82,19 @@ TEST(ActorTimeMovement, AFastActorRunsAsManySubstepsAsItsScaleRoundsUpTo)
     for (int step = 0; step < 60; ++step)
         world.Step(reference, kActorTimeOne, kDt * 0.75f);
     EXPECT_EQ(world.Position(hastened).X, world.Position(reference).X) << "1.5 runs two steps of three quarters";
+}
+
+TEST(ActorTimeMovement, AJumpIsTheWholeTicksHoweverManyStepsItTookAndNotAStoppedTicks)
+{
+    Walkers world;
+    const EntityId walker = world.Walker();
+    world.Entities.AddComponent<Footfalls>(walker, {});
+    MovementIntent jump;
+    jump.Jump = true;
+    StepScaledCharacterTick(world.Entities, nullptr, walker, jump, 0, kDt, 2 * kActorTimeOne);
+    EXPECT_TRUE(world.Entities.TryGet<FootfallState>(walker)->Jumped) << "in the first of its two steps";
+    world.Step(walker, 0);
+    EXPECT_FALSE(world.Entities.TryGet<FootfallState>(walker)->Jumped);
 }
 
 TEST(ActorTimeMovement, ASlowedActorCoversItsScaledDistance)

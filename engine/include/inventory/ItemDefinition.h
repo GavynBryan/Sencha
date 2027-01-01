@@ -12,6 +12,7 @@
 #include <gameplay_tags/GameplayTagQuery.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,21 @@ struct ItemEquipEffect
 {
     EffectId Effect;
     float Scale = 1.0f;
+};
+
+inline constexpr std::size_t kMaxItemModes = 32;
+
+// One way a worn item works, of which one is selected at a time (docs/gameplay/equipment.md, "Modes").
+// A record holds its WireKey, NameWireKey(Key).
+struct ItemMode
+{
+    std::string Key;
+    std::uint32_t WireKey = 0;
+    // Maintained while it is selected, beside the item's equip effects; no effect is none.
+    std::optional<ItemEquipEffect> Effect{};
+    std::string Group{};
+    GameplayTagQuery Require{};
+    bool HasRequire = false;
 };
 
 struct ItemGrantParameters
@@ -67,6 +83,11 @@ struct ItemDefinition
     GameplayTagQuery EquipRequire{};
     bool HasEquipRequire = false;
     std::vector<ItemProperty> Properties{};
+    // What its wearer sees of it from inside their body: a view.model data asset's path, or empty.
+    std::string ViewModel{};
+    // None, or one or more, of which DefaultMode is selected when it is put on.
+    std::vector<ItemMode> Modes{};
+    std::uint8_t DefaultMode = 0;
 };
 
 class ItemRegistry final : public NamedDefinitionRegistry<ItemId, ItemDefinition>

@@ -9,6 +9,7 @@
 #include <camera/CameraFovScaleVerbs.h>
 #include <camera/CameraShakeVerbs.h>
 #include <carry/CarryVerbs.h>
+#include <controller/AimQueries.h>
 #include <effects/EffectVerbs.h>
 #include <equipment/EquipmentVocabulary.h>
 #include <gameplay_tags/GameplayTagVerbs.h>
@@ -74,6 +75,7 @@ EngineVocabularyBindings::EngineVocabularyBindings(World& entities, const FixedS
     , Decisions(std::make_unique<DecisionQueries>(entities))
     , Allies(std::make_unique<DecisionAllyQueries>(entities))
     , Attributes(std::make_unique<AttributeQueries>(entities))
+    , Aiming(std::make_unique<AimQueries>(entities))
 {
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Animation));
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *Effects));
@@ -122,9 +124,10 @@ void EngineVocabularyBindings::BindCounters(VerbDispatcher& verbs, AuthoredQuery
     Generated.push_back(BindAuthoredApi(&verbs, &queries, *Counters));
 }
 
-void EngineVocabularyBindings::BindInventory(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries)
+void EngineVocabularyBindings::BindInventory(const LocalCollisionSets* sets, VerbDispatcher& verbs,
+                                             AuthoredQueryDispatcher& queries)
 {
-    Items = std::make_unique<InventoryOperations>(Entities, Clock);
+    Items = std::make_unique<InventoryOperations>(Entities, Clock, sets);
     Generated.push_back(BindAuthoredApi(&verbs, &queries, *Items));
 }
 
@@ -145,6 +148,11 @@ void EngineVocabularyBindings::BindPerception(AuthoredQueryDispatcher& queries)
 void EngineVocabularyBindings::BindAttributes(AuthoredQueryDispatcher& queries)
 {
     Generated.push_back(BindAuthoredApi(nullptr, &queries, *Attributes));
+}
+
+void EngineVocabularyBindings::BindAim(AuthoredQueryDispatcher& queries)
+{
+    Generated.push_back(BindAuthoredApi(nullptr, &queries, *Aiming));
 }
 
 void EngineVocabularyBindings::BindNavigation(AuthoredQueryDispatcher& queries)
@@ -214,9 +222,10 @@ void EngineVocabularyBindings::BindJoints(JointBinding& joints, VerbDispatcher& 
 }
 
 void EngineVocabularyBindings::BindSceneSpawns(RuntimeWorld& runtime, const SceneSpawnService& spawns,
-                                               HeldSceneSpawns& held, VerbDispatcher& verbs)
+                                               HeldSceneSpawns& held, const LocalCollisionSets* sets,
+                                               VerbDispatcher& verbs)
 {
-    SceneSpawns = std::make_unique<SceneSpawnOperations>(runtime, spawns, held);
+    SceneSpawns = std::make_unique<SceneSpawnOperations>(runtime, spawns, held, sets);
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *SceneSpawns));
 }
 
