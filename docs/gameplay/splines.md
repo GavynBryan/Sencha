@@ -56,7 +56,8 @@ platform a Collider and a **Kinematic** Rigid Body, and it carries who stands on
 It brakes in time to stand still exactly at the end. Code may write any of these while it runs. A new `distance` moves it there in
 one tick, which flings its riders; set `PutOn` to zero as well and it is placed there. It is placed, not moved, when play starts,
 when it is given another spline or its spline is changed or placed elsewhere, and when it starts again from the other end. Who
-stood on it is left behind.
+stood on it is left behind, so a spline that is set again every tick carries nobody. A follower that goes through a portal together
+with its spline is placed once more on the next tick.
 
 `SplineFollowSystem` moves it in the fixed step, before the physics step. A spline that moves takes it along, and one carried by
 another follower may be a tick late. One attached to the

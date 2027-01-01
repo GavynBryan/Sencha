@@ -148,6 +148,32 @@ TEST(SplineFollower, ItIsPlacedOnWhatItHasNotFollowedYetAndOnAnotherLap)
     });
 }
 
+TEST(SplineFollower, ItTravelsOnWhileItsSplineIsSetAgainEachTick)
+{
+    TrackRide ride;
+    const EntityId track = ride.Track(kAhead);
+    const EntityId platform = ride.Follow(track, { .Speed = 3.0f, .Acceleration = 0.0f });
+    ride.Tick();
+    for (int tick = 0; tick < 60; ++tick)
+    {
+        SetSpline(ride.Entities, track, kAhead, false);
+        ride.Tick();
+    }
+    ExpectNear(ride.PoseOf(platform).Position, Vec3d(0, 0, -3));
+}
+
+TEST(SplineFollower, ADistancePastTheEndGoesRoundAClosedSpline)
+{
+    TrackRide ride;
+    const std::vector<SplineKnot> there{ {}, { .Position = Vec3d(0, 0, -5) } };
+    const EntityId round = ride.Track(there, true);
+    const EntityId past = ride.Follow(round, { .Distance = 13.0, .Moving = false });
+    const EntityId before = ride.Follow(round, { .Distance = -7.0, .Moving = false });
+    ride.Run(2);
+    ExpectNear(ride.PoseOf(past).Position, Vec3d(0, 0, -3));
+    ExpectNear(ride.PoseOf(before).Position, Vec3d(0, 0, -3));
+}
+
 TEST(SplineFollower, OneThatStandsAtTheEndWaitsThereToStartAgain)
 {
     TrackRide ride;

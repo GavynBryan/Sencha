@@ -48,7 +48,10 @@ Advanced Advance(const CubicSpline& curve, const SplineTravel& from, const Splin
 
 double DistanceOn(const CubicSpline& curve, double distance)
 {
-    return std::isfinite(distance) ? std::clamp(distance, 0.0, curve.Length()) : 0.0;
+    const double length = curve.Length();
+    if (!std::isfinite(distance) || length <= 0.0)
+        return 0.0;
+    return curve.IsClosed() ? distance - std::floor(distance / length) * length : std::clamp(distance, 0.0, length);
 }
 
 // Metres of the world to one of the curve's, where it is.
@@ -103,13 +106,14 @@ void Follow(World& world, EntityId entity, double seconds)
 
     const Transform3f toWorld = ComposeWorldTransform(world, spline);
     const std::uint64_t revision = world.GetResource<SplineStore>().RevisionOf(spline);
+    const bool isFirst = follower.PutOn == 0;
     bool isPlaced = follower.PutOn != revision;
     follower.PutOn = revision;
     follower.Distance = DistanceOn(*curve, follower.Distance);
     const float stretched = StretchAt(toWorld, *curve, follower.Distance);
     if (stretched <= kFlat || curve->Length() <= 0.0)
         follower.CurrentSpeed = 0.0f;
-    else if (!isPlaced)
+    else if (!isFirst)
     {
         const SplineTravel from{ .Distance = follower.Distance,
                                  .Speed = follower.CurrentSpeed / stretched,
@@ -120,7 +124,7 @@ void Follow(World& world, EntityId entity, double seconds)
         follower.Distance = to.Travel.Distance;
         follower.CurrentSpeed = to.Travel.Speed * stretched;
         follower.Backwards = to.Travel.Backwards;
-        isPlaced = to.Jumped;
+        isPlaced = isPlaced || to.Jumped;
     }
     const SplinePoint at = curve->At(follower.Distance);
     const bool turns = follower.Facing == SplineFacing::Along;
