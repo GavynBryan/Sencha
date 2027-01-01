@@ -143,6 +143,13 @@ Vec3d UpOfFirst(const Vec3d& direction)
 }
 } // namespace
 
+bool IsWithinReach(const SplineKnot& knot)
+{
+    const auto within = [](float value) { return std::abs(value) <= kSplineKnotReach; };
+    const auto placed = [&](const Vec3d& place) { return within(place.X) && within(place.Y) && within(place.Z); };
+    return placed(knot.Position) && placed(knot.Arrive) && placed(knot.Leave) && within(knot.RollDegrees);
+}
+
 CubicSpline::CubicSpline(std::span<const SplineKnot> knots, bool closed)
     : Closed(closed)
 {

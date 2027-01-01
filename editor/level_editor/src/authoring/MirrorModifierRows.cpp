@@ -50,9 +50,8 @@ std::vector<PropertyNode> ModifierFields(const std::string& prefix, const Mirror
         ChoiceProperty(prefix + ".plane", "Plane", kPlaneSources, static_cast<std::size_t>(mirror.Source))));
     if (mirror.Source == MirrorPlaneSource::Custom)
     {
-        const Vec3d n = mirror.CustomPlane.Normal;
-        const std::array<double, 3> normal{ n.X, n.Y, n.Z };
-        fields.push_back(AdvancedModifierField(VectorProperty(prefix + ".normal", "Normal", normal)));
+        fields.push_back(
+            AdvancedModifierField(VectorProperty(prefix + ".normal", "Normal", mirror.CustomPlane.Normal)));
         fields.push_back(
             AdvancedModifierField(ModifierDistance(prefix + ".distance", "Distance", -mirror.CustomPlane.D)));
     }

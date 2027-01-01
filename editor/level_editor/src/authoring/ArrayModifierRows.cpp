@@ -45,10 +45,7 @@ std::vector<PropertyNode> ModifierFields(const std::string& prefix, const ArrayM
     fields.push_back(AdvancedModifierField(
         ChoiceProperty(prefix + ".placement", "Placement", kPlacements, static_cast<std::size_t>(array.Placement))));
     if (array.Placement == ArrayPlacement::ConstantOffset)
-    {
-        const std::array<double, 3> offset{ array.Offset.X, array.Offset.Y, array.Offset.Z };
-        fields.push_back(AdvancedModifierField(VectorProperty(prefix + ".step", "Offset", offset)));
-    }
+        fields.push_back(AdvancedModifierField(VectorProperty(prefix + ".step", "Offset", array.Offset)));
     return fields;
 }
 

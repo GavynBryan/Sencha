@@ -1,6 +1,6 @@
 # Splines
 
-Date: 2027-01-01. Status: ticket 1 is built.
+Date: 2027-01-01. Status: tickets 1 and 2 are built.
 Scope: curves a designer draws in a level, things laid out along them, and platforms that travel them.
 
 Written with a second reviewer, whose findings and what became of each are at the end.
@@ -78,7 +78,7 @@ Each is useful by itself, and adds to the one before without opening it again.
 | | What | Done when |
 |---|---|---|
 | 1 | `CubicSpline` | even speed, level, closed, rolled, straight up, no length and kilometres are tested |
-| 2 | The `Spline` component, its store and its scene form | it survives a cook, a prefab, a save and a zone leaving |
+| 2 | The `Spline` component, its store and its scene form ([splines.md](../gameplay/splines.md)) | it survives a cook, a prefab, a save and a zone leaving |
 | 3 | Kyusu: draw, drag, roll, add and remove knots | every edit is undone, snaps to the grid and can be abandoned |
 | 4 | `SplineFollower`, and its pose sent to clients | a platform carries a rider round a bend, alone and in a session of two |
 | 5 | Stops with names, verbs, events and questions | a switch sends a lift to a floor and a graph hears it arrive |
