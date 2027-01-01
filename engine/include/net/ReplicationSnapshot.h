@@ -320,7 +320,13 @@ struct ReplicationSnapshotWire
     static constexpr std::uint8_t TickBits = 64;
     static constexpr std::uint8_t SequenceBits = 32;
     static constexpr std::uint8_t CommandAckBits = 64;
+    // Whether the peer has sent input, and how early it has been, in ticks.
+    static constexpr std::uint8_t LeadPresentBits = 1;
+    static constexpr std::uint8_t LeadBits = 8;
     static constexpr std::uint8_t CountBits = 11;
+    // Every snapshot starts with these, down to how many entities it destroys and updates.
+    static constexpr std::size_t HeaderBits =
+        TickBits + SequenceBits + CommandAckBits + LeadPresentBits + LeadBits + 2 * CountBits;
     static constexpr std::uint8_t ComponentCountBits = 8;
     static constexpr std::uint8_t ComponentIndexBits = 8;
     // Whether an entity record introduces anything, and whether it carries any
@@ -368,6 +374,9 @@ struct SnapshotWriteRequest
     // replay owes. Without it a client cannot tell which of its own guesses the
     // state it just received already accounts for.
     std::uint64_t CommandAck = 0;
+    // How early this peer's input has been (NetPeerCommandBuffer::LeastLead),
+    // which the peer steers its clock by. Clamped to what LeadBits can say.
+    std::optional<std::int64_t> LeastLead;
     // The zones under scope control, ascending. These are gated by the peer's
     // grants. Any other zone is gated by the peer saying it holds it, unbidden
     // (NetZoneScope::ConfirmUngated): nothing computes interest for a zone no
@@ -501,6 +510,8 @@ struct SnapshotApplyResult
     std::uint64_t Tick = 0;
     // What the authority has finished simulating of this client's own input.
     std::uint64_t CommandAck = 0;
+    // How early the authority has been getting this client's input.
+    std::optional<std::int64_t> LeastLead;
     std::uint32_t EntitiesSpawned = 0;
     // Spawns whose prefab this machine could not build yet, or at all. Read and
     // dropped rather than built bare, and the snapshot is incomplete because of

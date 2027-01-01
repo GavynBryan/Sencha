@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 //=============================================================================
@@ -122,117 +123,75 @@ std::size_t NetEncodePlayerCommand(const NetPlayerCommand& command,
 //=============================================================================
 // NetPeerCommandBuffer
 //
-// One peer's arriving commands, held until the ticks that consume them.
+// One peer's commands, held until the ticks they name.
 //
-// Commands arrive when datagrams do, which is once per frame at best, in
-// bursts, out of order, and with the redundancy window repeating ticks the
-// authority already has. Ticks consume them one at a time. The buffer is what
-// makes those two rates meet: it dedupes by tick, orders by tick, and hands out
-// exactly one record per tick.
+// A command's tick is the authority tick it runs on, and nothing else: the
+// authority takes the record that names the tick it is running, so everything
+// up to that tick is answered (docs/plans/networking.md, section 7.3).
 //
-// When it runs dry the last record repeats with its edges cleared. Holding what
-// was held is right -- a player holding forward through a dropped packet is
-// still holding forward -- while repeating a press would fire the same jump
-// again on every starved tick.
-//
-// It also keeps itself shallow. A queued record is not input the simulation
-// still owes anyone; it is standing latency, paid again on every tick that
-// follows, because records arrive at the same rate ticks consume them and a
-// deep queue therefore never drains on its own. So first contact takes only
-// the newest record -- the window behind it is insurance for ticks this
-// authority never ran -- and depth that persists above a small slack is
-// collapsed into the next record handed out, edges carried, so shedding
-// backlog cannot eat a tap that lived in a shed tick.
-//
-// The target depth is a ceiling and not a floor, which is easy to read the
-// wrong way round. The queue fills on its own from the ticks that arrive
-// several at a time on a jittery link, and the collapse is what stops it
-// filling past the target; nothing holds a record back to build depth
-// deliberately. Adding that costs more than it buys -- every dry spell would be
-// followed by the target's worth of further starved ticks while the depth was
-// rebuilt, on exactly the connections that run dry most.
+// A record that has not arrived leaves its tick to be filled in. What was held
+// goes on being held, since a player holding forward through a lost datagram
+// still is, and nothing is pressed. When the record does come it is not run,
+// but a tap in it was asked for once and never seen, so its edges join the next
+// tick.
 //=============================================================================
 class NetPeerCommandBuffer
 {
 public:
-    // Ticks a peer can run ahead by. Beyond this the oldest queued record is
-    // dropped: a peer that floods is buffering its own latency, and unbounded
-    // queueing would let it buy memory on the authority.
-    static constexpr std::size_t kCapacity = 16;
+    // How far ahead of the authority a record may be and still be kept, which
+    // bounds what a peer can make the authority hold.
+    static constexpr std::size_t kCapacity = 32;
 
-    // Depth the buffer tolerates in steady state. One record of slack rides
-    // out a late datagram without starving; every record above it is one tick
-    // of lag the player pays on every input from then on. The default; the
-    // authority tunes it live against what the stats surface reports.
-    static constexpr std::size_t kTargetDepth = 1;
+    // The ticks LeastLead looks back over: a second at sixty.
+    static constexpr std::size_t kLeadWindow = 60;
 
-    // Consecutive consumes that must end above the target before the excess is
-    // collapsed. A frame that runs several ticks legitimately drains a
-    // several-deep queue inside the frame -- depth alone cannot tell that burst
-    // from backlog, but the burst falls with every consume and backlog does
-    // not, which is what a streak measures.
-    static constexpr std::size_t kCollapseStreak = 3;
-
-    // Takes the records this peer has not been credited with yet. Records
-    // below the admission floor -- consumed already, or older than first
-    // contact -- are ignored, which is what makes resending the redundancy
-    // window free.
     void Receive(const NetPlayerCommand& command);
 
-    // The record this tick simulates. False when nothing has ever arrived --
-    // a peer that has not spoken yet has no input, not zeroed input.
-    [[nodiscard]] bool Next(NetCommandRecord& out);
-
-    // Trading latency for tolerance of a jittery connection. Zero consumes as
-    // fast as records arrive and starves on the first late one; anything above
-    // that is lag every input pays for the calm it buys.
-    void SetTargetDepth(std::size_t ticks)
-    {
-        Target = std::min(ticks, kCapacity - 1);
-    }
-    [[nodiscard]] std::size_t TargetDepth() const { return Target; }
+    // What the peer's pawn is simulated with on `tick`. False until a record
+    // has arrived: a peer that has not spoken has no input, not zeroed input.
+    [[nodiscard]] bool Take(std::uint64_t tick, NetCommandRecord& out);
 
     // What this peer has proved it holds, merged across every command that has
     // arrived. Only ever gains: a datagram that overtakes a newer one carries
     // an older view, which can add to what is known and never subtract.
     [[nodiscard]] const NetSnapshotAck& SnapshotAck() const { return AckedSnapshot; }
 
-    // The newest tick this peer will never be asked about again: everything at
-    // or below it has been simulated or passed over for good. The client is
-    // told this in every snapshot, and it is what tells it which of its own
-    // records it still owes a replay.
-    [[nodiscard]] std::uint64_t ConsumedThrough() const
-    {
-        return AdmitFloor == 0 ? 0 : AdmitFloor - 1;
-    }
+    // The last tick taken. Every record up to it is answered, whether it was
+    // run or its tick was filled in.
+    [[nodiscard]] std::uint64_t RanThrough() const { return Ran; }
 
-    // Ticks handed out with nothing queued behind them. The starvation rate is
-    // what a stats panel reads to say a peer's connection is behind.
-    [[nodiscard]] std::uint64_t StarvedTicks() const { return Starved; }
-    [[nodiscard]] std::size_t QueuedTicks() const { return Count; }
+    // How many ticks early the newest record was, at the worst tick of the last
+    // kLeadWindow. Below zero that tick was filled in. The client steers its
+    // clock by this, so it is what jitter, loss and a slow frame rate at either
+    // end come to, measured rather than guessed. Nothing before the peer speaks.
+    [[nodiscard]] std::optional<std::int64_t> LeastLead() const;
+
+    [[nodiscard]] std::uint64_t FilledTicks() const { return Filled; }
+    [[nodiscard]] std::uint64_t LateRecords() const { return Late; }
 
 private:
-    void Insert(const NetCommandRecord& record);
+    void Keep(const NetCommandRecord& record);
+    void KeepEdgesOfLate(const NetCommandRecord& record);
+    void NoteTaken(std::uint64_t tick, bool filled);
 
-    // Sorted by tick, oldest at Head. A ring rather than a map: the capacity is
-    // tiny and fixed, and inserting in order beats hashing a value that arrives
-    // in order almost every time.
-    std::array<NetCommandRecord, kCapacity> Queue{};
-    std::size_t Head = 0;
-    std::size_t Count = 0;
+    // By tick modulo the capacity; a record whose tick is not the one asked
+    // for is a leftover.
+    std::array<std::optional<NetCommandRecord>, kCapacity> Records{};
+    // The newest record there is up to the last tick taken: what is held.
+    std::optional<NetCommandRecord> Held;
+    // Edges of records that came after their tick, for the next one.
+    std::optional<NetCommandRecord> LateEdges;
 
-    std::size_t Target = kTargetDepth;
+    std::uint64_t Ran = 0;
+    bool HasRun = false;
+    // Bit n: the tick n before Ran was filled in, and its record has not come.
+    std::uint32_t Awaited = 0;
 
-    NetCommandRecord Last{};
-    bool HasLast = false;
-    // Records below this tick are never queued: they are either consumed
-    // already or older than first contact, which makes them latency, not input.
-    std::uint64_t AdmitFloor = 0;
+    std::uint64_t Newest = 0;
+    std::array<std::int64_t, kLeadWindow> Leads{};
+    std::size_t LeadCount = 0; // since the peer was last within reach
+
     NetSnapshotAck AckedSnapshot;
-    bool SeenCommand = false;
-    // Consecutive consumes that ended above the target. Reset the moment depth
-    // is healthy, so only depth that persists ever reads as backlog.
-    std::size_t BacklogTicks = 0;
-
-    std::uint64_t Starved = 0;
+    std::uint64_t Filled = 0;
+    std::uint64_t Late = 0;
 };

@@ -108,7 +108,7 @@ TEST(PeerCommandFeed, PutsAPeersActionsInThatPeersSource)
     const EntityId pawn = SpawnPawnFor(world, kAlice);
 
     PeerCommandRuntime commands;
-    ASSERT_TRUE(Deliver(commands, kAlice, Asking(10, 1.0f, true)));
+    ASSERT_TRUE(Deliver(commands, kAlice, Asking(100, 1.0f, true)));
     commands.Feed(world, 100);
 
     const InputActionSources sources(world);
@@ -138,7 +138,7 @@ TEST(PeerCommandFeed, ARemotePlayerCanAskForWhatTheLocalPlayerCan)
 
     // The remote player jumps and stands still.
     PeerCommandRuntime commands;
-    ASSERT_TRUE(Deliver(commands, kAlice, Asking(10, 0.0f, true)));
+    ASSERT_TRUE(Deliver(commands, kAlice, Asking(100, 0.0f, true)));
     commands.Feed(world, 100);
 
     const InputActionSources sources(world);
@@ -204,36 +204,11 @@ TEST(PeerCommandFeed, FeedsOneRecordPerTick)
     const float expected[] = { 0.25f, 0.50f, 0.75f };
     for (std::uint64_t tick = 0; tick < 3; ++tick)
     {
-        commands.Feed(world, tick);
+        commands.Feed(world, tick + 1);
         const InputActionSources sources(world);
         EXPECT_FLOAT_EQ(sources.TickFor(pawn).Axis2(kMove).Y, expected[tick])
             << "tick " << tick;
     }
-}
-
-// A knob nobody can reach is a constant with extra steps. The runtime holds
-// the tuned value; the buffers are what actually hold input back, so the value
-// has to arrive there before it means anything.
-TEST(PeerCommandFeed, TheTunedSlackReachesThePeerBuffers)
-{
-    World world = MakeWorld();
-    (void)SpawnPawnFor(world, kAlice);
-
-    PeerCommandRuntime commands;
-    commands.SetTargetDepth(5);
-    ASSERT_EQ(commands.TargetDepth(), 5u);
-
-    ASSERT_TRUE(Deliver(commands, kAlice, Asking(1, 1.0f, false)));
-    commands.Feed(world, 1);
-
-    const NetPeerCommandBuffer* buffer = commands.Peer(kAlice);
-    ASSERT_NE(buffer, nullptr);
-    EXPECT_EQ(buffer->TargetDepth(), 5u);
-
-    // And it keeps following: tuning mid-session is the whole point of a cvar.
-    commands.SetTargetDepth(0);
-    commands.Feed(world, 2);
-    EXPECT_EQ(commands.Peer(kAlice)->TargetDepth(), 0u);
 }
 
 TEST(PeerCommandFeed, RefusesAPayloadThatIsNotACommand)
@@ -315,14 +290,7 @@ TEST(PeerCommandFeed, EachTickTurnsByTheAimItWasTakenWith)
     const EntityId pawn = SpawnPawnFor(world, kAlice);
 
     PeerCommandRuntime commands;
-    commands.SetTargetDepth(0);
-
-    // First contact takes only the newest record, so this is what sets the
-    // floor the window behind it is measured against.
-    ASSERT_TRUE(Deliver(commands, kAlice, Asking(9, 1.0f, false, 0.0f)));
-    commands.Feed(world, 1);
-
-    // Now one datagram carrying two ticks swept through different angles --
+    // One datagram carrying two ticks swept through different angles --
     // what a redundancy window looks like after a dropped packet.
     NetPlayerCommand command;
     command.RecordCount = 2;
@@ -330,98 +298,28 @@ TEST(PeerCommandFeed, EachTickTurnsByTheAimItWasTakenWith)
     command.Records[1] = Asking(10, 1.0f, false, 0.25f).Records[0];
     ASSERT_TRUE(Deliver(commands, kAlice, command));
 
-    commands.Feed(world, 2);
+    commands.Feed(world, 10);
     EXPECT_FLOAT_EQ(world.TryGet<LookOrientation>(pawn)->Yaw, 0.25f)
         << "the first tick was turned by an aim belonging to a later one";
 
-    commands.Feed(world, 3);
+    commands.Feed(world, 11);
     EXPECT_FLOAT_EQ(world.TryGet<LookOrientation>(pawn)->Yaw, 0.75f);
 }
 
-// A starved tick repeats the last record, so it keeps the last aim: a player
+// A tick that is filled in keeps the last aim: a player
 // whose datagram was late is still looking where they were looking.
-TEST(PeerCommandFeed, AStarvedTickHoldsTheAimItLastHad)
+TEST(PeerCommandFeed, AFilledTickHoldsTheAimItLastHad)
 {
     World world = MakeWorld();
     const EntityId pawn = SpawnPawnFor(world, kAlice);
 
     PeerCommandRuntime commands;
-    commands.SetTargetDepth(0);
     ASSERT_TRUE(Deliver(commands, kAlice, Asking(5, 1.0f, false, 1.25f)));
 
-    commands.Feed(world, 1);
+    commands.Feed(world, 5);
     ASSERT_FLOAT_EQ(world.TryGet<LookOrientation>(pawn)->Yaw, 1.25f);
 
     world.TryGet<LookOrientation>(pawn)->Yaw = 99.0f;
-    commands.Feed(world, 2);  // nothing arrived
+    commands.Feed(world, 6);  // nothing arrived
     EXPECT_FLOAT_EQ(world.TryGet<LookOrientation>(pawn)->Yaw, 1.25f);
-}
-
-//=============================================================================
-// What the authority tells a client it has finished with
-//
-// A client keeps every tick it has simulated and not had answered. The
-// acknowledgement is what lets it throw the answered ones away and re-run only
-// the rest -- without it, a client holds an opinion about its own past that
-// nothing can ever settle.
-//=============================================================================
-
-TEST(PeerCommandAck, SaysNothingHasBeenSimulatedBeforeAPeerSpeaks)
-{
-    PeerCommandRuntime commands;
-    EXPECT_EQ(commands.AckFor(kAlice), 0u);
-}
-
-TEST(PeerCommandAck, NamesTheNewestTickTheAuthorityIsDoneWith)
-{
-    World world = MakeWorld();
-    (void)SpawnPawnFor(world, kAlice);
-
-    PeerCommandRuntime commands;
-    commands.SetTargetDepth(0);
-    ASSERT_TRUE(Deliver(commands, kAlice, Asking(40, 1.0f, false)));
-
-    // Received but not yet simulated: first contact sets the floor at the
-    // newest record, so everything below it is already passed over for good.
-    EXPECT_EQ(commands.AckFor(kAlice), 39u);
-
-    commands.Feed(world, 1);
-    EXPECT_EQ(commands.AckFor(kAlice), 40u)
-        << "a tick that has been simulated has to be one the client stops "
-           "holding, or its replay re-runs input the authority already applied";
-}
-
-TEST(PeerCommandAck, EachPeerIsToldAboutItsOwnInput)
-{
-    World world = MakeWorld();
-    (void)SpawnPawnFor(world, kAlice);
-    (void)SpawnPawnFor(world, kBob);
-
-    PeerCommandRuntime commands;
-    commands.SetTargetDepth(0);
-    ASSERT_TRUE(Deliver(commands, kAlice, Asking(10, 1.0f, false)));
-    ASSERT_TRUE(Deliver(commands, kBob, Asking(500, 1.0f, false)));
-    commands.Feed(world, 1);
-
-    EXPECT_EQ(commands.AckFor(kAlice), 10u);
-    EXPECT_EQ(commands.AckFor(kBob), 500u)
-        << "one peer's acknowledgement named another peer's ticks, which would "
-           "have that client throw away input nobody has simulated";
-}
-
-// Resending the redundancy window must not appear to un-simulate anything.
-TEST(PeerCommandAck, NeverGoesBackwardsWhenAWindowIsResent)
-{
-    World world = MakeWorld();
-    (void)SpawnPawnFor(world, kAlice);
-
-    PeerCommandRuntime commands;
-    commands.SetTargetDepth(0);
-    ASSERT_TRUE(Deliver(commands, kAlice, Asking(70, 1.0f, false)));
-    commands.Feed(world, 1);
-    const std::uint64_t after = commands.AckFor(kAlice);
-
-    ASSERT_TRUE(Deliver(commands, kAlice, Asking(70, 1.0f, false)));
-    ASSERT_TRUE(Deliver(commands, kAlice, Asking(69, 1.0f, false)));
-    EXPECT_EQ(commands.AckFor(kAlice), after);
 }

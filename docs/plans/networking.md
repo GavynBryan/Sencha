@@ -349,8 +349,8 @@ of 0..N ticks with a `MaxTicksPerFrame` cap, dropping whole ticks beyond the cap
 rather than deferring them so a stall falls behind instead of spiralling.
 `BuildPresentationTime` carries a real fractional alpha and `WorldTransformHistory`
 interpolates render poses between ticks. Rate and clamp are `EngineRuntimeConfig`
-fields. The 0..2-tick elasticity Section 7.3 uses as its clock-convergence actuator
-is therefore already available.
+fields. `SetClockPace` is how Section 7.3 keeps a client in step: it changes how fast
+ticks go by, as the timescale does, and is apart from it so that each has one writer.
 
 **Headless frame loop: LANDED.** Headless boot constructs the FrameDriver and
 registers the simulation and net phase sets only; `Engine::HasPresentation()`
@@ -509,8 +509,8 @@ ones and in the headless set:
 - **`PumpNet`**, between DrainAsyncTasks and ZoneResidency: drain the transport
   (nonblocking), decode, dispatch control messages, buffer inputs (authority) and
   snapshots (client), update clock-sync estimates. It must precede ScheduleTicks
-  because the tick scheduler consumes the clock-sync estimate to run 0..2 ticks and
-  converge on the authority's timeline (Section 7.3). It precedes ZoneResidency
+  because what a snapshot says of this client's input sets how fast its ticks go by
+  (Section 7.3). It precedes ZoneResidency
   specifically so a zone grant arriving this frame reaches residency processing in
   the same frame rather than the next one (Section 8.2).
 - **`FlushNet`**, between Simulate and Update: authority serializes snapshots from
@@ -612,10 +612,10 @@ opaque token validated by a game-supplied callable (the `ZoneLoadRecipeFn`
 precedent: a function, not an interface). LAN and direct-IP sessions validate
 trivially; a platform service plugs in later without protocol changes.
 
-Clock sync: ping/pong samples smoothed into an estimated authority-tick offset,
-consumed by the tick scheduler (Section 3.1) to keep the client's predicted timeline
-a configured lead ahead of the authority and the interpolation timeline a configured
-lag behind (both cvars; Section 7.3).
+Clock sync: a client names its ticks on the authority's clock from the tick in its
+admission and the round trip measured in the handshake, and keeps in step by how
+early the authority says its input arrives (`net/NetClientClock.h`, Section 7.3).
+What it shows of others is dated by the newest snapshot, a configured lag behind.
 
 ### 5.1 Protocol versions
 
@@ -656,6 +656,7 @@ no migration; this list is what each version changed.
 | 29 | A worn record says which mode its item is in (`docs/gameplay/equipment.md`, "Modes"). |
 | 30 | The owner is told how far its held motion has run (`MotionBurstProgress`, `TetherProgress`, section 7.4). |
 | 31 | An actor's cue log is a list of sixteen entries, each with its gravity frame, and goes on naming a target that has ended (`docs/gameplay/abilitykit.md`, "Presentation"). |
+| 32 | A snapshot says how many ticks early its client's input has been. The echoed cookie carries when it was sent, and the accept returns it. |
 
 ---
 
@@ -961,7 +962,7 @@ what only the others are sent.
 **Omission means unchanged.** An entity nothing has to say about does not appear
 in the snapshot at all. It used to cost about ten bytes of envelope to say
 nothing, per entity per peer per snapshot, which is what a still world spent its
-bandwidth on. A still world now costs the 23-byte header and nothing else,
+bandwidth on. A still world now costs the 24-byte header and nothing else,
 however many entities stand in it.
 
 The same holds one level down: a component nothing is owed on is left out of
@@ -1098,12 +1099,10 @@ interpolate at extraction.
 *LANDED as `ReplicationInterpolation`, with two deviations from the description
 above.* Poses are held per entity rather than per scope, because the applier
 already works entity by entity and a scope-wide buffer would need its own index
-into one. And the presented tick is `AuthorityTickAt(local) - FlightTicks() -
-net.interp_delay_ticks` rather than the estimate minus the cvar alone: the
-estimate names where the authority is *now*, so a delay measured only from there
-lands ahead of the newest sample that can physically have arrived, and every
-resolve holds instead of blending. The flight term is what puts the presented
-tick at the newest arrival, and the cvar is the margin on top of it.
+into one. And the delay is measured from the newest tick that has arrived, not
+from where the authority is by now (`ReplicationInterpolation::PresentedAuthorityTick`):
+no sample from there can have come yet, and every resolve would hold instead of
+blending.
 
 Only `LocalTransform`, and the relocation serial and gravity frame sampled with it (Section 7.5), are intercepted. The rest of a mirrored entity's state still
 lands normally, and the applier still adds the component on the spawn snapshot --
@@ -1217,10 +1216,32 @@ The client sends, every tick, on the unreliable channel: (client tick index, the
 resolved action records for that tick per Section 3.3, a redundancy window of the
 previous K ticks' records so loss costs nothing until K consecutive drops). The
 authority buffers per peer, consumes the record matching each authority tick,
-substitutes "held state persists, edges empty" for gaps beyond the window, and
-tracks buffer depth. Clock sync (Section 5) steers the client to keep its send lead
-minimal but nonzero; the tick scheduler's 0..2-tick elasticity is the convergence
-actuator.
+substitutes "held state persists, edges empty" for a record that has not come, and
+measures how early each peer's input is.
+
+*As built (2026-12-28).* A command's tick is the authority tick it runs on, and
+nothing else. So the acknowledgement in a snapshot is the snapshot's own tick, and
+an input that is held costs no correction when its record is late.
+
+- The authority (`NetPeerCommandBuffer`) takes the record that names the tick it
+  is running. One that comes later is not run, but a tap in it joins the next
+  tick, once.
+- The client (`NetClientClock`) names ticks one by one, none twice and none left
+  out. Each snapshot tells it how many ticks early its input was at the worst tick
+  of the last second. It runs its fixed ticks two percent faster or slower until
+  that is `net.command_slack`, with two ticks of tolerance, more than one
+  correction can overshoot by. Jitter, loss and a low frame rate at either end all
+  show in that one number.
+- After a stall it does not creep. Far behind, it leaves out the names of ticks
+  the authority has run; further ahead than the authority keeps records, it runs
+  no ticks until the authority has caught up.
+
+The first version, of 2026-08-08, did none of this, and this plan did not say so. The
+authority ran whatever record was next and used its tick only to sort, and no clock
+was steered. A late record ran a tick twice and a pile of them ran as one, so on an
+ordinary connection a walking player was corrected by a tick of travel about five
+times a second. The tests asked only whether both machines agreed once the player
+had stopped. `test/net/InputTimingTests.cpp` asks while they move.
 
 Two operating modes, both shipped, selected by cvar:
 
@@ -2447,7 +2468,7 @@ things this pass landed.
   window that drops its oldest records rather than the command; and
   `net/PeerCommandRuntime.h` buffers per peer, hands out one record per fixed
   tick through `PeerCommandFeedSystem`, and holds held actions while clearing
-  edges on a starved tick. A peer's id is its input source id. The skip rule
+  edges on a tick with no record. A peer's id is its input source id. The skip rule
   inside `CharacterInputSystem` is gone, as is the local scaffolding a client
   used to graft onto its own mirrored pawn. Two deviations from the text above:
   a peer's actions ride the wire as the dense array the local vocabulary is
@@ -2457,17 +2478,11 @@ things this pass landed.
   and axes travel at full float width rather than quantized, because an action's
   magnitude is not bounded by anything the input layer promises.
 
-  The arrival buffer keeps itself shallow, which the first live session of this
-  slice proved matters as much as delivery: queueing the first command's whole
-  redundancy window seeded a standing backlog exactly one window deep (~133ms
-  at 60Hz) that never drained, because records arrive at the same rate ticks
-  consume them. First contact now takes only the newest record, and depth that
-  persists above a one-record slack across several consumes -- persistence is
-  what distinguishes backlog from a burst a multi-tick frame is about to drain
-  -- is collapsed into the next record handed out, edges carried so a tap in a
-  shed tick still lands. Command latency is pipeline-bound (~2-3 frames), which
-  is the input-delay floor prediction later removes; the slack becomes a cvar
-  when the net stats panel gives it a feedback surface.
+  On a client the pawn reads this machine's devices, by a source assigned as it
+  takes control. It had none from 2026-09-06, when a body without a source stopped
+  falling back to the keyboard, until 2026-12-28: the authority moved it and every
+  snapshot pulled the client along. `HostClientProcess.AClientMovesItsOwnPlayerAndIsNotCorrected`
+  walks a real client of a real host.
 
   *Spawn recipes.* A snapshot-spawned entity currently carries only its
   replicated components: no derived columns, no local scaffolding, with each
@@ -2494,12 +2509,7 @@ things this pass landed.
   *Status 2026-08-08: cvar enforcement and sync landed earlier; the stats panel
   landed now.* `net/NetStats.h` counts traffic by payload kind into per-second
   windows and `debug/NetStatsPanel.h` presents it beside per-peer round trip,
-  strikes, and command-buffer depth. Depth sits next to round trip on purpose:
-  they are the same measurement from opposite ends, and a peer whose ping is
-  fine while its queue is deep is being made late by the authority rather than
-  by the network -- the distinction that cost a live session to find by hand.
-  `net.command_slack` makes the buffer's tolerance an authority-owned
-  (`Replicated`) tunable rather than a constant.
+  strikes, and how the peer's input is arriving (Section 7.3).
 
   *Status 2026-08-13: desync hashing landed; cue replication is recorded as
   having no consumer.* `net/NetDesyncProbe.h` folds what the authority believes
@@ -2550,13 +2560,8 @@ things this pass landed.
   index, and the protocol's `AuthorityTick` field was dead -- an authority never
   wrote its own tick into it, so every client read zero forever. Now the
   authority publishes its tick in admissions, keepalives, and snapshots, and
-  `net/NetTickEstimator.h` turns that into an offset from the client's own
-  counter, aged by half the round trip and slewed against jitter (snapping only
-  across a real discontinuity). Commands are stamped for the tick they want to
-  be simulated on, flight time and `net.command_slack` ahead, and are not sent
-  at all until the clock has a name -- stamping local ticks first and authority
-  ticks after would step the stamp mid-session, and a backwards step would make
-  the authority refuse everything following it as input for ticks already run.
+  commands are stamped for the tick they are to be simulated on (Section 7.3).
+  None is sent until the clock has a name.
 
   *P2, local prediction: LANDED, and rebuilt once.* The first build predicted
   locally and nudged toward the authority with an offset; a live two-instance
@@ -2567,40 +2572,19 @@ things this pass landed.
   written: character motion is a kinematic sweep against a static world, so
   replay is repeated sweeps for one entity and no Jolt state is rewound.
 
-  *P3, error smoothing: not started, and no longer obviously needed.*
-  `test/net/PredictionConvergenceTests.cpp` runs two full worlds -- physics,
-  movement, the real frame order -- over an impaired link and drives the client
-  into geometry: it settles under a millimetre with zero snap fallbacks. A blend
-  buys nothing against an error that small. The trigger is a visible pop at
-  internet latency, and it belongs on the presentation transform, never on
-  simulation state. Diagnostics did ship: the stats panel reads reconciles,
-  ticks replayed, last reset distance, and snap fallbacks.
+  *P3, error smoothing: not started.* This section used to call it no longer
+  obviously needed, from a test that measured the pawn only after it had stopped.
+  Corrections that prediction cannot avoid, such as a crate that two players push,
+  still need it. It belongs on the drawn transform, never on simulation state
+  (`docs/plans/physics-overhaul.md`, 8g). The stats panel counts the corrections
+  over a centimetre and keeps the worst.
 
-  *Degraded-link soak: LANDED (`test/net/NetDegradedLinkTests.cpp`).* Two
-  sessions over `SimulatedTransport` at a seeded impairment schedule, stepped a
-  tick at a time: handshake, keepalives, measured round trips, and commands, with
-  loss, delay, jitter, and reordering applied. `NetImpairment` gained
-  `LatencySteps`/`JitterSteps` to make it possible — the transport modelled loss,
-  duplication, and reorder, but not the delay that prediction exists for. It
-  found three defects that every mechanism's own unit test had passed over:
-
-  1. *The join failed outright under loss.* `Connect` sent one `Hello` and never
-     repeated it, so a single lost datagram in any of the four handshake legs
-     failed the join permanently (~59% of attempts at 20% loss). Retried on a
-     cadence now, and the authority answers a repeated `Hello`/`CookieEcho` from
-     an admitted peer instead of feeding it to the channel layer as garbage and
-     striking the peer for it.
-  2. *The command stamp chased raw jitter.* `NetTickEstimator` slewed `Delta` but
-     assigned `Flight` straight from each measured round trip, and the stamp is
-     their sum — so the jumping the slew exists to prevent happened anyway.
-     Flight now rises at once and decays a tick at a time.
-  3. *Not a defect, recorded because it looks like one.* The command buffer's
-     target depth is a ceiling, not a floor; see the note on
-     `NetPeerCommandBuffer`. Making it hold records back to build the depth
-     deliberately measured worse, not better.
-
-  Not covered: replication does not run in the soak, so the shared clock is fed
-  by keepalives rather than by snapshots.
+  *Degraded links.* `test/net/NetDegradedLinkTests.cpp` holds a session together
+  over a seeded schedule of loss, delay, jitter and reordering;
+  `test/net/InputTimingTests.cpp` plays two whole machines over one. The first of
+  them found that a single lost datagram in the handshake failed the join. It is
+  retried now, and the authority answers a repeated `Hello` or `CookieEcho` from a
+  peer it has admitted.
 
   *Remote-entity interpolation: LANDED* (`ReplicationInterpolation`, Section 7).
   It was the gap the soak's findings pointed at -- the own-pawn path had just

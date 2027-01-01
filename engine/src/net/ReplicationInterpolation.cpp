@@ -268,17 +268,14 @@ void ReplicationInterpolation::Reset()
     RelocationHeldTicks = 0;
 }
 
-std::uint64_t ReplicationInterpolation::PresentedAuthorityTick(const NetTickEstimator& clock,
+std::uint64_t ReplicationInterpolation::PresentedAuthorityTick(const NetClientClock& clock,
                                                               std::uint64_t localTick) const
 {
-    if (!clock.HasEstimate())
+    if (!clock.HasJoined())
         return 0;
-    const std::uint64_t authorityNow = clock.AuthorityTickAt(localTick);
-    // Flight is how long a datagram takes; the interval is how long the newest
-    // sample had already been waiting before one was sent; the margin is what
-    // is left over for jitter.
-    const auto behind = static_cast<std::uint64_t>(clock.FlightTicks()) + PresentationLagTicks();
-    return authorityNow > behind ? authorityNow - behind : 0;
+    const std::uint64_t arriving = clock.ArrivingTickAt(localTick);
+    const std::uint64_t behind = PresentationLagTicks();
+    return arriving > behind ? arriving - behind : 0;
 }
 
 // A drawn serial that lags the authority's is handed over with its pose: a
@@ -317,7 +314,7 @@ void ReplicationInterpolationSystem::FixedLogic(FixedLogicContext& ctx)
         return;
     // Without a shared clock there is no name for the tick to present, and the
     // poses held are stamped in a numbering this machine cannot place.
-    if (!Clock->HasEstimate())
+    if (!Clock->HasJoined())
         return;
 
     const std::uint64_t present = Interpolation->PresentedAuthorityTick(*Clock, ctx.Time.TickIndex);

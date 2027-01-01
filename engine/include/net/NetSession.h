@@ -265,7 +265,7 @@ private:
     // The admission message, assembled from the session's own identity and
     // announcements. One builder for the fresh admission and the repeat sent to
     // a peer whose accept was lost, so the two cannot drift apart.
-    void SendAccept(const NetAddress& to, PeerId peer);
+    void SendAccept(const NetAddress& to, PeerId peer, std::uint64_t echoSentMicroseconds);
     void DeliverChannelPayloads(NetPeer& peer, std::span<const std::byte> packet,
                                 double nowSeconds, std::vector<Delivery>& out);
     void Strike(NetPeer& peer, std::string_view why);

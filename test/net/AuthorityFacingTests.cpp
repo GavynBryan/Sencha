@@ -20,7 +20,7 @@
 #include <net/NetPlayerCommand.h>
 #include <net/NetReplicationComponents.h>
 #include <net/NetSpawnPrefab.h>
-#include <net/NetTickEstimator.h>
+#include <net/NetClientClock.h>
 #include <net/PawnCommandCapture.h>
 #include <net/PeerCommandRuntime.h>
 #include <net/ReplicationChangeStore.h>
@@ -134,7 +134,9 @@ namespace
                 return std::vector<EntityId>{ BuildPawn(world, partition) };
             });
             Prediction.Bind(Layout);
-            Clock.Observe(100, 100, 0, kDt);
+            // Both machines count the same ticks here.
+            Clock.SetWantedLead(0);
+            Clock.Join(100, 100, 0, kDt);
             Partitions.Add(PersistentStoragePartition);
         }
 
@@ -295,7 +297,7 @@ namespace
         RuntimeFrameLoop Frames;
         StoragePartitionSet Partitions;
         ClientPrediction Prediction;
-        NetTickEstimator Clock;
+        NetClientClock Clock;
         PawnCommandCaptureSystem Capture{ Prediction, Clock };
         AimFacingSystem ClientFacing;
         AimFacingSystem HostFacing;

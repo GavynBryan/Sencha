@@ -7,7 +7,7 @@
 #include <net/NetPlayerCommand.h>
 #include <net/PawnCommandRing.h>
 #include <net/ReplicationInterpolation.h>
-#include <net/NetTickEstimator.h>
+#include <net/NetClientClock.h>
 #include <net/NetSession.h>
 #include <net/NetSnapshotAck.h>
 
@@ -43,8 +43,8 @@ public:
     // machinery decides what a peer that keeps sending those has earned.
     [[nodiscard]] bool Receive(PeerId peer, std::span<const std::byte> payload);
 
-    // Authority side, once per fixed tick. Hands each peer's next record to its
-    // input source and its aim to the pawn it owns.
+    // Authority side, once per fixed tick. Hands each peer's record for `tick`
+    // to its input source and its aim to the pawn it owns.
     void Feed(World& world, std::uint64_t tick);
 
     // Client side, once per frame. Projects the newest ticks this machine has
@@ -58,19 +58,8 @@ public:
     std::size_t SendLocal(NetSession& session, const PawnCommandRing& ring,
                           const NetSnapshotAck& snapshotAck);
 
-    // How many ticks of input each peer's buffer holds back before consuming.
-    // Applied at the next feed, so raising it mid-session costs latency
-    // immediately and lowering it is paid off by the catch-up collapse.
-    void SetTargetDepth(std::size_t ticks) { Target = ticks; }
-    [[nodiscard]] std::size_t TargetDepth() const { return Target; }
-
     void ForgetPeer(PeerId peer);
     void Reset();
-
-    // The newest command tick this peer has been credited with, for the
-    // snapshot that tells it so. Zero for a peer that has not spoken yet, which
-    // is also what "nothing of yours has been simulated" means.
-    [[nodiscard]] std::uint64_t AckFor(PeerId peer) const;
 
     // Which snapshots this peer has proved it applied, which is the state any
     // difference sent to it must be measured from.
@@ -89,7 +78,6 @@ private:
     // What each peer's most recent fed tick consumed, so the aim that framed a
     // record reaches the pawn with that record. Rebuilt every feed.
     std::unordered_map<PeerId, NetCommandRecord> Consumed;
-    std::size_t Target = NetPeerCommandBuffer::kTargetDepth;
     // Reused across frames, sized once to the largest datagram a channel will
     // carry, so sending a command allocates nothing.
     std::vector<std::byte> Scratch;
@@ -139,7 +127,7 @@ private:
 void RegisterNetSystems(EngineSchedule& schedule, PeerCommandRuntime& commands,
                         ClientPrediction& prediction,
                         ReplicationInterpolation& interpolation,
-                        const NetTickEstimator& clock);
+                        const NetClientClock& clock);
 
 // Orders the net input channel around a game's action-consuming system.
 //

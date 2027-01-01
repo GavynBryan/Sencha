@@ -340,6 +340,22 @@ TEST(RuntimeFrameLoop, TimescaleScalesTickAccrualNotTickDelta)
     EXPECT_NEAR(static_cast<double>(halfSpeed), 30.0, 1.0);
 }
 
+// The pace is another machine's, the timescale the game's, and neither undoes the other.
+TEST(RuntimeFrameLoop, TheClockPaceIsOnTopOfTheTimescale)
+{
+    RuntimeFrameLoop runtime;
+    ScriptedClock clock(runtime);
+    runtime.SetSimulationTimescale(0.5f);
+    runtime.SetClockPace(1.02);
+    StepFrame(runtime, clock, 0.0);
+
+    std::uint64_t ticks = 0;
+    for (int frame = 0; frame < 6000; ++frame)
+        ticks += StepFrame(runtime, clock, 1.0 / 60.0);
+    EXPECT_NEAR(static_cast<double>(ticks), 6000.0 * 0.5 * 1.02, 2.0);
+    EXPECT_FLOAT_EQ(runtime.GetSimulationTimescale(), 0.5f);
+}
+
 TEST(RuntimeFrameLoop, PausedTimescaleAccruesNothing)
 {
     RuntimeFrameLoop runtime;
