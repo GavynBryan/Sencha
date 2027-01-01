@@ -58,8 +58,9 @@ bool CharacterTickModeSupported(const World& world, EntityId entity)
 // Each is advanced by the step below except two, resumed so that a correction puts back the
 // authority's: the mode, which an arbiter chooses, and the gravity frame. The step follows from both.
 using CharacterTickResumedComponents = ComponentSet<
-    KinematicState, SupportState, LocalTransform, JumpState, CharacterCrouch, MotionBursts, TetherSession, LinkCrossing,
-    RelocationSerial, RelocationTurns, CharacterMovement, ResolvedMovementTuning, GravityFrame>;
+    KinematicState, SupportState, LocalTransform, JumpState, CharacterCrouch, MotionBursts, MotionBurstProgress,
+    TetherSession, TetherProgress, LinkCrossing, RelocationSerial, RelocationTurns, CharacterMovement,
+    ResolvedMovementTuning, GravityFrame>;
 
 bool CharacterTickResumes(ComponentTypeId type)
 {

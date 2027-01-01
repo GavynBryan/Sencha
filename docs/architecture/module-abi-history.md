@@ -5162,6 +5162,21 @@ No save, wire, scene or cooked format changes.
 
 ## v301
 
+**A correction replays held motion as it ran.** `MotionBurst` and `Tether` gain `Hold`, which names a taking of the slot
+by its holder's key and tick (`HeldMotionHold`, `movement/components/HeldMotion.h`); `MotionBurst::RemainingSeconds` is
+`Seconds`, how long the burst lasts, no longer counted down. New components `MotionBurstProgress`
+(`sencha.motion_burst_progress`) and `TetherProgress` (`sencha.tether_progress`), replicated owner-only and predicted,
+which every character carries. `HeldMotionKinds` (`movement/HeldMotionKinds.h`) lists the kinds a step walks, and
+`HeldMotionHistory` (`movement/HeldMotionHistory.h`) records what held the predicted pawn on each tick and how far it
+had run, so a replay keeps the client's own progress for a hold the authority's does not name; both are World
+resources `InstallMovementVocabulary` adds (`InstallHeldMotion`). `LetGoOfFinishedHeldMotion` empties what a live step
+finished, which `StepHeldMotion` no longer does. `HeldMotionSystem::Step` takes the tick. `ExpectReplayMatchesLive`
+(`sencha/testing/ReplayMatchesLive.h`) checks a pawn's replayed ticks against its live ones
+([movement.md](../gameplay/movement.md#held-motion-on-a-predicting-client)). Formats: protocol 30, and the
+replication table hash moves; no save, scene or cooked format changes.
+
+## v302
+
 **A cue can be given at each of several.** A `cue` op takes `targets` in an ability's file, and is given at each entity of
 the list ([abilitykit.md](../gameplay/abilitykit.md), "A cue at each of a list"). In a pulse as well such a cue goes to the
 actor's `AbilityCueLog` and is none of `AbilityRecord::PulseCues`. The op lists of an `AbilityPhase` are each an
@@ -5173,5 +5188,5 @@ guesses moves from `AbilityPresentationState` to `AbilityPredictedCues`, and is 
 `AbilityHost` gains `NameOnTheWire`, which `ReplicationRuntime::NameOf` answers for the engine. `SightTargetPointOf`
 (`spatial/sight/SightPlacement.h`) is new: the point of an entity that whoever looks for it aims at.
 
-Formats: the net protocol goes to 30 and the replication table hash moves, since the cue log is sent as one list of its
+Formats: the net protocol goes to 31 and the replication table hash moves, since the cue log is sent as one list of its
 entries. No save, scene or cooked format changes, and an ability's file as it was reads the same.

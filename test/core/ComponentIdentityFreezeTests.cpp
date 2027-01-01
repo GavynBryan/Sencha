@@ -228,25 +228,25 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
         "sencha.posed_hit_body",
     };
 
-// The wire contract: two builds refuse each other unless these agree. Moving
-// it is a deliberate act with a reason, never a side effect: the last move was
-// AbilityCueLog, whose sixteen entries are one list, each with its gravity frame (net protocol 30).
-constexpr std::uint64_t kFrozenReplicationTableHash = 0x714F1F3EFF45968FULL;
+    // The wire contract: two builds refuse each other unless these agree. Moving
+    // it is a deliberate act with a reason, never a side effect: the last move was
+    // AbilityCueLog, whose sixteen entries are one list, each with its gravity frame
+    // (net protocol 31).
+    constexpr std::uint64_t kFrozenReplicationTableHash = 0x9F04E6A522A84303ULL;
 
-struct EngineVocabulary
-{
-    EngineVocabulary()
-        : Registrar(&Schema, &Serializers, &Replication)
+    struct EngineVocabulary
     {
-        RegisterEngineComponents(Registrar);
-        Schema.Seal();
-    }
+        EngineVocabulary() : Registrar(&Schema, &Serializers, &Replication)
+        {
+            RegisterEngineComponents(Registrar);
+            Schema.Seal();
+        }
 
-    WorldComponentSchema        Schema;
-    ComponentSerializerRegistry Serializers;
-    ReplicationLayout           Replication;
-    ComponentRegistrar          Registrar;
-};
+        WorldComponentSchema Schema;
+        ComponentSerializerRegistry Serializers;
+        ReplicationLayout Replication;
+        ComponentRegistrar Registrar;
+    };
 
 std::string HexLiteral(std::uint64_t value)
 {
