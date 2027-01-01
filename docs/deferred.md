@@ -3721,7 +3721,7 @@ described in `docs/navigation/runtime.md`, "Agents".
   Each replayed tick needs the ground where this client had it on that tick, and the restored pawn needs its place on the ground
   as the host had it.
 - **Where:** `engine/src/prediction/PawnStateReplay.cpp`, with a history kept as `HeldMotionHistory` keeps what holds a pawn.
-- **Trigger:** PR #501, which changes the clock and the replay this builds on, is merged.
+- **Trigger:** now. It is ticket 4b of `docs/plans/splines.md`, a PR of its own as it changes prediction and physics.
 - **Consumer:** `SplineFollower`, and crates and motor lifts a client follows.
 
 ## A main loop that yields to a browser
