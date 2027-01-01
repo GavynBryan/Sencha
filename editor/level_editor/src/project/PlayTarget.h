@@ -11,6 +11,7 @@
 #include <vector>
 
 class WorldDocument;
+struct ProjectDescriptor;
 
 enum class PlayTopology : std::uint8_t
 {
@@ -33,6 +34,10 @@ struct PlayTarget
 // project's content. Whether a scene is a level is not asked here.
 [[nodiscard]] std::optional<PlayTarget> OpenPlayTarget(const WorldDocument& world);
 [[nodiscard]] std::vector<std::string> PlayArguments(const PlayTarget& target);
+// The game host's flags for the project's game module and content roots.
+[[nodiscard]] std::vector<std::string> GameHostArguments(const ProjectDescriptor& project);
+// What of the project's that the game host needs is not there; none when all of it is.
+[[nodiscard]] std::optional<std::string> MissingToPlay(const ProjectDescriptor& project);
 [[nodiscard]] std::string PlayTargetLabel(const PlayTarget& target);
 
 // What this session had open or played, so Play has a level to launch while a

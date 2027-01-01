@@ -844,15 +844,15 @@ SENCHA_COOK_LEVEL=$R/prefabs/player_pawn.sscene,$R/prefabs/bolt.sscene SENCHA_CO
 Play (the dev build writes the template's module to `templates/fps/build/game.so`):
 
 ```sh
-cd templates/fps && ../../build/app/app --game build/game.so +world portal_demo
+build/app/app --game templates/fps/build/game.so --content-root templates/fps/assets +world portal_demo
 ```
 
 Stills, through the render host and `render_host.camera.pose` (`x,y,z,yaw,pitch`,
 yaw about up from -Z), each written to `/tmp`:
 
 ```sh
-cd templates/fps
-still() { SENCHA_PRESENT_MODE=IMMEDIATE ../../build/test/fixtures/render_host/app --settings none \
+still() { SENCHA_PRESENT_MODE=IMMEDIATE build/app/app --settings none \
+    --game build/test/fixtures/render_host/game.so --content-root templates/fps/assets \
     +world portal_demo +set render_host.camera.pose "$1" \
     +render.screenshot "/tmp/portal_demo_$2.png" 150 +set app.exit_after_frames 300; }
 still 0,1.7,-2,0,0 a_arch       # (a) facing the arch: the room through it

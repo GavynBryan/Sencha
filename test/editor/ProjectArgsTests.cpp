@@ -98,6 +98,25 @@ TEST(ProjectDescriptorTest, CreateThenLoadRoundTrips)
     std::filesystem::remove_all(dir);
 }
 
+TEST(ProjectDescriptorTest, OneCreatedAtARelativePathKnowsWhereItIs)
+{
+    const auto dir = MakeTempProjectDir("relative");
+    std::filesystem::create_directories(dir);
+    const std::filesystem::path before = std::filesystem::current_path();
+    std::filesystem::current_path(dir);
+    ProjectDescriptor created;
+    std::string error;
+    const bool made = ProjectDescriptor::Create("game", "", created, &error);
+    const std::filesystem::path game = std::filesystem::current_path() / "game";
+    std::filesystem::current_path(before);
+
+    ASSERT_TRUE(made) << error;
+    EXPECT_EQ(created.Name, "game");
+    EXPECT_EQ(created.GameModulePath, (game / "build/game.so").string());
+    EXPECT_EQ(created.ContentRoots, std::vector<std::string>{ (game / "assets").string() });
+    std::filesystem::remove_all(dir);
+}
+
 TEST(ProjectDescriptorTest, ProjectFolderIsRelocatable)
 {
     const auto original = MakeTempProjectDir("relocate_a");

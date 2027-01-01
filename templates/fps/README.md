@@ -99,8 +99,8 @@ and use Cook / Play, or run the host from this directory so its working
 directory is the content root:
 
 ```sh
-/path/to/sencha-sdk/bin/app --game build/game.so +map levels/room_2
-/path/to/sencha-sdk/bin/app --game build/game.so +world traversal3
+/path/to/sencha-sdk/bin/app --game build/game.so --content-root assets +map levels/room_2
+/path/to/sencha-sdk/bin/app --game build/game.so --content-root assets +world traversal3
 ```
 
 Right mouse looks, WASD moves, Space jumps, left mouse fires.

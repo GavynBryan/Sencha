@@ -9,7 +9,7 @@
 
 struct EngineWindowConfig
 {
-    std::string Title = "Sencha";
+    std::string Title{}; // empty takes the application's name
     uint32_t Width = 1280;
     uint32_t Height = 720;
     WindowMode Mode = WindowMode::Windowed;

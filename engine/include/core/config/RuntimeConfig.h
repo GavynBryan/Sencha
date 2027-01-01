@@ -84,13 +84,11 @@ struct EngineRuntimeConfig
     // server is not one, and says so (docs/gameplay/pause.md).
     bool ApplicationShell = true;
 
-    // The content roots this process mounts, resolved against the working
-    // directory. Each root's `.cooked` sibling is its cook cache; a root names
-    // the authored directory and the pair is mounted together.
-    //
-    // Ordered: what a later root holds replaces what an earlier one holds under
-    // the same path. The engine's own content mounts before them all.
-    std::vector<std::string> ContentRoots{ "assets" };
+    // The content roots this process mounts after the engine's own: folders or
+    // packages. What a later one holds replaces what an earlier one holds under
+    // the same path. None by default, and a host passes absolute ones, since a
+    // relative one depends on where the process was started.
+    std::vector<std::string> ContentRoots;
 
     // Empty keeps saves in memory for the session: docs/gameplay/saves.md, "The file".
     std::string SavesRoot;

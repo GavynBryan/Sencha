@@ -2,6 +2,7 @@
 
 #include "document/EditorDocument.h"
 #include "document/WorldDocument.h"
+#include "project/Project.h"
 
 #include <core/assets/AssetPath.h>
 #include <zone/WorldPartitionIds.h>
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <ranges>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 std::optional<PlayTarget> OpenPlayTarget(const WorldDocument& world)
@@ -38,6 +40,27 @@ std::vector<std::string> PlayArguments(const PlayTarget& target)
     if (target.Zone.IsValid())
         arguments.push_back(ZoneIdToString(target.Zone));
     return arguments;
+}
+
+std::vector<std::string> GameHostArguments(const ProjectDescriptor& project)
+{
+    std::vector<std::string> arguments{ "--game", project.GameModulePath };
+    for (const std::string& root : project.ContentRoots)
+        arguments.insert(arguments.end(), { "--content-root", root });
+    return arguments;
+}
+
+std::optional<std::string> MissingToPlay(const ProjectDescriptor& project)
+{
+    if (project.GameModulePath.empty())
+        return "the project names no game module";
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(project.GameModulePath, ec))
+        return "the game module was not found at '" + project.GameModulePath + "'; build it";
+    for (const std::string& root : project.ContentRoots)
+        if (!std::filesystem::exists(root, ec))
+            return "the content root '" + root + "' was not found";
+    return std::nullopt;
 }
 
 std::string PlayTargetLabel(const PlayTarget& target)

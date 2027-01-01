@@ -127,7 +127,8 @@ still arriving, so an unattended capture should name a frame the scene has
 settled by. From a command line:
 
 ```sh
-cd test/fixtures/content && SENCHA_PRESENT_MODE=IMMEDIATE ../../../build/test/fixtures/render_host/app \
+SENCHA_PRESENT_MODE=IMMEDIATE build/app/app --game build/test/fixtures/render_host/game.so \
+  --content-root test/fixtures/content/assets \
   +map levels/shadow_probe.level \
   +render.screenshot /tmp/frame.png 150 \
   +set app.exit_after_frames 300

@@ -99,6 +99,17 @@ copy_runtime_libraries()
     done
 }
 
+# What bin/app runs, wherever it is started from: docs/gameplay/launch.md.
+write_launch_descriptor()
+{
+    python3 - "$NAME" > "$1" <<'PY'
+import json, re, sys
+name = sys.argv[1]
+folder = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+print(json.dumps({"id": folder, "name": name, "module": "game.so", "content": ["../assets"]}, indent=2))
+PY
+}
+
 write_bundle()
 {
     local kind="$1"      # server | client
@@ -109,6 +120,7 @@ write_bundle()
 
     cp "$APP_BIN" "$dir/bin/app"
     cp "$GAME_MODULE" "$dir/bin/game.so"
+    write_launch_descriptor "$dir/bin/launch.json"
     copy_runtime_libraries "$dir/lib"
     # Where the engine library in lib/ looks for it.
     install -D -m 644 "$ENGINE_CONTENT" "$dir/share/sencha/engine.spak"
@@ -129,7 +141,6 @@ write_bundle()
 #!/usr/bin/env bash
 set -euo pipefail
 bundle_dir="\$(cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
-cd "\$bundle_dir"
 
 export LD_LIBRARY_PATH="\$bundle_dir/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
 
@@ -139,7 +150,6 @@ hostname -I 2>/dev/null || true
 echo "Type 'quit' or press Ctrl-C to stop."
 
 exec "\$bundle_dir/bin/app" --headless \\
-    --game "\$bundle_dir/bin/game.so" \\
     +map $MAP \\
     +host $PORT
 EOF
@@ -173,7 +183,6 @@ EOF
 #!/usr/bin/env bash
 set -euo pipefail
 bundle_dir="\$(cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
-cd "\$bundle_dir"
 
 if (( \$# > 1 )); then
     echo "Usage: \$0 [server-address[:port]]" >&2
@@ -190,9 +199,7 @@ fi
 export LD_LIBRARY_PATH="\$bundle_dir/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
 
 echo "Connecting to \$server ..."
-exec "\$bundle_dir/bin/app" \\
-    --game "\$bundle_dir/bin/game.so" \\
-    +connect "\$server"
+exec "\$bundle_dir/bin/app" +connect "\$server"
 EOF
         chmod +x "$dir/run-client.sh"
 

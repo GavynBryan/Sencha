@@ -29,7 +29,7 @@ bool Application::LoadEngineConfigFile(const char* path, EngineConfigError* erro
     return true;
 }
 
-int Application::Run(Game& game, const std::function<void(Engine&)>& beforeRun)
+int Application::Run(Game& game)
 {
     GameConfigureContext configure{
         .Config = Configuration,
@@ -38,8 +38,6 @@ int Application::Run(Game& game, const std::function<void(Engine&)>& beforeRun)
 
     Engine engine(Configuration);
     engine.SetStartupScript(StartupScript);
-    if (beforeRun)
-        beforeRun(engine);
     return engine.Run(game);
 }
 

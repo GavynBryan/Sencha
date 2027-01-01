@@ -160,6 +160,9 @@ behavior.
   against: the hook sequence `Engine::Run` calls, what `RuntimeContent` and
   `LoadedLevel` own, the things the engine will not decide for a game, and the
   five starter templates under `templates/`.
+- `docs/gameplay/launch.md` is how a game process is started: the descriptor beside
+  a shipped game, the flags every game takes, what the development host adds, and
+  which of the launch and the game decides what.
 - `docs/gameplay/relocation.md` is the one operation that moves an entity
   discontinuously through a rigid mapping: the per-component relocation rules,
   `RelocationSerial`, the frame's relocation record, and how transform history

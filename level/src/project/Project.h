@@ -6,6 +6,7 @@
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // A Sencha project (.senchaproj): its game module, content roots and cook profiles.
@@ -23,6 +24,9 @@ struct ProjectDescriptor
     // a save keeps what the file says.
     std::vector<PackageGroup> PackageGroups = DefaultPackageGroups();
     JsonValue AsRead;                       // from the file, so a key this build does not know survives a save
+
+    // A path written in the project, absolute.
+    [[nodiscard]] std::string Resolved(std::string_view path) const;
 
     // The project's own content root, `assets/` beside the descriptor.
     [[nodiscard]] std::filesystem::path AssetsRoot() const { return std::filesystem::path(Directory) / "assets"; }

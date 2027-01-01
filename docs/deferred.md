@@ -3732,3 +3732,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first game that holds a weapon close enough for a wall to reach it, or lets the player change the
   field of view. Then add a pass that draws the shown entity after the world's depth is cleared, with its own field
   of view.
+
+## A main loop that yields to a browser
+
+- **What:** `RunGameHost` runs a game until it ends and then returns. A browser calls a page once for each
+  frame and stops one that does not return.
+- **Where:** `RunGameHost` in `engine/src/app/GameHost.cpp`, and the loop in `FrameDriver::Run`.
+- **Impact:** none on a desktop or a server. A web build could not run.
+- **Trigger:** the web target. Split `Engine::Run` into what comes before the loop, one frame, and what comes
+  after, and have the host hand the frame to the browser.

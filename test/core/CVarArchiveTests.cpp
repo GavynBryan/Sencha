@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <core/config/AppConfig.h>
 #include <core/console/CVarArchive.h>
 #include <core/console/ConsoleRegistry.h>
 
@@ -312,33 +313,8 @@ TEST_F(ArchiveFixture, LoadingWhatWasJustSavedDoesNotMakeTheStoreDirty)
     EXPECT_FALSE(in.IsDirty(loading));
 }
 
-// The file an application's settings live in is named by the application, and
-// that is the whole of the rule: a slug of the display name under the root.
-TEST(CVarArchiveFileFor, ADisplayNameBecomesOnePathComponent)
+TEST(CVarArchiveFileFor, TheFileIsInTheApplicationsFolder)
 {
-    EXPECT_EQ(CVarArchive::FileFor("/cfg", "Sencha FPS Template"),
-              std::filesystem::path("/cfg/sencha-fps-template/settings.json"));
-    EXPECT_EQ(CVarArchive::FileFor("/cfg", "  Weird -- Name!! "),
-              std::filesystem::path("/cfg/weird-name/settings.json"));
-}
-
-TEST(CVarArchiveFileFor, DifferentlySluggedNamesGetDifferentFiles)
-{
-    EXPECT_NE(CVarArchive::FileFor("/cfg", "Sencha FPS Template"),
-              CVarArchive::FileFor("/cfg", "Sencha Arena Template"));
-}
-
-TEST(CVarArchiveFileFor, NamesThatSlugAlikeShareAFile)
-{
-    // Documented behaviour, pinned so it cannot become an accident: the name
-    // is a namespace, not a unique key. "My Game" and "my-game" are one game
-    // as far as saved settings are concerned.
-    EXPECT_EQ(CVarArchive::FileFor("/cfg", "My Game"), CVarArchive::FileFor("/cfg", "my-game"));
-    EXPECT_EQ(CVarArchive::FileFor("/cfg", "MY GAME"), CVarArchive::FileFor("/cfg", "my-game"));
-}
-
-TEST(CVarArchiveFileFor, ANamelessApplicationStillGetsAFile)
-{
-    EXPECT_EQ(CVarArchive::FileFor("/cfg", "---"),
-              std::filesystem::path("/cfg/sencha-application/settings.json"));
+    EXPECT_EQ(CVarArchive::FileFor("/cfg", { .Id = "tea", .Name = "Tea House" }),
+              std::filesystem::path("/cfg/tea/settings.json"));
 }
