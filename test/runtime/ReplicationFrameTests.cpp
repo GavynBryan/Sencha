@@ -1,10 +1,20 @@
 #include <gtest/gtest.h>
 
+#include <abilities/AbilityActivations.h>
+#include <abilities/AbilityCueLog.h>
+#include <abilities/AbilityDefinitionData.h>
+#include <abilities/AbilityDefinitionResolve.h>
+#include <abilities/AbilityGrantEntries.h>
+#include <abilities/AbilityGrants.h>
+#include <abilities/AbilityRegistry.h>
+#include <abilities/AbilityRequestQueue.h>
 #include <app/Application.h>
 #include <app/Engine.h>
 #include <app/GameContexts.h>
+#include <core/json/JsonParser.h>
 #include <ecs/World.h>
 #include <ecs/WorldComponentSchema.h>
+#include <gameplay_tags/GameplayTagRegistry.h>
 #include <net/NetReplicationComponents.h>
 #include <net/NetSession.h>
 #include <net/ReplicationRuntime.h>
@@ -84,6 +94,7 @@ namespace
         int Frames = 0;
         int Applied = 0;
         Vec3d SeenPosition;
+        bool ExitsOnceTold = true;
 
         void FrameUpdate(FrameUpdateContext&)
         {
@@ -108,12 +119,12 @@ namespace
                     SeenPosition = t->Value.Position;
             }
 
-            if (Applied > 0 || Frames > 3000)
+            if ((Applied > 0 && ExitsOnceTold) || Frames > 3000)
                 Owner->RequestExit();
         }
     };
 
-    class HostingGame final : public Game
+    class HostingGame : public Game
     {
     public:
         HostingGame(NetSession& client, StandaloneWorld& mirror,
@@ -135,10 +146,10 @@ namespace
             Address = session->LocalAddress();
 
             World& world = GetEngine().World().Entities();
-            const EntityId pawn = world.CreateEntity();
-            world.AddComponent<NetReplicated>(pawn);
+            Pawn = world.CreateEntity();
+            world.AddComponent<NetReplicated>(Pawn);
             world.AddComponent<LocalTransform>(
-                pawn, LocalTransform{ PoseAt(12.0f, 34.0f, 56.0f) });
+                Pawn, LocalTransform{ PoseAt(12.0f, 34.0f, 56.0f) });
             Hosting = true;
         }
 
@@ -175,11 +186,98 @@ namespace
         StandaloneWorld& Mirror;
         ReplicationRuntime& Replication;
         NetAddress Address;
+        EntityId Pawn;
         ClientPumpSystem* Driver = nullptr;
         bool Hosting = false;
         bool Dialed = false;
         int Applied = 0;
         Vec3d SeenPosition;
+    };
+
+    // Once the pawn has a name on the wire, someone gives a cue at it until the engine is asked to stop.
+    struct CueAtThePawnSystem
+    {
+        Engine* Owner = nullptr;
+        EntityId Pawn;
+        EntityId Giver;
+        AbilityId Ability;
+        std::uint64_t CueNames = 0;
+        std::uint64_t PawnsName = 0;
+
+        void FrameUpdate(FrameUpdateContext&)
+        {
+            World& world = Owner->World().Entities();
+            PawnsName = Owner->Replication().AuthorityEntities().TryFind(Pawn).Value;
+            const AbilityCueLog* log = std::as_const(world).TryGet<AbilityCueLog>(Giver);
+            if (PawnsName == 0 || log == nullptr)
+                return;
+            const ActiveAbilities& active = *std::as_const(world).TryGet<ActiveAbilities>(Giver);
+            AbilityActivations& activations = world.GetResource<AbilityActivations>();
+            if (activations.Record(active, 0).State == AbilityRecordState::Free)
+            {
+                world.GetResource<AbilityRequestQueue>().Push(
+                    { .Kind = AbilityRequestKind::Activate, .Actor = Giver, .Ability = Ability });
+                return;
+            }
+            AbilityRecordLocals& near = activations.Locals(active, 0);
+            near.Values[0].Set = true;
+            near.EntityCount = 1;
+            near.Entities[0] = Pawn;
+            if (const std::uint16_t newest = NewestAbilityCue(*log); newest != 0)
+            {
+                CueNames = log->Entries[newest % kAbilityCueLogCapacity].TargetName;
+                Owner->RequestExit();
+            }
+        }
+    };
+
+    class HostingGameThatGivesCues final : public HostingGame
+    {
+    public:
+        using HostingGame::HostingGame;
+
+        void OnRegisterSystems(SystemRegisterContext& ctx) override
+        {
+            HostingGame::OnRegisterSystems(ctx);
+            Driver->ExitsOnceTold = false;
+            World& world = GetEngine().World().Entities();
+            constexpr std::string_view kPath = "asset://abilities/at_each.sdata";
+            AbilityDeclaration declaration;
+            std::vector<AssetRef> dependencies;
+            std::vector<AbilityDiagnostic> diagnostics;
+            (void)world.GetResource<GameplayTagRegistry>().RegisterTag("cue.spark");
+            EXPECT_TRUE(CompileAbilityDeclaration(*JsonParse(R"({
+                "locals": [ { "key": "l_near", "type": "entities" } ],
+                "phases": [ { "key": "p_go", "while": { "every": 1, "ops": [
+                                { "key": "o_spark", "op": "cue", "cue": "cue.spark", "targets": "l_near" } ] },
+                              "then": [ { "key": "t_end", "on": "timeout", "ticks": 100000, "to": "end" } ] } ] })"),
+                                                  declaration, dependencies, diagnostics));
+            AbilityDefinition definition;
+            EXPECT_TRUE(ResolveAbilityDeclaration(declaration, kPath, MakeAbilityResolveEnvironment(world), definition,
+                                                  diagnostics));
+            CueAtThePawnSystem& system = ctx.Schedule.Register<CueAtThePawnSystem>();
+            system.Owner = &GetEngine();
+            system.Pawn = Pawn;
+            system.Ability = world.GetResource<AbilityRegistry>().Define(kPath, std::move(definition));
+            system.Giver = world.CreateEntity();
+            world.AddComponent<LocalTransform>(system.Giver, LocalTransform{});
+            world.AddComponent<AbilityGrants>(system.Giver, AbilityGrants{});
+            const std::uint16_t entry =
+                world.GetResource<AbilityGrantEntries>().Intern({ "g", system.Ability, {} });
+            (void)GrantAbility(world, system.Giver, system.Ability, AbilityGrantKind::Authored, entry);
+            Cues = &system;
+        }
+
+        void OnShutdown(GameShutdownContext& ctx) override
+        {
+            HostingGame::OnShutdown(ctx);
+            CueNames = Cues->CueNames;
+            PawnsName = Cues->PawnsName;
+        }
+
+        CueAtThePawnSystem* Cues = nullptr;
+        std::uint64_t CueNames = 0;
+        std::uint64_t PawnsName = 0;
     };
 
     //-------------------------------------------------------------------------
@@ -293,6 +391,21 @@ TEST(ReplicationFrame, TheFlushPhasePublishesWhatTheAuthorityHolds)
     EXPECT_NEAR(game.SeenPosition.X, 12.0f, kWirePosition);
     EXPECT_NEAR(game.SeenPosition.Y, 34.0f, kWirePosition);
     EXPECT_NEAR(game.SeenPosition.Z, 56.0f, kWirePosition);
+}
+
+// The abilities of an engine are told what the wire calls their targets, or an owner would be shown their guesses twice.
+TEST(ReplicationFrame, ACueAtATargetCarriesTheNameTheWireKnowsItBy)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    UdpTransport clientTransport;
+    NetSession client(clientTransport);
+    StandaloneWorld mirror;
+    ReplicationRuntime replication;
+    Application app(0, nullptr);
+    HostingGameThatGivesCues game(client, mirror, replication);
+    ASSERT_EQ(app.Run(game), 0);
+    ASSERT_NE(game.PawnsName, 0u);
+    EXPECT_EQ(game.CueNames, game.PawnsName);
 }
 
 // The mirror image: nothing here calls Apply on the engine, so the entity can

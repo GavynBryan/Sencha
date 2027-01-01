@@ -39,8 +39,7 @@ std::uint64_t AbilityCueOccurrence(const AbilityCueEntry& entry)
     HashFnv1aValue(hash, entry.Activation);
     HashFnv1aValue(hash, entry.Op);
     HashFnv1aValue(hash, entry.Tick);
-    HashFnv1aValue(hash, entry.Target.Index);
-    HashFnv1aValue(hash, entry.Target.Generation);
+    HashFnv1aValue(hash, entry.TargetName);
     HashFnv1aValue(hash, entry.Ordinal);
     return hash;
 }

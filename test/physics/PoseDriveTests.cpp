@@ -211,6 +211,34 @@ TEST(PoseDrive, TurningTheAxesOfItsLimitPushesNothingAside)
     }
 }
 
+// It hangs from less than it weighs and sinks. Each of these turns leaves one of the three axes up and down.
+TEST(PoseDrive, TurningTheAxesOfALimitItIsAtLeavesItSinkingStraightDownAsFast)
+{
+    constexpr float kMass = 80.0f;
+    constexpr float kLimit = 600.0f;
+    for (const Vec3d& degrees : { Vec3d(0.0f, 0.0f, 90.0f), Vec3d(180.0f, 0.0f, 0.0f), Vec3d(0.0f, 45.0f, 0.0f) })
+    {
+        PhysicsWorld world;
+        const PhysicsBodyId crate = world.AddBody(CrateOf(kMass));
+        DrivenPoseConstraintDesc hold = Held(crate, PoseDriveResponse::Spring, 5.0f);
+        hold.LinearDrive.MaxForce = kLimit;
+        const auto held = world.AddDrivenPoseConstraint(hold);
+        DrivenPoseTarget target = Resting(kAt);
+        Follow(world, held, target, 30);
+        const float before = world.GetLinearVelocity(crate).Y;
+        ASSERT_LT(before, -0.5f) << "the limit is reached";
+        target.LimitAxes = Quatf::FromPitchYawRollDegrees(degrees);
+        for (int tick = 1; tick <= 3; ++tick)
+        {
+            Follow(world, held, target);
+            const Vec3d speed = world.GetLinearVelocity(crate);
+            const float asFastAsBefore = before - (9.81f - kLimit / kMass) * kDt * static_cast<float>(tick);
+            EXPECT_NEAR(speed.Y, asFastAsBefore, 5e-3f) << degrees << " " << tick;
+            EXPECT_LT(Vec3d(speed.X, 0.0f, speed.Z).Magnitude(), 1e-4f) << degrees << " " << tick;
+        }
+    }
+}
+
 #if !defined(NDEBUG) && GTEST_HAS_DEATH_TEST
 TEST(PoseDrive, AxesThatAreNoTurnAreCaught)
 {

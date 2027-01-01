@@ -396,6 +396,8 @@ protected:
         Authority.Build(Schema, {});
         // Names of its own first, so every tag id, and the ability ids below, differ.
         Client.Build(Schema, { "test.client.first", "test.client.second" });
+        Authority.Host.NameOnTheWire = [this](EntityId entity) { return Identity.TryFind(entity).Value; };
+        Client.Host.NameOnTheWire = [this](EntityId entity) { return ClientIds.TryFind(entity).Value; };
         (void)Client.Define(kGlowing, "asset://abilities/client_only.sdata");
         for (int i = 0; i < 3; ++i)
             (void)Client.Entities.CreateEntity();
@@ -677,6 +679,24 @@ protected:
         Client.Entities.SetResource(PredictedSimulation{ .Entity = Remote(), .CommandTickOffset = 0 });
         Client.Entities.AddComponent<InputActionSourceRef>(Remote(), InputActionSourceRef{});
         ClientNow = Now;
+    }
+
+    // One on each machine that both know as the same entity.
+    EntityId SharedTarget(const Vec3d& at)
+    {
+        World& world = Authority.Entities;
+        const EntityId target = world.CreateEntity();
+        world.AddComponent<NetReplicated>(target);
+        world.AddComponent<LocalTransform>(target, LocalTransform{ Transform3f{ at, Quatf::Identity(), Vec3d::One() } });
+        SeedDerivedWorldTransform(world, target);
+        return target;
+    }
+    [[nodiscard]] std::vector<EntityId> MirrorsOf(const std::vector<EntityId>& entities) const
+    {
+        std::vector<EntityId> mirrors;
+        for (const EntityId entity : entities)
+            mirrors.push_back(Mirror(entity));
+        return mirrors;
     }
 
     // A client tick at the head of its timeline, its input queued for the authority,
@@ -1024,11 +1044,12 @@ TEST_F(AbilityReplication, AFrameWhoseSnapshotIsLostIsSentAgainUntilItArrivesAnd
     Step({ { kFire, InputEdgeKind::Press } });
     const GameplayTagId shot = Authority.Entities.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
     AppendSourcedCue(Authority.Entities, Actor, 1, Actor, wall, AbilityCueEntry{ .Cue = shot, .Tick = Now, .Target = {} });
+    constexpr std::uint64_t kEntryFrame = 1u << 4; // after the ticks, the words, the point and the normal
     const auto isOwedBoth = [&] {
         const std::vector<std::uint64_t> records = Owed<ActiveAbilities>().Lists[kFrameList];
         const std::vector<std::uint64_t> cues = Owed<AbilityCueLog>().Elements;
         return records.size() == kAbilityRecordCapacity && records[0] == kFirstCueFrame
-            && cues.size() == kAbilityCueLogCapacity && cues[1] == 1;
+            && cues.size() == kAbilityCueLogCapacity && (cues[1] & kEntryFrame) != 0;
     };
     // Later pulses fall the same way, so nothing but the loss has them sent.
     for (int lost = 0; lost < 3; ++lost)
@@ -1576,7 +1597,7 @@ TEST_F(AbilityReplication, RingLossBoundIsExact)
     }
     (void)Publish();
     EXPECT_EQ(Client.Showings.Counts.size(), kAbilityCueLogCapacity)
-        << "the ninth shot no publish carried displaced the first";
+        << "the one more than it holds displaced the first";
 }
 
 TEST_F(AbilityReplication, OutOfOrderSnapshotsDoNotDuplicateOrRewind)
@@ -1774,15 +1795,14 @@ TEST_F(AbilityReplication, OwnerDoesNotPresentPredictedCuesTwice)
 // Two of the three have no name on the wire, as level geometry has none.
 TEST_F(AbilityReplication, ACueGivenAtEachTargetOfAListIsShownToItsOwnerOnceForEach)
 {
-    AbilityDeclaration declaration = Declared(R"({
+    Grant(R"({
         "input_default": { "action": "Input.PrimaryFire" },
         "locals": [ { "key": "l_near", "type": "entities" } ],
         "phases": [ { "key": "p_fire", "enter": [
                         { "key": "o_near", "op": "query", "query": "test.near", "into": "l_near" },
-                        { "key": "o_shot", "op": "cue", "cue": "cue.shot", "at": { "port": "aim.origin" } } ],
-                      "then": [ { "key": "t_end", "to": "end" } ] } ] })");
-    declaration.Phases[0].Enter[1].Targets = "l_near";
-    Grant(declaration, "asset://abilities/near.sdata");
+                        { "key": "o_shot", "op": "cue", "cue": "cue.shot", "at": { "port": "aim.origin" },
+                          "targets": "l_near" } ],
+                      "then": [ { "key": "t_end", "to": "end" } ] } ] })", "asset://abilities/near.sdata");
     const EntityId replicated = Authority.Entities.CreateEntity();
     Authority.Entities.AddComponent<NetReplicated>(replicated);
     Predict();
@@ -1804,6 +1824,125 @@ TEST_F(AbilityReplication, ACueGivenAtEachTargetOfAListIsShownToItsOwnerOnceForE
     };
     EXPECT_EQ(naming(Mirror(replicated)), 1);
     EXPECT_EQ(naming(EntityId{}), 2);
+}
+
+namespace
+{
+constexpr std::string_view kBlast = R"({
+    "input_default": { "action": "Input.PrimaryFire", "policy": "press_release" },
+    "locals": [ { "key": "l_near", "type": "entities" } ],
+    "phases": [ { "key": "p_fire", "while": { "every": 1, "first": "on_entry", "ops": [
+                    { "key": "o_near", "op": "query", "query": "test.near", "into": "l_near" },
+                    { "key": "o_spark", "op": "cue", "cue": "cue.impact", "targets": "l_near" } ] },
+                  "then": [ { "key": "t_stop", "on": "release", "to": "end" } ] } ] })";
+
+Vec3d InARow(std::size_t index) { return Vec3d(static_cast<float>(index) * 2.0f, 1.0f, -6.0f); }
+
+// As often as each place is named, in whatever order.
+void ExpectShownInARow(const Shown& shown, std::vector<int> times)
+{
+    for (const Vec3d& place : shown.Places)
+        for (std::size_t index = 0; index < times.size(); ++index)
+            times[index] -= (place - InARow(index)).Magnitude() < kAtThePlace ? 1 : 0;
+    EXPECT_EQ(times, std::vector<int>(times.size(), 0)) << "more or fewer at the place of that number";
+}
+} // namespace
+
+// The third ends in the tick after the hit, before anybody was told of either.
+TEST_F(AbilityReplication, AnObserverIsShownACueAtEachTargetOfAPulseAndAtOneThatDiesOfIt)
+{
+    Grant(kBlast, "asset://abilities/blast.sdata");
+    const std::vector<EntityId> struck{ SharedTarget(InARow(0)), SharedTarget(InARow(1)), SharedTarget(InARow(2)) };
+    Authority.Near.Entities = struck;
+    Step();
+    (void)Publish();
+    Step({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } });
+    Authority.Presenter->Present(Authority.Entities, Now);
+    ExpectShownInARow(Authority.Impacts, { 1, 1, 1 });
+    Authority.Entities.DestroyEntity(struck[2]);
+    Step();
+    (void)Publish();
+    ASSERT_FALSE(Mirror(struck[2]).IsValid());
+    ExpectShownInARow(Client.Impacts, { 1, 1, 1 });
+    Run(8);
+    ExpectShownInARow(Client.Impacts, { 1, 1, 1 });
+}
+
+// A pulse's own cues would be one occurrence at the place of the later pulse.
+TEST_F(AbilityReplication, TwoPulsesBetweenTwoSnapshotsAreEachShownAtEachTarget)
+{
+    Grant(kBlast, "asset://abilities/blast.sdata");
+    Authority.Near.Entities = { SharedTarget(InARow(0)), SharedTarget(InARow(1)) };
+    Step();
+    (void)Publish();
+    Step({ { kFire, InputEdgeKind::Press } });
+    Step();
+    (void)Publish();
+    ExpectShownInARow(Client.Impacts, { 2, 2 });
+}
+
+// Two full pulses are all that the log holds, and all that a snapshot has to carry at the default cadence.
+TEST_F(AbilityReplication, EveryCueOfTwoFullPulsesReachesAnObserverInOneSnapshotOfTheShippingSize)
+{
+    Budget = kNetDefaultSnapshotBytes;
+    Grant(kBlast, "asset://abilities/blast.sdata");
+    for (std::size_t i = 0; i < kAbilityEntityListCapacity; ++i)
+        Authority.Near.Entities.push_back(SharedTarget(InARow(i)));
+    Step();
+    (void)Publish();
+    Step({ { kFire, InputEdgeKind::Press } });
+    Step();
+    (void)Publish();
+    EXPECT_EQ(LastWrite.EntitiesUnsendable, 0u);
+    ExpectShownInARow(Client.Impacts, std::vector<int>(kAbilityEntityListCapacity, 2));
+    Step({ { kFire, InputEdgeKind::Release } });
+}
+
+TEST_F(AbilityReplication, TheOwnerIsShownACueAtEachTargetOnceThoughTheAuthorityStruckAnotherThanTheyGuessed)
+{
+    Grant(kBlast, "asset://abilities/blast.sdata");
+    const std::vector<EntityId> all{ SharedTarget(InARow(0)), SharedTarget(InARow(1)), SharedTarget(InARow(2)) };
+    Predict();
+    Authority.Near.Entities = { all[0], all[2] };
+    Client.Near.Entities = MirrorsOf({ all[1], all[0] });
+    Lockstep({ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } });
+    ExpectShownInARow(Client.Impacts, { 1, 1, 0 });
+    Locksteps(20);
+    ExpectShownInARow(Client.Impacts, { 1, 1, 1 });
+}
+
+// The one struck by both ends before the owner hears of the hit, in the snapshot that tells of it, or in the one after
+// where that is lost.
+TEST_F(AbilityReplication, TheOwnerIsShownACueAtATargetThatDiesOfItOnce)
+{
+    Grant(kBlast, "asset://abilities/blast.sdata");
+    const std::vector<EntityId> all{ SharedTarget(InARow(0)), SharedTarget(InARow(1)), SharedTarget(InARow(2)),
+                                     SharedTarget(InARow(3)) };
+    Predict();
+    const std::vector<InputActionEdge> click{ { kFire, InputEdgeKind::Press }, { kFire, InputEdgeKind::Release } };
+    std::vector<int> shown(all.size(), 0);
+    for (const bool lost : { false, true })
+    {
+        SCOPED_TRACE(lost ? "the first snapshot lost" : "every snapshot arrives");
+        const std::size_t dies = lost ? 1 : 0;
+        Authority.Near.Entities = { all[dies], all[2] };
+        Client.Near.Entities = MirrorsOf({ all[2], all[dies] });
+        ClientTick(click);
+        ++shown[dies];
+        ++shown[2];
+        ExpectShownInARow(Client.Impacts, shown);
+        // The authority runs the same command.
+        Now = ClientNow - 1;
+        Step(click);
+        Authority.Entities.DestroyEntity(all[dies]);
+        if (lost)
+            (void)Publish(false);
+        Step();
+        (void)Publish();
+        ASSERT_FALSE(Mirror(all[dies]).IsValid());
+        ClientTick({});
+        ExpectShownInARow(Client.Impacts, shown);
+    }
 }
 
 TEST_F(AbilityReplication, AGuessIsNotShownAgainWhenTheAuthoritysCueFallsAnotherWay)
@@ -2088,7 +2227,7 @@ std::size_t CountRecords(const Held& held, bool predicted)
 
 AbilityCueEntry CueAt(GameplayTagId cue, std::uint64_t tick, EntityId target)
 {
-    return { .Cue = cue, .Activation = 77, .Op = 0, .Tick = tick, .Target = target };
+    return { .Cue = cue, .Activation = 77, .Op = 0, .Tick = tick, .Target = target, .TargetName = target.Index };
 }
 }
 
@@ -2190,19 +2329,20 @@ TEST(AbilityCueOccurrence, NamesEachTargetAndEachRepeat)
 {
     const GameplayTagId cue{ 3 };
     const AbilityCueEntry first = CueAt(cue, 10, EntityId{ 1, 1 });
-    AbilityCueEntry other = first;
-    other.Target = EntityId{ 2, 1 };
+    const AbilityCueEntry other = CueAt(cue, 10, EntityId{ 2, 1 });
     AbilityCueEntry again = first;
     again.Ordinal = 1;
     AbilityCueEntry later = first;
     later.Seq = 9;
+    later.Target = {};
     later.Point = Vec3d(1.0f, 2.0f, 3.0f);
     later.GravityFrame = { Quatf(1.0f, 0.0f, 0.0f, 0.0f) };
     EXPECT_NE(AbilityCueOccurrence(first), AbilityCueOccurrence(other))
         << "one op striking two targets in a tick is two occurrences";
     EXPECT_NE(AbilityCueOccurrence(first), AbilityCueOccurrence(again)) << "and striking one target twice is two";
     EXPECT_EQ(AbilityCueOccurrence(first), AbilityCueOccurrence(later))
-        << "a guess names its occurrence as the authority does, whatever its serial, its place or the way it falls";
+        << "a guess names its occurrence as the authority does, whatever its serial, its place or the way it falls, and "
+           "though its target is gone";
 }
 
 TEST_F(AbilityReplication, AGuessedCueHidesOnlyTheAuthorityEntryItGuessed)
@@ -2224,6 +2364,37 @@ TEST_F(AbilityReplication, AGuessedCueHidesOnlyTheAuthorityEntryItGuessed)
     Client.Presenter->Present(client, ClientNow);
     EXPECT_EQ(Client.Showings.Counts.size(), 2u) << "the authority's entry for the guessed target is not shown again; "
                                                      "the one the guess did not make is";
+}
+
+// More guesses than the owner remembers having shown, before the authority says a word of any.
+TEST_F(AbilityReplication, OfMoreGuessesThanAreRememberedOnlyTheOldestIsShownAgain)
+{
+    Grant(kShot, "asset://abilities/shot.sdata");
+    for (const std::size_t guesses : { kAbilityGuessedCueMemory, kAbilityGuessedCueMemory + 1 })
+    {
+        if (guesses == kAbilityGuessedCueMemory)
+        {
+            Predict();
+            Client.Entities.AddComponent<AbilityPredictedCues>(Remote());
+        }
+        World& client = Client.Entities;
+        const GameplayTagId shot = client.GetResource<GameplayTagRegistry>().FindTag("cue.shot");
+        const auto showEach = [&](auto logOf) {
+            for (std::size_t made = 0; made < guesses; ++made)
+            {
+                AbilityCueEntry cue = CueAt(shot, ClientNow, {});
+                cue.TargetName = made + 1;
+                (void)AppendAbilityCue(logOf(), {}, cue);
+                Client.Presenter->Present(client, ClientNow);
+            }
+        };
+        ++ClientNow;
+        Client.Showings.Counts.clear();
+        showEach([&]() -> AbilityCueLog& { return client.TryGet<AbilityPredictedCues>(Remote())->Log; });
+        EXPECT_EQ(Client.Showings.Counts.size(), guesses);
+        showEach([&]() -> AbilityCueLog& { return *client.TryGet<AbilityCueLog>(Remote()); });
+        EXPECT_EQ(Client.Showings.Counts.size(), guesses + (guesses - kAbilityGuessedCueMemory));
+    }
 }
 
 TEST_F(AbilityReplication, NoGuessStartsThatTheJournalCannotDecide)
@@ -2975,6 +3146,25 @@ TEST_F(AbilityReplication, AnAutomaticWithAFlashAndAnImpactIsMeasured)
 {
     SENCHA_SKIP_UNLESS_MEASURING();
     MeasureAutomatic("a flash and an impact a pulse", kFlashAndImpact);
+}
+
+TEST_F(AbilityReplication, APulseAtEachOfAFullListIsMeasured)
+{
+    SENCHA_SKIP_UNLESS_MEASURING();
+    Grant(kBlast, "asset://abilities/blast.sdata");
+    for (std::size_t i = 0; i < kAbilityEntityListCapacity; ++i)
+        Authority.Near.Entities.push_back(SharedTarget(InARow(i)));
+    Step();
+    (void)Publish();
+    const auto report = [](std::string_view when, std::size_t bits) {
+        std::cout << "cue log, a cue at each of a full list, " << when << ": " << bits << " bits\n";
+    };
+    Step({ { kFire, InputEdgeKind::Press } });
+    report("a pulse", Owed<AbilityCueLog>().Bits);
+    Step();
+    report("two pulses", Owed<AbilityCueLog>().Bits);
+    report("first sent with the log full",
+           OwedOf<AbilityCueLog>(Layout, Changes, ReplicationPeerState{}, Identity.TryFind(Actor)).Bits);
 }
 
 TEST_F(AbilityReplication, AMovingActorsDeltaToAnObserverIsMeasured)

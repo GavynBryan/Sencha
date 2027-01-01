@@ -847,12 +847,15 @@ namespace
             return static_cast<std::uint16_t>(Out.Ops.size() - 1);
         }
 
-        std::vector<std::uint16_t> Ops(const std::vector<AbilityOpDecl>& declared)
+        AbilityOpSequence Ops(const std::vector<AbilityOpDecl>& declared)
         {
-            std::vector<std::uint16_t> ops;
+            AbilityOpSequence list;
             for (const AbilityOpDecl& op : declared)
-                ops.push_back(Op(op));
-            return ops;
+            {
+                list.Ops.push_back(Op(op));
+                list.GivesCuesAtTargets |= op.Kind == AbilityOpKind::Cue && !op.Targets.empty();
+            }
+            return list;
         }
 
         [[nodiscard]] bool HoldsCompleting(const AbilityPhase& phase) const
@@ -868,7 +871,7 @@ namespace
         {
             std::size_t cues = 0;
             for (const std::uint16_t op : phase.PulseOps)
-                if (Out.Ops[op].Kind == AbilityOpKind::Cue)
+                if (Out.Ops[op].Kind == AbilityOpKind::Cue && Out.Ops[op].Targets == kAbilityNoLocal)
                     Out.Ops[op].PulseCue = static_cast<std::uint8_t>(cues++);
             if (cues > kAbilityPulseCueCapacity)
                 Error("capacity", phase.Key, declared.Path + ".while.ops",

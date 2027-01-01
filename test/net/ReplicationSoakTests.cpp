@@ -324,7 +324,11 @@ TEST(ReplicationSoak, NothingAPeerWasToldOfIsReplicatedOnceItsSessionHasEnded)
     ASSERT_EQ(soak.Seen(peer), soak.Scene.size());
     std::vector<EntityId> told;
     for (const auto& [id, entity] : peer.Replication.ClientEntities().All())
+    {
         told.push_back(entity);
+        EXPECT_EQ(peer.Replication.NameOf(entity), id);
+        EXPECT_EQ(soak.Replication.NameOf(soak.Replication.AuthorityEntities().TryResolve(id)), id);
+    }
     ASSERT_TRUE(std::ranges::all_of(told, [&](EntityId entity) { return IsReplicated(peer.Entities, entity); }));
 
     peer.Replication.Reset(&peer.Entities);
