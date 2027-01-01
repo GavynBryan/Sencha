@@ -493,6 +493,13 @@ already extend another. Nothing in Kyusu could ask for it. So this is one genera
 any state" as a list above, not as an arrow from every box. Choosing a state shows its tactics
 and a list of what takes it out. Same documents, undo and problems as the rest of Kyusu.
 
+*As built, where it differs:*
+
+- It is a workspace of its own, Behavior (`docs/editor/behavior-workspace.md`), and opens whatever a game's enemies
+  decide with. The lab moved there from the Data workspace, and marks on the map what comes of its moment.
+- "From any state" is one box with an arrow for each of its exits, so that they are selected like the others.
+- Changing the map by hand, by drawing exits and adding states there, is a change of its own after this one.
+
 **6.6 Curves drawn and dragged.** Nothing in Kyusu edits a scoring curve today: the particle
 curve lanes show curves made of keys. This is a new small control for the three scoring shapes.
 

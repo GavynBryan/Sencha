@@ -136,6 +136,11 @@ TrialQuestion DecisionTrial::Describe(const SelectionQuestion& question) const
              .Tag = TagAskedAbout(question) };
 }
 
+std::vector<std::string> DecisionTrial::Advice() const
+{
+    return FindDecisionStateProblems(Graph_, Table(), &Vocabulary.Names().Queries(), Profile.DecisionSeconds);
+}
+
 const std::string& DecisionTrial::PlaceName(std::uint32_t option) const
 {
     std::uint32_t first = 0;

@@ -107,6 +107,9 @@ public:
     // The tactic it runs, when its state lists that.
     [[nodiscard]] std::optional<std::uint32_t> RunningIn(const DecisionSituation& situation) const;
 
+    // What the author should know though its agents can decide, such as a state nothing leads to.
+    [[nodiscard]] std::vector<std::string> Advice() const;
+
     [[nodiscard]] std::vector<TrialStep> Decide(const DecisionSituation& situation);
 
 private:

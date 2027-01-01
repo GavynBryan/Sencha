@@ -5,9 +5,8 @@
 #include "logic/LogicGraphOutline.h"
 #include "logic/LogicOutlets.h"
 #include "logic/LogicStepWords.h"
-#include "map/BoxMapLayout.h"
+#include "map/BoxNotes.h"
 #include "map/LogicMapKeys.h"
-#include "text/WrapWords.h"
 
 #include <logic/steps/LogicStepKind.h>
 
@@ -23,11 +22,7 @@ constexpr std::string_view kStates = "states";
 constexpr std::string_view kKey = "key";
 constexpr float kBoxWidth = 260.0f;
 constexpr float kEndWidth = 120.0f;
-// As such a box is sure to have room for.
-constexpr float kLineLetters =
-    (kBoxWidth - 2.0f * MapBoxMetrics::kPadding) / (MapBoxMetrics::kFont * kLowercaseWidth);
 constexpr std::size_t kSentenceLines = 3;
-constexpr std::size_t kProblemLines = 2;
 // How much of a state is told on its box.
 constexpr std::size_t kMostNotes = 8;
 
@@ -124,33 +119,18 @@ private:
 
     void NoteOnLast(std::string text, MapTone tone) { Map.Boxes.back().Notes.push_back({ std::move(text), tone }); }
 
-    // The first line is its title.
     void AddElement(const LogicGraphElement& element, const JsonValue& written, const std::string& sentence)
     {
-        std::vector<std::string> lines = WrapWords(sentence, kLineLetters, kSentenceLines);
-        lines.resize(std::max<std::size_t>(lines.size(), 1));
         const std::string key = LogicMapKey(Graph.Data, element);
-        Map.Boxes.push_back({ .Key = key, .Title = lines.front(), .At = LogicDrawnAt(written), .Width = kBoxWidth,
-                              .Selected = IsSelected(key) });
-        for (std::size_t i = 1; i < lines.size(); ++i)
-            NoteOnLast(std::move(lines[i]), MapTone::Plain);
+        MapBox& box = Map.Boxes.emplace_back();
+        box.Key = key;
+        box.At = LogicDrawnAt(written);
+        box.Width = kBoxWidth;
+        box.Selected = IsSelected(key);
+        TitleBox(box, sentence, kSentenceLines);
         const std::string path = LogicGraphElementPath(element);
-        Report(path, Graph.Problems, MapTone::Failed);
-        Report(path, Graph.Advice, MapTone::Warned);
-    }
-
-    // What is said about the element at `path`, on the last box.
-    void Report(std::string_view path, std::span<const DataValidationError> said, MapTone tone)
-    {
-        for (const DataValidationError& problem : said)
-        {
-            if (problem.Path != path)
-                continue;
-            for (std::string& line : WrapWords(problem.Message, kLineLetters, kProblemLines))
-                NoteOnLast(std::move(line), tone);
-            if (Map.Boxes.back().Tone != MapTone::Failed)
-                Map.Boxes.back().Tone = tone;
-        }
+        NoteSaidAt(box, path, Graph.Problems, MapTone::Failed);
+        NoteSaidAt(box, path, Graph.Advice, MapTone::Warned);
     }
 
     void AddState(std::size_t index, const JsonValue& state)
@@ -169,31 +149,8 @@ private:
             if (const LogicStepKind* kind = LogicStepKindOf(step); kind != nullptr && kind->Part == LogicStepPart::Start)
                 NoteOnLast(LogicStepSentence(step, Wording), MapTone::Quiet);
         });
-        CutNotes();
-        ReportWithin(LogicGraphElementPath(element));
-    }
-
-    void CutNotes()
-    {
-        std::vector<MapNote>& notes = Map.Boxes.back().Notes;
-        if (notes.size() <= kMostNotes)
-            return;
-        const std::size_t left = notes.size() - kMostNotes + 1;
-        notes.resize(kMostNotes - 1);
-        NoteOnLast(std::format("and {} more", left), MapTone::Quiet);
-    }
-
-    // How much is wrong inside the state at `path`.
-    void ReportWithin(std::string_view path)
-    {
-        const std::string within = std::format("{}.", path);
-        const auto count = std::ranges::count_if(
-            Graph.Problems, [&](const DataValidationError& problem) { return problem.Path.starts_with(within); });
-        if (count == 0)
-            return;
-        NoteOnLast(count == 1 ? std::string("1 problem inside") : std::format("{} problems inside", count),
-                   MapTone::Failed);
-        Map.Boxes.back().Tone = MapTone::Failed;
+        CutNotes(Map.Boxes.back(), kMostNotes);
+        NoteProblemsWithin(Map.Boxes.back(), LogicGraphElementPath(element), Graph.Problems);
     }
 
     std::size_t EndBox()

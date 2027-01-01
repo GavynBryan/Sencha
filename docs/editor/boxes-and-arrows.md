@@ -14,14 +14,18 @@ It is split so that everything but the last part tests without a window.
 | `map/BoxMapPointer` | A press through to its release, and what it asks for |
 | `map/BoxMapCanvas` | These together, on a rectangle of the window |
 | `map/MapDrawing`, `presenters/MapSurface` | A picture in window pixels, and the document that shows it |
+| `presenters/BoxMapPane` | A canvas and its surface as one workspace's content |
 
 ## Using it
 
-An owner builds a `BoxMap` from its document after every change and gives it to
-`BoxMapCanvas::Show`. It hands the canvas its input, and `MapSurface` what the canvas
-draws. When a gesture is finished `OnInput` answers with what it asks for (`MapAsk`),
-and the owner does that as one command, or refuses. **The map changes nothing
+A workspace holds a `BoxMapPane`. Every frame it says what is shown by numbers of its own (`Subject`):
+another place is framed whole, and the map is asked for again when the map or its marks move on. It
+hands the pane its platform events. When a gesture is finished the pane answers with what it asks for
+(`MapAsk`), and the workspace does that as one command, or refuses. **The map changes nothing
 itself:** a box that was dragged goes back where it was unless its owner puts it there.
+
+`map/BoxNotes` writes what boxes of a document's map have in common: a title that wraps, and what is
+wrong with the element or inside it.
 
 Boxes and arrows are named by key. A gesture holds keys, never places in a list, so a
 map that changes under a held pointer cannot move the wrong box.

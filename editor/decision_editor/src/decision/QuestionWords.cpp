@@ -1,14 +1,18 @@
 #include "decision/QuestionWords.h"
 
 #include "data/DataDocument.h"
+#include "json/JsonObjectEdit.h"
 #include "vocabulary/AuthoredConstantText.h"
 #include "vocabulary/AuthoredWords.h"
 
+#include <authored/AuthoredQueryCall.h>
 #include <authored/AuthoredValueText.h>
 #include <logic/decision/DecisionRule.h>
 
 #include <algorithm>
 #include <array>
+#include <optional>
+#include <utility>
 #include <variant>
 
 namespace
@@ -35,6 +39,43 @@ std::optional<JsonValue> SaidConstant(const DataFieldSchema& field, const Author
                         && AuthoredConstantText(CreateDefaultDataValue(field)) == text;
     return isDefault ? std::nullopt : AuthoredConstantFromText(field, text);
 }
+
+JsonValue SaidEntity(std::string_view entity)
+{
+    const auto known = std::ranges::find(kDecisionEntities, entity);
+    return SaidAs(known != kDecisionEntities.end()
+                      ? kEntityWords[static_cast<std::size_t>(known - kDecisionEntities.begin())]
+                      : entity);
+}
+
+// What `rule` asks its question with, whoever it is about among them.
+JsonValue ArgumentsSaid(const AuthoringNames& names, const JsonValue& rule)
+{
+    const JsonValue* written = FindMember(rule, "arguments");
+    JsonValue said = written != nullptr && written->IsObject() ? *written : JsonValue(JsonValue::Object{});
+    if (const JsonValue* entities = FindMember(rule, "entities"); entities != nullptr && entities->IsObject())
+        for (const auto& [argument, entity] : entities->AsObject())
+            SetMember(said, argument, SaidEntity(entity.IsString() ? std::string_view(entity.AsString()) : std::string_view()));
+    const AuthoredQueryDefinition* query = names.Query(ReadMemberString(rule, "query"));
+    const std::optional<std::string_view> asker = query != nullptr ? AskerArgumentOf(*query) : std::nullopt;
+    if (asker && FindMember(said, *asker) == nullptr)
+        SetMember(said, *asker, SaidAs(kEntityWords.front()));
+    return said;
+}
+
+// A rule as the conditions of other authored logic are written, which say a yes or no beside the bounds.
+JsonValue AsCondition(const AuthoringNames& names, const JsonValue& rule)
+{
+    JsonValue condition = rule;
+    SetMember(condition, "arguments", ArgumentsSaid(names, rule));
+    const JsonValue* require = FindMember(rule, "require");
+    if (const JsonValue* expect = require != nullptr ? FindMember(*require, "expect") : nullptr)
+    {
+        SetMember(condition, "expect", *expect);
+        EraseMember(condition, "require");
+    }
+    return condition;
+}
 } // namespace
 
 std::string WordsForQuestion(const AuthoringNames& names, const GameplayTagRegistry* tags, const SelectionQuestion& question)
@@ -55,4 +96,13 @@ std::string WordsForQuestion(const AuthoringNames& names, const GameplayTagRegis
     }
     const JsonValue given(std::move(arguments));
     return WordsForQuery(AuthoredWording{ .Names = names }, question.Query, &given);
+}
+
+std::string WordsForRules(const AuthoringNames& names, const JsonValue* rules)
+{
+    JsonValue::Array conditions;
+    for (const JsonValue& rule : JsonElementsOf(rules))
+        conditions.push_back(AsCondition(names, rule));
+    const JsonValue all(std::move(conditions));
+    return WordsForConditions(AuthoredWording{ .Names = names }, &all);
 }
