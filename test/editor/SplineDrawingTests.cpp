@@ -277,6 +277,19 @@ TEST_F(SplineDrawingTest, AnUndoBetweenThePressAndTheFirstMoveEndsTheDrag)
     ExpectPoint(2, Vec3d(4, 0, 4));
 }
 
+TEST_F(SplineDrawingTest, APressAloneLeavesWhatIsStagedAndAMoveEndsIt)
+{
+    DrawCorner();
+    bool staged = true;
+    Commands.OpenPendingEdit([&] { staged = false; });
+    Click(Vec3d(4, 0, 4));
+    EXPECT_TRUE(staged);
+    EXPECT_TRUE(Commands.HasPendingEdit());
+    Drag(Vec3d(4, 0, 4), Vec3d(7, 0, 4));
+    EXPECT_FALSE(staged);
+    ExpectPoint(2, Vec3d(7, 0, 4));
+}
+
 TEST_F(SplineDrawingTest, OneDeletedWhileItsPointIsHeldComesBackAsItWas)
 {
     DrawCorner();

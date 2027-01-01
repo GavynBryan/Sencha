@@ -123,7 +123,7 @@ PointEditTarget GripTarget(const EditorComponentContext& context, const SplineFo
                             .Remove = {} };
     if (grip.Part == SplineGripPart::Point)
         target.Remove = [context, knot = grip.Knot] {
-            // The button was held since this was offered, and an undo may have taken the point.
+            // The button was held since this was offered.
             std::optional<SplineForm> now = SplineFormOf(context.Scene.GetRegistry().Components, context.Entity);
             if (!now || knot >= now->Knots.size())
                 return;

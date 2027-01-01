@@ -29,7 +29,9 @@ public:
         , Edited(context.Scene, context.Entity)
         , Write(write)
     {
-        Hold();
+        // What is staged stays so until this shows something: the press may be only a click.
+        if (!Commands.HasPendingEdit())
+            Hold();
     }
     ~EntityValueTransaction() override { Cancel(); }
     EntityValueTransaction(const EntityValueTransaction&) = delete;
@@ -72,7 +74,7 @@ private:
         Undone,
     };
 
-    // From the press on, an undo ends the drag and not what came before it.
+    // While held, an undo ends the drag and not what came before it.
     void Hold()
     {
         Commands.OpenPendingEdit([this] { PutBack(Phase::Undone); });
@@ -98,5 +100,5 @@ private:
     EditorScene& Scene;
     EntityByIdentity Edited;
     WriteFn Write;
-    Phase Now = Phase::Held;
+    Phase Now = Phase::LetGo;
 };

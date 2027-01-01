@@ -222,7 +222,7 @@ private:
     [[nodiscard]] std::vector<std::shared_ptr<const PendingEditHooks>> LivePendingEdits();
 
     [[nodiscard]] bool HasPendingEdit() const;
-    // Ends a drag and any staged preview; a tool keeps what it is part way through.
+    // Ends a drag, with what its tool was making, and any staged preview.
     void CancelPreviews();
 
 public:

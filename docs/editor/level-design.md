@@ -508,9 +508,10 @@ and Escape puts it back.
   on its point is gone, and that side runs straight.
 - **Ctrl and a click** removes a point.
 - The knob standing on a point rolls the curve there, on past a whole turn. It shows
-  in a view that looks along the curve, while the points can be dragged.
+  in a view that looks along the curve, while the points can be dragged. On one stretched more one way than
+  another it stands at the number of degrees, and the curve leans by more or less.
 
-The arrow halfway along says which way it goes. Click its line with Select to pick it; one with a single point shows an icon instead. A locked one is left alone. The sheet has the same values as numbers.
+The arrow halfway along says which way it goes. Click its line with Select to pick it; one with a single point shows an icon instead. A locked one is not drawn on or dragged. The sheet has the same values as numbers.
 A spline that passes through a portal is warned of, as what follows it does not.
 
 ## Workflows
