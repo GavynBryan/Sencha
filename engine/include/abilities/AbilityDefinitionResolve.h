@@ -30,6 +30,9 @@ struct AbilityResolveEnvironment
 // Whether `port` is past the openings of links already and `argument` a place that its operation takes past them itself.
 [[nodiscard]] bool WouldPassOpeningsTwice(AbilityPort port, const DataFieldSchema& argument);
 
+// Whether a local of that type can keep what a query answers as `result`. Any number does for a number.
+[[nodiscard]] bool CanHoldAbilityAnswer(AbilityLocalType local, const DataFieldSchema& result);
+
 // The definition `declaration` means in this World: every name resolved, every
 // operation's arguments checked against its contract, and the guards an argument's
 // declared recipient needs. `name` prefixes binding keys. True when nothing is an

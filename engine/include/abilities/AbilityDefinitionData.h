@@ -4,6 +4,7 @@
 #include <assets/data/DataAssetTypeRegistry.h>
 #include <core/metadata/DataSchema.h>
 
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,6 +22,11 @@ void RegisterAbilityDefinitionData(DataAssetTypeRegistry& types, DataSchemaRegis
                                              AbilityDeclaration& out,
                                              std::vector<AssetRef>& dependencies,
                                              std::vector<AbilityDiagnostic>& diagnostics);
+
+// The members an op of `kind` may have in a file; any other is refused.
+[[nodiscard]] std::span<const std::string_view> AbilityOpMembers(AbilityOpKind kind);
+// Whether a commit can pay a cost group paid then and so often, in a phase's pulse or outside one.
+[[nodiscard]] bool CanCommitPay(AbilityCostTiming timing, AbilityCostRepeat repeat, bool inPulse);
 
 // Where an ability document declares its parameter `index`.
 [[nodiscard]] std::string AbilityParameterPath(std::size_t index);

@@ -1317,7 +1317,8 @@ TEST_F(AbilityReplication, WhatIsShownAtAHitFallsTheWayTheTraceSaysAndAsTheActor
 {
     constexpr std::string_view kImpacts = R"({
         "input_default": { "action": "Input.PrimaryFire" },
-        "locals": [ { "key": "l_hit", "type": "hit" }, { "key": "l_struck", "type": "vec3" } ],
+        "locals": [ { "key": "l_hit", "type": "hit" }, { "key": "l_struck", "type": "vec3" },
+                    { "key": "l_up", "type": "vec3" } ],
         "phases": [ { "key": "p_fire", "enter": [
             { "key": "o_trace", "op": "query", "query": "test.trace", "into": "l_hit" },
             { "key": "o_copy", "op": "set", "local": "l_struck", "when": { "key": "w_copy", "hit": "l_hit" },
@@ -1326,8 +1327,9 @@ TEST_F(AbilityReplication, WhatIsShownAtAHitFallsTheWayTheTraceSaysAndAsTheActor
               "at": { "local": "l_hit" } },
             { "key": "o_point", "op": "cue", "cue": "cue.impact", "when": { "key": "w_point", "hit": "l_hit" },
               "at": { "local": "l_hit", "field": "point" } },
-            { "key": "o_up", "op": "cue", "cue": "cue.muzzle", "when": { "key": "w_up", "hit": "l_hit" },
-              "at": { "local": "l_hit", "field": "up" } },
+            { "key": "o_keep_up", "op": "set", "local": "l_up", "when": { "key": "w_up", "hit": "l_hit" },
+              "from": { "local": "l_hit", "field": "up" } },
+            { "key": "o_up", "op": "cue", "cue": "cue.muzzle", "at": { "local": "l_up" } },
             { "key": "o_copied", "op": "cue", "cue": "cue.impact", "at": { "local": "l_struck" } } ],
           "while": { "every": 1, "ops": [
             { "key": "o_pulse", "op": "cue", "cue": "cue.impact", "when": { "key": "w_pulse", "hit": "l_hit" },

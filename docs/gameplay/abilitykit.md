@@ -387,6 +387,10 @@ An ability is content: an `ability.definition` data asset
   that ignores nobody has nobody holding its origin and answers none. A game's
   query that fills a hit may answer an `up` too (a `vector3`). For one that does not, and at any other place, what a cue shows
   falls as the actor does.
+- **Where a cue is.** A cue's `at` is a place: `aim.origin`, `aim.start`, a `vec3` local, a hit's `point`, or a constant.
+  It may be a whole hit, which gives the cue the hit's normal and entity too. A direction (`aim.direction`, a hit's
+  `normal` or `up`) is refused (`local_type`). Without an `at` or `targets` a cue has only its actor: its `point` is
+  (0, 0, 0), so what presents it goes by `actor`.
 - **A cue at each of a list.** A `cue` with `targets`, an `entities` local, is given once for each entity in it, and its
   `when` is asked of each:
 
