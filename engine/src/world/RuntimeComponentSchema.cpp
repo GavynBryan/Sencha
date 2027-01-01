@@ -150,6 +150,7 @@ void RegisterEngineRelocation(World& world)
     RegisterCameraRelocation(world);
     RegisterLogicRelocation(world);
     RegisterPerceptionRelocation(world);
+    RegisterSplineRelocation(world);
     RegisterProjectileRelocation(world);
     RegisterContactLineRelocation(world);
 }

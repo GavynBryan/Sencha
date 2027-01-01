@@ -245,14 +245,15 @@ std::string ReferenceText(const RuntimeField& field, const std::byte* component)
     return target.IsValid() ? PersistentEntityIdToString(target) : std::string{};
 }
 
-bool WriteReference(WorldDocument& world, const RuntimeField& leaf, std::string_view value, std::byte* component)
+bool WriteReference(WorldDocument& world, const EntityReferenceFilter& filter, const RuntimeField& leaf,
+                    std::string_view value, std::byte* component)
 {
     PersistableRef reference;
     if (!value.empty())
     {
         const std::optional<PersistentEntityId> target = PersistentEntityIdFromString(value);
         const std::optional<EntityReferenceSubject> named =
-            target.has_value() ? AdmittedEntityReference(world, {}, *target) : std::nullopt;
+            target.has_value() ? AdmittedEntityReference(world, filter, *target) : std::nullopt;
         if (!named.has_value())
             return false;
         reference = ReferenceKeptIn(world.FocusDocument(), *named, *target);
@@ -824,7 +825,7 @@ bool ComponentPropertySource::BeginEdit(std::string_view key)
 bool ComponentPropertySource::Write(const Field& field, std::string_view value, std::byte* component) const
 {
     if (field.Leaf->EntityReference)
-        return WriteReference(WorldDoc, *field.Leaf, value, component);
+        return WriteReference(WorldDoc, FieldReferenceFilter(field), *field.Leaf, value, component);
     World& world = WorldDoc.FocusDocument().GetScene().GetRegistry().Components;
     return WriteValue(world, *field.Leaf, field.Element, value, component);
 }
@@ -1069,10 +1070,22 @@ std::optional<std::string> ComponentPropertySource::ReferenceValue(std::string_v
     return node->Value;
 }
 
+EntityReferenceFilter ComponentPropertySource::FieldReferenceFilter(const Field& field) const
+{
+    const IEditorComponentAdapter* adapter = Adapters.Find(field.Serializer->TypeId());
+    const World& world = std::as_const(WorldDoc.FocusDocument().GetScene().GetRegistry()).Components;
+    const std::vector<EntityId> entities = Entities();
+    const auto holder = std::ranges::find_if(
+        entities, [&](EntityId entity) { return world.HasComponent(entity, field.Component); });
+    if (adapter == nullptr || holder == entities.end())
+        return {};
+    return adapter->ReferenceFilter(InspectorContext(*holder), field.Leaf->Name).value_or(EntityReferenceFilter{});
+}
+
 std::optional<EntityReferenceFilter> ComponentPropertySource::ReferenceFilterOf(std::string_view key) const
 {
     if (const std::optional<Field> field = Resolve(key); field.has_value() && field->Leaf->EntityReference)
-        return EntityReferenceFilter{};
+        return FieldReferenceFilter(*field);
     const AdapterProperty property = AdapterPropertyOf(key);
     if (property.Adapter == nullptr || !property.Holder.IsValid())
         return std::nullopt;

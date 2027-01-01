@@ -1,6 +1,6 @@
 # Splines
 
-Date: 2027-01-01. Status: tickets 1 to 3 are built.
+Date: 2027-01-01. Status: tickets 1 to 4 are built, but for a client's own player on a moving platform (`docs/deferred.md`).
 Scope: curves a designer draws in a level, things laid out along them, and platforms that travel them.
 
 Written with a second reviewer, whose findings and what became of each are at the end.
@@ -63,7 +63,7 @@ would be flung.
 
 **Its distance is kept, not worked out from a start tick.** A save holds no absolute tick, a zone with nobody in it does not
 run, and a switch can stop it anywhere. The host moves it and its pose is sent, as a dynamic body's is; a client shows it a
-little late and its riders are carried there. Kinematic bodies are not sent today, so this is part of ticket 4. A client's zones
+little late and its riders are carried there (`SharedMotion`). A client's zones
 do run gameplay, so the system moves only what is simulated here (`IsSimulatedHere`).
 
 **It is not stopped by what is in its way.** A kinematic body pushes what it meets. One that gives way is ticket 7.
@@ -80,7 +80,8 @@ Each is useful by itself, and adds to the one before without opening it again.
 | 1 | `CubicSpline` | even speed, level, closed, rolled, straight up, no length and kilometres are tested |
 | 2 | The `Spline` component, its store and its scene form ([splines.md](../gameplay/splines.md)) | it survives a cook, a prefab, a save and a zone leaving |
 | 3 | Kyusu: draw, drag, roll, add and remove knots | every edit is undone, snaps to the grid and can be abandoned |
-| 4 | `SplineFollower`, and its pose sent to clients | a platform carries a rider round a bend, alone and in a session of two |
+| 4 | `SplineFollower`, and its pose sent to clients | a platform carries a rider round a bend, alone and in a session of two (the client's own player is 4b) |
+| 4b | A client's own player on moving ground | two programs: riding a lift and a turning platform, a client is corrected by less than a centimetre |
 | 5 | Stops with names, verbs, events and questions | a switch sends a lift to a floor and a graph hears it arrive |
 | 6 | Prefabs repeated along a spline in Kyusu | changing the curve lays them out again in one undo |
 | 7 | A follower that gives way: a dynamic body held to the track by a limited force | a crate under it stops it, and it goes on once the crate is gone |
@@ -94,10 +95,10 @@ A straight lift or a turning door needs none of this: a slider or a hinge with a
 ## Limits
 
 - Knots: no count is fixed. One follower costs one search and a handful of curve evaluations a tick, whatever the length.
-  Measured in ticket 4 with a thousand followers on one spline.
+  A thousand on one spline take 15 ms a tick in a Debug build, on one of 4 knots and on one of 400. No optimised build was measured.
 - A platform that brakes downward harder than gravity leaves its riders in the air. The default acceleration stays below it.
-- A sharp corner turns a follower that faces its way in one tick, which flings its riders. Kyusu warns of one from ticket 4, where
-  it is known what follows the curve; a follower can keep its own facing.
+- A sharp corner turns a follower that faces its way in one tick, which flings its riders. Kyusu warns of one where
+  a follower faces along it; a follower can keep its own facing.
 
 ## What the reviewer said
 
