@@ -764,6 +764,7 @@ do the work and delete the entry.
 
 - **What:** a spline lives in one space, so a track ends at a world link's opening.
 - **Where:** `docs/plans/splines.md`, "In the world".
+- **Consumer:** `SplineFollower`, ticket 4 of that plan.
 - **Trigger:** the first level whose platform or track carries on through an opening.
 
 ## Queries kept per world by hand

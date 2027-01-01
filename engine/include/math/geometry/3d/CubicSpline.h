@@ -14,7 +14,8 @@ struct SplineKnot
     Vec3d Position = Vec3d::Zero();
     Vec3d Arrive = Vec3d::Zero();
     Vec3d Leave = Vec3d::Zero();
-    // Turned about the way it goes, clockwise seen along it. More than a turn between two knots is that many turns.
+    // Turned about the way it goes, clockwise seen along it. More than a turn between two knots is that many turns,
+    // but from the last of a closed one back to the first it turns the shorter way.
     float RollDegrees = 0.0f;
 };
 
@@ -32,29 +33,41 @@ public:
     CubicSpline() = default;
     CubicSpline(std::span<const SplineKnot> knots, bool closed);
 
-    [[nodiscard]] double Length() const { return Stations.empty() ? 0.0 : Stations.back().Distance; }
+    [[nodiscard]] double Length() const { return Stretches.empty() ? 0.0 : Stretches.back().End; }
     [[nodiscard]] bool IsClosed() const { return Closed; }
 
-    // Past an end it is that end, and on a closed one it goes round.
+    // Past an end it is that end, and on a closed one it goes round. `distance` is finite.
     [[nodiscard]] SplinePoint At(double distance) const;
-    [[nodiscard]] double DistanceOfKnot(std::size_t knot) const { return KnotDistances[knot]; }
+
+    [[nodiscard]] std::size_t KnotCount() const { return KnotDistances.size(); }
+    [[nodiscard]] double DistanceOfKnot(std::size_t knot) const;
 
 private:
+    // From one knot to the next, where there is any way between them. Angles are in radians.
+    struct Stretch
+    {
+        CubicBezier Curve;
+        double Start = 0.0;
+        double End = 0.0;
+        float Turn = 0.0f; // what brings the up it is carried with to that of its last knot
+        float RollFrom = 0.0f;
+        float RollTo = 0.0f;
+    };
+
     struct Station
     {
         double Distance = 0.0;
         float T = 0.0f;
-        std::uint32_t Segment = 0;
-        Vec3d Up = Vec3d::Up();
+        std::uint32_t Stretch = 0;
+        Vec3d CarriedUp = Vec3d::Up(); // from the stretch's first knot, neither turned nor rolled
     };
 
-    void AddSegment(const CubicBezier& curve);
-    // `rolls` holds each segment's at its start and its end, in degrees.
-    void TurnUps(std::span<const float> rolls);
+    void AddStretch(const CubicBezier& curve, float rollFrom, float rollTo);
+    void CarryUps();
 
-    std::vector<CubicBezier> Segments; // those with any length
-    std::vector<Station> Stations;     // a run for each segment, from its start to its end
+    std::vector<Stretch> Stretches;
+    std::vector<Station> Stations; // the same number for each stretch, from its start to its end
     std::vector<double> KnotDistances;
-    SplinePoint Only; // what a spline of no length is
+    SplinePoint WhenWithoutLength;
     bool Closed = false;
 };

@@ -124,6 +124,60 @@ TEST(CubicSpline, AWholeTurnBetweenTwoKnotsIsTurned)
     EXPECT_GT(screw.At(10.0).Up.Y, 0.999f);
 }
 
+TEST(CubicSpline, AsManyTurnsAsAreAskedForAreTurned)
+{
+    const std::array<SplineKnot, 2> knots{ { {}, { .Position = Vec3d(0, 0, -10), .RollDegrees = 7200.0f } } };
+    const CubicSpline screw(knots, false);
+    double turned = 0.0;
+    for (double at = 0.002; at < screw.Length(); at += 0.002)
+    {
+        const Vec3d before = screw.At(at - 0.002).Up;
+        const Vec3d after = screw.At(at).Up;
+        turned += std::atan2(screw.At(at).Direction.Dot(before.Cross(after)), before.Dot(after));
+    }
+    EXPECT_NEAR(turned * 180.0 / std::numbers::pi, 7200.0, 1.0);
+}
+
+// Whichever way the loop faces, rounding has no say in how it turns.
+TEST(CubicSpline, AVerticalLoopKeepsItsUpToTheInside)
+{
+    for (float yaw = 0.0f; yaw < 3.0f; yaw += 0.1f)
+    {
+        std::vector<SplineKnot> loop = RoundACircle(5.0f);
+        const auto stood = [yaw](const Vec3d& flat) {
+            return Vec3d(flat.Z * std::cos(yaw), -flat.X, flat.Z * std::sin(yaw));
+        };
+        for (SplineKnot& knot : loop)
+            knot = { .Position = stood(knot.Position), .Arrive = stood(knot.Arrive), .Leave = stood(knot.Leave) };
+        const CubicSpline spline(loop, true);
+        for (double at = 0.0; at < spline.Length(); at += 0.5)
+        {
+            const SplinePoint point = spline.At(at);
+            ASSERT_GT(point.Up.Dot(-point.Position.Normalized()), 0.99f) << "yaw " << yaw << " at " << at;
+        }
+    }
+}
+
+TEST(CubicSpline, AMetreIsAMetreWhereItsHandlesAreFarTooShort)
+{
+    const std::array<SplineKnot, 2> knots{ { { .Leave = Vec3d(0, 0, -0.01f) },
+                                             { .Position = Vec3d(0, 0, -1000), .Arrive = Vec3d(0, 0, 0.01f) } } };
+    const CubicSpline line(knots, false);
+    for (const double at : { 0.02, 0.5, 30.0, 500.0, 999.9 })
+        EXPECT_NEAR(-line.At(at).Position.Z, at, 0.002);
+}
+
+TEST(CubicSpline, TwoKnotsOnOnePlaceTurnItThereAtOnce)
+{
+    const std::array<SplineKnot, 4> knots{ { {},
+                                             { .Position = Vec3d(0, 0, -5) },
+                                             { .Position = Vec3d(0, 0, -5), .RollDegrees = 90.0f },
+                                             { .Position = Vec3d(0, 0, -10), .RollDegrees = 90.0f } } };
+    const CubicSpline line(knots, false);
+    EXPECT_GT(line.At(4.99).Up.Y, 0.999f);
+    EXPECT_GT(line.At(5.01).Up.X, 0.999f);
+}
+
 TEST(CubicSpline, GoingStraightUpItKeepsTheUpItCameWith)
 {
     const std::array<SplineKnot, 3> knots{ { { .Position = Vec3d(0, 0, 0), .Leave = Vec3d(0, 0, -5) },
