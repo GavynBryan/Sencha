@@ -5228,6 +5228,14 @@ participants too. A game that worked around it by adding an `InputActionSourceRe
 
 ## v305
 
+**Curves are placed in levels.** The `Spline` component (`spline/Spline.h`, "sencha.spline") is new in the engine's set, with
+`SplineStore`, `SplineCurveOf`, `SplineKnotsOf` and `SetSpline`. `SplineKnot` compares for equality, and
+`IsWithinReach` says whether a curve can be made through it. `TypedComponentSerializer` has `HoldsLists`. See `docs/gameplay/splines.md`.
+
+A scene can hold a "Spline". No existing save, wire, scene or cooked form changes.
+
+## v306
+
 **What an ability's values are is said in one place.** `abilities/AbilityValueShape.h` is new: `AbilityPortShape` and
 `AbilityLocalShape` say what each port, local and field of a hit gives, `AbilityShapeField` and `AbilityLocalField` as a
 field, and `CanPlaceAbilityCue` and `CanSetAbilityLocal` what may be done with it. `CanHoldAbilityAnswer`

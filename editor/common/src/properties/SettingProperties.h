@@ -3,6 +3,7 @@
 #include "properties/PropertyNode.h"
 
 #include <core/text/ValueText.h>
+#include <math/Vec.h>
 
 #include <cstddef>
 #include <optional>
@@ -30,10 +31,14 @@
 // Several numbers edited together, written "x, y".
 [[nodiscard]] PropertyNode VectorProperty(std::string key, std::string label, std::span<const double> values,
                                           std::string tooltip = {});
+[[nodiscard]] PropertyNode VectorProperty(std::string key, std::string label, const Vec3d& value,
+                                          std::string tooltip = {});
 
 // Says `first` before what the property's tooltip says already.
 void LeadTooltip(PropertyNode& property, std::string_view first);
 
 [[nodiscard]] std::optional<std::size_t> ParseChoice(std::string_view value, std::span<const std::string_view> options);
+// Three finite numbers.
+[[nodiscard]] std::optional<Vec3d> ParseVec3(std::string_view value);
 // A number as properties write it.
 [[nodiscard]] std::string NumberText(double value);

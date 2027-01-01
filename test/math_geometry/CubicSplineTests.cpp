@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <vector>
 
@@ -238,4 +239,35 @@ TEST(CubicSpline, KilometresAreMeasuredAsFinelyAsMetres)
     constexpr double step = 0.5;
     for (double at = 9000.0; at < 9100.0; at += step)
         ASSERT_NEAR(Vec3d::Distance(ring.At(at + step).Position, ring.At(at).Position), step, 0.005) << at;
+}
+
+TEST(CubicSpline, AtTheEdgeOfItsReachItIsStillMeasuredAndPastItIsRefused)
+{
+    constexpr float kFar = kSplineKnotReach;
+    const std::array<SplineKnot, 3> knots{ SplineKnot{ .Position = Vec3d(-kFar, -kFar, kFar), .Leave = Vec3d(kFar, kFar, kFar) },
+                                           SplineKnot{ .Position = Vec3d(kFar, kFar, -kFar), .Arrive = Vec3d(-kFar, kFar, 0.0f),
+                                                       .Leave = Vec3d(kFar, -kFar, kFar), .RollDegrees = -kFar },
+                                           SplineKnot{ .Position = Vec3d(kFar, kFar, kFar), .RollDegrees = kFar } };
+    for (const SplineKnot& knot : knots)
+        EXPECT_TRUE(IsWithinReach(knot));
+    for (const bool closed : { false, true })
+    {
+        const CubicSpline curve(knots, closed);
+        ASSERT_TRUE(std::isfinite(curve.Length()));
+        for (int step = 0; step <= 100; ++step)
+        {
+            const SplinePoint point = curve.At(curve.Length() * step / 100.0);
+            EXPECT_TRUE(std::isfinite(point.Position.Magnitude()));
+            EXPECT_NEAR(point.Direction.Magnitude(), 1.0f, 1e-3f);
+            EXPECT_NEAR(point.Up.Magnitude(), 1.0f, 1e-3f);
+        }
+    }
+    const float past = std::nextafter(kFar, 2.0f * kFar);
+    for (const float value : { past, -past, std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN() })
+    {
+        EXPECT_FALSE(IsWithinReach({ .Position = Vec3d(0.0f, value, 0.0f) }));
+        EXPECT_FALSE(IsWithinReach({ .Arrive = Vec3d(value, 0.0f, 0.0f) }));
+        EXPECT_FALSE(IsWithinReach({ .Leave = Vec3d(0.0f, 0.0f, value) }));
+        EXPECT_FALSE(IsWithinReach({ .RollDegrees = value }));
+    }
 }
