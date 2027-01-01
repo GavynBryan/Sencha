@@ -71,10 +71,8 @@ void PeerCommandRuntime::Feed(World& world, std::uint64_t tick)
 
     for (auto& [peer, buffer] : Buffers)
     {
-        buffer.SetTargetDepth(Target);
-
         NetCommandRecord record;
-        if (!buffer.Next(record))
+        if (!buffer.Take(tick, record))
             continue;
         Consumed.emplace(peer, record);
 
@@ -107,8 +105,8 @@ void PeerCommandRuntime::Feed(World& world, std::uint64_t tick)
     // Aim goes to the pawn the authority recorded this peer as owning, which is
     // the only thing that decides whose view a command turns. It comes from the
     // record this tick consumed, so a tick is simulated with the aim it was
-    // taken with -- including a starved tick, whose repeated record carries the
-    // last aim the player actually held.
+    // taken with -- including a tick that was filled in, whose record carries
+    // the last aim the player actually held.
     const World& reader = world;
     reader.ForEachComponent<NetOwner>([&](EntityId entity, const NetOwner& owner) {
         const auto it = Consumed.find(PeerId{ owner.Peer });
@@ -204,12 +202,6 @@ void PeerCommandRuntime::Reset()
     LastAckSent = 0;
 }
 
-std::uint64_t PeerCommandRuntime::AckFor(PeerId peer) const
-{
-    const auto it = Buffers.find(peer);
-    return it == Buffers.end() ? 0 : it->second.ConsumedThrough();
-}
-
 NetSnapshotAck PeerCommandRuntime::SnapshotAckFor(PeerId peer) const
 {
     const auto it = Buffers.find(peer);
@@ -232,7 +224,7 @@ void PeerCommandFeedSystem::FixedLogic(FixedLogicContext& ctx)
 void RegisterNetSystems(EngineSchedule& schedule, PeerCommandRuntime& commands,
                         ClientPrediction& prediction,
                         ReplicationInterpolation& interpolation,
-                        const NetTickEstimator& clock)
+                        const NetClientClock& clock)
 {
     schedule.Register<PeerCommandFeedSystem>(commands);
     schedule.Register<ReplicationInterpolationSystem>(interpolation, prediction, clock);

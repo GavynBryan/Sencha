@@ -27,7 +27,7 @@ namespace
             std::filesystem::create_directories(Dir);
             Script = Dir / "app.sh";
             std::ofstream out(Script);
-            out << "#!/bin/sh\ntrap '" << onTerm << "' TERM\n: > ready\n"
+            out << "#!/bin/sh\ntrap '" << onTerm << "' TERM\n: > '" << (Dir / "ready").string() << "'\n"
                 << "while :; do sleep 0.02; done\n";
             out.close();
             std::filesystem::permissions(Script, std::filesystem::perms::owner_all);
@@ -43,7 +43,7 @@ namespace
         bool Launch(PieSession& session) const
         {
             std::string error;
-            if (!session.Launch(Script.string(), "game.so", Dir.string(), {}, &error))
+            if (!session.Launch(Script.string(), {}, &error))
                 return false;
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
             while (!std::filesystem::exists(Dir / "ready"))

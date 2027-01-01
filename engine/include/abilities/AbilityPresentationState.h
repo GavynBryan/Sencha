@@ -7,8 +7,6 @@
 #include <cstdint>
 #include <type_traits>
 
-inline constexpr std::size_t kAbilityGuessedCueMemory = 16;
-
 // Of a record, before a phase of it is presented.
 inline constexpr std::uint8_t kAbilityNoPhasePresented = 0xFF;
 
@@ -38,11 +36,6 @@ struct SENCHA_COMPONENT("sencha.ability_presentation_state") AbilityPresentation
     Shown Departed[kAbilitySlotCapacity] = {};
     std::uint8_t NextDeparted = 0;
     std::uint16_t CueSeen = 0;
-    // The owner's guessed cues: the last serial presented, and the occurrences
-    // (AbilityCueOccurrence) whose authority entries are not presented again.
-    std::uint16_t GuessedCueSeen = 0;
-    std::uint8_t NextGuessed = 0;
-    std::uint64_t Guessed[kAbilityGuessedCueMemory] = {};
     AbilityPresentationFollow Follow = AbilityPresentationFollow::Unseen;
 };
 

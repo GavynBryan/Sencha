@@ -31,3 +31,6 @@ struct ContentRootAssets
 [[nodiscard]] ContentRootAssets ReadContentRoot(const std::filesystem::path& root, std::string& error);
 
 [[nodiscard]] bool IsPackageFile(const std::filesystem::path& root);
+
+// Whether there is a package, or a folder, where the root says. Does not open it.
+[[nodiscard]] bool ContentRootExists(const std::filesystem::path& root);

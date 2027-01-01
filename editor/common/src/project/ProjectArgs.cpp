@@ -1,24 +1,16 @@
 #include "project/ProjectArgs.h"
 
+#include <core/console/CommandLineFlags.h>
+
 #include <cstdlib>
-#include <cstring>
+#include <vector>
 
-std::optional<std::string> ResolveProjectPath(int argc, char** argv)
+std::optional<std::string> TakeProjectPath(int& argc, char** argv)
 {
-    if (argv != nullptr)
-    {
-        for (int i = 1; i + 1 < argc; ++i)
-        {
-            if (argv[i] != nullptr && std::strcmp(argv[i], "--project") == 0 &&
-                argv[i + 1] != nullptr && argv[i + 1][0] != '\0')
-            {
-                return std::string(argv[i + 1]);
-            }
-        }
-    }
-
-    if (const char* env = std::getenv("SENCHA_PROJECT"); env != nullptr && env[0] != '\0')
-        return std::string(env);
-
+    const std::vector<std::string> named = TakeFlagValues(argc, argv, "--project");
+    if (!named.empty() && !named.back().empty())
+        return named.back();
+    if (const char* fromEnvironment = std::getenv("SENCHA_PROJECT"); fromEnvironment != nullptr && *fromEnvironment != '\0')
+        return fromEnvironment;
     return std::nullopt;
 }

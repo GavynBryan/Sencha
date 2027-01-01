@@ -129,6 +129,12 @@ public:
     void SetSimulationTimescale(float scale) { SimulationTimescale = scale < 0.0f ? 0.0f : scale; }
     [[nodiscard]] float GetSimulationTimescale() const { return SimulationTimescale; }
 
+    // Runs this machine's ticks a little faster or slower than real time so that
+    // they keep step with another's (NetClientClock::Pace). Apart from the
+    // timescale, which is the game's and would otherwise have two writers.
+    void SetClockPace(double pace) { ClockPace = pace; }
+    [[nodiscard]] double GetClockPace() const { return ClockPace; }
+
     // Whether simulated time advances at all, which is a different question
     // from how fast it advances when it does.
     //
@@ -187,6 +193,7 @@ private:
     double ResizeSettleSeconds = 0.10;
     Clock::time_point ResizeSettleUntil{};
     float SimulationTimescale = 1.0f;
+    double ClockPace = 1.0;
     bool SimulationSuspended = false;
     bool SwapchainDirty = false;
     bool Minimized = false;

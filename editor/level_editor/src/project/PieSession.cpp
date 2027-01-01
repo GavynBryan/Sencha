@@ -16,11 +16,7 @@ PieSession::~PieSession()
     Stop();
 }
 
-bool PieSession::Launch(const std::string& appPath,
-                        const std::string& gameModulePath,
-                        const std::string& workingDir,
-                        const std::vector<std::string>& startupArgs,
-                        std::string* error)
+bool PieSession::Launch(const std::string& appPath, const std::vector<std::string>& arguments, std::string* error)
 {
     if (IsRunning())
     {
@@ -29,13 +25,8 @@ bool PieSession::Launch(const std::string& appPath,
         return false;
     }
 
-    // Run in the project directory so the game's content roots ("assets",
-    // "assets/.cooked") resolve relative to CWD, exactly as a shipped game does.
-    std::vector<std::string> args{"--game", gameModulePath};
-    args.insert(args.end(), startupArgs.begin(), startupArgs.end());
-
     long pid = -1;
-    if (!SpawnProcess(appPath, args, workingDir, pid, error))
+    if (!SpawnProcess(appPath, arguments, /*workingDir*/ {}, pid, error))
         return false;
 
     ChildPid = pid;

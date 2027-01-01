@@ -13,12 +13,12 @@ Snapshot `97ed48e4` (2026-10-30). Layer: gameplay simulation.
 - What an actor may run, `AbilityGrants` (`engine/include/abilities/AbilityGrants.h:44`), and named starts and cancels, `AbilityRequestQueue` (`engine/include/abilities/AbilityRequestQueue.h:29`).
 - Compiled definitions, `AbilityRegistry` (`engine/include/abilities/AbilityRegistry.h:18`), built from content by `CompileAbilityDeclaration` (`engine/include/abilities/AbilityDefinitionData.h:20`).
 - What operations reach, `AbilityHost` (`engine/include/abilities/AbilitySystem.h:17`): the verb dispatcher, queries and leases.
-- Module dependencies: anim, app, assets, attributes, authored, controller, core, ecs, effects, gameplay_tags, input, math, net, prediction, time, world.
+- Module dependencies: anim, app, assets, attributes, authored, controller, core, ecs, effects, gameplay_tags, input, math, net, prediction, spatial, time, world.
 
 ## 3. Outputs
 
 - `ActiveAbilities` (`engine/include/abilities/ActiveAbilities.h:126`): running and lingering records, consumed by the module's presentation and replication and by the editor's ability preview.
-- `AbilityCueLog` (`engine/include/abilities/AbilityCueLog.h:33`): discrete cues, consumed by `AbilityPresentationSystem`, replication and projectile.
+- `AbilityCueLog` (`engine/include/abilities/AbilityCueLog.h:41`): discrete cues, consumed by `AbilityPresentationSystem`, replication and projectile.
 - `AbilityTrace` (`engine/include/abilities/AbilityTrace.h:70`): why an ability did or did not run, consumed by the editor's ability inspector.
 - Effects and attribute costs, applied through `ApplyEffect` (`engine/include/effects/EffectSystem.h:17`).
 

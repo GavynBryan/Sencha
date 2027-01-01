@@ -169,7 +169,12 @@ ReplicationRuntime::PublishStats ReplicationRuntime::Publish(
         request.OwnerPeer = peer.Value;
         request.Tick = tick;
         request.Sequence = baseline.NextSnapshotSequence();
-        request.CommandAck = commands == nullptr ? 0 : commands->AckFor(peer);
+        const NetPeerCommandBuffer* input = commands == nullptr ? nullptr : commands->Peer(peer);
+        if (input != nullptr)
+        {
+            request.CommandAck = input->RanThrough();
+            request.LeastLead = input->LeastLead();
+        }
         request.StreamedZones = StreamedZones_;
 
         // What this peer has proved it holds, before the difference against it
@@ -832,6 +837,12 @@ void ReplicationRuntime::UnmarkClientEntities(World& world) const
     std::ranges::sort(named, {}, [](const auto& entry) { return entry.first.Value; });
     for (const auto& [id, entity] : named)
         UnmarkReplicated(world, entity);
+}
+
+NetEntityId ReplicationRuntime::NameOf(EntityId entity) const
+{
+    const NetEntityId minted = Identity.TryFind(entity);
+    return minted.IsValid() ? minted : ClientMap.TryFind(entity);
 }
 
 void ReplicationRuntime::Reset(World* world)

@@ -62,7 +62,7 @@ game's call all pass through `Engine::RequestExit`; `app.exit_after_frames` ends
 the loop from the frame driver's exit predicate. A windowed host receiving
 SIGTERM or SIGINT gets SDL's default handlers, which post a quit event that
 arrives as `ExitSource::WindowClose`, so a signal is an ordinary, deferrable
-exit there. A headless host installs its own handlers (`app/main.cpp`), which
+exit there. A headless host installs its own handlers (`RunGameHost`), which
 stop the loop without consulting the exit gate.
 
 Kyusu's Play stop (`PieSession::Stop`) sends SIGTERM, so a stopped session runs

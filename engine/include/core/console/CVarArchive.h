@@ -5,10 +5,10 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
-#include <string_view>
 #include <vector>
 
 class ConsoleRegistry;
+struct EngineAppConfig;
 
 //=============================================================================
 // CVarArchive
@@ -38,15 +38,8 @@ class CVarArchive
 public:
     explicit CVarArchive(std::filesystem::path file);
 
-    // The file an application's settings live in under `root`:
-    // <root>/<slug of appName>/settings.json, the slug folding anything that
-    // is not alphanumeric into single separators. The application's name is
-    // therefore its settings namespace -- renaming a game moves its settings,
-    // and two names that slug alike ("My Game", "my-game") share one file.
-    // That is a consequence of naming by display name, not a uniqueness
-    // guarantee, and it is the caller's to know.
-    [[nodiscard]] static std::filesystem::path FileFor(const std::filesystem::path& root,
-                                                       std::string_view appName);
+    // The file an application's settings live in under `root`, in its own folder there.
+    [[nodiscard]] static std::filesystem::path FileFor(const std::filesystem::path& root, const EngineAppConfig& app);
 
     // Applies what was saved. A missing file is the ordinary first-run case and
     // is not an error.

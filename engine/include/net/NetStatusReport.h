@@ -7,7 +7,7 @@
 
 class ClientPrediction;
 class NetStats;
-class NetTickEstimator;
+class NetClientClock;
 class PeerCommandRuntime;
 class ReplicationInterpolation;
 class ReplicationLayout;
@@ -49,7 +49,7 @@ struct NetStatusSources
     const PeerCommandRuntime* Commands = nullptr;
     const ClientPrediction* Prediction = nullptr;
     const ReplicationInterpolation* Interpolation = nullptr;
-    const NetTickEstimator* Clock = nullptr;
+    const NetClientClock* Clock = nullptr;
     const NetCosmeticRelay* Cosmetics = nullptr;
     const NetLastingFactState* Facts = nullptr;
 };

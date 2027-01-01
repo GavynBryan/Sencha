@@ -1577,12 +1577,14 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 ## Slot tables as replicated lists
 
-- **What:** `ActorTimeLeases`, `AbilityCueLog`, `ActiveAbilities` and
-  `AnimRequestSet` stay fixed slot tables on the wire and in the change store
-  (about 2.7 KB of images per actor carrying all four, computed); grants,
-  equipment, tags and attributes cross as replicated lists.
-- **Where:** `time/ActorTimeLeasesWire.h`, `abilities/AbilityCueLogWire.h`,
-  `abilities/ActiveAbilitiesWire.h`, `anim/AnimRequestWire.h`.
+- **What:** `ActorTimeLeases`, `ActiveAbilities` and
+  `AnimRequestSet` stay fixed slot tables on the wire and in the change store;
+  grants, equipment, tags and attributes cross as replicated lists. The cue log is
+  a list on the wire, but one always as long as its ring, so its image is as large
+  as a table's: about 1.3 KB an actor.
+- **Where:** `time/ActorTimeLeasesWire.h`,
+  `abilities/ActiveAbilitiesWire.h`, `anim/AnimRequestWire.h`, and
+  `ReplicationCodec<AbilityCueLog>` in `abilities/AbilityCueLogWire.h`.
 - **Consumer:** `ActorTimeLeases` first, then the cue log.
 - **Trigger:** the replication bench or a session profile after the port
   showing these images as the largest remaining share of `Update`. After the
@@ -3114,23 +3116,10 @@ described in `docs/navigation/runtime.md`, "Agents".
   had hit another would be shown twice, once at each.
 - **Where:** `AbilityPass::GiveCue` (`engine/src/abilities/AbilityPass.cpp`), `AbilityCueEntry`
   (`engine/include/abilities/AbilityCueLog.h`) and its wire.
-- **What it takes:** a field of its own in the entry for what was struck, which `AbilityCueOccurrence` leaves out, sent as a wire
-  entity (64 bits an entry, only where it is set) and handed to the presentation as its `target` where the entry has none. That
+- **What it takes:** the entry's `Target` is already apart from the `TargetName` that `AbilityCueOccurrence` goes by, but the wire
+  sends one entity for both. It has to say whether the entity is only what was struck, a bit of the entry's words. That
   changes the protocol.
 - **Trigger:** the first cue of a single shot whose presentation is given its `target`, such as a mark that stays on what it struck.
-
-## A cue at each target of a list, in an ability's file
-
-- **What:** the declaration of a cue op takes `targets` and the pass runs it once for each, but an ability's file may not say
-  so: the loader refuses the field on a cue. Two things have to be decided with it. `at` takes a point or a hit, so a cue
-  cannot be placed where the target is. And a pulse keeps one place for each cue, so of several targets only the last
-  would be shown.
-- **Where:** `Reader::Op` and `CheckOp` (`engine/src/abilities/AbilityDefinitionData.cpp`); `AbilityPass::RunOp`,
-  `PlaceOf` and `GivePulseCue`.
-- **Consumer:** an ability that fills an `entities` local from `physics.overlap`, applies an effect to each and shows a
-  spark on each.
-- **Trigger:** the next change to a cue op's fields or to `AbilityPulseCues`, and in any case before an ability that shows a
-  cue on each of several is written.
 
 ## A projectile's crossing time when it stops in the tick
 
@@ -3632,15 +3621,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** P12 of `docs/plans/deployment-packaging.md`, whose tool uses these types with no editor beside it.
 - **Consumer:** that tool.
 
-## The switch in Loss Function's use playground still destroys its gate
-
-- **What:** the gate should rise on a motor, as the graph playground's do. A client sees a destroyed entity go, and
-  does not see one the host moves, so until then it would walk into a doorway it sees as shut.
-- **Where:** `assets/levels/use_playground.sscene` in Loss Function; `prefabs/lift_gate.sscene` there is the gate to
-  place, and `UsePlaygroundSmoke.cpp` and `SaveStationSmoke.cpp` ask whether the old one is gone.
-- **Trigger:** clients follow the bodies the host simulates (Stage 4c of `docs/plans/physics-overhaul.md`).
-- **Consumer:** ticket 8 of `docs/plans/kairo.md`, which this is the rest of.
-
 ## Chunked zstd for streamed blobs
 
 - **What:** a package stores each asset as one zstd frame, so reading any of it decompresses all of it. A sound or a
@@ -3743,3 +3723,12 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Where:** `engine/src/prediction/PawnStateReplay.cpp`, with a history kept as `HeldMotionHistory` keeps what holds a pawn.
 - **Trigger:** PR #501, which changes the clock and the replay this builds on, is merged.
 - **Consumer:** `SplineFollower`, and crates and motor lifts a client follows.
+
+## A main loop that yields to a browser
+
+- **What:** `RunGameHost` runs a game until it ends and then returns. A browser calls a page once for each
+  frame and stops one that does not return.
+- **Where:** `RunGameHost` in `engine/src/app/GameHost.cpp`, and the loop in `FrameDriver::Run`.
+- **Impact:** none on a desktop or a server. A web build could not run.
+- **Trigger:** the web target. Split `Engine::Run` into what comes before the loop, one frame, and what comes
+  after, and have the host hand the frame to the browser.

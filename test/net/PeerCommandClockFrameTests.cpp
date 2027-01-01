@@ -172,7 +172,7 @@ namespace
             LocalTick = GetEngine().TryNet() == nullptr
                             ? 0
                             : GetEngine().TryNet()->LocalTick();
-            HadEstimate = GetEngine().NetClock().HasEstimate();
+            HadEstimate = GetEngine().NetClock().HasJoined();
         }
 
         UdpTransport Transport;
@@ -215,4 +215,64 @@ TEST(PeerCommandClockFrame, CommandsAreStampedOnTheAuthoritysClock)
     // And it asks for a tick still to come. A command that arrives for a tick
     // already simulated is input thrown away, every time.
     EXPECT_GT(game.Ticks.back(), game.LocalTick);
+}
+
+namespace
+{
+    struct TickCountingSystem
+    {
+        Engine* Owner = nullptr;
+        int Ticks = 0;
+        int Frames = 0;
+
+        void FixedLogic(FixedLogicContext&) { ++Ticks; }
+        void FrameUpdate(FrameUpdateContext&)
+        {
+            if (++Frames > 2000 || Ticks >= 5)
+                Owner->RequestExit();
+        }
+    };
+
+    // Waiting for an authority that stalled, when the session with it is over.
+    class AbandonedWhileWaitingGame final : public Game
+    {
+    public:
+        void OnConfigure(GameConfigureContext& ctx) override
+        {
+            ctx.Config.Window.GraphicsApi = WindowGraphicsApi::None;
+            ctx.Config.Debug.ConsoleLogging = false;
+            ctx.Config.Runtime.TargetFps = 2000.0;
+        }
+
+        void OnStart(GameStartupContext&) override
+        {
+            NetClientClock& clock = GetEngine().NetClock();
+            clock.Join(kAuthorityEpoch, 0, 0, 1.0 / 60.0);
+            clock.Steer(100, kAuthorityEpoch, 0);
+            PaceWhileWaiting = clock.Pace();
+        }
+
+        void OnRegisterSystems(SystemRegisterContext& ctx) override
+        {
+            Counting = &ctx.Schedule.Register<TickCountingSystem>();
+            Counting->Owner = &GetEngine();
+        }
+
+        void OnShutdown(GameShutdownContext&) override { Ticks = Counting->Ticks; }
+
+        TickCountingSystem* Counting = nullptr;
+        double PaceWhileWaiting = 1.0;
+        int Ticks = 0;
+    };
+}
+
+TEST(PeerCommandClockFrame, AGameWhoseSessionEndedWhileItWaitedGoesOn)
+{
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    Application app(0, nullptr);
+    AbandonedWhileWaitingGame game;
+    ASSERT_EQ(app.Run(game), 0);
+
+    ASSERT_DOUBLE_EQ(game.PaceWhileWaiting, 0.0);
+    EXPECT_GE(game.Ticks, 5);
 }

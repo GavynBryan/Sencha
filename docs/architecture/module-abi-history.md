@@ -5194,15 +5194,61 @@ was no. `AttributeFraction` is gone; it is `AttributeQueries::Fraction`.
 
 No save, wire, scene or cooked format changes. A sound's authored form changes as above.
 
+## v303
+
+**A cue can be given at each of several.** A `cue` op takes `targets` in an ability's file, and is given at each entity of
+the list ([abilitykit.md](../gameplay/abilitykit.md), "A cue at each of a list"). In a pulse as well such a cue goes to the
+actor's `AbilityCueLog` and is none of `AbilityRecord::PulseCues`. The op lists of an `AbilityPhase` are each an
+`AbilityOpSequence`, which says whether it gives such cues.
+
+`kAbilityCueLogCapacity` is 16 where it was 8. `AbilityCueEntry` gains `TargetName`, the target's `NetEntityId`, by which
+`AbilityCueOccurrence` matches a guess; `Target` is set for one that is not replicated too. What an owner has shown of its
+guesses moves from `AbilityPresentationState` to `AbilityPredictedCues`, and is 64 occurrences where it was 16.
+`AbilityHost` gains `NameOnTheWire`, which `ReplicationRuntime::NameOf` answers for the engine. `SightTargetPointOf`
+(`spatial/sight/SightPlacement.h`) is new: the point of an entity that whoever looks for it aims at.
+
+Formats: the net protocol goes to 31 and the replication table hash moves, since the cue log is sent as one list of its
+entries. No save, scene or cooked format changes, and an ability's file as it was reads the same.
+
 ## v304
+
+**A client's input runs on the tick it names.** `NetPeerCommandBuffer` is no longer a queue: `Take(tick)` replaces `Next`,
+`RanThrough` `ConsumedThrough`, and `LeastLead`, `FilledTicks` and `LateRecords` say how the input arrives. Its depth target,
+and `PeerCommandRuntime`'s, are gone, and so is `AckFor`. `NetClientClock` replaces `NetTickEstimator`: ticks are commanded one
+by one, and `Pace` keeps them early enough through `RuntimeFrameLoop::SetClockPace`. `HasJoined` replaces `HasEstimate`.
+`AuthorityTickOf` on a client is the newest authority tick it has heard of, without the flight time it used to add, so what
+animates of others starts with the snapshot that brought it. `ClientPrediction` counts the corrections over a centimetre and
+keeps the worst. `net.command_slack` is how many ticks early a client's input should come, at most eight. The network protocol
+is version 32. No save, scene or cooked format changes. A game that uses only `RegisterNetSystems` changes nothing.
+
+**A client's pawn reads this machine's devices.** Since 2026-09-06 it had no input source, so a client simulated its own pawn
+without its player's input. `SessionParticipantProjection` gives it one as the client takes control and takes it back
+(`ReleaseClientControl`). `AssignInputSource` and `ReleaseInputSource` (`input/InputActionSource.h`) are what does it, for
+participants too. A game that worked around it by adding an `InputActionSourceRef` to its pawn on a client can stop.
+
+## v305
 
 **Curves are placed in levels.** The `Spline` component (`spline/Spline.h`, "sencha.spline") is new in the engine's set, with
 `SplineStore`, `SplineCurveOf`, `SplineKnotsOf` and `SetSpline`. `SplineKnot` compares for equality, and
 `IsWithinReach` says whether a curve can be made through it. `TypedComponentSerializer` has `HoldsLists`. See `docs/gameplay/splines.md`.
 
-**Things travel them.** The `SplineFollower` component (`spline/SplineFollower.h`, "sencha.spline_follower") moves its entity along
+A scene can hold a "Spline". No existing save, wire, scene or cooked form changes.
+
+## v306
+
+A host is told what it runs (docs/gameplay/launch.md). `RunGameHost` and `ConfigureGameHost` take a
+`LaunchDescriptor`, and what the launch says comes after the game's `OnConfigure`: a game can no longer choose its
+content roots, or open a window in a headless process. `EngineRuntimeConfig::ContentRoots` is empty by default where it
+was `assets` in the working directory. `EngineAppConfig` gains `Id`, `Version` and `Build`, and `ApplicationFolderName`
+names the folder settings, saves and logs go in. An empty `EngineWindowConfig::Title`, now the default, takes the
+application's name. `CVarArchive::FileFor` and `DebugWindowFile` take the application instead of its name.
+`Application::Run` no longer takes a `beforeRun`. `app` needs `--game` and `--content-root`, or a `launch.json` beside it.
+
+## v308
+
+**Things travel splines.** The `SplineFollower` component (`spline/SplineFollower.h`, "sencha.spline_follower") moves its entity along
 a spline, by `SplineFollowSystem` and the travel maths in `spline/SplineTravel.h`. The host sends its pose: `SharedBodies` is
 `SharedMotion` (`app/SharedMotion.h`). A character stays on ground that rises as fast as it does, where one on a platform that
 climbed and tilted fell off.
 
-A scene can hold a "Spline" and a "SplineFollower". No existing save, wire, scene or cooked form changes.
+A scene can hold a "SplineFollower". No existing save, wire, scene or cooked form changes.

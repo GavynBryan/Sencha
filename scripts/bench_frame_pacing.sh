@@ -3,8 +3,7 @@
 # capture per cell, then reduces them with frame_pacing_stats.py.
 #
 # Each cell is a present mode x window size x frame-rate limit x adapter, run
-# `runs` times. A cell launches the host from the project directory exactly as
-# the editor's Play does (--game <module> +map <map>), with saved settings
+# `runs` times. A cell launches the host as the editor's Play does, with saved settings
 # ignored so the cell, not a previous session, decides the window and limits.
 # Pacing depends on everything else the machine is doing, so every run records
 # the load average and the number of running compilers beside its capture, and
@@ -19,7 +18,7 @@
 #
 #   bin-dir      holds app, game.so and libsencha_engine.so (a build tree's
 #                copies, so a measured build cannot change under the run)
-#   project-dir  the game project; its cooked content must exist
+#   project-dir  the game project; its assets/ must be cooked
 #
 # Matrix axes (space-separated environment lists):
 #   SENCHA_BENCH_MODES   present modes            default "FIFO IMMEDIATE"
@@ -83,18 +82,16 @@ for run in $(seq 1 "$runs"); do
     wait_for_quiet
     before_load=$(load1); before_cc=$(compilers)
     status=0
-    (
-        cd "$project"
-        env SENCHA_PRESENT_MODE="$mode" SENCHA_VALIDATION="${SENCHA_VALIDATION:-0}" \
-            "${size_env[@]}" "${device_env[@]}" LD_LIBRARY_PATH="$bin" \
-            timeout "$run_timeout" "$bin/app" --game "$bin/game.so" --settings none --logs none \
-            +set app.exit_after_frames "$frames" \
-            +set r.target_fps "$limit" \
-            "${window[@]}" "${extra_args[@]}" \
-            +set render.profile.mode capture \
-            +set render.capture.output "$out/$name.json" \
-            +map "$map" >"$out/$name.log" 2>&1
-    ) || status=$?
+    env SENCHA_PRESENT_MODE="$mode" SENCHA_VALIDATION="${SENCHA_VALIDATION:-0}" \
+        "${size_env[@]}" "${device_env[@]}" LD_LIBRARY_PATH="$bin" \
+        timeout "$run_timeout" "$bin/app" --game "$bin/game.so" --content-root "$project/assets" \
+        --settings none --logs none \
+        +set app.exit_after_frames "$frames" \
+        +set r.target_fps "$limit" \
+        "${window[@]}" "${extra_args[@]}" \
+        +set render.profile.mode capture \
+        +set render.capture.output "$out/$name.json" \
+        +map "$map" >"$out/$name.log" 2>&1 || status=$?
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name.json" "$mode" "$size" "$limit" "$device" "$run" \
         "$before_load" "$before_cc" "$(load1)" "$(compilers)" "$status" >>"$manifest"
     echo "  $name exit=$status load=$before_load->$(load1)"

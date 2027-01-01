@@ -27,7 +27,6 @@
 
 namespace
 {
-constexpr std::string_view kAuthoredRoot = "assets";
 constexpr std::string_view kInputProfilePath =
     "asset://data/input_default.sdata";
 } // namespace

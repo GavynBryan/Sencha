@@ -37,7 +37,7 @@ struct WorkspaceKind;
 class KyusuApp : public Game
 {
 public:
-    // projectPath is the resolved .senchaproj path (ResolveProjectPath), if any.
+    // projectPath is the resolved .senchaproj path (TakeProjectPath), if any.
     explicit KyusuApp(std::optional<std::string> projectPath);
     ~KyusuApp() override;
 

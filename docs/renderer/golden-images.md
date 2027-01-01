@@ -113,25 +113,42 @@ shift gives it 2.2% at 10 km and 5.9% at 50 km. The run prints the shadowed, uns
 darkening comparisons at each distance. Why the twins exist:
 [shadows.md](shadows.md#far-from-the-origin).
 
+## When the picture is taken
+
+`StillShotSystem` (`test/fixtures/render_host/StillShot.cpp`) counts frames from when the level is
+resident and everything the host adds to it (links, decals, marks, particles, the UI's picture) has
+arrived. It takes the picture at frame 150 of that count and ends the run at frame 300. The particle
+figure is emitted at frame 30 of the same count, so the two are always as many frames apart; a frame's
+length still varies, so its particles must hold still. A slow disk therefore delays the picture and does
+not change it. `render_host.camera.scripted` is the exception: its orbit counts from the start of the
+process, for benches, so its view of the scene moves with the delay.
+
+No level named, a level that does not exist or a scene that fails to load ends the run without a
+picture. Anything else that never arrives, such as a missing particle effect or a world's zone that
+fails to load, leaves the run waiting: the test stops it after 120 seconds, and a run by hand can be
+bounded with `app.exit_after_frames`. In a partitioned world only the zone in focus is waited for.
+
+The pictures of Kyusu (`CheckEditorCapture`) are taken at a frame counted from the start of the process.
+
 ## Capturing a frame by hand
 
-The same mechanism, driven from the console:
+In the render host, which waits for the scene and then exits:
+
+```sh
+SENCHA_PRESENT_MODE=IMMEDIATE build/app/app --game build/test/fixtures/render_host/game.so \
+  --content-root test/fixtures/content/assets \
+  +map levels/shadow_probe.level \
+  +set render_host.still /tmp/frame.png
+```
+
+In any other host, from the console:
 
 ```
 render.screenshot <path.png> [frame]
 ```
 
-With a frame number it waits until the renderer has drawn that many. The first
-frames of a run are a window appearing, a swapchain being recreated, and assets
-still arriving, so an unattended capture should name a frame the scene has
-settled by. From a command line:
-
-```sh
-cd test/fixtures/content && SENCHA_PRESENT_MODE=IMMEDIATE ../../../build/test/fixtures/render_host/app \
-  +map levels/shadow_probe.level \
-  +render.screenshot /tmp/frame.png 150 \
-  +set app.exit_after_frames 300
-```
+With a frame number it waits until the renderer has drawn that many since the process started. It does
+not wait for the level, so an unattended capture should name a frame well after the level arrives.
 
 Capture is unavailable when the surface does not offer `TRANSFER_SRC` usage on
 its swapchain images; the command says so rather than failing quietly.

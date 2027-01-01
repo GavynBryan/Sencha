@@ -12,8 +12,10 @@
 #include <gameplay_tags/GameplayTagOverflow.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <net/NetReplicationComponents.h>
+#include <spatial/sight/SightPlacement.h>
 #include <time/ActorTimeSystem.h>
 #include <world/GravityFrame.h>
+#include <world/transform/DerivedTransform.h>
 
 #include <algorithm>
 #include <cassert>
@@ -79,10 +81,10 @@ AbilityPass::AbilityPass(World& world, AbilityPassBuffers& buffers, const Abilit
     , CostRowArguments(buffers.CostRowArguments)
     , CostBatches(buffers.CostBatches)
     , CostTranslating(buffers.CostTranslating)
-    , Emitted(buffers.Emitted)
+    , CueCounts(buffers.CueCounts)
     , StartTags(buffers.StartTags)
 {
-    Emitted.clear();
+    CueCounts.Clear();
 }
 
 AbilityInputs AbilityPass::InputsOf(const AbilityActor& actor, std::size_t slot,
@@ -111,23 +113,6 @@ bool AbilityPass::AllHold(const AbilityActor& actor, std::size_t slot, const Abi
         Evaluator.FirstUnmet(definition.Conditions, conditions, Reading(inputs));
     failing = unmet.value_or(failing);
     return !unmet;
-}
-
-std::uint8_t AbilityPass::NextCueOrdinal(EntityId actor, std::uint64_t activation, std::uint16_t op, EntityId target)
-{
-    const auto same = [&](const AbilityCueEmission& emitted) {
-        return emitted.Actor == actor && emitted.Activation == activation && emitted.Op == op
-            && emitted.Target == target;
-    };
-    auto found = std::ranges::find_if(Emitted, same);
-    if (found == Emitted.end())
-    {
-        Emitted.push_back({ .Actor = actor, .Activation = activation, .Op = op, .Target = target });
-        found = Emitted.end() - 1;
-    }
-    const std::uint8_t ordinal = found->Count;
-    found->Count = static_cast<std::uint8_t>(std::min<int>(ordinal + 1, 0xFF));
-    return ordinal;
 }
 
 const AbilityDefinition* AbilityPass::DefinitionOf(const AbilityRecord& record) const
@@ -373,7 +358,6 @@ void AbilityPass::ReleaseLeases(const AbilityActor& actor, std::size_t slot)
 void AbilityPass::Pulse(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition)
 {
     const AbilityPhase& phase = definition.Phases[actor.Record(slot).Phase];
-    GivenInThisPulse = 0;
     if (!RunOps(actor, slot, definition, phase.PulseOps))
         return;
     AbilityRecord& record = actor.Record(slot);
@@ -390,7 +374,7 @@ bool AbilityPass::HoldsCompleted(const AbilityActor& actor, std::size_t slot)
     const AbilityDefinition* definition = DefinitionOf(record);
     if (definition == nullptr)
         return false;
-    const std::vector<std::uint16_t>& phaseHolds = definition->Phases[record.Phase].Hold;
+    const AbilityOpSequence& phaseHolds = definition->Phases[record.Phase].Hold;
     bool completing = false;
     const LeaseKeys keys = AbilityLeaseKeys(actor.Entity, record);
     for (const HeldLease& held : Host.Verbs->LeasesUnder(keys))
@@ -502,8 +486,10 @@ AbilityCuePlace AbilityPass::PlaceOf(const AbilityActor& actor, std::size_t slot
 }
 
 bool AbilityPass::RunOps(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
-                         const std::vector<std::uint16_t>& ops)
+                         const AbilityOpSequence& ops)
 {
+    NotesCueTargets = ops.GivesCuesAtTargets;
+    NoteCueTargets(actor, slot);
     for (const std::uint16_t op : ops)
         if (!RunOp(actor, slot, definition, op) || !Live(actor, slot))
             return false;
@@ -535,7 +521,8 @@ bool AbilityPass::RunOp(const AbilityActor& actor, std::size_t slot, const Abili
     for (std::uint8_t i = 0; i < count; ++i)
     {
         Target = targets[i];
-        const bool stale = !Entities.IsAlive(Target);
+        const bool placeIsKept = op.Kind == AbilityOpKind::Cue && NotedCueTarget(Target) != nullptr;
+        const bool stale = !Entities.IsAlive(Target) && !placeIsKept;
         if (stale || (op.When != kAbilityNoCondition && !Passes(actor, slot, definition, op.When)))
         {
             Trace({ .Actor = actor.Entity, .Key = key, .Event = AbilityTraceEvent::Skipped,
@@ -578,21 +565,67 @@ VerbAnswer AbilityPass::AcquireHold(const AbilityActor& actor, std::size_t slot,
 Vec3d AbilityPass::GiveCue(const AbilityActor& actor, std::size_t slot, const AbilityOp& op,
                            const AbilityInputs& inputs, std::uint16_t index)
 {
-    const AbilityCuePlace place = PlaceOf(actor, slot, op, inputs);
     AbilityRecord& running = actor.Record(slot);
+    if (op.Targets != kAbilityNoLocal)
+    {
+        const AbilityCueTarget* const noted = NotedCueTarget(Target);
+        assert((Entities.IsAlive(Target) || noted != nullptr) && "RunOp skips a target that was gone before it was noted");
+        const AbilityCueTarget target = Entities.IsAlive(Target) ? CueTargetOf(Target) : *noted;
+        const AbilityCuePlace place = op.At ? PlaceOf(actor, slot, op, inputs) : target.Place;
+        LogCue(actor, running, index, op.Cue, place, target);
+        return place.Point;
+    }
+    const AbilityCuePlace place = PlaceOf(actor, slot, op, inputs);
     if (op.PulseCue != kAbilityNoPulseCue)
         GivePulseCue(running, op, place);
-    else if (AbilityCueLog* log = Predicting ? &Entities.TryGet<AbilityPredictedCues>(actor.Entity)->Log
-                                             : Entities.TryGet<AbilityCueLog>(actor.Entity))
-    {
-        // A guess is matched with the authority's entry by its target, which arrives only if it has a name on the wire.
-        const EntityId target = IsReplicated(Entities, Target) ? Target : EntityId{};
-        (void)AppendAbilityCue(*log, place.GravityFrame,
-                               { .Cue = op.Cue, .Activation = running.Identity, .Op = index, .Tick = Now.TickIndex,
-                                 .Point = place.Point, .Normal = place.Normal, .Target = target,
-                                 .Ordinal = NextCueOrdinal(actor.Entity, running.Identity, index, target) });
-    }
+    else
+        LogCue(actor, running, index, op.Cue, place, {});
     return place.Point;
+}
+
+void AbilityPass::LogCue(const AbilityActor& actor, const AbilityRecord& record, std::uint16_t op, GameplayTagId cue,
+                         const AbilityCuePlace& place, const AbilityCueTarget& target)
+{
+    AbilityCueLog* const log = Predicting ? &Entities.TryGet<AbilityPredictedCues>(actor.Entity)->Log
+                                          : Entities.TryGet<AbilityCueLog>(actor.Entity);
+    if (log == nullptr)
+        return;
+    // Those with no name on another machine cannot be told apart there, so they are counted together.
+    const EntityId counted = target.IsReplicated ? target.Place.Target : EntityId{};
+    (void)AppendAbilityCue(*log, place.GravityFrame,
+                           { .Cue = cue, .Activation = record.Identity, .Op = op, .Tick = Now.TickIndex,
+                             .Point = place.Point, .Normal = place.Normal, .Target = target.Place.Target,
+                             .TargetName = target.Name,
+                             .Ordinal = CueCounts.CountOneMore(
+                                 { .Actor = actor.Entity, .Activation = record.Identity, .Target = counted, .Op = op }) });
+}
+
+AbilityCueTarget AbilityPass::CueTargetOf(EntityId entity) const
+{
+    const Vec3d point =
+        SightTargetPointOf(Entities, entity).value_or(ComposeWorldTransform(Entities, entity).Position);
+    return { .Place = { .Point = point, .Target = entity,
+                        .GravityFrame = GravityFrameForEffect(GravityFrameOfRoot(Entities, entity)) },
+             .Name = Host.NameOnTheWire ? Host.NameOnTheWire(entity) : 0,
+             .IsReplicated = ::IsReplicated(Entities, entity) };
+}
+
+void AbilityPass::NoteCueTargets(const AbilityActor& actor, std::size_t slot)
+{
+    if (!NotesCueTargets)
+        return;
+    const AbilityRecordLocals& locals = actor.Locals(slot);
+    Noted.fill({});
+    for (std::size_t i = 0; i < locals.EntityCount; ++i)
+        if (Entities.IsAlive(locals.Entities[i]))
+            Noted[i] = CueTargetOf(locals.Entities[i]);
+}
+
+const AbilityCueTarget* AbilityPass::NotedCueTarget(EntityId entity) const
+{
+    const auto noted =
+        std::ranges::find(Noted, entity, [](const AbilityCueTarget& target) { return target.Place.Target; });
+    return entity.IsValid() && noted != Noted.end() ? &*noted : nullptr;
 }
 
 void AbilityPass::GivePulseCue(AbilityRecord& record, const AbilityOp& op, const AbilityCuePlace& place)
@@ -608,11 +641,7 @@ void AbilityPass::GivePulseCue(AbilityRecord& record, const AbilityOp& op, const
     given.LatestCue = op.PulseCue;
     AbilityPulseCue& cue = given.Cues[op.PulseCue];
     cue.Place = place;
-    // Once for a pulse, though an op that runs over targets comes here for each.
-    const auto bit = static_cast<std::uint8_t>(1u << op.PulseCue);
-    if ((GivenInThisPulse & bit) == 0)
-        ++cue.Given;
-    GivenInThisPulse |= bit;
+    ++cue.Given;
 }
 
 bool AbilityPass::Operate(const AbilityActor& actor, std::size_t slot, const AbilityDefinition& definition,
@@ -729,6 +758,7 @@ void AbilityPass::Write(const AbilityActor& actor, std::size_t slot, const Abili
                 locals.Entities[locals.EntityCount++] = entity;
         }
         value.Set = true;
+        NoteCueTargets(actor, slot);
         break;
     }
 }

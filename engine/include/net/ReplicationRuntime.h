@@ -382,6 +382,9 @@ public:
         return Identity;
     }
 
+    // What the machines of the session call `entity`, asked on any of them. None before the publish that first tells of it.
+    [[nodiscard]] NetEntityId NameOf(EntityId entity) const;
+
     // What has been published and when each part of it last moved, and how far
     // through that history one peer has been carried. Together these answer why
     // a field has or has not reached a peer, which was previously answerable

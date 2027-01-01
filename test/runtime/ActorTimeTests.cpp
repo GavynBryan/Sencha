@@ -23,6 +23,8 @@
 #include <time/SimClock.h>
 #include <time/TimeComponentRegistration.h>
 #include <world/ComponentRegistrar.h>
+#include <world/SimulationAuthority.h>
+#include <world/SimulationTimeline.h>
 
 #include <gtest/gtest.h>
 
@@ -113,6 +115,28 @@ TEST(ActorTime, ALeaseHoldsFromTheTickAfterItIsTakenThroughTheTickItIsLetGo)
     EXPECT_EQ(ActorScaleAt(leases, 9, {}), Q16(0.5));
     EXPECT_EQ(ActorScaleAt(leases, 10, {}), kActorTimeOne) << "exactly one again, not a rounding of it";
     EXPECT_EQ(ActorScaleAt(leases, 7, {}), Q16(0.5)) << "the ended lease stays history for a replayed tick";
+}
+
+// A lease names the authority's ticks, and a client counts its own.
+TEST(ActorTime, AClientReadsALeaseOnTheTicksItWasTakenFor)
+{
+    TimeWorld client;
+    client.Entities.SetResource(SimulationAuthority{ .Authoritative = false, .TickOffset = 1000 });
+    ASSERT_TRUE(AcquireActorTimeLease(client.Leases(), Holder(1), Q16(0.5), 1005));
+    client.Now = 5;
+    client.Step();
+    EXPECT_EQ(client.Clock().ScaleQ16, kActorTimeOne);
+    client.Step();
+    EXPECT_EQ(client.Clock().ScaleQ16, Q16(0.5));
+
+    // Its own pawn is ahead of what it hears.
+    client.Entities.SetResource(PredictedSimulation{ .Entity = client.Actor, .CommandTickOffset = 1010 });
+    ReleaseActorTimeLeases(client.Leases(), Holder(1), 1015);
+    client.Now = 5;
+    client.Step();
+    EXPECT_EQ(client.Clock().ScaleQ16, Q16(0.5));
+    client.Step();
+    EXPECT_EQ(client.Clock().ScaleQ16, kActorTimeOne);
 }
 
 TEST(ActorTime, TheScaleIsClampedToItsLimits)

@@ -11,6 +11,15 @@
 #include <thread>
 #include <vector>
 
+#include <SDL3/SDL_scancode.h>
+
+#include <app/EngineSchedule.h>
+#include <app/GameContexts.h>
+#include <app/GameModuleRun.h>
+#include <input/InputFrame.h>
+#include <net/ClientPrediction.h>
+#include <world/transform/TransformComponents.h>
+
 #if !defined(_WIN32)
 #include <csignal>
 #include <fcntl.h>
@@ -72,9 +81,7 @@ namespace
         return std::filesystem::temp_directory_path() / name;
     }
 
-    // One `app` process with its output captured. The content root is the
-    // template directory, because content roots resolve against the working
-    // directory exactly as they do for a shipped game.
+    // One `app` process with its output captured.
     class AppProcess
     {
     public:
@@ -82,7 +89,8 @@ namespace
             : LogPath(std::move(logPath))
         {
             std::vector<std::string> argv{
-                TEST_APP_PATH, "--headless", "--logs", "none", "--game", TEST_ARENA_MODULE_PATH
+                TEST_APP_PATH, "--headless", "--logs", "none", "--game", TEST_ARENA_MODULE_PATH,
+                "--content-root", SENCHA_REPO_ROOT "/templates/arena/assets"
             };
             argv.insert(argv.end(), args.begin(), args.end());
 
@@ -103,10 +111,10 @@ namespace
             Pid = ::fork();
             if (Pid == 0)
             {
-                // Child: content root, stdin from the pipe, then output to the
-                // log both ways so a crash message is captured beside the
-                // ordinary logging.
-                if (::chdir(SENCHA_REPO_ROOT "/templates/arena") != 0)
+                // Child: started somewhere unrelated to its content, stdin from
+                // the pipe, then output to the log both ways so a crash message
+                // is captured beside the ordinary logging.
+                if (::chdir("/") != 0)
                     ::_exit(127);
                 ::close(pipeFds[1]);
                 ::dup2(pipeFds[0], STDIN_FILENO);
@@ -494,6 +502,75 @@ TEST_F(HostClientProcess, ADedicatedHostServesTwoClientsAtOnce)
     ExpectCleanStop(host, "the host");
 }
 
+namespace
+{
+    // Holds forward and back in turn, as a player at the keyboard would.
+    struct WalkingPlayer
+    {
+        static constexpr int kSettleTicks = 180;
+        static constexpr int kWalkTicks = 300;
+
+        Engine* Host = nullptr;
+        int Ticks = 0;
+        Vec3d Last = Vec3d::Zero();
+        float Walked = 0.0f;
+        std::uint64_t FeltBefore = 0;
+        std::uint64_t Felt = 0;
+
+        void PreSimulate(PreSimulateContext& ctx)
+        {
+            const bool forward = Ticks / 45 % 2 == 0;
+            ctx.Input.SetButton({ InputControlSource::Key, SDL_SCANCODE_W }, forward);
+            ctx.Input.SetButton({ InputControlSource::Key, SDL_SCANCODE_S }, !forward);
+        }
+
+        void PostFixed(PostFixedContext& ctx)
+        {
+            const ClientPrediction& prediction = Host->Prediction();
+            const World& world = ctx.Entities;
+            if (!world.IsAlive(prediction.Predicted()))
+                return;
+            const Vec3d at = world.TryGet<LocalTransform>(prediction.Predicted())->Value.Position;
+            if (++Ticks <= kSettleTicks)
+                FeltBefore = prediction.FeltResets();
+            else
+                Walked += (at - Last).Magnitude();
+            Last = at;
+            Felt = prediction.FeltResets() - FeltBefore;
+            if (Ticks == kSettleTicks + kWalkTicks)
+                Host->RequestExit();
+        }
+    };
+}
+
+// From the key to the pawn, on a real client of a real host. Each part of that
+// had its tests while no client moved its own pawn at all: the authority moved
+// it, and every snapshot pulled the client along.
+TEST_F(HostClientProcess, AClientMovesItsOwnPlayerAndIsNotCorrected)
+{
+    AppProcess host({ "+map", std::string(kHostMap), "+host", "0" }, TempLogPath("walkhost"));
+    ASSERT_TRUE(host.Started());
+    std::string hostLog;
+    ASSERT_TRUE(host.WaitForLog("hosting on", &hostLog)) << hostLog;
+    std::string port;
+    ASSERT_TRUE(ParseHostPort(hostLog, port)) << hostLog;
+
+    GameModuleRun client({ .Module = TEST_ARENA_MODULE_PATH,
+                           .ContentRoot = SENCHA_REPO_ROOT "/templates/arena/assets",
+                           .Frames = 6000,
+                           .After = { ConsoleCommandLine{ .Args = { "connect", "127.0.0.1:" + port } } } });
+    ASSERT_TRUE(client.Loaded()) << client.Error();
+    WalkingPlayer& player = client.Host().Schedule().Register<WalkingPlayer>();
+    player.Host = &client.Host();
+    EXPECT_EQ(client.Run(), 0);
+
+    EXPECT_EQ(player.Ticks, WalkingPlayer::kSettleTicks + WalkingPlayer::kWalkTicks) << "the client never got a pawn";
+    EXPECT_GT(player.Walked, 5.0f);
+    EXPECT_EQ(player.Felt, 0u) << "worst " << client.Host().Prediction().WorstResetMeters() << " m";
+    client.Shutdown();
+    ExpectCleanStop(host, "the host");
+}
+
 // The account a dedicated host can give of itself. It has no window and no
 // overlay, so this is the only way to ask it anything.
 TEST_F(HostClientProcess, ADedicatedHostAnswersForItselfOverTheConsole)
@@ -516,7 +593,7 @@ TEST_F(HostClientProcess, ADedicatedHostAnswersForItselfOverTheConsole)
     // each peer is costing.
     EXPECT_TRUE(host.WaitForLog("traffic", &hostLog)) << hostLog;
     EXPECT_TRUE(hostLog.find("publish") != std::string::npos) << hostLog;
-    EXPECT_TRUE(hostLog.find("starved") != std::string::npos) << hostLog;
+    EXPECT_TRUE(hostLog.find("filled") != std::string::npos) << hostLog;
 
     ExpectCleanStop(client, "the client");
     ExpectCleanStop(host, "the host");
