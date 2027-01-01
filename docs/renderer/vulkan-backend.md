@@ -14,7 +14,7 @@ window service:
 
 | Policy field | Source | Default |
 |---|---|---|
-| `AppName` | `config.App.Name` | `"Sencha"` |
+| `AppName` | `config.App.Name` | `"Sencha Application"` |
 | `ApiVersion` | fixed | `VK_API_VERSION_1_3` |
 | `EnableValidation` | `config.Graphics.EnableValidation` | `true` in debug builds, `false` in optimized builds (`NDEBUG`) |
 | `ValidateSynchronization` | `config.Graphics.ValidateSynchronization` | `false` |

@@ -69,7 +69,13 @@ std::optional<std::string> DescribeGameModuleAbiMismatch(const GameModuleAbi& m,
 
 LoadedModule GameModuleLoader::Load(const std::filesystem::path& artifact, std::string* error)
 {
-    void* handle = OpenLibrary(artifact.string().c_str());
+    if (artifact.empty())
+    {
+        SetError(error, "No game module was named");
+        return {};
+    }
+    // A bare file name would be looked for on the system's library path.
+    void* handle = OpenLibrary(std::filesystem::absolute(artifact).string().c_str());
     if (!handle)
     {
         SetError(error, "Failed to open game module '" + artifact.string() + "': " + LastError());

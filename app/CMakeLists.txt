@@ -1,17 +1,11 @@
-# The host's own command-line policy, on its own so the tests can link it
-# without linking a main().
-add_library(app_host_arguments STATIC ${CMAKE_CURRENT_SOURCE_DIR}/HostArguments.cpp)
-target_include_directories(app_host_arguments PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-sencha_warnings(app_host_arguments)
+# What the command line asks for, on its own so the tests can link it without a main().
+add_library(app_development_launch STATIC DevelopmentLaunch.cpp)
+target_include_directories(app_development_launch PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(app_development_launch PUBLIC engine)
+sencha_warnings(app_development_launch)
 
-file(GLOB_RECURSE APP_SOURCES CONFIGURE_DEPENDS
-    ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp
-)
-list(REMOVE_ITEM APP_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/HostArguments.cpp)
-
-add_executable(app ${APP_SOURCES})
-
-target_link_libraries(app PRIVATE engine app_host_arguments)
+add_executable(app main.cpp)
+target_link_libraries(app PRIVATE app_development_launch)
 # Built with the cook, app is the development host and reloads edited `.sdata`.
 if(TARGET sencha::cook)
     target_link_libraries(app PRIVATE sencha::cook)

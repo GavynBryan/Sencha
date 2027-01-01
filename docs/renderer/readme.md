@@ -122,8 +122,8 @@ SENCHA_COOK_ROOT=$PWD/test/fixtures/content/assets \
 
 # Run it. The cooked artifact takes the full stem, so the map is
 # levels/shadow_probe.level.
-cd test/fixtures/content && SENCHA_PRESENT_MODE=IMMEDIATE \
-  ../../../build/test/fixtures/render_host/app +map levels/shadow_probe \
+SENCHA_PRESENT_MODE=IMMEDIATE build/app/app --game build/test/fixtures/render_host/game.so \
+  --content-root test/fixtures/content/assets +map levels/shadow_probe \
   +set app.exit_after_frames 300 2>&1 | grep -E 'VUID-|Validation Error'
 ```
 

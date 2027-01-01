@@ -9,7 +9,7 @@ Start here when none of the other templates is your game.
 ```sh
 cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/sencha-sdk
 cmake --build build
-/path/to/sencha-sdk/bin/app --game build/game.so +map levels/empty
+/path/to/sencha-sdk/bin/app --game build/game.so --content-root assets +map levels/empty
 ```
 
 Add components in `OnRegisterComponents`, systems in `OnRegisterSystems`, and

@@ -11,5 +11,5 @@ int main(int argc, char** argv)
         config.App.Name = "Kyusu";
         config.Debug.LogRoot = (UserDataDirectory() / "sencha").string();
     });
-    return app.Run<KyusuApp>(ResolveProjectPath(argc, argv));
+    return app.Run<KyusuApp>(TakeProjectPath(argc, argv));
 }

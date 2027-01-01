@@ -247,7 +247,7 @@ TEST(EngineShutdownSettings, AnOptionsPageOpenAtExitCommitsBeforeTheGameShutsDow
 
     ConsoleRegistry saved;
     ASSERT_TRUE(saved.RegisterCVar(ShutdownGame::ArchivedProbe()));
-    CVarArchive archive(CVarArchive::FileFor(root, "Engine Shutdown Test"));
+    CVarArchive archive(CVarArchive::FileFor(root, { .Name = "Engine Shutdown Test" }));
     archive.Load(saved, ConsolePhase::EngineReady);
     EXPECT_DOUBLE_EQ(std::get<double>(saved.FindCVar(kProbe)->CurrentValue), kChosenOnOptionsPage)
         << "the options page's close saves the archive, and a write made in OnShutdown is not a setting";

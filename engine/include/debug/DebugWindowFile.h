@@ -2,8 +2,8 @@
 
 #include <filesystem>
 #include <string>
-#include <string_view>
 
+struct EngineAppConfig;
 class DebugWindowSet;
 class Logger;
 
@@ -13,7 +13,7 @@ class DebugWindowFile
 {
 public:
 	// With no `settingsRoot` there is no file: nothing is ever read or written.
-	DebugWindowFile(const std::filesystem::path& settingsRoot, std::string_view appName, const Logger& log);
+	DebugWindowFile(const std::filesystem::path& settingsRoot, const EngineAppConfig& app, const Logger& log);
 
 	// Call before the first Save, which would otherwise write over the last run's windows.
 	// A window the file does not name stays as it is. A file that cannot be read or

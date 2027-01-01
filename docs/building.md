@@ -297,14 +297,14 @@ ctest --test-dir build --output-on-failure
 
 ## Headless
 
-`app --headless` builds no window and no graphics
+`app --headless` ([launch.md](gameplay/launch.md) has the other flags) builds no window and no graphics
 services, and runs the frame loop anyway: async commits drain, zone residency
 resolves, the tick scheduler paces fixed ticks, and the schedule's simulation
 phases run. The render phases are not registered at all. This is the
 dedicated-host shape and the CI simulation-soak shape.
 
 ```sh
-app --headless --game path/to/game.so +map levels/<name>
+app --headless --game path/to/game.so --content-root path/to/assets +map levels/<name>
 ```
 
 A headless host runs until something asks it to stop. `Ctrl-C` and `SIGTERM`
