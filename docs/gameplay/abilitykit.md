@@ -901,9 +901,9 @@ name and ordinal, and not where it is or which way it falls) so the authority's 
 an entry the guess did not make, such as a target only the authority struck, still is. It remembers 64
 (`kAbilityGuessedCueMemory`), eight full lists of targets: of more guesses than that before the authority's word for the
 first arrives, the oldest are shown twice. A full list on every tick fills it in eight ticks, so it is outrun at a round
-trip over about 130 ms; such an ability is better given an `every`. Records are followed by identity, not slot, and one that went away and comes
-back on the wire is not presented again. A guess's pulses fall by the owner's own frame, as the guess is what is
-presented while it stands.
+trip over about 130 ms; such an ability is better given a slower `every` of its phase's pulse. Records are followed by
+identity, not slot, and one that went away and comes back on the wire is not presented again. A guess's pulses fall by
+the owner's own frame, as the guess is what is presented while it stands.
 
 ## Authoring
 

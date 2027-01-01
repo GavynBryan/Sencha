@@ -200,7 +200,8 @@ private:
     // Each of the entities local where it stood as the list of ops at hand began, or as a query of that list found it: a
     // cue is given there at one that an op in between has ended.
     std::array<AbilityCueTarget, kAbilityEntityListCapacity> Noted{};
-    // Whether the list at hand gives such cues.
+    // Whether the list at hand gives such cues. A list that one of its ops ends does not go on, so one run within it may
+    // overwrite both.
     bool NotesCueTargets = false;
     // Borrowed from the World's AbilityPassBuffers, so a warm pass allocates nothing.
     AuthoredEvaluator& Evaluator;
