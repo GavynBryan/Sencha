@@ -471,7 +471,8 @@ then knows the state each graph is in, so its own Use prompt counts what that st
 from ticket 5.
 *Debt removed:* a general mechanism locked inside abilities, and `Presenter::Actor` (21)
 from the baseline.
-*Depends on:* Stage 4 of `docs/plans/physics-overhaul.md`, which sends the bodies that a graph's joints move. Landed.
+*Depends on:* clients following the bodies that a graph's joints move, 4c-1 of Stage 4 of
+`docs/plans/physics-overhaul.md`. Landed.
 *Done.* `docs/gameplay/logic-graphs.md`, "On other machines".
 
 ### Kyusu
