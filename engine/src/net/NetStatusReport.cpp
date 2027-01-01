@@ -12,7 +12,7 @@
 #include <net/ReplicationCodec.h>
 #include <net/NetSession.h>
 #include <net/NetStats.h>
-#include <net/NetTickEstimator.h>
+#include <net/NetClientClock.h>
 #include <net/PeerCommandRuntime.h>
 #include <net/ReplicationInterpolation.h>
 #include <net/ReplicationRuntime.h>
@@ -218,8 +218,7 @@ namespace
             return;
 
         Continue(out);
-        out += Line("%-5s %8s %8s %7s %8s", "peer", "rtt", "strikes", "queued",
-                    "starved");
+        out += Line("%-5s %8s %8s %6s %7s %7s", "peer", "rtt", "strikes", "early", "filled", "late");
         for (const PeerId peer : peers)
         {
             const NetPeer* record = session.FindPeer(peer);
@@ -227,13 +226,14 @@ namespace
                 commands == nullptr ? nullptr : commands->Peer(peer);
             Continue(out);
             out += Line(
-                "%-5u %6.1fms %8u %7zu %8" PRIu64, peer.Value,
+                "%-5u %6.1fms %8u %6lld %7" PRIu64 " %7" PRIu64, peer.Value,
                 record == nullptr
                     ? 0.0
                     : static_cast<double>(record->RoundTripMicroseconds) / 1000.0,
                 record == nullptr ? 0u : record->Strikes,
-                input == nullptr ? std::size_t{ 0 } : input->QueuedTicks(),
-                input == nullptr ? std::uint64_t{ 0 } : input->StarvedTicks());
+                static_cast<long long>(input == nullptr ? 0 : input->LeastLead().value_or(0)),
+                input == nullptr ? std::uint64_t{ 0 } : input->FilledTicks(),
+                input == nullptr ? std::uint64_t{ 0 } : input->LateRecords());
             if (record != nullptr)
             {
                 Continue(out);
@@ -285,14 +285,12 @@ namespace
         }
         else
         {
-            // Reset distance is what says whether this is working: a steady few
-            // centimetres is healthy, a rising floor is the two simulations
-            // drifting apart faster than they are pulled together.
             out += Line("reset %.3f m, %u tick(s) replayed; %" PRIu64
-                        " reconcile(s), %" PRIu64 " snap(s), %" PRIu64
-                        " uncarried across a relocation",
+                        " reconcile(s), %" PRIu64 " over a centimetre, worst %.3f m; %" PRIu64
+                        " snap(s), %" PRIu64 " uncarried across a relocation",
                         static_cast<double>(prediction.LastResetMeters()),
                         prediction.LastReplayedTicks(), prediction.Reconciles(),
+                        prediction.FeltResets(), static_cast<double>(prediction.WorstResetMeters()),
                         prediction.Snaps(), prediction.UncarriedRelocations());
         }
     }
@@ -420,18 +418,14 @@ std::string NetFormatStatus(const NetStatusSources& sources)
             AppendPrediction(out, *sources.Prediction);
         if (sources.Interpolation != nullptr)
             AppendInterpolation(out, *sources.Interpolation);
-        if (sources.Clock != nullptr && sources.Clock->HasEstimate())
+        if (sources.Clock != nullptr && sources.Clock->HasJoined())
         {
-            // Input stamped for a tick the authority has already run is input
-            // thrown away, so how far ahead this machine is sending is the
-            // number behind a client whose commands are correct and ignored.
             const std::uint64_t local = session->LocalTick();
             Section(out, "clock");
-            out += Line("authority %" PRIu64 ", sending for %" PRIu64 " (+%d)",
-                        sources.Clock->AuthorityTickAt(local),
-                        sources.Clock->CommandTickAt(local),
-                        static_cast<int>(sources.Clock->CommandOffset()
-                                         - sources.Clock->Offset()));
+            out += Line("hearing %" PRIu64 ", sending for %" PRIu64 " (+%lld), pace %.2f",
+                        sources.Clock->ArrivingTickAt(local), sources.Clock->CommandTickAt(local),
+                        static_cast<long long>(sources.Clock->CommandOffset() - sources.Clock->ArrivalOffset()),
+                        sources.Clock->Pace());
         }
         if (const NetChannelSet* channels = session->AuthorityChannels())
         {

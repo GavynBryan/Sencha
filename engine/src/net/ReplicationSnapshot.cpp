@@ -627,12 +627,32 @@ bool ReplicationReleaseClientEntity(ReplicationClientIdentity& identity, NetEnti
 
 namespace
 {
-    // The fixed part of every snapshot: the tick, this snapshot's name, the
-    // command acknowledgement, and the two counts.
-    constexpr std::size_t kHeaderBits = ReplicationSnapshotWire::TickBits
-                                      + kSequenceBits
-                                      + ReplicationSnapshotWire::CommandAckBits
-                                      + kCountBits + kCountBits;
+
+    // Always the same width, so that the header's cost is known beforehand.
+    void WriteLead(NetBitWriter& writer, const std::optional<std::int64_t>& lead)
+    {
+        writer.WriteBool(lead.has_value());
+        const std::int64_t told = std::clamp<std::int64_t>(lead.value_or(0), INT8_MIN, INT8_MAX);
+        writer.WriteBits(static_cast<std::uint8_t>(told), ReplicationSnapshotWire::LeadBits);
+    }
+
+    [[nodiscard]] bool ReadLead(NetBitReader& reader, std::optional<std::int64_t>& lead)
+    {
+        bool present = false;
+        std::uint32_t told = 0;
+        if (!reader.ReadBool(present) || !reader.ReadBits(ReplicationSnapshotWire::LeadBits, told))
+            return false;
+        lead = present ? std::optional<std::int64_t>(static_cast<std::int8_t>(told)) : std::nullopt;
+        return true;
+    }
+
+    [[nodiscard]] bool ReadHeader(NetBitReader& reader, SnapshotApplyResult& result, std::uint32_t& destroyed,
+                                  std::uint32_t& updated)
+    {
+        return reader.ReadU64(result.Tick) && reader.ReadBits(kSequenceBits, result.Sequence)
+            && reader.ReadU64(result.CommandAck) && ReadLead(reader, result.LeastLead)
+            && reader.ReadBits(kCountBits, destroyed) && reader.ReadBits(kCountBits, updated);
+    }
 
     struct MentionedComponent
     {
@@ -952,9 +972,9 @@ SnapshotWriteResult ReplicationWriteSnapshot(const SnapshotWriteRequest& request
               });
 
     const std::size_t capacityBits = out.size() * 8;
-    if (capacityBits < kHeaderBits)
+    if (capacityBits < ReplicationSnapshotWire::HeaderBits)
         return result;  // Smaller than an empty snapshot; nothing can be said.
-    const std::size_t bodyBits = capacityBits - kHeaderBits;
+    const std::size_t bodyBits = capacityBits - ReplicationSnapshotWire::HeaderBits;
 
     // Room set aside for the peer's own entities before destroys take theirs, so
     // that emptying a zone cannot cost a player the correction their prediction
@@ -1002,7 +1022,7 @@ SnapshotWriteResult ReplicationWriteSnapshot(const SnapshotWriteRequest& request
     result.DestroysDeferred =
         static_cast<std::uint32_t>(owedDestroys.size() - destroysWritten);
 
-    std::size_t used = kHeaderBits + destroyBits;
+    std::size_t used = ReplicationSnapshotWire::HeaderBits + destroyBits;
 
     // What fits, in that order. An entity is taken whole or not at all: a first
     // send carries the entity's every field, and the client turns that into a
@@ -1016,7 +1036,7 @@ SnapshotWriteResult ReplicationWriteSnapshot(const SnapshotWriteRequest& request
         // room. Skipped rather than allowed to block everything behind it, and
         // counted, because an entity that can never be described is a fault
         // somebody has to be told about rather than back-pressure.
-        if (kHeaderBits + plan.Bits > capacityBits)
+        if (ReplicationSnapshotWire::HeaderBits + plan.Bits > capacityBits)
         {
             ++result.EntitiesUnsendable;
             continue;
@@ -1049,6 +1069,7 @@ SnapshotWriteResult ReplicationWriteSnapshot(const SnapshotWriteRequest& request
     writer.WriteU64(request.Tick);
     writer.WriteBits(request.Sequence, kSequenceBits);
     writer.WriteU64(request.CommandAck);
+    WriteLead(writer, request.LeastLead);
     writer.WriteBits(static_cast<std::uint32_t>(destroyed.size()), kCountBits);
     writer.WriteBits(static_cast<std::uint32_t>(sending.size()), kCountBits);
 
@@ -1146,11 +1167,7 @@ SnapshotApplyResult ReplicationApplySnapshot(const SnapshotApplyRequest& request
 
     std::uint32_t destroyedCount = 0;
     std::uint32_t updatedCount = 0;
-    if (!reader.ReadU64(result.Tick)
-        || !reader.ReadBits(kSequenceBits, result.Sequence)
-        || !reader.ReadU64(result.CommandAck)
-        || !reader.ReadBits(kCountBits, destroyedCount)
-        || !reader.ReadBits(kCountBits, updatedCount))
+    if (!ReadHeader(reader, result, destroyedCount, updatedCount))
     {
         result.Error = SnapshotApplyError::Truncated;
         return result;

@@ -140,8 +140,8 @@ TEST(NetStatusReport, AHostReportsWhatEachPeerIsCosting)
     const std::string text = NetFormatStatus(sources);
 
     EXPECT_TRUE(Mentions(text, "peers")) << text;
-    EXPECT_TRUE(Mentions(text, "queued")) << text;
-    EXPECT_TRUE(Mentions(text, "starved")) << text;
+    EXPECT_TRUE(Mentions(text, "early")) << text;
+    EXPECT_TRUE(Mentions(text, "filled")) << text;
     // Backing up on the reliable channel is a question with counters that
     // already existed and nothing outside a test ever read.
     EXPECT_TRUE(Mentions(text, "outstanding")) << text;
@@ -172,7 +172,7 @@ TEST(NetStatusReport, AClientReportsWhatItIsGuessingAndPresenting)
     EXPECT_TRUE(Mentions(text, "to host")) << text;
     // And not the host's sections: a client publishes nothing and serves nobody.
     EXPECT_FALSE(Mentions(text, "publish")) << text;
-    EXPECT_FALSE(Mentions(text, "starved")) << text;
+    EXPECT_FALSE(Mentions(text, "filled")) << text;
 }
 
 // Every source is optional, because the caller that has all of them is the

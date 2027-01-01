@@ -5,7 +5,7 @@
 #include <net/ClientPrediction.h>
 #include <net/NetSession.h>
 #include <net/NetStats.h>
-#include <net/NetTickEstimator.h>
+#include <net/NetClientClock.h>
 #include <net/PeerCommandRuntime.h>
 #include <net/ReplicationRuntime.h>
 
@@ -60,7 +60,7 @@ namespace
 
 NetStatsPanel::NetStatsPanel(const std::unique_ptr<NetSession>& session,
                              const NetStats& traffic,
-                             const NetTickEstimator& clock,
+                             const NetClientClock& clock,
                              const ClientPrediction& prediction,
                              const ReplicationInterpolation& interpolation,
                              const ReplicationRuntime& replication,
@@ -82,6 +82,22 @@ DebugWindowDesc NetStatsPanel::Describe() const
     return { .Id = "net", .Title = "Net", .DefaultSize = Vec2d(640.0f, 520.0f) };
 }
 
+namespace
+{
+    // Three columns, empty for a peer that has sent none.
+    void DrawHowInputArrives(const NetPeerCommandBuffer* input)
+    {
+        if (input == nullptr)
+            return;
+        ImGui::TableNextColumn();
+        ImGui::Text("%lld", static_cast<long long>(input->LeastLead().value_or(0)));
+        ImGui::TableNextColumn();
+        ImGui::Text("%" PRIu64, input->FilledTicks());
+        ImGui::TableNextColumn();
+        ImGui::Text("%" PRIu64, input->LateRecords());
+    }
+}
+
 void NetStatsPanel::DrawContents()
 {
     const NetSession* session = Session.get();
@@ -97,19 +113,16 @@ void NetStatsPanel::DrawContents()
     {
         ImGui::Text("peer %u  |  rtt %.1f ms", session->LocalPeerId().Value,
                     static_cast<double>(session->RoundTripMicroseconds()) / 1000.0);
-        if (Clock.HasEstimate())
+        if (Clock.HasJoined())
         {
-            // Local tick, what it is called on the authority, and how far
-            // ahead this machine is stamping the input it sends.
             const std::uint64_t local = session->LocalTick();
-            ImGui::Text("tick %" PRIu64 " -> authority %" PRIu64
-                        "  |  sending for %" PRIu64 " (+%d)",
-                        local, Clock.AuthorityTickAt(local),
-                        Clock.CommandTickAt(local),
-                        static_cast<int>(Clock.CommandOffset() - Clock.Offset()));
+            ImGui::Text("tick %" PRIu64 "  |  hearing %" PRIu64 "  |  sending for %" PRIu64 " (+%lld)  |  pace %.2f",
+                        local, Clock.ArrivingTickAt(local), Clock.CommandTickAt(local),
+                        static_cast<long long>(Clock.CommandOffset() - Clock.ArrivalOffset()), Clock.Pace());
             ImGui::SetItemTooltip(
-                "Flight time plus slack. Input stamped for a tick the "
-                "authority has already run is input thrown away.");
+                "Input is sent for the tick the authority will run it on: a round "
+                "trip after the tick being heard, and early by the command slack. "
+                "The pace is how fast this machine's ticks go by to keep it so.");
         }
         else
         {
@@ -156,13 +169,12 @@ void NetStatsPanel::DrawContents()
         }
         else
         {
-            // Reset distance is what says whether this is working. A steady
-            // few centimetres is healthy; a rising floor is the two simulations
-            // drifting apart faster than they are pulled together.
             ImGui::Text("reset %.3f m  |  %u ticks replayed  |  %" PRIu64
-                        " reconciles, %" PRIu64 " snaps, %" PRIu64 " uncarried",
+                        " reconciles, %" PRIu64 " over a centimetre, worst %.3f m, %" PRIu64
+                        " snaps, %" PRIu64 " uncarried",
                         static_cast<double>(Prediction.LastResetMeters()),
-                        Prediction.LastReplayedTicks(), Prediction.Reconciles(),
+                        Prediction.LastReplayedTicks(), Prediction.Reconciles(), Prediction.FeltResets(),
+                        static_cast<double>(Prediction.WorstResetMeters()),
                         Prediction.Snaps(), Prediction.UncarriedRelocations());
             ImGui::SetItemTooltip(
                 "How far the pawn moved when the authority's state replaced "
@@ -253,20 +265,20 @@ void NetStatsPanel::DrawContents()
     {
         ImGui::TextUnformatted("none connected");
     }
-    else if (ImGui::BeginTable("peers", 5,
+    else if (ImGui::BeginTable("peers", 6,
                                ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
     {
         ImGui::TableSetupColumn("peer");
         ImGui::TableSetupColumn("rtt");
         ImGui::TableSetupColumn("strikes");
-        ImGui::TableSetupColumn("queued");
-        ImGui::TableSetupColumn("starved");
+        ImGui::TableSetupColumn("early");
+        ImGui::TableSetupColumn("filled");
+        ImGui::TableSetupColumn("late");
         ImGui::TableHeadersRow();
 
         for (PeerId peer : peers)
         {
             const NetPeer* record = session->FindPeer(peer);
-            const NetPeerCommandBuffer* input = Commands.Peer(peer);
 
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -278,15 +290,7 @@ void NetStatsPanel::DrawContents()
                             : static_cast<double>(record->RoundTripMicroseconds) / 1000.0);
             ImGui::TableNextColumn();
             ImGui::Text("%u", record == nullptr ? 0u : record->Strikes);
-            ImGui::TableNextColumn();
-            // Ticks of input held back before this peer is simulated. Every one
-            // of them is latency the player pays on every input.
-            ImGui::Text("%zu",
-                        input == nullptr ? std::size_t{ 0 } : input->QueuedTicks());
-            ImGui::TableNextColumn();
-            ImGui::Text("%" PRIu64,
-                        input == nullptr ? std::uint64_t{ 0 }
-                                         : input->StarvedTicks());
+            DrawHowInputArrives(Commands.Peer(peer));
         }
         ImGui::EndTable();
     }
@@ -294,20 +298,18 @@ void NetStatsPanel::DrawContents()
     ImGui::SeparatorText("Tuning");
     // Written through the console rather than onto the runtime, so the value a
     // session enforces and the value shown here cannot disagree.
-    int slack = static_cast<int>(Commands.TargetDepth());
-    if (ImGui::SliderInt("command slack (ticks)", &slack, 0, 8))
-    {
-        (void)Console.SetCVar("net.command_slack",
-                              static_cast<std::int64_t>(slack),
-                              ConsoleValueSource{ "net stats panel" },
-                              ConsolePhase::EngineReady);
-    }
-    ImGui::SetItemTooltip(
-        "Ticks of input the authority holds back before simulating a peer. "
-        "Higher rides out a jittery connection; every tick is added latency.");
-
     if (session->Role() == NetSessionRole::Host)
     {
+        int slack = static_cast<int>(Clock.GetWantedLead());
+        if (ImGui::SliderInt("command slack (ticks)", &slack, 0, 8))
+        {
+            (void)Console.SetCVar("net.command_slack", static_cast<std::int64_t>(slack),
+                                  ConsoleValueSource{ "net stats panel" }, ConsolePhase::EngineReady);
+        }
+        ImGui::SetItemTooltip(
+            "How many ticks early a client's input should come at worst. Higher "
+            "rides out a jittery connection; every tick is added latency.");
+
         int budget = static_cast<int>(Replication.SnapshotBytes());
         if (ImGui::SliderInt("snapshot budget (B)", &budget,
                              static_cast<int>(kNetMinSnapshotBytes),

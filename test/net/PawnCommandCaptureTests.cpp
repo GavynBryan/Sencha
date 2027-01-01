@@ -11,7 +11,7 @@
 #include <input/InputFrame.h>
 #include <movement/MovementIntent.h>
 #include <net/ClientPrediction.h>
-#include <net/NetTickEstimator.h>
+#include <net/NetClientClock.h>
 #include <net/PawnCommandCapture.h>
 #include <runtime/RuntimeFrameLoop.h>
 
@@ -53,7 +53,7 @@ namespace
             Prediction.SetPredicted(Pawn);
             // A command needs a tick name both machines recognise; without an
             // estimate the capture has nothing to file the record under.
-            Clock.Observe(100, 100, 0, 1.0 / 60.0);
+            Clock.Join(100, 100, 0, 1.0 / 60.0);
 
             Schedule.Register<LookIntegrationSystem>();
             Schedule.Register<PawnCommandCaptureSystem>(Prediction, Clock);
@@ -122,7 +122,7 @@ namespace
         StoragePartitionSet Partitions;
         EngineSchedule Schedule;
         ClientPrediction Prediction;
-        NetTickEstimator Clock;
+        NetClientClock Clock;
         EntityId Pawn;
 
         InputMotionLatch Presentation;
