@@ -11,7 +11,6 @@
 #include <ecs/World.h>
 #include <spline/Spline.h>
 
-#include <cmath>
 #include <cstddef>
 #include <format>
 #include <optional>
@@ -78,7 +77,7 @@ PropertyEditResult SetPoint(SplineKnot& knot, std::string_view field, std::strin
     if (field == "roll")
     {
         const std::optional<double> roll = ParseNumber(value);
-        if (!roll || !std::isfinite(static_cast<float>(*roll)))
+        if (!roll)
             return PropertyEditResult::Refused;
         knot.RollDegrees = static_cast<float>(*roll);
         return PropertyEditResult::Applied;
@@ -142,8 +141,11 @@ public:
                 return closed ? PropertyEditResult::Applied : PropertyEditResult::Refused;
             }
             const std::optional<PropertyKeyIndex> point = ParsePropertyKeyIndex(key, kPoint);
-            return point && point->Index < spline.Knots.size() ? SetPoint(spline.Knots[point->Index], point->Rest, value)
-                                                               : PropertyEditResult::Gone;
+            if (!point || point->Index >= spline.Knots.size())
+                return PropertyEditResult::Gone;
+            SplineKnot& knot = spline.Knots[point->Index];
+            const PropertyEditResult result = SetPoint(knot, point->Rest, value);
+            return IsWithinReach(knot) ? result : PropertyEditResult::Refused;
         });
     }
 
@@ -154,7 +156,7 @@ public:
             if (key == kPoints && verb == "add")
             {
                 spline.Knots.push_back(PointAfter(spline.Knots));
-                return PropertyEditResult::Applied;
+                return IsWithinReach(spline.Knots.back()) ? PropertyEditResult::Applied : PropertyEditResult::Refused;
             }
             const std::optional<PropertyKeyIndex> point = ParsePropertyKeyIndex(key, kPoint);
             return point && point->Index < spline.Knots.size() ? ActOnPoint(spline.Knots, point->Index, verb)

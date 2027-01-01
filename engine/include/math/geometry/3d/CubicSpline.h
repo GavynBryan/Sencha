@@ -21,6 +21,12 @@ struct SplineKnot
     bool operator==(const SplineKnot&) const = default;
 };
 
+// The most a knot's place and handles are, in metres along each axis, and its roll, in degrees.
+inline constexpr float kSplineKnotReach = 1'000'000.0f;
+
+// A curve is made only through knots this is true of. Nothing that is not a number is within it.
+[[nodiscard]] bool IsWithinReach(const SplineKnot& knot);
+
 struct SplinePoint
 {
     Vec3d Position = Vec3d::Zero();

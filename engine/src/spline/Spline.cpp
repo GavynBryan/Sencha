@@ -2,6 +2,9 @@
 
 #include <ecs/World.h>
 
+#include <algorithm>
+#include <cassert>
+
 void SplineStore::Add(EntityId entity, const Spline& spline)
 {
     Pool.Retain(spline.Knots);
@@ -54,6 +57,7 @@ const CubicSpline* SplineCurveOf(const World& world, EntityId entity)
 
 void SetSpline(World& world, EntityId entity, std::span<const SplineKnot> knots, bool closed)
 {
+    assert(std::ranges::all_of(knots, IsWithinReach));
     const Spline made{ .Knots = SplineStoreOf(world).Lists().Make(knots), .Closed = closed };
     if (world.HasComponent<Spline>(entity))
         world.ReplaceComponent<Spline>(entity, made);

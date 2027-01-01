@@ -5,9 +5,11 @@
 #include <core/serialization/JsonArchive.h>
 #include <spline/Spline.h>
 #include <spline/SplineSerializer.h>
+#include <world/build/EntityBuildPackage.h>
 #include <world/registry/Registry.h>
 #include <world/scene/SmapFormat.h>
 #include <world/serialization/ComponentSerializerRegistry.h>
+#include <world/serialization/EntityPatch.h>
 #include <world/serialization/SceneSerializationContext.h>
 
 #include <gtest/gtest.h>
@@ -116,12 +118,37 @@ TEST(Spline, WithNothingWrittenHasNoLength)
 TEST(Spline, AKnotWithNoPlaceOrTheWrongKindOfValueIsRefused)
 {
     for (const std::string_view form : { R"({"knots":[{"roll":30}]})", R"({"knots":[{"position":[1,2]}]})",
-                                         R"({"knots":[{"position":[1,2,3],"leave":"up"}]})", R"({"knots":{}})" })
+                                         R"({"knots":[{"position":[1,2,3],"leave":"up"}]})", R"({"knots":{}})",
+                                         R"({"knots":[{"position":[1e39,0,0]}]})",
+                                         R"({"knots":[{"position":[0,0,0]},{"position":[1e20,0,0]}]})",
+                                         R"({"knots":[{"position":[0,0,0],"roll":1e39}]})" })
     {
         SplineScene scene;
         EXPECT_FALSE(scene.Load(*JsonParse(form))) << form;
         EXPECT_EQ(SplineCurveOf(scene.Entities, scene.Track), nullptr) << form;
     }
+}
+
+TEST(Spline, OpenedInPlayItsSaveSaysSoOverAClosedPrefab)
+{
+    SplineScene scene;
+    ASSERT_TRUE(scene.Load(*JsonParse(kBend)));
+    const std::vector<AuthoredComponent> prefab{ { .Type = ResolveComponentTypeId<Spline>(), .Record = scene.Save() } };
+    const std::span<const SplineKnot> knots = SplineKnotsOf(scene.Entities, scene.Track);
+    SetSpline(scene.Entities, scene.Track, std::vector(knots.begin(), knots.end()), false);
+    const JsonValue patch =
+        CaptureEntityPatch(scene.Entities, scene.Track, prefab, { .Saved = true }, scene.Serializers, scene.Context);
+    EXPECT_EQ(JsonStringify(patch), R"({"Spline":{"closed":null}})");
+
+    EntityBuildPackage placement;
+    const PackageEntityId track = placement.CreateEntity();
+    (void)placement.SetSerializedComponent(track, ResolveComponentTypeId<Spline>(), *JsonParse(kBend));
+    const EntityPatchOutcome outcome = ApplyEntityPatch(*placement.FindEntity(track), patch, scene.Serializers);
+    EXPECT_TRUE(outcome.Misfit.empty() && outcome.Unknown.empty());
+    SplineScene loaded;
+    ASSERT_TRUE(loaded.Load(*placement.Entities()[track.Value].Find(ResolveComponentTypeId<Spline>())->SerializedJson));
+    EXPECT_FALSE(SplineCurveOf(loaded.Entities, loaded.Track)->IsClosed());
+    EXPECT_EQ(SplineKnotsOf(loaded.Entities, loaded.Track).size(), 3u);
 }
 
 TEST(Spline, SetAgainItsCurveIsTheNewOneAndTheOldKnotsAreLetGo)

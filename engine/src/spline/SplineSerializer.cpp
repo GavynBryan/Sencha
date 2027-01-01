@@ -8,6 +8,7 @@
 #include <spline/Spline.h>
 #include <world/serialization/TypedComponentSerializer.h>
 
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
@@ -81,15 +82,6 @@ SplineKnot ReadKnot(IReadArchive& archive)
     return knot;
 }
 
-// A binary archive holds no lists.
-template <typename Archive>
-bool HoldsLists(Archive& archive)
-{
-    if (!archive.IsText())
-        archive.MarkInvalidField(kKnots);
-    return archive.IsText();
-}
-
 bool WriteSpline(IWriteArchive& archive, std::span<const SplineKnot> knots, bool closed)
 {
     archive.BeginObject(std::string_view{});
@@ -120,7 +112,7 @@ public:
         const Spline* spline = world.TryGetIfRegistered<Spline>(entity);
         if (spline == nullptr)
             return true;
-        return HoldsLists(archive) && WriteSpline(archive, SplineKnotsOf(world, entity), spline->Closed);
+        return HoldsLists(archive, kKnots) && WriteSpline(archive, SplineKnotsOf(world, entity), spline->Closed);
     }
 
     bool SaveDefault(IWriteArchive& archive) const override { return WriteSpline(archive, {}, false); }
@@ -128,7 +120,7 @@ public:
     bool LoadIntoWorld(IReadArchive& archive, EntityId entity, World& world,
                        SceneSerializationContext& context) override
     {
-        if (!HoldsLists(archive))
+        if (!HoldsLists(archive, kKnots))
             return false;
         std::vector<SplineKnot> knots;
         bool closed = false;
@@ -140,6 +132,8 @@ public:
             archive.BeginArray(kKnots, count);
             for (std::size_t knot = 0; knot < count && archive.Ok(); ++knot)
                 knots.push_back(ReadKnot(archive));
+            if (!std::ranges::all_of(knots, IsWithinReach))
+                archive.MarkInvalidField(kKnots);
             archive.End();
         }
         archive.End();

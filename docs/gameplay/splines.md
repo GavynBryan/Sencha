@@ -35,6 +35,7 @@ In Kyusu a selected spline's rows list its points: each one's place, handles and
 
 The row holds a handle to its knots in `SplineStore`, a World resource (`docs/ecs/row-lists.md`), which also keeps the curve through
 them for each entity. Both go with the component, the entity or the zone. A curve costs about a kilobyte a knot. There is no most
-to how many knots a spline has.
+to how many knots a spline has. A knot's place and handles reach at most a million metres along each axis, and its roll a million
+degrees (`kSplineKnotReach`): a scene with one past that does not load, and Kyusu refuses it.
 
 A placed prefab that changes the knots replaces them all; one that only changes `closed` keeps them.
