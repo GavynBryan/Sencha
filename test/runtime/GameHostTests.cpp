@@ -122,7 +122,8 @@ TEST(GameHost, AMissingContentRootIsNamedAndNothingStarts)
         const std::string path = (folder.Folder / root).string();
         bool started = false;
         ::testing::internal::CaptureStderr();
-        const int result = RunHost({ .Module = TEST_GAME_MODULE_PATH, .ContentRoots = { path } }, {},
+        const int result = RunHost({ .Module = TEST_GAME_MODULE_PATH, .ContentRoots = { path } },
+                                   { "+set", "app.exit_after_frames", "3" },
                                    [&started](Engine&) { started = true; });
         EXPECT_NE(::testing::internal::GetCapturedStderr().find(path), std::string::npos) << root;
         EXPECT_EQ(result, 1) << root;
