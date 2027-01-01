@@ -21,12 +21,11 @@ class DataAssetCache;
 class CandidateEvaluation
 {
 public:
-    // A query that fills one of the slots, and the arguments that take whoever asks it.
+    // A query that fills one of the slots, asked for the querier.
     struct SlotQuery
     {
         std::uint8_t Slot = 0;
-        AuthoredQueryCall Call;
-        std::vector<std::size_t> AskerSlots;
+        AskedQueryCall Asked;
     };
 
     struct BoundGenerator

@@ -278,7 +278,8 @@ without its own changes, a setting's or an inherited value's, is
 `PropertyDescriptor::Changed`: its label is lit and a verb leads back;
 a rule's question (`Reference.NamedIn`) picked from the names `data/MeasuredNames`
 lists, the queries of the `ProjectVocabulary` and the host's
-candidate measures, and its record offering only what can judge the answer, with a
+candidate measures, its `arguments` laid out as that query or measure declares them
+(`data/ArgumentFields`), and its record offering only what can judge the answer, with a
 problem beside one that cannot),
 or its JSON through `DataSourceText` (View Source). A subtype with rows of its own
 registers them in `SubtypeEditors.cpp`, or from the library of the workspace that

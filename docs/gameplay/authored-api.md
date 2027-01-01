@@ -378,6 +378,9 @@ What the struct says:
   at this level: a struct can share a record without the file gaining a level.
   If two keys meet at one level that way, the schema is refused, and the type
   with it.
+- **`AuthoredQuestion`** (`authored/AuthoredQuestion.h`), inline, is a `query` and its `arguments`: a number the asset has
+  the game answer. `CompileAskedQueryCall` compiles it and `AskFor` asks it for one entity. Kyusu offers the queries that
+  answer a number, and lays out the arguments of the one chosen.
 - **`Finish`** runs after the read, on a record or the type itself, for the rules
   that span fields.
 

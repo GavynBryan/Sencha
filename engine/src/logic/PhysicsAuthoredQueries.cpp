@@ -1,7 +1,11 @@
 #include <logic/PhysicsAuthoredQueries.h>
 
 #include <ecs/World.h>
+#include <movement/components/CharacterFacts.h>
 #include <physics/FluidQuery.h>
+#include <physics/PhysicsWorld.h>
+#include <physics/components/PhysicsBodyLink.h>
+#include <world/SimulationTimeline.h>
 #include <zone/OwnedRay.h>
 
 #include <algorithm>
@@ -121,4 +125,13 @@ bool PhysicsQueryOperations::ClearPath(Vec3d from, Vec3d to, float radius, float
     if (length > kLineEndInset)
         return !Physics.Raycast(from, direction, length - kLineEndInset, filter).Hit;
     return true;
+}
+
+std::optional<float> PhysicsQueryOperations::Speed(EntityId target) const
+{
+    if (const KinematicState* character = Entities.TryGetIfRegistered<KinematicState>(target))
+        return IsSimulatedHere(Entities, target) ? std::optional(character->Velocity.Magnitude()) : std::nullopt;
+    const PhysicsBodyLink* link = Entities.TryGetIfRegistered<PhysicsBodyLink>(target);
+    return link != nullptr && link->Body.IsValid() ? std::optional(Bodies.GetLinearVelocity(link->Body).Magnitude())
+                                                   : std::nullopt;
 }

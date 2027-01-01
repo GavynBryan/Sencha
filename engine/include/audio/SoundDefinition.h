@@ -2,6 +2,7 @@
 
 #include <audio/MixState.h>
 #include <authored/AuthoredAnnotations.h>
+#include <authored/AuthoredQuestion.h>
 #include <math/DistanceFalloff.h>
 
 #include <cstddef>
@@ -37,14 +38,27 @@ struct SENCHA_RECORD SoundVariation
 
 struct SENCHA_RECORD SoundPitchFollow
 {
-    SENCHA_FIELD("attribute") SENCHA_LABEL("Attribute")
-    SENCHA_TOOLTIP("One with a declared most, as Health has MaxHealth. Whatever holds not both leaves the pitch alone.")
-    std::string Attribute;
+    // Asked for whatever the sound comes from, or is of. No answer leaves the pitch alone.
+    SENCHA_INLINE
+    AuthoredQuestion Question{};
+
+    SENCHA_FIELD("from") SENCHA_LABEL("From") SENCHA_TOOLTIP("The answer at which it plays at its own pitch.")
+    SENCHA_OPTIONAL
+    float From = 0.0f;
+
+    SENCHA_FIELD("to") SENCHA_LABEL("To")
+    SENCHA_TOOLTIP("The answer at which its pitch is all the way there. It goes no further past it.") SENCHA_OPTIONAL
+    float To = 1.0f;
 
     SENCHA_FIELD("semitones") SENCHA_LABEL("Semitones")
-    SENCHA_TOOLTIP("How much higher it is with the attribute at its most, or lower below zero. Half as much half way.")
+    SENCHA_TOOLTIP("How much higher it is once all the way there, or lower below zero. Half as much half way.")
     SENCHA_UNITS("semitones") SENCHA_RANGE(-36, 36)
     float Semitones = 0.0f;
+
+    // How far `answer` is from From to To, 0 to 1.
+    [[nodiscard]] float ShareAt(float answer) const;
+    // Refuses no query, and an end where it starts.
+    static std::string Finish(SoundPitchFollow& follow);
 };
 
 // How a sound plays: which recordings, how they vary, how far it carries and what gives
@@ -80,7 +94,7 @@ SoundDefinition
     float PitchSpreadSemitones = 0.0f;
 
     SENCHA_FIELD("pitch_follows") SENCHA_LABEL("Pitch follows")
-    SENCHA_TOOLTIP("Rises or falls with an attribute of whatever it comes from. A loop goes on doing so while it is held.")
+    SENCHA_TOOLTIP("Rises or falls with a number the game answers, such as a speed or a share of health. A loop goes on doing so while held.")
     std::optional<SoundPitchFollow> PitchFollows;
 
     SENCHA_FIELD("starts_anywhere") SENCHA_LABEL("Starts anywhere")

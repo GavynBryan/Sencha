@@ -28,7 +28,7 @@ std::vector<AuditionedSound> SoundsOf(const EditorDocument& level, std::span<con
 SoundAudition::SoundAudition(LoggingProvider& logging, const EngineAudioConfig& gameAudio, const AudioClipCache& clips,
                              const DataAssetCache& definitions)
     : Audio(logging, gameAudio)
-    , Player(logging, Audio, clips, definitions)
+    , Player(logging, Audio, clips, definitions, nullptr)
 {
 }
 

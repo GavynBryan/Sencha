@@ -5174,3 +5174,22 @@ finished, which `StepHeldMotion` no longer does. `HeldMotionSystem::Step` takes 
 (`sencha/testing/ReplayMatchesLive.h`) checks a pawn's replayed ticks against its live ones
 ([movement.md](../gameplay/movement.md#held-motion-on-a-predicting-client)). Formats: protocol 30, and the
 replication table hash moves; no save, scene or cooked format changes.
+
+## v302
+
+**A sound's pitch can follow any number the game answers.** `SoundPitchFollow` holds an `AuthoredQuestion`
+(`authored/AuthoredQuestion.h`: `query` and `arguments`), `from` and `to` in place of `Attribute`
+([sound-definitions.md](../audio/sound-definitions.md)). `"attribute": "X"` is now `"query": "attribute.fraction", "arguments":
+{ "attribute": "X" }`; a sound that still says `attribute` is refused. `SoundPlayer` takes the query dispatcher, null for none, and
+`SoundPitchQuestions` is new. `SoundStart::AttributeHolder` is `PitchAsker`.
+
+**Asking a query for one entity has one implementation.** `AskedQueryCall`, `CompileAskedQueryCall`, `AskFor` and
+`AskerArgumentLeftOpen` (`authored/AuthoredQueryCall.h`) are new, and `CandidateEvaluation::SlotQuery` holds an `AskedQueryCall`.
+
+**An attribute nobody declares is refused.** `AttributeQueries` takes an `AttributeId`, so `attribute.fraction` and
+`attribute.value` given a name nothing declares answer that they cannot be asked. A condition on one is then not known, where it
+was no. `AttributeFraction` is gone; it is `AttributeQueries::Fraction`.
+
+`physics.speed` (`PhysicsQueryOperations::Speed`) is new.
+
+No save, wire, scene or cooked format changes. A sound's authored form changes as above.

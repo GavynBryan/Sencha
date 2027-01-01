@@ -428,7 +428,7 @@ TEST(CandidateSlotQuery, ASlotsQueryIsGivenTheTagItsArgumentNames)
         "selection": { "mode": "all_qualified" } })", &registry);
     ASSERT_EQ(evaluation.SlotQueries().size(), 1u);
     GameplayTagId given;
-    ASSERT_TRUE(evaluation.SlotQueries()[0].Call.Arguments.TryGetTag(1, given));
+    ASSERT_TRUE(evaluation.SlotQueries()[0].Asked.Call.Arguments.TryGetTag(1, given));
     EXPECT_EQ(given, wanted);
 }
 
