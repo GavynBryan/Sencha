@@ -56,6 +56,14 @@ struct NearestHit
     }
 };
 
+void MeasureLimb(const CollisionShape& shape, const Vec3d& along, PlacedJoint& placed)
+{
+    placed.Reach = CollisionShapeReach(shape, along);
+    const auto [one, other] = OrthonormalBasisOf(along);
+    for (const Vec3d& side : { one, other })
+        placed.Girth = std::max(placed.Girth, CollisionShapeReach(shape, side) - shape.Center.Dot(side));
+}
+
 std::optional<AnatomyHit> FleshNear(const PosedCharacter& posed, const Ray3d& ray)
 {
     const AnatomyCharacter& character = posed.Character;
@@ -114,14 +122,17 @@ std::optional<PlacedJoint> PlaceJoint(const PosedCharacter& posed, const Anatomy
     placed.Centre = now.Position;
     placed.Rest = holding * bound[above].Rotation.Conjugate() * bound[bone].Rotation;
     const Vec3d along = LiesAlong(at);
-    const Vec3d zero = UnitOr(along - at.Joint.Axis * along.Dot(at.Joint.Axis), OrthonormalBasisOf(at.Joint.Axis).first);
+    const bool cone = at.Joint.Kind == AnatomyJointKind::Cone;
+    const Vec3d zero = cone ? at.Joint.Toward
+                            : UnitOr(along - at.Joint.Axis * along.Dot(at.Joint.Axis), PlainTowardOf(at.Joint.Axis));
     placed.Axis = placed.Rest.RotateVector(at.Joint.Axis);
     placed.Zero = placed.Rest.RotateVector(zero);
     const Quatf turn = TurnFromBound(now.Rotation, holding, bound[bone].Rotation, bound[above].Rotation);
     placed.Turn = TwistAbout(turn, at.Joint.Axis);
-    placed.Lean = SwingFrom(turn, at.Joint.Axis);
-    placed.Used = reading.Used[part];
-    placed.Lies = now.Rotation.RotateVector(at.Joint.Kind == AnatomyJointKind::Cone ? at.Joint.Axis : zero);
+    placed.Lies = now.Rotation.RotateVector(cone ? at.Joint.Axis : zero);
+    placed.Scale = now.Scale;
+    if (!at.Shapes.empty())
+        MeasureLimb(ScaledCollisionShape(at.Shapes.front().Shape, now.Scale), along, placed);
     return placed;
 }
 

@@ -141,7 +141,9 @@ with `include_extends`, since what it inherits would land as what it wrote. A
 fragment goes only onto an inherited entity (`fragment_target`,
 `docs/deferred.md`): its values would be saved into a local as the local's own.
 A local whose inherited parent the base no longer has is `dangling_parent` and
-composes as a root, so the document still opens to be fixed.
+composes as a root, so the document still opens to be fixed. A fragment that names
+no entity goes onto the one inherited root; the document's own top-level objects do
+not count. With several inherited roots it is `fragment_target_unstated`.
 
 The resolver returns nothing on a structural failure: a source reference that
 does not resolve (named with the document and field that asked for it), a
@@ -160,8 +162,8 @@ The cache lives for the call and holds one result per distinct source it read,
 so it grows with the content of that one resolve and needs no limit of its own;
 a reused source is still held to the depth where it is placed again. Component
 schemas are gathered into one entity schema per call rather than copied per
-entity. Provenance, which only tests read, is built when
-`SceneCompositionOptions::Provenance` asks for it. `SceneCompositionBench`
+entity. Provenance is built when `SceneCompositionOptions::Provenance` asks for
+it, which Kyusu does for a document that extends another. `SceneCompositionBench`
 (env-gated by `SENCHA_SCENE_COMPOSITION_BENCH_OUT`) resolves 200 and 2,000
 placements of a ten-entity prefab three documents deep; in a debug build the
 cache and these changes took it from 404 ms and 3,802 ms to 42 ms and 407 ms.
@@ -191,16 +193,57 @@ remain.
 - **Structure.** Deleting an inherited entity deletes only what the document
   authored beneath it. Reparenting one is refused. Both cases are
   `EditorDocument::IsSourced`.
-- **Abstract.** Placing an abstract scene is refused with the reason.
+- **Waiting for a parent.** An entity the document authored beneath an inherited
+  one, or a prefab it placed there, keeps that parent and its place on it when
+  the base is composed again. While the base does not have the parent it stands
+  at the root and waits (`SceneInstanceProjection::WaitingEntity`): Problems says
+  so, a save still writes the parent, and it is hung there again when the parent
+  is back, unless it was moved or given another since. A scene that no longer
+  extends anything is saved without such parents.
+- **Added to a placement.** An entity authored beneath a placement's member is
+  written with the placement, directly under that member and at the same place,
+  however deep it was authored (`HarvestAddedEntities`). From the first harvest on
+  it is part of the placement: it goes with it while the placed scene cannot be
+  read, and comes back from the record. It is still this document's to move out,
+  which makes it a plain entity again. A brush added there is kept while the scene
+  is open, but a save cannot write it; the log says so.
+- **Abstract.** An abstract scene is not offered for placing, and placing one
+  is refused with the reason.
 
-Choosing what a scene extends and includes from its card, and showing where an
-inherited value came from with revert and restore, are not built yet
-(`docs/deferred.md`, "Kyusu authoring for prefab extends").
+With nothing selected, the scene's own card says what it is built from
+(`SceneEnvelopeProperties`): the scene it extends, the fragments it includes and
+the entity each is put onto, and whether it is abstract. A choice that would make
+a cycle, that cannot be read, that has an entity of the same identity as one
+authored here, that is no fragment when included, or that sets a value otherwise
+than another fragment does, is refused with the reason and nothing changes. What
+was already wrong is not held against the choice, and a fragment that could go onto
+several roots is let in, since the entity it goes onto is chosen next. Each edit is one undo step (`MakeSetEnvelopeCommand`). A save settles
+these references by id, as it does placements. What does not compose later,
+because a source was edited or removed, is listed in Problems
+(`SceneCompositionProblems`).
+
+An inherited entity's card says which scene it is from. A value that differs from
+the inherited one is marked and has **Revert to inherited**, a component has
+**Revert component to inherited**, and an inherited component this scene removed
+has a row to restore it (`ComponentBaselines`). The tooltip of a value names the
+file that set it. A component that draws rows of its own (tags, attributes, a
+collider) is reverted whole, and one shown elsewhere on the card (the name) has a
+row once it is changed. Brush geometry is not compared: each document numbers its
+own. For the same reason a brush that comes from another scene cannot be baked or
+unbaked here. A placed prefab's values have the same verbs, worded "Reset to Source".
+
+Composing again builds these entities under new handles, as undoing a delete
+does. A step in the undo history therefore finds its entity by identity each time
+it runs (`EntityByIdentity`), and a new command that changes an entity does too,
+most simply through `MakeEntityValueCommand`.
 
 ## New from a prefab
 
 **New Prefab from This** makes a prefab from the one that is open, as its file says it: changes are saved before the card
-opens, and editing the prefab closes it, saying so. A world is not a prefab, so the action is off there.
+opens. A world is not a prefab, so the action is off there. **New Prefab From**, on the Shelf's NEW wheel, makes one from
+any prefab marked `abstract`, whatever is open: a blank enemy or door a game keeps to start from. Unsaved changes to
+what is open are saved first there too. Either way the new prefab opens in place of what was open, so editing that, or opening
+something else, closes the card.
 
 - **Variant.** It `extends` the original and its `patch` says only what differs, so later changes to the original
   reach it. **Copy.** It says what the original says and never names it. What the original is itself built from -- a
@@ -208,7 +251,8 @@ opens, and editing the prefab closes it, saying so. A world is not a prefab, so 
 - **Give it its own** lists the data definitions the prefab names, once composed. One that is ticked comes along: a
   variant's `extends` the original's and changes nothing yet, a copy's is a copy, and the new prefab names it by path
   and id. Where a copy only inherits the name, its `patch` says the new one. One that is not ticked is shared, and so is
-  whatever a definition itself names. A definition that holds a decision profile starts ticked.
+  whatever a definition itself names. A definition that holds a decision profile starts ticked. A
+  prefab cannot name an `abstract` definition, and that includes an `abstract` prefab: opening it loads what it names.
 - What is made is there to be used: a copy of something `abstract` is not.
 - The new prefab is composed before anything is written, and refused when it would leave one of the new files unused or
   still name an original it has its own of.

@@ -22,6 +22,8 @@ enum class AbilityRefusal : std::uint8_t
     // A client's guess the prediction journal has no room to decide.
     PredictionFull,
     TagsFull,
+    // The actor's time stands still.
+    Stopped,
 };
 
 [[nodiscard]] std::string_view AbilityRefusalName(AbilityRefusal refusal);
@@ -48,6 +50,8 @@ enum class AbilityTraceEvent : std::uint8_t
     // A commit paid nothing, because a once group was already paid.
     AlreadyCommitted,
     GrantRefused,
+    // A waiting press made room for another action's: more waited than kAbilityPressBufferCapacity.
+    PressForgotten,
 };
 
 // Compact ids only: the definitions they index can reload, and an inspector resolves

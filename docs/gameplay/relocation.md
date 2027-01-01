@@ -83,6 +83,19 @@ runs no `Maps` or group rule and records nothing in `FrameRelocations`; its
 snaps advance each member's `RelocationSerial` at the next capture, as every
 snap does.
 
+### A turn in place
+
+`FaceYaw(World&, EntityId, float yaw)` (`controller/Aim.h`) turns an entity to face `yaw` about its own up:
+a relocation whose mapping turns about the entity's own position, so the position stays where it was, to rounding.
+The body turns by what takes the way it faces to `yaw`, and its aim, through `AimRotation`, by what takes the
+aim's yaw there, so the two agree afterwards even where they did not before. The pitch is kept. Everything else is
+as any relocation: velocities turn with the body, its history is carried so the turn is drawn at once and not
+swept, the serial advances and the turn is recorded in `FrameRelocations` and in `RelocationTurns` when it has
+one. That last is what takes a turn the authority makes to the machine that owns the entity
+(`docs/plans/networking.md`, section 7.5); nothing else carries it. A spawn at a player start and
+`pawn.return_to_start` both use it (`docs/gameplay/pawn-kit.md`, "Where"). It refuses what `RelocateEntity`
+refuses, a parented entity among them, and answers its outcome.
+
 ### Policy stays with the caller
 
 The operation decides what a relocation does to state. Who may be relocated and
@@ -140,6 +153,7 @@ calls `InstallPhysicsBackendRelocation` once the game's physics is registered.
 | `RigidBody` linear and angular velocity | turned |
 | `PhysicsJoint` | where it was placed (`Placed`), mapped when it is known; a joint breaks when a crossing carries one of its ends and not the other, and, when it has a place of its own (an end that is the world, or a pulley), when it or an end crosses (group rule; `docs/physics/rigid-bodies.md`, "Authored joints") |
 | `ProjectileMotion.Velocity` | turned |
+| `ProjectileMuzzle.LastDrawnAt` | nothing: it carries the relocation serial it was drawn after, and is only measured against a pose with the same one |
 | `ObservationMemory` | emptied |
 | `DecisionAgent` | `ForgetDecisionPlace`: claim, target, destination and contact let go |
 | `NavAgentRequest` | given again with a fresh id, so its route is planned from where the agent now is; a point order's point stays where it was, since it names a place in the world |
@@ -172,10 +186,10 @@ while it draws in. A tether whose anchor entity stays on the far side of a
 mapping keeps that anchor in the space left behind (`docs/deferred.md`, "A
 tether to an entity across a link").
 
-A carried body (`BodyCarry`, `docs/gameplay/carrying.md`) has no rule. The carry sees
-that either end's `RelocationSerial` advanced and lets the body go, so it stays on its
-own side. Taking it through with its carrier waits for bodies that straddle an aperture
-(portal Stages 10 and 11).
+A carried body (`BodyCarry`, `docs/gameplay/carrying.md`, "Through a link") has no rule. The
+carry follows either of the two through a link, and measures itself in the gravity frame the
+relocation left its carrier with. When either's `RelocationSerial` advances any other way it
+lets the body go.
 
 A seated character (`SeatOccupancy`, `docs/gameplay/seats.md`) has none either. When the
 character or the vehicle is relocated, the character gets up, unless the vehicle takes it through a link
@@ -266,7 +280,8 @@ what turned it (`LastGravityFrameChange`). A world link that carries gravity giv
   A member without one is turned by `Mapping` as ever;
 - velocities go through `Mapping`, points and poses as above.
 
-`PoseMapping` and `AimRotation` are not given with it, since it settles both.
+`AimRotation` is not given with it, since it settles how things turn. `PoseMapping` may be, with `Mapping`'s rotation, to put
+the root elsewhere: a body is set down a little in front of the exit.
 
 ## Aim
 

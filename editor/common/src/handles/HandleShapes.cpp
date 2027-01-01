@@ -19,12 +19,8 @@ namespace
 constexpr float kStrokePixels = 1.0f;
 constexpr int kRingSegments = 64;
 constexpr float kFullTurn = 2.0f * std::numbers::pi_v<float>;
-// How long the edges of an angle with no length of its own are drawn, in design pixels.
-constexpr float kEdgeDp = 96.0f;
 // Where a fan's arc sits along its edges.
 constexpr float kArcAlongEdge = 0.35f;
-// A lower limit's knob stands nearer than an upper one's, so two at zero are both in reach.
-constexpr float kLowerTurnReach = 0.75f;
 // The sine of the least angle at which a view of a plane, or of an axis, can be dragged in.
 constexpr float kLeastTilt = 0.25f;
 constexpr float kOutlineSlack = 1e-3f;
@@ -45,15 +41,20 @@ bool SeenEndOn(const Vec3d& axis, const PixelProjection& view)
     return axis.Cross(view.Forward()).Magnitude() < kLeastTilt;
 }
 
-float MetresOfDefaultEdge(const Vec3d& at, const PixelProjection& view)
+float MetresOf(float designPixels, const Vec3d& at, const PixelProjection& view)
 {
-    return view.WorldSizeForPixels(at, EditorUi::Px(kEdgeDp));
+    return view.WorldSizeForPixels(at, EditorUi::Px(designPixels));
+}
+
+Vec3d MiddleOfTurn(const TurnLimit& turn)
+{
+    return turn.Centre + turn.Axis * turn.AlongAxis;
 }
 
 // Where the line an AxisDistance's knob slides along starts.
 Vec3d SlideOrigin(const AxisDistance& slide, const PixelProjection& view)
 {
-    return slide.Origin + slide.KnobOffsetDp * view.WorldSizeForPixels(slide.Origin, EditorUi::Px(1.0f));
+    return slide.Origin + slide.KnobOffsetDp * MetresOf(1.0f, slide.Origin, view);
 }
 
 // An AngleFan as one view draws it.
@@ -70,7 +71,7 @@ struct OpenedFan
         , Axis(fan.Axis)
         , Across(fan.Across.value_or(AcrossTheView(fan.Axis, view)))
         , HalfRadians(ToRadians(fan.Measure == FanMeasure::EdgeToEdge ? fan.Value * 0.5f : fan.Value))
-        , Length(fan.EdgeLength > 0.0f ? fan.EdgeLength : MetresOfDefaultEdge(fan.Apex, view))
+        , Length(fan.EdgeLength > 0.0f ? fan.EdgeLength : MetresOf(kAngleEdgeDp, fan.Apex, view))
     {
     }
 
@@ -157,6 +158,8 @@ std::optional<Vec3d> AngleFan::Knob(const PixelProjection& view) const
 void AngleFan::AppendStrokes(const PixelProjection& view, const Vec4& colour,
                              std::vector<EditorLineSegment>& out) const
 {
+    if (!Outlined)
+        return;
     const OpenedFan fan(*this, view);
     out.push_back({ fan.Apex, fan.Rim(1.0f), colour, kStrokePixels });
     out.push_back({ fan.Apex, fan.Rim(-1.0f), colour, kStrokePixels });
@@ -180,24 +183,25 @@ std::optional<float> AngleFan::ValueAt(const PixelProjection& view, Vec2d pointe
 
 std::optional<Vec3d> TurnLimit::Knob(const PixelProjection& view) const
 {
-    const float reach = MetresOfDefaultEdge(Centre, view) * (Side < 0.0f ? kLowerTurnReach : 1.0f);
+    const float reach = (Radius > 0.0f ? Radius : MetresOf(kAngleEdgeDp, Centre, view)) * (Side < 0.0f ? LowerReach : 1.0f);
     const float radians = ToRadians(Value);
-    return Centre + (Zero * std::cos(radians) + Axis.Cross(Zero) * std::sin(radians)) * reach;
+    return MiddleOfTurn(*this) + (Zero * std::cos(radians) + Axis.Cross(Zero) * std::sin(radians)) * reach;
 }
 
 void TurnLimit::AppendStrokes(const PixelProjection& view, const Vec4& colour,
                               std::vector<EditorLineSegment>& out) const
 {
-    out.push_back({ Centre, *Knob(view), colour, kStrokePixels });
+    if (Outlined)
+        out.push_back({ MiddleOfTurn(*this), *Knob(view), colour, kStrokePixels });
 }
 
 std::optional<float> TurnLimit::ValueAt(const PixelProjection& view, Vec2d pointer) const
 {
-    const std::optional<double> angle =
-        GizmoMath::AngleOnPlane(view.RayThroughPixel(pointer), Centre, Axis, Zero, Axis.Cross(Zero));
-    if (!angle)
+    const std::optional<double> radians = GizmoMath::AngleOnPlane(view.RayThroughPixel(pointer), MiddleOfTurn(*this),
+                                                                  Axis, Zero, Axis.Cross(Zero));
+    if (!radians)
         return std::nullopt;
-    const float outward = Side * ToDegrees(static_cast<float>(*angle));
+    const float outward = Side * ToDegrees(static_cast<float>(*radians));
     // The angle wraps to negative past half a turn: there the limit stays at its furthest.
     return Side * (outward < -90.0f ? 180.0f : std::max(0.0f, outward));
 }

@@ -12,6 +12,7 @@
 
 #include <variant>
 
+class BodyGravity;
 class BodyPairFilters;
 
 // What turns the wheels.
@@ -42,11 +43,12 @@ class DrivenVehicle final : public JPH::VehicleConstraint
 public:
     JPH_OVERRIDE_NEW_DELETE
 
-    // The settings' controller is one for wheels. `filters` outlives it.
-    DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings, const BodyPairFilters& filters);
+    // The settings' controller is one for wheels. `filters` and `gravities` outlive it.
+    DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings, const BodyPairFilters& filters,
+                  const BodyGravity& gravities);
     // And here one for tracks.
     DrivenVehicle(JPH::Body& chassis, const JPH::VehicleConstraintSettings& settings, const BodyPairFilters& filters,
-                  const TrackSteering& steering);
+                  const BodyGravity& gravities, const TrackSteering& steering);
 
     // False when it is driven so already.
     bool Apply(const VehicleControls& controls);
@@ -72,16 +74,17 @@ private:
     void PrepareStep(const BodyPairFilters& filters);
 
     // The backend's upright stays as it last was where nothing falls, which no save holds.
-    void LimitLean(const JPH::PhysicsSystem& system);
+    void LimitLean();
     // The backend finds which way is up from the world's gravity alone, or from one it is given and applies
-    // itself. A chassis with a gravity scale below zero gives it its own, and takes over again once up is known.
-    void LendGravity(const JPH::PhysicsSystem& system);
+    // itself. A chassis that falls another way than that gives it its own, and takes over again once up is known.
+    void LendGravity();
     void TakeBackGravity();
     void WorkPedals();
 
+    const BodyGravity& Gravities;
     VehicleDrive Drives;
     JPH::ShapeRefC Bare;
     VehicleControls Controls{};
     float MaxLean;
-    float LentGravityScale = 0.0f;
+    float FactorBeforeLending = 0.0f;
 };

@@ -434,7 +434,7 @@ std::uint64_t ReplicationOwedFields(
     for (std::size_t run = 0; run < component.Fields.size(); ++run)
         if (run < held.ChangedAt.size() && owedSince(held.ChangedAt[run]))
             owed |= (std::uint64_t{ 1 } << run);
-    owed &= ReplicationVisibleFields(component, forOwner);
+    owed &= ReplicationShownFields(component, forOwner, introduced);
     if (component.Lists.empty())
         return owed;
 

@@ -30,6 +30,16 @@ public:
                                                            GameplayTagError* error = nullptr);
 
     [[nodiscard]] GameplayTagId FindTag(std::string_view name) const;
+
+    // As RegisterTag, for a name that is only used: until it is registered, IsDeclared says so of it and of each new
+    // parent.
+    [[nodiscard]] std::optional<GameplayTagId> KeepTag(std::string_view name, GameplayTagError* error = nullptr);
+    [[nodiscard]] bool IsDeclared(GameplayTagId id) const;
+    // For a World that writes back what it read, as an editor's document does: ResolveRead keeps a name nothing
+    // declares, so that saving does not lose it. Otherwise it is FindTag.
+    void KeepUndeclaredReads() { KeepsUndeclaredReads = true; }
+    [[nodiscard]] GameplayTagId ResolveRead(std::string_view name);
+
     [[nodiscard]] std::string_view GetName(GameplayTagId id) const;
     [[nodiscard]] GameplayTagId GetParent(GameplayTagId id) const;
 
@@ -62,16 +72,17 @@ private:
         std::vector<GameplayTagId> Children;
         bool ReplicatedToAll = false;
         std::string ProjectedBy;
+        bool Declared = false;
     };
 
     [[nodiscard]] bool IsKnown(GameplayTagId id) const;
-    [[nodiscard]] std::optional<GameplayTagId> EnsureSegmentPath(std::string_view canonicalName,
-                                                                 GameplayTagError* error);
+    [[nodiscard]] GameplayTagId EnsureSegmentPath(std::string_view canonicalName);
 
     std::vector<TagRecord> Tags;
     std::unordered_map<std::string, GameplayTagId, TransparentStringHash, std::equal_to<>> IdsByName;
     // Invalid where two names share a key.
     std::unordered_map<std::uint32_t, GameplayTagId> IdsByWireKey;
+    bool KeepsUndeclaredReads = false;
 };
 
 // One id for each name, invalid where no tag has it, which is every name when there is no registry.

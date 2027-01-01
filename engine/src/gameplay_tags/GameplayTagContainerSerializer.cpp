@@ -82,12 +82,20 @@ public:
             return false;
         const Logger& log = context.Logging->GetLogger<SceneSerializationContext>();
         for (const DroppedGameplayTag& tag : dropped)
-            if (tag.Reason == GameplayTagDrop::Projected)
+            switch (tag.Reason)
+            {
+            case GameplayTagDrop::Projected:
                 log.Warn("gameplay tag '{}' is projected by {} and cannot be authored; it was not loaded", tag.Name,
                          tagRegistry->ProjectedBy(tagRegistry->FindTag(tag.Name)));
-            else
+                break;
+            case GameplayTagDrop::Full:
                 log.Warn("gameplay tag '{}' was not loaded: an entity holds at most {} tags", tag.Name,
                          GameplayTagContainer::Capacity);
+                break;
+            case GameplayTagDrop::Undeclared:
+                log.Warn("gameplay tag '{}' was not loaded: this content does not declare it", tag.Name);
+                break;
+            }
 
         return Place(world, entity, tags, context);
     }

@@ -10,6 +10,7 @@
 #include <beam/BeamVerbs.h>
 #include <camera/CameraFovScaleVerbs.h>
 #include <camera/CameraShakeVerbs.h>
+#include <controller/AimQueries.h>
 #include <carry/CarryEndedEvent.h>
 #include <carry/CarryVerbs.h>
 #include <authored/AuthoredApi.h>
@@ -31,6 +32,7 @@
 #include <movement/MovementVerbs.h>
 #include <logic/decision/DecisionAllyVocabulary.h>
 #include <logic/decision/DecisionVocabulary.h>
+#include <navigation/NavAgentRegistration.h>
 #include <navigation/NavigationEvents.h>
 #include <navigation/NavigationVerbs.h>
 #include <particles/ParticleVerbs.h>
@@ -123,6 +125,7 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredApi<GravityOperations>(&scope, nullptr);
     DeclareAuthoredApi<GravityQueries>(nullptr, &queryScope);
     DeclareAuthoredApi<AttributeQueries>(nullptr, &queryScope);
+    DeclareAuthoredApi<AimQueries>(nullptr, &queryScope);
     DeclareAuthoredApi<DecalMarkOperations>(&scope, nullptr);
 
     const bool engineDeclared = CommitTogether(scope, queryScope, eventScope);
@@ -136,4 +139,5 @@ void InstallEveryKitVocabulary(World& world)
     InstallMovementVocabulary(world);
     InstallEquipmentVocabulary(world);
     InstallPawnVocabulary(world);
+    InstallNavigationVocabulary(world);
 }

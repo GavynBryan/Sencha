@@ -269,7 +269,7 @@ struct AnatomyStudio
     // Where a knob of the picked part is, or would be were its value this much more.
     std::optional<Vec2d> Knob(std::string_view key, float more = 0.0f)
     {
-        for (ValueHandle handle : HandlesOfPart(*Body->Posed(), Body->Reading(), *Body->PickedPart(), Body->PickedShape(), {}))
+        for (ValueHandle handle : HandlesOfPart(*Body->Posed(), Body->Reading(), *Body->PickedPart(), Body->PickedShape(), View(), {}))
             if (handle.Key == key)
             {
                 std::visit([more](auto& shape) { shape.Value += more; }, handle.Shape);

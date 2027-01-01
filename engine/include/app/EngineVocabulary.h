@@ -23,6 +23,6 @@ class World;
 // was refused; the reasons are on the registries' installation errors.
 [[nodiscard]] bool InstallEngineVocabulary(World& world);
 
-// Every kit's registries -- movement, inventory, equipment -- whichever a game installs, for a
+// Every kit's registries -- movement, inventory, equipment, navigation -- whichever a game installs, for a
 // tool World that must read any project's content.
 void InstallEveryKitVocabulary(World& world);

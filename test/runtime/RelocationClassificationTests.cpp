@@ -49,7 +49,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "SightTarget",
     "sencha.attachment",
     "sencha.attachment_set",
-    "sencha.socket_stand_in",
+    "sencha.body_stand_in",
     "sencha.navigation.link",
     "sencha.fluid_solid_tile",
     // Records of what happened where it happened, which stay there.
@@ -112,6 +112,7 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.applied_effects",
     "sencha.ability_grants",
     "sencha.ability_predicted_cues",
+    "sencha.ability_press_buffer",
     "sencha.ability_presentation_state",
     "sencha.jump_state",
     "sencha.character_movement",
@@ -120,6 +121,9 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.resolved_movement_tuning",
     "sencha.mode_transition_request",
     "sencha.locomotion_mode_lease",
+    // Seconds a burst has run and whether a reel has arrived: no place or way.
+    "sencha.motion_burst_progress",
+    "sencha.tether_progress",
     "sencha.stride_cycle",
     "sencha.footfalls",
     "sencha.footfall_state",
@@ -163,6 +167,8 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.observation_sharing",
     "sencha.projectile",
     "sencha.projectile_flight",
+    // Its world-space point is only read beside a pose with the same relocation serial.
+    "sencha.projectile_muzzle",
     "sencha.contact_line",
     "sencha.span",
 };

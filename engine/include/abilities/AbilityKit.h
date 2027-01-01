@@ -35,6 +35,7 @@
 #include <abilities/AbilityGrants.h>
 #include <abilities/AbilityActivations.h>
 #include <abilities/AbilityLocals.h>
+#include <abilities/AbilityPressBuffer.h>
 #include <abilities/AbilityRegistry.h>
 #include <abilities/AbilityRequestQueue.h>
 #include <abilities/AbilitySystem.h>
@@ -58,7 +59,8 @@ using AbilityKitComponents = ComponentSet<
     ActiveAbilities,
     AbilityCueLog,
     AbilityPredictedCues,
-    AbilityPresentationState>;
+    AbilityPresentationState,
+    AbilityPressBuffer>;
 
 void RegisterAbilityKitComponents(ComponentRegistrar& registrar);
 

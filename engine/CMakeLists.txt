@@ -18,6 +18,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/abilities/AbilityGrants.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/abilities/AbilityLocals.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/abilities/AbilityPresentationState.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/abilities/AbilityPressBuffer.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/abilities/ActiveAbilities.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/anatomy/PosedHitBody.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/anim/AnimContentState.h"
@@ -103,7 +104,9 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/VehicleControls.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/VehicleState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/physics/components/VehicleWheelVisual.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/presentation/BodyStandIn.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/projectile/Projectile.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/projectile/ProjectileMuzzle.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/projectile/ProjectileState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/IrradianceVolumeComponent.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/render/ReflectionVolumeComponent.h"
@@ -796,6 +799,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/app/ShellVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/attach/AttachmentVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/attributes/AttributeQueries.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/controller/AimQueries.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/audio/AudioVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/audio/MixState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/audio/MusicTrack.h"
@@ -857,6 +861,7 @@ set(SENCHA_ENGINE_API_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/spatial/candidates/CandidatePoint.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/strike/StrikeVerbs.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/time/ActorTimeVerbs.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/view_model/ViewModelDefinition.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/EntityDestruction.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/GravityQueries.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/world/GravityVerbs.h"
@@ -922,6 +927,11 @@ FetchContent_Declare(
     SOURCE_SUBDIR  Build
 )
 FetchContent_MakeAvailable(JoltPhysics)
+# Optimised in a debug build too, which is played: collision shapes are made again while the game runs. MSVC's debug
+# flags do not allow it.
+if(NOT MSVC)
+    target_compile_options(Jolt PRIVATE $<$<CONFIG:Debug>:-O2>)
+endif()
 # CharacterMover.cpp copies the least rise at which Jolt counts a contact into the ground's normal, which Jolt
 # writes as a bare literal in CharacterVirtual::UpdateSupportingContact.
 set(sencha_jolt_character_file "${joltphysics_SOURCE_DIR}/Jolt/Physics/Character/CharacterVirtual.cpp")

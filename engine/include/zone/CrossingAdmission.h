@@ -2,6 +2,7 @@
 
 #include <ecs/EntityId.h>
 #include <ecs/StoragePartitionId.h>
+#include <physics/LocalCollisionSets.h>
 #include <world/relocation/Relocation.h>
 #include <zone/CrossingRefusal.h>
 #include <zone/WorldPartitionIds.h>
@@ -72,6 +73,9 @@ void RecordStandingZone(World& world, std::span<const EntityId> group, const Cro
 // Which way something falls past `link`, entered at `entered`, when it fell by `before` until then. For what is no
 // entity, such as a particle; an entity goes through RelocationThrough.
 [[nodiscard]] GravityFrame GravityFramePast(const ResolvedLink& link, DockSide entered, const GravityFrame& before);
+// The same past the opening `entered`: `before` itself where there is none, or its link is not active.
+[[nodiscard]] GravityFrame GravityFramePast(const World& world, const std::optional<LocalCollisionKey>& entered,
+                                            const GravityFrame& before);
 
 // Every link crossing relocates through this, so none skips the records: the zone it
 // stands in, and the exit of an end letting no traveller in (zone/RecentLinkExits.h).

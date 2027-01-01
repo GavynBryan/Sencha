@@ -48,6 +48,7 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
         },
         .Opens = { { ".sscene" }, { ".sworld" } },
         .Creates = { NewLevelAction(), NewWorldAction() },
+        .CreatesFrom = { { "New Prefab From", { ".sscene" } } },
     });
     kinds.push_back(WorkspaceKind{
         .Id = "materials",

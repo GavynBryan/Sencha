@@ -4,9 +4,11 @@
 #include "data/DataEnvelopeProperties.h"
 #include "data/DataProperties.h"
 #include "data/DataSubtypeAuthoring.h"
+#include "data/UndeclaredDataTags.h"
 #include "problems/ProblemList.h"
 #include "prompts/PromptQueue.h"
 #include "properties/FilePathProperty.h"
+#include "vocabulary/UndeclaredTagRows.h"
 #include "workspaces/facets/DocumentFacet.h"
 #include "workspaces/facets/SelectionFacet.h"
 
@@ -58,8 +60,8 @@ public:
     // hears its path once it has.
     void CloseActive(std::function<void(const std::string& path)> closed = {});
 
-    // Every open document's validation errors, and what the last operation could not do.
-    [[nodiscard]] std::vector<Problem> Problems() const;
+    // Every open document's validation errors and undeclared tags, and what the last operation could not do.
+    [[nodiscard]] std::vector<Problem> Problems();
     void SetError(std::string error) { OperationError = std::move(error); }
 
 private:
@@ -73,6 +75,9 @@ private:
     DataEnvelopeProperties Envelope;
     FilePathProperty FilePath;
     ProjectFileSteps* Files = nullptr;
+    UndeclaredDataTags UndeclaredTags;
+    // None where the store knows no declarations.
+    std::optional<UndeclaredTagRows> TagRows;
     std::string OperationError;
     std::string RevealedDocument;
     std::string RevealedPath;

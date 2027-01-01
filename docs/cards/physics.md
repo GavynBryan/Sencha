@@ -27,7 +27,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - `HitRegionResolver::RegionStruck` (`engine/include/physics/HitRegionResolver.h`): which part of an entity a strike landed on, consumed by projectile and a game's guns.
 - `CollectBodyPrimitives` (`engine/include/physics/BodyPrimitives.h`): the primitives of the bodies in a box, consumed by `physics.debug.draw`.
 - `RaycastThroughLinks`, `SweepShapeThroughLinks` (`engine/include/physics/LinkedPhysicsQueries.h`): the same continued through one world link, meeting the local collision sets at its apertures, consumed by `physics.trace` and projectiles (`docs/zone/links.md`, "Queries through a link").
-- `HeldPointFromOwner`, `RayStartFromOwner`, `RaycastFromOwner` (`engine/include/zone/OwnedRay.h`): which side of a link a point somebody holds is on, and so what they fire or aim from it, consumed by projectiles, contact lines, the authored queries, `interact.use` and carrying (`docs/zone/links.md`, "Which side a shot starts on").
+- `HeldPointFromOwner`, `RayStartFromOwner`, `RaycastFromOwner` (`engine/include/zone/OwnedRay.h`): which side of a link a point somebody holds is on, and so what they fire or aim from it, consumed by projectiles, contact lines, the authored queries, `interact.use` and carrying (`docs/zone/links.md`, "Which side a shot starts on"). `PlaceFromOwnerAt` beside them answers it for what somebody puts into the world, consumed by `inventory.drop` and `scene.spawn`.
 - The bodies a reporting body touches, `ContactEvent` (`engine/include/physics/PhysicsContacts.h`): no consumer yet (`docs/deferred.md`, "Authored contact reporting").
 - The joints a step broke, `BrokenConstraint` (`engine/include/physics/PhysicsConstraintTypes.h`): consumed by `JointBinding`, whose `Broken` (`engine/include/physics/JointBinding.h`) `JointBreakSystem` (`engine/include/app/JointBreakSystem.h`) delivers to responses as `joint.broken`.
 - Sensor enter, stay and exit, `SensorOccurrence` (`engine/include/physics/SensorOverlaps.h:26`): consumed by logic responses.
@@ -52,6 +52,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - `FluidSolidColliders::Sync` (`engine/src/physics/FluidSolidColliders.cpp`): the slab each solid tile of a fluid's surface collides as (`docs/physics/fluid-volumes.md`, "Solid patches").
 - `PoseDriver::Aim` (`engine/src/physics/PoseDriver.cpp`): what a driven pose's motors are told each collision step (`docs/physics/rigid-bodies.md`, "Driven poses").
 - `JointBreaker::EndStep` (`engine/src/physics/JointBreaker.cpp`): finds the joints that carried more than their limit in a step.
+- `SwingLimit` (`engine/include/math/geometry/3d/SwingTwist.h`): how far a swing and twist joint's oval cone lets its axis lean each way, for what draws, fits or judges one.
 
 ## 5. Invariants
 
@@ -69,6 +70,8 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - A change of the static geometry a body meets acts in the next step, asleep or not: `StaticCollisionAtRest.AChangeActsInTheNextStep` (`test/physics/BodyStaticCollisionTests.cpp`).
 - Removing one joint does not change how the rest are solved: `EveryJoint.AnothersRemovalDoesNotChangeHowTheRestAreSolved` (`test/physics/JointRuleTests.cpp`).
 - A joint at rest does not break on the load of an earlier step: `EveryJoint.ASleepingLoadedJointDoesNotBreak` (`test/physics/JointRuleTests.cpp`).
+- What hangs from a joint that grips comes to rest and sleeps: `Joints/GrippingJoint.WhatItHoldsComesToRestAndSleepsWhereItMovesOnWithoutFriction` (`test/physics/JointFrictionTests.cpp`).
+- A cone leans as far each way as `SwingLimit` says: `SwingTwistConstraint.LeansWithinTheOvalSwingLimitDescribes` (`test/physics/JointTests.cpp`).
 - A joint waits for an end that is named and not here: `AuthoredJoint.AnEndThatIsNotHereIsWaitedForAndIsNeverTheWorld` (`test/physics/AuthoredJointTests.cpp`).
 - A joint's angle means the same after its zone leaves and returns, and after a load: `AuthoredJoint.AHalfOpenDoorReadsTheSameAngleWhenItsZoneReturns` (`test/physics/AuthoredJointTests.cpp`) and `AuthoredJointSave.AHalfOpenDoorIsStillHalfOpenAfterALoad` (`test/physics/AuthoredJointSaveTests.cpp`).
 - Two joints on one pair keep it apart until both are gone: `AuthoredJoint.TwoJointsOnOnePairKeepItApartUntilBothAreGone` (`test/physics/AuthoredJointTests.cpp`).

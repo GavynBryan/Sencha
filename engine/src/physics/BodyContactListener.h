@@ -1,7 +1,8 @@
 #pragma once
 
 // Internal Jolt-side header. The simulation's one contact listener: it asks the
-// caller's predicate about each contact and gathers what reporting bodies touch.
+// caller's predicate about each contact, gathers what reporting bodies touch, and
+// keeps a bounce from gaining by a gravity the backend does not know of.
 
 #include <Jolt/Jolt.h>
 
@@ -73,6 +74,8 @@ private:
 
     void Gather(const JPH::Body& body1, const JPH::Body& body2, const JPH::ContactManifold& manifold,
                 const JPH::ContactSettings& settings);
+    void TakeGravityOutOfBounce(const JPH::Body& body1, const JPH::Body& body2, const JPH::ContactManifold& manifold,
+                                JPH::ContactSettings& settings) const;
     void KeepStrongestOfEachPair();
     [[nodiscard]] static bool SamePair(const PairContact& a, const PairContact& b);
     [[nodiscard]] static bool PairPrecedes(const PairContact& a, const PairContact& b);

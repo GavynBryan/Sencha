@@ -1,7 +1,7 @@
 #pragma once
 
-#include <core/text/InlineString.h>
 #include <ecs/ComponentAnnotations.h>
+#include <gameplay_tags/GameplayTagId.h>
 
 // Puts an observer in a group whose members share what they sense: each
 // observation a member makes reaches every other member's ObservationMemory
@@ -14,7 +14,7 @@ ObservationSharing
 {
     SENCHA_FIELD("group")
     SENCHA_TOOLTIP("The gameplay tag naming the group whose members share.")
-    InlineString<64> Group;
+    GameplayTagId Group;
 
     SENCHA_FIELD("radius")
     SENCHA_OPTIONAL

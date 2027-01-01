@@ -49,6 +49,8 @@ struct AuthoredQueryCatalogTraits
 // What DataReferenceConstraints::NamedIn says of a field that names a query whose answer can be
 // measured: a number or a yes or no.
 inline constexpr std::string_view kMeasurableQueryNames = "authored_query.measurable";
+// The same, of those that need nothing but constants and whoever is asking (TakesConstantsAlone).
+inline constexpr std::string_view kMeasurableQueryNamesOfOne = "authored_query.measurable_of_one";
 
 using AuthoredQueryRegistry = AuthoredCatalog<AuthoredQueryCatalogTraits>;
 using AuthoredQueryRegistrationScope = AuthoredRegistrationScope<AuthoredQueryCatalogTraits>;

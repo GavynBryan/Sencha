@@ -134,6 +134,45 @@ TEST(AnatomyData, AVariantChangesOnePartAndKeepsTheRest)
     EXPECT_FLOAT_EQ(heavy->Parts[1].Joint.MaxTurn, ToRadians(45.0f)) << "what it does not restate is kept";
 }
 
+TEST(AnatomyData, AConeThatDoesNotSayIsAsWideEveryWayAndMeasuredFromAWayItsAxisGives)
+{
+    Definitions definitions;
+    const auto anatomy = definitions.Load(WithParts(kTorsoAndArm));
+    ASSERT_TRUE(anatomy);
+    const AnatomyJoint& arm = anatomy->Parts[1].Joint;
+    EXPECT_EQ(arm.SwingAcross, arm.Swing);
+    EXPECT_EQ(arm.Toward, PlainTowardOf(arm.Axis));
+    EXPECT_NEAR(arm.Toward.Dot(arm.Axis), 0.0f, 1e-6f);
+}
+
+TEST(AnatomyData, AnOvalConeLeansItsSwingTowardTheWayItSaysAndLessAcross)
+{
+    Definitions definitions;
+    std::string parts(kTorsoAndArm);
+    parts.replace(parts.find(R"("swing": 60)"), 11, R"("swing": 60, "swing_across": 25, "toward": [0, 5, -2])");
+    const auto anatomy = definitions.Load(WithParts(parts));
+    ASSERT_TRUE(anatomy);
+    const AnatomyJoint& arm = anatomy->Parts[1].Joint;
+    EXPECT_FLOAT_EQ(arm.Swing, ToRadians(60.0f));
+    EXPECT_FLOAT_EQ(arm.SwingAcross, ToRadians(25.0f));
+    EXPECT_LT((arm.Toward - Vec3d(0.0f, 0.0f, -1.0f)).Magnitude(), 1e-5f) << "what of it is square to the axis";
+}
+
+TEST(AnatomyData, AVariantTurnsAndNarrowsAnInheritedConeWithoutSayingTheRest)
+{
+    Definitions definitions;
+    definitions.Base = *JsonParse(WithParts(kTorsoAndArm));
+    const auto stiff = definitions.Load(Document(
+        R"({ "parts": { "arm": { "joint": { "swing_across": 10, "toward": [0, 0, 1] } } } })",
+        std::format(R"("extends": "{}",)", kBase)));
+    ASSERT_TRUE(stiff);
+    const AnatomyJoint& arm = stiff->Parts[1].Joint;
+    EXPECT_FLOAT_EQ(arm.Swing, ToRadians(60.0f));
+    EXPECT_FLOAT_EQ(arm.SwingAcross, ToRadians(10.0f));
+    EXPECT_EQ(arm.Toward, Vec3d(0.0f, 0.0f, 1.0f));
+    EXPECT_FLOAT_EQ(arm.MaxTurn, ToRadians(45.0f));
+}
+
 TEST(AnatomyData, AFaultNamesThePart)
 {
     constexpr std::string_view ball = R"("shapes": [ { "type": "sphere", "radius": 0.1 } ])";
@@ -163,6 +202,10 @@ TEST(AnatomyData, AFaultNamesThePart)
           "$.data.parts[1].joint.axis", "'knee' names no axis" },
         { root + "," + part("knee", R"("hangs_from": "root", "joint": { "type": "hinge", "axis": [1,0,0], "min": 10, "max": 90 },)"),
           "$.data.parts[1].joint", "'knee'" },
+        { root + "," + part("hip", R"("hangs_from": "root", "joint": { "type": "cone", "axis": [1,0,0], "swing": 9, "toward": [-2,0,0] },)"),
+          "$.data.parts[1].joint.toward", "'hip' has a cone that leans toward its own axis" },
+        { root + "," + part("hip", R"("hangs_from": "root", "joint": { "type": "cone", "axis": [1,0,0], "swing": 9, "swing_across": 181 },)"),
+          "$.data.parts[1].joint", "'hip' has a joint that cannot be made" },
         { part("root", R"("joint": { "type": "hinge", "axis": [1,0,0], "min": -10, "max": 90 },)"),
           "$.data.parts[0].joint", "'root' hangs from nothing" },
         { R"({ "name": "lost", "bone": "", "shapes": [ { "type": "sphere", "radius": 1 } ] })", "$.data.parts[0].bone",

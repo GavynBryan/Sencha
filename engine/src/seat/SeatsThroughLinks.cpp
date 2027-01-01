@@ -1,17 +1,36 @@
 #include <seat/SeatsThroughLinks.h>
 
 #include <ecs/World.h>
+#include <seat/SeatRelations.h>
+#include <zone/CrossingAdmission.h>
 #include <zone/ResolvedLinks.h>
 
 #include <algorithm>
 
-Transform3f VehicleSpaceToOccupant(const World& world, EntityId occupant)
+namespace
+{
+std::optional<LocalCollisionKey> OpeningBefore(const World& world, EntityId occupant)
 {
     const SeatsThroughLinks* seats = world.TryGetResource<SeatsThroughLinks>();
-    const ResolvedLinks* links = world.TryGetResource<ResolvedLinks>();
-    if (seats == nullptr || links == nullptr)
-        return Transform3f::Identity();
+    if (seats == nullptr)
+        return std::nullopt;
     const auto found = std::ranges::find(seats->All, occupant, &SeatThroughLink::Occupant);
-    const ResolvedLink* link = found != seats->All.end() ? links->Find(found->Entered.Link) : nullptr;
-    return link != nullptr ? MappingFrom(*link, found->Entered.Side) : Transform3f::Identity();
+    return found != seats->All.end() ? std::optional(found->Entered) : std::nullopt;
+}
+} // namespace
+
+Transform3f VehicleSpaceToOccupant(const World& world, EntityId occupant)
+{
+    const std::optional<LocalCollisionKey> opening = OpeningBefore(world, occupant);
+    const ResolvedLinks* links = opening ? world.TryGetResource<ResolvedLinks>() : nullptr;
+    const ResolvedLink* link = links != nullptr ? links->Find(opening->Link) : nullptr;
+    return link != nullptr ? MappingFrom(*link, opening->Side) : Transform3f::Identity();
+}
+
+std::optional<GravityFrame> VehicleGravityToOccupant(const World& world, EntityId occupant)
+{
+    const EntityId body = FallingBodyUnder(world, SeatOf(world, occupant));
+    if (!body.IsValid())
+        return std::nullopt;
+    return GravityFramePast(world, OpeningBefore(world, occupant), GravityFrameOfRoot(world, body));
 }

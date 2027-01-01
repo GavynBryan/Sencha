@@ -34,7 +34,8 @@
 
 namespace
 {
-    constexpr std::uint32_t kBodiesVersion = 2;
+    // 3: a worn record names its mode when it is not the default.
+    constexpr std::uint32_t kBodiesVersion = 3;
     constexpr std::uint32_t kBodiesArrivalById = 2;
     constexpr std::uint32_t kHeldVersion = 1;
 

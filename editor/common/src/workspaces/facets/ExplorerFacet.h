@@ -31,6 +31,8 @@ struct WorkspaceExplorerInfo
     std::vector<ContentKind> Accepts = {};
     std::string Current = {};
     std::vector<std::string> Withheld = {};
+    // For Files: it does not offer what is only ever extended or included.
+    bool WithholdsAbstract = false;
 };
 
 struct ExplorerQuery

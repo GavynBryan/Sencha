@@ -50,6 +50,7 @@
 #include <zone/ZonePackageImporter.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/RuntimeWorld.h>
+#include <core/hash/Fnv1a.h>
 #include <core/json/JsonParser.h>
 #include <core/logging/LoggingProvider.h>
 #include <core/logging/ILogSink.h>
@@ -2830,4 +2831,247 @@ TEST_F(EquipmentGateTest, AnAbilitysOwnedTagIsAContributionASaveLeavesOut)
     JsonWriteArchive written;
     ASSERT_TRUE(WriteGameplayTags(written, tags, Entities().GetResource<GameplayTagRegistry>()));
     EXPECT_EQ(written.TakeValue().Find("tags")->AsArray().size(), 0u);
+}
+
+namespace
+{
+    // bolt is the default, slash needs a knight, scope is the one sight.
+    constexpr std::string_view kRifle = R"({ "name": "Rifle", "tags": [ "Item.Weapon" ], "equip": {
+        "occupies": [ "hand.main" ],
+        "modes": [ { "key": "bolt", "effect": { "data": "asset://effects/glow.sdata" }, "group": "fire" },
+                   { "key": "plain", "group": "fire" },
+                   { "key": "slash", "effect": { "data": "asset://effects/edge.sdata" }, "group": "fire",
+                     "require": { "tags": { "all": [ "Class.Knight" ] } } },
+                   { "key": "scope", "group": "sight" } ] } })";
+
+    class EquipmentModeTest : public EquipmentRequireTest
+    {
+    protected:
+        EquipmentModeTest() { Rifle = DefineItem("asset://items/rifle.sdata", kRifle); }
+
+        std::string ModeOf()
+        {
+            const ItemMode* mode = ItemModeOf(*FindItemDefinition(Entities(), Records()[0].Definition), Records()[0].Mode);
+            return mode != nullptr ? mode->Key : std::string{};
+        }
+
+        EquipmentRefusal Select(std::string_view mode) { return Gear().SelectMode(Hero, Records()[0].Key, mode).Refusal; }
+        EquipmentRefusal Next(std::string_view group) { return Gear().NextMode(Hero, Records()[0].Key, group).Refusal; }
+
+        ItemId Rifle;
+    };
+}
+
+TEST_F(EquipmentModeTest, AnItemIsPutOnInItsDefaultModeAndASelectedModeChangesWhatItMaintains)
+{
+    ASSERT_EQ(Gear().Equip(Hero, Give(Rifle)).Refusal, EquipmentRefusal::None);
+    Step();
+    EXPECT_EQ(Records()[0].Mode, 0u) << "the default, whichever it is";
+    EXPECT_EQ(ModeOf(), "bolt") << "the first, when none is marked";
+    EXPECT_EQ(GrantsOf(Bolt).size(), 1u);
+
+    EXPECT_EQ(Select("slash"), EquipmentRefusal::Unmet);
+    EXPECT_EQ(Select("burst"), EquipmentRefusal::Missing);
+    Step();
+    EXPECT_EQ(GrantsOf(Bolt).size(), 1u) << "a refusal changes nothing";
+
+    (void)TagsOf(Hero).GrantBaseline(Knight);
+    ASSERT_EQ(Select("slash"), EquipmentRefusal::None);
+    Step();
+    EXPECT_EQ(Records()[0].Mode, NameWireKey("slash"));
+    EXPECT_TRUE(GrantsOf(Bolt).empty()) << "the last mode's effect ends";
+    EXPECT_EQ(GrantsOf(Slash).size(), 2u);
+    EXPECT_EQ(Records()[0].Derivation, EquipmentDerivation::Maintained);
+
+    ASSERT_EQ(Select("plain"), EquipmentRefusal::None);
+    Step();
+    EXPECT_TRUE(GrantsOf(Slash).empty());
+    EXPECT_EQ(EffectsOn(), 0u) << "a mode with no effect maintains nothing";
+}
+
+TEST_F(EquipmentModeTest, NextModeStepsThroughAGroupInOrderPassingOverWhatItCannotSelect)
+{
+    ASSERT_EQ(Gear().Equip(Hero, Give(Rifle)).Refusal, EquipmentRefusal::None);
+    ASSERT_EQ(Next("fire"), EquipmentRefusal::None);
+    EXPECT_EQ(ModeOf(), "plain");
+    ASSERT_EQ(Next("fire"), EquipmentRefusal::None);
+    EXPECT_EQ(ModeOf(), "bolt") << "slash needs a knight";
+
+    (void)TagsOf(Hero).GrantBaseline(Knight);
+    for (const char* expected : { "plain", "slash", "bolt" })
+    {
+        ASSERT_EQ(Next("fire"), EquipmentRefusal::None);
+        EXPECT_EQ(ModeOf(), expected);
+    }
+
+    ASSERT_EQ(Next("sight"), EquipmentRefusal::None);
+    EXPECT_EQ(ModeOf(), "scope") << "from outside the group, its first";
+    EXPECT_EQ(Next("sight"), EquipmentRefusal::None) << "nothing else to step to";
+    EXPECT_EQ(ModeOf(), "scope");
+    ASSERT_EQ(Next(""), EquipmentRefusal::None);
+    EXPECT_EQ(ModeOf(), "bolt") << "every mode, wrapping";
+    EXPECT_EQ(Next("melee"), EquipmentRefusal::Missing);
+}
+
+TEST_F(EquipmentModeTest, ALostRequirementFallsBackToTheDefaultAtTheNextPass)
+{
+    (void)TagsOf(Hero).GrantBaseline(Knight);
+    ASSERT_EQ(Gear().Equip(Hero, Give(Rifle)).Refusal, EquipmentRefusal::None);
+    ASSERT_EQ(Select("slash"), EquipmentRefusal::None);
+    Pass();
+    EXPECT_EQ(ModeOf(), "slash");
+
+    (void)TagsOf(Hero).RevokeBaseline(Knight);
+    Step();
+    EXPECT_EQ(Records()[0].Mode, 0u);
+    EXPECT_EQ(ModeOf(), "bolt");
+    Step();
+    EXPECT_TRUE(GrantsOf(Slash).empty());
+    EXPECT_EQ(GrantsOf(Bolt).size(), 1u);
+    EXPECT_EQ(Records()[0].Derivation, EquipmentDerivation::Maintained);
+}
+
+TEST_F(EquipmentModeTest, TakingItOffForgetsItsMode)
+{
+    const EntityId rifle = Give(Rifle);
+    ASSERT_EQ(Gear().Equip(Hero, rifle).Refusal, EquipmentRefusal::None);
+    ASSERT_EQ(Select("scope"), EquipmentRefusal::None);
+    ASSERT_EQ(Gear().Unequip(Hero, "hand.main").Refusal, EquipmentRefusal::None);
+    ASSERT_EQ(Gear().Equip(Hero, rifle).Refusal, EquipmentRefusal::None);
+    EXPECT_EQ(ModeOf(), "bolt");
+}
+
+TEST_F(EquipmentModeTest, ARemovedModeReadsAsTheDefaultAndThePassForgetsIt)
+{
+    ASSERT_EQ(Gear().Equip(Hero, Give(Rifle)).Refusal, EquipmentRefusal::None);
+    ASSERT_EQ(Select("plain"), EquipmentRefusal::None);
+    (void)DefineItem("asset://items/rifle.sdata", R"({ "name": "Rifle", "tags": [ "Item.Weapon" ], "equip": {
+        "occupies": [ "hand.main" ], "modes": [ { "key": "bolt", "effect": { "data": "asset://effects/glow.sdata" } },
+                                                { "key": "auto", "default": true } ] } })");
+    EXPECT_EQ(ModeOf(), "auto") << "the marked default";
+    Step();
+    Step();
+    EXPECT_EQ(Records()[0].Mode, 0u);
+    EXPECT_TRUE(GrantsOf(Bolt).empty());
+}
+
+TEST_F(EquipmentModeTest, ModesAreCheckedWhenTheyLoad)
+{
+    DataAssetTypeRegistry types;
+    DataSchemaRegistry schemas;
+    RegisterItemDefinitionData(types, schemas);
+    const auto refusal = [&](std::string_view modes) {
+        const std::string json = R"({ "equip": { "occupies": [ "hand.main" ], "modes": )" + std::string(modes) + " } }";
+        return types.Find(kItemDefinitionType)->Compile(*JsonParse(json)).Error;
+    };
+    EXPECT_EQ(refusal(R"([ { "key": "a" }, { "key": "b", "default": true } ])"), "");
+    EXPECT_NE(refusal(R"([ { "key": "a" }, { "key": "a" } ])").find("Two modes are named 'a'"), std::string::npos);
+    EXPECT_NE(refusal(R"([ { "key": "a", "default": true }, { "key": "b", "default": true } ])").find("One mode"),
+              std::string::npos);
+    EXPECT_NE(refusal(R"([ { "key": "a", "require": { "tags": { "all": [ "Class.Knight" ] } } } ])").find("requires nothing"),
+              std::string::npos)
+        << "what every wearer falls back to";
+    EXPECT_NE(refusal(R"([ { "group": "fire" } ])").find("modes[0].key"), std::string::npos);
+
+    ItemDefinition definition;
+    std::vector<std::string> errors;
+    EXPECT_FALSE(Resolves(R"({ "equip": { "occupies": [ "hand.main" ], "modes": [ { "key": "a" },
+        { "key": "b", "effect": { "data": "asset://effects/none.sdata" },
+          "require": { "tags": { "all": [ "Class.Wizard" ] } } } ] } })",
+                          definition, errors));
+    EXPECT_EQ(errors, (std::vector<std::string>{ "no effect 'asset://effects/none.sdata'",
+                                                 "equip.modes 'b': no gameplay tag 'Class.Wizard'" }));
+}
+
+TEST_F(EquipmentModeTest, OnlyTheAuthoritySelectsAMode)
+{
+    ASSERT_EQ(Gear().Equip(Hero, Give(Rifle)).Refusal, EquipmentRefusal::None);
+    Entities().AddResource<SimulationAuthority>(SimulationAuthority{ .Authoritative = false });
+    EXPECT_EQ(Select("plain"), EquipmentRefusal::NotAuthority);
+    EXPECT_EQ(Next("fire"), EquipmentRefusal::NotAuthority);
+}
+
+TEST(EquipmentScene, ARecordsModeIsSavedByKeyOnlyWhenItIsNotTheDefault)
+{
+    SceneWorld first;
+    World& world = first.Scene.Components;
+    const ItemId rifle = world.GetResource<ItemRegistry>().Define(
+        "asset://items/rifle.sdata",
+        ItemDefinition{ .Name = "Rifle",
+                        .Modes = { ItemMode{ .Key = "bolt", .WireKey = NameWireKey("bolt") },
+                                   ItemMode{ .Key = "plain", .WireKey = NameWireKey("plain") } } });
+    const std::unique_ptr<IComponentSerializer> serializer = MakeEquipmentStateSerializer();
+    const auto saved = [&](std::uint32_t mode) {
+        const EntityId wearer = world.CreateEntity();
+        EquipmentRecord record;
+        record.Key = 1;
+        record.Definition = rifle;
+        record.Slots = 1u << 0;
+        record.Primary = 0;
+        record.Mode = mode;
+        SetEquipment(world, wearer, { .Layout = first.Humanoid, .NextKey = 2, .Records = { record } });
+        JsonWriteArchive written;
+        EXPECT_TRUE(serializer->Save(written, wearer, world, first.Context));
+        return written.TakeValue();
+    };
+    const auto loaded = [&](const JsonValue& json) {
+        const EntityId copy = world.CreateEntity();
+        JsonReadArchive read(json);
+        EXPECT_TRUE(serializer->LoadIntoWorld(read, copy, world, first.Context));
+        return EquipmentRecordsOf(world, copy)[0].Mode;
+    };
+
+    const JsonValue plain = saved(NameWireKey("plain"));
+    const JsonValue* mode = plain.Find("records")->AsArray()[0].Find("mode");
+    ASSERT_NE(mode, nullptr);
+    EXPECT_EQ(mode->AsString(), "plain");
+    EXPECT_EQ(loaded(plain), NameWireKey("plain"));
+
+    for (const std::uint32_t fallback : { 0u, NameWireKey("bolt"), NameWireKey("gone") })
+    {
+        const JsonValue none = saved(fallback);
+        EXPECT_EQ(none.Find("records")->AsArray()[0].Find("mode"), nullptr) << "the default says nothing";
+        EXPECT_EQ(loaded(none), 0u) << "an older scene, with no mode, loads in the default";
+    }
+
+    const std::optional<JsonValue> renamed = JsonParse(R"({ "layout": "asset://equipment/humanoid.sdata", "next_key": 2,
+        "records": [ { "key": 1, "definition": "asset://items/rifle.sdata", "slots": [ "hand.main" ], "mode": "gone" } ] })");
+    EXPECT_EQ(ItemModeOf(*FindItemDefinition(world, rifle), loaded(*renamed))->Key, "bolt")
+        << "a mode the item no longer has loads, and reads as the default";
+}
+
+TEST_F(EquipmentVocabularyTest, AModeIsSelectedSteppedAndAskedForByItsKey)
+{
+    const ItemId rifle = Entities().GetResource<ItemRegistry>().Define(
+        "asset://items/rifle.sdata",
+        ItemDefinition{ .Name = "Rifle", .Tags = { Weapon }, .Occupies = { "hand.main" },
+                        .Modes = { ItemMode{ .Key = "bolt", .WireKey = NameWireKey("bolt"), .Effect = ItemEquipEffect{ Glow, 1.0f } },
+                                   ItemMode{ .Key = "plain", .WireKey = NameWireKey("plain") } } });
+    Declare();
+    ASSERT_EQ(Gear().Equip(Hero, Give(RingItem)).Refusal, EquipmentRefusal::None);
+    ASSERT_EQ(Gear().Equip(Hero, Give(rifle)).Refusal, EquipmentRefusal::None);
+    const auto mode = [&](std::vector<AuthoredValue> arguments) {
+        AuthoredValue answer;
+        std::string_view key;
+        return Ask(AuthoredApiDefinition<EquipmentOperations>::Name_Mode, std::move(arguments), answer)
+                    == AuthoredQueryStatus::Value
+                && answer.TryGetString(key)
+            ? std::string(key)
+            : std::string("unavailable");
+    };
+    EXPECT_EQ(mode({ AuthoredValue::Entity(Hero), AuthoredValue{} }), "bolt") << "the first worn with modes";
+    EXPECT_EQ(mode({ AuthoredValue::Entity(Hero), AuthoredValue::String("ring.left") }), "unavailable");
+
+    EXPECT_EQ(Invoke(AuthoredApiDefinition<EquipmentOperations>::Name_SelectMode, { { "wearer", Hero } },
+                     { { "mode", "plain" }, { "slot", "hand.main" } }),
+              VerbAdmission::Accepted);
+    EXPECT_EQ(mode({ AuthoredValue::Entity(Hero), AuthoredValue::String("hand.main") }), "plain");
+    EXPECT_EQ(Invoke(AuthoredApiDefinition<EquipmentOperations>::Name_NextMode, { { "wearer", Hero } }, {}),
+              VerbAdmission::Accepted);
+    EXPECT_EQ(mode({ AuthoredValue::Entity(Hero), AuthoredValue{} }), "bolt");
+    EXPECT_EQ(Invoke(AuthoredApiDefinition<EquipmentOperations>::Name_SelectMode, { { "wearer", Hero } },
+                     { { "mode", "plain" }, { "slot", "ring.left" } }),
+              VerbAdmission::Refused)
+        << "the ring has no modes";
+    EXPECT_EQ(LastAnswer(), "refused: missing");
 }

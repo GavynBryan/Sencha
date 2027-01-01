@@ -37,6 +37,12 @@ public:
         return true;
     }
 
+    bool CreateFrom(const ProjectFile& file) override
+    {
+        Events.push_back(Kind + " makes one from " + file.AssetPath);
+        return true;
+    }
+
     [[nodiscard]] ActionContext* Actions() override { return &Handlers; }
 
     std::string Kind;
@@ -332,4 +338,20 @@ TEST(WorkspaceHost, ACreateIsPerformedByItsKindsWorkspaceOnceItShows)
 
     host.ApplyRequests();
     EXPECT_EQ((Log{ "materials built", "materials shown", "materials makes a new file" }), log);
+}
+
+TEST(WorkspaceHost, ANewFileFromAnotherIsBegunByTheWorkspaceThatMakesThem)
+{
+    Log log;
+    std::vector<WorkspaceKind> table = Table(log);
+    table[0].CreatesFrom = { { "New Level From", { ".sscene" } } };
+    WorkspaceHost host(std::move(table), true, kMain);
+    const ProjectFile yard{ .AssetPath = "asset://yard.sscene", .Extension = ".sscene" };
+    EXPECT_FALSE(host.RequestCreateFrom("materials", yard));
+    EXPECT_FALSE(host.RequestCreateFrom("level", { .AssetPath = "asset://rock.glb", .Extension = ".glb" }));
+    ASSERT_TRUE(host.RequestCreateFrom("level", yard));
+    EXPECT_TRUE(log.empty());
+
+    host.ApplyRequests();
+    EXPECT_EQ((Log{ "level built", "level shown", "level makes one from asset://yard.sscene" }), log);
 }

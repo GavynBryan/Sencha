@@ -45,16 +45,18 @@ namespace
     struct OneProjectile final : INetPrefabSpawner
     {
         double GravityScale = 0.0;
+        JsonValue Root;
 
         NetPrefabReadiness Prepare(AssetId) override { return NetPrefabReadiness::Ready; }
         EntityId Instantiate(AssetId, World&, StoragePartitionId) override { return {}; }
         void Despawn(World&, EntityId) override {}
-        std::optional<JsonValue> RootComponent(AssetId, ComponentTypeId) override
+        const JsonValue* RootComponent(AssetId, ComponentTypeId) override
         {
             JsonValue::Object fields;
             fields.emplace_back("speed", JsonValue(static_cast<double>(kProjectileSpeed)));
             fields.emplace_back("gravity_scale", JsonValue(GravityScale));
-            return JsonValue(std::move(fields));
+            Root = JsonValue(std::move(fields));
+            return &Root;
         }
     };
 
@@ -298,4 +300,18 @@ TEST(TargetAim, AGameThatTurnsNoBodiesToTheirLookMayStillAim)
     schedule.Init();
     EXPECT_NE(schedule.Get<TargetAimSystem>(), nullptr);
     schedule.Shutdown();
+}
+
+TEST(TargetAim, TurnsInItsOwnTime)
+{
+    TargetAim aim = Exact(0.0f);
+    aim.TurnRate = ToRadians(90.0f);
+    AimWorld world(aim);
+    world.Seen().Position = Vec3d(-10.0f, 0.0f, 0.0f);
+    world.Entities.AddComponent(world.Shooter, ActorTime{ .ScaleQ16 = 0 });
+    world.Step();
+    EXPECT_EQ(world.Look().Yaw, 0.0f);
+    world.Entities.TryGet<ActorTime>(world.Shooter)->ScaleQ16 = kActorTimeOne / 2;
+    world.Step();
+    EXPECT_NEAR(world.Look().Yaw, ToRadians(0.75f), 1.0e-4f);
 }

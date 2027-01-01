@@ -89,6 +89,9 @@ struct DrivenPoseTarget
     Vec3d LinearVelocity = Vec3d::Zero();
     Vec3d AngularVelocity = Vec3d::Zero();
 
+    // Of length one. The limit on force is along each of the three axes this turns the World's to.
+    Quatf LimitAxes = Quatf::Identity();
+
     // A discontinuity: the follower snaps to the frame instead of chasing it,
     // so a teleport never manufactures an enormous synthetic velocity.
     bool Teleported = false;
@@ -112,11 +115,12 @@ struct PhysicsConstraintTelemetry
 // no body is the world: what is given in that end's space is then in world space. A
 // body that has been removed is not the world, and a joint to it is refused.
 // Positions and directions are in the space GetBodyTransform gives, not the centre
-// of mass's. Angles are in radians.
+// of mass's. Angles are in radians. `Friction` is the most a joint resists with about each axis it leaves free, or
+// along it, while no motor drives it.
 //=============================================================================
 
 // A joint that carries more than either in a step is removed after it and is in
-// PhysicsWorld::BrokenConstraints. A ball, a distance joint and a pulley carry no torque.
+// PhysicsWorld::BrokenConstraints. A distance joint, a pulley and a ball without friction carry no torque.
 struct JointBreakLimits
 {
     float Force = std::numeric_limits<float>::infinity();  // newtons
@@ -187,6 +191,7 @@ struct BallConstraintDesc
     JointEnd B{};
     Vec3d AnchorInA = Vec3d::Zero();
     Vec3d AnchorInB = Vec3d::Zero();
+    float Friction = 0.0f; // newton metres
     JointBreakLimits Break{};
     uint64_t UserData = 0;
 };
@@ -202,6 +207,7 @@ struct HingeConstraintDesc
     float MinAngle = -std::numbers::pi_v<float>;
     float MaxAngle = std::numbers::pi_v<float>;
     JointMotor Motor{};
+    float Friction = 0.0f; // newton metres
     JointBreakLimits Break{};
     uint64_t UserData = 0;
 };
@@ -230,12 +236,14 @@ struct SliderConstraintDesc
     float MinPosition = -std::numeric_limits<float>::infinity();
     float MaxPosition = std::numeric_limits<float>::infinity();
     JointMotor Motor{};
+    float Friction = 0.0f; // newtons
     JointBreakLimits Break{};
     uint64_t UserData = 0;
 };
 
-// Holds the anchors together; `B`'s axis leans at most `MaxSwing` from `A`'s, and turns
-// about itself between the twists, with zero between them. Zero for all holds every turn.
+// Holds the anchors together; `B`'s axis leans from `A`'s within an oval cone (SwingLimit), at most `MaxSwing` toward
+// `A`'s normal or away from it and `MaxSwingAcross` square to that, and turns about itself between the twists, with
+// zero between them. Zero for all holds every turn.
 struct SwingTwistConstraintDesc
 {
     JointEnd A{};
@@ -243,8 +251,10 @@ struct SwingTwistConstraintDesc
     JointFrame FrameInA{};
     JointFrame FrameInB{};
     float MaxSwing = 0.0f;
+    float MaxSwingAcross = 0.0f;
     float MinTwist = 0.0f;
     float MaxTwist = 0.0f;
+    float Friction = 0.0f; // newton metres
     JointBreakLimits Break{};
     uint64_t UserData = 0;
 };

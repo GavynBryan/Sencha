@@ -34,6 +34,7 @@ when it is saved or cooked (`docs/editor/level-design.md`, "Play"). Its fields:
 | `hits_characters`, `ends_with_instigator` | whether walking characters stop it; whether it ends when its instigator is gone |
 | `ignores` | a gameplay tag: what carries it is neither struck nor in the way |
 | `hit_scale_query` | an authored query `{target, region, kind}` whose number scales the hit and scaled effects, as the game reads where it struck; empty applies them as authored |
+| `front_half_angle` | degrees either side of its path over which it spreads as it flies ("A front"); zero, the default, is one sphere |
 | `kept` | a save keeps it while it flies ("Kept in a save"): a grenade or a slow rocket; false, the default, for a bullet |
 
 Tags are named fields (`docs/core-systems-map.md`, "Named-id fields"): the
@@ -46,7 +47,7 @@ effects can be reserved by name (`docs/deferred.md`, "Effect names in
 projectiles and contact lines as ids").
 
 The root's mesh is drawn facing its path: +Z is forward, and its scale is the
-prefab's own.
+prefab's own, except a front's. It is level with the floor of whoever launched it, whichever way it is aimed.
 
 The FPS template's test gun is the smallest whole example: a bolt prefab, an
 ability that launches it on a press and again while held, a cooldown, and an
@@ -58,10 +59,17 @@ impact cue presented as a particle burst, all content (`templates/fps/README.md`
 From content, `projectile.launch`: the instigator, the prefab as a Scene asset
 (`{"asset": "asset://prefabs/<name>.smap"}`), then an optional origin and
 direction (the instigator's aim when absent), a spread in degrees, a speed scale,
-a magnitude, and a splash scale. From native code,
+a magnitude, a splash scale and a place `across` the spread. From native code,
 `ProjectileSystem::Launch(ProjectileLaunch)`. Both are the authority's only, and
 both refuse rather than queue: at `projectile.capacity` in flight a launch is
 `Full`, and a prefab that is not a projectile is `Unresolved`.
+
+A shot scatters anywhere in the cone of its `spread`. One with `across` goes to a set place in it instead, level with the
+instigator: -1 is the spread's left edge, 0 its middle and 1 its right edge. Three launches at -1, 0 and 1 are a fan as
+wide as the spread. `scatter_across` and `scatter_up` let it land around that place, as shares of the spread: to either
+side, never past the spread's edges, and above and below. Two barrels that each scatter over their own side of a wide, flat
+spread are `across` -0.6 and 0.6 with `scatter_across` 0.4. Aimed straight along the instigator's own up there is no level,
+and it goes along the aim.
 
 `ProjectileSystem::AuthoredOf(prefab)` answers what a prefab is authored with
 before anything has launched it, so an aim can lead its first shot by its speed.
@@ -148,6 +156,28 @@ and the impact cue is appended. Level geometry with no entity of its own is cued
 and stops the projectile, and is told nothing. A projectile then passes through
 what carries its `passes_through` tag while its hits last, and ends against
 anything else.
+
+### A front
+
+A projectile with a `front_half_angle` is an arc that widens as a ripple does: `kProjectileFrontRays` (31) rays fan
+out level from where it was launched, each sweeping the projectile's sphere, the middle one its path.
+
+- **Each ray stops at what it meets,** and the rest go on, so a pillar shields only what is behind it. The front ends
+  once nothing of it is left, at its `max_hits`, or with its lifetime.
+- **Each thing is struck once,** however many rays meet it. What is struck still stands in the way of the others, unless
+  it carries the `passes_through` tag. Level geometry with no entity is cued once a tick.
+- **What it looks like is drawn at its full size.** The root's scale runs from almost nothing to 1 over its lifetime, so
+  author its children as they are to look at the end of it, `speed` times `lifetime` metres from the root. The whole
+  of it is drawn, the part a wall has stopped too.
+- **Raise `max_hits`.** At its default of 1 the whole front ends at the first entity it strikes.
+- **It splashes** where the last of it was stopped, or, with
+  `splash_on_expire`, at the end of its path if nothing stopped its middle ray.
+- **It flies straight.** One with a `gravity_scale`, or wider than 90 degrees either side, is not launched.
+- **Through a link** its middle ray takes it, and it spreads again from the other opening from the next tick. The other
+  rays stop at an opening.
+
+At 25 m of reach and 30 degrees either side two rays are 0.9 m apart, so give a wide or far front a `radius` that closes
+the gap to what it should not miss. It costs a sweep a ray a tick, 31 times a bolt's.
 
 ### Through a world link
 
@@ -293,6 +323,25 @@ other machine moves one or applies anything.
 Never replicated: `ProjectileMotion` -- velocity, remaining life, what it has
 struck. A client could not use it without second-guessing the authority. A save
 of a kept projectile holds it ("Kept in a save").
+
+## Leaving the muzzle
+
+A shot flies from the aim, so that it goes where the crosshair is, and a gun is held off to the side of that. A prefab
+that names a `muzzle_socket` is seen to leave the gun instead: `ProjectileMuzzleSystem` (`projectile/ProjectileMuzzle.h`)
+reads where the instigator's socket is drawn (`PresentedSocketPose`, a view model's stand-in included) in the first frame
+that draws the projectile, and writes the difference to the root's `PresentationOffset`. It falls away evenly over
+`joins_path_within` metres, so the shot is seen to fly straight from the socket to where it joins its path: a gun whose
+barrel points there fires along its barrel.
+
+- **Only what inherits it moves.** Put the mesh or the emitter on a child with `InheritsPresentationOffset`. The root, its
+  sweep, its strikes and its impact cue are where they always were, on every machine.
+- **Each machine works it out for itself,** from the instigator as it draws it. Nothing about it travels. A mirrored shot
+  waits for the tick that first poses it: until then it stands where its prefab was built.
+- **No socket, no offset.** An instigator without the socket, or one drawn further off than `joins_path_within` (it went
+  through a link since), leaves the projectile on its path.
+- The offset turns with the projectile, so a link it passes in those metres carries it along.
+
+The cost is one socket pose for each projectile's first frame and a subtraction a frame until it has joined its path.
 
 ## Kept in a save
 

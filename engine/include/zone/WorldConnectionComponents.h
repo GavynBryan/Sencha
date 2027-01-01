@@ -123,8 +123,9 @@ WorldLink
     SENCHA_TOOLTIP("Which way is down for a character that comes out. World stays down: it comes out standing as it "
                    "stood before, and its view rights itself where one end is tilted against the other. Turns with "
                    "the doorway: its own down turns too, so it can walk out onto a wall or a ceiling and see nothing "
-                   "tilt. Shots that go through turn the same way, and those it fires there fall towards that wall "
-                   "or ceiling. Loose objects, thrown or dropped, still fall to the World's floor.")
+                   "tilt. Shots and loose objects that go through turn the same way, and shots it fires there fall "
+                   "towards that wall or ceiling. So does what it picks up, drops or throws there. A vehicle turns "
+                   "with everyone in it.")
     LinkGravity Gravity = LinkGravity::Preserved;
 };
 

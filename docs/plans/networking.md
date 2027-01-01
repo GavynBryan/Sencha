@@ -89,8 +89,8 @@ client's pawn is the one entity a client predicts locally, and prediction is a
 client-local replay, never authority (Section 7). No client-authoritative transforms,
 no shared-authority objects, no host migration in v1 (trigger recorded in
 Section 13). The enforcement mechanism is composition, not branching: clients simply
-do not run authority systems, and replicated zones on a client carry participation
-without Logic, so gameplay systems never see them (Section 7.2).
+do not run authority systems. Replicated zones on a client do take part in Logic
+(`NetZoneStreaming`), so a gameplay system asks `IsSimulatedHere` before it moves anything.
 
 **4. Security's spine is three cheap structural facts, then hardening.** (a) Clients
 send inputs and requests, never state, so the class of "teleport/health/ammo hacks"
@@ -652,6 +652,9 @@ no migration; this list is what each version changed.
 | 25 | A level's dynamic bodies are sent, and which body a carrier holds (`BodyCarry`). |
 | 26 | A cue, a pulse, a phase that presents something and a relayed cosmetic verb say which way what they show falls, where that is turned (section 7.5). |
 | 27 | A record says of each cue of its pulses how often it was given, where, and which way things fall there, and no longer how often it pulsed. |
+| 28 | An introduction to an entity's owner carries its owner-local runs, which the owner takes where the record first binds it to the entity (section 6.3). |
+| 29 | A worn record says which mode its item is in (`docs/gameplay/equipment.md`, "Modes"). |
+| 30 | The owner is told how far its held motion has run (`MotionBurstProgress`, `TetherProgress`, section 7.4). |
 
 ---
 
@@ -799,6 +802,12 @@ scene serialization (`SceneChunkId`) and asset fields (`.AsAsset(...)`):
   shared tags) and `AttributeSet` (attributes). A component of lists alone
   names `ReplicationNoHead` as its `Wire`.
 
+  A component a codec translates is never predicted, so state a replay resumes
+  that names an entity is split in two. Held motion is the first: its holds name
+  their holder and anchor and stay on each machine, and its progress
+  (`MotionBurstProgress`, `TetherProgress`) is plain numbers, replicated
+  owner-only and predicted (Section 7.4, "Held motion").
+
 There is no separate replication registry to drift: `ComponentRegistrar::Add<T>`
 puts one component into storage, the scene serializers, and the replicated table at
 once, deciding each from what that component's own `TypeSchema` declares. The engine
@@ -868,11 +877,19 @@ record from before the authority forgot the entity did.
   carries one. The first bit took the place of the authored-identity bit, so a
   delta costs what it did, and an introduction costs two bits and one a component.
 - *What the receiver leaves alone.* A local field, and a run this peer may not
-  see: an owner-only one on another peer's machine, the owner's own aim on the
-  owner's. Those keep what the prefab or the level file gave them, until an
-  ownership move shows them. One exception: a translated component of a prefab
-  spawn is staged before the prefab's body exists, so its hidden runs arrive at
-  their defaults.
+  see: an owner-only one on another peer's machine. Those keep what the prefab or
+  the level file gave them, until an ownership move shows them. One exception: a
+  translated component of a prefab spawn is staged before the prefab's body
+  exists, so its hidden runs arrive at their defaults.
+- *The owner's own runs.* An owner-local run, the owner's aim, is not sent to the
+  owner, whose own answer is newer than anything that could come back. Until the
+  owner is bound to the entity it has no answer, so an introduction to the owner
+  carries those runs as well (`ReplicationShownFields`), and the record that
+  makes the component there, or binds the level file's copy, starts it from the
+  authority's: a pawn the authority turned to face its start before the owner
+  ever saw it is seen facing that way. An owner already bound to the entity keeps
+  its own over them, as it does when the component is introduced again while its
+  acknowledgement is on the way.
 - *What is at its default.* A run whose bytes, at wire precision, never left it
   since the authority first saw the component. Its stamp is zero, and it is never
   sent. One that left and came back is stamped, and is sent.
@@ -1173,7 +1190,8 @@ the component.
   maintained beside the systems that require it rather than restated in every game.
   `EngineSchedule::AddDependency` refuses an edge whose ends share no phase rather
   than silently dropping it, which is how a mis-declared one is now found.
-- **Client-side gating of zone content** rides participation, which already exists:
+- **Client-side gating of zone content** was planned as below and built otherwise: a granted zone
+  takes part in Logic too (`NetZoneStreaming`), and each system asks `IsSimulatedHere`. The plan was that
   on a client, granted zones converge to participation without Logic
   (Visible, Physics, Audio per the normal demand policy), so fixed-logic systems
   never see replicated zone partitions (`EngineFramePhases.cpp` binds FixedLogic
@@ -1385,6 +1403,25 @@ Gravity and the up axis belong to the character (`GravityOf`, `docs/physics/rigi
 "An entity's own gravity"), and the replay request carries neither: the correction puts back the
 authority's `GravityFrame`, and the re-run tick asks as the live tick did, so it cannot integrate
 under different physics than the tick it corrects.
+
+**Held motion** (`docs/gameplay/movement.md`, "Held motion on a predicting client") is a
+holder's ask -- a burst, a tether, a leash -- and how far it has run. The ask is taken and
+let go of by abilities and contact lines, which a replay does not run, and it names
+entities, so it is not predicted state. The client records the pawn's holds on every
+tick in `HeldMotionHistory`, under the command tick, as deep as the command ring; a
+replayed tick steps with its own tick's holds, and the live ones go back after. The
+progress -- each burst's actor seconds, whether a reel has arrived -- is replicated
+owner-only and predicted, so a correction restores the authority's and the replay
+steps it on. A hold is named by its holder's key and the tick it was taken on, which
+match on both machines only while the client's command tick names the authority tick
+the command runs on (Section 7.3). Where they do not, the authority's progress is of
+a hold the client does not have, so the replay runs the client's hold on from the
+client's own progress, recorded beside the holds: the client's burst then ends where
+it predicted rather than starting again at every snapshot. A hold only the authority takes -- an ability the
+client does not predict -- is not in the record and is not replayed, as before. The
+tether reads its anchor where it is now on every replayed tick, so a tether to a
+moving anchor is out by how far the anchor moved within the window; past anchor
+poses come with the carrier pose history.
 
 A command's yaw, pitch and wish are measured in that frame, and so are the turns that carry them across a relocation
 (`RelocationTurns::AimTurnsInFrame`). The bytes are what they were for everyone whose frame is the identity. For anyone
@@ -1609,6 +1646,20 @@ the owner and derived from `NetOwner`.
   round trip: a crossing holds until its capsule clears the exit. A gap in the
   ring, a serial advanced with no turn recorded, counts as no turn. That is
   right for a placement, which turns nothing.
+
+**A turn the authority makes.** The authority turns a pawn to face a way with
+`FaceYaw` (`controller/Aim.h`): at a spawn on a turned start, and in
+`pawn.return_to_start`. That is a relocation in place (`docs/gameplay/relocation.md`,
+"A turn in place"), so it reaches the owner and its commands as a crossing's turn
+does, with no message of its own. Its serial is recorded in `RelocationTurns` with
+what it turned the aim by. A command taken before the owner heard of it names an
+older serial, and the authority turns that command's aim by the difference, so it
+does not turn the pawn back. The owner's next reconcile finds the turn in the
+authority's ring and not in its own, and turns its aim by it once (the facing
+correction above); what the player turned meanwhile is kept on both machines. A
+turn made before the pawn is owned, as a spawn's is, comes before the ring's floor.
+The owner never held the aim it turned, and takes the aim the introduction carries
+instead (section 6.3).
 
 Protocol 23 gave each entry the bit that tells an owner's view whether to come upright from it. Protocol 16 gave the ring its second rotation. Protocol 15 moved the ring from yaws to rotations, so
 a tilted crossing needs nothing
@@ -2039,8 +2090,8 @@ that is not disagreement:
   that carried each one. Anything coarser will fire constantly under budget
   pressure and be turned off, which is worse than not having it.
 - **Exclude owner-gated fields.** Owner-only fields are never sent to non-owners
-  and owner-local fields are never sent to owners, so both sides are correct to
-  disagree about them. Fold only what the peer being compared against was
+  and owner-local fields reach an owner only in the record that makes them there,
+  so both sides are correct to disagree about them. Fold only what the peer being compared against was
   actually eligible to receive: `ReplicationVisibleFields` already answers this
   per component per peer, so the fold takes the same mask the writer did.
 

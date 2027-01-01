@@ -3,6 +3,7 @@
 #include "commands/ICommand.h"
 #include "document/AssetFieldIo.h"
 #include "document/EditorDocument.h"
+#include "document/EntityByIdentity.h"
 
 #include <core/assets/AssetRef.h>
 
@@ -31,7 +32,7 @@ public:
                           EditorScene& scene,
                           EditorDocument& document,
                           AssetSystem& assets)
-        : Entity(entity)
+        : Edited(scene, entity)
         , Component(component)
         , Offset(offset)
         , Type(type)
@@ -51,7 +52,7 @@ private:
     void Write(const AssetFieldValue& value)
     {
         World& world = Scene.GetRegistry().Components;
-        void* live = world.GetComponentRaw(Entity, Component);
+        void* live = world.GetComponentRaw(Edited.Live(), Component);
         if (live == nullptr)
             return;
         ApplyAssetField(Assets, Type, Arity,
@@ -59,7 +60,7 @@ private:
         Document.MarkDirty();
     }
 
-    EntityId        Entity;
+    EntityByIdentity Edited;
     ComponentId     Component;
     std::size_t     Offset;
     AssetType       Type;

@@ -1,5 +1,6 @@
 // scene.spawn, which stays with the zone it is made in, and scene.spawn_hold, which is there while held.
 
+#include "../support/TurnedUps.h"
 #include "GainingZone.h"
 
 #include <app/GameContexts.h>
@@ -10,10 +11,15 @@
 #include <ecs/StoragePartitionSet.h>
 #include <net/NetReplicationComponents.h>
 #include <net/NetSpawnPrefab.h>
+#include <physics/PhysicsStepSystem.h>
+#include <physics/components/Collider.h>
+#include <physics/components/RigidBody.h>
+#include <projectile/Projectile.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <runtime/spawn/HeldSceneSpawns.h>
 #include <runtime/spawn/SceneSpawnEvents.h>
 #include <runtime/spawn/SceneSpawnVerbs.h>
+#include <world/serialization/EntityPatch.h>
 #include <zone/GainedSpawnRequests.h>
 #include <zone/KeptWithZone.h>
 
@@ -30,6 +36,10 @@ constexpr AssetId kGuard{ 0x6A4D000000000001ull };
 constexpr AssetId kPatrol{ 0x9A7401000000001ull };
 constexpr AssetId kNotCooked{ 0xDEAD000000000001ull };
 
+constexpr AssetId kGrenade{ 0x6E4ADE000000001ull };
+constexpr AssetId kBolt{ 0xB017000000000001ull };
+const AssetRef kGrenadeScene{ .Type = AssetType::Scene, .Id = kGrenade };
+const AssetRef kBoltScene{ .Type = AssetType::Scene, .Id = kBolt };
 const AssetRef kGuardScene{ .Type = AssetType::Scene, .Id = kGuard };
 const AssetRef kPatrolScene{ .Type = AssetType::Scene, .Id = kPatrol };
 
@@ -81,11 +91,35 @@ struct SpawningZone
         SmapContents patrol;
         patrol.Entities = { At(Vec3d{ -1.0, 0.0, 0.0 }), At(Vec3d{ 1.0, 0.0, 0.0 }), At(Vec3d{ 0.0, 2.0, 0.0 }, 1) };
         (void)Zone.Publish(patrol, "patrol", kPatrol);
+        PublishPrefab("grenade", kGrenade, Collider{ CollisionShape::MakeSphere(0.1f) },
+                      RigidBody{ .Motion = BodyMotion::Dynamic, .LinearDamping = 0.0f });
+        PublishPrefab("bolt", kBolt, Projectile{});
 
         Zone.WhileChanging = [this](std::span<const ZoneResidencyChange> changes) {
             ZoneResidencyContext context{ Config, Zone.Entities(), changes };
             Held.ZoneResidency(context);
         };
+    }
+
+    // One entity a metre above where the scene is placed.
+    template <typename... Components>
+    void PublishPrefab(std::string_view name, AssetId id, const Components&... components)
+    {
+        const EntityId model = Zone.Entities().CreateEntity();
+        (Zone.Entities().AddComponent<Components>(model, components), ...);
+        PublishAsWritten(name, id, model);
+    }
+    void PublishAsWritten(std::string_view name, AssetId id, EntityId model)
+    {
+        const JsonValue written = WriteEntityRecord(Zone.Entities(), model, Zone.Serializers, Zone.Context,
+                                                    { .Declared = { .Authored = true, .Saved = true } },
+                                                    SceneRecordPurpose::Save);
+        Zone.Entities().DestroyEntity(model);
+        SmapContents scene;
+        scene.Entities = { At(Vec3d{ 0.0, 1.0, 0.0 }) };
+        for (const auto& [key, record] : written.AsObject())
+            scene.Entities[0].Components.emplace_back(Zone.Serializers.FindByJsonKey(key)->TypeId(), record);
+        (void)Zone.Publish(scene, name, id);
     }
 
     void Import()
@@ -441,4 +475,98 @@ TEST(SceneSpawnHold, OneThatWalkedToAnotherZoneIsStillHeldWhenTheZoneItCameFromU
     level.Tick();
     ASSERT_TRUE(level.Zone.Entities().IsAlive(guard[0]));
     EXPECT_EQ(level.Verbs.HoldStanding(owner), LeaseStanding::Held);
+}
+
+namespace
+{
+const GravityFrame kOntoTheWall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+
+// The altar stands on a wall, with the gravity that goes with it.
+void StandOnTheWall(SpawningZone& level)
+{
+    World& world = level.Zone.Entities();
+    world.AddComponent<GravityFrame>(level.Altar(), kOntoTheWall);
+    world.TryGet<WorldTransform>(level.Altar())->Value.Rotation = kOntoTheWall.Rotation;
+}
+} // namespace
+
+TEST(SceneSpawn, WhatOneOnAWallSpawnsStandsAndFallsTheirWayFromItsFirstStep)
+{
+    for (const AssetRef& scene : { kGrenadeScene, kBoltScene })
+    {
+        SpawningZone level;
+        level.Import();
+        StandOnTheWall(level);
+        ASSERT_TRUE(level.Verbs.Spawn(scene, level.Altar()).Answer().Accepted());
+        level.Zone.Drain();
+        ASSERT_EQ(level.Heard.Ends.size(), 1u);
+        const EntityId root = level.Heard.Ends[0].Root;
+        World& world = level.Zone.Entities();
+        ASSERT_TRUE(world.IsAlive(root));
+        EXPECT_TRUE(SameFrameBytes(GravityFrameOf(world, root), kOntoTheWall));
+        const Vec3d offTheWall = world.TryGet<LocalTransform>(root)->Value.Position - Vec3d{ 4.0, 0.0, 5.0 };
+        EXPECT_LT((offTheWall - UpOf(kOntoTheWall)).Magnitude(), 1.0e-5f) << "a metre above it, as in its scene";
+        if (scene.Id != kGrenade)
+            continue;
+
+        PhysicsStepSystem physics;
+        StoragePartitionSet partitions;
+        partitions.Add(level.Zone.Partition());
+        PhysicsContext context{ level.Config, level.Frames, { 1.0 / 60.0, 1 }, world, partitions, nullptr };
+        physics.Physics(context);
+        const Vec3d falls = world.TryGet<RigidBody>(root)->LinearVelocity;
+        EXPECT_LT((falls + UpOf(kOntoTheWall) * (9.81f / 60.0f)).Magnitude(), 1.0e-3f);
+    }
+}
+
+TEST(SceneSpawn, AtAMarkerASceneFallsAsItIsAuthoredAndAtSomeoneOnTheFloorTheWorldsWay)
+{
+    constexpr AssetId kSpider{ 0x591DE40000000001ull };
+    const AssetRef spiderScene{ .Type = AssetType::Scene, .Id = kSpider };
+    for (const bool atSomeone : { false, true })
+    {
+        SpawningZone level;
+        level.PublishPrefab("spider", kSpider, kOntoTheWall);
+        level.Import();
+        if (atSomeone)
+            level.Zone.Entities().AddComponent<GravityFrame>(level.Altar(), GravityFrame{});
+        ASSERT_TRUE(level.Verbs.Spawn(spiderScene, level.Altar()).Answer().Accepted());
+        ASSERT_TRUE(level.Verbs.Hold(level.Holder(), spiderScene, level.Altar()).Answer().Accepted());
+        level.DrainAndTick();
+        const std::vector<EntityId> spiders = level.Roots();
+        ASSERT_EQ(spiders.size(), 2u);
+        for (const EntityId root : spiders)
+            EXPECT_EQ(UpOf(level.Zone.Entities(), root), atSomeone ? Vec3d::Up() : UpOf(kOntoTheWall));
+    }
+}
+
+TEST(SceneSpawn, OneStillComingAsItsZoneUnloadsFallsTheSameWayWhenItReturns)
+{
+    SpawningZone level;
+    level.Import();
+    StandOnTheWall(level);
+    ASSERT_TRUE(level.Verbs.Spawn(kGuardScene, level.Altar()).Answer().Accepted());
+    level.Zone.Gained.Request();
+    level.Zone.Detach();
+    level.Zone.Drain();
+
+    SpawningZone loaded;
+    loaded.Zone.Store().Install(level.Zone.Store().ExportDurable());
+    loaded.Import();
+    loaded.Zone.Drain();
+    ASSERT_EQ(loaded.Heard.Ends.size(), 1u);
+    EXPECT_TRUE(SameFrameBytes(GravityFrameOf(loaded.Zone.Entities(), loaded.Heard.Ends[0].Root), kOntoTheWall));
+}
+
+TEST(SceneSpawnHold, EverythingAtTheTopOfAHeldSceneFallsTheWayOfWhoItIsSpawnedAt)
+{
+    SpawningZone level;
+    level.Import();
+    StandOnTheWall(level);
+    ASSERT_TRUE(level.Verbs.Hold(level.Holder(), kPatrolScene, level.Altar()).Answer().Accepted());
+    level.DrainAndTick();
+    const std::vector<EntityId> patrol = level.Roots();
+    ASSERT_EQ(patrol.size(), 2u);
+    for (const EntityId root : patrol)
+        EXPECT_TRUE(SameFrameBytes(GravityFrameOf(level.Zone.Entities(), root), kOntoTheWall));
 }

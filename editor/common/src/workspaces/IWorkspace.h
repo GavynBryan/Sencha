@@ -87,6 +87,8 @@ public:
     // Opens a content file of a kind its WorkspaceKind::Opens names, or brings
     // it forward if it is open; false when it could not.
     virtual bool OpenAsset(const ProjectFile&) { return false; }
+    // Begins a new file made from one its WorkspaceKind::CreatesFrom names; false when it could not.
+    virtual bool CreateFrom(const ProjectFile&) { return false; }
     // A content file carried from the shelf and let go over the content at
     // `point`, in window pixels: what that means is the workspace's -- a prefab
     // placed there, a material put on the face there. False when it means nothing.

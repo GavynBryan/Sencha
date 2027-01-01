@@ -5,6 +5,7 @@
 
 #include <ui/UiSurfacePlacement.h>
 
+#include "rml/RmlInputElement.h"
 #include "rml/RmlInputBridge.h"
 #include "rml/RmlRenderRecorder.h"
 #include "rml/RmlPackageFileSource.h"
@@ -98,6 +99,7 @@ UiRuntime::UiRuntime(LoggingProvider& logging,
         return;
     }
     RmlShapeElement::RegisterAll();
+    RmlInputElement::Register();
 
     Ready = true;
 }
@@ -757,9 +759,7 @@ UiScreenHandle UiRuntime::OpenScreen(UiSurfaceId surface, const UiScreenDesc& de
         return {};
     }
 
-    // Modal takes focus from the documents under it, which is the whole of what
-    // "modal" means here.
-    document->Show(screen.Modal ? Rml::ModalFlag::Modal : Rml::ModalFlag::None);
+    ShowDocument(*document, screen.Modal, *slot);
 
     screen.Document = document;
     screen.Package = std::move(packageLease);
@@ -996,9 +996,18 @@ bool UiRuntime::RebuildScreen(Screen& screen, UiScreenHandle handle)
     if (document == nullptr)
         return false;
 
-    document->Show(screen.Modal ? Rml::ModalFlag::Modal : Rml::ModalFlag::None);
+    ShowDocument(*document, screen.Modal, *slot);
     screen.Document = document;
     return true;
+}
+
+void UiRuntime::ShowDocument(Rml::ElementDocument& document, bool modal, const Surface& surface)
+{
+    // A field it gives the keyboard takes text input on this window.
+    TextInput->SetWindow(WindowIdOf(surface));
+    // Modal takes focus from the documents under it, which is the whole of what
+    // "modal" means here.
+    document.Show(modal ? Rml::ModalFlag::Modal : Rml::ModalFlag::None);
 }
 
 bool UiRuntime::SetHostStyleSheet(std::string_view name, std::string_view text)
@@ -1076,6 +1085,8 @@ void UiRuntime::Update()
         // Layout loads an image the first time it appears, as an element a data-if just
         // brought in does, so this answers to the surface's resource table too.
         ActiveRenderSurface = UiSurfaceId{ static_cast<std::uint32_t>(index + 1), surface.Generation };
+        // And a field that comes to be shown may take text input.
+        TextInput->SetWindow(WindowIdOf(surface));
         surface.Context->Update();
         ActiveRenderSurface = {};
     }

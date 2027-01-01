@@ -7,6 +7,27 @@
 
 #include <utility>
 
+namespace
+{
+FootfallState After(const FootfallState& before, const SupportState& support, float ownSeconds)
+{
+    if (support.Kind == SupportKind::Stable)
+        return { .Stood = true, .Point = support.ContactPoint, .Normal = support.Normal, .SurfaceKind = support.SurfaceKind };
+    FootfallState after = before;
+    after.Jumped = false;
+    after.SecondsOffGround += ownSeconds;
+    return after;
+}
+
+std::optional<Footfall> JumpFrom(const FootfallState& stood)
+{
+    if (!stood.Stood)
+        return std::nullopt;
+    return Footfall{ .Cause = FootfallCause::Jump, .Point = stood.Point, .Normal = stood.Normal,
+                     .SurfaceKind = stood.SurfaceKind };
+}
+} // namespace
+
 bool Stepped(const StrideCycle& stride)
 {
     return (stride.Position < 0.5f) != (stride.PreviousPosition < 0.5f);
@@ -28,6 +49,12 @@ std::optional<Footfall> FootfallOf(const Footfalls& authored, float secondsOffGr
         return std::nullopt;
     footfall.Speed = stride.GroundSpeed;
     return footfall;
+}
+
+void NoteJumped(World& world, EntityId character, bool jumped)
+{
+    if (FootfallState* state = world.IsRegistered<FootfallState>() ? world.TryGet<FootfallState>(character) : nullptr)
+        state->Jumped = jumped;
 }
 
 void FootfallSystem::PostFixed(PostFixedContext& ctx)
@@ -56,10 +83,12 @@ void FootfallSystem::StepImpl(World& world, const StoragePartitionSet* partition
         const auto supports = view.template Read<SupportState>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
         {
-            const float offGround = states[i].SecondsOffGround;
+            const FootfallState before = states[i];
             const float ownSeconds = tickSeconds * static_cast<float>(ActorScaleNow(world, view.Entity(i)));
-            states[i].SecondsOffGround = supports[i].Kind == SupportKind::Stable ? 0.0f : offGround + ownSeconds;
-            if (std::optional<Footfall> footfall = FootfallOf(authored[i], offGround, supports[i], strides[i]))
+            states[i] = After(before, supports[i], ownSeconds);
+            if (std::optional<Footfall> footfall = before.Jumped
+                    ? JumpFrom(before)
+                    : FootfallOf(authored[i], before.SecondsOffGround, supports[i], strides[i]))
             {
                 footfall->Entity = view.Entity(i);
                 rows.push_back(*footfall);

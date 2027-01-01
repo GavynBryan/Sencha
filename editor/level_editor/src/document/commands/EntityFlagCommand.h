@@ -33,13 +33,13 @@ enum class EntityFlag : std::uint8_t
         const bool now = EntityFlagOf(scene, entity, flag);
         if (now == to)
             continue;
-        steps.push_back(std::make_unique<ValueCommand<bool>>(
-            now, to,
-            [&scene, entity, flag](const bool& value) {
+        steps.push_back(MakeEntityValueCommand(
+            entity, now, to,
+            [flag](EditorScene& target, EntityId live, bool value) {
                 if (flag == EntityFlag::Visible)
-                    scene.SetEntityVisible(entity, value);
+                    target.SetEntityVisible(live, value);
                 else
-                    scene.SetEntityLocked(entity, value);
+                    target.SetEntityLocked(live, value);
             },
             document));
     }

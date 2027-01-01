@@ -7,10 +7,10 @@
 
 #include <cstdint>
 
-// A record's key, its item's wire key, its slots and its primary slot.
+// A record's key, its item's wire key, its slots, its primary slot and its mode.
 struct EquipmentRecordWireWords
 {
-    std::uint32_t Values[4] = {};
+    std::uint32_t Values[5] = {};
 };
 
 struct EquipmentRecordWire
@@ -27,7 +27,7 @@ struct EquipmentStateWireHead
 template <>
 struct PackedScalarGroup<EquipmentRecordWireWords>
 {
-    static constexpr std::size_t Count = 4;
+    static constexpr std::size_t Count = 5;
     using Component = std::uint32_t;
 };
 

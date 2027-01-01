@@ -241,7 +241,8 @@ What the effect runtime guarantees today (`effects/EffectSystem.h`,
   them; an effect whose target is gone ends on the next lifetime pass, as does one
   whose owner is gone, whether or not a lease holds it. A definition that scales its
   target's time holds the target's clock lease from the effect's entity, so the
-  clock lets go the tick after the effect ends. An application and a restore from a save
+  clock lets go the tick after the effect ends. A `time_scale` of zero stops the target ("An actor whose time is
+  stopped"); such an effect has to count its seconds in the simulation's time. An application and a restore from a save
   (`RestoreEffect`) make the entity the same way.
 - **Owners, scale and removal.** `ApplyEffect` takes an optional `LeaseOwner`
   (an entity plus an opaque key), a scale that multiplies every modifier's
@@ -354,8 +355,14 @@ An ability is content: an `ability.definition` data asset
   a phase that holds none is `complete_unheld`. A hold with `"scope": "activation"`
   is kept past its phase and let go when the activation ends; it counts toward
   `complete` only in the phase that declares it.
+- **Attributes as numbers.** A condition reads an attribute of the actor
+  (`"attribute": { "name": "Health", "above": 0 }`); an op that needs one as a
+  number queries `attribute.value` into a local, so a value an effect sets, such
+  as a worn mode's spread, reaches a verb's argument.
 - **Ops.** `invoke` a verb, `query` into a local, `set` a local, `commit` cost
   groups, emit a `cue`, or (in `hold`) a `lease`. Each may carry a `when` guard.
+  An `invoke` in `while` may say `every_pulses`: it runs on the first pulse and on each so many after it, for what
+  costs too much to do as often as the rest.
   Arguments come from a constant (the verb-binding forms: `const`, `tag`, `data`,
   `asset`, `entity`), a `port` (`actor`, `instigator`, `aim.origin`,
   `aim.start`, `aim.direction`, `phase.progress`, `phase.ticks`, `pulse`, `time.scale`,
@@ -533,6 +540,32 @@ The pass walks the tick's ordered input edges (`docs/gameplay/input.md`, "Edges"
 - **Interrupted release A.** Ends those activations `InputInterrupted`, unless the
   binding says `on_interrupt: release`.
 
+### A press that waits
+
+A press nothing could answer is gone, unless a binding says `buffer_ticks`: how many ticks after a press it still
+listens for it (0 unless authored, 60 at most). A shot pressed three ticks before its cooldown ends is then fired as the
+cooldown ends, instead of being lost.
+
+- **The press waits, not the ability.** Every tick, before the tick's own edges, a waiting press is offered again by the
+  rules above, in priority order, to each exclusive binding that still listens for one that old. So it starts whatever
+  would answer it now: change mode while it waits and the new mode's ability may take it. A binding that no longer
+  listens still blocks the ones below it if it is `when_blocked: consume`.
+- **One press for each action.** A newer press of the action replaces the one waiting, so mashing never queues more than
+  one start. Four actions can have one each (`kAbilityPressBufferCapacity`); a fifth forgets the oldest, traced as
+  `PressForgotten`.
+- **What happened to the key meanwhile happened.** If it came up again, the started activation is told of the release at
+  once: a tap that waited is a tap. An interrupted release, or a change of input source, forgets the press.
+- **Observers never wait.** They hear every press at once, so `buffer_ticks` on an `observe` binding is an error, and one a
+  grant or a worn item makes an observer keeps none. An
+  observer that counts how long a key is held counts from the press, whenever the shot beside it went out.
+- **It is named by its press,** not by the tick it started on, so a client's guess and the authority's start are the same
+  activation though a tick apart. The client's guess is judged once the authority has run the last tick it could have
+  started on (`AbilityPredictionJournal::Track`). Its discrete cues are told apart by their tick too, so one whose start
+  the authority held back is shown to its owner twice, as before.
+
+Waiting presses are in the actor's `AbilityPressBuffer`, added with its first one. They are each machine's own: not
+replicated and not saved. The window is in simulation ticks, the player's time, whatever clock the actor is on.
+
 `ability.activate`, `ability.cancel`, `ability.grant` and `ability.revoke` reach
 the same admission by name, through `AbilityRequestQueue`. Every request a tick makes is
 heard: the queue drains each pass, so it holds one tick's asks. Only requests
@@ -541,6 +574,8 @@ runs through the grant of that ability with the highest effective priority (boun
 to an action or not), and of two at that priority the one granted first. Its
 optional `source` takes only a grant that source supplied. `ability.grant` takes
 the same optional `source`.
+
+A cancel request that names no ability ends every one the actor runs.
 
 The starts a pass turned away are in the World's `AbilityRequestRefusals`, each with
 its actor, ability and `AbilityRefusal`, until the next pass begins. An asker that
@@ -555,6 +590,18 @@ source and parameter rules as any grant. It is refused when its source has gone
 has ended, the next pass's sweep takes it back, so the grant table never shifts
 under a pass that is walking it: the grant outlives its activation by at most
 one tick.
+
+### An actor whose time is stopped
+
+`IsActorStopped` (`time/ActorTimeSystem.h`) says that something holds its clock at zero. Until it runs again:
+
+- it starts no ability (`AbilityRefusal::Stopped`), and phases on its clock wait. A release still reaches what it
+  runs, so whatever stops it cancels what should not go on (`ability.cancel` with no ability);
+- it does not move, animate, follow its route or turn its body (`docs/gameplay/movement.md`, "Dilated characters");
+- an agent decides nothing and does not turn its look, while a player's look follows their input;
+- in a driving seat it lets the vehicle go, with the handbrake on.
+
+Its health, tags, effects in the simulation's time and what others do to it go on.
 
 ## Runtime
 

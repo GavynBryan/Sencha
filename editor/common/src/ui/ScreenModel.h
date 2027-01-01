@@ -23,6 +23,13 @@ public:
         Desc.Properties.push_back(UiModelProperty{ std::move(name), std::move(initial) });
         return UiPropertyIdAt(Desc.Properties.size() - 1);
     }
+    // One a field shows with `data-value` and writes what is typed back to.
+    [[nodiscard]] UiModelPropertyId EditableProperty(std::string name, UiValue initial)
+    {
+        const UiModelPropertyId id = Property(std::move(name), std::move(initial));
+        Desc.Properties.back().Editable = true;
+        return id;
+    }
     [[nodiscard]] UiModelRowsId Rows(std::string name)
     {
         Desc.RowLists.push_back(std::move(name));

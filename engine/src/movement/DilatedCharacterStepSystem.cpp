@@ -3,6 +3,7 @@
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <movement/CharacterTickStep.h>
+#include <movement/HeldMotionStep.h>
 #include <physics/PhysicsStepSystem.h>
 #include <world/SimulationTimeline.h>
 
@@ -45,5 +46,6 @@ void DilatedCharacterStepSystem::FixedLogic(FixedLogicContext& ctx)
             contributions.Impulse = std::exchange(*impulse, MotionImpulse{});
         StepScaledCharacterTick(world, movers, entity, intent, SimulationTickOf(world, entity, ctx.Time.TickIndex),
                                 static_cast<float>(ctx.Time.DeltaSeconds), time->ScaleQ16, &contributions);
+        LetGoOfFinishedHeldMotion(world, entity);
     }
 }

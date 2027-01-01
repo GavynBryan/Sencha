@@ -11,6 +11,7 @@
 #include <inventory/ItemCostProvider.h>
 #include <time/SimClock.h>
 
+#include <algorithm>
 #include <string>
 #include <utility>
 
@@ -27,6 +28,30 @@ namespace
         const std::span<const EquipmentRecord> records = EquipmentRecordsOf(world, *state);
         const std::size_t holding = FindEquipmentRecordHolding(records, index);
         return holding != kNoEquipmentRecord ? ResolvePersistableRef(world, records[holding].Source) : EntityId{};
+    }
+
+    // The record holding `slot`, else the first whose item has a mode `wanted` accepts; null when none does.
+    template <typename Accepts>
+    const EquipmentRecord* ModedRecord(const World& world, EntityId wearer, std::optional<std::string_view> slot,
+                                       Accepts wanted)
+    {
+        const EquipmentState* state = world.IsAlive(wearer) && world.IsRegistered<EquipmentState>()
+                                          ? world.TryGet<EquipmentState>(wearer)
+                                          : nullptr;
+        const EquipmentLayout* layout = state != nullptr ? FindEquipmentLayout(world, state->Layout) : nullptr;
+        if (layout == nullptr)
+            return nullptr;
+        const std::span<const EquipmentRecord> records = EquipmentRecordsOf(world, *state);
+        const std::uint8_t named = slot.has_value() ? FindEquipmentSlot(*layout, *slot) : kNoEquipmentSlot;
+        for (const EquipmentRecord& record : records)
+        {
+            const ItemDefinition* item = FindItemDefinition(world, record.Definition);
+            if (slot.has_value() && (named == kNoEquipmentSlot || !((record.Slots >> named) & 1u)))
+                continue;
+            if (item != nullptr && std::ranges::any_of(item->Modes, wanted))
+                return &record;
+        }
+        return nullptr;
     }
 
     EntityId FirstHeldOf(const World& world, EntityId wearer, const std::optional<AuthoredDataRef>& definition)
@@ -62,6 +87,37 @@ VerbRefusal<EquipmentRefusal> EquipmentOperations::Cycle(const VerbInvocation& i
                                                          std::string_view group)
 {
     return Equipment(*Entities, Clock->TimeOfTick(invocation.Tick)).Cycle(wearer, group).Refusal;
+}
+
+VerbRefusal<EquipmentRefusal> EquipmentOperations::SelectMode(const VerbInvocation& invocation, EntityId wearer,
+                                                              std::string_view mode,
+                                                              std::optional<std::string_view> slot)
+{
+    const EquipmentRecord* record =
+        ModedRecord(*Entities, wearer, slot, [mode](const ItemMode& held) { return held.Key == mode; });
+    if (record == nullptr)
+        return EquipmentRefusal::Missing;
+    return Equipment(*Entities, Clock->TimeOfTick(invocation.Tick)).SelectMode(wearer, record->Key, mode).Refusal;
+}
+
+VerbRefusal<EquipmentRefusal> EquipmentOperations::NextMode(const VerbInvocation& invocation, EntityId wearer,
+                                                            std::optional<std::string_view> group,
+                                                            std::optional<std::string_view> slot)
+{
+    const std::string_view within = group.value_or("");
+    const EquipmentRecord* record = ModedRecord(
+        *Entities, wearer, slot, [within](const ItemMode& held) { return within.empty() || held.Group == within; });
+    if (record == nullptr)
+        return EquipmentRefusal::Missing;
+    return Equipment(*Entities, Clock->TimeOfTick(invocation.Tick)).NextMode(wearer, record->Key, within).Refusal;
+}
+
+std::optional<std::string> EquipmentOperations::Mode(EntityId wearer, std::optional<std::string_view> slot) const
+{
+    const EquipmentRecord* record = ModedRecord(*Entities, wearer, slot, [](const ItemMode&) { return true; });
+    const ItemDefinition* item = record != nullptr ? FindItemDefinition(*Entities, record->Definition) : nullptr;
+    const ItemMode* mode = item != nullptr ? ItemModeOf(*item, record->Mode) : nullptr;
+    return mode != nullptr ? std::optional<std::string>(mode->Key) : std::nullopt;
 }
 
 std::optional<EntityId> EquipmentOperations::InSlot(EntityId wearer, std::string_view slot) const

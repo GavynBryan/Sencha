@@ -6,10 +6,9 @@
 #include "data/DataDocumentStore.h"
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
-#include "document/EntityLabel.h"
 #include "properties/SettingProperties.h"
 #include "workspace/EditorWorkspace.h"
-#include "workspace/LevelLocation.h"
+#include "workspace/EntityProblems.h"
 
 #include <abilities/AbilityGrants.h>
 #include <abilities/AbilityRegistry.h>
@@ -28,7 +27,6 @@
 #include <cctype>
 #include <format>
 #include <iterator>
-#include <set>
 #include <utility>
 
 namespace
@@ -80,25 +78,15 @@ const DecisionAgentCheck* DecisionAgentChecklist::Selected() const
 std::vector<Problem> DecisionAgentChecklist::Problems(const DocumentRef& document)
 {
     const EditorDocument& scene = Workspace.World.FocusDocument();
-    std::vector<Problem> problems;
-    std::set<std::pair<std::string, std::string>> saidOfPrefab;
-    const auto report = [&](const DecisionAgentCheck& check, const std::string& what) {
-        const bool placed = scene.IsSceneInstanceMember(check.Entity);
-        if (placed && !saidOfPrefab.emplace(scene.SceneInstanceSourceOf(check.Entity), what).second)
-            return;
-        problems.push_back({ .Severity = ProblemSeverity::Warning,
-                             .Message = std::format("{} {}", EntityLabel(scene, check.Entity), what),
-                             .Location = EntityLocationKey(scene.GetScene(), check.Entity),
-                             .Document = document });
-    };
+    EntityProblems problems(scene, document);
     for (const DecisionAgentCheck& check : Checks.Of(scene))
     {
         if (!check.Unread.empty())
-            report(check, check.Unread);
+            problems.Add(check.Entity, check.Unread);
         for (const DecisionAgentLack& lack : check.Lacks)
-            report(check, lack.Text);
+            problems.Add(check.Entity, lack.Text);
     }
-    return problems;
+    return problems.Take();
 }
 
 std::vector<PropertyNode> DecisionAgentChecklist::Nodes() const
@@ -126,7 +114,7 @@ PropertyEditResult DecisionAgentChecklist::Act(std::string_view key, std::string
         {
             if (row.Key != key || fix.Verb.Id != verb)
                 continue;
-            const std::string_view value = fix.Verb.Choices.empty() ? std::string_view(fix.Value) : choice;
+            const std::string_view value = fix.Verb.AsksForChoice() ? choice : std::string_view(fix.Value);
             switch (fix.Does)
             {
             case Fix::Kind::Add:   return Components.Act("components", "add", fix.Target);
@@ -245,15 +233,13 @@ std::vector<DecisionAgentChecklist::Fix> DecisionAgentChecklist::GroupFixes(Enti
     for (std::uint32_t value = 1; tags != nullptr && value <= tags->Size(); ++value)
         if (tags->ProjectedBy(GameplayTagId{ value }).empty())
             offered.push_back(GameplayTagId{ value });
-    if (offered.empty())
-        return {};
     // The tags it carries first, as those most likely name its group.
     if (const GameplayTagContainer* held = Entities().TryGetIfRegistered<GameplayTagContainer>(entity))
         std::ranges::stable_partition(offered, [&](GameplayTagId tag) { return held->HasExact(tag); });
     std::vector<std::string> names;
     for (const GameplayTagId tag : offered)
         names.emplace_back(tags->GetName(tag));
-    return { { .Verb = { .Id = "set", .Label = "Choose", .Choices = std::move(names) },
+    return { { .Verb = { .Id = "set", .Label = "Choose", .Choices = std::move(names), .TakesNewName = true },
                .Does = Fix::Kind::Set,
                .Target = Components.KeyOf(ResolveComponentTypeId<ObservationSharing>(), "group") } };
 }

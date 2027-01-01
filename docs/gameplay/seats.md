@@ -37,9 +37,10 @@ first and then the one nearest to the character.
 - `seat.leave` refuses `not_seated` and `no_room`.
 
 Getting out tries the seat's `exit`, then beside each side of the vehicle, the nearest first, and then
-on top of it. It takes the first that has room for the whole character, and to which nothing but the
+on top of it, by their own up. It takes the first that has room for the whole character, and to which nothing but the
 vehicle is in the way, so no one gets out through a thin wall. Where a slope or a kerb would be at
-their feet they stand as much higher. Where nothing has room, they stay in.
+their feet they stand as much higher. Where nothing has room, they stay in. The sides are the vehicle's own: one that
+lies on its side has one of them under it.
 
 The same key gets in and out: on the pawn, an ability that leaves when `seat.seated` and otherwise
 uses what is looked at, and on the vehicle a response.
@@ -72,8 +73,28 @@ Put the branch that uses before the one that leaves, or the press that leaves ge
   it, so shots and triggers find it there, and other characters pass through it.
 - After the physics step its middle is put at the seat, and its velocity is the seat's. A body without
   `AimFacing` faces the way the seat does.
-- Its look turns as the seat turns about world up. Pitch and roll are the camera's to add.
-- It sits upright: one that was crouching stands up in the seat, whatever is over it.
+- As it sits down its look is turned to the way the seat faces, level. One that a save had in the seat looks as it did.
+- Its look turns as the seat turns about its own up. Pitch and roll are the camera's to add.
+- It sits upright, by its own up: one that was crouching stands up in the seat, whatever is over it.
+
+## Whose gravity
+
+Whoever sits in something that falls is under its gravity (`docs/physics/rigid-bodies.md`, "An entity's own
+gravity"). Its down is their down: in a car that stands on a wall they sit upright in it, and get out onto the wall.
+They keep that gravity when they get out, whatever becomes of the vehicle's.
+
+- **What falls** is the nearest `RigidBody` from the seat up, if it is dynamic (`FallingBodyUnder`). It falls by its
+  root's `GravityFrame`. A chair, a bench and a lift, which is moved and does not fall, leave whoever sits on them
+  their own.
+- **When.** `SeatSystem` gives it as it puts them in the seat, in the tick they sit down and in each that finds them
+  falling another way (`TakeVehiclesGravity`). So everyone in a vehicle agrees with it and with each other at the end of
+  every tick, though its gravity turns while they sit. The cause it is given with is `seat`, and names the seat.
+- **What they see then.** The look is measured in their gravity, so it is measured afresh: their up is tipped onto
+  the new one by the shortest way, and the look with it. The vehicle has not moved yet, and a camera that leans with
+  it shows what it did. Sitting down is a jump of the view already, to the seat and to the way it faces.
+- **Through a link** each takes the link's gravity as their own seat goes through, which comes to the vehicle's own
+  past it. One past the opening is given the vehicle's gravity as it is there (`VehicleGravityToOccupant`).
+- **Only the authority gives it.** On any other machine it arrives with the character.
 
 ## Driving
 
@@ -86,7 +107,7 @@ world.SetResource(VehicleInputActions{ .Drive = move, .Handbrake = jump });
 
 Only a character that some input steers (`InputActionSourceRef`) drives by it. An AI in the seat writes
 `VehicleControls` itself, and so may anything that drives a vehicle no one sits in. When whoever drove
-gets out, dies or loses control, the handbrake goes on and everything else off.
+gets out, dies, loses control or has their time stopped, the handbrake goes on and everything else off.
 
 ## Through a link
 
@@ -104,7 +125,8 @@ The way back out of a one-way link is open to them for as long as the vehicle is
 in it. It is the identity but for those past the opening. Use it for anything drawn or measured from the seat
 for them, such as how far the car leans.
 
-They sit upright on both sides, whatever the link turns, and the car comes out turned whole.
+Through a link that carries gravity they are turned with the car, and see nothing tilt. Through one that leaves it as it
+was they keep their up, whatever the link turns, and the car comes out turned whole.
 
 An opening that would not take one of them now, for whatever reason, is a wall to the vehicle, so driving puts
 nobody out of their seat.
@@ -132,4 +154,5 @@ leaves it out, with the rest of how the body was moving.
 ## Multiplayer
 
 Sitting is the server's, and not replicated yet. How a client drives is planned in
-`docs/plans/physics-overhaul.md`, Stage 8.
+`docs/plans/physics-overhaul.md`, Stage 8. The gravity a seat gives is replicated as every character's is, so a client
+sees whoever sits standing along it, and never works it out itself.

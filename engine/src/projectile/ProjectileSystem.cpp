@@ -16,6 +16,7 @@
 #include <math/IsFinite.h>
 #include <math/geometry/3d/ApertureFrame.h>
 #include <math/geometry/3d/ConeScatter.h>
+#include <math/geometry/3d/AimAngles.h>
 #include <math/geometry/3d/FacingRotation.h>
 #include <net/NetSpawnPrefab.h>
 #include <net/NetTickEstimator.h>
@@ -29,6 +30,7 @@
 #include <physics/LevelGeometry.h>
 #include <physics/components/RigidBody.h>
 #include <projectile/ProjectileHit.h>
+#include <projectile/ProjectileMuzzle.h>
 #include <render/StaticMeshComponent.h>
 #include <render/skinned_mesh/SkinnedMeshComponent.h>
 #include <runtime/spawn/PrefabRootComponent.h>
@@ -61,8 +63,6 @@ namespace
 constexpr float kPassThroughStep = 0.001f;
 // Seconds of lifetime too few to fly.
 constexpr float kSpentLifetime = 1.0e-5f;
-// Ignored entities one tick's path may pass; a path crossing more flies on.
-constexpr std::size_t kMostPassedPerTick = 8;
 
 // One link a tick, as for a character: a remainder that reaches another aperture
 // stops in front of it and crosses it on the next tick.
@@ -86,6 +86,39 @@ float ShortOfAnotherAperture(const World& world, const LinkPassage& through, con
     return std::max(next->Crossing.Fraction * length - stopShortBy, 0.0f);
 }
 
+bool HasFlight(const Projectile& p)
+{
+    const auto positive = [](float value) { return std::isfinite(value) && value > 0.0f; };
+    const auto notNegative = [](float value) { return std::isfinite(value) && value >= 0.0f; };
+    return positive(p.Speed) && positive(p.Lifetime) && notNegative(p.Radius) && notNegative(p.SplashRadius)
+        && std::isfinite(p.GravityScale);
+}
+
+bool FrontCanFly(const Projectile& p)
+{
+    return p.FrontHalfAngle == 0.0f || (p.FrontHalfAngle > 0.0f && p.FrontHalfAngle <= 90.0f && p.GravityScale == 0.0f);
+}
+
+// A front's root stands at how much of the way it spreads in its lifetime it has come. Never at none, which has no inverse.
+void ScaleToSpread(const Projectile& authored, const ProjectileMotion& motion, Transform3f& root)
+{
+    constexpr float kLeast = 1.0e-3f;
+    if (authored.FrontHalfAngle > 0.0f)
+        root.Scale = Vec3d::One() * std::max(motion.Spread / (authored.Speed * authored.Lifetime), kLeast);
+}
+
+void ScaleToNoSpread(World& world, EntityId root, const Projectile& authored)
+{
+    if (LocalTransform* placed = world.TryGet<LocalTransform>(root))
+        ScaleToSpread(authored, {}, placed->Value);
+}
+
+// Past what stopped a front's middle, the end of its path may be behind a wall.
+bool ReachesTheEndOfItsPath(const Projectile& authored, const ProjectileMotion& motion)
+{
+    return authored.FrontHalfAngle == 0.0f || (motion.OpenRays & kMiddleOfProjectileFront) != 0;
+}
+
 // A position that reads as behind the exit would send the next tick into the wall the exit is set on.
 Vec3d KeptInFrontOfExit(const World& world, const std::optional<LinkPassage>& crossed, const Vec3d& position)
 {
@@ -96,11 +129,6 @@ Vec3d KeptInFrontOfExit(const World& world, const std::optional<LinkPassage>& cr
     return MovedToApertureStandOff(*exit, position);
 }
 
-bool Struck(const ProjectileMotion& motion, EntityId entity)
-{
-    return std::find(motion.Hits.begin(), motion.Hits.begin() + motion.HitCount, entity)
-        != motion.Hits.begin() + motion.HitCount;
-}
 } // namespace
 
 std::string_view ProjectileLaunchResultName(ProjectileLaunchResult result)
@@ -186,10 +214,10 @@ std::optional<std::uint32_t> ProjectileSystem::Resolve(AssetId prefab, EntityId 
     ResolvedProjectile resolved{ .Prefab = prefab, .Definition = *authored };
     Projectile& d = resolved.Definition;
     AuthoredNameResolver names(*Entities);
-    if (!std::isfinite(d.Speed) || d.Speed <= 0.0f || !std::isfinite(d.Radius) || d.Radius < 0.0f
-        || !std::isfinite(d.Lifetime) || d.Lifetime <= 0.0f || !std::isfinite(d.GravityScale)
-        || !std::isfinite(d.SplashRadius) || d.SplashRadius < 0.0f)
+    if (!HasFlight(d))
         names.Fail("its speed and lifetime must be positive, and its radius, gravity and splash finite");
+    if (!FrontCanFly(d))
+        names.Fail("its front spreads at most 90 degrees either side, and one that spreads flies straight");
     d.MaxHits = std::clamp<std::uint32_t>(d.MaxHits, 1u, static_cast<std::uint32_t>(kProjectileMaxHits));
 
     names.Effect(d.HitEffect.View(), resolved.HitEffect);
@@ -278,7 +306,10 @@ EntityId ProjectileSystem::Launch(const ProjectileLaunch& launch, ProjectileLaun
                                 .Magnitude = launch.Magnitude,
                                 .SplashScale = launch.SplashScale,
                                 .Definition = *index });
-    PlaceSpawnedRoot(world, root, start.Origin, FrameToWorld(frame, FacingRotation(directionInFrame)));
+    const AimAngles heading = AimAlong(directionInFrame);
+    PlaceSpawnedRoot(world, root, start.Origin,
+                     FrameToWorld(frame, Quatf::FromPitchYawRoll(heading.Pitch, heading.Yaw, 0.0f)));
+    ScaleToNoSpread(world, root, definition.Definition);
     SeedZoneTraversal(world, root, start.Origin);
     RecordZoneShotStartsIn(world, root, start);
     // Every machine draws it: the prefab names its body, and the root alone
@@ -326,7 +357,7 @@ void ProjectileSystem::FixedLogic(FixedLogicContext& ctx)
     Scratch.clear();
     const std::uint64_t now = ctx.Time.TickIndex;
     Flights->ForEachChunkIn(ctx.Partitions, [&](auto& view) {
-        auto flights = view.template Write<ProjectileFlight>();
+        const auto flights = view.template Read<ProjectileFlight>();
         for (std::uint32_t i = 0; i < view.Count(); ++i)
             if (flights[i].EndTick != 0 && now >= flights[i].EndTick + LingerTicks)
                 Scratch.push_back(view.Entity(i));
@@ -364,6 +395,7 @@ bool ProjectileSystem::Adopt(EntityId projectile, std::uint64_t tick)
     if (!index.has_value() || motion == nullptr || flight == nullptr)
         return false;
     motion->Definition = *index;
+    motion->OpenRays &= kWholeProjectileFront;
     flight->LaunchTick = tick;
     ReplicateSpawnedPrefab(world, projectile, prefab);
     return true;
@@ -407,27 +439,76 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now, const G
 
     // The tick's path is the chord of its arc: exact for a straight flight, and
     // within a tick's curvature of the arc for a falling one.
-    Vec3d position = local->Value.Position;
-    const Vec3d start = position;
-    const Vec3d target = position + state.Velocity * dt + gravity * (0.5f * dt * dt);
+    const Vec3d start = local->Value.Position;
+    const Vec3d target = start + state.Velocity * dt + gravity * (0.5f * dt * dt);
     state.Velocity += gravity * dt;
     const Vec3d chord = target - start;
-    float remaining = chord.Magnitude();
+    const float remaining = chord.Magnitude();
     const Vec3d straight = remaining > 1.0e-6f ? chord / remaining : state.Velocity.Normalized();
 
-    bool ended = false;
-    Vec3d endNormal = -straight;
-    ProjectileStopKind stop = ProjectileStopKind::Expired;
+    const Flight flying{ .Projectile = projectile, .Definition = definition, .Instigator = instigator, .Now = now };
+    const bool spreads = authored.FrontHalfAngle > 0.0f;
+    const std::optional<Flown> flown = spreads ? FlyFront(flying, state, start, local->Value.Rotation, straight, remaining)
+                                               : FlyPath(flying, state, start, straight, remaining);
+    if (!flown)
+        return;
+    Vec3d position = flown->Position;
+    bool ended = flown->Ended;
+
+    // A lifetime that is a whole number of ticks leaves rounding behind, not a
+    // flight: what is left is less than any step could use.
+    if (!ended && state.Remaining <= kSpentLifetime)
+    {
+        ended = true;
+        if (ReachesTheEndOfItsPath(authored, state))
+            EndPath(flying, state, position, -flown->Direction);
+    }
+
+    if (!world.IsAlive(projectile))
+        return;
+    local = world.TryGet<LocalTransform>(projectile);
+    motion = world.TryGet<ProjectileMotion>(projectile);
+    if (local == nullptr || motion == nullptr)
+        return;
+    position = KeptInFrontOfExit(world, flown->Crossed, position);
+    *motion = state;
+    local->Value.Position = position;
+    ScaleToSpread(authored, state, local->Value);
+    if (state.Velocity.SqrMagnitude() > 1.0e-10f)
+        local->Value.Rotation = TurnFacingToward(local->Value.Rotation, state.Velocity.Normalized());
+    if (ended)
+    {
+        world.GetResource<ProjectileStops>().Entries.push_back(
+            ProjectileStop{ .Projectile = projectile, .Kind = flown->Stop, .Point = position, .Normal = flown->EndNormal });
+        End(projectile, now.TickIndex);
+    }
+}
+
+void ProjectileSystem::EndPath(const Flight& flight, ProjectileMotion& state, const Vec3d& at, const Vec3d& back)
+{
+    if (flight.Definition.Definition.SplashOnExpire)
+        Splash(state, flight.Definition, flight.Instigator, at, back, flight.Now);
+    Cue(flight.Instigator, flight.Projectile, flight.Definition.Definition.ImpactCue, at, back, EntityId{},
+        flight.Now.TickIndex);
+}
+
+std::optional<ProjectileSystem::Flown> ProjectileSystem::FlyPath(const Flight& flight, ProjectileMotion& state,
+                                                                  const Vec3d& start, const Vec3d& straight, float path)
+{
+    World& world = *Entities;
+    const auto& [projectile, definition, instigator, now] = flight;
+    Flown flown{ .Position = start, .Direction = straight, .EndNormal = -straight };
+    Vec3d& position = flown.Position;
+    Vec3d& direction = flown.Direction;
+    std::optional<LinkPassage>& crossed = flown.Crossed;
+    float remaining = path;
     std::array<EntityId, kMostPassedPerTick> passed{};
     std::size_t passedCount = 0;
-    const float path = remaining;
     // One link a tick: once refused, the rest of the tick meets every aperture as solid.
     std::span<const ResolvedLink> links = ActiveLinksOf(world);
-    std::optional<LinkPassage> crossed;
-    Vec3d direction = straight;
-    while (remaining > 0.0f && !ended)
+    while (remaining > 0.0f && !flown.Ended)
     {
-        const Swept swept = Sweep(state, definition, instigator, position, direction, remaining,
+        const Swept swept = Sweep(StruckBy(state), definition, instigator, position, direction, remaining,
                                   std::span(passed.data(), passedCount), links, crossed ? &*crossed : nullptr);
         if (swept.BeyondReach)
             ++BeyondReachCount;
@@ -455,11 +536,7 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now, const G
         position += direction * contact->Distance;
         remaining -= contact->Distance;
 
-        if (contact->Entity.IsValid() && definition.Definition.Ignores.IsValid() && [&] {
-                const GameplayTagContainer* tags =
-                    std::as_const(world).TryGet<GameplayTagContainer>(contact->Entity);
-                return tags != nullptr && tags->HasExact(definition.Definition.Ignores);
-            }())
+        if (Carries(contact->Entity, definition.Definition.Ignores))
         {
             if (passedCount == passed.size())
             {
@@ -470,57 +547,34 @@ void ProjectileSystem::Fly(EntityId projectile, const FixedSimTime& now, const G
             continue;
         }
 
-        const bool passes = contact->Entity.IsValid() && definition.Definition.PassesThrough.IsValid() && [&] {
-            const GameplayTagContainer* tags =
-                std::as_const(world).TryGet<GameplayTagContainer>(contact->Entity);
-            return tags != nullptr && tags->HasExact(definition.Definition.PassesThrough);
-        }();
+        const bool passes = Carries(contact->Entity, definition.Definition.PassesThrough);
         (void)Strike(projectile, state, definition, instigator, *contact, now);
         if (!world.IsAlive(projectile))
-            return;
-        if (passes && state.HitCount < authored.MaxHits)
+            return std::nullopt;
+        if (passes && state.HitCount < definition.Definition.MaxHits)
         {
             const float step = std::min(remaining, kPassThroughStep);
             position += direction * step;
             remaining -= step;
             continue;
         }
-        ended = true;
-        endNormal = contact->Normal;
-        stop = contact->Level ? ProjectileStopKind::Level : ProjectileStopKind::Struck;
-        Splash(state, definition, instigator, position, endNormal, now);
+        flown.Ended = true;
+        flown.EndNormal = contact->Normal;
+        flown.Stop = contact->Level ? ProjectileStopKind::Level : ProjectileStopKind::Struck;
+        Splash(state, definition, instigator, position, flown.EndNormal, now);
     }
-
-    // A lifetime that is a whole number of ticks leaves rounding behind, not a
-    // flight: what is left is less than any step could use.
-    if (!ended && state.Remaining <= kSpentLifetime)
-    {
-        ended = true;
-        if (authored.SplashOnExpire)
-            Splash(state, definition, instigator, position, -direction, now);
-        Cue(instigator, projectile, definition.Definition.ImpactCue, position, -direction, EntityId{}, now.TickIndex);
-    }
-
-    if (!world.IsAlive(projectile))
-        return;
-    local = world.TryGet<LocalTransform>(projectile);
-    motion = world.TryGet<ProjectileMotion>(projectile);
-    if (local == nullptr || motion == nullptr)
-        return;
-    position = KeptInFrontOfExit(world, crossed, position);
-    *motion = state;
-    local->Value.Position = position;
-    if (state.Velocity.SqrMagnitude() > 1.0e-10f)
-        local->Value.Rotation = TurnFacingToward(local->Value.Rotation, state.Velocity.Normalized());
-    if (ended)
-    {
-        world.GetResource<ProjectileStops>().Entries.push_back(
-            ProjectileStop{ .Projectile = projectile, .Kind = stop, .Point = position, .Normal = endNormal });
-        End(projectile, now.TickIndex);
-    }
+    return flown;
 }
 
-ProjectileSystem::Swept ProjectileSystem::Sweep(const ProjectileMotion& motion, const ResolvedProjectile& definition,
+bool ProjectileSystem::Carries(EntityId entity, GameplayTagId tag) const
+{
+    const GameplayTagContainer* tags = entity.IsValid() && tag.IsValid()
+        ? std::as_const(*Entities).TryGet<GameplayTagContainer>(entity)
+        : nullptr;
+    return tags != nullptr && tags->HasExact(tag);
+}
+
+ProjectileSystem::Swept ProjectileSystem::Sweep(std::span<const EntityId> struck, const ResolvedProjectile& definition,
                                                 EntityId instigator, const Vec3d& from, const Vec3d& direction,
                                                 float distance, std::span<const EntityId> passed,
                                                 std::span<const ResolvedLink> links, const LinkPassage* crossed)
@@ -529,8 +583,8 @@ ProjectileSystem::Swept ProjectileSystem::Sweep(const ProjectileMotion& motion, 
     std::size_t count = 0;
     if (instigator.IsValid())
         ignored[count++] = instigator;
-    for (std::uint8_t i = 0; i < motion.HitCount; ++i)
-        ignored[count++] = motion.Hits[i];
+    for (const EntityId entity : struck)
+        ignored[count++] = entity;
     for (const EntityId entity : passed)
         ignored[count++] = entity;
     const PhysicsQueryFilter filter{ .IncludeTriggers = false,
@@ -619,7 +673,7 @@ bool ProjectileSystem::Strike(EntityId projectile, ProjectileMotion& motion, con
     World& world = *Entities;
     Cue(instigator, projectile, definition.Definition.ImpactCue, contact.Point, contact.Normal, contact.Entity, now.TickIndex);
     // Level geometry with no entity of its own takes nothing and is told nothing.
-    if (!contact.Entity.IsValid() || !world.IsAlive(contact.Entity) || Struck(motion, contact.Entity)
+    if (!contact.Entity.IsValid() || !world.IsAlive(contact.Entity) || HasStruck(motion, contact.Entity)
         || motion.HitCount >= kProjectileMaxHits)
         return false;
     motion.Hits[motion.HitCount++] = contact.Entity;
@@ -682,7 +736,7 @@ void ProjectileSystem::Splash(ProjectileMotion& motion, const ResolvedProjectile
                      Overlaps);
     for (const EntityId target : Overlaps)
     {
-        if (Struck(motion, target) || motion.HitCount >= kProjectileMaxHits)
+        if (HasStruck(motion, target) || motion.HitCount >= kProjectileMaxHits)
             continue;
         motion.Hits[motion.HitCount++] = target;
         // From the blast's centre, so a splash pushes outward.
@@ -725,21 +779,23 @@ void ProjectileSystem::Present(FixedLogicContext& ctx)
     if (Host.Clock != nullptr && Host.Interpolation != nullptr && Host.Clock->HasEstimate())
         presented = Host.Interpolation->PresentedAuthorityTick(*Host.Clock, ctx.Time.TickIndex);
 
+    const auto isShown = [&](const ProjectileFlight& flight) {
+        return presented.has_value()
+            ? *presented >= flight.LaunchTick && (flight.EndTick == 0 || *presented <= flight.EndTick)
+            : flight.EndTick == 0;
+    };
+
     World& world = *Entities;
     if (!Flights)
         Flights.emplace(world);
     Scratch.clear();
     Flights->ForEachChunkIn(ctx.Partitions, [&](auto& view) {
-        auto flights = view.template Write<ProjectileFlight>();
+        const auto flights = view.template Read<ProjectileFlight>();
+        // The entities of one chunk have the same components.
+        const bool drawnBetweenTicks = view.Count() != 0 && world.HasComponent<WorldTransformHistory>(view.Entity(0));
         for (std::uint32_t i = 0; i < view.Count(); ++i)
-        {
-            const ProjectileFlight& flight = flights[i];
-            const bool shown = presented.has_value()
-                ? *presented >= flight.LaunchTick && (flight.EndTick == 0 || *presented <= flight.EndTick)
-                : flight.EndTick == 0;
-            if (shown != flight.Shown)
+            if (!drawnBetweenTicks || isShown(flights[i]) != flights[i].Shown)
                 Scratch.push_back(view.Entity(i));
-        }
     });
     for (const EntityId projectile : Scratch)
         if (const ProjectileFlight* flight = std::as_const(world).TryGet<ProjectileFlight>(projectile))
@@ -748,7 +804,7 @@ void ProjectileSystem::Present(FixedLogicContext& ctx)
             // prefab holds; its pose comes each tick from interpolation, and is
             // drawn between ticks from here on. Snapped the first time, so it
             // does not streak from where it was built.
-            const bool shown = !flight->Shown;
+            const bool shown = isShown(*flight);
             if (!world.HasComponent<WorldTransformHistory>(projectile))
             {
                 world.AddComponent<WorldTransformHistory>(projectile, WorldTransformHistory{});
@@ -833,6 +889,7 @@ void ProjectileSystem::RegisterConsole(ConsoleRegistry& console)
 ProjectileSystem& RegisterProjectileSystem(EngineSchedule& schedule, World& world,
                                            const ProjectileSystem::Services& services)
 {
+    schedule.Register<ProjectileMuzzleSystem>();
     return schedule.Register<ProjectileSystem>(world, services);
 }
 

@@ -8,6 +8,7 @@
 #include "document/DocumentSerialization.h"
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
+#include "document/commands/SceneInstanceCommands.h"
 #include "cook/LinkCook.h"
 #include "selection/SelectionContext.h"
 #include "selection/SelectionService.h"
@@ -337,8 +338,10 @@ namespace
         IComponentSerializer* serializer =
             EditorSceneSerializers().FindByJsonKey("PointLight");
         ASSERT_NE(serializer, nullptr);
-        const std::vector<std::byte> baseline =
-            host.BaselineComponentBytes(light, *serializer);
+        std::vector<std::byte> baseline;
+        ASSERT_TRUE(host.ReadBaselineComponent(light, *serializer, [&](std::span<const std::byte> bytes) {
+            baseline.assign(bytes.begin(), bytes.end());
+        }));
         ASSERT_EQ(baseline.size(), sizeof(PointLightComponent));
 
         // The baseline is the source, not the overridden live state.
@@ -452,6 +455,156 @@ namespace
         EXPECT_TRUE(FindById(third, triggerId).IsValid());
     }
 
+    TEST_F(SceneProjectionTest, AnEntityAddedBeneathAMemberIsStillOneAfterAnotherPrefabIsPlaced)
+    {
+        EditorDocument host = LoadHost(HostText());
+        const EntityId trigger = host.GetScene().CreateEntity(Vec3d{ 0, 0, 1 });
+        ASSERT_TRUE(host.GetScene().SetParent(trigger, FindById(host, PersistentEntityId{ 0x201 })));
+        const PersistentEntityId triggerId = IdOf(host, trigger);
+        const std::uint32_t before = host.GetScene().GetEntityCount();
+
+        ASSERT_TRUE(host.PlaceSceneInstance("asset://props/door.sscene", Transform3f::Identity(), {}).IsValid());
+        EXPECT_EQ(host.GetScene().GetEntityCount(), before + 3u) << "a root, a body and a light";
+        const EntityId again = FindById(host, triggerId);
+        EXPECT_EQ(host.GetScene().GetParent(again), FindById(host, PersistentEntityId{ 0x201 }));
+        EXPECT_EQ(host.GetScene().TryGetLocalTransform(again)->Position, Vec3d(0, 0, 1));
+    }
+
+    TEST_F(SceneProjectionTest, WhatIsAddedBeneathAnAddedEntityKeepsItsPlace)
+    {
+        EditorDocument host = LoadHost(HostText());
+        const EntityId trigger = host.GetScene().CreateEntity(Vec3d{ 0, 0, 1 });
+        ASSERT_TRUE(host.GetScene().SetParent(trigger, FindById(host, PersistentEntityId{ 0x201 })));
+        const EntityId lamp = host.GetScene().CreateEntity(Vec3d{ 0, 1, 0 });
+        ASSERT_TRUE(host.GetScene().SetParent(lamp, trigger));
+        const PersistentEntityId lampId = IdOf(host, lamp);
+
+        EditorDocument reloaded = LoadHost(host.ToSceneText());
+        ASSERT_TRUE(host.PlaceSceneInstance("asset://props/door.sscene", Transform3f::Identity(), {}).IsValid());
+        for (const EditorDocument* document : { &host, &reloaded })
+        {
+            const EntityId again = FindById(*document, lampId);
+            EXPECT_EQ(document->GetScene().GetParent(again), FindById(*document, PersistentEntityId{ 0x201 }));
+            EXPECT_EQ(document->GetScene().TryGetLocalTransform(again)->Position, Vec3d(0, 1, 1));
+        }
+    }
+
+    TEST_F(SceneProjectionTest, AnAddedEntityIsWrittenOnceWhileItsPrefabCannotBeRead)
+    {
+        EditorDocument host = LoadHost(HostText());
+        const EntityId trigger = host.GetScene().CreateEntity(Vec3d{ 0, 0, 1 });
+        ASSERT_TRUE(host.GetScene().SetParent(trigger, FindById(host, PersistentEntityId{ 0x201 })));
+        const PersistentEntityId triggerId = IdOf(host, trigger);
+
+        fs::rename(Root / "props/door.sscene", Root / "props/door.away");
+        const std::vector<std::string> door{ "asset://props/door.sscene" };
+        ASSERT_TRUE(host.ReloadDependentSources(door));
+        ASSERT_FALSE(host.GetProjectionDiagnostics().Clean());
+        const std::string saved = host.ToSceneText();
+
+        fs::rename(Root / "props/door.away", Root / "props/door.sscene");
+        ASSERT_TRUE(host.ReloadDependentSources(door));
+        EditorDocument reloaded = LoadHost(saved);
+        for (const EditorDocument* document : { &host, &reloaded })
+        {
+            const EntityId again = FindById(*document, triggerId);
+            EXPECT_EQ(document->GetScene().GetParent(again), FindById(*document, PersistentEntityId{ 0x201 }));
+            EXPECT_EQ(document->GetScene().TryGetLocalTransform(again)->Position, Vec3d(0, 0, 1));
+        }
+    }
+
+    TEST_F(SceneProjectionTest, WhatIsAddedBeneathAnAddedEntityStaysPutWhileItsPrefabComesAndGoes)
+    {
+        EditorDocument first = LoadHost(HostText());
+        const EntityId trigger = first.GetScene().CreateEntity(Vec3d{ 0, 0, 1 });
+        ASSERT_TRUE(first.GetScene().SetParent(trigger, FindById(first, PersistentEntityId{ 0x201 })));
+        const PersistentEntityId triggerId = IdOf(first, trigger);
+        EditorDocument host = LoadHost(first.ToSceneText());
+        const EntityId lamp = host.GetScene().CreateEntity(Vec3d{ 0, 1, 0 });
+        ASSERT_TRUE(host.GetScene().SetParent(lamp, FindById(host, triggerId)));
+        const PersistentEntityId lampId = IdOf(host, lamp);
+
+        const std::vector<std::string> door{ "asset://props/door.sscene" };
+        for (int round = 0; round < 2; ++round)
+        {
+            fs::rename(Root / "props/door.sscene", Root / "props/door.away");
+            ASSERT_TRUE(host.ReloadDependentSources(door));
+            fs::rename(Root / "props/door.away", Root / "props/door.sscene");
+            ASSERT_TRUE(host.ReloadDependentSources(door));
+        }
+        ASSERT_TRUE(host.GetProjectionDiagnostics().Clean()) << "its parent is one the source has";
+        const EntityId again = FindById(host, lampId);
+        EXPECT_EQ(host.GetScene().GetParent(again), FindById(host, PersistentEntityId{ 0x201 }));
+        EXPECT_EQ(host.GetScene().TryGetLocalTransform(again)->Position, Vec3d(0, 1, 1));
+    }
+
+    TEST_F(SceneProjectionTest, AnAddedEntityIsWrittenOnceHoweverOftenItIsSavedAndGoesWhenDeleted)
+    {
+        EditorDocument host = LoadHost(HostText());
+        const EntityId trigger = host.GetScene().CreateEntity(Vec3d{ 0, 0, 1 });
+        ASSERT_TRUE(host.GetScene().SetParent(trigger, FindById(host, PersistentEntityId{ 0x201 })));
+        const PersistentEntityId triggerId = IdOf(host, trigger);
+        const std::string once = host.ToSceneText();
+        EXPECT_EQ(host.ToSceneText(), once);
+        EXPECT_TRUE(FindById(LoadHost(once), triggerId).IsValid());
+
+        host.GetScene().DestroySubtree(trigger);
+        EXPECT_FALSE(FindById(LoadHost(host.ToSceneText()), triggerId).IsValid());
+    }
+
+    TEST_F(SceneProjectionTest, AnAddedEntityMadeAgainWhileItsPrefabCannotBeReadIsWrittenOnce)
+    {
+        EditorDocument host = LoadHost(HostText());
+        const EntityId trigger = host.GetScene().CreateEntity(Vec3d{ 0, 0, 1 });
+        ASSERT_TRUE(host.GetScene().SetParent(trigger, FindById(host, PersistentEntityId{ 0x201 })));
+        const PersistentEntityId triggerId = IdOf(host, trigger);
+        const EntitySnapshot made = host.CaptureEntity(trigger);
+        fs::rename(Root / "props/door.sscene", Root / "props/door.away");
+        const std::vector<std::string> door{ "asset://props/door.sscene" };
+        ASSERT_TRUE(host.ReloadDependentSources(door));
+        ASSERT_FALSE(FindById(host, triggerId).IsValid());
+        ASSERT_TRUE(host.RestoreEntity(made).IsValid());
+        const std::string saved = host.ToSceneText();
+        fs::rename(Root / "props/door.away", Root / "props/door.sscene");
+        EXPECT_TRUE(FindById(LoadHost(saved), triggerId).IsValid());
+    }
+
+    TEST_F(SceneProjectionTest, AnAddedEntityTakenOutOfItsPlacementIsTheDocumentsOwnAgain)
+    {
+        EditorDocument host = LoadHost(HostText());
+        const EntityId trigger = host.GetScene().CreateEntity(Vec3d{ 0, 0, 1 });
+        ASSERT_TRUE(host.GetScene().SetParent(trigger, FindById(host, PersistentEntityId{ 0x201 })));
+        const PersistentEntityId triggerId = IdOf(host, trigger);
+        (void)host.ToSceneText();
+        EXPECT_FALSE(host.IsSourced(trigger)) << "it may be moved out: this scene made it";
+        ASSERT_TRUE(host.GetScene().SetParent(trigger, FindById(host, PersistentEntityId{ 0xaa })));
+        const std::string saved = host.ToSceneText();
+        EXPECT_EQ(saved.find("add_entities"), std::string::npos);
+        const EditorDocument reloaded = LoadHost(saved);
+        EXPECT_EQ(reloaded.GetScene().GetParent(FindById(reloaded, triggerId)), FindById(reloaded, PersistentEntityId{ 0xaa }));
+    }
+
+    TEST_F(SceneProjectionTest, ABrushAddedToAPlacementStaysWhileTheSceneIsOpen)
+    {
+        EditorDocument host = LoadHost(HostText());
+        const EntityId step = host.GetScene().CreateBrush(Vec3d{ 0, 0, 1 });
+        ASSERT_TRUE(host.GetScene().SetParent(step, FindById(host, PersistentEntityId{ 0x201 })));
+        const PersistentEntityId stepId = IdOf(host, step);
+        const auto hasItsBrush = [&] {
+            const BrushComponent* brush = host.GetScene().TryGetBrush(FindById(host, stepId));
+            return brush != nullptr && host.GetScene().GetBrushMeshStore().FindRecord(brush->Id) != nullptr;
+        };
+        for (int round = 0; round < 2; ++round)
+            ASSERT_TRUE(host.PlaceSceneInstance("asset://props/door.sscene", Transform3f::Identity(), {}).IsValid());
+        EXPECT_TRUE(hasItsBrush());
+
+        BreakSceneInstanceCommand sever(SceneInstanceId{ 0xf0 }, host);
+        sever.Execute();
+        EXPECT_TRUE(hasItsBrush());
+        sever.Undo();
+        EXPECT_TRUE(hasItsBrush());
+    }
+
     TEST_F(SceneProjectionTest, DeletingTheRootDeletesThePlacement)
     {
         EditorDocument host = LoadHost(HostText());
@@ -504,7 +657,6 @@ namespace
 } // namespace
 
 #include "document/commands/ReparentEntitiesCommand.h"
-#include "document/commands/SceneInstanceCommands.h"
 #include "document/placement/PlacementCommand.h"
 
 namespace

@@ -267,7 +267,7 @@ TEST(SharedBody, WhatRestsCostsNothingAndWhatMovesLessThanAKilobyteASecond)
     EXPECT_LT(each, 1000.0f);
 
     for (const auto& [here, there] : session.Counterpart)
-        session.Host.Simulation().SetGravityScale(session.Host.BodyOf(here), 1.0f);
+        session.Host.Simulation().SetBodyGravity(session.Host.BodyOf(here), 1.0f, Vec3d::Up());
     for (const auto& [here, there] : session.Counterpart)
         session.Host.Entities().TryGet<RigidBody>(here)->GravityScale = 1.0f;
     session.Run(600);
@@ -294,6 +294,38 @@ TEST(SharedBody, AClientIsToldWhatAPlayerCarriesAndSeesItGo)
     session.Run(20);
     EXPECT_FALSE(session.Client.Verbs.Carrying(session.Counterpart[player]));
     EXPECT_LT(session.Off(crate), 0.01f);
+}
+
+// The crate has no gravity of its own until it is taken up, a second into the session.
+TEST(SharedBody, AClientIsToldTheGravityThatWhatAPlayerTakesUpIsGiven)
+{
+    const Transform3f wall(Vec3d(0.0f, 40.0f, 0.0f), CanonicalGravityFrame(TurnedByDegrees(0.0f, 0.0f, 90.0f)).value(),
+                           Vec3d::One());
+    Session session;
+    (void)session.InBoth([&](CarryScene& scene) {
+        return scene.Solid(wall * scene.At(Vec3d(0.0f, -0.5f, 0.0f)), Vec3d(10.0f, 0.5f, 10.0f), std::nullopt);
+    });
+    const EntityId player = session.InBoth([&](CarryScene& scene) { return scene.CharacterStanding(wall); });
+    const EntityId crate = session.InBoth([&](CarryScene& scene) {
+        const EntityId box = scene.Solid(wall * scene.At(Vec3d(0.0f, 0.25f, -1.6f)), Vec3d(0.25f, 0.25f, 0.25f),
+                                         BodyMotion::Dynamic);
+        scene.Entities().TryGet<RigidBody>(box)->Asleep = true;
+        return box;
+    });
+    MarkReplicated(session.Host.Entities(), player);
+    session.Run(20);
+    const World& client = session.Client.Reader();
+    const EntityId there = session.Counterpart[crate];
+    ASSERT_FALSE(client.HasComponent<GravityFrame>(there));
+
+    ASSERT_TRUE(session.Host.Take(player, crate).Accepted());
+    session.Run(90);
+    EXPECT_TRUE(SameFrameBytes(GravityFrameOf(client, there), GravityFrameOf(session.Host.Reader(), crate)));
+    EXPECT_EQ(UpOf(client, there), wall.Rotation.RotateVector(Vec3d::Up()));
+    ASSERT_TRUE(session.Host.Drop(player).Accepted());
+    session.Run(90);
+    EXPECT_LT(session.Off(crate), 0.01f);
+    EXPECT_EQ(UpOf(client, there), wall.Rotation.RotateVector(Vec3d::Up()));
 }
 
 TEST(SharedBody, TheHostSharesWhatAClientCanKnow)

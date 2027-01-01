@@ -16,6 +16,7 @@
 #include "prompts/PromptQueue.h"
 #include "workspaces/facets/DocumentFacet.h"
 
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <span>
@@ -90,9 +91,13 @@ public:
     AnimationClipPlayerScan ClipPlayers;
 
 private:
-    void DataDocumentChanged(DataDocument& document, bool residentChanged);
+    // A tag declared anywhere in the project is known here too.
+    void FollowDeclaredTags();
+    void RefreshTags();
+
     RuntimeAssets& Assets;
     std::filesystem::path AuthoringRoot;
+    std::uint64_t FollowedTags = 0;
 };
 
 // Opens `path` as the rig, asking first when the open scenario has unsaved

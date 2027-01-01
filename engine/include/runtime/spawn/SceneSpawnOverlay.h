@@ -14,6 +14,7 @@ class AssetSystem;
 class ComponentSerializerRegistry;
 class SceneCache;
 class World;
+struct GravityFrame;
 struct SceneSerializationContext;
 
 // What a spawned root keeps over the scene it spawns from: the patch from that
@@ -25,6 +26,10 @@ struct SceneSpawnOverlay
 
     [[nodiscard]] bool Empty() const { return RootPatch.Size() == 0 && !RootId.IsValid(); }
 };
+
+// Has the root that `rootPatch` is for fall by `frame` from its first tick on, whatever frame its scene authors. One
+// that turns nothing takes that away. In the patch and not once the spawn lands, since ticks may run between the two.
+void SetSpawnedRootGravity(JsonValue& rootPatch, const GravityFrame& frame);
 
 // The entity patch from `prefab`'s root to `root`, over the Saved components of
 // either (docs/gameplay/saves.md, "Bodies").

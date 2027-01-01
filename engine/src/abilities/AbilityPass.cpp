@@ -2,6 +2,7 @@
 
 #include <authored/AuthoredValueTraits.h>
 #include <abilities/AbilityCueLog.h>
+#include <abilities/AbilityGrantEntries.h>
 #include <abilities/AbilityLeases.h>
 #include <abilities/AbilityPredictionJournal.h>
 #include <abilities/AbilityRegistry.h>
@@ -11,6 +12,7 @@
 #include <gameplay_tags/GameplayTagOverflow.h>
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <net/NetReplicationComponents.h>
+#include <time/ActorTimeSystem.h>
 #include <world/GravityFrame.h>
 
 #include <algorithm>
@@ -44,6 +46,14 @@ void WriteHit(AbilityLocalValue& local, std::span<const AuthoredValue> answer, c
     (void)AuthoredValueTraits<Vec3d>::Decode(answer[hit.Normal], local.Normal);
     if (hit.Up)
         local.GravityFrame = GravityFrameWhereUpIs(answer[*hit.Up], ofActor);
+}
+
+// Its binding hears a press for that long, so the authority may start it as late.
+std::uint64_t LastTickToStart(const World& world, const AbilityGrant& grant, const AbilityActivationKey& key)
+{
+    const AbilityGrantEntries* const entries = world.TryGetResource<AbilityGrantEntries>();
+    const AbilityEffectiveBinding* const binding = entries != nullptr ? entries->Binding(grant.Entry) : nullptr;
+    return key.CommandTick + (binding != nullptr ? binding->BufferTicks : 0);
 }
 } // namespace
 
@@ -195,16 +205,9 @@ int AbilityPass::ClaimSlot(const AbilityActor& actor)
     return oldest;
 }
 
-AbilityRefusal AbilityPass::CanActivate(const AbilityActor& actor, const AbilityGrant& grant, std::uint16_t& failing)
+AbilityRefusal AbilityPass::RoomToRun(const AbilityActor& actor, AbilityId ability,
+                                      const AbilityDefinition& definition) const
 {
-    failing = kAbilityNoCondition;
-    Admitting = grant;
-    const AbilityDefinition* definition = Abilities != nullptr ? Abilities->Get(grant.Ability) : nullptr;
-    if (definition == nullptr || definition->Phases.empty())
-        return AbilityRefusal::Undefined;
-    if (!AllHold(actor, kAbilitySlotCapacity, *definition, definition->Activation, failing))
-        return AbilityRefusal::ActivationFailed;
-
     std::size_t live = 0;
     std::size_t instances = 0;
     const ActiveAbilities& active = actor.Active();
@@ -214,12 +217,27 @@ AbilityRefusal AbilityPass::CanActivate(const AbilityActor& actor, const Ability
         if (record.State != AbilityRecordState::Live || IsAbilityRecordShadowed(active, *actor.Activations, i))
             continue;
         ++live;
-        instances += record.Key.Ability == grant.Ability ? 1 : 0;
+        instances += record.Key.Ability == ability ? 1 : 0;
     }
-    if (instances >= definition->Instances)
+    if (instances >= definition.Instances)
         return AbilityRefusal::Instances;
-    if (live >= kAbilityLiveRecordCapacity)
-        return AbilityRefusal::Capacity;
+    return live >= kAbilityLiveRecordCapacity ? AbilityRefusal::Capacity : AbilityRefusal::None;
+}
+
+AbilityRefusal AbilityPass::CanActivate(const AbilityActor& actor, const AbilityGrant& grant, std::uint16_t& failing)
+{
+    failing = kAbilityNoCondition;
+    Admitting = grant;
+    const AbilityDefinition* definition = Abilities != nullptr ? Abilities->Get(grant.Ability) : nullptr;
+    if (definition == nullptr || definition->Phases.empty())
+        return AbilityRefusal::Undefined;
+    if (IsActorStopped(Entities, actor.Entity))
+        return AbilityRefusal::Stopped;
+    if (!AllHold(actor, kAbilitySlotCapacity, *definition, definition->Activation, failing))
+        return AbilityRefusal::ActivationFailed;
+
+    if (const AbilityRefusal refusal = RoomToRun(actor, grant.Ability, *definition); refusal != AbilityRefusal::None)
+        return refusal;
 
     const bool cooldown = definition->Cooldown && definition->Cooldown->Start == AbilityCooldownStart::OnStart;
     const bool costed = definition->StartGroups != 0 || cooldown;
@@ -235,7 +253,9 @@ AbilityRefusal AbilityPass::CanActivate(const AbilityActor& actor, const Ability
 AbilityStart AbilityPass::Refuse(EntityId actor, const AbilityActivationKey& key, AbilityRefusal refusal,
                                  std::uint16_t failing)
 {
-    Trace({ .Actor = actor, .Key = key, .Event = AbilityTraceEvent::Refused, .Refusal = refusal, .Element = failing });
+    // A press that waits is refused each tick: its first refusal is the one to read.
+    if (key.CommandTick == Tick())
+        Trace({ .Actor = actor, .Key = key, .Event = AbilityTraceEvent::Refused, .Refusal = refusal, .Element = failing });
     return { .Refusal = refusal };
 }
 
@@ -270,7 +290,8 @@ AbilityStart AbilityPass::TryStart(const AbilityActor& actor, const AbilityGrant
     record.Predicted = Predicting;
     if (Predicting)
     {
-        [[maybe_unused]] const bool tracked = Journal->Track(actor.Entity, record, actor.Locals(slot));
+        [[maybe_unused]] const bool tracked =
+            Journal->Track(actor.Entity, record, actor.Locals(slot), LastTickToStart(Entities, grant, key));
         assert(tracked && "the journal had room when the start was admitted");
     }
 
@@ -493,6 +514,8 @@ bool AbilityPass::RunOp(const AbilityActor& actor, std::size_t slot, const Abili
                         std::uint16_t index)
 {
     const AbilityOp& op = definition.Ops[index];
+    if (actor.Record(slot).Pulse % op.EveryPulses != 0)
+        return true;
     const AbilityActivationKey key = actor.Record(slot).Key;
     if (op.Targets == kAbilityNoLocal)
     {

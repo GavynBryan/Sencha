@@ -3,6 +3,7 @@
 #include <anim/AnimationClip.h>
 #include <anim/Skeleton.h>
 #include <assets/cook/AssetImporter.h>
+#include <assets/cook/MeshImportSettings.h>
 #include <assets/skinned_mesh/SkinnedMeshData.h>
 #include <assets/static_mesh/MeshGeometry.h>
 
@@ -92,6 +93,11 @@ using GltfBufferReader = std::function<bool(std::string_view uri, std::vector<st
                                    ImportedGltfScene& out,
                                    std::string* error = nullptr,
                                    const GltfBufferReader& readBuffer = {});
+
+// Gives the scene's clips the events and root motion a mesh source's import sidecar asks for. False when it names a
+// clip the source does not have, or root motion cannot be had; the scene is then to be thrown away.
+[[nodiscard]] bool ApplyMeshImportSettings(MeshImportSettings settings, ImportedGltfScene& scene,
+                                           std::string* error = nullptr);
 
 // Keeps one of each set of vertices that are equal bit for bit, in the order the indices first name
 // them, and drops those no index names. `influences`, when given, is per vertex: two weld only if it

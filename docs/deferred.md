@@ -20,6 +20,18 @@ do the work and delete the entry.
   `ShadowTwin` run fails; the twins hold 50 km to a looser bound than 2 and 10 km. Make the products light-relative, after `EyeRelativeViewProjection`, and carry the
   forward pass's positions from the eye, or the receiver's own rounding remains.
 
+## Attributes every player is sent
+
+- **What:** an attribute reaches only the client that owns the entity, and so does a character's velocity, so a sound whose
+  pitch follows one (`pitch_follows` with `attribute.fraction` or `physics.speed`) keeps its own pitch for everyone else. A tint or light a graph drives from `attribute.fraction` does reach them, as the
+  authority sends the number.
+- **Where:** `AttributeWire` in `engine/include/attributes/AttributeSetWire.h`, whose every field is `OwnerOnly`, and
+  `KinematicState` in `engine/include/movement/components/CharacterFacts.h`.
+- **Impact:** in a joined game a regenerating door reddens for everyone, and its hum and hits climb for the host alone.
+- **Trigger:** the first networked playtest of a level with such a door, or anything else that must show an attribute of
+  what a client does not own, such as an enemy's health. Let an attribute's declaration say it is sent to everyone, as
+  `GameplayTagRegistry::SetReplicatedToAll` does for tags. It changes the wire format and its protocol number.
+
 ## Continuous sensor trajectories
 
 - **What:** sensor observations query exact endpoint shapes and cast the linear
@@ -748,13 +760,19 @@ do the work and delete the entry.
 - **Impact:** a reaction to a kind of sound takes code.
 - **Trigger:** the first authored reaction to a kind of sound.
 
+## Splines through an opening
+
+- **What:** a spline lives in one space, so a track ends at a world link's opening.
+- **Where:** `docs/plans/splines.md`, "In the world".
+- **Consumer:** `SplineFollower`, ticket 4 of that plan.
+- **Trigger:** the first level whose platform or track carries on through an opening.
+
 ## Queries kept per world by hand
 
 - **What:** `CachedQuery` (`ecs/CachedQuery.h`) keeps a query and makes it again for another
   world. Movement uses it; other systems write the same lines themselves.
-- **Where:** `SightScan`, `ObservationMemorySystem`, `MeshOverrideSystem`, `LightWalk` and
-  `JumpExecutionSystem`.
-- **Impact:** the same few lines in five places.
+- **Where:** `SightScan`, `ObservationMemorySystem`, `MeshOverrideSystem` and `LightWalk`.
+- **Impact:** the same few lines in four places.
 - **Trigger:** the next change to one of those systems; it moves over with the change.
 
 ## Navigation agents
@@ -1272,6 +1290,22 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first ability variant authored as content, or the
   AbilityKit work that brings variants to the workbench.
 
+## What an object added beneath a placed prefab cannot keep
+
+- **What:** a brush authored under a placement's member is kept while the scene
+  is open, but a save writes the entity without it and the log says so. A
+  placement's `add_entities` hold components only, and a brush names a mesh in
+  the scene's own sidecar.
+  - For the same reason such an entity is no longer hidden or locked once the
+    scene is composed again.
+  - Writing it changes the scene format: the resolver has to read the mesh from
+    the document that placed it, and the cook has to follow.
+- **Where:** `StripDocumentLocal` and `KeepBrush` in
+  `level/src/document/SceneInstanceProjection.cpp`; the
+  resolver's `EmitAddedEntities` in `level/src/scene_source/SceneComposition.cpp`.
+- **Trigger:** the first prefab or level that builds onto a placed prefab with
+  brushes, or that needs an object added there hidden or locked.
+
 ## A fragment included onto a prefab's own entity
 
 - **What:** a fragment may go only onto an entity the prefab inherits.
@@ -1288,25 +1322,16 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first prefab that includes a fragment without extending a
   base.
 
-## Kyusu authoring for prefab extends
+## Selections in the undo history across a rebuild
 
-- **What:** Kyusu loads, edits in place, saves and cooks a prefab that extends
-  another, but has no surface for the composition itself:
-  - choosing what a scene extends and includes, and whether it is abstract,
-    from its card (`SceneEnvelopeProperties`, an envelope command);
-  - saying in the component inspector where an inherited value came from
-    (the base or a fragment), from the resolver's provenance, which the
-    projection does not keep yet;
-  - "Revert to inherited" wording on the existing reset verbs, and Restore for
-    an inherited component removed here;
-  - the prefab explorer still lists abstract prefabs (placing one is refused).
-  Until then these members are written by hand, and Kyusu keeps them as read.
-- **Where:** `editor/level_editor/src/authoring/ComponentPropertySource.cpp`,
-  `SceneInstanceProjection` (provenance per element), `EditorDocument` (an
-  envelope setter and command), `SelectionSummary`; ported from
-  `claude/composition` 9ef2aa44 and a292c5f5.
-- **Trigger:** Kyusu authoring for prefab extends: the first designer who
-  builds a prefab chain in Kyusu rather than by hand.
+- **What:** a selection step records entity handles. Composing a scene again, or undoing a delete, makes the
+  entities under new ones, so undoing to a selection from before that selects nothing. The edits themselves find
+  their entities by identity. Found by reading, not reproduced.
+- **Where:** `SelectCommand` and `SelectionSnapshot` in `editor/common/src/selection/`, which knows no scene;
+  `EntityByIdentity` in `level/src/document/`.
+- **Fix:** a selectable that carries its identity beside its handle, resolved by the workspace that owns the scene.
+- **Trigger:** the next change to what a `SelectableRef` holds, or a report of a selection lost after an undo.
+- **Consumer:** anyone who edits a variant and then changes what it is built from.
 
 ## Prefab harvest pins
 
@@ -1952,16 +1977,13 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** that component; then route nested members through
   `SceneFieldCodec` with the World, as a component's own members are.
 
-## Names as text in perception, navigation and traversal components
+## Names as text in navigation components
 
-- **What:** `ObservationSharing`, `ObservationMemory`, the navigation profile
-  and traversal names hold tag or profile names as `InlineString`, resolved at
+- **What:** `NavAgent` holds its build profile, and `NavLink` its traversal, as `InlineString`, resolved at
   run time, where a named-id field would hold 4 bytes and be checked at load.
-- **Where:** `perception/ObservationSharing.h`, `perception/ObservationMemory.h`,
-  `navigation/NavAgent.h`, `navigation/NavLinkComponent.h`.
+- **Where:** `navigation/NavAgent.h`, `navigation/NavLinkComponent.h`.
 - **Consumer:** none waiting.
-- **Trigger:** the next change to any of those components; convert its names
-  then to named-id fields.
+- **Trigger:** the next change to either component; convert its name then.
 
 ## Effect names in projectiles and contact lines as ids
 
@@ -3167,29 +3189,17 @@ described in `docs/navigation/runtime.md`, "Agents".
   above.
 - **Consumer:** that level; none is planned yet.
 
-## Things that fall the World's way beside someone who does not
-
-- **What:** the loose objects a character on a wall drops, throws or carries fall to
-  the World's floor, and a seat it leaves puts it out upright. Its shots and the particles it gives off fall its own way. What it carries is held
-  upright to the World, from 45 degrees below the World's level to 70 above, so on a wall it cannot follow the aim along the wall's
-  own up and down. A seat that turns takes its occupant's look round by its turn about world up, so someone sitting
-  with a turned frame looks round otherwise than the seat does. Rigid bodies have no gravity of their own.
-- **Where:** `carry/BodyCarrySystem.cpp`, `carry/CarryHold.cpp`, `seat/SeatSystem.cpp`, `physics/BodiesAtApertures.cpp`; each asks `WorldGravityOf` or
-  `Vec3d::Up()`.
-  Whoever rides a vehicle through a link that carries gravity keeps their own, as the vehicle falls to the World's
-  floor (`CarryCharacterThroughLink`, `LinkTraversal.cpp`).
-- **Trigger:** stage 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), before a game's level has a
-  link that carries gravity. Only `templates/fps/assets/carried_doorway.sworld` has one.
-- **Consumer:** links that carry gravity, in a game.
-
 ## A gravity frame changed in place
 
 - **What:** when a character's gravity turns with no crossing, its view and body turn at once, within a tick. After a
   link that leaves gravity as it was both ease over `camera.righting.seconds`, and one that carries it turns neither.
-- **Where:** `SetGravityAndTurnBody` (`engine/src/world/GravityFrame.cpp`); `PoseLean`, `PresentationLeans` and
-  `ViewRighting` ease what a crossing leaves and would ease this.
-- **Trigger:** the first volume, ability or platform that turns a character's gravity in play. Today only the
-  console does, and a return to a start.
+  Whoever sits in a vehicle whose gravity turns is turned so too. Their first-person view stays, since it leans with the
+  vehicle; an orbit camera that follows them turns at once.
+- **Where:** `SetGravityAndTurnBody` (`engine/src/world/GravityFrame.cpp`) and `SeatSystem::TakeVehiclesGravity`;
+  `PoseLean`, `PresentationLeans` and `ViewRighting` ease what a crossing leaves and would ease this.
+- **Trigger:** the first volume, ability or platform that turns a character's or a vehicle's gravity in play. Today only
+  the console does, and a return to a start. Sitting down in something that falls another way is no trigger: the view
+  jumps to the seat then in any case.
 - **Consumer:** that feature.
 
 ## Navigation on tilted ground
@@ -3217,8 +3227,10 @@ described in `docs/navigation/runtime.md`, "Agents".
 
 - **What:** someone whose up is not the World's floats along their own up, so in a pool they come out of its
   side. How deep they are is judged by their own feet and head against the World's level surface. The better
-  answer is that water wins: they rise to the surface, and keep their gravity for when they climb out.
-- **Where:** `ImmersionSampling.cpp` and `SwimLocomotion.cpp`; the surface is `FluidQuery.cpp`'s, along world up.
+  answer is that water wins: they rise to the surface, and keep their gravity for when they climb out. Bodies do the
+  same as characters: one is lifted against the way it falls, so a crate that falls to a wall floats away from that wall.
+- **Where:** `ImmersionSampling.cpp` and `SwimLocomotion.cpp` for characters, `PhysicsWorld::ApplyBuoyancy` for bodies; the
+  surface is `FluidQuery.cpp`'s, along world up.
 - **Trigger:** the first level with water that someone standing on a wall can reach.
 - **Consumer:** that level.
 
@@ -3264,6 +3276,18 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Impact:** a short, thick or tightly bent rope shows its links.
 - **Trigger:** a level that shows a rope up close, or a game that needs thin cable. The links then
   serve as the bones of one skinned mesh, or as the points of a drawn curve.
+
+## Grip on a chain
+
+- **What:** a joint's friction brings one hanging thing to rest in seconds and a chain much later. Let go at 30 degrees, ten
+  links of 0.5 kg over two metres are asleep after 94 seconds with no grip and 16 at best, with 1 newton metre. With a weight of
+  20 kg at the end it is 92 and 51. More grip than that takes longer again.
+- **Where:** `MakeJoint` in `engine/src/physics/PhysicsJoints.cpp`; the solver's passes over an island in the backend.
+- **Impact:** a chain can be made to settle and not to stop soon. It is the solver that falls short and not the friction: with
+  four steps in a tick the same chain stops in 3.4 seconds with 5 newton metres. Four times the velocity passes for joints that
+  grip (`mNumVelocityStepsOverride`) gives 9 seconds, and 35 with the weight, for four times the work on all that touches them.
+- **Consumer:** the Chain tool, and what hangs in a level.
+- **Trigger:** a level in which a chain that was struck has to hang still again within a few seconds.
 
 ## Friction of a brush
 
@@ -3341,19 +3365,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first game to ship such a document. It has to be able to say Back is its own, since a document with
   tabs wants Back to leave.
 - **Consumer:** that game's options menu.
-
-## Undo writes back an asset handle that has been unloaded
-
-- **What:** `RawComponentEditCommand` records a component's bytes, the handles in its asset fields among them.
-  Name an asset, edit another field of the same component, clear the asset so that it unloads, and undo twice: the
-  first undo loads the asset again under a new handle, and the second writes the old one over it. The field then
-  names nothing. Found by reading, not reproduced.
-- **Where:** `editor/level_editor/src/document/commands/RawComponentEditCommand.h`. It concerns every component with an
-  asset field.
-- **Fix:** leave the asset fields' bytes as they are when a snapshot is written. `AssetFieldEditCommand` already
-  records those by path.
-- **Trigger:** the next change to either command, or a report of a field that emptied after an undo.
-- **Consumer:** anyone authoring a level in Kyusu.
 
 ## Data assets are parsed when a game loads them
 
@@ -3685,3 +3696,39 @@ described in `docs/navigation/runtime.md`, "Agents".
   content is authored, and none is.
 - **Trigger:** the first localised text or sound, or the first content a player may choose not to install.
 - **Consumer:** that content's packages.
+
+## A peer's commands for the body it had, applied to a new one
+
+- **What:** `PeerCommandRuntime::Feed` gives the aim of a peer's command to every entity that peer owns. A command
+  names no body, so a peer given a new body while connected (released and requested again) has the commands it took
+  for the old one, and the last of them repeated while it sends none, turn the new body until it sends commands of its
+  own. A record taken for another body may name the same relocation serial, so the serial cannot tell them apart.
+- **Where:** `PeerCommandRuntime::Feed` (`engine/src/net/PeerCommandRuntime.cpp`) and `NetPeerCommandBuffer`, which
+  repeats the last record when starved.
+- **Impact:** none at a peer's first spawn: it sends no commands before it has a body. On a second body, the
+  authority's facing of it lasts until stale commands arrive; the owner takes whichever aim the introduction it first
+  applies carries (`docs/plans/networking.md`, section 6.3), so it can start facing the way its old body last looked.
+- **Trigger:** the first game that gives a connected peer a second body. Then let the authority take a peer's aim for a
+  body only once the peer has acknowledged a snapshot that introduced it (`ReplicationPeerState::Knows`), and stop
+  repeating a record across a change of body.
+
+## Owner-local runs inside a replicated list
+
+- **What:** an introduction to an entity's owner shows it the owner-local runs of the component's head
+  (`ReplicationShownFields`), not those of a list's elements, so an owner-local field in a list starts on the owner
+  from what its prefab or level file gave it.
+- **Where:** `ReplicationShownFields` (`engine/src/net/ReplicationCodec.cpp`) and the two decodes that stage
+  defaults in `ReplicationApplySnapshot` (`engine/src/net/ReplicationSnapshot.cpp`).
+- **Trigger:** the first list with an owner-local field; none has one. Show its element runs in the introduction and
+  keep the owner's own elements where it holds the component, as the head's are kept.
+
+## A view model drawn apart from the world
+
+- **What:** a view model (`docs/gameplay/view-models.md`) is drawn with the world's other meshes, at the camera's field
+  of view, so a wall the holder stands against cuts through it, and its size on screen follows the player's field of
+  view setting.
+- **Where:** the render pipeline's mesh passes; the pass would take its entity from `ViewModelShown`
+  (`engine/include/view_model/ViewModelSystem.h`), never from a game's tag.
+- **Trigger:** the first game that holds a weapon close enough for a wall to reach it, or lets the player change the
+  field of view. Then add a pass that draws the shown entity after the world's depth is cleared, with its own field
+  of view.

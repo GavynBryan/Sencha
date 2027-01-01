@@ -19,6 +19,8 @@ FootfallCue CueOf(const Footfalls& authored, const Footfall& footfall)
 {
     if (footfall.Cause == FootfallCause::Step)
         return { authored.StepCue, ShareOf(footfall.Speed, authored.FullStepSpeed) };
+    if (footfall.Cause == FootfallCause::Jump)
+        return { authored.JumpCue, 1.0f };
     const bool hard = authored.HardLandCue.IsValid() && footfall.Speed >= authored.HardLandSpeed;
     return { hard ? authored.HardLandCue : authored.LandCue, ShareOf(footfall.Speed, authored.FullLandSpeed) };
 }

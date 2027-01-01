@@ -212,7 +212,7 @@ Shelf::Shelf(const ShellWindowServices& services, UiSurfaceId surface)
     , Actions(services.Actions)
     , Notices(services.Notices)
     , FileWheelModel(services.Catalog, FileActions, { "asset.open", "edit.rename", "edit.duplicate", "edit.delete" })
-    , NewWheelModel(services.Workspaces, [this] {
+    , NewWheelModel(services.Workspaces, Files, [this] {
         // What is being made is the work now; a raised shelf goes, as it does
         // once something is opened.
         if (State == Placement::Raised)
@@ -297,13 +297,11 @@ void Shelf::Follow(const std::string& assetPath)
 
 bool ShelfPick::Offers(const ProjectFile& file) const
 {
-    if (std::ranges::find(Withheld, file.AssetPath) != Withheld.end())
+    if ((WithholdsAbstract && file.Abstract) || std::ranges::find(Withheld, file.AssetPath) != Withheld.end())
         return false;
     if (!Only.empty())
         return std::ranges::find(Only, file.AssetPath) != Only.end();
-    return Accepts.empty() || std::ranges::any_of(Accepts, [&](const ContentKind& kind) {
-               return kind.Extension == file.Extension && (kind.Subtype.empty() || kind.Subtype == file.Subtype);
-           });
+    return Accepts.empty() || std::ranges::any_of(Accepts, [&](const ContentKind& kind) { return IsOfKind(file, kind); });
 }
 
 bool Shelf::Offers(const ProjectFile& file) const

@@ -123,6 +123,7 @@ inline const std::array kJointKinds = {
                        .FrameInA = hang.A().Frame(hang.At, Vec3d::Up(), Vec3d::Right()),
                        .FrameInB = hang.B().Frame(hang.At, Vec3d::Up(), Vec3d::Right()),
                        .MaxSwing = 0.5f,
+                       .MaxSwingAcross = 0.5f,
                        .Break = hang.Break,
                        .UserData = hang.UserData,
                    });

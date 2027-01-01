@@ -9,6 +9,7 @@
 #include <math/geometry/3d/Aabb3d.h>
 #include <physics/PhysicsConstraintTypes.h>
 #include <physics/LocalCollisionSets.h>
+#include <world/GravityFrame.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -76,6 +77,7 @@ private:
         Aabb3d Bounds{};
         // Where the last step was to leave it.
         BodyTransform Target{};
+        GravityFrame Frame{}; // the carrier's as of this tick, which the heading is measured in
         CarrySwing Swing{};
         CarryOrigin Origin{};
         Vec3d CarrierAsked = Vec3d::Zero(); // the velocity the carrier last asked for, a character's
@@ -90,7 +92,10 @@ private:
         float Strained = 0.0f;       // seconds past the break distance
         bool Arrived = false;        // has been within it since it was taken
 
-        void TransformCarrierSpace(const Transform3f& mapping);
+        void TransformCarrierSpace(const Transform3f& mapping, const GravityFrame& after);
+        void TurnWithGravity(const GravityFrame& after);
+        // The heading points where it did in the world, turned by `worldTurn`.
+        void MeasureHeadingIn(const GravityFrame& after, const Quatf& worldTurn);
     };
     // What a BodyCarry names, and whether that can never begin.
     struct Claim
@@ -107,6 +112,9 @@ private:
     void EndHolds(World& world, float dt);
     void BeginHolds(const World& world, float dt);
     void Begin(const World& world, EntityId carrier, const BodyCarry& carry, EntityId body, float dt);
+    // Has the hold measured in its carrier's gravity of this tick and the body fall by it. May add a component to the
+    // body's root.
+    void TakeCarriersGravity(World& world, Hold& hold);
     void Drive(const World& world, Hold& hold, float dt);
     // Gives the body the change in what it is to go at, as far as that is toward it, so that the spring
     // only brings back what has come off. Both in the body's space.

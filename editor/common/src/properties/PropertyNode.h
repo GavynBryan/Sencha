@@ -39,6 +39,10 @@ struct PropertyVerb
     // What each choice names back to the source when that is not its label (two
     // may read alike); empty, or one per choice.
     std::vector<std::string> ChoiceKeys = {};
+    // A name that is not among the choices can be typed and chosen.
+    bool TakesNewName = false;
+
+    [[nodiscard]] bool AsksForChoice() const { return TakesNewName || !Choices.empty(); }
 };
 
 struct PropertyDescriptor

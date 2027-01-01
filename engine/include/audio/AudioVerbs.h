@@ -33,7 +33,7 @@ public:
 
     SENCHA_VERB("audio.play")
     SENCHA_LABEL("Play sound")
-    SENCHA_PHRASE("Play {sound}[ at {target}][ at {point}]")
+    SENCHA_PHRASE("Play {sound}[ at {target}][ at {point}][ of {of}]")
     SENCHA_CATEGORY("Audio")
     SENCHA_DESCRIPTION("Plays a sound once.")
     SENCHA_COSMETIC
@@ -46,11 +46,15 @@ public:
                            SENCHA_DESCRIPTION("Where it comes from, in world space, when it follows nothing.")
                                std::optional<Vec3d> point = std::nullopt,
                        SENCHA_ARG("gain") SENCHA_LABEL("Gain") SENCHA_DESCRIPTION("Multiplies the sound's own gain.")
-                           SENCHA_RANGE(0, 1) float gain = 1.0f);
+                           SENCHA_RANGE(0, 1) float gain = 1.0f,
+                       SENCHA_ARG("of") SENCHA_LABEL("Of")
+                           SENCHA_DESCRIPTION("Whose number its pitch follows, when its sound says it follows one. "
+                                              "The target when not given.") SENCHA_OMIT_UNREPLICATED
+                               std::optional<EntityId> of = std::nullopt);
 
     SENCHA_LEASE("audio.loop")
     SENCHA_LABEL("Loop sound")
-    SENCHA_PHRASE("Loop {sound}[ at {target}][ at {point}]")
+    SENCHA_PHRASE("Loop {sound}[ at {target}][ at {point}][ of {of}]")
     SENCHA_CATEGORY("Audio")
     SENCHA_DESCRIPTION("Plays a sound on a loop while held, then its end clip.")
     SENCHA_COSMETIC
@@ -64,7 +68,11 @@ public:
                            SENCHA_DESCRIPTION("Where it comes from, in world space, when it follows nothing.")
                                std::optional<Vec3d> point = std::nullopt,
                        SENCHA_ARG("gain") SENCHA_LABEL("Gain") SENCHA_DESCRIPTION("Multiplies the sound's own gain.")
-                           SENCHA_RANGE(0, 1) float gain = 1.0f);
+                           SENCHA_RANGE(0, 1) float gain = 1.0f,
+                       SENCHA_ARG("of") SENCHA_LABEL("Of")
+                           SENCHA_DESCRIPTION("Whose number its pitch follows, when its sound says it follows one. "
+                                              "The target when not given.") SENCHA_OMIT_UNREPLICATED
+                               std::optional<EntityId> of = std::nullopt);
     SENCHA_LEASE_RELEASE("audio.loop")
     VerbAdmission EndLoop(const VerbInvocation& invocation);
 

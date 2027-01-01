@@ -18,6 +18,7 @@
 
 #include "SpawnGroupStamp.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -61,13 +62,19 @@ NetPrefabReadiness NetPrefabSpawner::Prepare(AssetId scene)
 {
     if (!scene.IsValid())
         return NetPrefabReadiness::Unavailable;
-    if (Resident.contains(scene))
+    const std::string refusal = MakeResident(scene);
+    if (refusal.empty())
         return NetPrefabReadiness::Ready;
+    RefuseOnce(scene, refusal);
+    return NetPrefabReadiness::Unavailable;
+}
+
+std::string NetPrefabSpawner::MakeResident(AssetId scene)
+{
+    if (Resident.contains(scene))
+        return {};
     if (Assets == nullptr || Scenes == nullptr || SceneContext == nullptr)
-    {
-        RefuseOnce(scene, "this process has no asset system");
-        return NetPrefabReadiness::Unavailable;
-    }
+        return "this process has no asset system";
 
     // Id first, exactly as an authored reference resolves: the id is what the
     // wire carries and the path is only how this machine finds the file. With
@@ -75,33 +82,27 @@ NetPrefabReadiness NetPrefabSpawner::Prepare(AssetId scene)
     const std::string path(
         Assets->ResolveRefPath(scene, std::string_view{}, AssetType::Scene));
     if (path.empty())
-    {
-        RefuseOnce(scene, "no scene asset in this build has that id");
-        return NetPrefabReadiness::Unavailable;
-    }
+        return "no scene asset in this build has that id";
 
     // Held while this process has its content: a prefab resolved once is resolved for every peer
     // that spawns one afterwards, which is what keeps a join from paying a
     // file read inside a snapshot.
     AssetLease lease = Assets->LoadLease(path, AssetType::Scene);
     if (!lease.IsValid())
-    {
-        RefuseOnce(scene, "'" + path + "' did not load");
-        return NetPrefabReadiness::Unavailable;
-    }
+        return "'" + path + "' did not load";
 
     const SmapContents* contents = Scenes->Get(SceneHandle::FromToken(lease.OpaqueToken()));
     const std::size_t roots = contents != nullptr ? CountRootRecords(*contents) : 0;
     if (roots != 1)
-    {
-        RefuseOnce(scene,
-                   "'" + path + "' expands to " + std::to_string(roots)
-                       + " root entities; a replicated spawn needs exactly one");
-        return NetPrefabReadiness::Unavailable;
-    }
+        return "'" + path + "' expands to " + std::to_string(roots)
+             + " root entities; a replicated spawn needs exactly one";
 
-    Resident.emplace(scene, ResidentPrefab{ path, std::move(lease), LoadSceneDependencies(*Assets, contents->Dependencies) });
-    return NetPrefabReadiness::Ready;
+    Resident.emplace(scene, ResidentPrefab{ .Path = path,
+                                            .Scene = std::move(lease),
+                                            .Named = LoadSceneDependencies(*Assets, contents->Dependencies),
+                                            .ReadFrom = {},
+                                            .Root = {} });
+    return {};
 }
 
 EntityId NetPrefabSpawner::Instantiate(AssetId scene,
@@ -176,20 +177,24 @@ EntityId NetPrefabSpawner::Instantiate(AssetId scene,
     return EntityId{};
 }
 
-std::optional<JsonValue> NetPrefabSpawner::RootComponent(AssetId scene, ComponentTypeId component)
+const JsonValue* NetPrefabSpawner::RootComponent(AssetId scene, ComponentTypeId component)
 {
     if (Prepare(scene) != NetPrefabReadiness::Ready)
-        return std::nullopt;
-    const std::optional<EntityBuildPackage> package = SpawnSourcePackage(*Assets, *Scenes, Serializers, scene);
-    if (!package.has_value())
-        return std::nullopt;
-    for (const PackageEntity& entity : package->Entities())
-        if (!entity.HasParent)
-        {
-            const PackageComponent* found = entity.Find(component);
-            return found != nullptr ? found->SerializedJson : std::nullopt;
-        }
-    return std::nullopt;
+        return nullptr;
+    ResidentPrefab& prefab = Resident.at(scene);
+    if (std::shared_ptr<const SmapContents> contents =
+            Scenes->GetShared(SceneHandle::FromToken(prefab.Scene.OpaqueToken()));
+        contents != prefab.ReadFrom)
+    {
+        prefab.ReadFrom = std::move(contents);
+        prefab.Root.reset();
+        if (const std::optional<EntityBuildPackage> package = SpawnSourcePackage(*Assets, *Scenes, Serializers, scene))
+            if (const auto root = std::ranges::find(package->Entities(), false, &PackageEntity::HasParent);
+                root != package->Entities().end())
+                prefab.Root = *root;
+    }
+    const PackageComponent* const found = prefab.Root ? prefab.Root->Find(component) : nullptr;
+    return found != nullptr && found->SerializedJson ? &*found->SerializedJson : nullptr;
 }
 
 void NetPrefabSpawner::Despawn(World& world, EntityId root)

@@ -3,8 +3,11 @@
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
 
+#include <cstdint>
+
 class World;
 struct LookOrientation;
+enum class RelocationOutcome : std::uint8_t;
 
 struct Aim
 {
@@ -21,8 +24,14 @@ struct Aim
 // levelled by its up. The aim origin itself for no offset, or when it has no level right.
 [[nodiscard]] Vec3d AimPointOf(const World& world, EntityId entity, const Vec3d& offset);
 
+// `direction` turned that many degrees to its right and then up, levelled by `entity`'s up. Unturned when it has no
+// level right.
+[[nodiscard]] Vec3d TurnedRightAndUp(const World& world, EntityId entity, const Vec3d& direction, float rightDegrees,
+                                     float upDegrees);
+
 // `entity`'s LookOrientation, or for a body with none, level along the way it faces. In its gravity frame.
 [[nodiscard]] LookOrientation LookOf(const World& world, EntityId entity);
 
-// Turns `entity`'s aim and body to face `yaw` about its own up, its pitch kept.
-void FaceYaw(World& world, EntityId entity, float yaw);
+// Turns `entity`'s aim and body to face `yaw` about its own up, its pitch kept, by relocating it in place: a turn the
+// authority makes reaches the owner of the entity (docs/gameplay/relocation.md, "A turn in place").
+RelocationOutcome FaceYaw(World& world, EntityId entity, float yaw);

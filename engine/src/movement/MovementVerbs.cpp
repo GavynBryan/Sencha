@@ -72,9 +72,12 @@ VerbAdmission MovementOperations::Burst(const VerbInvocation& invocation, Entity
     const auto free = std::ranges::find_if(bursts->Slots, [](const MotionBurst& burst) { return !burst.Owner.IsSet(); });
     if (free == std::end(bursts->Slots))
         return VerbAdmission::Refused;
+    // Named by its slot too, as one holder may take both on one tick.
+    const auto slot = static_cast<std::uint64_t>(free - std::begin(bursts->Slots));
     *free = MotionBurst{ .Owner = invocation.Owner,
+                         .Hold = HeldMotionHold(invocation.Owner, invocation.Tick * kMotionBurstCapacity + slot),
                          .Velocity = direction.SqrMagnitude() > 0.0f ? direction.Normalized() * speed : Vec3d::Zero(),
-                         .RemainingSeconds = seconds,
+                         .Seconds = seconds,
                          .Expires = seconds > 0.0f,
                          .Rises = rises };
     return VerbAdmission::Accepted;
@@ -119,6 +122,7 @@ VerbAdmission MovementOperations::Tether(const VerbInvocation& invocation, Entit
     if (active.Owner.IsSet() && active.Owner != invocation.Owner && !AnchorGone(*Entities, active))
         return VerbAdmission::Refused;
     tether->Active = { .Owner = invocation.Owner,
+                       .Hold = HeldMotionHold(invocation.Owner, invocation.Tick),
                        .Anchor = followed ? *anchor : EntityId{},
                        .Point = fixedPoint,
                        .Length = reach,

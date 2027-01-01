@@ -72,7 +72,13 @@ public:
         SENCHA_ARG("seconds") SENCHA_LABEL("Seconds") SENCHA_DESCRIPTION("How long it shows, fading at the end.")
             SENCHA_MIN(0.001) SENCHA_UNITS("s") float seconds = 0.125f,
         SENCHA_ARG("fade") SENCHA_LABEL("Fade") SENCHA_DESCRIPTION("Seconds of its time it narrows away over.")
-            SENCHA_MIN(0) SENCHA_UNITS("s") float fade = 0.0f);
+            SENCHA_MIN(0) SENCHA_UNITS("s") float fade = 0.0f,
+        SENCHA_ARG("start_stays") SENCHA_LABEL("Start stays")
+            SENCHA_DESCRIPTION("Its start stays in the world where it was fired from, and does not follow the socket.")
+                bool startStays = false,
+        SENCHA_ARG("draw_in") SENCHA_LABEL("Draw in")
+            SENCHA_DESCRIPTION("Seconds, the last of its time, in which its start runs to its end.") SENCHA_MIN(0)
+                SENCHA_UNITS("s") float drawIn = 0.0f);
 
     SENCHA_LEASE("vfx.beam_hold")
     SENCHA_LABEL("Hold beam")
@@ -114,16 +120,18 @@ public:
         SENCHA_ARG("attack") SENCHA_LABEL("Attack") SENCHA_DESCRIPTION("Widening from nothing.") SENCHA_MIN(0)
             SENCHA_UNITS("s") float attack = 0.0f,
         SENCHA_ARG("release") SENCHA_LABEL("Release") SENCHA_DESCRIPTION("Narrowing away once let go.") SENCHA_MIN(0)
-            SENCHA_UNITS("s") float release = 0.0f);
+            SENCHA_UNITS("s") float release = 0.0f,
+        SENCHA_ARG("bend") SENCHA_LABEL("Bend")
+            SENCHA_DESCRIPTION("How far along the aim of `from` it goes before it turns to where it ends, from 0 to 1. It "
+                               "is straight at 0, and whenever the aim is on its end.")
+            SENCHA_RANGE(0, 1) float bend = 0.0f);
     SENCHA_LEASE_RELEASE("vfx.beam_hold")
     VerbAdmission EndHold(const VerbInvocation& invocation);
 
     [[nodiscard]] const World& AuthoredWorld() const { return *Entities; }
 
 private:
-    // Shows `spec` drawn with `mesh` and `material`, which are leased for the call.
-    VerbAdmission Drawn(const AssetRef& mesh, const AssetRef& material, BeamSpec spec,
-                        const EffectTiming& timing);
+    VerbAdmission Show(const BeamSpec& spec, const EffectTiming& timing);
 
     World* Entities;
     const FixedSimulationLoop* Clock;

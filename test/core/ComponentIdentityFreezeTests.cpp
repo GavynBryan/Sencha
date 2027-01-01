@@ -175,7 +175,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     { "Nav Geometry",        0xA464D6E2743D20F7ull, MakeFourCC('N','V','G','M'), 0xC366CE5E8FFD3AEEull },
     { "Nav Link",            0xCCCBA53DADE6C9F3ull, MakeFourCC('N','L','N','K'), 0x7E17A84B5E194C97ull },
     { "Nav Link State",      0xC634FEDD79698D79ull, MakeFourCC('N','L','S','T'), 0xD038E7E00BFD14AEull },
-    { "PhysicsJoint",        0x996E6E8007672A78ull, MakeFourCC('P','J','N','T'), 0x28D8C8850A008707ull },
+    { "PhysicsJoint",        0x996E6E8007672A78ull, MakeFourCC('P','J','N','T'), 0xCC064287AFDC3C46ull },
     { "PointLight",          0x6A79ACB9CBC5CDDBull, MakeFourCC('P','L','G','T'), 0x3E845CABA115312Bull },
     { "Seat",                0xF66572FE246AE5E0ull, MakeFourCC('S','E','A','T'), 0x163FE761A552C7FBull },
     { "SeatOccupancy",       0xBE3E0C469DE692EEull, MakeFourCC('S','O','C','C'), 0x4AC7FE6EF1E8CEF7ull },
@@ -228,25 +228,25 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
         "sencha.posed_hit_body",
     };
 
-// The wire contract: two builds refuse each other unless these agree. Moving
-// it is a deliberate act with a reason, never a side effect: the last move was
-// ActiveAbilities, which sends each cue of a record's pulses with its own place and gravity frame, in three lists.
-constexpr std::uint64_t kFrozenReplicationTableHash = 0xFD147E1682EF3B38ULL;
+    // The wire contract: two builds refuse each other unless these agree. Moving
+    // it is a deliberate act with a reason, never a side effect: the last move was
+    // MotionBurstProgress and TetherProgress, which tell the owner how far its held
+    // motion has run (net protocol after 29).
+    constexpr std::uint64_t kFrozenReplicationTableHash = 0xB9B809846189CD9DULL;
 
-struct EngineVocabulary
-{
-    EngineVocabulary()
-        : Registrar(&Schema, &Serializers, &Replication)
+    struct EngineVocabulary
     {
-        RegisterEngineComponents(Registrar);
-        Schema.Seal();
-    }
+        EngineVocabulary() : Registrar(&Schema, &Serializers, &Replication)
+        {
+            RegisterEngineComponents(Registrar);
+            Schema.Seal();
+        }
 
-    WorldComponentSchema        Schema;
-    ComponentSerializerRegistry Serializers;
-    ReplicationLayout           Replication;
-    ComponentRegistrar          Registrar;
-};
+        WorldComponentSchema Schema;
+        ComponentSerializerRegistry Serializers;
+        ReplicationLayout Replication;
+        ComponentRegistrar Registrar;
+    };
 
 std::string HexLiteral(std::uint64_t value)
 {

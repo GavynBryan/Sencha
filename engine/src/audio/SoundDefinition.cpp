@@ -2,6 +2,7 @@
 
 #include <core/hash/SplitMix64.h>
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 
@@ -42,7 +43,23 @@ float PitchOffBy(const SoundDefinition& sound, float semitones)
 
 float LowestPitch(const SoundDefinition& sound)
 {
-    return PitchOffBy(sound, -sound.PitchSpreadSemitones);
+    const float follows = sound.PitchFollows ? std::min(sound.PitchFollows->Semitones, 0.0f) : 0.0f;
+    return PitchOffBy(sound, follows - sound.PitchSpreadSemitones);
+}
+
+float SoundPitchFollow::ShareAt(float answer) const
+{
+    const double whole = static_cast<double>(To) - From; // the difference of two floats can be past what one holds
+    return static_cast<float>(std::clamp((answer - static_cast<double>(From)) / whole, 0.0, 1.0));
+}
+
+std::string SoundPitchFollow::Finish(SoundPitchFollow& follow)
+{
+    if (follow.Question.Query.empty())
+        return "a pitch that follows something names a query";
+    if (follow.From == follow.To)
+        return "a pitch that follows something has a 'to' other than its 'from'";
+    return {};
 }
 
 std::string SoundDefinition::Finish(SoundDefinition& sound)
@@ -51,6 +68,9 @@ std::string SoundDefinition::Finish(SoundDefinition& sound)
         return std::format("a sound has from 1 to {} variations", kMaxSoundVariations);
     if (TotalWeight(sound, std::nullopt) <= 0.0f)
         return "no variation has a weight above zero, so none could be picked";
+    if (sound.StartsAnywhere
+        && !std::ranges::all_of(sound.Variations, &std::string::empty, &SoundVariation::Start))
+        return "a sound that starts anywhere in its clip has no start clip to run into it";
     return {};
 }
 
@@ -63,5 +83,6 @@ SoundTake DrawSoundTake(const SoundDefinition& sound, std::uint64_t& seed, std::
     const float semitones = (SplitMix64Unit(seed) * 2.0f - 1.0f) * sound.PitchSpreadSemitones;
     return { .Variation = variation,
              .Gain = sound.Gain * (1.0f - drop),
-             .Pitch = PitchOffBy(sound, semitones) };
+             .Pitch = PitchOffBy(sound, semitones),
+             .LoopBeginsAt = sound.StartsAnywhere ? SplitMix64Unit(seed) : 0.0f };
 }

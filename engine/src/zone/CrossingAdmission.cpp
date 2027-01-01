@@ -140,6 +140,14 @@ GravityFrame GravityFramePast(const ResolvedLink& link, DockSide entered, const 
     return link.Gravity == LinkGravity::Carried ? CarriedGravityFrame(before, MappingFrom(link, entered).Rotation) : before;
 }
 
+GravityFrame GravityFramePast(const World& world, const std::optional<LocalCollisionKey>& entered,
+                              const GravityFrame& before)
+{
+    const ResolvedLinks* links = entered ? world.TryGetResource<ResolvedLinks>() : nullptr;
+    const ResolvedLink* link = links != nullptr ? links->Find(entered->Link) : nullptr;
+    return link != nullptr ? GravityFramePast(*link, entered->Side, before) : before;
+}
+
 RigidRelocation RelocationThrough(const World& world, const ResolvedLink& link, DockSide entered)
 {
     RigidRelocation relocation{ .Mapping = MappingFrom(link, entered) };

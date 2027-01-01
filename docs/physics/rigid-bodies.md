@@ -9,7 +9,7 @@ body that moves:
 | `motion` | `static`, `kinematic` (moved by setting its transform, at the velocity that covers the move; pushes what is dynamic and ignores it) or `dynamic` (falls, collides, is pushed) |
 | `mass` | kilograms; zero or less takes the mass from the shape |
 | `center_of_mass_offset` | metres from the collider's centre to where a dynamic body balances; see "Centre of mass" |
-| `gravity_scale` | how much of the world's gravity a dynamic body falls with ("The world's gravity") |
+| `gravity_scale` | how much of the world's gravity a dynamic body falls with ("The world's gravity"), along its own up ("A body's own gravity") |
 | `linear_damping`, `angular_damping` | the fraction of velocity and spin lost each second |
 | `linear_velocity`, `angular_velocity` | metres and radians per second in world space; what a dynamic body starts with |
 | `asleep` | a dynamic body that does not move until something touches it |
@@ -92,15 +92,18 @@ strength").
 
 `GravityFrame` (`world/GravityFrame.h`) is the one record of which way is down for an
 entity. It holds a rotation: applied to world up, it gives the entity's up. Every character has
-one, owed by `CharacterMovement`. A projectile is given one when its up is not the World's; nothing else is. A direction
+one, owed by `CharacterMovement`. What a character launches, carries, drops or spawns, and a body that a link turns, is given
+one when its up is not the World's. A direction
 alone would not do, since a turn about up needs a zero and a direction has none on the ceiling
 (`docs/plans/spatial-portals/08-orientation-and-gravity.md`, section 2.1).
 
 A character stands, falls, walks, looks, aims and is drawn by it, on a wall as on the floor
 (`docs/gameplay/movement.md`, "Standing along one's own up"). A projectile falls the way whoever launched it does
 (`docs/gameplay/projectiles.md`, "Which way it falls"), and particles fall the way what gives them off does
-(`docs/particles/runtime.md`, "Which way they fall"). Rigid bodies are
-still the World's (`docs/deferred.md`, "Things that fall the World's way beside someone who does not").
+(`docs/particles/runtime.md`, "Which way they fall"). A rigid body falls by its root's ("A body's own gravity").
+What a character carries is held about its up and falls its way from then on (`docs/gameplay/carrying.md`, "Whose gravity"),
+and so does what it drops from its inventory and what is spawned at it. Whoever sits in a vehicle is given the vehicle's
+(`docs/gameplay/seats.md`, "Whose gravity").
 
 - **Which to ask.** `WorldGravityOf(world)` for something with no way down of its own, such as water
   or a room. `GravityOf(world, entity)` for anything that falls or stands, and `UpOf(world, entity)` where only
@@ -111,10 +114,12 @@ still the World's (`docs/deferred.md`, "Things that fall the World's way beside 
   back on the floor may carry a turn about it.
 - **One writer.** `SetGravityFrame(world, entity, rotation, cause)` makes every value. It refuses an entity with
   no frame, and a rotation that is not finite or that a float cannot measure: a length under 1e-19, zero
-  included, or over 1e19. Four other paths pass on what it made: `InheritGravityFrame`, to what a character launches;
+  included, or over 1e19. Four other paths pass on what it made: `InheritGravityFrame`, to what a character launches, takes
+  up or drops;
   replication, on another machine; a prediction's correction, on another tick; and loading, which stores what a scene or
   a save says as `SetGravityFrame` would and fails on a rotation it would refuse.
-- **Who is given one.** What a character launches is given a copy of its frame then (`InheritGravityFrame`), turned by any
+- **Who is given one.** What a character launches, takes up or drops is given a copy of its frame then
+  (`InheritGravityFrame`; a scene spawned at it, in the patch it is built with: `SetSpawnedRootGravity`), turned by any
   link it starts past, and what a
   link that carries gravity turns is given one to turn (`EnsureGravityFrameForTilt`). Neither gives one to something that
   falls as the World does, so where nobody's gravity is turned only characters have one. Both change the archetype.
@@ -150,6 +155,40 @@ still the World's (`docs/deferred.md`, "Things that fall the World's way beside 
 
 It is 16 bytes on whatever has one. It is saved, authorable, predicted by the machine that
 drives the character, and sent at full precision once it is not the identity (`docs/plans/networking.md`, section 7.5).
+
+### A body's own gravity
+
+A dynamic body falls along the up of its `GravityFrame`, by its `gravity_scale` of the World's strength. Only a root carries
+a frame, so a body on a child falls as its root does (`GravityFrameOfRoot`). In play: a crate pushed in at a doorway that
+carries gravity falls to the wall behind it.
+
+`RigidBodyBinding` compares the up before each step with everything else a body was made from. Another up is set on the
+living body and wakes it, and a turn about the same up does neither. A body made again, by an edit, a zone that comes back
+or a load, takes it from its entity as it takes everything.
+
+**In the backend.** `PhysicsWorld::SetBodyGravity` gives a body its scale and its up together. The backend pulls every body one
+way, by a factor of the body's own. `BodyGravity` (`engine/src/physics/BodyGravity.h`) keeps the bodies whose up is another:
+they have a factor of zero there and are pushed their own way right before the step, those awake alone. The others are left
+to the backend, so a world where nobody's up is turned steps as it would without any of this.
+
+`GetGravityScale` and `GetUp` answer what was given, never the backend's zero. `GetFallAcceleration` answers what the two come
+to, and whatever works out a fall asks it, or `BodyGravity` inside the backend: contacts and blows through a link, buoyancy, a
+vehicle's upright, and how far a body reaches in a step at an opening.
+
+**Bounces.** A bounce gives back the speed a body came with, without what gravity added in the step it hits. The backend
+leaves out its own gravity but not the push, so each bounce would gain up to `restitution * g * dt`, and a ball of 0.86 or
+more would never come to rest. So each contact of a body with an up of its own is given a restitution that comes to the
+right bounce (`BodyGravity::RestitutionOf`). It goes by the point that closes fastest, and is exact where a body does not
+spin. A body fast enough to be swept gets this too, where the backend leaves gravity in for the others: on a wall it comes
+back up to 0.16 m/s slower than off a floor.
+
+**Limits.**
+
+- Each step costs in proportion to the bodies with an up of their own (`PhysicsWorld::OwnUpCount`), one push for each that
+  is awake. There is no most.
+- With more than one collision step, a body that wakes in the first is not pushed until the next step.
+- Debris keeps a frame it was given, and is each machine's own ("Debris"). So whoever gives it one while it plays has to
+  do so on every machine.
 
 ### A frame's rounding
 
@@ -220,8 +259,8 @@ Write the component. `RigidBodyBinding::SyncBodies` keeps what each body was mad
 the entity's `Collider`, `RigidBody` and world scale before each step, so an edit acts on the next tick. An entity
 with no `RigidBody` is looked at only when something was written near it; one with a `RigidBody` is compared every step.
 
-- **Set on the living body:** friction, restitution, collision profile, gravity scale and motion quality. A
-  different gravity scale or profile wakes it.
+- **Set on the living body:** friction, restitution, collision profile, gravity scale, up and motion quality. A
+  different gravity scale, up or profile wakes it.
 - **Made again:** for everything else, which is shape, mesh, sensor or solid, surface, motion, mass, centre of
   mass, damping, speed limit and scale. A field added to either component is in this group until `CanKeepBody` and
   `ApplySettings` say otherwise, so a forgotten one costs a rebuild and is never ignored.
@@ -957,8 +996,10 @@ Position and turn are each held in one of two ways (`PoseDriveResponse`):
   the frequency times the length of a collision step. It rests below its target by gravity over the
   square of 2π times the frequency: 1 cm at 5 Hz.
 
-`MaxForce` and `MaxTorque` bound both, each along every world axis and about every axis of the
-follower's inertia, so along a diagonal they come to as much as 1.7 times the number.
+`MaxForce` bounds both, along each of three axes: the World's, or those its target turns them to
+(`DrivenPoseTarget::LimitAxes`), as a carry does for a carrier with a gravity of its own. `MaxTorque`
+bounds both about each axis of the follower's inertia. So along a diagonal they come to as much as
+1.7 times the number.
 
 The target is a frame and how fast it moves, so a follower does not trail one that moves steadily. A
 target not given again before a step drives nothing in it. `Teleported` puts the follower on the
@@ -967,9 +1008,12 @@ target at once.
 **Through a link.** A driven pose holds its follower to a place in the world, so the follower meets an
 aperture as a wall (`docs/physics/local-collision.md`, "Who meets a set"). One made with
 `TargetFollowsThroughLinks` does not: whoever sets its target gives it in the space the follower is in, on
-either side of a link, and `IsHeld` does not count it. The motors push along the world's axes, so
-`TeleportBody`, which a crossing moves the follower by, starts the next step with none of the push left
-from the old place.
+either side of a link, and `IsHeld` does not count it. The motors push along the axes of the limit, which do
+not turn with the follower, so `TeleportBody`, which a crossing moves the follower by, starts the next step
+with none of the push left from the old place.
+Axes that turn with nobody going through a link need no such start: the three pushes disturb neither each other
+nor the turning, so what is left over from the old axes is taken back within the step, to under 1e-5 m/s
+(`PoseDrive.TurningTheAxesOfItsLimitPushesNothingAside`).
 
 `GetConstraintTelemetry` gives the force and torque over the last step, and how far off the follower was as it
 began. The force of one that hangs still is the weight it holds.
@@ -1005,11 +1049,11 @@ target given to it is ignored.
 | Call | What it does |
 |---|---|
 | `AddFixedConstraint` | holds `B` at the pose `BInA`, so `B`'s position is `A.Position + A.Rotation * BInA.Position` and its rotation `A.Rotation * BInA.Rotation` |
-| `AddBallConstraint` | holds two anchors together and leaves every turn free |
-| `AddHingeConstraint` | holds two anchors together and leaves the turn about one axis, within `MinAngle` and `MaxAngle`; has a motor |
+| `AddBallConstraint` | holds two anchors together and leaves every turn free; can grip |
+| `AddHingeConstraint` | holds two anchors together and leaves the turn about one axis, within `MinAngle` and `MaxAngle`; has a motor; can grip |
 | `AddDistanceConstraint` | keeps two anchors between `MinDistance` and `MaxDistance` apart |
-| `AddSliderConstraint` | leaves the move along one axis, within `MinPosition` and `MaxPosition`, and holds every turn; has a motor |
-| `AddSwingTwistConstraint` | holds two anchors together; `B`'s axis leans at most `MaxSwing` from `A`'s and `B` turns about it between `MinTwist` and `MaxTwist` |
+| `AddSliderConstraint` | leaves the move along one axis, within `MinPosition` and `MaxPosition`, and holds every turn; has a motor; can grip |
+| `AddSwingTwistConstraint` | holds two anchors together; `B`'s axis leans from `A`'s at most `MaxSwing` toward `A`'s normal and `MaxSwingAcross` square to it, and `B` turns about it between `MinTwist` and `MaxTwist`; can grip |
 | `AddPulleyConstraint` | a rope from `A` over two points fixed in the world to `B`: one length plus `Ratio` times the other is at most `Length`. It pulls and never pushes |
 
 - **Spaces.** Anchors, axes and poses are given per end, in that body's space as
@@ -1024,7 +1068,7 @@ target given to it is ignored.
   dynamic, kinematic or static body, or the world, in either place. Anything else is refused,
   and so is a description of no joint: an axis that is zero or not finite or along its normal,
   a minimum over its maximum, a hinge or slider with no room between its limits (use a fixed
-  joint), a negative distance or break limit. A debug build asserts, a release build returns
+  joint), a negative distance, friction or break limit. A debug build asserts, a release build returns
   an invalid id.
 - **The world as an end.** `JointEnd::World()` is the world, and what is given in that end's
   space is in world space. An end with no body, as a failed `AddBody` returns, or with a body
@@ -1044,6 +1088,34 @@ target given to it is ignored.
 - **Order.** Joints are solved in the order they were made, so removing one does not change
   how the others are solved. `OrderConstraints` sets the order of some among themselves: each
   takes a place one of them held, and the joints not listed keep theirs. It wakes nothing.
+
+### Grip
+
+`Friction` on a hinge, a ball and a swing and twist joint is the torque, in newton metres, with which the
+joint resists turning. On a slider it is a force in newtons. It is zero unless set, and what hangs from a joint
+without it swings for a long time. A joint with it slows evenly, stops, and lets its bodies sleep.
+
+- It holds as well as slows: what turns the joint with less than the friction does not move it. A
+  pendulum therefore stops a little off straight, by at most the angle at which its weight turns the joint as
+  hard as the friction does.
+- How much is enough goes with the weight and with how far it hangs below the joint. **Start with half the
+  kilograms times the metres.** Let go at 30 degrees, what hangs so is still and asleep in 2.6 to 5.3 seconds and within 3 degrees
+  of straight: 3.8 seconds for 5 kg half a metre down with 1.25. A tenth of it takes 10 to 21 seconds. Twice as much takes about
+  2 and rests 4 to 5 degrees off. With none and the damping a body has by default it swings for a minute.
+- It is the most that is resisted about each of the joint's own axes, so a turn between axes meets up to 1.7 times it,
+  and the torque that counts toward breaking goes that high too: give `BreakTorque` that much room.
+- It rests while a motor drives the joint and is back when the motor is off.
+- It passes from one body to the other, so it is part of the joint's load ("Breaking").
+- A pulley, a distance joint and a fixed joint have none.
+
+### Cones
+
+A swing and twist joint's cone is an oval. `MaxSwing` is as far as the axis leans toward the normal and
+away from it, `MaxSwingAcross` as far as it leans square to that, and equal they are a round cone.
+Between the two the oval is an ellipse in the sine of half the lean, which is how the backend holds it.
+`SwingLimit` (`math/geometry/3d/SwingTwist.h`) is the one place that says so: `LeanOf` gives how far a
+turn leans the axis and which way, and `MostLean` how far a limit lets it lean that way. What draws, fits or
+judges a cone asks it.
 
 ### Motors
 
@@ -1074,7 +1146,12 @@ the description's `UserData`.
 
 - The load is what the joint passes from one body to the other. A motor pushing against its
   own joint's limit passes nothing. A ball, a distance joint and a pulley carry no torque, and
-  a pulley's force is the pull on `A`'s side of the rope.
+  a pulley's force is the pull on `A`'s side of the rope. A ball that grips carries the torque of
+  its friction.
+- Friction counts, up to all there is of it. The load of a hinge, a slider and a gripping ball is exact, and so
+  is a swing and twist joint's while its friction or its limits act alone. Where both act the backend tells each
+  about axes of its own, so they are added as if they pushed the same way: the torque read is what the joint
+  carried or more, never less.
 - A fixed joint's torque is taken about the point where the two centres of mass balance, or
   about the centre of the one that moves.
 - With several collision steps each one's load counts, over its own length. A blow is taken
@@ -1093,8 +1170,11 @@ something structural changes or a body is made or removed. It examines nothing.
 
 **Where it stands.** The entity's place and turn are the joint's. Its **up** is the axis: what a
 hinge turns about, a slider moves along and a swing and twist joint leans from. Its **right** is
-where an angle reads zero. A positive angle turns End B right-handed about up, so seen from
+where an angle reads zero and the way `max_swing` leans; `max_swing_across` leans along its forward. A positive angle turns End B right-handed about up, so seen from
 above a door opens anticlockwise.
+
+**Grip.** `friction` is the backend joint's ("Grip" above), for a ball, a hinge, a slider and a swing and
+twist joint. Written while the joint lives it makes the joint again, as any setting but the motor does.
 
 **Its ends.** `A` and `B` are each a `PersistableRef`.
 
@@ -1217,6 +1297,20 @@ The joint gap while swinging is what sets the limit. It is 18 to 19 mm at 25 lin
 - **A weight no heavier than a link** flicks about at the end, by up to 19 mm a tick at 20 links.
   It is not held badly. It is light.
 - **The order the joints are solved in** makes no real difference.
+
+**Grip on a chain** does less than on a single joint ("Grip"), since the solver passes friction along one joint at a time too.
+Measured on ten links of 0.5 kg over 2 m with the tie, let go at 30 degrees, until they sleep:
+
+| Grip | With nothing at the end | With 20 kg |
+| --- | --- | --- |
+| 0 | 94 s | 92 s |
+| 0.5 | 20 s | 63 s |
+| 1 | 16 s | 55 s |
+| 2 | 22 s | 51 s |
+| 5 | 29 s | 57 s |
+
+So a tenth of the chain's kilograms times its metres is enough, and more is no better. A light chain with grip rests with
+its links up to 17 degrees off straight. `docs/deferred.md`, "Grip on a chain", says what would do better.
 
 `ChainLength.*` in `physics_tests` pins the 20-link case. `SENCHA_CHAIN_SWEEP_OUT=<file>` with
 `--gtest_filter='ChainLengthSweep.*'` writes the whole sweep, in about two minutes.

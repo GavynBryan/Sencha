@@ -5,6 +5,7 @@
 #include <ecs/World.h>
 #include <ecs/WorldComponentSchema.h>
 #include <movement/CharacterTickStep.h>
+#include <movement/HeldMotionHistory.h>
 #include <movement/LinkCrossingLog.h>
 #include <movement/MovementIntent.h>
 #include <movement/components/LinkCrossing.h>
@@ -24,7 +25,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <optional>
+#include <vector>
+
+static_assert(kHeldMotionHistoryTicks >= PawnCommandRing::kDepth,
+              "every command replay can run has what held the pawn on its tick");
 
 namespace
 {
@@ -38,6 +44,8 @@ namespace
         std::optional<LookOrientation> Look;
         std::optional<WorldTransformHistory> History;
         std::size_t Relocations = 0;
+        // What holds the pawn's motion now, which a replayed tick swaps for its own.
+        std::vector<std::byte> Holds;
     };
 
     template <typename T>
@@ -50,11 +58,26 @@ namespace
     LiveState CaptureLive(const World& world, EntityId pawn)
     {
         const FrameRelocations* relocations = world.TryGetResource<FrameRelocations>();
-        return LiveState{ .Serial = RelocationSerialOf(world, pawn),
-                          .Turns = CopyOf<RelocationTurns>(world, pawn),
-                          .Look = CopyOf<LookOrientation>(world, pawn),
-                          .History = CopyOf<WorldTransformHistory>(world, pawn),
-                          .Relocations = relocations != nullptr ? relocations->All().size() : 0 };
+        LiveState live{ .Serial = RelocationSerialOf(world, pawn),
+                        .Turns = CopyOf<RelocationTurns>(world, pawn),
+                        .Look = CopyOf<LookOrientation>(world, pawn),
+                        .History = CopyOf<WorldTransformHistory>(world, pawn),
+                        .Relocations = relocations != nullptr ? relocations->All().size() : 0,
+                        .Holds = {} };
+        CopyHeldMotion(world, pawn, live.Holds);
+        return live;
+    }
+
+    // What held the pawn on `tick` live, or with no record of it, what holds it now.
+    // A hold the progress being replayed does not know runs on from the client's
+    // own; after the first tick that is only one the authority named otherwise.
+    void HoldAsOn(World& world, EntityId pawn, const LiveState& live, std::uint64_t tick)
+    {
+        const HeldMotionHistory* history = world.TryGetResource<HeldMotionHistory>();
+        if (history == nullptr || !history->Restore(world, pawn, tick))
+            PutBackHeldMotion(world, pawn, live.Holds);
+        else
+            history->KeepOwnProgress(world, pawn, tick);
     }
 
     struct TurnEntry
@@ -159,6 +182,7 @@ namespace
     {
         if (FrameRelocations* relocations = world.TryGetResource<FrameRelocations>())
             relocations->DropAfter(live.Relocations);
+        PutBackHeldMotion(world, pawn, live.Holds);
 
         const std::uint32_t serial = RelocationSerialOf(world, pawn);
         if (live.Look)
@@ -281,6 +305,7 @@ PawnReplayResult ReplayPawnState(const PawnReplayRequest& request)
                     const std::optional<MovementIntent> carried = IntentAt(world, pawn, command);
                     if (!carried)
                         ++result.CommandsRunAsSampled;
+                    HoldAsOn(world, pawn, live, command.Tick);
                     StepScaledCharacterTick(world, request.Movers, pawn, carried.value_or(command.Intent),
                                             command.Tick, request.FixedDeltaSeconds,
                                             ActorScaleOnTick(world, pawn, command.Tick));

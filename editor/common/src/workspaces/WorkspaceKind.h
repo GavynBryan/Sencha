@@ -1,6 +1,7 @@
 #pragma once
 
 #include "actions/ActionCatalog.h"
+#include "project/ProjectFiles.h"
 
 #include <functional>
 #include <memory>
@@ -15,6 +16,18 @@ struct ContentKind
 {
     std::string Extension;
     std::string Subtype = {};
+};
+
+[[nodiscard]] inline bool IsOfKind(const ProjectFile& file, const ContentKind& kind)
+{
+    return kind.Extension == file.Extension && (kind.Subtype.empty() || kind.Subtype == file.Subtype);
+}
+
+// New files made from existing ones, and what a designer sees that called.
+struct ContentDerivation
+{
+    std::string Label;
+    ContentKind From;
 };
 
 // One row of the table of workspaces an application offers: what it is called,
@@ -33,4 +46,6 @@ struct WorkspaceKind
     // The actions its workspace offers to make a new file of a kind it opens,
     // offered wherever new content is made, before the workspace exists.
     std::vector<ActionDefinition> Creates = {};
+    // What its workspace makes new files from (IWorkspace::CreateFrom).
+    std::vector<ContentDerivation> CreatesFrom = {};
 };

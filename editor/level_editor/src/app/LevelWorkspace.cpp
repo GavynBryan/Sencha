@@ -24,6 +24,7 @@
 #include "input/ViewportToolDispatcher.h"
 #include "input/OriginViewportStamp.h"
 #include "input/SdlEventTranslation.h"
+#include "data/DataDocumentStore.h"
 #include "document/DocumentFileActions.h"
 #include "document/DocumentSerialization.h"
 #include "CookTransport.h"
@@ -58,9 +59,12 @@
 #include "workspace/PrefabExplorer.h"
 #include "workspace/EntityVerbs.h"
 #include "workspace/DecisionAgentChecklist.h"
+#include "workspace/UndeclaredEntityTags.h"
 #include "workspace/LightingDiagnostics.h"
 #include "workspace/HierarchyOutline.h"
 #include "workspace/PartitionOutline.h"
+#include "workspace/SceneCompositionProblems.h"
+#include "workspace/SceneEnvelopeProperties.h"
 #include "workspace/SceneSettingsSource.h"
 
 #include <render/GamePresentationLayer.h>
@@ -190,6 +194,7 @@ LevelWorkspace::~LevelWorkspace()
     Problems.Clear("lighting");
     Problems.Clear("components");
     Problems.Clear("brush cuts");
+    Problems.Clear("scene composition");
     Problems.Clear("decals");
     Problems.Clear("play");
     Problems.Clear("prefab spawns");
@@ -204,6 +209,7 @@ LevelWorkspace::~LevelWorkspace()
     MapMode.reset();
     Hierarchy.reset();
     SceneSettings.reset();
+    SceneEnvelopeRows.reset();
     Partition.reset();
     WorldOutline.reset();
     Entities.reset();
@@ -368,39 +374,49 @@ void LevelWorkspace::OfferPrefabCreation()
         return error.empty();
     });
     OfferAction(Catalog, ActionHandlers, { .Id = "file.new_from_this", .Label = "New Prefab from This", .Category = "File" },
-                { .Invoke = [this] { AfterSaving([this] { AskForPrefabFromThis(); }); },
+                { .Invoke = [this] {
+                      AfterSaving([this] {
+                          if (const std::optional<ProjectFile> file = FindProjectFile(
+                                  ProjectFiles->ContentRoots(), Workspace->World.FocusDocument().SourceAssetPath()))
+                              AskForPrefabFrom(*file);
+                      });
+                  },
                   .Enabled = [this] {
                       return !Workspace->World.IsWorld() && !Workspace->World.FocusDocument().SourceAssetPath().empty();
                   } });
 }
 
-void LevelWorkspace::AskForPrefabFromThis()
+bool LevelWorkspace::CreateFrom(const ProjectFile& prefab)
+{
+    if (NewPrefab == nullptr)
+        return false;
+    AfterSaving([this, prefab] { AskForPrefabFrom(prefab); });
+    return true;
+}
+
+void LevelWorkspace::AskForPrefabFrom(const ProjectFile& prefab)
 {
     const EditorDocument& open = Workspace->World.FocusDocument();
-    const std::string prefab = open.SourceAssetPath();
     const std::span<const std::filesystem::path> roots = ProjectFiles->ContentRoots();
-    const std::optional<ProjectFile> file = FindProjectFile(roots, prefab);
-    if (!file.has_value())
-        return;
     SceneSourceCache sources({ roots.begin(), roots.end() });
     std::string error;
     std::optional<std::vector<NamedDefinition>> definitions = DefinitionsOfPrefab(
-        prefab, sources, EditorSceneComponentRules(open.GetRegistry().Components), DataDocuments, error);
+        prefab.AssetPath, sources, EditorSceneComponentRules(open.GetRegistry().Components), DataDocuments, error);
     if (!definitions.has_value())
         return Notices.Post(error, NoticeTone::Warning, NoticeClockNow());
-    NewPrefab->Begin(prefab, AssetIdOf(*file), std::move(*definitions));
+    NewPrefab->Begin(prefab.AssetPath, AssetIdOf(prefab), std::move(*definitions), open.Instance());
 }
 
 void LevelWorkspace::CloseOutdatedPrefabCard()
 {
     if (NewPrefab == nullptr || !NewPrefab->IsAsking())
         return;
-    const bool stillOpen = NewPrefab->IsAskingAbout(Workspace->World.FocusDocument().SourceAssetPath());
+    const bool stillOpen = NewPrefab->IsAskingOver(Workspace->World.FocusDocument().Instance());
     if (stillOpen && !Workspace->World.IsDirty())
         return;
     NewPrefab->Cancel();
     if (stillOpen)
-        Notices.Post("The new prefab was not made: the one it was from has changed since", NoticeTone::Warning,
+        Notices.Post("The new prefab was not made: what is open here has changed since", NoticeTone::Warning,
                      NoticeClockNow());
 }
 
@@ -437,13 +453,13 @@ void LevelWorkspace::BuildSelectionSources()
                                                       [this] { Components->CommitOpenEdit(); },
                                                       [this] { Components->CancelOpenEdit(); } });
     Handles = std::make_unique<PropertyHandles>(*Workspace, *Components);
-    Entities = std::make_unique<EntityVerbs>(*Workspace, [this](const std::string& source) {
-        return Files != nullptr && Files->OpenSceneSource(source);
-    });
+    const auto openScene = [this](const std::string& source) { return Files != nullptr && Files->OpenSceneSource(source); };
+    Entities = std::make_unique<EntityVerbs>(*Workspace, openScene);
     Entities->Offer(Catalog, ActionHandlers);
     Entities->OfferZoneMoves(Catalog, ActionHandlers);
     WorldOutline = std::make_unique<WorldExplorer>(*Workspace);
     Partition = std::make_unique<PartitionOutline>(*Workspace);
+    SceneEnvelopeRows = std::make_unique<SceneEnvelopeProperties>(*Workspace, openScene);
     SceneSettings = std::make_unique<SceneSettingsSource>(*Workspace);
     Hierarchy = std::make_unique<HierarchyOutline>(*Workspace, *WorldOutline, *Partition);
     ExplorerRows.Offer(Catalog, ActionHandlers, Hierarchy->Row());
@@ -664,8 +680,18 @@ void LevelWorkspace::BuildUi()
     Lighting = std::make_unique<LightingDiagnostics>(*Workspace, *Commands,
                                                      LightingReportsFrom(RenderFeature, *CookRuntime));
     Lighting->Offer(Catalog, ActionHandlers);
+    BuildEntityChecks();
+}
+
+void LevelWorkspace::BuildEntityChecks()
+{
     if (Assets != nullptr)
         Decisions = std::make_unique<DecisionAgentChecklist>(*Workspace, *Components, *Assets, DataDocuments);
+    if (TagDeclarations* tags = DataDocuments.Tags())
+        UndeclaredTags = std::make_unique<UndeclaredEntityTags>(*Workspace, *Components, *tags, [this](std::string refusal) {
+            if (!refusal.empty())
+                Notices.Post(std::move(refusal), NoticeTone::Warning, NoticeClockNow());
+        });
 }
 
 bool LevelWorkspace::OwnsDocument(const DocumentRef& document) const
@@ -705,7 +731,7 @@ void LevelWorkspace::AfterSaving(std::function<void()> proceed)
     if (!LevelHasChanges())
         return proceed();
     Prompts.Ask({ .Title = "Unsaved changes",
-                  .Message = std::format("{} has unsaved changes, and a new prefab is made from what is saved.",
+                  .Message = std::format("{} has unsaved changes, and the new prefab would open in its place.",
                                          LevelDocument->DocumentLabel(LevelDocumentSource::kKey)),
                   .Choices = { { "save", "Save" }, { "cancel", "Cancel" } },
                   .Answer = [this, proceed = std::move(proceed)](std::string_view answer, std::string_view) {
@@ -927,19 +953,23 @@ WorkspaceManipulationFacet LevelWorkspace::Manipulation() const
 
 WorkspaceSelectionFacet LevelWorkspace::Selection()
 {
-    if (Verbs == nullptr || Entities == nullptr || Uv == nullptr || Components == nullptr || Partition == nullptr || SceneSettings == nullptr
+    if (Verbs == nullptr || Entities == nullptr || Uv == nullptr || Components == nullptr || Partition == nullptr || SceneSettings == nullptr || SceneEnvelopeRows == nullptr
         || Lighting == nullptr)
         return {};
-    if (NewPrefab != nullptr && NewPrefab->IsAskingAbout(Workspace->World.FocusDocument().SourceAssetPath()))
+    if (NewPrefab != nullptr && NewPrefab->IsAskingOver(Workspace->World.FocusDocument().Instance()))
         return { .Title = "New Prefab", .Sections = { { .Heading = {}, .Source = NewPrefab.get() } } };
     WorkspaceSelectionFacet selection = SelectionOf(*Workspace, { .Verbs = *Verbs,
                                                                   .Entities = *Entities,
                                                                   .Uv = *Uv,
                                                                   .Components = *Components,
                                                                   .Partition = *Partition,
+                                                                  .Envelope = *SceneEnvelopeRows,
                                                                   .Scene = *SceneSettings,
                                                                   .Lighting = *Lighting,
-                                                                  .Decisions = Decisions.get() });
+                                                                  .Decisions = Decisions.get(),
+                                                                  .UndeclaredTags = UndeclaredTags != nullptr
+                                                                      ? &UndeclaredTags->Rows()
+                                                                      : nullptr });
     // With objects and elements held together, the mode decides which of them it is about.
     if (selection.Revision != 0)
         selection.Revision = Subjects.Of(std::format("{}#{}", selection.Revision,
@@ -966,11 +996,18 @@ void LevelWorkspace::PublishProblems()
     if (Lighting != nullptr)
         Problems.Publish("lighting", Lighting->Problems(document));
     Problems.Publish("brush cuts", BrushCutProblems(Workspace->World.FocusDocument(), document));
+    Problems.Publish("scene composition", SceneCompositionProblems(Workspace->World.FocusDocument(), document));
     if (Assets != nullptr)
         Problems.Publish(
             "decals", DecalCrowding.Problems(Workspace->World.FocusDocument(), document, Assets->Materials));
     if (Decisions != nullptr)
         Problems.Publish("decisions", Decisions->Problems(document));
+    if (UndeclaredTags != nullptr)
+    {
+        UndeclaredTags->Update();
+        Problems.Publish("undeclared tags", UndeclaredTags->Problems(document));
+    }
+    Problems.Publish("unchosen tags", UnchosenTags.Problems(Workspace->World.FocusDocument(), document));
     Problems.Publish("prefab spawns", SpawnChecks.Problems(Workspace->World.FocusDocument(), document));
     if (CookRuntime != nullptr)
     {

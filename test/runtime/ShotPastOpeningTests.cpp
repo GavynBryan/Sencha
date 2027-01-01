@@ -1,6 +1,8 @@
 // What somebody fires or aims starts on the side of an opening its origin really is, whichever side of it they are on
 // (docs/zone/links.md, "Which side a shot starts on").
 
+#include "../support/AngleBetween.h"
+#include "../support/TurnedUps.h"
 #include "GravityFrameChecks.h"
 #include "OpeningsInWalls.h"
 
@@ -586,7 +588,36 @@ TEST(ShotPastOpening, ARayMeetsWhatStandsInTheOpeningOnTheFarSideOfIt)
     EXPECT_EQ(ray.Ray.Hit.Entity, inTheOpening);
     EXPECT_NEAR(ray.First.Length, 0.3f, kNear) << "to the plane, though the box stands on both sides of it";
     ASSERT_TRUE(ray.Beyond);
+    EXPECT_GT(ray.Beyond->Length, 0.0f);
     EXPECT_LT(ray.Beyond->Length, kHalf);
+    EXPECT_EQ(ray.Beyond->PastLink, scene.Door().Link);
+}
+
+// A face that leans across the plane, met in the opening's own collision half a millimetre past it.
+TEST(ShotPastOpening, ARayThatMeetsSomethingRightPastThePlaneHardlyRunsBeyondIt)
+{
+    OpeningsInWalls scene;
+    constexpr float kHalf = 0.1f;
+    constexpr float kPastThePlane = 5.0e-4f;
+    const Quatf leans = scene.HallDoor.Rotation * Turned(-45.0f, 0.0f);
+    const Vec3d outOfTheFace = leans.RotateVector(kIn);
+    const Vec3d half(kHalf, kHalf, kHalf);
+    const Vec3d met = scene.HallDoor.TransformPoint(kOut * kPastThePlane);
+    const EntityId leaning = scene.Box(met - outOfTheFace * kHalf, half, leans);
+    scene.BuildSets();
+    scene.Stand(scene.RoomDoor, 0.5f);
+    const std::array<EntityId, 1> ignored{ scene.Shooter };
+    const OwnedRaycastHit ray =
+        RaycastFromOwner(scene.Entities(), scene.Shooter, PhysicsQueries(scene.Physics), &scene.Sets,
+                         scene.Muzzle(kIn * 0.2f), scene.Toward(kIn), 30.0f, { .IgnoreEntities = ignored });
+    ASSERT_NO_FATAL_FAILURE(ExpectStretchesLeadToTheHit(ray));
+    EXPECT_EQ(ray.Ray.Hit.Entity, leaning);
+    EXPECT_LT((ray.Ray.Hit.Point - met).Magnitude(), 1.0e-4f) << "in the hall";
+    ExpectAt(ray.Ray.Hit.Normal, outOfTheFace, "as the face leans in the hall");
+    EXPECT_NEAR(ray.First.Length, 0.3f, 1.0e-4f) << "to the plane";
+    EXPECT_FALSE(ray.First.PastLink.IsValid());
+    ASSERT_TRUE(ray.Beyond) << "it is past the opening all the same";
+    EXPECT_NEAR(ray.Beyond->Length, kPastThePlane, 1.0e-4f);
     EXPECT_EQ(ray.Beyond->PastLink, scene.Door().Link);
 }
 
@@ -966,6 +997,39 @@ TEST(ShotPastOpening, ItFallsTheWayOneThatFlewThroughDoes)
             const Vec3d gained = std::as_const(world).TryGet<ProjectileMotion>(startedPast)->Velocity - before;
             ExpectAt(gained, GravityOf(world, flewThrough).Acceleration() * static_cast<float>(kDt), "a tick's fall");
         }
+}
+
+// What inventory.drop and scene.spawn put into the world.
+TEST(ShotPastOpening, SomethingItsOwnerPutsPastTheOpeningIsTurnedStoredAndFallsAsOneThatWentThrough)
+{
+    AtEveryOpening([](const OpeningPair& pair, WallMadeOf wall) {
+        OpeningsInWalls scene(pair, wall);
+        World& world = scene.Entities();
+        world.AddComponent<GravityFrame>(scene.Shooter, GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f)));
+        const Transform3f stands{ scene.RoomDoor.TransformPoint(kOut * 0.5f), scene.RoomDoor.Rotation, Vec3d::One() };
+        const EntityId owner = world.CreateEntity(scene.Zones.PartitionOf(kRoom));
+        world.AddComponent<WorldTransform>(owner, WorldTransform{ stands });
+        world.AddComponent<GravityFrame>(owner, GravityFrameOf(world, scene.Shooter));
+        const auto putAt = [&](const Vec3d& held) {
+            const Quatf aside = stands.Rotation * Quatf::FromAxisAngle(Vec3d::Up(), 0.6f);
+            return Transform3f(stands.TransformPoint(held), aside, Vec3d::One());
+        };
+
+        const Transform3f shortOfIt = putAt(kIn * 0.3f);
+        const PlaceFromOwner before = PlaceFromOwnerAt(world, owner, shortOfIt, &scene.Sets);
+        EXPECT_TRUE(SameBytes(before.Pose.Position, shortOfIt.Position));
+        EXPECT_EQ(before.Pose.Rotation, shortOfIt.Rotation);
+        EXPECT_EQ(before.Zone, scene.Zones.PartitionOf(kRoom));
+
+        const Transform3f pastIt = putAt(kGunAhead);
+        const PlaceFromOwner past = PlaceFromOwnerAt(world, owner, pastIt, &scene.Sets);
+        const Transform3f wentThrough = scene.Door().AToB * pastIt;
+        ExpectAt(past.Pose.Position, wentThrough.Position);
+        EXPECT_LT(AngleBetween(past.Pose.Rotation, wentThrough.Rotation), 1.0e-5f);
+        EXPECT_EQ(past.Zone, scene.Zones.PartitionOf(kHall));
+        EXPECT_TRUE(SameFrameBytes(past.GravityFrame,
+                                   GravityFramePast(scene.Door(), DockSide::A, before.GravityFrame)));
+    });
 }
 
 TEST(ShotPastOpening, ItIsDrawnFromWhereItStartsAndNotFromItsOwner)
