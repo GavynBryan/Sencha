@@ -2,6 +2,7 @@
 #include "../support/TemporaryFolder.h"
 
 #include <app/Engine.h>
+#include <app/EngineSchedule.h>
 #include <app/Game.h>
 #include <app/GameContexts.h>
 #include <app/GameHost.h>
@@ -49,6 +50,24 @@ namespace
             argv.push_back(word.data());
         argv.push_back(nullptr);
         return RunGameHost(launch, static_cast<int>(words.size()), argv.data(), beforeRun);
+    }
+
+    struct FrameCount
+    {
+        explicit FrameCount(int& frames) : Frames(frames) {}
+        void FrameUpdate(FrameUpdateContext&) { ++Frames; }
+        int& Frames;
+    };
+
+    int FramesRun(const LaunchDescriptor& launch, const std::string& limit, const std::function<void()>& beforeRun)
+    {
+        int frames = 0;
+        EXPECT_EQ(RunHost(launch, { "+set", "app.exit_after_frames", limit },
+                          [&](Engine& engine) {
+                              engine.Schedule().Register<FrameCount>(frames);
+                              beforeRun();
+                          }), 0);
+        return frames;
     }
 }
 
@@ -118,16 +137,20 @@ TEST(GameHost, AMissingModuleIsNamed)
     EXPECT_NE(::testing::internal::GetCapturedStderr().find("/nowhere/game.so"), std::string::npos);
 }
 
+TEST(GameHost, ALaunchThatNamesNoModuleIsRefused)
+{
+    ::testing::internal::CaptureStderr();
+    EXPECT_EQ(RunHost({}, {}), 1);
+    EXPECT_NE(::testing::internal::GetCapturedStderr().find("No game module"), std::string::npos);
+}
+
 #if !defined(_WIN32)
 TEST(GameHost, ASignalEndsARunAndTheNextOneStartsAfresh)
 {
     void (*const before)(int) = std::signal(SIGTERM, SIG_IGN);
     const LaunchDescriptor launch{ .Module = TEST_GAME_MODULE_PATH };
-    EXPECT_EQ(RunHost(launch, {}, [](Engine&) { std::raise(SIGTERM); }), 0);
-
-    int runs = 0;
-    EXPECT_EQ(RunHost(launch, { "+set", "app.exit_after_frames", "3" }, [&runs](Engine&) { ++runs; }), 0);
-    EXPECT_EQ(runs, 1);
+    EXPECT_LT(FramesRun(launch, "1000", [] { std::raise(SIGTERM); }), 10) << "the signal ended it, and not the limit";
+    EXPECT_GE(FramesRun(launch, "50", [] {}), 40) << "the last run's signal does not end this one";
     EXPECT_EQ(std::signal(SIGTERM, before), SIG_IGN) << "the handlers it found are back";
 }
 #endif

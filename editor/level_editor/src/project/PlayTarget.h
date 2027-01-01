@@ -34,9 +34,9 @@ struct PlayTarget
 // project's content. Whether a scene is a level is not asked here.
 [[nodiscard]] std::optional<PlayTarget> OpenPlayTarget(const WorldDocument& world);
 [[nodiscard]] std::vector<std::string> PlayArguments(const PlayTarget& target);
-// The game host's flags for the project's game module and content roots.
-[[nodiscard]] std::vector<std::string> GameHostArguments(const ProjectDescriptor& project);
-// What of the project's that the game host needs is not there; none when all of it is.
+// What tells `app` the project's game module and content roots.
+[[nodiscard]] std::vector<std::string> ProjectLaunchFlags(const ProjectDescriptor& project);
+// Which of them is not there, as a sentence; none when they all are.
 [[nodiscard]] std::optional<std::string> MissingToPlay(const ProjectDescriptor& project);
 [[nodiscard]] std::string PlayTargetLabel(const PlayTarget& target);
 

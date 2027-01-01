@@ -11,7 +11,7 @@ namespace
     std::optional<LaunchDescriptor> ReadIfThere(const std::filesystem::path& file, std::string& error)
     {
         std::error_code ec;
-        if (!std::filesystem::exists(file, ec))
+        if (!std::filesystem::exists(file, ec) && !ec)
             return LaunchDescriptor{};
         std::optional<LaunchDescriptor> launch = ReadLaunchDescriptor(file, error);
         if (!launch.has_value())
@@ -33,7 +33,7 @@ std::optional<LaunchDescriptor> DescribeDevelopmentLaunch(const std::filesystem:
     if (launch->Module.empty())
     {
         error = "no game to run: pass --game <module>, and --content-root <folder or package> for each place its "
-                "content is in, or put a launch descriptor at '" + file.string() + "'";
+                "content is in, or write a launch.json beside this program";
         return std::nullopt;
     }
     return launch;

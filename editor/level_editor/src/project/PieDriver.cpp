@@ -66,7 +66,7 @@ bool PieDriver::Launch(const PlayTarget& target, PlayTopology topology, std::str
     Logger& log = Engine_.Logging().GetLogger<PieDriver>();
     const std::string app = ResolveHostAppPath();
     std::vector<std::string> startupArgs = PlayArguments(target);
-    // First, so that what the level does as it starts is in it. A word after a command is that command's.
+    // The recording starts first, so it has what the level does as it starts. A word after a command is that command's.
     const FileSeries recordings{ .Directory = PlayRecordingFolder(Engine_.Config(), Project_->Name),
                                  .Name = SlugOf(PlayTargetLabel(target)),
                                  .Extension = std::string(kPlayRecordingExtension) };
@@ -85,7 +85,7 @@ bool PieDriver::Launch(const PlayTarget& target, PlayTopology topology, std::str
 bool PieDriver::Start(PieSession& session, const std::string& app, const std::vector<std::string>& startupArgs,
                       std::string& error)
 {
-    std::vector<std::string> arguments = GameHostArguments(*Project_);
+    std::vector<std::string> arguments = ProjectLaunchFlags(*Project_);
     arguments.insert(arguments.end(), startupArgs.begin(), startupArgs.end());
     std::string commandLine = app;
     for (const std::string& argument : arguments)
@@ -158,9 +158,7 @@ bool PieDriver::IsPlaying()
     if (std::optional<std::string> report = HostPie.TakeExitReport())
         log.Error("play: host " + *report);
 
-    // A hosted session whose authority died leaves a client connected to
-    // nothing; stopping the survivor keeps "playing" from meaning half a
-    // session.
+    // Closing the client's window ends a hosted session.
     if (hostRunning && !clientRunning)
         HostPie.Stop();
 

@@ -63,7 +63,7 @@ TEST(FpsLaunch, AGameStartedFromElsewhereRunsWhatItsDescriptorNames)
     for (const char* package : { "shared.spak", "client.spak" })
         std::filesystem::create_symlink(std::filesystem::path(TEST_FPS_PACKAGES) / package, game.Folder / package);
     std::filesystem::create_symlink(TEST_FPS_MODULE_PATH, game.Folder / "game.so");
-    game.Write("launch.json", R"({ "id": "range", "name": "The Range", "version": "1.0", "module": "game.so",
+    game.Write("launch.json", R"({ "app": { "id": "range", "name": "The Range", "version": "1.0" }, "module": "game.so",
                                    "content": [ "shared.spak", "client.spak" ] })");
     const WorkingDirectory elsewhere(game.Folder / "elsewhere");
 

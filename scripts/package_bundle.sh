@@ -99,15 +99,13 @@ copy_runtime_libraries()
     done
 }
 
-# What bin/app runs, wherever it is started from: docs/gameplay/launch.md.
+# What bin/app runs, wherever it is started from: docs/gameplay/launch.md. The game names itself,
+# since a name guessed here would move its players' settings and saves.
 write_launch_descriptor()
 {
-    python3 - "$NAME" > "$1" <<'PY'
-import json, re, sys
-name = sys.argv[1]
-folder = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-print(json.dumps({"id": folder, "name": name, "module": "game.so", "content": ["../assets"]}, indent=2))
-PY
+    cat > "$1" <<'JSON'
+{ "module": "game.so", "content": ["../assets"] }
+JSON
 }
 
 write_bundle()

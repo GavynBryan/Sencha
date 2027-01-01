@@ -26,17 +26,17 @@ ProjectDescriptor ProjectIn(const TemporaryFolder& folder)
 }
 } // namespace
 
-TEST(GameHostArguments, NameTheModuleAndEachRootInMountOrder)
+TEST(ProjectLaunchFlags, NameTheModuleAndEachRootInMountOrder)
 {
     const TemporaryFolder folder;
     const ProjectDescriptor project = ProjectIn(folder);
-    EXPECT_EQ(GameHostArguments(project),
+    EXPECT_EQ(ProjectLaunchFlags(project),
               (std::vector<std::string>{ "--game", (folder.Folder / "build/game.so").string(),
                                          "--content-root", (folder.Folder / "base.spak").string(),
                                          "--content-root", (folder.Folder / "assets").string() }));
 }
 
-TEST(GameHostArguments, WhatIsMissingIsNamedBeforeAnythingStarts)
+TEST(MissingToPlay, NamesWhatIsNotThere)
 {
     const TemporaryFolder folder;
     const ProjectDescriptor whole = ProjectIn(folder);
@@ -53,4 +53,8 @@ TEST(GameHostArguments, WhatIsMissingIsNamedBeforeAnythingStarts)
     ProjectDescriptor moved = whole;
     moved.ContentRoots.push_back(whole.Resolved("gone"));
     EXPECT_NE(MissingToPlay(moved).value_or("").find("gone"), std::string::npos);
+
+    ProjectDescriptor notAFolder = whole;
+    notAFolder.ContentRoots = { whole.GameModulePath };
+    EXPECT_TRUE(MissingToPlay(notAFolder).has_value()) << "the game would refuse it too";
 }

@@ -402,10 +402,10 @@ persists nothing.** The host names a directory in
 `EngineConsoleConfig::SettingsRoot` — `app` resolves the platform's
 configuration directory (`platform/UserPaths.h`, `~/.config/sencha` on Linux, `%APPDATA%\sencha` on Windows);
 a test, a tool or an editor leaves it empty and can never touch a user's disk.
-The game names itself in `App.Name` from `OnConfigure`, and `Engine` composes
-`CVarArchive::FileFor(root, name)` after that hook, the first point where both
-are known. **`App.Name` is the settings namespace**: renaming a game moves its
-settings, and two names that slug alike share a file. `app --settings <dir|none>`
+The file is in the application's own folder there (`CVarArchive::FileFor`).
+**`ApplicationFolderName` names that folder**: `App.Id` when there is one, and otherwise
+a slug of `App.Name`, so renaming a game without an id moves its settings, and two names
+that slug alike share a file. A launch descriptor can state both ([launch.md](launch.md)). `app --settings <dir|none>`
 overrides the root for a launch; a headless host defaults to `none`, so a
 server's frame cap is the operator's and not whoever last played on the machine.
 The debug overlay keeps its windows in `debug_windows.json` beside the settings file,

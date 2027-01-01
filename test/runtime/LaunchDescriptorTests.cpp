@@ -24,7 +24,7 @@ TEST(LaunchDescriptor, PathsAreFromItsFolder)
 {
     std::string error;
     const std::optional<LaunchDescriptor> launch = Parse(R"({
-        "id": "tea", "name": "Tea House", "version": "1.2", "build": "9f3c", "module": "./game.so",
+        "app": { "id": "tea", "name": "Tea House", "version": "1.2", "build": "9f3c" }, "module": "./game.so",
         "content": [ "../shared.spak", "client.spak", "/opt/extra" ], "mods": true })", error);
     ASSERT_TRUE(launch.has_value()) << error;
     EXPECT_EQ(launch->App->Id, "tea");
@@ -41,12 +41,28 @@ TEST(LaunchDescriptor, VersionBuildAndModsMayBeLeftOutAndContentMayBeNone)
 {
     std::string error;
     const std::optional<LaunchDescriptor> launch =
-        Parse(R"({ "id": "tea", "name": "Tea", "module": "game.so", "content": [] })", error);
+        Parse(R"({ "app": { "id": "tea", "name": "Tea" }, "module": "game.so", "content": [] })", error);
     ASSERT_TRUE(launch.has_value()) << error;
     EXPECT_TRUE(launch->App->Version.empty());
     EXPECT_TRUE(launch->App->Build.empty());
     EXPECT_TRUE(launch->ContentRoots.empty());
     EXPECT_FALSE(launch->Mods);
+}
+
+TEST(LaunchDescriptor, WithoutAnAppTheGameNamesItself)
+{
+    std::string error;
+    const std::optional<LaunchDescriptor> launch = Parse(R"({ "module": "game.so", "content": [ "a" ] })", error);
+    ASSERT_TRUE(launch.has_value()) << error;
+    EXPECT_FALSE(launch->App.has_value());
+}
+
+TEST(LaunchDescriptor, AGamesOwnIsBesideTheExecutable)
+{
+    const std::filesystem::path file = LaunchDescriptorFile();
+    EXPECT_TRUE(file.is_absolute()) << file;
+    EXPECT_EQ(file.filename(), "launch.json");
+    EXPECT_TRUE(std::filesystem::exists(file.parent_path() / std::filesystem::path(::testing::internal::GetArgvs().front()).filename())) << file;
 }
 
 TEST(LaunchDescriptor, WhatIsWrongIsNamed)
@@ -57,20 +73,22 @@ TEST(LaunchDescriptor, WhatIsWrongIsNamed)
         const char* Named;
     };
     const Case cases[] = {
-        { R"({ "name": "Tea", "module": "g", "content": [] })", "id" },
-        { R"({ "id": "tea", "module": "g", "content": [] })", "name" },
-        { R"({ "id": "tea", "name": "Tea", "content": [] })", "module" },
-        { R"({ "id": "tea", "name": "Tea", "module": "g" })", "content" },
-        { R"({ "id": "", "name": "Tea", "module": "g", "content": [] })", "id" },
-        { R"({ "id": "tea", "name": "", "module": "g", "content": [] })", "name" },
-        { R"({ "id": "tea", "name": "Tea", "module": "", "content": [] })", "module" },
-        { R"({ "id": "tea", "name": "Tea", "module": "g", "content": [ "" ] })", "content" },
-        { R"({ "id": "../tea", "name": "Tea", "module": "g", "content": [] })", "id" },
-        { R"({ "id": "tea", "name": "Tea", "module": "g", "content": "assets" })", "content" },
-        { R"({ "id": "tea", "name": "Tea", "module": "g", "content": [], "version": 2 })", "version" },
-        { R"({ "id": "tea", "name": "Tea", "module": "g", "content": [], "build": null })", "build" },
-        { R"({ "id": "tea", "name": "Tea", "module": "g", "content": [], "mods": "yes" })", "mods" },
-        { R"({ "id": "tea", "name": "Tea", "module": "g", "content": [], "contents": [] })", "contents" },
+        { R"({ "app": { "name": "Tea" }, "module": "g", "content": [] })", "id" },
+        { R"({ "app": { "id": "tea" }, "module": "g", "content": [] })", "name" },
+        { R"({ "app": { "id": "tea", "name": "Tea" }, "content": [] })", "module" },
+        { R"({ "app": { "id": "tea", "name": "Tea" }, "module": "g" })", "content" },
+        { R"({ "app": { "id": "", "name": "Tea" }, "module": "g", "content": [] })", "id" },
+        { R"({ "app": { "id": "tea", "name": "" }, "module": "g", "content": [] })", "name" },
+        { R"({ "app": { "id": "tea", "name": "Tea" }, "module": "", "content": [] })", "module" },
+        { R"({ "app": { "id": "tea", "name": "Tea" }, "module": "g", "content": [ "" ] })", "content" },
+        { R"({ "app": { "id": "../tea", "name": "Tea" }, "module": "g", "content": [] })", "id" },
+        { R"({ "app": { "id": "tea", "name": "Tea" }, "module": "g", "content": "assets" })", "content" },
+        { R"({ "app": { "id": "tea", "name": "Tea", "version": 2 }, "module": "g", "content": [] })", "version" },
+        { R"({ "app": { "id": "tea", "name": "Tea", "build": null }, "module": "g", "content": [] })", "build" },
+        { R"({ "app": { "id": "tea", "name": "Tea" }, "module": "g", "content": [], "mods": "yes" })", "mods" },
+        { R"({ "app": { "id": "tea", "name": "Tea" }, "module": "g", "content": [], "contents": [] })", "contents" },
+        { R"({ "app": {}, "module": "g", "content": [] })", "id" },
+        { R"({ "name": "Tea", "module": "g", "content": [] })", "name" },
         { R"([])", "" },
     };
     for (const Case& each : cases)
@@ -85,7 +103,7 @@ TEST(LaunchDescriptor, WhatIsWrongIsNamed)
 TEST(LaunchDescriptor, AFilesPathsAreFromTheFolderItIsInAndNotTheWorkingDirectory)
 {
     const TemporaryFolder folder;
-    folder.Write("bin/launch.json", R"({ "id": "tea", "name": "Tea", "module": "game.so", "content": [ "../assets" ] })");
+    folder.Write("bin/launch.json", R"({ "module": "game.so", "content": [ "../assets" ] })");
     std::string error;
     const std::optional<LaunchDescriptor> launch = ReadLaunchDescriptor(folder.Folder / "bin/launch.json", error);
     ASSERT_TRUE(launch.has_value()) << error;

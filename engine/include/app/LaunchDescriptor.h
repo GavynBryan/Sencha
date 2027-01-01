@@ -11,7 +11,7 @@
 // What a game process runs: docs/gameplay/launch.md.
 struct LaunchDescriptor
 {
-    // Empty leaves the game to name itself.
+    // None leaves the game to name itself.
     std::optional<EngineAppConfig> App{};
     std::filesystem::path Module{};
     // Folders or packages, in mount order.
@@ -19,7 +19,8 @@ struct LaunchDescriptor
     bool Mods = false;
 };
 
-// Its relative paths are from `folder`. Nothing and an error that names the field when `json` is not one.
+// Its relative paths are from `folder`. When `json` is not a launch descriptor, returns none and
+// names the field that is wrong in `error`.
 [[nodiscard]] std::optional<LaunchDescriptor> ParseLaunchDescriptor(const JsonValue& json,
                                                                     const std::filesystem::path& folder,
                                                                     std::string& error);
@@ -29,4 +30,5 @@ struct LaunchDescriptor
                                                                    std::string& error);
 
 // Where a game's own is: launch.json beside the executable, wherever it was started from.
+// Empty when the platform cannot say where that is.
 [[nodiscard]] std::filesystem::path LaunchDescriptorFile();

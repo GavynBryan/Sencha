@@ -34,6 +34,6 @@ int main(int argc, char** argv)
         return 2;
     }
     if (launch->ContentRoots.empty())
-        std::fputs("Sencha: no --content-root, so only the engine's own content is mounted\n", stderr);
+        std::fputs("Sencha: the launch names no content root, so only the engine's own content is mounted\n", stderr);
     return RunGameHost(*launch, argc, argv, AddDevelopmentSystems);
 }

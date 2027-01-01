@@ -57,7 +57,7 @@ TEST(HostArguments, ADesktopLaunchPersistsUnderThePlatformRoot)
     EXPECT_EQ(argv.Remaining(), (std::vector<std::string>{ "+map", "levels/foo" }));
 }
 
-TEST(HostArguments, HeadlessPersistsNothingByDefault)
+TEST(HostArguments, HeadlessKeepsNoSettingsByDefault)
 {
     Argv argv{ "--headless", "+map", "levels/foo" };
     const HostArguments args = TakeHostArguments(argv.Count, argv.Pointers.data());
@@ -65,7 +65,7 @@ TEST(HostArguments, HeadlessPersistsNothingByDefault)
     EXPECT_TRUE(ResolveSettingsRoot(args, kPlatformRoot).empty());
 }
 
-TEST(HostArguments, SettingsNoneCutsADesktopLaunchOffFromDisk)
+TEST(HostArguments, SettingsNoneKeepsNoSettingsOnADesktop)
 {
     Argv argv{ "--settings", "none" };
     const HostArguments args = TakeHostArguments(argv.Count, argv.Pointers.data());
@@ -129,10 +129,19 @@ TEST(CommandLineFlags, ValuesKeepTheirOrderAndAFlagWithNoneIsLeftAlone)
     EXPECT_EQ(argv.Pointers[static_cast<std::size_t>(argv.Count)], nullptr);
 }
 
+TEST(CommandLineFlags, AnotherFlagIsNotAValue)
+{
+    Argv argv{ "--saves", "--headless", "--saves", "/tmp/x" };
+    const HostArguments args = TakeHostArguments(argv.Count, argv.Pointers.data());
+    EXPECT_TRUE(args.Headless);
+    EXPECT_EQ(args.Saves, "/tmp/x");
+    EXPECT_EQ(argv.Remaining(), std::vector<std::string>{ "--saves" });
+}
+
 namespace
 {
     constexpr const char* kLaunch =
-        R"({ "id": "tea", "name": "Tea", "module": "game.so", "content": [ "shared.spak", "client.spak" ] })";
+        R"({ "app": { "id": "tea", "name": "Tea" }, "module": "game.so", "content": [ "shared.spak", "client.spak" ] })";
 
     std::optional<LaunchDescriptor> Describe(const std::filesystem::path& file, Argv argv, std::string& error)
     {
@@ -170,7 +179,7 @@ TEST(DevelopmentLaunch, AFlagReplacesOnlyWhatItNames)
     const std::filesystem::path file = folder.Folder / "launch.json";
     std::string error;
 
-    const std::optional<LaunchDescriptor> own = Describe(file, {}, error);
+    const std::optional<LaunchDescriptor> own = Describe(file, Argv{}, error);
     ASSERT_TRUE(own.has_value()) << error;
     EXPECT_EQ(own->Module, folder.Folder / "game.so");
 
@@ -189,7 +198,7 @@ TEST(DevelopmentLaunch, AFlagReplacesOnlyWhatItNames)
 TEST(DevelopmentLaunch, ABrokenDescriptorIsRefusedWhateverTheFlagsReplace)
 {
     const TemporaryFolder folder;
-    folder.Write("launch.json", R"({ "id": "tea", "name": "Tea", "content": [] })");
+    folder.Write("launch.json", R"({ "content": [] })");
     std::string error;
     EXPECT_FALSE(
         Describe(folder.Folder / "launch.json", Argv{ "--game", "g.so", "--content-root", "a" }, error).has_value());

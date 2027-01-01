@@ -95,8 +95,7 @@ This produces `build/game.so`. Nothing here rebuilds the engine.
 
 Open it in the editor (`kyusu`, which starts on its Project workspace, or
 `kyusu --project $PWD/project.senchaproj`)
-and use Cook / Play, or run the host from this directory so its working
-directory is the content root:
+and use Cook / Play, or run the host from this directory:
 
 ```sh
 /path/to/sencha-sdk/bin/app --game build/game.so --content-root assets +map levels/room_2

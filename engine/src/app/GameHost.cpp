@@ -13,7 +13,6 @@
 #include <cstdio>
 #include <optional>
 #include <string>
-#include <system_error>
 #include <utility>
 
 #if !defined(_WIN32)
@@ -81,13 +80,6 @@ namespace
         config.Runtime.TargetFps = 2.0 * config.Runtime.FixedTickRate;
     }
 
-    bool IsThere(const std::string& root)
-    {
-        std::error_code unreadable;
-        return IsPackageFile(root) ? std::filesystem::is_regular_file(root, unreadable)
-                                   : std::filesystem::is_directory(root, unreadable);
-    }
-
     int RunModule(Game& game, EngineConfig config, const ConsoleStartupScript& commands,
                   const std::function<void(Engine&)>& beforeRun)
     {
@@ -121,7 +113,7 @@ EngineConfig ConfigureGameHost(Game& game, const LaunchDescriptor& launch, const
 int RunGameHost(const LaunchDescriptor& launch, int argc, char** argv, const std::function<void(Engine&)>& beforeRun)
 {
     const HostArguments arguments = TakeHostArguments(argc, argv);
-    if (const auto missing = std::ranges::find_if_not(launch.ContentRoots, IsThere); missing != launch.ContentRoots.end())
+    if (const auto missing = std::ranges::find_if_not(launch.ContentRoots, ContentRootExists); missing != launch.ContentRoots.end())
     {
         std::fprintf(stderr, "Sencha: there is no content at '%s'\n", missing->c_str());
         return 1;

@@ -509,10 +509,10 @@ What later tickets should know:
 
 - **P11:** a shipped executable is `ReadLaunchDescriptor(LaunchDescriptorFile(), error)` and `RunGameHost`.
   Both say what is wrong on standard error, which a Windows program without a console does not show. The build
-  id goes in `build`, and is already on the log's second line.
-- **P12:** `id` is stated in the descriptor and not in `project.senchaproj`, which has only a name. A game that
+  id goes in `app.build`, and is already on the log's second line.
+- **P12:** `app.id` is stated in the descriptor and not in `project.senchaproj`, which has only a name. A game that
   has players keeps the folder it has: the `id` has to be what `ApplicationFolderName` made of its `App.Name`.
-- **P14:** `id` is the game id a mod names, and `version` what its range is checked against. `LaunchDescriptor::Mods`
+- **P14:** `app.id` is the game id a mod names, and `app.version` what its range is checked against. `LaunchDescriptor::Mods`
   is read and nothing acts on it. Saves and logs go in `<UserDataDirectory>/sencha/<id>/`, so a mods folder
   belongs beside them there.
 

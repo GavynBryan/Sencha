@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <string_view>
 
 namespace
 {
@@ -34,7 +35,7 @@ std::vector<std::string> TakeFlagValues(int& argc, char** argv, const char* flag
     std::vector<std::string> values;
     for (int i = 1; i + 1 < argc;)
     {
-        if (std::strcmp(argv[i], flag) != 0)
+        if (std::strcmp(argv[i], flag) != 0 || std::string_view(argv[i + 1]).starts_with("--"))
         {
             ++i;
             continue;

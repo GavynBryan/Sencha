@@ -4,6 +4,7 @@
 #include "document/WorldDocument.h"
 #include "project/Project.h"
 
+#include <assets/runtime/ContentRoot.h>
 #include <core/assets/AssetPath.h>
 #include <zone/WorldPartitionIds.h>
 
@@ -42,7 +43,7 @@ std::vector<std::string> PlayArguments(const PlayTarget& target)
     return arguments;
 }
 
-std::vector<std::string> GameHostArguments(const ProjectDescriptor& project)
+std::vector<std::string> ProjectLaunchFlags(const ProjectDescriptor& project)
 {
     std::vector<std::string> arguments{ "--game", project.GameModulePath };
     for (const std::string& root : project.ContentRoots)
@@ -58,7 +59,7 @@ std::optional<std::string> MissingToPlay(const ProjectDescriptor& project)
     if (!std::filesystem::is_regular_file(project.GameModulePath, ec))
         return "the game module was not found at '" + project.GameModulePath + "'; build it";
     for (const std::string& root : project.ContentRoots)
-        if (!std::filesystem::exists(root, ec))
+        if (!ContentRootExists(root))
             return "the content root '" + root + "' was not found";
     return std::nullopt;
 }

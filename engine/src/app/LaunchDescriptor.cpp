@@ -16,10 +16,12 @@ namespace
         schema.TypeName = "launch";
         schema.DisplayName = "Launch descriptor";
         schema.Root = DataField::Record({}, "Launch descriptor", "What a game process runs.", {
-            DataField::Field("id", DataFieldKind::String, "Id", "Names the folder its settings, saves and logs go in."),
-            DataField::Field("name", DataFieldKind::String, "Name", "What a player sees."),
-            DataField::Field("version", DataFieldKind::String, "Version", "The game's own.", false),
-            DataField::Field("build", DataFieldKind::String, "Build", "Which build of that version.", false),
+            DataField::Record("app", "Application", "What the game is, in place of what it says itself.", {
+                DataField::Field("id", DataFieldKind::String, "Id", "Names the folder its settings, saves and logs go in."),
+                DataField::Field("name", DataFieldKind::String, "Name", "What a player sees."),
+                DataField::Field("version", DataFieldKind::String, "Version", "The game's own.", false),
+                DataField::Field("build", DataFieldKind::String, "Build", "Which build of that version.", false),
+            }, false),
             DataField::Field("module", DataFieldKind::String, "Module", "The game's library."),
             DataField::ArrayOf("content", "Content", "What is mounted, in order.",
                                DataField::Field({}, DataFieldKind::String, "Root", "A folder or a package."), true),
@@ -34,12 +36,15 @@ namespace
         return schema;
     }
 
-    // A field the schema takes and that names nothing, or none.
+    // The first field that is there and empty, or null.
     const char* EmptyField(const JsonValue& json)
     {
-        for (const char* key : { "id", "name", "module" })
-            if (json.Find(key)->AsString().empty())
-                return key;
+        if (json.Find("module")->AsString().empty())
+            return "module";
+        if (const JsonValue* app = json.Find("app"))
+            for (const char* key : { "id", "name" })
+                if (app->Find(key)->AsString().empty())
+                    return key;
         const auto& content = json.Find("content")->AsArray();
         const bool namesNothing =
             std::ranges::any_of(content, [](const JsonValue& root) { return root.AsString().empty(); });
@@ -63,12 +68,15 @@ std::optional<LaunchDescriptor> ParseLaunchDescriptor(const JsonValue& json, con
     }
 
     LaunchDescriptor launch;
-    AppConfigError identity;
-    launch.App = DeserializeAppConfig(json, &identity);
-    if (!launch.App.has_value())
+    if (const JsonValue* app = json.Find("app"))
     {
-        error = std::move(identity.Message);
-        return std::nullopt;
+        AppConfigError identity;
+        launch.App = DeserializeAppConfig(*app, &identity);
+        if (!launch.App.has_value())
+        {
+            error = std::move(identity.Message);
+            return std::nullopt;
+        }
     }
     const auto fromFolder = [&folder](const JsonValue& path) { return (folder / path.AsString()).lexically_normal(); };
     launch.Module = fromFolder(*json.Find("module"));
@@ -89,5 +97,5 @@ std::optional<LaunchDescriptor> ReadLaunchDescriptor(const std::filesystem::path
 std::filesystem::path LaunchDescriptorFile()
 {
     const char* folder = SDL_GetBasePath();
-    return std::filesystem::path(folder != nullptr ? folder : "") / "launch.json";
+    return folder != nullptr ? std::filesystem::path(folder) / "launch.json" : std::filesystem::path{};
 }

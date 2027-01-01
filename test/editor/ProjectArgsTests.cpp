@@ -18,8 +18,9 @@ namespace
         static std::optional<std::string> Resolve(std::vector<const char*> args)
         {
             args.insert(args.begin(), "editor");
-            return ResolveProjectPath(static_cast<int>(args.size()),
-                                      const_cast<char**>(args.data()));
+            int count = static_cast<int>(args.size());
+            args.push_back(nullptr);
+            return TakeProjectPath(count, const_cast<char**>(args.data()));
         }
 
         // The invoking shell may name a project of its own.
