@@ -33,7 +33,8 @@ struct RuleRowsTest : DataSheetFixture
                 { "measure": "candidates.measure.authored_query", "score": {},
                   "arguments": { "query": "decision.sees_target", "entity_argument": "Target" } },
                 { "measure": "candidates.measure.authored_query", "score": {},
-                  "arguments": { "query": "decision.sees_target", "entity_argument": "Target", "shape": "round" } } ] } })");
+                  "arguments": { "query": "decision.sees_target", "entity_argument": "Target", "arguments": {},
+                                 "shape": "round" } } ] } })");
         // Every game has a type of its own for what its agents decide with.
         DataSchema agents;
         agents.TypeName = "test.agent";

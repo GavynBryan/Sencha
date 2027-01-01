@@ -331,6 +331,15 @@ protected:
         return thing;
     }
 
+    // The tone of this name, from now on with what kFollows says.
+    void Reload(std::string_view name)
+    {
+        ASSERT_TRUE(Scene.Definitions.ReloadInPlace(
+            std::format("asset://sounds/{}.sdata", name), kSoundDefinitionType,
+            SoundTestContent::Compile(std::format(R"({{ "variations": [ {{ "clip": "asset://audio/{}.wav" }} ]{} }})", name,
+                                                  kFollows))));
+    }
+
     void Warm(EntityId thing) { *Entities.TryGet<AttributeSet>(thing)->CurrentPtr(Heat) = 10.0f; }
 
     AttributeQueries Answers{ Entities };
@@ -388,12 +397,22 @@ TEST_F(SoundPitchFollowing, ASoundReloadedAsksWhatItNowNames)
         "arguments": { "attribute": "MaxHeat" }, "semitones": 36 })");
     const EntityId hot = StandAtHeat(10.0f);
     const VoiceId before = Sounds.Play(Entities, tone, { .Target = hot });
-    ASSERT_TRUE(Scene.Definitions.ReloadInPlace("asset://sounds/reloaded.sdata", kSoundDefinitionType,
-        SoundTestContent::Compile(std::format(R"({{ "variations": [ {{ "clip": "asset://audio/reloaded.wav" }} ]{} }})",
-                                              kFollows))));
+    Reload("reloaded");
     const VoiceId after = Sounds.Play(Entities, tone, { .Target = hot });
     ASSERT_TRUE(Scene.WaitUntilOver(after));
-    EXPECT_TRUE(Sounds.IsPlaying(before)) << "nothing bounds MaxHeat, and one played once keeps its pitch";
+    EXPECT_TRUE(Sounds.IsPlaying(before)) << "nothing bounds MaxHeat";
+}
+
+TEST_F(SoundPitchFollowing, OnePlayedOnceKeepsItsPitchThroughAReload)
+{
+    const DataAssetHandle tone = Scene.AddTone("higher", R"(, "pitch_follows": { "query": "attribute.fraction",
+        "arguments": { "attribute": "Heat" }, "semitones": 1 })");
+    const EntityId hot = StandAtHeat(10.0f);
+    const VoiceId before = Sounds.Play(Entities, tone, { .Target = hot });
+    Reload("higher");
+    const VoiceId after = Sounds.Play(Entities, tone, { .Target = hot });
+    ASSERT_TRUE(Scene.WaitUntilOver(after));
+    EXPECT_TRUE(Sounds.IsPlaying(before));
 }
 
 // Says ten, and how often it was asked.
