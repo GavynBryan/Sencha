@@ -79,6 +79,7 @@ set(SENCHA_ENGINE_COMPONENT_HEADERS
     "${SENCHA_ENGINE_INCLUDE_DIR}/line/ContactLine.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/span/Span.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/spline/Spline.h"
+    "${SENCHA_ENGINE_INCLUDE_DIR}/spline/SplineFollower.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/navigation/NavLinkState.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/navigation/NavigationGeometry.h"
     "${SENCHA_ENGINE_INCLUDE_DIR}/net/NetParticipantIdentity.h"

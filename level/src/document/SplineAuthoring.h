@@ -59,6 +59,9 @@ struct SplineGrip
 
 // Smooth, the point that was last is bent so that the curve runs on through it, unless it has handles.
 [[nodiscard]] SplineForm WithPointAdded(SplineForm spline, const Vec3d& place, bool smooth);
+// Whether the way turns at once at some point, by more than a few degrees.
+[[nodiscard]] bool HasSharpCorner(const SplineForm& spline);
+
 // On from the last, as far as the last is from the one before.
 [[nodiscard]] SplineForm WithPointAfterLast(SplineForm spline);
 // A point on the stretch at `t`, the curve where it was.

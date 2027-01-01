@@ -5244,7 +5244,16 @@ names the folder settings, saves and logs go in. An empty `EngineWindowConfig::T
 application's name. `CVarArchive::FileFor` and `DebugWindowFile` take the application instead of its name.
 `Application::Run` no longer takes a `beforeRun`. `app` needs `--game` and `--content-root`, or a `launch.json` beside it.
 
-## v307
+## v308
+
+**Things travel splines.** The `SplineFollower` component (`spline/SplineFollower.h`, "sencha.spline_follower") moves its entity along
+a spline, by `SplineFollowSystem` and the travel maths in `spline/SplineTravel.h`. The host sends its pose: `SharedBodies` is
+`SharedMotion` (`app/SharedMotion.h`). A character stays on ground that rises as fast as it does, where one on a platform that
+climbed and tilted fell off.
+
+A scene can hold a "SplineFollower". No existing save, wire, scene or cooked form changes.
+
+## v310
 
 **What an ability's values are is said in one place.** `abilities/AbilityValueShape.h` is new: `AbilityPortShape` and
 `AbilityLocalShape` say what each port, local and field of a hit gives, `AbilityShapeField` and `AbilityLocalField` as a

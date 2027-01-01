@@ -6,6 +6,7 @@
 #include "document/WorldDocument.h"
 
 #include <ecs/World.h>
+#include <math/Angle.h>
 #include <spline/Spline.h>
 #include <zone/ContentRiskRecord.h>
 
@@ -157,6 +158,23 @@ SplineForm WithPointAdded(SplineForm spline, const Vec3d& place, bool smooth)
         BendThrough(knots.back(), knots[knots.size() - 2].Position, place);
     knots.push_back({ .Position = place });
     return spline;
+}
+
+bool HasSharpCorner(const SplineForm& spline)
+{
+    constexpr float kTurnDegrees = 5.0f;
+    // Two points in one place have no way between them, so the corner is from the stretch before to the one after.
+    std::vector<CubicBezier> stretches;
+    for (std::size_t stretch = 0; stretch < SplineStretchCount(spline); ++stretch)
+        if (const CubicBezier curve = SplineStretchAt(spline, stretch); HasHandle(curve.P1 - curve.P0) && HasHandle(curve.P3 - curve.P2))
+            stretches.push_back(curve);
+    const auto turnsSharply = [](const CubicBezier& before, const CubicBezier& after) {
+        const Vec3d arriving = before.P3 - before.P2;
+        const Vec3d leaving = after.P1 - after.P0;
+        return std::atan2(arriving.Cross(leaving).Magnitude(), arriving.Dot(leaving)) > ToRadians(kTurnDegrees);
+    };
+    return std::ranges::adjacent_find(stretches, turnsSharply) != stretches.end()
+        || (spline.Closed && !stretches.empty() && turnsSharply(stretches.back(), stretches.front()));
 }
 
 SplineForm WithPointAfterLast(SplineForm spline)

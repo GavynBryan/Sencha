@@ -8,7 +8,7 @@
 #include <app/PauseState.h>
 #include <input/PointerCaptureSettle.h>
 #include <app/SessionParticipantProjection.h>
-#include <app/SharedBodies.h>
+#include <app/SharedMotion.h>
 #include <net/NetMessageRouter.h>
 #include <net/NetSession.h>
 #include <app/EngineSchedule.h>
@@ -673,7 +673,7 @@ private:
     WorldComponentSchema RuntimeComponentSchemaState;
     ReplicationLayout ReplicationLayoutState;
     ReplicationRuntime ReplicationState;
-    SharedBodies BodiesShared;
+    SharedMotion MotionShared;
     NetMessageRouter NetMessageState;
     NetCVarPublisher CVarPublisherState;
     NetCosmeticRelay CosmeticRelayState;

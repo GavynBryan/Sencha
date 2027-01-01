@@ -10,6 +10,7 @@ void SplineStore::Add(EntityId entity, const Spline& spline)
     Pool.Retain(spline.Knots);
     Curve& curve = Curves[entity];
     curve.Through = CubicSpline(Pool.Read(spline.Knots), spline.Closed);
+    curve.Revision = ++LastRevision;
     ++curve.Rows;
 }
 
@@ -24,6 +25,18 @@ const CubicSpline* SplineStore::CurveOf(EntityId entity) const
 {
     const auto curve = Curves.find(entity);
     return curve != Curves.end() ? &curve->second.Through : nullptr;
+}
+
+std::uint64_t SplineStore::RevisionOf(EntityId entity) const
+{
+    const auto curve = Curves.find(entity);
+    return curve != Curves.end() ? curve->second.Revision : 0;
+}
+
+void SplineStore::NotePlacedElsewhere(EntityId entity)
+{
+    if (const auto curve = Curves.find(entity); curve != Curves.end())
+        curve->second.Revision = ++LastRevision;
 }
 
 SplineStore& SplineStoreOf(World& world)
