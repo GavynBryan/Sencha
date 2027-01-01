@@ -3,7 +3,7 @@
 #include "actions/ActionCatalog.h"
 #include "actions/ActionContext.h"
 #include "data/DataSubtypeAuthoring.h"
-#include "map/BoxMapCanvas.h"
+#include "presenters/BoxMapPane.h"
 #include "workspaces/ExplorerTable.h"
 #include "workspaces/IWorkspace.h"
 #include "workspaces/SelectionRevision.h"
@@ -26,7 +26,6 @@ class LogicGraphReadings;
 class LogicRehearsalDesk;
 class LogicReplayDesk;
 class LogicWorkbench;
-class MapSurface;
 class ProblemList;
 class ProjectFileSteps;
 class PromptQueue;
@@ -52,8 +51,8 @@ public:
     void Tick(FrameUpdateContext& ctx) override;
     void SetVisible(bool visible) override;
     void MoveTo(const WorkspaceWindow& window) override;
-    void SetContentRect(const Rect2d& content) override { Ground.All = content; }
-    void SetClearRect(const Rect2d& clear) override { Ground.Clear = clear; }
+    void SetContentRect(const Rect2d& content) override { Pane.SetContentRect(content); }
+    void SetClearRect(const Rect2d& clear) override { Pane.SetClearRect(clear); }
     [[nodiscard]] bool ClaimPlatformEvent(PlatformEventContext& ctx) override;
     void HandlePlatformEvent(PlatformEventContext& ctx) override;
     [[nodiscard]] bool OwnsDocument(const DocumentRef& document) const override;
@@ -75,15 +74,6 @@ private:
     {
         Graph,
         Creating,
-    };
-    // What the canvas was last given.
-    struct Showing
-    {
-        std::uint64_t Map = 0;
-        std::uint64_t Played = 0;
-        std::uint64_t Place = 0;
-        MapGround Ground{};
-        float Scale = 0.0f;
     };
 
     void DefineActions(ActionCatalog& catalog);
@@ -109,9 +99,7 @@ private:
     std::unique_ptr<DataCreation> Creation;
     std::unique_ptr<LogicReplayDesk> Replays;
     std::unique_ptr<LogicRehearsalDesk> Rehearsals;
-    BoxMapCanvas Canvas;
-    Showing Shown;
-    std::unique_ptr<MapSurface> Surface;
+    BoxMapPane Pane;
     DocumentSourceSet& Sources;
     ProblemList& Problems;
     ActionContext ActionHandlers;
@@ -121,8 +109,5 @@ private:
     TreeOutline StepOutline;
     CardSubject Subject = CardSubject::Graph;
     SelectionRevision Subjects;
-    // What was selected elsewhere than on the map is to be brought into view.
-    bool Revealing = false;
-    MapGround Ground{};
     bool Visible = false;
 };
