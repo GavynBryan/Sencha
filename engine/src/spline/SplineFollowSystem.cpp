@@ -137,7 +137,7 @@ std::optional<SplineArrived> Follow(World& world, EntityId entity, double second
     else if (!isFirst)
     {
         const std::span<const SplineStop> stops = SplineStopsOf(world, spline);
-        const CurveMetre metre{ .Here = stretched, .Least = std::min(splines.LeastScaledBy(spline, toWorld.Scale), stretched) };
+        const CurveMetre metre{ .Here = stretched, .Least = splines.LeastScaledBy(spline, toWorld.Scale) };
         const SplineJourneyStep step = Travel(follower, *route, stops, metre, seconds);
         Keep(follower, step, stretched);
         isPlaced = isPlaced || step.Jumped;

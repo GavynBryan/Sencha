@@ -13,7 +13,7 @@ struct SplinePace
 {
     float Speed = 0.0f;        // what it speeds up or slows down to, whichever way it goes
     float Acceleration = 0.0f; // both ways; zero or less is at once
-    // What it counts on to stand still somewhere, the same as Acceleration or less. Less is for a curve whose metres are not
+    // What it counts on to stand still somewhere, Acceleration itself on most curves. Less is for one whose metres are not
     // all as long, where it must do on the shortest of them.
     float Braking = 0.0f;
 };
