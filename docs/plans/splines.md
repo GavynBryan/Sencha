@@ -52,7 +52,7 @@ through the store, which is how it knows to compile the curve again.
 A prefab placed with a changed curve replaces the whole list. Merging two lists of knots gives a curve nobody drew.
 
 **Stops are not part of the knots.** They are a keyed list on a component of their own, each a name and a point in the spline's
-frame; the stop is where the curve passes nearest. So adding or dragging a knot moves no stop along, a placed prefab can change
+frame; the stop is where the curve passes nearest, and the first such place if there are two. So adding or dragging a knot moves no stop along, a placed prefab can change
 one stop, and ticket 5 opens neither the knots' form nor the knot tool.
 
 **What travels it is `SplineFollower`**: which spline (a `PersistableRef`, kept through saves, prefabs and zones), how far along, how fast, and what to do at an end. A fixed-step system

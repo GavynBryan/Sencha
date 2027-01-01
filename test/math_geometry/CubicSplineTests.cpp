@@ -85,6 +85,20 @@ TEST(CubicSpline, AClosedOneGoesRoundWithNoSeam)
     EXPECT_LT(MostTurnOfUp(circle, 0.1), 0.1f) << "level all the way round";
 }
 
+TEST(CubicSpline, AClosedOneIsLevelOnBothSidesOfACornerWhereItCloses)
+{
+    const std::array<SplineKnot, 3> knots{ { { .Position = Vec3d(0, 0, 0) },
+                                             { .Position = Vec3d(10, 6, 0) },
+                                             { .Position = Vec3d(0, 0, 10) } } };
+    const CubicSpline uneven(knots, true);
+    for (const double past : { -0.001, 0.001 })
+    {
+        const SplinePoint point = uneven.At(past);
+        EXPECT_NEAR(point.Direction.Cross(point.Up).Y, 0.0f, 1e-3f) << past;
+        EXPECT_GT(point.Up.Y, 0.0f) << past;
+    }
+}
+
 TEST(CubicSpline, AnOpenOneStopsAtItsEnds)
 {
     const std::vector<SplineKnot> knots = RoundACircle(10.0f);

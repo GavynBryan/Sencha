@@ -84,6 +84,14 @@ Vec3d UpAtKnot(const Vec3d& direction, const Vec3d& carried)
     return carried.Dot(*level) < kUpsideDown ? -*level : *level;
 }
 
+// `up` taken past a knot: as it is where the curve runs on smoothly, and levelled again where it turns a corner.
+Vec3d UpPastKnot(const Vec3d& up, const Vec3d& from, const Vec3d& to)
+{
+    constexpr float kSmooth = 0.9999f;
+    const Vec3d carried = CarriedUp(up, from, to);
+    return from.Dot(to) < kSmooth ? UpAtKnot(to, carried) : carried;
+}
+
 Vec3d TurnedAbout(const Vec3d& axis, const Vec3d& up, float radians)
 {
     return up * std::cos(radians) + axis.Cross(up) * std::sin(radians);
@@ -184,17 +192,14 @@ void CubicSpline::CarryUps()
     {
         Stretch& stretch = Stretches[station.Stretch];
         const Vec3d next = DirectionAt(stretch.Curve, station.T);
-        const bool turnsACorner = station.T == 0.0f && way.Dot(next) < 0.9999f;
-        up = CarriedUp(up, way, next);
-        if (turnsACorner)
-            up = UpAtKnot(next, up);
+        up = station.T == 0.0f ? UpPastKnot(up, way, next) : CarriedUp(up, way, next);
         station.CarriedUp = up;
         way = next;
         if (station.T < 1.0f)
             continue;
 
         const bool closes = Closed && &station == &Stations.back();
-        const Vec3d atKnot = closes ? CarriedUp(firstUp, firstWay, way) : UpAtKnot(way, up);
+        const Vec3d atKnot = closes ? UpPastKnot(firstUp, firstWay, way) : UpAtKnot(way, up);
         stretch.Turn = TurnBetween(way, up, atKnot);
         up = atKnot;
     }
