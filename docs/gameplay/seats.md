@@ -25,7 +25,7 @@ get out beside.
 
 | Name | Kind | Does |
 |---|---|---|
-| `seat.enter {occupant, seat}` | verb, authority only | sits a character down, facing the way the seat does |
+| `seat.enter {occupant, seat}` | verb, authority only | sits a character down, facing as the seat does by the end of the tick |
 | `seat.leave {occupant}` | verb, authority only | puts them beside the vehicle, at the speed it goes |
 | `seat.seated {occupant}` | query | whether it sits |
 
@@ -89,9 +89,12 @@ They keep that gravity when they get out, whatever becomes of the vehicle's.
 - **When.** `SeatSystem` gives it as it puts them in the seat, in the tick they sit down and in each that finds them
   falling another way (`TakeVehiclesGravity`). So everyone in a vehicle agrees with it and with each other at the end of
   every tick, though its gravity turns while they sit. The cause it is given with is `seat`, and names the seat.
+  It turns the frame a character always has (`SetGravityFrame`). A carry gives its gravity to a body that may have no
+  frame yet, and so goes by `InheritGravityFrame`, which adds one.
 - **What they see then.** The look is measured in their gravity, so it is measured afresh: their up is tipped onto
-  the new one by the shortest way, and the look with it. The vehicle has not moved yet, and a camera that leans with
-  it shows what it did. Sitting down is a jump of the view already, to the seat and to the way it faces.
+  the new one by the shortest way, and the look with it. In that tick the vehicle still lies as it lay,
+  so a camera that leans with it shows the same picture as before. Sitting down is a jump of the view already, to the
+  seat and to the way it faces.
 - **Through a link** each takes the link's gravity as their own seat goes through, which comes to the vehicle's own
   past it. One past the opening is given the vehicle's gravity as it is there (`VehicleGravityToOccupant`).
 - **Only the authority gives it.** On any other machine it arrives with the character.

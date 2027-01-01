@@ -47,15 +47,7 @@ namespace candidate_operation
 
     Vec3d TargetAt(const CandidateRun& run, EntityId entity, const Vec3d& base, const SightArguments& sight)
     {
-        const World& world = run.Entities();
-        if (entity.IsValid() && world.IsRegistered<SightTarget>())
-        {
-            const SightTarget* target = world.TryGet<SightTarget>(entity);
-            const WorldTransform* transform = world.TryGet<WorldTransform>(entity);
-            if (target != nullptr && transform != nullptr)
-                return PlaceSightTarget(*target, transform->Value);
-        }
-        return base + kUp * sight.TargetHeight;
+        return SightTargetPointOf(run.Entities(), entity).value_or(base + kUp * sight.TargetHeight);
     }
 
     std::optional<SightResult> TestSightCharged(CandidateRun& run,

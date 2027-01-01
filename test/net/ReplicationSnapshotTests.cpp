@@ -17,7 +17,7 @@
 #include <input/InputActionState.h>
 #include <net/NetOwnership.h>
 #include <net/NetPlayerCommand.h>
-#include <net/NetTickEstimator.h>
+#include <net/NetClientClock.h>
 #include <net/PawnCommandCapture.h>
 #include <net/PeerCommandRuntime.h>
 #include <runtime/RuntimeFrameLoop.h>
@@ -58,6 +58,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <limits>
+#include <optional>
 #include <vector>
 
 namespace
@@ -158,6 +159,7 @@ namespace
         // What the client would report: the snapshots it actually applied.
         NetSnapshotAck ClientAck;
         SnapshotWriteResult LastWrite;
+        std::optional<std::int64_t> LeastLead;
         SnapshotApplyResult LastApply;
 
         explicit Pair(void (*extra)(ComponentRegistrar&) = nullptr) : Scratch(kSnapshotBytes)
@@ -191,6 +193,7 @@ namespace
             write.Tick = Tick;
             write.Sequence = Peer.NextSnapshotSequence();
             write.CommandAck = commandAck;
+            write.LeastLead = LeastLead;
 
             LastWrite = ReplicationWriteSnapshot(
                 write, std::span(Scratch).subspan(0, Budget));
@@ -753,6 +756,22 @@ TEST(ReplicationSnapshot, CarriesHowFarTheAuthorityGotThroughThisClientsInput)
     // And it moves with the authority rather than sticking at the first value.
     pair.Replicate(0, nullptr, nullptr, nullptr, 4400);
     EXPECT_EQ(pair.LastApply.CommandAck, 4400u);
+}
+
+// What the client steers its clock by, of either sign and never wrapped.
+TEST(ReplicationSnapshot, CarriesHowEarlyThisClientsInputHasBeen)
+{
+    Pair pair;
+    (void)pair.SpawnReplicated(PoseAt(0.0f, 0.0f, 0.0f));
+    (void)pair.Replicate();
+    EXPECT_FALSE(pair.LastApply.LeastLead.has_value()) << "a client that has sent nothing is not late";
+
+    for (const auto& [measured, told] : { std::pair{ 3, 3 }, { -7, -7 }, { 5000, 127 }, { -5000, -128 } })
+    {
+        pair.LeastLead = measured;
+        (void)pair.Replicate();
+        EXPECT_EQ(pair.LastApply.LeastLead, told);
+    }
 }
 
 //=============================================================================
@@ -1924,6 +1943,22 @@ TEST(ReplicationSnapshotHostile, TruncatedSnapshotsAreRefused)
     }
 }
 
+namespace
+{
+    // As the writer starts a snapshot that destroys nothing.
+    void ForgeHeader(NetBitWriter& writer, std::uint32_t tick, std::uint32_t updated)
+    {
+        using Wire = ReplicationSnapshotWire;
+        writer.WriteU64(tick);
+        writer.WriteBits(tick, Wire::SequenceBits);
+        writer.WriteU64(0); // command acknowledgement
+        writer.WriteBits(0, Wire::LeadPresentBits + Wire::LeadBits);
+        writer.WriteBits(0, Wire::CountBits);
+        writer.WriteBits(updated, Wire::CountBits);
+        ASSERT_EQ(writer.BitsWritten(), Wire::HeaderBits);
+    }
+}
+
 TEST(ReplicationSnapshotHostile, AnUnknownComponentKeyIsRefused)
 {
     Pair pair;
@@ -1936,13 +1971,7 @@ TEST(ReplicationSnapshotHostile, AnUnknownComponentKeyIsRefused)
     using Wire = ReplicationSnapshotWire;
     std::array<std::byte, 64> forged{};
     NetBitWriter writer(forged);
-    static_assert(Wire::TickBits == 64 && Wire::CommandAckBits == 64,
-                  "the two wide header fields are written as whole words");
-    writer.WriteU64(1);                      // tick
-    writer.WriteBits(1, Wire::SequenceBits);
-    writer.WriteU64(0);                      // command acknowledgement
-    writer.WriteBits(0, Wire::CountBits);    // nothing destroyed
-    writer.WriteBits(1, Wire::CountBits);    // one entity
+    ForgeHeader(writer, 1, /*updated*/ 1);
     writer.WriteVarUInt(1);                  // its identity
     writer.WriteBits(0, Wire::IntroducesBits);       // nothing new to the peer
     writer.WriteBits(0, Wire::ZonePresentBits);      // where the peer holds it
@@ -1968,14 +1997,9 @@ TEST(ReplicationSnapshotHostile, AnAbsurdEntityCountIsRefusedByTheCap)
 
     std::array<std::byte, 32> forged{};
     NetBitWriter writer(forged);
-    writer.WriteU64(1);            // tick
-    writer.WriteBits(1, ReplicationSnapshotWire::SequenceBits);
-    writer.WriteU64(0);            // command acknowledgement
-    writer.WriteBits(0, ReplicationSnapshotWire::CountBits);  // destroyed
     // Every bit the count has: more entities than the cap allows, claimed
     // before a single one has been read.
-    writer.WriteBits((1u << ReplicationSnapshotWire::CountBits) - 1u,
-                     ReplicationSnapshotWire::CountBits);
+    ForgeHeader(writer, 1, (1u << ReplicationSnapshotWire::CountBits) - 1u);
 
     SnapshotApplyRequest apply;
     apply.Target = &pair.Client;
@@ -2147,7 +2171,7 @@ TEST(ReplicationBudget, WhatAnEntityCostsAndHowManyADatagramSeedsAreAsWrittenDow
 
         pair.Budget = kSnapshotBytes;
         pair.Replicate();
-        EXPECT_EQ(pair.Replicate(), 23u) << "nothing moved";
+        EXPECT_EQ(pair.Replicate(), 24u) << "nothing moved";
         MoveTo(pair, { world.front() }, 200.0f);
         pair.Replicate();
         EXPECT_EQ(BitsSentFor(pair, world.front()), cost.MovingBits);
@@ -3857,7 +3881,9 @@ namespace
         AdoptionRig()
         {
             prediction.Bind(pair.Layout);
-            clock.Observe(100, 100, 0, 1.0 / 60.0);
+            // Both machines count the same ticks here.
+            clock.SetWantedLead(0);
+            clock.Join(100, 100, 0, 1.0 / 60.0);
             pair.Authority.AddResource<InputActionState>().Configure(1);
             pawn = SpawnRelocatablePawn(pair, 5);
             (void)RelocateEntity(pair.Authority, pawn, kQuarterTurn);
@@ -3907,14 +3933,14 @@ namespace
             NetBitWriter writer(std::span<std::byte>(bytes).subspan(1));
             EXPECT_EQ(NetEncodePlayerCommand(command, writer), 1u);
             EXPECT_TRUE(commands.Receive(PeerId{ 5 }, std::span<const std::byte>(bytes).subspan(0, 1 + writer.BytesWritten())));
-            commands.Feed(pair.Authority, pair.Tick);
+            commands.Feed(pair.Authority, sampled.Tick);
             return pair.Authority.TryGet<LookOrientation>(pawn)->Yaw;
         }
 
         Pair pair;
         ClientPrediction prediction;
         ReplicationInterpolation interpolation;
-        NetTickEstimator clock;
+        NetClientClock clock;
         ReplicationInterpolationSystem presenting{ interpolation, prediction, clock };
         PawnCommandCaptureSystem capture{ prediction, clock };
         PeerCommandRuntime commands;
@@ -4103,7 +4129,6 @@ namespace
 // Not the pose alone: any run the wire carries as a whole float, and however much before it was sound.
 TEST(ReplicatedGravityFrame, ASnapshotHoldingOneThatIsNotFiniteAppliesNothing)
 {
-    using Wire = ReplicationSnapshotWire;
     for (const float notFinite : { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity() })
     {
         Pair pair;
@@ -4117,11 +4142,7 @@ TEST(ReplicatedGravityFrame, ASnapshotHoldingOneThatIsNotFiniteAppliesNothing)
 
         std::array<std::byte, 128> forged{};
         NetBitWriter writer(forged);
-        writer.WriteU64(2);
-        writer.WriteBits(2, Wire::SequenceBits);
-        writer.WriteU64(0);
-        writer.WriteBits(0, Wire::CountBits);
-        writer.WriteBits(2, Wire::CountBits);
+        ForgeHeader(writer, 2, /*updated*/ 2);
         WriteFrameRecord(writer, known, frameIndex, Quatf::Identity());
         WriteFrameRecord(writer, NetEntityId{ known.Value + 1 }, frameIndex, Quatf(0.0f, notFinite, 0.0f, 1.0f));
 

@@ -1,6 +1,7 @@
 #include <participant/ParticipantLifecycle.h>
 
 #include <ecs/World.h>
+#include <input/InputActionSource.h>
 #include <participant/LocalControl.h>
 
 #include <vector>
@@ -10,33 +11,6 @@ namespace
     bool TracksParticipants(const World& world)
     {
         return world.IsRegistered<ParticipantControl>();
-    }
-
-    void ReleaseInputReference(World& world, EntityId subject)
-    {
-        if (!subject.IsValid() || !world.IsAlive(subject))
-            return;
-        if (world.IsRegistered<InputActionSourceRef>()
-            && world.HasComponent<InputActionSourceRef>(subject))
-        {
-            world.RemoveComponent<InputActionSourceRef>(subject);
-        }
-    }
-
-    void ApplyInputReference(World& world, EntityId subject,
-                             InputActionSourceId source)
-    {
-        if (!world.IsRegistered<InputActionSourceRef>())
-            return;
-
-        // The local source is assigned like any other. A body with no
-        // reference reads nothing, so releasing one cannot leave it on this
-        // machine's keyboard by default -- which is what a fallback did.
-        if (InputActionSourceRef* ref = world.TryGet<InputActionSourceRef>(subject))
-            ref->Source = source;
-        else
-            world.AddComponent<InputActionSourceRef>(
-                subject, InputActionSourceRef{ .Source = source });
     }
 
     // Takes the subject away from whoever else is holding it, so that no frame
@@ -83,14 +57,14 @@ namespace
     }
 
     // False means the participant went out from under us. The control pointer
-    // is re-read on both sides of ApplyInputReference because that call adds or
+    // is re-read on both sides of AssignInputSource because that call adds or
     // removes a component, and an archetype move relocates rows.
     [[nodiscard]] bool BindSubject(World& world, EntityId participant, EntityId subject)
     {
         ParticipantControl* control = world.TryGet<ParticipantControl>(participant);
         if (control == nullptr)
             return false;
-        ApplyInputReference(world, subject, control->Source);
+        AssignInputSource(world, subject, control->Source);
 
         control = world.TryGet<ParticipantControl>(participant);
         if (control == nullptr)
@@ -202,7 +176,7 @@ ParticipantControlChange ParticipantLifecycle::SetControlSubject(
         return change;
     }
 
-    ReleaseInputReference(world, change.PreviousSubject);
+    ReleaseInputSource(world, change.PreviousSubject);
     control = world.TryGet<ParticipantControl>(participant);
     if (control == nullptr)
         return change;

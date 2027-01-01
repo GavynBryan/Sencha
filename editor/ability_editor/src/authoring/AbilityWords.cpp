@@ -88,6 +88,16 @@ constexpr AuthoredConditionWords kAbilityConditions[] = {
     { "compare", WordsForComparing },
 };
 
+std::string WordsForCue(const AuthoredWording& wording, const JsonValue& op)
+{
+    const std::string cue = std::format("Cue {}", ReadMemberString(op, "cue"));
+    const std::string targets = ReadMemberString(op, "targets");
+    if (targets.empty())
+        return cue;
+    const bool isAtThem = FindMember(op, "at") == nullptr;
+    return std::format("{} {} each of {}", cue, isAtThem ? "at" : "for", WordsForNamed(wording, "locals", targets));
+}
+
 AuthoredWording WordingOf(const JsonValue& data, const AuthoringNames& names)
 {
     return { .Names = names, .Definition = &data, .Conditions = kAbilityConditions };
@@ -118,6 +128,6 @@ std::string AbilityOpWords(const JsonValue& data, const JsonValue& op, const Aut
                            WordsForValue(wording, from != nullptr ? *from : JsonValue()));
     }
     if (kind == "cue")
-        return std::format("Cue {}", ReadMemberString(op, "cue"));
+        return WordsForCue(wording, op);
     return kind;
 }

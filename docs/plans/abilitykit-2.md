@@ -349,7 +349,7 @@ An ability declares up to 8 slots of typed locals:
 | `vec3` | 1 | zero | `set`, `query` | arguments |
 | `entity` | 1 | invalid | `set`, `query` | arguments, behind an `entity` guard (§3.4) |
 | `hit` | 2 | no hit | `query` | fields `point`, `normal` (valid when `hit(l)`), `entity` (an entity source, possibly invalid even when `hit(l)`) |
-| `entities` (≤ 8) | 2 | empty | `query` (e.g. overlap) | `targets:` of leases and invokes, each element behind an `entity` guard |
+| `entities` (≤ 8) | 2 | empty | `query` (e.g. overlap) | `targets:` of leases, invokes and cues, each element of the first two behind an `entity` guard |
 
 - `hit` means "the trace struck something": a world surface, a static body or an
   entity. It says nothing about whether `entity` is alive, has components, or is a
@@ -624,7 +624,7 @@ journal handles (§6.8).
 |---|---|---|
 | **Sustained** | phase `present` entries (charge glow, tether beam, Overclock) | derived from the replicated record's phase, on every presenting machine |
 | **Pulse** | `cue` ops inside `while` (automatic fire's muzzle and impacts) | derived from the replicated record's pulse counter and last hit |
-| **Discrete** | every other `cue` op (charge release, single shots, tether attach) | `AbilityCueLog` ring |
+| **Discrete** | every other `cue` op (charge release, single shots, tether attach), and one with `targets:` in a `while` too | `AbilityCueLog` ring |
 
 All three are state that snapshots already carry; none adds a message type. Every
 occurrence carries its simulation tick and is presented when the presenting machine's
@@ -1740,10 +1740,10 @@ Deviations from the plan's wording, each for a stated reason:
   `ServerExtraPulsesPresentLateOnTheOwner`, `RefusedPredictionEndsSustainedPresentation`,
   `AGuessRunsOnlyWhatItsPredictionLevelAllows`, `ASimulationLevelGuessHoldsWhatTheAuthorityWill`,
   and the journal's own contract. `DuplicateAndOutOfOrderCommandsStartOnce` is held
-  where it is decided: the command buffer hands each tick's record out once and in
-  order (`NetPeerCommandBuffer.IgnoresTicksItHasAlreadyHandedOut`,
-  `OrdersRecordsThatArriveOutOfOrder`, `DoesNotRepeatEdges`), and the pass reads
-  only what it hands out.
+  where it is decided: the command buffer runs each record on the tick it names and
+  once (`NetPeerCommandBuffer.RunsEachRecordOnTheTickItNames`,
+  `ARecordSentAgainIsNotRunAgain`, `NetPeerCommandBufferGap.ALateTapJoinsTheNextTickOnce`),
+  and the pass reads only what it hands out.
 - **Deviation: a confirmed guess keeps its own course.** §6.8 adopts the
   authority's phase, phase tick and pulse whenever they differ; a snapshot is a
   round trip old, so adopting its phase would rewind the guess every time. The guess
@@ -1853,7 +1853,7 @@ Against `3ead98f`: the five findings above confirmed fixed, plus two more.
    shots, then a held glow the authority never hears.)
 2. **Cue ordinals could repeat after the ring dropped an entry.** Fixed rather than
    documented. The pass counts each op's cues per target in its per-tick buffers
-   (`AbilityPassBuffers::Emitted`, cleared when a pass starts, so a warm pass
+   (`AbilityPassBuffers::CueCounts`, cleared when a pass starts, so a warm pass
    allocates nothing). Content reached it only through a phase loop the compiler's
    `zero_time_cycle` check did not see: `on: release` stays true after a release,
    so A →release→ B →immediate→ A repeated until the step budget ended it. The

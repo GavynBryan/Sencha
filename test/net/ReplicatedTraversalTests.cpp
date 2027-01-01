@@ -34,7 +34,7 @@
 #include <net/ClientPrediction.h>
 #include <net/NetPlayerCommand.h>
 #include <net/NetReplicationComponents.h>
-#include <net/NetTickEstimator.h>
+#include <net/NetClientClock.h>
 #include <net/PawnCommandCapture.h>
 #include <net/PeerCommandRuntime.h>
 #include <net/ReplicationInterpolation.h>
@@ -271,7 +271,9 @@ namespace
         {
             Prediction.Bind(Layout);
             Prediction.SetPredicted(Pawn);
-            Clock.Observe(100, 100, 0, kDt);
+            // Both machines count the same ticks here.
+            Clock.SetWantedLead(0);
+            Clock.Join(100, 100, 0, kDt);
             Partitions.Add(PersistentStoragePartition);
         }
 
@@ -339,7 +341,7 @@ namespace
         RuntimeFrameLoop Frames;
         StoragePartitionSet Partitions;
         ClientPrediction Prediction;
-        NetTickEstimator Clock;
+        NetClientClock Clock;
         PawnCommandCaptureSystem Capture{ Prediction, Clock };
         // Without it the owner is sent what it was before a serial carried a turn.
         bool ToldTheTurn = true;
@@ -1919,8 +1921,8 @@ TEST(MirroredRelocation, ThePresentedSerialAndPoseChangeTogetherAndTheHistorySna
     interpolation.Commit(entity, 104, PoseAt(Vec3d{ 39.9f, 1, 0 }));
 
     ClientPrediction prediction;
-    NetTickEstimator clock;
-    clock.Observe(100, 100, 0, kDt);
+    NetClientClock clock;
+    clock.Join(100, 100, 0, kDt);
     ReplicationInterpolationSystem system(interpolation, prediction, clock);
     EngineConfig config;
     RuntimeFrameLoop frames;

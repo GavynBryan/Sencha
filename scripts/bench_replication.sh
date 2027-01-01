@@ -57,6 +57,6 @@ SENCHA_REPLICATION_BENCH_OUT="$out" \
     "${pin[@]}" "$binary" --gtest_filter='EntityReplicationBench.Generate'
 SENCHA_REPLICATION_BENCH_OUT="$out" \
     "${pin[@]}" "$binary" --gtest_filter='AbilityReplication.*IsMeasured*' \
-    | grep -E 'full pawn owner seed|moving actor delta|to the owner:|ability records' | tee "${out%.json}.pawn.txt"
+    | grep -E 'full pawn owner seed|moving actor delta|to the owner:|ability records|cue log' | tee "${out%.json}.pawn.txt"
 echo
 cat "${out%.json}.csv"

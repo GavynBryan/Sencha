@@ -5,7 +5,9 @@
 
 #include "BenchRecorder.h"
 
+#include <abilities/AbilityActivations.h>
 #include <abilities/AbilityCapacity.h>
+#include <abilities/AbilityCueLog.h>
 #include <abilities/AbilityDefinitionData.h>
 #include <abilities/AbilityEffectGrants.h>
 #include <abilities/AbilityDefinitionResolve.h>
@@ -33,10 +35,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <memory>
+#include <utility>
 
 namespace
 {
@@ -52,11 +56,19 @@ constexpr std::string_view kAutomatic = R"({
                     "ops": [ { "key": "o_muzzle", "op": "cue", "cue": "cue.muzzle", "at": { "port": "aim.origin" } } ] },
                   "then": [ { "key": "t_stop", "on": "release", "to": "end" } ] } ] })";
 
-// Every actor granted the automatic, all reading the one local input source;
+// A cue at each entity of a full list, every tick while held.
+constexpr std::string_view kSweep = R"({
+    "input_default": { "action": "Input.PrimaryFire", "policy": "press_release" },
+    "locals": [ { "key": "l_near", "type": "entities" } ],
+    "phases": [ { "key": "p_fire", "while": { "every": 1, "first": "on_entry",
+                    "ops": [ { "key": "o_spark", "op": "cue", "cue": "cue.muzzle", "targets": "l_near" } ] },
+                  "then": [ { "key": "t_stop", "on": "release", "to": "end" } ] } ] })";
+
+// Every actor granted the automatic, or what is given in its place, all reading the one local input source;
 // each further grant is the same ability under its own key, at a lower priority.
 struct Crowd
 {
-    explicit Crowd(std::size_t actors, std::size_t grantsPerActor = 1)
+    explicit Crowd(std::size_t actors, std::size_t grantsPerActor = 1, std::string_view given = kAutomatic)
     {
         RegisterAbilityKit(Entities);
         Entities.RegisterComponent<LocalTransform>();
@@ -77,7 +89,7 @@ struct Crowd
         AbilityDeclaration declaration;
         std::vector<AssetRef> dependencies;
         std::vector<AbilityDiagnostic> diagnostics;
-        EXPECT_TRUE(CompileAbilityDeclaration(*JsonParse(kAutomatic), declaration, dependencies, diagnostics));
+        EXPECT_TRUE(CompileAbilityDeclaration(*JsonParse(given), declaration, dependencies, diagnostics));
         AbilityDefinition definition;
         EXPECT_TRUE(ResolveAbilityDeclaration(declaration, "asset://bench/automatic.sdata",
                                               MakeAbilityResolveEnvironment(Entities), definition, diagnostics));
@@ -124,6 +136,7 @@ struct Crowd
     std::unique_ptr<AbilityPresentationSystem> Presenter;
     std::vector<EntityId> Actors;
     std::uint64_t Now = 0;
+    bool Held = false;
 };
 
 struct TickCost
@@ -132,15 +145,15 @@ struct TickCost
     double Presentation = 0.0;
 };
 
-TickCost MedianTickMs(std::size_t actors, bool firing, int reps, std::size_t grantsPerActor = 1)
+TickCost MedianTickMs(Crowd& crowd, bool firing, int reps)
 {
-    Crowd crowd(actors, grantsPerActor);
     std::vector<double> pass;
     std::vector<double> presentation;
     for (int tick = 0; tick < 60 + reps; ++tick, ++crowd.Now)
     {
-        crowd.Input(firing && tick == 0 ? std::vector<InputActionEdge>{ { 0, InputEdgeKind::Press } }
-                                        : std::vector<InputActionEdge>{},
+        crowd.Input(firing && !std::exchange(crowd.Held, firing)
+                        ? std::vector<InputActionEdge>{ { 0, InputEdgeKind::Press } }
+                        : std::vector<InputActionEdge>{},
                     firing);
         AdvanceActorTime(crowd.Entities, crowd.Now);
         const auto start = Bench::Clock::now();
@@ -157,6 +170,30 @@ TickCost MedianTickMs(std::size_t actors, bool firing, int reps, std::size_t gra
         }
     }
     return { Bench::Median(pass), Bench::Median(presentation) };
+}
+
+TickCost MedianTickMs(std::size_t actors, bool firing, int reps, std::size_t grantsPerActor = 1)
+{
+    Crowd crowd(actors, grantsPerActor);
+    return MedianTickMs(crowd, firing, reps);
+}
+
+// Every actor giving a cue at each of the same few, as many as a list holds, in every tick.
+TickCost MedianSweepMs(std::size_t actors, int reps)
+{
+    Crowd crowd(actors, 1, kSweep);
+    (void)MedianTickMs(crowd, true, 1);
+    for (const EntityId actor : crowd.Actors)
+    {
+        AbilityRecordLocals& near = crowd.Entities.GetResource<AbilityActivations>().Locals(
+            *std::as_const(crowd.Entities).TryGet<ActiveAbilities>(actor), 0);
+        near.Values[0].Set = true;
+        near.EntityCount = kAbilityEntityListCapacity;
+        std::copy_n(crowd.Actors.begin(), kAbilityEntityListCapacity, near.Entities);
+    }
+    const TickCost cost = MedianTickMs(crowd, true, reps);
+    EXPECT_GT(std::as_const(crowd.Entities).TryGet<AbilityCueLog>(crowd.Actors.back())->Overwritten, 0u);
+    return cost;
 }
 
 // Lasting effects at equipment scale, as many granting as an actor has room for.
@@ -296,6 +333,9 @@ void MeasureTicks()
         Recorder.Record(std::format("ability.pass.actors_{}.idle", actors), "ms", idle.Pass);
         Recorder.Record(std::format("ability.pass.actors_{}.firing", actors), "ms", firing.Pass);
         Recorder.Record(std::format("ability.present.actors_{}.firing", actors), "ms", firing.Presentation);
+        const TickCost sweeping = MedianSweepMs(actors, Reps(240));
+        Recorder.Record(std::format("ability.pass.actors_{}.sweeping", actors), "ms", sweeping.Pass);
+        Recorder.Record(std::format("ability.present.actors_{}.sweeping", actors), "ms", sweeping.Presentation);
     }
 }
 }

@@ -44,6 +44,9 @@ struct AbilityHost
     // Finds a point that may be through a link's opening. With none it is where it was given, and things fall there as
     // the actor does.
     AbilityHeldPointFn FindHeldPoint{};
+    // An entity's NetEntityId, the same on every machine of a session, or zero. Without it a cue a client guessed at an
+    // entity is shown again when the authority's word for it comes.
+    std::function<std::uint64_t(EntityId)> NameOnTheWire{};
 };
 
 struct AbilitySettings
