@@ -50,10 +50,8 @@
 namespace
 {
 
-// Frame 150 of 300: late enough that the window, the swapchain, and asset
-// streaming have all settled, early enough to keep the run near three seconds.
-constexpr int kCaptureFrame = 150;
-constexpr int kRunFrames = 300;
+// The host exits by itself after its picture; this ends a run whose scene never arrives.
+constexpr int kGiveUpSeconds = 120;
 
 struct GoldenScene
 {
@@ -137,27 +135,33 @@ struct GoldenScene
     return std::filesystem::exists(cooked);
 }
 
-// Renders `scene` and writes the capture to `output`. False when the run crashed, on
-// the way out included, or left no file: a failed render rather than a changed image.
-[[nodiscard]] bool RenderScene(const GoldenScene& scene, const std::filesystem::path& output)
+// Runs the render host on `scene` until it has written `output` and exited; its exit status.
+[[nodiscard]] int RunRenderHost(const GoldenScene& scene, const std::filesystem::path& output)
 {
     std::error_code ignored;
     std::filesystem::remove(output, ignored);
 
-    // IMMEDIATE so the run is not paced by the display's refresh rate; the
-    // capture names a frame, so presentation timing does not affect what it is.
+    // IMMEDIATE so the run is not paced by the display's refresh rate; the picture's
+    // frame is counted from the scene's arrival, so timing does not affect what it is.
     const std::string command =
-        std::string("SENCHA_PRESENT_MODE=IMMEDIATE ") + scene.Environment + " " + SENCHA_GOLDEN_APP
-        + " --game " + SENCHA_GOLDEN_MODULE + " --content-root " + SENCHA_GOLDEN_CONTENT_ROOT + "/assets"
+        std::string("SENCHA_PRESENT_MODE=IMMEDIATE ") + scene.Environment + " timeout -k 10 " + std::to_string(kGiveUpSeconds)
+        + " " + SENCHA_GOLDEN_APP + " --game " + SENCHA_GOLDEN_MODULE
+        + " --content-root " + SENCHA_GOLDEN_CONTENT_ROOT + "/assets"
         // A reference image is of the scene, not of whatever window mode or
         // frame cap the developer running the suite last saved.
         + " --settings none --logs none"
         + " +map " + scene.Map
-        + " +render.screenshot " + output.string() + " " + std::to_string(kCaptureFrame)
-        + " +set app.exit_after_frames " + std::to_string(kRunFrames)
+        + " +set render_host.still " + output.string()
         + " " + scene.ExtraArgs
         + " >/dev/null 2>&1";
-    return std::system(command.c_str()) == 0 && std::filesystem::exists(output);
+    return std::system(command.c_str());
+}
+
+// Renders `scene` and writes the capture to `output`. False when the run crashed, on
+// the way out included, or left no file: a failed render rather than a changed image.
+[[nodiscard]] bool RenderScene(const GoldenScene& scene, const std::filesystem::path& output)
+{
+    return RunRenderHost(scene, output) == 0 && std::filesystem::exists(output);
 }
 
 struct Comparison
@@ -596,6 +600,15 @@ TEST(MaterialShader, ARegisteredShaderDrawsWithTheMaterialsParams)
 TEST(MaterialShader, AnUnregisteredNameDrawsTheBuiltInShading)
 {
     CheckEmittedLevel(0.75f, 1.0f, 1.0f, R"("shader": "nobody.registered", )");
+}
+
+TEST(StillShot, ALevelThatDoesNotExistEndsTheRunWithoutAPicture)
+{
+    if (!DisplayAvailable())
+        GTEST_SKIP() << "no display; the render host needs a GPU";
+    const std::filesystem::path picture = std::filesystem::temp_directory_path() / "sencha_no_such_level.png";
+    EXPECT_EQ(RunRenderHost({ .Name = "no_such_level", .Map = "levels/no_such_level" }, picture), 0);
+    EXPECT_FALSE(std::filesystem::exists(picture));
 }
 
 // One scene covering as much of the renderer as a single frame can: cooked

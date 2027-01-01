@@ -5196,6 +5196,22 @@ No save, wire, scene or cooked format changes. A sound's authored form changes a
 
 ## v303
 
+**A cue can be given at each of several.** A `cue` op takes `targets` in an ability's file, and is given at each entity of
+the list ([abilitykit.md](../gameplay/abilitykit.md), "A cue at each of a list"). In a pulse as well such a cue goes to the
+actor's `AbilityCueLog` and is none of `AbilityRecord::PulseCues`. The op lists of an `AbilityPhase` are each an
+`AbilityOpSequence`, which says whether it gives such cues.
+
+`kAbilityCueLogCapacity` is 16 where it was 8. `AbilityCueEntry` gains `TargetName`, the target's `NetEntityId`, by which
+`AbilityCueOccurrence` matches a guess; `Target` is set for one that is not replicated too. What an owner has shown of its
+guesses moves from `AbilityPresentationState` to `AbilityPredictedCues`, and is 64 occurrences where it was 16.
+`AbilityHost` gains `NameOnTheWire`, which `ReplicationRuntime::NameOf` answers for the engine. `SightTargetPointOf`
+(`spatial/sight/SightPlacement.h`) is new: the point of an entity that whoever looks for it aims at.
+
+Formats: the net protocol goes to 31 and the replication table hash moves, since the cue log is sent as one list of its
+entries. No save, scene or cooked format changes, and an ability's file as it was reads the same.
+
+## v304
+
 A host is told what it runs (docs/gameplay/launch.md). `RunGameHost` and `ConfigureGameHost` take a
 `LaunchDescriptor`, and what the launch says comes after the game's `OnConfigure`: a game can no longer choose its
 content roots, or open a window in a headless process. `EngineRuntimeConfig::ContentRoots` is empty by default where it

@@ -854,7 +854,7 @@ yaw about up from -Z), each written to `/tmp`:
 still() { SENCHA_PRESENT_MODE=IMMEDIATE build/app/app --settings none \
     --game build/test/fixtures/render_host/game.so --content-root templates/fps/assets \
     +world portal_demo +set render_host.camera.pose "$1" \
-    +render.screenshot "/tmp/portal_demo_$2.png" 150 +set app.exit_after_frames 300; }
+    +set render_host.still "/tmp/portal_demo_$2.png"; }
 still 0,1.7,-2,0,0 a_arch       # (a) facing the arch: the room through it
 still 6,1.7,-8,90,0 b_side      # (b) beside the arch, along its thickness: a thin frame
 still 0,1.7,-14.5,180,0 c_back  # (c) behind the arch: courtyard only
