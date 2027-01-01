@@ -67,13 +67,13 @@ bool IsTagParameter(const NamingPlace&, const JsonValue& parameter)
 AbilityCostTiming TimingOf(const JsonValue& group)
 {
     return FindAbilityNamed(kAbilityCostTimingNames, ReadMemberString(group, "when"))
-        .value_or(AbilityCostTiming::Commit);
+        .value_or(AbilityCostGroupDecl{}.Timing);
 }
 
 bool IsPaidHere(const NamingPlace& at, const JsonValue& group)
 {
-    const AbilityCostRepeat repeat =
-        FindAbilityNamed(kAbilityCostRepeatNames, ReadMemberString(group, "repeat")).value_or(AbilityCostRepeat::Once);
+    const AbilityCostRepeat repeat = FindAbilityNamed(kAbilityCostRepeatNames, ReadMemberString(group, "repeat"))
+                                         .value_or(AbilityCostGroupDecl{}.Repeat);
     return CanCommitPay(TimingOf(group), repeat, at.InPulse);
 }
 
@@ -112,8 +112,8 @@ constexpr std::array<NamingField, 9> kNamingFields{ {
     { .Member = "none_params", .List = "parameters", .Fits = IsTagParameter,
       .NoneFits = "No parameter here is a tag. Add one under Parameters, of type tag.", .Several = true },
     { .Member = "groups", .List = "costs", .Fits = IsPaidHere,
-      .NoneFits = "No cost here can be paid by this. Add one under Costs, paid on commit: it repeats per_pulse where "
-                  "this op repeats, and once where not.",
+      .NoneFits = "No cost here can be paid by this. Add one under Costs, paid on commit: each pulse if this op is "
+                  "done each pulse, else once.",
       .Several = true },
     { .Member = "group", .List = "costs", .Fits = IsPaidByACommit,
       .NoneFits = "No cost here is paid by a commit. Add one under Costs, paid on commit." },
@@ -131,24 +131,32 @@ struct FoundField
 std::optional<FoundField> NamingFieldAt(std::string_view key)
 {
     const std::vector<DataPathStep> steps = ParseDataPath(key).value_or(std::vector<DataPathStep>{});
-    const bool one = !steps.empty() && steps.back().Kind == DataPathStepKind::Index;
-    if (steps.size() < (one ? 2u : 1u))
+    const bool isOneOfSeveral = !steps.empty() && steps.back().Kind == DataPathStepKind::Index;
+    const std::size_t stepsToMember = isOneOfSeveral ? 2 : 1;
+    if (steps.size() < stepsToMember)
         return std::nullopt;
-    const DataPathStep& member = steps[steps.size() - (one ? 2 : 1)];
+    const DataPathStep& member = steps[steps.size() - stepsToMember];
     const auto field = std::ranges::find(kNamingFields, member.Key, &NamingField::Member);
-    if (member.Kind != DataPathStepKind::Member || field == kNamingFields.end() || field->Several != one)
+    if (member.Kind != DataPathStepKind::Member || field == kNamingFields.end() || field->Several != isOneOfSeveral)
         return std::nullopt;
-    const std::string_view named = one ? *DataPathParent(key) : key;
+    const std::string_view named = isOneOfSeveral ? *DataPathParent(key) : key;
     return FoundField{ .Field = *field, .Owner = DataPathParent(named).value_or(kDataPathRoot),
                        .InPulse = std::ranges::find(steps, "while", &DataPathStep::Key) != steps.end() };
 }
 
+constexpr std::string_view kEndTheAbility = "End the ability";
+
+std::vector<AbilityPart> PartsListedFor(const NamingField& field, const JsonValue& ability)
+{
+    return AbilityPartsIn(ability, field.List, field.OrEnd ? kEndTheAbility : std::string_view{});
+}
+
 std::vector<AbilityPart> PartsFitting(const NamingField& field, const NamingPlace& at, const JsonValue& ability)
 {
-    std::vector<AbilityPart> parts = AbilityPartsIn(ability, field.List);
+    std::vector<AbilityPart> parts = PartsListedFor(field, ability);
     std::erase_if(parts, [&](const AbilityPart& part) { return !field.Fits(at, *part.Written); });
     if (field.OrEnd)
-        parts.push_back({ .Name = "End the ability", .Key = "end" });
+        parts.push_back({ .Name = std::string(kEndTheAbility), .Key = "end" });
     return parts;
 }
 
@@ -156,7 +164,7 @@ std::vector<AbilityPart> PartsFitting(const NamingField& field, const NamingPlac
 std::string NameOfPart(const NamingField& field, const JsonValue& ability, const std::string& key,
                        const std::vector<AbilityPart>& fitting)
 {
-    for (const std::vector<AbilityPart>& parts : { fitting, AbilityPartsIn(ability, field.List) })
+    for (const std::vector<AbilityPart>& parts : { fitting, PartsListedFor(field, ability) })
         if (const auto found = std::ranges::find(parts, key, &AbilityPart::Key); found != parts.end())
             return found->Name;
     return key;

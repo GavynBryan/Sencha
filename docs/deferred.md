@@ -1394,6 +1394,8 @@ described in `docs/navigation/runtime.md`, "Agents".
   decided with it.
 - **Trigger:** the first cue presentation that is used both with a place and
   without, or a report of a cue shown at the origin.
+- **Consumer:** sounds and effects of an ability's own cues, such as a release or
+  a charge, that are also given at a hit.
 
 ## Totals of counters under a name
 

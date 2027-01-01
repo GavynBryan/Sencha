@@ -573,7 +573,7 @@ namespace
             out.Path = path;
             out.Key = Key(value, path);
             out.When = When(value, path);
-            if (value.Find("lease") != nullptr)
+            if (AbilityOpKindOf(value) == AbilityOpKind::Lease)
             {
                 out.Kind = AbilityOpKind::Lease;
                 CheckFields(value, AbilityOpMembers(out.Kind), out.Key, path);
@@ -921,9 +921,9 @@ namespace
                     CheckFields(entry, { "key", "name", "when", "repeat", "target", "effects", "resources" }, group.Key, path);
                     group.Name = Text(entry, "name", group.Key, path, false);
                     group.Timing =
-                        Choice(entry, "when", kAbilityCostTimingNames, group.Key, path, AbilityCostTiming::Commit);
+                        Choice(entry, "when", kAbilityCostTimingNames, group.Key, path, AbilityCostGroupDecl{}.Timing);
                     group.Repeat =
-                        Choice(entry, "repeat", kAbilityCostRepeatNames, group.Key, path, AbilityCostRepeat::Once);
+                        Choice(entry, "repeat", kAbilityCostRepeatNames, group.Key, path, AbilityCostGroupDecl{}.Repeat);
                     group.Target = Choice(entry, "target", kCostTargets, group.Key, path, AbilityCostTarget::Actor);
                     if (const JsonValue* resources = entry.Find("resources"); resources != nullptr && resources->IsArray())
                         for (std::size_t r = 0; r < resources->AsArray().size(); ++r)
@@ -1742,6 +1742,14 @@ DataFieldSchema AbilityGrantEntriesSchema(std::string key, std::string label)
     entry.Children.push_back(BindingSchema("binding", "Binding"));
     entry.Children.push_back(AuthoredParameterValuesField("parameters", "Settings", "ability.data"));
     return DataField::Cards(std::move(key), std::move(label), std::move(entry));
+}
+
+std::optional<AbilityOpKind> AbilityOpKindOf(const JsonValue& op)
+{
+    if (op.Find("lease") != nullptr)
+        return AbilityOpKind::Lease;
+    const JsonValue* kind = op.Find("op");
+    return kind != nullptr && kind->IsString() ? FindAbilityNamed(kAbilityOpKindNames, kind->AsString()) : std::nullopt;
 }
 
 std::span<const std::string_view> AbilityOpMembers(AbilityOpKind kind)

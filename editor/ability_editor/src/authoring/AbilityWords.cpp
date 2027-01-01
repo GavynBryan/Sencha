@@ -3,7 +3,10 @@
 #include "json/JsonObjectEdit.h"
 #include "vocabulary/AuthoredWords.h"
 
+#include <abilities/AbilityDefinitionData.h>
+
 #include <format>
+#include <optional>
 
 namespace
 {
@@ -114,23 +117,23 @@ std::string AbilityOpWords(const JsonValue& data, const JsonValue& op, const Aut
 {
     const AuthoredWording wording = WordingOf(data, names);
     const JsonValue* arguments = FindMember(op, "arguments");
-    if (const std::string lease = ReadMemberString(op, "lease"); !lease.empty())
-        return WordsForVerb(wording, lease, arguments);
-    const std::string kind = ReadMemberString(op, "op");
-    if (kind == "invoke")
+    const std::optional<AbilityOpKind> kind = AbilityOpKindOf(op);
+    if (kind == AbilityOpKind::Lease)
+        return WordsForVerb(wording, ReadMemberString(op, "lease"), arguments);
+    if (kind == AbilityOpKind::Invoke)
         return WordsForVerb(wording, ReadMemberString(op, "verb"), arguments);
-    if (kind == "query")
+    if (kind == AbilityOpKind::Query)
         return std::format("{} = {}", WordsForNamed(wording, "locals", ReadMemberString(op, "into")),
                            WordsForQuery(wording, ReadMemberString(op, "query"), arguments));
-    if (kind == "set")
+    if (kind == AbilityOpKind::Set)
     {
         const JsonValue* from = FindMember(op, "from");
         return std::format("{} = {}", WordsForNamed(wording, "locals", ReadMemberString(op, "local")),
                            WordsForValue(wording, from != nullptr ? *from : JsonValue()));
     }
-    if (kind == "cue")
+    if (kind == AbilityOpKind::Cue)
         return WordsForCue(wording, op);
-    return kind;
+    return ReadMemberString(op, "op");
 }
 
 std::string AbilityUnplacedCueWords(const JsonValue& data, const JsonValue& cue, const AuthoringNames& names)

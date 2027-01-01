@@ -479,10 +479,12 @@ TEST_F(AbilityOpValueTest, APartIsPickedByNameInOneStepAndOneThatIsGoneIsKept)
     Sources.Redo();
     EXPECT_EQ(Written("o_cue", "targets"), R"("l_near")");
 
+    Write("o_cue", "targets", R"("l_gone")");
     ASSERT_TRUE(Fields->BeginEdit(targets));
-    EXPECT_EQ(Fields->PreviewEdit(targets, "Near"), PropertyEditResult::Unchanged);
-    Fields->CancelEdit(targets);
+    EXPECT_EQ(Fields->PreviewEdit(targets, "Near"), PropertyEditResult::Applied);
     EXPECT_EQ(Written("o_cue", "targets"), R"("l_near")");
+    Fields->CancelEdit(targets);
+    EXPECT_EQ(Written("o_cue", "targets"), R"("l_gone")");
     EXPECT_EQ(Fields->Act(targets, "remove", {}), PropertyEditResult::Applied);
     EXPECT_EQ(Written("o_cue", "targets"), "");
 }
@@ -496,6 +498,19 @@ TEST_F(AbilityOpValueTest, TwoPartsOfOneNameAreToldApart)
     ASSERT_EQ(SetField(to, "End the ability"), PropertyEditResult::Applied);
     EXPECT_EQ(Written("t_next", "to"), R"("end")");
     EXPECT_EQ(Row(Fields->Nodes(), PathOf("t_end") + ".to").Value, "End the ability");
+}
+
+TEST_F(AbilityOpValueTest, APhaseCalledLikeTheEndIsToldApartFromIt)
+{
+    ASSERT_TRUE(Bench->Edit([](JsonValue& data) {
+        SetMember(*FindDataValue(data, "$.data.phases[0]"), "name", JsonValue("End the ability"));
+        return true;
+    }));
+    const std::string to = PathOf("t_next") + ".to";
+    ASSERT_EQ(SetField(to, "End the ability"), PropertyEditResult::Applied);
+    EXPECT_EQ(Written("t_next", "to"), R"("end")");
+    ASSERT_EQ(SetField(to, "End the ability (p_first)"), PropertyEditResult::Applied);
+    EXPECT_EQ(Written("t_next", "to"), R"("p_first")");
 }
 
 TEST_F(AbilityOpValueTest, AFieldWithNothingToNameSaysSo)

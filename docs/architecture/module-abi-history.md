@@ -5239,8 +5239,8 @@ A scene can hold a "Spline". No existing save, wire, scene or cooked form change
 **What an ability's values are is said in one place.** `abilities/AbilityValueShape.h` is new: `AbilityPortShape` and
 `AbilityLocalShape` say what each port, local and field of a hit gives, `AbilityShapeField` and `AbilityLocalField` as a
 field, and `CanPlaceAbilityCue` and `CanSetAbilityLocal` what may be done with it. `CanHoldAbilityAnswer`
-(`abilities/AbilityDefinitionResolve.h`), `AbilityOpMembers` and `CanCommitPay` (`abilities/AbilityDefinitionData.h`) are
-new too. The compiler checks with them, and Kyusu offers by them.
+(`abilities/AbilityDefinitionResolve.h`), `AbilityOpKindOf`, `AbilityOpMembers` and `CanCommitPay`
+(`abilities/AbilityDefinitionData.h`) are new too. The compiler checks with them, and Kyusu offers by them.
 
 **A cue's `at` is a place.** It may now be a constant. A direction (`aim.direction`, a hit's `normal` or `up`) was taken
 for a point near the world's origin and is refused (`local_type`); a `vec3` local is taken whatever it holds.

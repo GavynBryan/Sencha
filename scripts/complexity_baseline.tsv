@@ -175,7 +175,6 @@
 17	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Op
 16	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Phase
 31	engine/src/abilities/AbilityDefinitionData.cpp	Reader::Root
-20	engine/src/abilities/AbilityDefinitionResolve.cpp	LocalTypeFor
 16	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Condition
 18	engine/src/abilities/AbilityDefinitionResolve.cpp	Resolver::Op
 19	engine/src/abilities/AbilityGrantEntries.cpp	AbilityGrantEntries::Refresh

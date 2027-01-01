@@ -6,6 +6,7 @@
 #include "json/JsonObjectEdit.h"
 #include "vocabulary/VocabularyCatalog.h"
 
+#include <abilities/AbilityDefinitionData.h>
 #include <abilities/AbilityValueNames.h>
 #include <abilities/AbilityValueShape.h>
 

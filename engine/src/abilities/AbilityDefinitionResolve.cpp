@@ -51,7 +51,26 @@ namespace
         }
     }
 
-    std::optional<AbilityLocalType> LocalTypeFor(const DataFieldSchema& result, AbilityHitLayout* hit = nullptr)
+    // A hit is any record with these members, wherever they stand; others are not read.
+    std::optional<AbilityHitLayout> HitLayoutOf(const DataFieldSchema& result)
+    {
+        const auto member = [&result](std::string_view key, DataFieldKind kind) -> std::optional<std::uint8_t> {
+            for (std::size_t i = 0; i < result.Children.size() && i <= 0xff; ++i)
+                if (result.Children[i].Key == key && result.Children[i].Kind == kind)
+                    return static_cast<std::uint8_t>(i);
+            return std::nullopt;
+        };
+        const std::optional<std::uint8_t> struck = member("hit", DataFieldKind::Bool);
+        const std::optional<std::uint8_t> entity = member("entity", DataFieldKind::Entity);
+        const std::optional<std::uint8_t> point = member("point", DataFieldKind::Vector);
+        const std::optional<std::uint8_t> normal = member("normal", DataFieldKind::Vector);
+        if (!struck || !entity || !point || !normal)
+            return std::nullopt;
+        return AbilityHitLayout{ .Hit = *struck, .Entity = *entity, .Point = *point, .Normal = *normal,
+                                 .Up = member("up", DataFieldKind::Vector) };
+    }
+
+    std::optional<AbilityLocalType> LocalTypeFor(const DataFieldSchema& result)
     {
         switch (result.Kind)
         {
@@ -66,25 +85,7 @@ namespace
                 ? std::optional(AbilityLocalType::Entities)
                 : std::nullopt;
         case DataFieldKind::Record:
-        {
-            // A hit is any record with these members, wherever they stand; others are not read.
-            const auto member = [&result](std::string_view key, DataFieldKind kind) -> std::optional<std::uint8_t> {
-                for (std::size_t i = 0; i < result.Children.size() && i <= 0xff; ++i)
-                    if (result.Children[i].Key == key && result.Children[i].Kind == kind)
-                        return static_cast<std::uint8_t>(i);
-                return std::nullopt;
-            };
-            const std::optional<std::uint8_t> struck = member("hit", DataFieldKind::Bool);
-            const std::optional<std::uint8_t> entity = member("entity", DataFieldKind::Entity);
-            const std::optional<std::uint8_t> point = member("point", DataFieldKind::Vector);
-            const std::optional<std::uint8_t> normal = member("normal", DataFieldKind::Vector);
-            if (!struck || !entity || !point || !normal)
-                return std::nullopt;
-            if (hit != nullptr)
-                *hit = AbilityHitLayout{ .Hit = *struck, .Entity = *entity, .Point = *point, .Normal = *normal,
-                                         .Up = member("up", DataFieldKind::Vector) };
-            return AbilityLocalType::Hit;
-        }
+            return HitLayoutOf(result) ? std::optional(AbilityLocalType::Hit) : std::nullopt;
         default: return std::nullopt;
         }
     }
@@ -761,7 +762,7 @@ namespace
                 if (const AuthoredQueryDefinition* query = Asked(declared.Operation, declared.Arguments, declared.Key,
                                                                  declared.Path, op.From))
                 {
-                    (void)LocalTypeFor(query->Result, &op.HitFields);
+                    op.HitFields = HitLayoutOf(query->Result).value_or(AbilityHitLayout{});
                     const AbilityLocalType* into = LocalType(declared.Local);
                     if (into != nullptr && !CanHoldAbilityAnswer(*into, query->Result))
                         Error("local_type", declared.Key, declared.Path,

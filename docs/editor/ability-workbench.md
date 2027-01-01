@@ -88,10 +88,14 @@ commit and of the cooldown. Two of one name have their keys beside them. Where
 none fits, a line under the field says what to add. An op's Add lists only the
 fields its kind has (`AbilityOpMembers`).
 
-Both ask the engine what fits, by the functions its compiler checks with
-(`abilities/AbilityValueShape.h`, `CanHoldAbilityAnswer`, `CanCommitPay`), and
-`AbilityOpValueTests` asks the compiler about every port, local and part, so
-nothing is offered that would not compile or left out that would. A condition has
+What a cue can be at, a set can write, a local can keep of an answer and a commit
+can pay is asked of the engine, by the functions its compiler checks with
+(`abilities/AbilityValueShape.h`, `CanHoldAbilityAnswer`, `CanCommitPay`). Which
+list a field's parts are in, and that `targets` takes a list of entities, a
+condition a hit and a tag parameter, is said in `kNamingFields`; a new field that
+names a part goes there. `AbilityOpValueTests` asks the compiler about every
+port, local and part, so nothing is offered that would not compile or left out
+that would. A condition has
 rows only for tags, a hit and the input, and an op's or a transition's guard has
 none (`docs/deferred.md`, "Rows for every condition of an ability").
 

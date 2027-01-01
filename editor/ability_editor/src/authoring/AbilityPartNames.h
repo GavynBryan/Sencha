@@ -19,11 +19,10 @@ struct AbilityPart
     const JsonValue* Written = nullptr;
 };
 
-// Those in `list` of an ability's `data` ("locals", "phases", "parameters", "costs"), in its order.
-[[nodiscard]] std::vector<AbilityPart> AbilityPartsIn(const JsonValue& data, std::string_view list);
-
-// What kind of op `op` is, a lease by the member that names it; none for one that says no kind there is.
-[[nodiscard]] std::optional<AbilityOpKind> AbilityOpKindOf(const JsonValue& op);
+// Those in `list` of an ability's `data` ("locals", "phases", "parameters", "costs"), in its order. `taken` is a name
+// something else offered beside them has.
+[[nodiscard]] std::vector<AbilityPart> AbilityPartsIn(const JsonValue& data, std::string_view list,
+                                                      std::string_view taken = {});
 
 // The type a local is declared with; none for one that says no type there is.
 [[nodiscard]] std::optional<AbilityLocalType> AbilityTypeOfLocal(const JsonValue& local);
