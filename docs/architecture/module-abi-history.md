@@ -5209,3 +5209,32 @@ guesses moves from `AbilityPresentationState` to `AbilityPredictedCues`, and is 
 
 Formats: the net protocol goes to 31 and the replication table hash moves, since the cue log is sent as one list of its
 entries. No save, scene or cooked format changes, and an ability's file as it was reads the same.
+
+## v304
+
+**A client's input runs on the tick it names.** `NetPeerCommandBuffer` is no longer a queue: `Take(tick)` replaces `Next`,
+`RanThrough` `ConsumedThrough`, and `LeastLead`, `FilledTicks` and `LateRecords` say how the input arrives. Its depth target,
+and `PeerCommandRuntime`'s, are gone, and so is `AckFor`. `NetClientClock` replaces `NetTickEstimator`: ticks are commanded one
+by one, and `Pace` keeps them early enough through `RuntimeFrameLoop::SetClockPace`. `HasJoined` replaces `HasEstimate`.
+`AuthorityTickOf` on a client is the newest authority tick it has heard of, without the flight time it used to add, so what
+animates of others starts with the snapshot that brought it. `ClientPrediction` counts the corrections over a centimetre and
+keeps the worst. `net.command_slack` is how many ticks early a client's input should come, at most eight. The network protocol
+is version 32. No save, scene or cooked format changes. A game that uses only `RegisterNetSystems` changes nothing.
+
+**A client's pawn reads this machine's devices.** Since 2026-09-06 it had no input source, so a client simulated its own pawn
+without its player's input. `SessionParticipantProjection` gives it one as the client takes control and takes it back
+(`ReleaseClientControl`). `AssignInputSource` and `ReleaseInputSource` (`input/InputActionSource.h`) are what does it, for
+participants too. A game that worked around it by adding an `InputActionSourceRef` to its pawn on a client can stop.
+
+## v305
+
+**What an ability's values are is said in one place.** `abilities/AbilityValueShape.h` is new: `AbilityPortShape` and
+`AbilityLocalShape` say what each port, local and field of a hit gives, `AbilityShapeField` and `AbilityLocalField` as a
+field, and `CanPlaceAbilityCue` and `CanSetAbilityLocal` what may be done with it. `CanHoldAbilityAnswer`
+(`abilities/AbilityDefinitionResolve.h`), `AbilityOpMembers` and `CanCommitPay` (`abilities/AbilityDefinitionData.h`) are
+new too. The compiler checks with them, and Kyusu offers by them.
+
+**A cue's `at` is a place.** It may now be a constant. A direction (`aim.direction`, a hit's `normal` or `up`) was taken for
+a point near the world's origin and is refused (`local_type`); a `vec3` local is taken whatever it holds.
+
+No save, wire, scene or cooked format changes. An ability's file reads the same but for such a cue.

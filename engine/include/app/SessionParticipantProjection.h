@@ -91,12 +91,16 @@ public:
     // everything the peer owned and closes its command source.
     SessionParticipantRetirement RetirePeer(World& world, PeerId peer);
 
-    // Query the replicated NetDrivenBy fact, then apply local presentation and
-    // prediction. Called after snapshot application, outside ECS queries.
+    // Query the replicated NetDrivenBy fact, then give what it names to this
+    // machine's devices, presentation and prediction. Called after snapshot
+    // application, outside ECS queries.
     void ReconcileClientControl(World& world, PeerId self,
                                 ClientPrediction& prediction);
+    // The session is over, and what this machine drove was the session's.
+    void ReleaseClientControl(World& world, ClientPrediction& prediction);
 
 private:
+    static void SetClientSubject(World& world, EntityId subject, ClientPrediction& prediction);
     SessionParticipantAdmission Admit(
         World& world, PeerId peer, ParticipantPresence presence,
         InputActionSourceId source, bool sessionActive);

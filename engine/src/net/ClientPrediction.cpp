@@ -110,6 +110,9 @@ void ClientPrediction::NoteReconcile(std::uint32_t ticksReplayed,
     ++Reconciled;
     LastReplayed = ticksReplayed;
     LastReset = resetMeters;
+    WorstReset = std::max(WorstReset, resetMeters);
+    if (resetMeters > kFeltResetMeters)
+        ++Felt;
     if (snapped)
         ++SnapCount;
 }
@@ -125,6 +128,8 @@ void ClientPrediction::Reset()
     std::fill(ShadowBytes.begin(), ShadowBytes.end(), std::byte{});
     Subject = EntityId{};
     LastReset = 0.0f;
+    WorstReset = 0.0f;
+    Felt = 0;
     LastReplayed = 0;
     Reconciled = 0;
     SnapCount = 0;
