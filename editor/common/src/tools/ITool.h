@@ -23,6 +23,14 @@
 struct EditorViewport;
 struct ToolContext;
 
+// What can be dragged on the selection while a tool is in hand.
+enum class ToolGizmo : std::uint8_t
+{
+    Transform,        // the gizmo of the transform mode there is
+    ComponentHandles, // only those a component puts on its entity
+    None,
+};
+
 struct ITool
 {
     virtual std::string_view GetId() const = 0;
@@ -68,11 +76,9 @@ struct ITool
     virtual InputConsumed OnHover(ToolContext& /*ctx*/, EditorViewport& /*viewport*/, Vec2d /*pos*/) { return InputConsumed::No; }
     virtual void OnHoverEnd(ToolContext& /*ctx*/) {}
 
-    // Whether the transform gizmo belongs on screen while this tool is active.
-    // A tool whose whole job is its own interaction -- a cut, a carve, a clip
-    // -- says no, and the gizmo neither draws nor takes a press until the tool
-    // goes; the session honours it, and nothing else learns which tool it was.
-    [[nodiscard]] virtual bool UsesTransformGizmo() const { return true; }
+    // A tool whose whole job is its own interaction (a cut, a carve, a clip) says none; the session
+    // honours it, and nothing else learns which tool it was.
+    [[nodiscard]] virtual ToolGizmo Gizmo() const { return ToolGizmo::Transform; }
 
     // What the tool can be set to -- a primitive, a mode, a count -- as
     // properties a surface presents however it likes, and setting one by key

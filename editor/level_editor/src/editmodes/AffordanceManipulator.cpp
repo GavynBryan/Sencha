@@ -3,6 +3,7 @@
 #include "AffordanceHandleMath.h"
 #include "EditorTheme.h"
 #include "authoring/EditorComponentAdapter.h"
+#include "editmodes/PointDrag.h"
 #include "handles/GizmoMath.h"
 #include "tools/ToolContext.h"
 #include "viewport/EditorViewport.h"
@@ -40,7 +41,7 @@ Vec3d UnitAxis(int axis)
 
 struct AffordanceHandle
 {
-    enum class Kind : uint8_t { Aabb, Rectangle } Shape = Kind::Aabb;
+    enum class Kind : uint8_t { Aabb, Rectangle, Point } Shape = Kind::Aabb;
     std::size_t Target = 0;
     int Axis = 0;
     bool Maximum = false;
@@ -48,6 +49,7 @@ struct AffordanceHandle
     Vec3d World;
     Vec3d WorldAxis;
     double AxisScale = 1.0;
+    float Pixels = kHandlePixels;
 };
 
 std::vector<AffordanceHandle> BuildHandles(const ViewportAffordanceOutput& output)
@@ -89,6 +91,14 @@ std::vector<AffordanceHandle> BuildHandles(const ViewportAffordanceOutput& outpu
                                     local, value.LocalToWorld.TransformPoint(local),
                                     vector * static_cast<float>(1.0 / scale), scale });
             }
+    }
+    for (std::size_t target = 0; target < output.Points.size(); ++target)
+    {
+        AffordanceHandle& handle = handles.emplace_back();
+        handle.Shape = AffordanceHandle::Kind::Point;
+        handle.Target = target;
+        handle.World = output.Points[target].World;
+        handle.Pixels = output.Points[target].Pixels;
     }
     return handles;
 }
@@ -228,7 +238,7 @@ void AffordanceManipulator::BuildVisual(const ManipulatorContext& context,
         const Vec4 color = static_cast<int>(i) + 1 == hoveredPart
             ? EditorTheme::Hover : EditorTheme::Handle;
         AppendCube(output, handles[i].World,
-                   projection.WorldSizeForPixels(handles[i].World, kHandlePixels) * 0.5f,
+                   projection.WorldSizeForPixels(handles[i].World, handles[i].Pixels) * 0.5f,
                    color);
     }
 }
@@ -264,7 +274,7 @@ int AffordanceManipulator::HitTest(const ManipulatorContext& context,
 
 std::unique_ptr<IInteraction> AffordanceManipulator::BeginDrag(
     int part, const ManipulatorContext& context, const EditorViewport&,
-    Vec2d, ModifierFlags) const
+    Vec2d screen, ModifierFlags modifiers) const
 {
     if (context.Affordances == nullptr || part <= 0)
         return nullptr;
@@ -280,6 +290,14 @@ std::unique_ptr<IInteraction> AffordanceManipulator::BeginDrag(
         auto transaction = target.BeginEdit ? target.BeginEdit() : nullptr;
         return transaction ? std::make_unique<AabbDrag>(
             std::move(target), handle, std::move(transaction)) : nullptr;
+    }
+    if (handle.Shape == AffordanceHandle::Kind::Point)
+    {
+        PointEditTarget target = affordances.Points[handle.Target];
+        auto transaction = target.BeginEdit ? target.BeginEdit() : nullptr;
+        return transaction ? std::make_unique<PointDrag>(std::move(target), std::move(transaction),
+                                                         PointerEvent{ .Position = screen, .Modifiers = modifiers })
+                           : nullptr;
     }
     RectEditTarget target = affordances.Rectangles[handle.Target];
     auto transaction = target.BeginEdit ? target.BeginEdit() : nullptr;

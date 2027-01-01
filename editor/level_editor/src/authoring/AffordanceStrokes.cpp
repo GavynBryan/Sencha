@@ -22,7 +22,7 @@ void AppendArrow(ViewportAffordanceOutput& output, Vec3d from, Vec3d to,
 {
     AppendLine(output, from, to, color, 2.0f);
     Vec3d direction = to - from;
-    if (direction.SqrMagnitude() <= 1.0e-8f)
+    if (direction.SqrMagnitude() <= 1.0e-8f || wingAxis.SqrMagnitude() <= 1.0e-8f)
         return;
     direction = direction.Normalized();
     const Vec3d base = to - direction * 0.28f;

@@ -9,6 +9,7 @@ class AffordanceManipulator final : public IManipulator
 {
 public:
     [[nodiscard]] TransformMode Mode() const override { return TransformMode::Resize; }
+    [[nodiscard]] bool IsOfComponents() const override { return true; }
     [[nodiscard]] bool AppliesTo(const ManipulatorContext& ctx,
                                  const EditorViewport& viewport) const override;
     void BuildVisual(const ManipulatorContext& ctx, const EditorViewport& viewport,

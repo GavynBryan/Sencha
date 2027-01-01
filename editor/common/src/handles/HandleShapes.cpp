@@ -29,7 +29,8 @@ template <typename Shape>
 concept HasKnob = requires(const Shape& shape, const PixelProjection& view) { shape.Knob(view); };
 
 template <typename Shape>
-concept MeasuresAnAngle = std::same_as<Shape, AngleFan> || std::same_as<Shape, TurnLimit>;
+concept MeasuresAnAngle = std::same_as<Shape, AngleFan> || std::same_as<Shape, TurnLimit>
+                       || std::same_as<Shape, TurnDial>;
 
 Vec3d AcrossTheView(const Vec3d& axis, const PixelProjection& view)
 {
@@ -204,6 +205,29 @@ std::optional<float> TurnLimit::ValueAt(const PixelProjection& view, Vec2d point
     const float outward = Side * ToDegrees(static_cast<float>(*radians));
     // The angle wraps to negative past half a turn: there the limit stays at its furthest.
     return Side * (outward < -90.0f ? 180.0f : std::max(0.0f, outward));
+}
+
+std::optional<Vec3d> TurnDial::Knob(const PixelProjection& view) const
+{
+    if (std::abs(Axis.Dot(view.Forward())) < kLeastTilt)
+        return std::nullopt; // on edge, a drag says nothing of a turn
+    const float radians = ToRadians(Value);
+    return Centre + (Zero * std::cos(radians) + Axis.Cross(Zero) * std::sin(radians)) * MetresOf(ReachDp, Centre, view);
+}
+
+void TurnDial::AppendStrokes(const PixelProjection& view, const Vec4& colour, std::vector<EditorLineSegment>& out) const
+{
+    if (const std::optional<Vec3d> knob = Knob(view))
+        out.push_back({ Centre, *knob, colour, kStrokePixels });
+}
+
+std::optional<float> TurnDial::ValueAt(const PixelProjection& view, Vec2d pointer) const
+{
+    const std::optional<double> radians =
+        GizmoMath::AngleOnPlane(view.RayThroughPixel(pointer), Centre, Axis, Zero, Axis.Cross(Zero));
+    if (!radians)
+        return std::nullopt;
+    return Value + std::remainder(ToDegrees(static_cast<float>(*radians)) - Value, 360.0f);
 }
 
 std::optional<Vec3d> AxisDistance::Knob(const PixelProjection& view) const

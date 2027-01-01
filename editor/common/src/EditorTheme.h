@@ -50,6 +50,7 @@ inline constexpr Vec4 CutterFill{ 0.62f, 0.30f, 0.85f, 0.10f };
 inline constexpr Vec4 CutterEdge{ 0.82f, 0.55f, 1.0f, 1.0f };
 // A collider's shape: solid green; a sensor's draws as a volume does.
 inline constexpr Vec4 ColliderEdge{ 0.35f, 0.9f, 0.45f, 1.0f };
+inline constexpr Vec4 SplineEdge{ 0.35f, 0.75f, 0.95f, 1.0f };
 inline constexpr Vec4 SolidWireframe{ 0.0f, 0.0f, 0.0f, 1.0f }; // face edges over solid body
 // Transition graph edges in the streaming preview: cyan lines between zone centers.
 inline constexpr Vec4 TransitionLine{ 0.25f, 0.75f, 0.95f, 1.0f };
@@ -115,6 +116,7 @@ inline constexpr Vec4 DialStop{ 0.55f, 0.62f, 0.7f, 1.0f };
 // An entity's marker in the views -- a light, a camera, an empty -- and how
 // near the pointer has to be to pick it.
 inline constexpr float MarkerPixels = 20.0f;
+inline constexpr float LinePickPixels = 7.0f; // how near the pointer picks a stroke
 // The active selection's mesh edges: a vivid blue authored above 1.0 so the bloom pass
 // (editor.bloom.*) extracts the bright excess into a glow. Exceeding 1.0 is intended
 // now: it renders into the RGBA16F viewport target, and only the > threshold part blooms

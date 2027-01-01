@@ -29,7 +29,49 @@ The pointer is good until that spline is set again or its entity goes. Ask each 
 `SetSpline` replaces the knots and makes the curve again. Writing the component's row does neither. Nothing sends a change to
 clients: a spline is the same everywhere because the level says it.
 
-In Kyusu a selected spline's rows list its points: each one's place, handles and roll, with verbs to add, move and remove them.
+Kyusu's Spline tool draws one and its points are dragged where they stand (`docs/editor/level-design.md`, "Splines"). Its rows list
+the same values, with verbs to add, move and remove points.
+
+## Following one
+
+A `SplineFollower` (`spline/SplineFollower.h`) moves its entity along a spline: a lift, a tram, a lamp on patrol. Give a
+platform a Collider and a **Kinematic** Rigid Body, and it carries who stands on it and pushes what it meets
+(`docs/physics/rigid-bodies.md`, "Kinematic bodies"). Nothing stops it.
+
+```json
+"SplineFollower": { "spline": "00000000000000a1", "speed": 3, "acceleration": 2, "at_end": "turn_back", "facing": "along" }
+```
+
+| Member | Meaning | Left out |
+|---|---|---|
+| `spline` | the entity whose spline it travels | it stays where it is |
+| `speed` | metres a second, whatever scale the spline's entity has | 2 |
+| `acceleration` | metres a second gained or lost each second; zero is at once | 3 |
+| `at_end` | `stop`, `turn_back`, or `start_again` from the other end. A closed spline is gone round whatever this says | `turn_back` |
+| `facing` | `own`, turned as it was placed, or `along`, its front the way the spline goes and banked with its roll | `own` |
+| `distance` | metres along the spline in the spline's own frame: where it starts, and then where it is | 0 |
+| `backwards` | goes towards the first point | no |
+| `moving` | off, it brakes and stands | yes |
+
+It brakes in time to stand still exactly at the end. Code may write any of these while it runs. A new `distance` moves it there in
+one tick, which flings its riders; set `PutOn` to zero as well and it is placed there. It is placed, not moved, when play starts,
+when it is given another spline or its spline is changed or placed elsewhere, and when it starts again from the other end. Who
+stood on it is left behind, so a spline that is set again every tick carries nobody. A follower that goes through a portal together
+with its spline is placed once more on the next tick.
+
+`SplineFollowSystem` moves it in the fixed step, before the physics step. A spline that moves takes it along, and one carried by
+another follower may be a tick late. One attached to the
+follower itself is not followed. While its spline is not loaded it stands still, and then goes on from the same distance. A save
+keeps its distance and its speed.
+
+One that brakes on its way down harder than gravity leaves its riders in the air. One that faces along a spline turns all at once
+at a sharp corner, which flings them: round the corner with the point's handles. Kyusu warns of that, and of a follower that would
+not move.
+
+**In a session** the host moves it and sends clients its pose, as it does a crate's (`docs/physics/rigid-bodies.md`, "Bodies on a
+client"). A client shows it a little behind the host. A client's own player on a moving one is corrected again and again and does not ride
+smoothly yet (`docs/deferred.md`, "A client's own player on moving ground"). A follower that is part of a prefab spawned during
+play moves on the host alone, since only a prefab's root can be sent: place it in the level, or make it the root.
 
 ## Where it is kept
 

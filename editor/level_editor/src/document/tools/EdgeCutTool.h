@@ -30,7 +30,7 @@ public:
     PropertyEditResult SetParameter(ToolContext& ctx, std::string_view key, std::string_view value) override;
     [[nodiscard]] std::string Hint(const ToolContext& ctx) const override;
     [[nodiscard]] Shortcut GetShortcut() const override;
-    [[nodiscard]] bool UsesTransformGizmo() const override { return false; }
+    [[nodiscard]] ToolGizmo Gizmo() const override { return ToolGizmo::None; }
 
     // Whole edge ring versus the single edge under the cursor. Tab toggles it,
     // and the toolbar and properties panel both drive it.

@@ -3,7 +3,7 @@
 
 #include "../physics/ClientScene.h"
 
-#include <app/SharedBodies.h>
+#include <app/SharedMotion.h>
 #include <core/config/EngineConfig.h>
 #include <net/ClientPrediction.h>
 #include <net/NetReplicationComponents.h>
@@ -15,6 +15,8 @@
 #include <net/ReplicationRuntime.h>
 #include <net/ReplicationSnapshot.h>
 #include <runtime/RuntimeFrameLoop.h>
+#include <spline/Spline.h>
+#include <spline/SplineFollowSystem.h>
 #include <world/scene/SceneInstance.h>
 
 #include <gtest/gtest.h>
@@ -48,6 +50,39 @@ struct Tables
     ReplicationLayout Layout;
 };
 
+// What the engine moves before its physics step, whichever machine it runs on.
+class SplineMover
+{
+public:
+    void Move(World& world, PhysicsContext& context, std::uint64_t tick)
+    {
+        FixedLogicContext logic{ .Config = Config,
+                                 .Runtime = Frames,
+                                 .Time = FixedSimTime{ .DeltaSeconds = kDt, .TickIndex = tick },
+                                 .Entities = world,
+                                 .Partitions = context.Partitions };
+        System.FixedLogic(logic);
+    }
+
+private:
+    EngineConfig Config;
+    RuntimeFrameLoop Frames;
+    SplineFollowSystem System;
+};
+
+class HostScene : public CarryScene
+{
+protected:
+    void BeforeStep(PhysicsContext& context) override
+    {
+        Splines.Move(Entities(), context, 0);
+        CarryScene::BeforeStep(context);
+    }
+
+private:
+    SplineMover Splines;
+};
+
 // Shows what arrived a little behind the host, as the engine does before its physics step.
 class WatchingClient : public ClientScene
 {
@@ -74,6 +109,7 @@ protected:
                                  .Time = FixedSimTime{ .DeltaSeconds = kDt, .TickIndex = Now },
                                  .Entities = Entities(),
                                  .Partitions = context.Partitions };
+        Splines.Move(Entities(), context, Now);
         ReplicationInterpolationSystem(Playback, Prediction, Clock).FixedLogic(logic);
         ClientScene::BeforeStep(context);
     }
@@ -81,6 +117,7 @@ protected:
 private:
     EngineConfig Config;
     RuntimeFrameLoop Frames;
+    SplineMover Splines;
 };
 
 // One level on two machines, 100 ms apart there and back.
@@ -161,9 +198,9 @@ struct Session
     }
 
     Tables Shared;
-    CarryScene Host;
+    HostScene Host;
     WatchingClient Client;
-    SharedBodies Bodies;
+    SharedMotion Bodies;
     ReplicationAuthorityIdentity HostIdentity;
     ReplicationChangeStore Changes;
     ReplicationPeerState Peer;
@@ -332,11 +369,13 @@ TEST(SharedBody, TheHostSharesWhatAClientCanKnow)
 {
     CarryScene scene;
     World& world = scene.Entities();
-    SharedBodies bodies;
+    SharedMotion bodies;
     Logger& log = scene.Logging.GetLogger("net");
     const auto isShared = [&](EntityId entity) { return world.HasComponent<NetReplicated>(entity); };
     const EntityId authored = scene.Crate(Vec3d(0.0f, 1.0f, 0.0f));
     const EntityId platform = scene.Solid(scene.At(Vec3d(4.0f, 1.0f, 0.0f)), Vec3d::One(), BodyMotion::Kinematic);
+    const EntityId follower = scene.Solid(scene.At(Vec3d(16.0f, 1.0f, 0.0f)), Vec3d::One(), BodyMotion::Kinematic);
+    world.AddComponent<SplineFollower>(follower, {});
     const EntityId debris = scene.Crate(Vec3d(12.0f, 1.0f, 0.0f));
     world.TryGet<RigidBody>(debris)->SimulatedBy = BodySimulator::EachMachine;
     const auto madeHere = [&] {
@@ -359,8 +398,38 @@ TEST(SharedBody, TheHostSharesWhatAClientCanKnow)
     EXPECT_FALSE(isShared(platform)) << "what moves it is not physics";
     EXPECT_FALSE(isShared(debris));
     EXPECT_TRUE(isShared(root));
+    EXPECT_TRUE(isShared(follower));
     EXPECT_EQ(world.TryGet<NetSpawnPrefab>(root)->Scene, prefab) << "a client makes the same one";
     EXPECT_FALSE(isShared(part));
     EXPECT_FALSE(isShared(fromCode));
     EXPECT_EQ(scene.Lines.Warnings().size(), 2u) << "each once";
+}
+
+// A client has the follower and its spline too, and does not move it: it shows the host's.
+TEST(SharedBody, APlatformOnASplineIsWhereTheHostHadItAndGoesAtItsSpeed)
+{
+    Session session;
+    const EntityId platform = session.InBoth([](CarryScene& scene) {
+        const EntityId track = scene.Entities().CreateEntity();
+        scene.Entities().AddComponent(track, LocalTransform{ Transform3f::Translation(Vec3d(0, 1, 0)) });
+        const SplineKnot knots[] = { {}, { .Position = Vec3d(0, 4, -8) } };
+        SetSpline(scene.Entities(), track, knots, false);
+        const EntityId made = scene.Solid(scene.At(Vec3d(9, 1, 0)), Vec3d(1.5f, 0.2f, 1.5f), BodyMotion::Kinematic);
+        scene.Entities().AddComponent(
+            made, SplineFollower{ .Spline = { .Entity = track, .Target = {} }, .Speed = 2.0f, .Acceleration = 2.0f });
+        return made;
+    });
+    session.Run(30);
+    float worst = 0.0f;
+    float fastest = 0.0f;
+    for (int tick = 0; tick < 900; ++tick)
+    {
+        session.Run(1);
+        worst = std::max(worst, session.Off(platform));
+        fastest = std::max(fastest, session.Client.VelocityOf(session.Counterpart[platform]).Magnitude());
+    }
+    EXPECT_LT(worst, 0.001f);
+    EXPECT_NEAR(fastest, 2.0f, 0.05f);
+    EXPECT_EQ(session.Client.Reader().TryGet<SplineFollower>(session.Counterpart[platform])->CurrentSpeed, 0.0f)
+        << "the client moved it itself";
 }

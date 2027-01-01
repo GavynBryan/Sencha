@@ -16,6 +16,19 @@ struct ProjectedPoint
     float Depth = 0.0f;
 };
 
+// The part of a line in the world that is in front of the eye.
+struct ProjectedSegment
+{
+    ProjectedPoint From;
+    ProjectedPoint To;
+    // How far along the whole line the two are, 0 to 1.
+    float FromShare = 0.0f;
+    float ToShare = 1.0f;
+
+    // How far along the whole line lies what is drawn `onScreen` of the way from one to the other.
+    [[nodiscard]] float ShareAt(float onScreen) const;
+};
+
 // World points to pixels and back, for one camera seen through one rectangle of the window.
 class PixelProjection
 {
@@ -25,6 +38,8 @@ public:
     [[nodiscard]] Ray3d RayThroughPixel(Vec2d pixel) const;
     // Empty for a point behind the eye.
     [[nodiscard]] std::optional<ProjectedPoint> WorldToPixel(const Vec3d& world) const;
+    // Empty for one wholly behind the eye.
+    [[nodiscard]] std::optional<ProjectedSegment> SegmentToPixels(const Vec3d& from, const Vec3d& to) const;
     // How long, at `at`, a line across the screen has to be to cover `pixels`.
     [[nodiscard]] float WorldSizeForPixels(const Vec3d& at, float pixels) const;
 
@@ -35,6 +50,9 @@ public:
     [[nodiscard]] const Vec3d& Forward() const { return ScreenForward; }
 
 private:
+    [[nodiscard]] Vec4 ClipOf(const Vec3d& world) const;
+    [[nodiscard]] ProjectedPoint PixelOf(const Vec4& clip) const;
+
     Rect2d PixelRegion;
     Mat4 ViewProjection;
     Mat4 InverseViewProjection;
