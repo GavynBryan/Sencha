@@ -1,6 +1,7 @@
 add_library(ability_authoring STATIC
     src/authoring/AbilityArguments.cpp
     src/authoring/AbilityChecks.cpp
+    src/authoring/AbilityDefinitionAuthoring.cpp
     src/authoring/AbilityDocumentEdits.cpp
     src/authoring/AbilityElements.cpp
     src/authoring/AbilityExplorers.cpp
