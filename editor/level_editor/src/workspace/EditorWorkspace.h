@@ -222,6 +222,8 @@ private:
     [[nodiscard]] std::vector<std::shared_ptr<const PendingEditHooks>> LivePendingEdits();
 
     [[nodiscard]] bool HasPendingEdit() const;
+    // Ends a drag, with what its tool was making, and any staged preview.
+    void CancelPreviews();
 
 public:
     void BeginInsetOnSelectedFaces(float distance);

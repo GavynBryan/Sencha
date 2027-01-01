@@ -3,13 +3,12 @@
 #include "document/EditorDocument.h"
 #include "document/EditorScene.h"
 #include "document/EntityReference.h"
+#include "document/PortalCrossing.h"
 #include "document/WorldDocument.h"
 
-#include <math/geometry/3d/ApertureFrame.h>
 #include <physics/AuthoredJoint.h>
 #include <physics/components/Collider.h>
 #include <physics/components/RigidBody.h>
-#include <zone/WorldConnectionComponents.h>
 
 #include <format>
 #include <string>
@@ -57,16 +56,8 @@ std::string ProblemOf(const PhysicsJoint& joint, const Transform3f& pose, const 
 // of another document are in another frame.
 bool ReachesThroughPortal(const EditorDocument& document, const Vec3d& from, const PlacedJointEnd& end)
 {
-    const World& world = document.GetRegistry().Components;
-    if (end.IsWorld() || end.Scene != &document.GetScene() || !world.IsRegistered<LinkAperture>())
-        return false;
-    bool crosses = false;
-    world.ForEachComponent<LinkAperture>([&](EntityId entity, const LinkAperture& aperture) {
-        const Transform3f* pose = document.GetScene().TryGetWorldTransform(entity);
-        crosses |= pose != nullptr && CheckApertureFrame(*pose, aperture.HalfExtents) == ApertureFrameFault::None
-            && CrossAperture(MakeApertureFrame(*pose, aperture.HalfExtents), from, end.Pose.Position).has_value();
-    });
-    return crosses;
+    return !end.IsWorld() && end.Scene == &document.GetScene()
+        && CrossesAny(PortalFramesOf(document), from, end.Pose.Position);
 }
 
 ContentRiskRecord JointWarning(const EditorScene& scene, EntityId joint, std::string_view rule, std::string message)

@@ -33,6 +33,7 @@ A tool with parameters raises a **tool card** from the station:
 | Edge cut | single / loop |
 | Entity | yaw, turn step, align to surface |
 | Chain | length, spacing, turn every other link, joint, lean (swing and twist only), grip, tie |
+| Spline | smooth, height, closed |
 
 The world-pinned Apply/Cancel buttons, the carve dial and the rise/segment
 handles stay in the world; the card mirrors them for typed entry.
@@ -489,11 +490,35 @@ each link. A smooth one is in `docs/deferred.md`.
 **A chain does not pass through a portal.** Validation warns at the joint a portal cuts, as it does
 for any joint.
 
+## Splines
+
+The Spline tool (L) draws a curve through points: a track for a platform, or a line to lay things along. What a spline is at run
+time is in `docs/gameplay/splines.md`.
+
+- **A click** begins one where nothing with a spline is selected, and then adds a point to it. Every click is one undo step.
+  **Smooth** bends the curve through each point as it is drawn. **Height** puts points that far above what is clicked.
+- **A click on its line**, clear of its points and handles, puts a point there and leaves the curve where it was.
+- **Enter** ends it, and the next click begins another. **Backspace** takes the last point away.
+
+Its points and handles are dragged with this tool or in Select's Resize mode. Each drag snaps as the grid does, is one undo step,
+and Escape puts it back.
+
+- A point moves over the view's grid at the height it has. **Shift** moves it off the grid: up and down in the perspective view.
+- A handle brings the one across from it along, so the curve has no corner. **Alt** moves it alone and makes one. A handle dropped
+  on its point is gone, and that side runs straight.
+- **Ctrl and a click** removes a point.
+- The knob standing on a point rolls the curve there, on past a whole turn. It shows
+  in a view that looks along the curve, while the points can be dragged. On one stretched more one way than
+  another it stands at the number of degrees, and the curve leans by more or less.
+
+The arrow halfway along says which way it goes. Click its line with Select to pick it; one with a single point shows an icon instead. A locked one is not drawn on or dragged. The sheet has the same values as numbers.
+A spline that passes through a portal is warned of, as what follows it does not.
+
 ## Workflows
 
 | Task | Pointer | Keys |
 | --- | --- | --- |
-| Switch tool | click station → wheel | Q (hold, release), V B C X K P H |
+| Switch tool | click station → wheel | Q (hold, release), V B C X K P H L |
 | Element mode | tool variant fan | 1–4, Shift+V |
 | Transform mode and space | readout popovers | Z (+ space fan), Shift+Q/W/E/R, Ctrl+G |
 | Grid | readout popover | `[` `]`, Shift+G, Alt+G |

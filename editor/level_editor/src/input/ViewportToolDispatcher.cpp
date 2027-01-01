@@ -83,7 +83,14 @@ void ViewportToolDispatcher::HoverAt(EditorViewport& viewport, Vec2d pos)
 {
     // Gizmo part highlight tracks the cursor regardless of the active tool
     // (the session hit-tests only the manipulator that would take the press).
-    Sessions.UpdateHover(viewport, pos);
+    if (Sessions.UpdateHover(viewport, pos))
+    {
+        // It would take the press, so nothing else says what a click does here.
+        Context.Overlay.Hover = {};
+        Context.Overlay.HoverBody = {};
+        Tools.HoverEnd();
+        return;
+    }
 
     // The active tool gets first crack at hover (the edge cut drives a live preview);
     // if it doesn't handle it, fall back to the element-mode selection glow.

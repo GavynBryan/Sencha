@@ -14,18 +14,6 @@ namespace
 constexpr std::uint32_t kStepsPerStretch = 32;
 constexpr float kShortestStretch = 1e-4f; // metres
 
-CubicBezier CurveBetween(const SplineKnot& from, const SplineKnot& to)
-{
-    const Vec3d third = (to.Position - from.Position) / 3.0f;
-    const auto handle = [](const Vec3d& given, const Vec3d& straight) {
-        return given.SqrMagnitude() > kShortestStretch * kShortestStretch ? given : straight;
-    };
-    return { .P0 = from.Position,
-             .P1 = from.Position + handle(from.Leave, third),
-             .P2 = to.Position + handle(to.Arrive, -third),
-             .P3 = to.Position };
-}
-
 bool HasLength(const CubicBezier& curve)
 {
     return std::max({ (curve.P1 - curve.P0).Magnitude(), (curve.P2 - curve.P0).Magnitude(),
@@ -143,6 +131,18 @@ Vec3d UpOfFirst(const Vec3d& direction)
 }
 } // namespace
 
+CubicBezier SplineStretch(const SplineKnot& from, const SplineKnot& to)
+{
+    const Vec3d third = (to.Position - from.Position) / 3.0f;
+    const auto handle = [](const Vec3d& given, const Vec3d& straight) {
+        return given.SqrMagnitude() > kShortestStretch * kShortestStretch ? given : straight;
+    };
+    return { .P0 = from.Position,
+             .P1 = from.Position + handle(from.Leave, third),
+             .P2 = to.Position + handle(to.Arrive, -third),
+             .P3 = to.Position };
+}
+
 bool IsWithinReach(const SplineKnot& knot)
 {
     const auto within = [](float value) { return std::abs(value) <= kSplineKnotReach; };
@@ -166,12 +166,16 @@ CubicSpline::CubicSpline(std::span<const SplineKnot> knots, bool closed)
             break;
         const SplineKnot& from = knots[knot];
         const SplineKnot& to = knots[isLast ? 0 : knot + 1];
-        const float roll = to.RollDegrees - from.RollDegrees;
-        if (const CubicBezier curve = CurveBetween(from, to); HasLength(curve))
+        if (const CubicBezier curve = SplineStretch(from, to); HasLength(curve))
             AddStretch(curve, ToRadians(from.RollDegrees),
-                       ToRadians(from.RollDegrees + (isLast ? std::remainder(roll, 360.0f) : roll)));
+                       ToRadians(SplineRollAtEnd(from, to, isLast)));
     }
     CarryUps();
+}
+
+float SplineRollAtEnd(const SplineKnot& from, const SplineKnot& to, bool joins)
+{
+    return joins ? from.RollDegrees + std::remainder(to.RollDegrees - from.RollDegrees, 360.0f) : to.RollDegrees;
 }
 
 double CubicSpline::DistanceOfKnot(std::size_t knot) const

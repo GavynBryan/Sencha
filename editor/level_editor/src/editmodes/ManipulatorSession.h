@@ -5,6 +5,7 @@
 #include "TransformSpace.h"
 
 #include "input/InputEvent.h"
+#include "tools/ITool.h"
 #include "viewport/ViewportId.h"
 
 #include <array>
@@ -46,7 +47,8 @@ public:
     // hit-testing the live mouse there compares mismatched spaces and never
     // hits. ClearHover drops the highlight when the cursor leaves the
     // viewports or a drag owns the pointer.
-    void UpdateHover(const EditorViewport& viewport, Vec2d pos);
+    // True when a part of it is.
+    bool UpdateHover(const EditorViewport& viewport, Vec2d pos);
     void ClearHover();
 
     // Visuals for every applicable manipulator (drawn by the overlay renderer).
@@ -62,6 +64,8 @@ public:
     // falls back to Move (there is always a working gizmo) without discarding the
     // user's chosen mode. UI highlights this, not ActiveMode.
     [[nodiscard]] TransformMode EffectiveMode() const;
+    // Whether the points and sides a component offers can be dragged now.
+    [[nodiscard]] bool OffersComponentHandles() const;
 
     // Called when the element kind changes: restores the gizmo last used in the
     // entered context (object vs element), so leaving Face mode does not carry the
@@ -74,12 +78,10 @@ public:
     void SetResizableQuery(std::function<bool()> query) { ResizableQuery = std::move(query); }
     void SetScaleAllowedQuery(std::function<bool()> query)
     { ScaleAllowedQuery = std::move(query); }
-    // Whether the gizmo belongs on screen at all: false while a tool that owns
-    // its own interaction is active (ITool::UsesTransformGizmo). Unset means
-    // always. Gates routing, hover and visuals alike, so the gizmo is
-    // wholly absent rather than drawn-but-inert or inert-but-drawn.
-    void SetGizmoQuery(std::function<bool()> query) { GizmoQuery = std::move(query); }
-    [[nodiscard]] bool GizmoApplies() const { return !GizmoQuery || GizmoQuery(); }
+    // What the tool in hand leaves to drag (ITool::Gizmo); unset, the transform gizmo. Gates routing,
+    // hover and visuals alike, so the gizmo is wholly absent rather than drawn-but-inert or
+    // inert-but-drawn.
+    void SetGizmoQuery(std::function<ToolGizmo()> query) { GizmoQuery = std::move(query); }
 
     // True once the pivot has been moved off the computed center (so "set origin to
     // pivot" has something to do).
@@ -121,6 +123,11 @@ public:
     }
 
 private:
+    [[nodiscard]] ToolGizmo Gizmo() const { return GizmoQuery ? GizmoQuery() : ToolGizmo::Transform; }
+    // Whether the tool, the mode and the selection let this one be drawn and dragged.
+    [[nodiscard]] bool IsOffered(const IManipulator& manipulator, const ManipulatorContext& context,
+                                 const EditorViewport& viewport) const;
+
     // The gizmo axes for the active TransformSpace (world axes for World, the
     // grid frame for Grid, the primary entity's rotated axes for Local; both
     // fall back to world when they cannot resolve).
@@ -139,7 +146,7 @@ private:
     std::vector<std::unique_ptr<IManipulator>> Manipulators;
     std::function<bool()> ResizableQuery;
     std::function<bool()> ScaleAllowedQuery;
-    std::function<bool()> GizmoQuery;
+    std::function<ToolGizmo()> GizmoQuery;
     TransformModeMemory Memory;
     TransformSpace Space = TransformSpace::Grid;
     bool GridOriginEditing = false;

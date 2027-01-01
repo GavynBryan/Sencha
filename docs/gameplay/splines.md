@@ -29,7 +29,8 @@ The pointer is good until that spline is set again or its entity goes. Ask each 
 `SetSpline` replaces the knots and makes the curve again. Writing the component's row does neither. Nothing sends a change to
 clients: a spline is the same everywhere because the level says it.
 
-In Kyusu a selected spline's rows list its points: each one's place, handles and roll, with verbs to add, move and remove them.
+Kyusu's Spline tool draws one and its points are dragged where they stand (`docs/editor/level-design.md`, "Splines"). Its rows list
+the same values, with verbs to add, move and remove points.
 
 ## Where it is kept
 

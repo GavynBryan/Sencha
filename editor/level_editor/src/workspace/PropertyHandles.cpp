@@ -5,6 +5,7 @@
 #include "authoring/JointEditorAdapter.h"
 #include "authoring/RuntimeFieldText.h"
 #include "document/DocumentSerialization.h"
+#include "editmodes/ManipulatorSession.h"
 #include "properties/PropertyEditSession.h"
 #include "workspace/EditorWorkspace.h"
 
@@ -196,7 +197,8 @@ std::vector<ValueHandle> PropertyHandles::Offered() const
         return handles;
     const EditorScene& scene = Workspace.World.FocusDocument().GetScene();
     const Transform3f* object = scene.TryGetWorldTransform(entity);
-    if (object == nullptr || !scene.IsEntityEffectivelyVisible(entity))
+    if (object == nullptr || !scene.IsEntityEffectivelyVisible(entity)
+        || scene.IsEntityEffectivelyLocked(entity))
         return handles;
     AppendFieldHandles(entity, *object, handles);
     AppendAdapterHandles(entity, *object, handles);
@@ -236,7 +238,9 @@ void PropertyHandles::AppendAdapterHandles(EntityId entity, const Transform3f& o
     EditorScene& scene = document.GetScene();
     const EditorComponentContext context{ .World = Workspace.World, .Document = document, .Scene = scene,
                                           .Commands = Workspace.Commands, .Entity = entity, .Transform = object,
-                                          .Selected = true };
+                                          .Selected = true,
+                                          .PointsInReach = Workspace.Interaction.Manipulators != nullptr
+                                              && Workspace.Interaction.Manipulators->OffersComponentHandles() };
     for (const EditorComponentAdapterRegistry::Entry& entry : Workspace.Affordances->Registry().Entries())
         if (entry.Serializer->HasComponent(entity, scene.GetRegistry()))
             for (ValueHandle& handle : entry.Adapter->Handles(context))
