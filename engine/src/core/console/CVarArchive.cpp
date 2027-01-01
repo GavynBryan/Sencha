@@ -1,11 +1,11 @@
 #include <core/console/CVarArchive.h>
 
+#include <core/config/AppConfig.h>
 #include <core/console/ConsoleRegistry.h>
 #include <core/io/FileBytes.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 #include <core/json/JsonValue.h>
-#include <core/text/Slug.h>
 
 #include <cstdint>
 #include <optional>
@@ -106,10 +106,9 @@ namespace
     }
 }
 
-std::filesystem::path CVarArchive::FileFor(const std::filesystem::path& root, std::string_view appName)
+std::filesystem::path CVarArchive::FileFor(const std::filesystem::path& root, const EngineAppConfig& app)
 {
-    const std::string slug = SlugOf(appName);
-    return root / (slug.empty() ? std::string("sencha-application") : slug) / "settings.json";
+    return root / ApplicationFolderName(app) / "settings.json";
 }
 
 CVarArchive::CVarArchive(std::filesystem::path file)

@@ -27,12 +27,11 @@ and the arena count as one consumer: the arena is the FPS with a session).
 
 `Engine::Run` (`engine/src/app/Engine.cpp`):
 
-1. `OnConfigure` -- the process's `EngineConfig`, including
-   `RuntimeConfig::ContentRoots` (default `assets`, beside the working
-   directory; `--content-root` overrides). **A game names itself here**
-   (`App.Name`): the name titles the window and is the namespace its saved
-   settings are filed under, so a game that ships should state one rather than
-   inherit the host's fallback. The templates do.
+1. `OnConfigure` -- the process's `EngineConfig`. Where its content is, where it may
+   write and whether anybody plays in it are the launch's ([launch.md](launch.md)).
+   **A game names itself here** (`App.Name`): the name titles the window, and the
+   folder its settings, saves and logs go in comes from it. A launch descriptor's
+   identity replaces it.
    Kyusu calls it too, on a config of its own, to learn the game's audio buses, so
    it may only set values in the config it is given.
 2. `OnRegisterComponents` -- the module's components, into the engine's schema:

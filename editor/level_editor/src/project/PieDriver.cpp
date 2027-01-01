@@ -44,21 +44,16 @@ bool PieDriver::CanLaunch(std::string& error)
         error = "a play session is already running";
         return false;
     }
-    // fork/exec cannot report a missing host binary or game module, only a child
-    // dead at exit 127. The module resolves as the child will, from the project.
+    // A child that finds one of them missing can only die with an exit code.
     std::error_code ec;
     if (const std::string app = ResolveHostAppPath(); !std::filesystem::exists(app, ec))
     {
         error = "the game host was not found at '" + app + "'; build the 'app' target";
         return false;
     }
-    const std::filesystem::path modulePath =
-        std::filesystem::path(Project_->GameModulePath).is_absolute()
-            ? std::filesystem::path(Project_->GameModulePath)
-            : std::filesystem::path(Project_->Directory) / Project_->GameModulePath;
-    if (!std::filesystem::exists(modulePath, ec))
+    if (const std::optional<std::string> missing = MissingToPlay(*Project_))
     {
-        error = "the game module was not found at '" + modulePath.generic_string() + "'; build it";
+        error = *missing;
         return false;
     }
     return true;
@@ -71,7 +66,7 @@ bool PieDriver::Launch(const PlayTarget& target, PlayTopology topology, std::str
     Logger& log = Engine_.Logging().GetLogger<PieDriver>();
     const std::string app = ResolveHostAppPath();
     std::vector<std::string> startupArgs = PlayArguments(target);
-    // First, so that what the level does as it starts is in it. A word after a command is that command's.
+    // The recording starts first, so it has what the level does as it starts. A word after a command is that command's.
     const FileSeries recordings{ .Directory = PlayRecordingFolder(Engine_.Config(), Project_->Name),
                                  .Name = SlugOf(PlayTargetLabel(target)),
                                  .Extension = std::string(kPlayRecordingExtension) };
@@ -79,7 +74,7 @@ bool PieDriver::Launch(const PlayTarget& target, PlayTopology topology, std::str
     if (recording)
         startupArgs.insert(startupArgs.begin(), { "+recording.start", recording->string() });
     const bool isHosted = topology == PlayTopology::Hosted;
-    if (!(isHosted ? LaunchHosted(app, startupArgs, error) : LaunchAlone(app, startupArgs, error)))
+    if (!(isHosted ? LaunchHosted(app, startupArgs, error) : Start(Pie, app, startupArgs, error)))
         return false;
     if (recording)
         DeleteOldestOf(recordings, *recording);
@@ -87,16 +82,16 @@ bool PieDriver::Launch(const PlayTarget& target, PlayTopology topology, std::str
     return true;
 }
 
-bool PieDriver::LaunchAlone(const std::string& app, const std::vector<std::string>& startupArgs, std::string& error)
+bool PieDriver::Start(PieSession& session, const std::string& app, const std::vector<std::string>& startupArgs,
+                      std::string& error)
 {
-    // CWD is the project directory: the game resolves its content roots
-    // ("assets", "assets/.cooked") relative to it, exactly as a shipped game.
-    std::string commandLine;
-    for (const std::string& arg : startupArgs)
-        commandLine += " " + arg;
-    Engine_.Logging().GetLogger<PieDriver>().Info("play: {} --game {}{} (cwd {})", app, Project_->GameModulePath,
-                                                  commandLine, Project_->Directory);
-    return Pie.Launch(app, Project_->GameModulePath, Project_->Directory, startupArgs, &error);
+    std::vector<std::string> arguments = ProjectLaunchFlags(*Project_);
+    arguments.insert(arguments.end(), startupArgs.begin(), startupArgs.end());
+    std::string commandLine = app;
+    for (const std::string& argument : arguments)
+        commandLine += " " + argument;
+    Engine_.Logging().GetLogger<PieDriver>().Info("play: {}", commandLine);
+    return session.Launch(app, arguments, &error);
 }
 
 std::optional<std::filesystem::path> PieDriver::NextRecording(const FileSeries& recordings)
@@ -123,7 +118,7 @@ bool PieDriver::LaunchHosted(const std::string& app, const std::vector<std::stri
     hostArgs.push_back("--headless");
     hostArgs.push_back("+host");
     hostArgs.push_back(port);
-    if (!HostPie.Launch(app, Project_->GameModulePath, Project_->Directory, hostArgs, &error))
+    if (!Start(HostPie, app, hostArgs, error))
     {
         error = "host " + error;
         return false;
@@ -133,7 +128,7 @@ bool PieDriver::LaunchHosted(const std::string& app, const std::vector<std::stri
     // authority when it is admitted, which is the same path a client run from
     // a bundle takes.
     const std::vector<std::string> clientArgs{ "+connect", "127.0.0.1:" + port };
-    if (!Pie.Launch(app, Project_->GameModulePath, Project_->Directory, clientArgs, &error))
+    if (!Start(Pie, app, clientArgs, error))
     {
         HostPie.Stop();
         error = "client " + error;
@@ -163,9 +158,7 @@ bool PieDriver::IsPlaying()
     if (std::optional<std::string> report = HostPie.TakeExitReport())
         log.Error("play: host " + *report);
 
-    // A hosted session whose authority died leaves a client connected to
-    // nothing; stopping the survivor keeps "playing" from meaning half a
-    // session.
+    // Closing the client's window ends a hosted session.
     if (hostRunning && !clientRunning)
         HostPie.Stop();
 

@@ -5233,3 +5233,13 @@ participants too. A game that worked around it by adding an `InputActionSourceRe
 `IsWithinReach` says whether a curve can be made through it. `TypedComponentSerializer` has `HoldsLists`. See `docs/gameplay/splines.md`.
 
 A scene can hold a "Spline". No existing save, wire, scene or cooked form changes.
+
+## v306
+
+A host is told what it runs (docs/gameplay/launch.md). `RunGameHost` and `ConfigureGameHost` take a
+`LaunchDescriptor`, and what the launch says comes after the game's `OnConfigure`: a game can no longer choose its
+content roots, or open a window in a headless process. `EngineRuntimeConfig::ContentRoots` is empty by default where it
+was `assets` in the working directory. `EngineAppConfig` gains `Id`, `Version` and `Build`, and `ApplicationFolderName`
+names the folder settings, saves and logs go in. An empty `EngineWindowConfig::Title`, now the default, takes the
+application's name. `CVarArchive::FileFor` and `DebugWindowFile` take the application instead of its name.
+`Application::Run` no longer takes a `beforeRun`. `app` needs `--game` and `--content-root`, or a `launch.json` beside it.

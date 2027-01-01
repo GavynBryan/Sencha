@@ -3,7 +3,6 @@
 #include "properties/SettingProperties.h"
 
 #include <charconv>
-#include <filesystem>
 #include <format>
 
 namespace
@@ -37,7 +36,8 @@ std::vector<PropertyNode> ProjectSettings::Nodes() const
         return nodes;
     nodes.push_back(TextProperty("name", "Name", Descriptor->Name));
     nodes.push_back(TextProperty("module", "Game module", Descriptor->GameModulePath,
-                                 "The built game library the editor loads for this project"));
+                                 "The built game library the editor loads and Play runs. An absolute path, or one relative to the "
+                                 "project"));
     PropertyNode roots = GroupProperty("roots", "Content roots");
     for (std::size_t i = 0; i < Descriptor->ContentRoots.size(); ++i)
     {
@@ -63,16 +63,12 @@ PropertyEditResult ProjectSettings::CommitEdit(std::string_view key, std::string
     if (key == "name")
         changed.Name = std::string(value);
     else if (key == "module")
-        changed.GameModulePath = std::string(value);
+        changed.GameModulePath = value.empty() ? std::string{} : changed.Resolved(value);
     else if (key == "root.add")
     {
         if (value.empty())
             return PropertyEditResult::Unchanged;
-        // Roots are absolute in memory; saving writes what it can relative.
-        std::filesystem::path root{ std::string(value) };
-        if (root.is_relative())
-            root = std::filesystem::path(changed.Directory) / root;
-        changed.ContentRoots.push_back(root.lexically_normal().string());
+        changed.ContentRoots.push_back(changed.Resolved(value));
     }
     else
         return PropertyEditResult::Gone;

@@ -106,7 +106,7 @@ file(GLOB_RECURSE PARTICIPANT_TEST_SOURCES CONFIGURE_DEPENDS
 )
 
 add_executable(core_tests ${CORE_TEST_SOURCES})
-target_link_libraries(core_tests PRIVATE sencha::cook app_host_arguments test_allocation_counter test_main)
+target_link_libraries(core_tests PRIVATE sencha::cook app_development_launch test_allocation_counter test_main)
 # A test decodes what the texture cook encoded.
 target_include_directories(core_tests SYSTEM PRIVATE
     $<TARGET_PROPERTY:sencha_cook_thirdparty,INTERFACE_INCLUDE_DIRECTORIES>)
@@ -393,14 +393,13 @@ if(RENDER_GOLDEN_TEST_SOURCES)
     target_link_libraries(render_golden_tests PRIVATE sencha_engine volk::volk test_main)
     target_include_directories(render_golden_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support)
     target_compile_definitions(render_golden_tests PRIVATE
-        # The bundled host, not the bare target: `app` discovers its game module
-        # as game<ext> beside itself, and only the bundle directory has one.
-        SENCHA_GOLDEN_APP="$<TARGET_FILE_DIR:render_host>/app"
+        SENCHA_GOLDEN_APP="$<TARGET_FILE:app>"
+        SENCHA_GOLDEN_MODULE="$<TARGET_FILE:render_host>"
         SENCHA_GOLDEN_CONTENT_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/content"
         SENCHA_GOLDEN_REFERENCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/render_golden/references"
         SENCHA_GOLDEN_COOK="$<TARGET_FILE:level_cook_tests>"
         SENCHA_GOLDEN_EDITOR="$<TARGET_FILE:kyusu>")
-    # The host, the default game module, and the cook have to exist before a
+    # The host, its game module, and the cook have to exist before a
     # scene renders; the test cooks its own fixtures.
     add_dependencies(render_golden_tests app render_host level_cook_tests kyusu)
     list(APPEND SENCHA_TEST_TARGETS render_golden_tests)

@@ -158,7 +158,7 @@ TEST(HostPosture, ANamedRootPersistsUnderTheGamesOwnName)
     ASSERT_EQ(RunOnce(game), 0);
 
     ASSERT_TRUE(game.SawSettingsStore);
-    EXPECT_EQ(game.SettingsFile, CVarArchive::FileFor(scratch.Dir / "saves", "Posture Test Game"));
+    EXPECT_EQ(game.SettingsFile, CVarArchive::FileFor(scratch.Dir / "saves", { .Name = "Posture Test Game" }));
     EXPECT_TRUE(std::filesystem::exists(game.SettingsFile))
         << "a changed Archive cvar is written where the host said, at shutdown";
     EXPECT_TRUE(scratch.ConfigIsEmpty()) << "and nowhere else";

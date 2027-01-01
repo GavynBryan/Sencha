@@ -166,7 +166,7 @@ jobs:
             cp -r "$dir" "$copy"
             cmake -S "$copy" -B "$copy/build" -DCMAKE_PREFIX_PATH="$sdk;${{ steps.sdl.outputs.prefix }}"
             cmake --build "$copy/build" --parallel 2
-            (cd "$copy" && "$sdk/bin/app" --game build/game.so --headless +set app.exit_after_frames 30)
+            "$sdk/bin/app" --game "$copy/build/game.so" --content-root "$copy/assets" --headless +set app.exit_after_frames 30
           done
 
   # The renderer has only ever been compiled by GCC on Linux. MSVC is a
