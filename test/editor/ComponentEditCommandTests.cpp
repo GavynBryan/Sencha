@@ -16,6 +16,7 @@
 #include "authoring/CharacterFactEditorAdapters.h"
 #include "authoring/SplineEditorAdapter.h"
 #include "authoring/SplineFollowerEditorAdapter.h"
+#include "authoring/SplineStopsEditorAdapter.h"
 #include "authoring/WorldDockEditorAdapter.h"
 #include "commands/CommandStack.h"
 #include "document/DocumentSerialization.h"
@@ -195,6 +196,7 @@ TEST_F(ComponentEditCommandTest, EveryVocabularyAdapterPairsWithItsSerializer)
     EXPECT_TRUE(adapters.Register(MakeImmersionEditorAdapter()));
     EXPECT_TRUE(adapters.Register(MakeSplineEditorAdapter()));
     EXPECT_TRUE(adapters.Register(MakeSplineFollowerEditorAdapter()));
+    EXPECT_TRUE(adapters.Register(MakeSplineStopsEditorAdapter()));
 
     for (const ComponentTypeId type : {
              ResolveComponentTypeId<GameplayTagContainer>(),

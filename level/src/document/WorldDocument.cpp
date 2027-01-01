@@ -3,6 +3,7 @@
 #include "JointAuthoring.h"
 #include "SplineAuthoring.h"
 #include "SplineFollowerAuthoring.h"
+#include "SplineStopsAuthoring.h"
 #include "cook/LinkCook.h"
 #include "ZoneBounds.h"
 #include "project/ProjectFiles.h"
@@ -1212,6 +1213,7 @@ void WorldDocument::RunValidation()
     ReportJointProblems(*this, ValidationRecords_);
     ReportSplineProblems(*this, ValidationRecords_);
     ReportSplineFollowerProblems(*this, ValidationRecords_);
+    ReportSplineStopProblems(*this, ValidationRecords_);
     if (WorldMode_)
         ValidateWorld(docks, links, apertures, collected);
 

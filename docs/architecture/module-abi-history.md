@@ -5237,4 +5237,8 @@ a spline, by `SplineFollowSystem` and the travel maths in `spline/SplineTravel.h
 `SharedMotion` (`app/SharedMotion.h`). A character stays on ground that rises as fast as it does, where one on a platform that
 climbed and tilted fell off.
 
-A scene can hold a "Spline" and a "SplineFollower". No existing save, wire, scene or cooked form changes.
+**They stop at named places.** The `SplineStops` component (`spline/SplineStops.h`, "sencha.spline_stops") is new, with the verbs
+`spline.go_to_stop`, `spline.start` and `spline.halt`, the event `spline.arrived` and the queries `spline.is_at_stop` and
+`spline.distance`. `CubicSpline` answers `DistanceNearest`. `SplineTravel::Speed` is signed in place of `Backwards`.
+
+A scene can hold a "Spline", a "SplineFollower" and "SplineStops". No existing save, wire, scene or cooked form changes.
