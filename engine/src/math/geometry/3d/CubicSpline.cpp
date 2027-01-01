@@ -196,6 +196,17 @@ float SplineRollAtEnd(const SplineKnot& from, const SplineKnot& to, bool joins)
     return joins ? from.RollDegrees + std::remainder(to.RollDegrees - from.RollDegrees, 360.0f) : to.RollDegrees;
 }
 
+float CubicSpline::LeastScaledBy(const Vec3d& scale) const
+{
+    float least = std::max({ std::abs(scale.X), std::abs(scale.Y), std::abs(scale.Z) });
+    for (const Station& station : Stations)
+    {
+        const Vec3d way = DirectionAt(Stretches[station.Stretch].Curve, station.T);
+        least = std::min(least, Vec3d(way.X * scale.X, way.Y * scale.Y, way.Z * scale.Z).Magnitude());
+    }
+    return least;
+}
+
 double CubicSpline::DistanceNearest(const Vec3d& place) const
 {
     constexpr float kNearer = 1e-4f; // metres; less is the same, and the first is kept

@@ -69,6 +69,14 @@ TEST_F(SplineStopsAuthoringTest, EachOneAddedStandsInTheLongestWayLeftAndCanBeUn
     EXPECT_EQ(Stops().size(), 2u);
 }
 
+TEST_F(SplineStopsAuthoringTest, RoundAClosedSplineTheLongestWayMayGoPastItsFirstPoint)
+{
+    SetSpline(Entities(), Track, std::vector<SplineKnot>{ {}, { .Position = Vec3d(0, 0, -8) } }, true);
+    SetSplineStops(Entities(), Track, SplineStopList{ { .Key = "far", .Position = Vec3d(0, 0, -8) } });
+    Add();
+    EXPECT_NEAR(Stops()[1].Position.Z, 0.0f, 1e-3f);
+}
+
 TEST_F(SplineStopsAuthoringTest, NameWaitAndPlaceAreSetAndWhatNoStopCanHaveIsRefused)
 {
     Add();
@@ -113,15 +121,18 @@ TEST_F(SplineStopsAuthoringTest, ADraggedStopSlidesAlongTheSplineAndAClickLeaves
     EXPECT_TRUE(Stops().empty());
 }
 
-TEST_F(SplineStopsAuthoringTest, StopsOnNoSplineAreSaid)
+TEST_F(SplineStopsAuthoringTest, StopsOnNoSplineOrInOnePlaceAreSaid)
 {
-    const auto isSaid = [&] {
+    const auto isSaid = [&](std::string_view rule = "spline_stops.no_spline") {
         Workspace.World.Revalidate();
         return std::ranges::any_of(Workspace.World.ValidationRecords(),
-                                   [](const ContentRiskRecord& record) { return record.RuleId == "spline_stops.no_spline"; });
+                                   [&](const ContentRiskRecord& record) { return record.RuleId == rule; });
     };
     EXPECT_FALSE(isSaid());
     Add();
+    EXPECT_FALSE(isSaid("spline_stops.one_place"));
+    SetSplineStops(Entities(), Track, SplineStopList{ { .Key = "a", .Position = Vec3d(0, 0, 3) }, { .Key = "b", .Position = Vec3d(0, 0, 9) } });
+    EXPECT_TRUE(isSaid("spline_stops.one_place")) << "both past the same end";
     Entities().RemoveComponent<Spline>(Track);
     EXPECT_TRUE(isSaid());
     EXPECT_TRUE(Shown().Points.empty());

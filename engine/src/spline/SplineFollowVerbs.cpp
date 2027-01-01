@@ -8,8 +8,9 @@ const SplineFollower* SplineFollowOperations::Travelling(EntityId entity) const
 {
     const World& reader = *Entities;
     const SplineFollower* follower = reader.TryGetIfRegistered<SplineFollower>(entity);
-    const CubicSpline* curve = follower != nullptr ? SplineCurveOf(reader, ResolvePersistableRef(reader, follower->Spline)) : nullptr;
-    return curve != nullptr && curve->Length() > 0.0 ? follower : nullptr;
+    const bool canTravel =
+        follower != nullptr && SplineRouteOf(*Entities, ResolvePersistableRef(reader, follower->Spline), follower->AtEnd).has_value();
+    return canTravel ? follower : nullptr;
 }
 
 VerbRefusal<SplineFollowRefusal> SplineFollowOperations::GoToStop(EntityId entity, std::string_view stop)
@@ -54,11 +55,7 @@ std::optional<bool> SplineFollowOperations::IsAtStop(EntityId entity, std::strin
     const std::optional<std::size_t> stop = FindSplineStop(SplineStopsOf(*Entities, spline), name);
     if (!stop || follower->CurrentSpeed != 0.0f)
         return false;
-    const CubicSpline& curve = *SplineCurveOf(*Entities, spline);
-    const SplineRoute route{ .Length = curve.Length(),
-                             .Closed = curve.IsClosed(),
-                             .Stops = SplineStopStoreOf(*Entities).PlacesOf(*Entities, spline) };
-    return IsAt(route, follower->Distance, *stop);
+    return IsAt(*SplineRouteOf(*Entities, spline, follower->AtEnd), follower->Distance, *stop);
 }
 
 std::optional<double> SplineFollowOperations::Distance(EntityId entity) const

@@ -36,10 +36,19 @@ constexpr float kNewStopWait = 2.0f; // seconds
 
 double MiddleOfLongestWay(const SplineStopList& stops, const CubicSpline& curve)
 {
-    std::vector<double> marks{ 0.0, curve.Length() };
+    std::vector<double> marks;
     for (const SplineStop& stop : stops)
         marks.push_back(curve.DistanceNearest(stop.Position));
     std::ranges::sort(marks);
+    if (!curve.IsClosed())
+    {
+        marks.insert(marks.begin(), 0.0);
+        marks.push_back(curve.Length());
+    }
+    else if (!marks.empty())
+        marks.push_back(marks.front() + curve.Length()); // round to the first again
+    else
+        return 0.0;
     std::size_t longest = 1;
     for (std::size_t i = 2; i < marks.size(); ++i)
         if (marks[i] - marks[i - 1] > marks[longest] - marks[longest - 1])

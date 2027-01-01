@@ -57,6 +57,9 @@ public:
     // Where it passes nearest `place`, the first such where it does so twice. Every station is looked at.
     [[nodiscard]] double DistanceNearest(const Vec3d& place) const;
 
+    // The shortest a metre of it becomes anywhere under `scale`, which is along the curve's own axes.
+    [[nodiscard]] float LeastScaledBy(const Vec3d& scale) const;
+
     [[nodiscard]] std::size_t KnotCount() const { return KnotDistances.size(); }
     [[nodiscard]] double DistanceOfKnot(std::size_t knot) const;
 

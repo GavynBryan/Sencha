@@ -101,7 +101,11 @@ What a switch, a response or a graph says to a follower, and hears from it:
 A lift that waits to be called has `moving` off. Called back on its way, it brakes, turns and comes back. Sent where it stands
 already, it arrives at once, so a graph that waits for it does not wait for ever. One that comes upon a stop too fast to brake for it
 (it was started just before, or the stop was moved) passes it by; one sent there turns back for it, or goes once more round. If the
-stop it was sent to is gone, it brakes and waits for a stop of that name.
+stop it was sent to is gone, it brakes and waits for a stop of that name. Two stops at one place are one to whoever waits there, and
+Kyusu warns of them.
+
+On a spline scaled more one way than another, a follower counts on the shortest its metres are anywhere. It never comes upon a stop
+too fast, and brakes more gently where they are longer.
 
 `TravelRoute` and `TravelToStop` (`spline/SplineJourney.h`) decide all of this from plain values. Where a stop is along the curve is
 looked up again only once either changes (`SplineStopStore::PlacesOf`), and a follower looks at each stop of its spline every tick.

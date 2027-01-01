@@ -68,14 +68,22 @@ void Put(World& world, EntityId entity, const Vec3d& position, const std::option
         RequestTransformHistorySnap(world, entity);
 }
 
-// Speeds are in the curve's own metres, which are `stretched` of the world's.
-SplineJourneyStep Travel(const SplineFollower& follower, const SplineRoute& route, std::span<const SplineStop> stops,
-                         float stretched, double seconds)
+// How long a metre of the curve is in the world: where the follower is, and where that is least.
+struct CurveMetre
 {
-    const SplineJourney from{ .Travel = { .Distance = follower.Distance, .Speed = follower.CurrentSpeed / stretched },
+    float Here = 1.0f;
+    float Least = 1.0f;
+};
+
+SplineJourneyStep Travel(const SplineFollower& follower, const SplineRoute& route, std::span<const SplineStop> stops,
+                         const CurveMetre& metre, double seconds)
+{
+    const SplineJourney from{ .Travel = { .Distance = follower.Distance, .Speed = follower.CurrentSpeed / metre.Here },
                               .Backwards = follower.Backwards,
                               .WaitLeft = follower.WaitLeft };
-    SplinePace pace{ .Speed = follower.Speed / stretched, .Acceleration = follower.Acceleration / stretched };
+    SplinePace pace{ .Speed = follower.Speed / metre.Here,
+                     .Acceleration = follower.Acceleration / metre.Here,
+                     .Braking = follower.Acceleration / metre.Here * (metre.Least / metre.Here) };
     const bool isSent = !follower.GoingTo.Empty();
     const std::optional<std::size_t> stop = isSent ? FindSplineStop(stops, follower.GoingTo.View()) : std::nullopt;
     if (stop && pace.Speed > 0.0f)
@@ -115,23 +123,22 @@ std::optional<SplineArrived> Follow(World& world, EntityId entity, double second
     }
 
     const Transform3f toWorld = ComposeWorldTransform(world, spline);
-    const std::uint64_t revision = world.GetResource<SplineStore>().RevisionOf(spline);
+    SplineStore& splines = world.GetResource<SplineStore>();
+    const std::uint64_t revision = splines.RevisionOf(spline);
     const bool isFirst = follower.PutOn == 0;
     bool isPlaced = follower.PutOn != revision;
     follower.PutOn = revision;
     follower.Distance = DistanceOn(*curve, follower.Distance);
     const float stretched = StretchAt(toWorld, *curve, follower.Distance);
+    const std::optional<SplineRoute> route = SplineRouteOf(world, spline, follower.AtEnd);
     std::optional<SplineArrived> arrived;
-    if (stretched <= kFlat || curve->Length() <= 0.0)
+    if (stretched <= kFlat || !route)
         follower.CurrentSpeed = 0.0f;
     else if (!isFirst)
     {
         const std::span<const SplineStop> stops = SplineStopsOf(world, spline);
-        const SplineRoute route{ .Length = curve->Length(),
-                                 .Closed = curve->IsClosed(),
-                                 .AtEnd = follower.AtEnd,
-                                 .Stops = SplineStopStoreOf(world).PlacesOf(world, spline) };
-        const SplineJourneyStep step = Travel(follower, route, stops, stretched, seconds);
+        const CurveMetre metre{ .Here = stretched, .Least = std::min(splines.LeastScaledBy(spline, toWorld.Scale), stretched) };
+        const SplineJourneyStep step = Travel(follower, *route, stops, metre, seconds);
         Keep(follower, step, stretched);
         isPlaced = isPlaced || step.Jumped;
         if (step.Arrived)

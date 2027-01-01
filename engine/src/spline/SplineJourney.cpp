@@ -1,5 +1,7 @@
 #include <spline/SplineJourney.h>
 
+#include <spline/Spline.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -11,6 +13,7 @@ struct Halt
 {
     double Ahead = 0.0;              // metres, the way it is to go
     std::optional<std::size_t> Stop; // none is an end
+    bool Jumps = false;              // it is past the end of a curve that starts again
 };
 
 bool GoesRound(const SplineRoute& route) { return route.Closed || route.AtEnd == SplineEnd::StartAgain; }
@@ -25,22 +28,29 @@ std::optional<std::size_t> StopAt(const SplineRoute& route, double distance)
     return std::nullopt;
 }
 
-// How far on `stop` is for one that goes round, all the way for one it stands at.
-double AheadRound(const SplineRoute& route, const SplineJourney& from, std::size_t stop)
+// `stop` for one that goes round, all the way for one it stands at. The two ends of a curve that starts again are two places.
+Halt HaltRound(const SplineRoute& route, const SplineJourney& from, std::size_t stop)
 {
-    const double ahead = Wrapped((route.Stops[stop].Distance - from.Travel.Distance) * (from.Backwards ? -1.0 : 1.0), route.Length);
-    const bool stands = from.Travel.Speed == 0.0f && IsAt(route, from.Travel.Distance, stop);
-    return stands && ahead <= kAtStop ? ahead + route.Length : ahead;
+    const double ahead = (route.Stops[stop].Distance - from.Travel.Distance) * (from.Backwards ? -1.0 : 1.0);
+    const double round = ahead < 0.0 ? ahead + route.Length : ahead;
+    const bool stands = from.Travel.Speed == 0.0f && round <= kAtStop && IsAt(route, from.Travel.Distance, stop);
+    return { .Ahead = stands ? round + route.Length : round, .Stop = stop, .Jumps = !route.Closed && (ahead < 0.0 || stands) };
 }
 
-// How far on `stop` is, or none where it is behind or the journey stands at it.
-std::optional<double> AheadOf(const SplineRoute& route, const SplineJourney& from, std::size_t stop)
+// None where `stop` is behind or the journey stands at it.
+std::optional<Halt> HaltAt(const SplineRoute& route, const SplineJourney& from, std::size_t stop)
 {
     if (GoesRound(route))
-        return AheadRound(route, from, stop);
+        return HaltRound(route, from, stop);
     const double ahead = (route.Stops[stop].Distance - from.Travel.Distance) * (from.Backwards ? -1.0 : 1.0);
     const bool stands = from.Travel.Speed == 0.0f && IsAt(route, from.Travel.Distance, stop);
-    return ahead < 0.0 || stands ? std::nullopt : std::optional(ahead);
+    return ahead < 0.0 || stands ? std::nullopt : std::optional(Halt{ .Ahead = ahead, .Stop = stop });
+}
+
+// One at the far end comes before one the jump from there leads to.
+bool IsSooner(const Halt& one, const Halt& other)
+{
+    return std::abs(one.Ahead - other.Ahead) <= kAtStop && one.Jumps != other.Jumps ? other.Jumps : one.Ahead < other.Ahead;
 }
 
 // The first place it is to stand still at. A stop it came upon too fast is passed by.
@@ -51,9 +61,9 @@ std::optional<Halt> NextHalt(const SplineRoute& route, const SplineJourney& from
         next = Halt{ .Ahead = std::abs((from.Backwards ? 0.0 : route.Length) - from.Travel.Distance), .Stop = std::nullopt };
     for (std::size_t stop = 0; stop < route.Stops.size(); ++stop)
     {
-        const std::optional<double> ahead = route.Stops[stop].Wait > 0.0f ? AheadOf(route, from, stop) : std::nullopt;
-        if (ahead && (!next || *ahead < next->Ahead) && CanStopWithin(from.Travel, pace, *ahead))
-            next = Halt{ .Ahead = *ahead, .Stop = stop };
+        const std::optional<Halt> halt = route.Stops[stop].Wait > 0.0f ? HaltAt(route, from, stop) : std::nullopt;
+        if (halt && (!next || IsSooner(*halt, *next)) && CanStopWithin(from.Travel, pace, halt->Ahead))
+            next = halt;
     }
     return next;
 }
@@ -81,14 +91,24 @@ SplineJourneyStep GoTo(const SplineRoute& route, SplineJourney from, const Splin
     from.Travel = TravelTowards(from.Travel, pace, place, seconds);
     if (from.Travel != SplineTravel{ .Distance = place })
         return OnCurve(route, from);
-    // A stop's own distance, however far round it came. On a curve that starts again that can be the other end of it.
+    // A stop's own distance, however far round it came.
     const std::optional<std::size_t> stop = halt.Stop ? halt.Stop : StopAt(route, place);
     if (halt.Stop)
         from.Travel.Distance = route.Stops[*halt.Stop].Distance;
-    const bool jumped = !route.Closed && std::abs(from.Travel.Distance - place) > route.Length * 0.5;
-    return { .Now = from, .Jumped = jumped, .Arrived = true, .Stop = stop };
+    return { .Now = from, .Jumped = halt.Jumps, .Arrived = true, .Stop = stop };
 }
 } // namespace
+
+std::optional<SplineRoute> SplineRouteOf(World& world, EntityId spline, SplineEnd atEnd)
+{
+    const CubicSpline* curve = SplineCurveOf(world, spline);
+    if (curve == nullptr || curve->Length() <= 2.0 * kAtStop)
+        return std::nullopt;
+    return SplineRoute{ .Length = curve->Length(),
+                        .Closed = curve->IsClosed(),
+                        .AtEnd = atEnd,
+                        .Stops = SplineStopStoreOf(world).PlacesOf(world, spline) };
+}
 
 bool IsAt(const SplineRoute& route, double distance, std::size_t stop)
 {
@@ -139,8 +159,9 @@ SplineJourneyStep TravelToStop(const SplineRoute& route, const SplineJourney& fr
         now.Backwards = place < now.Travel.Distance;
         return GoTo(route, now, pace, { .Ahead = std::abs(place - now.Travel.Distance), .Stop = stop }, seconds);
     }
-    const double ahead = AheadRound(route, now, stop);
+    Halt halt = HaltRound(route, now, stop);
     // Too near to brake for, it is reached the next time round.
-    return GoTo(route, now, pace, { .Ahead = CanStopWithin(now.Travel, pace, ahead) ? ahead : ahead + route.Length, .Stop = stop },
-                seconds);
+    if (!CanStopWithin(now.Travel, pace, halt.Ahead))
+        halt.Ahead += route.Length;
+    return GoTo(route, now, pace, halt, seconds);
 }

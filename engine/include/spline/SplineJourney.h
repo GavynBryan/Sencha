@@ -16,6 +16,9 @@ struct SplineRoute
     std::span<const SplineStopPlace> Stops;
 };
 
+// None where there is no spline or next to no way along it. Good until the spline or its stops are set again.
+[[nodiscard]] std::optional<SplineRoute> SplineRouteOf(World& world, EntityId spline, SplineEnd atEnd);
+
 struct SplineJourney
 {
     SplineTravel Travel;

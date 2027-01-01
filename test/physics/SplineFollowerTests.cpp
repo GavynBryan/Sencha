@@ -407,3 +407,28 @@ TEST(SplineFollower, WhereItCannotGoIsRefusedAndAStopTakenAwayOnTheWayHaltsIt)
     ride.Run(600);
     EXPECT_NEAR(ride.Of(platform).Distance, 3.0, 1e-4) << "once it is there again, wherever it now is";
 }
+
+// A curve three times as long one way as the other, with a corner between: what is left to brake on changes at once there.
+TEST(SplineFollower, OnAnUnevenlyScaledSplineItBrakesForAStopJustPastACorner)
+{
+    for (const double past : { 0.3, 0.4, 1.5 })
+        for (const float speed : { 2.0f, 4.0f })
+        {
+            SCOPED_TRACE(testing::Message() << past << " m past at " << speed);
+            TrackRide ride;
+            const std::vector<SplineKnot> bent{ {}, { .Position = Vec3d(0, 0, -10) }, { .Position = Vec3d(10, 0, -10) } };
+            const EntityId track = ride.Track(bent, true, Transform3f(Vec3d::Zero(), Quatf::Identity(), Vec3d(1, 1, 3)));
+            SetSplineStops(ride.Entities, track, std::vector<SplineStop>{ { .Key = "here", .Position = Vec3d(static_cast<float>(past), 0, -10) } });
+            const EntityId platform = ride.Follow(track, { .Speed = speed, .Moving = false });
+            SplineFollowOperations following(ride.Entities);
+            EXPECT_TRUE(following.GoToStop(platform, "here").Answer().Accepted());
+            float before = 0.0f;
+            for (int tick = 0; tick < 60 * 40; ++tick)
+            {
+                ride.Tick();
+                ASSERT_LE(std::abs(ride.Of(platform).CurrentSpeed - before), 3.0f / 60.0f * 2.0f + 1e-3f) << "tick " << tick;
+                before = ride.Of(platform).CurrentSpeed;
+            }
+            EXPECT_EQ(following.IsAtStop(platform, "here"), true);
+        }
+}

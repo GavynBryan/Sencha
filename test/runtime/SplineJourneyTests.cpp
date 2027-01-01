@@ -11,7 +11,7 @@
 namespace
 {
 constexpr double kTick = 1.0 / 60.0;
-constexpr SplinePace kPace{ .Speed = 2.0f, .Acceleration = 3.0f };
+constexpr SplinePace kPace{ .Speed = 2.0f, .Acceleration = 3.0f, .Braking = 3.0f };
 
 struct Trip
 {
@@ -101,12 +101,18 @@ TEST(SplineJourney, RoundAClosedCurveEachStopIsReachedOnceEachTime)
         }
 }
 
-TEST(SplineJourney, StartingAgainItWaitsAtBothEndsOfTheCurve)
+TEST(SplineJourney, StartingAgainItTravelsFromEndToEndAndWaitsAtBoth)
 {
-    Trip trip(6.0, { { .Distance = 0.0, .Wait = 0.5f }, { .Distance = 6.0, .Wait = 0.5f } }, SplineEnd::StartAgain);
-    trip.Run(20.0);
-    EXPECT_EQ(trip.Places.substr(0, 4), "baba");
-    EXPECT_GE(trip.Jumps, 2);
+    for (const bool backwards : { false, true })
+    {
+        Trip trip(6.0, { { .Distance = 0.0, .Wait = 0.5f }, { .Distance = 6.0, .Wait = 0.5f } }, SplineEnd::StartAgain);
+        trip.Now = { .Travel = { .Distance = backwards ? 6.0 : 0.0 }, .Backwards = backwards };
+        trip.Run(3.0);
+        EXPECT_EQ(trip.Places, "");
+        trip.Run(17.0);
+        EXPECT_EQ(trip.Places, backwards ? "abababab" : "babababa") << "3.7 s on the way and a second of waiting";
+        EXPECT_EQ(trip.Jumps, 4);
+    }
 
     Trip through(6.0, { { .Distance = 1.0, .Wait = 0.5f } }, SplineEnd::StartAgain);
     through.Now.Travel.Distance = 2.0;
@@ -143,7 +149,7 @@ TEST(SplineJourney, StandingStillItNeitherWaitsNorArrives)
 {
     Trip trip(10.0, { { .Distance = 0.0, .Wait = 1.0f } });
     trip.Now.WaitLeft = 1.0f;
-    trip.Run(3.0, { .Speed = 0.0f, .Acceleration = 3.0f });
+    trip.Run(3.0, { .Speed = 0.0f, .Acceleration = 3.0f, .Braking = 3.0f });
     EXPECT_EQ(trip.Places, "");
     EXPECT_EQ(trip.Now.WaitLeft, 1.0f);
     EXPECT_EQ(trip.Now.Travel, SplineTravel{});

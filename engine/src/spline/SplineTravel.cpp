@@ -27,11 +27,10 @@ double FastestThatStops(double ahead, double braking, double seconds)
 
 bool CanStopWithin(const SplineTravel& from, const SplinePace& pace, double metres)
 {
-    constexpr double kHarder = 1.25; // as where a stretched spline brakes it slower than it was to
-    constexpr double kRounding = 1e-3; // metres
-    const double braking = AtLeastNothing(pace.Acceleration);
+    constexpr double kRounding = 1e-3; // metres, and of the whole
+    const double braking = AtLeastNothing(pace.Braking);
     const double speed = Numbered(from.Speed);
-    return braking == 0.0 || speed * speed / (2.0 * braking) <= metres * kHarder + kRounding;
+    return braking == 0.0 || speed * speed / (2.0 * braking) <= metres * (1.0 + kRounding) + kRounding;
 }
 
 SplineTravel TravelTowards(const SplineTravel& from, const SplinePace& pace, double stop, double seconds)
@@ -44,7 +43,7 @@ SplineTravel TravelTowards(const SplineTravel& from, const SplinePace& pace, dou
     const bool overshoots = had > 0.0 && !CanStopWithin(from, pace, ahead);
     const double speed = overshoots ? Approach(had, 0.0, acceleration, seconds)
                                     : std::min(Approach(had, AtLeastNothing(pace.Speed), acceleration, seconds),
-                                               FastestThatStops(ahead, acceleration, seconds));
+                                               FastestThatStops(ahead, AtLeastNothing(pace.Braking), seconds));
     if (!overshoots && speed >= 0.0 && ahead - speed * seconds <= kThere)
         return { .Distance = stop, .Speed = 0.0f };
     return { .Distance = from.Distance + speed * towards * seconds, .Speed = static_cast<float>(speed * towards) };
