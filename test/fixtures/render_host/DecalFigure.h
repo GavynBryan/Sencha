@@ -17,6 +17,8 @@ struct DecalFigure
     std::string Name;
     bool Placed = false;
     std::vector<EntityId> Entities;
+
+    [[nodiscard]] bool HasArrived() const { return Name.empty() || Placed; }
 };
 
 struct DecalFigureSystem

@@ -260,324 +260,243 @@ TEST(NetPlayerCommandCodec, NoBitPatternExceedsTheCaps)
 // Arrival buffer
 //-----------------------------------------------------------------------------
 
+namespace
+{
+    NetPlayerCommand Alone(const NetCommandRecord& record)
+    {
+        NetPlayerCommand command;
+        command.RecordCount = 1;
+        command.Records[0] = record;
+        return command;
+    }
+
+    NetCommandRecord TapAt(std::uint64_t tick)
+    {
+        NetCommandRecord record = RecordAt(tick, 1);
+        record.Actions[0] = Digital(false, true, true);
+        record.Edges.Append({ 0, InputEdgeKind::Press });
+        record.Edges.Append({ 0, InputEdgeKind::Release });
+        return record;
+    }
+
+    NetCommandRecord TakenAt(NetPeerCommandBuffer& buffer, std::uint64_t tick)
+    {
+        NetCommandRecord record;
+        EXPECT_TRUE(buffer.Take(tick, record)) << "tick " << tick;
+        return record;
+    }
+}
+
 TEST(NetPeerCommandBuffer, HasNoInputBeforeAPeerHasSpoken)
 {
     NetPeerCommandBuffer buffer;
     NetCommandRecord record;
-    EXPECT_FALSE(buffer.Next(record))
+    EXPECT_FALSE(buffer.Take(1, record))
         << "a silent peer has no input, which is not the same as zeroed input";
+    EXPECT_FALSE(buffer.LeastLead().has_value());
 }
 
-// A burst that a multi-tick frame will drain inside the frame is not backlog,
-// and every record in it gets its own tick, in order, nothing merged.
-TEST(NetPeerCommandBuffer, HandsOutOneRecordPerTickInOrder)
+// The whole contract: a record runs on the tick it names, however it came.
+TEST(NetPeerCommandBuffer, RunsEachRecordOnTheTickItNames)
 {
     NetPeerCommandBuffer buffer;
-    for (std::uint64_t tick = 10; tick <= 13; ++tick)
-        buffer.Receive(CommandEndingAt(tick, 1));
-
-    for (std::uint64_t tick = 10; tick <= 13; ++tick)
-    {
-        NetCommandRecord record;
-        ASSERT_TRUE(buffer.Next(record)) << "tick " << tick;
-        EXPECT_EQ(record.Tick, tick)
-            << "a burst a frame is about to drain was collapsed as backlog";
-    }
-    EXPECT_EQ(buffer.QueuedTicks(), 0u);
-}
-
-// The redundancy window repeats ticks the authority already simulated. Applying
-// one twice would replay a player's input, so arriving again has to be free.
-TEST(NetPeerCommandBuffer, IgnoresTicksItHasAlreadyHandedOut)
-{
-    NetPeerCommandBuffer buffer;
-    buffer.Receive(CommandEndingAt(20, 4));  // first contact: only 20 queued
+    buffer.Receive(CommandEndingAt(43, 1));
+    buffer.Receive(CommandEndingAt(42, 3)); // overtaken: 40, 41, 42
 
     NetCommandRecord record;
-    ASSERT_TRUE(buffer.Next(record));
-    ASSERT_EQ(record.Tick, 20u);
-
-    // The next command resends 17..20 alongside 21 and 22.
-    buffer.Receive(CommandEndingAt(22, 6));
-
-    for (std::uint64_t tick = 21; tick <= 22; ++tick)
-    {
-        ASSERT_TRUE(buffer.Next(record)) << "tick " << tick;
-        EXPECT_EQ(record.Tick, tick);
-    }
-    EXPECT_EQ(buffer.QueuedTicks(), 0u)
-        << "the resent ticks were credited twice";
-
-    // The same command arriving again is entirely insurance now.
-    buffer.Receive(CommandEndingAt(22, 6));
-    EXPECT_EQ(buffer.QueuedTicks(), 0u);
+    EXPECT_FALSE(buffer.Take(39, record)) << "input was run before its tick";
+    for (std::uint64_t tick = 40; tick <= 43; ++tick)
+        EXPECT_EQ(TakenAt(buffer, tick).Tick, tick);
+    EXPECT_EQ(buffer.FilledTicks(), 0u);
+    EXPECT_EQ(buffer.RanThrough(), 43u);
 }
 
-TEST(NetPeerCommandBuffer, OrdersRecordsThatArriveOutOfOrder)
+TEST(NetPeerCommandBuffer, ARecordSentAgainIsNotRunAgain)
 {
     NetPeerCommandBuffer buffer;
-    buffer.Receive(CommandEndingAt(40, 1));  // 40
-    buffer.Receive(CommandEndingAt(43, 1));  // 43, overtaking
-    buffer.Receive(CommandEndingAt(42, 1));  // 42
+    buffer.Receive(Alone(TapAt(20)));
+    EXPECT_TRUE(TakenAt(buffer, 20).Actions[0].WasFired());
 
-    NetCommandRecord record;
-    const std::uint64_t expected[] = { 40, 42, 43 };
-    for (std::uint64_t tick : expected)
-    {
-        ASSERT_TRUE(buffer.Next(record));
-        EXPECT_EQ(record.Tick, tick);
-    }
+    buffer.Receive(Alone(TapAt(20)));
+    EXPECT_FALSE(TakenAt(buffer, 21).Actions[0].WasFired());
+    EXPECT_EQ(buffer.LateRecords(), 0u) << "it was not late, only repeated";
 }
 
-// A peer that floods buys itself nothing but its own latency, and must not be
-// able to buy memory on the authority.
-TEST(NetPeerCommandBuffer, BoundsHowFarAheadAPeerMayRun)
-{
-    NetPeerCommandBuffer buffer;
-    for (std::uint64_t tick = 1; tick <= 200; ++tick)
-    {
-        NetPlayerCommand command;
-        command.RecordCount = 1;
-        command.Records[0] = RecordAt(tick, 1);
-        buffer.Receive(command);
-    }
-
-    EXPECT_LE(buffer.QueuedTicks(), NetPeerCommandBuffer::kCapacity);
-
-    NetCommandRecord record;
-    ASSERT_TRUE(buffer.Next(record));
-    EXPECT_EQ(record.Tick, 200u - NetPeerCommandBuffer::kCapacity + 1u)
-        << "the oldest queued tick is the one worth dropping";
-}
-
-//-----------------------------------------------------------------------------
-// Depth policy
-//
-// The defect this section pins down: the buffer once held a standing backlog
-// equal to the redundancy window, so every command a peer ever sent was
-// simulated ~8 ticks late -- ~133ms of input lag at 60Hz that no amount of
-// bandwidth or proximity could remove. Correctness of delivery said nothing
-// about it; only depth does.
-//-----------------------------------------------------------------------------
-
-TEST(NetPeerCommandBufferDepth, FirstContactDoesNotQueueTheRedundancyWindow)
-{
-    NetPeerCommandBuffer buffer;
-    buffer.Receive(CommandEndingAt(107, 8));
-
-    EXPECT_EQ(buffer.QueuedTicks(), 1u)
-        << "queueing the window at first contact seeds a backlog that never "
-           "drains, because records arrive exactly as fast as ticks consume "
-           "them";
-
-    NetCommandRecord record;
-    ASSERT_TRUE(buffer.Next(record));
-    EXPECT_EQ(record.Tick, 107u);
-}
-
-// The regression pin for the lag itself: a steady stream, including routine
-// datagram loss covered by the redundancy window, never builds standing depth.
-TEST(NetPeerCommandBufferDepth, ASteadyStreamNeverBuildsStandingLatency)
-{
-    NetPeerCommandBuffer buffer;
-    std::uint64_t delivered = 0;
-    std::uint64_t starvedBefore = 0;
-
-    for (std::uint64_t tick = 101; tick < 300; ++tick)
-    {
-        // Every fifth datagram is lost; the next command's window covers it.
-        if (tick % 5 != 0)
-        {
-            buffer.Receive(CommandEndingAt(tick, 8));
-            delivered = tick;
-        }
-
-        NetCommandRecord record;
-        ASSERT_TRUE(buffer.Next(record)) << "tick " << tick;
-
-        EXPECT_LE(buffer.QueuedTicks(), NetPeerCommandBuffer::kTargetDepth)
-            << "standing depth at tick " << tick
-            << " -- every queued record is a tick of input lag";
-
-        const bool starved = buffer.StarvedTicks() != starvedBefore;
-        starvedBefore = buffer.StarvedTicks();
-        if (!starved)
-        {
-            EXPECT_GE(record.Tick + NetPeerCommandBuffer::kTargetDepth, delivered)
-                << "consumed input trails what the wire has delivered";
-        }
-    }
-}
-
-// A stall's burst is real backlog: it persists across consumes, which is what
-// distinguishes it from a multi-tick frame's, and it is shed in one consume
-// once the streak proves it.
-TEST(NetPeerCommandBufferDepth, ABurstAfterAStallShedsItsBacklog)
+TEST(NetPeerCommandBuffer, KeepsNothingFurtherAheadThanItsCapacity)
 {
     NetPeerCommandBuffer buffer;
     buffer.Receive(CommandEndingAt(1, 1));
-    NetCommandRecord record;
-    ASSERT_TRUE(buffer.Next(record));
+    (void)TakenAt(buffer, 1);
+    buffer.Receive(CommandEndingAt(2, 1));
+    // The place that two is kept in, a turn later.
+    buffer.Receive(CommandEndingAt(2 + NetPeerCommandBuffer::kCapacity, 1));
 
-    // The connection stalls, then everything arrives at once: one command
-    // whose window carries ticks 5..12.
-    buffer.Receive(CommandEndingAt(12, 8));
-    ASSERT_EQ(buffer.QueuedTicks(), 8u);
-
-    // The streak has to run before the collapse may fire, so the first
-    // consumes replay the backlog as-is.
-    ASSERT_TRUE(buffer.Next(record));
-    EXPECT_EQ(record.Tick, 5u);
-    ASSERT_TRUE(buffer.Next(record));
-    EXPECT_EQ(record.Tick, 6u);
-
-    // Third consecutive backlogged consume: the excess collapses into this
-    // record, leaving only the slack.
-    ASSERT_TRUE(buffer.Next(record));
-    EXPECT_EQ(record.Tick, 11u)
-        << "the backlog was replayed one late tick at a time instead of shed";
-    EXPECT_EQ(buffer.QueuedTicks(), NetPeerCommandBuffer::kTargetDepth);
-
-    ASSERT_TRUE(buffer.Next(record));
-    EXPECT_EQ(record.Tick, 12u);
-}
-
-// Shedding backlog must not eat a request the player made exactly once.
-TEST(NetPeerCommandBufferDepth, CollapseCarriesEdgesFromShedTicks)
-{
-    NetPeerCommandBuffer buffer;
-    buffer.Receive(CommandEndingAt(1, 1));
-    NetCommandRecord record;
-    ASSERT_TRUE(buffer.Next(record));
-
-    // A stall's burst of single-record commands, with a tap -- pressed and
-    // fired, never held -- living only in tick 9.
-    for (std::uint64_t tick = 5; tick <= 12; ++tick)
-    {
-        NetPlayerCommand command;
-        command.RecordCount = 1;
-        command.Records[0] = RecordAt(tick, 1);
-        if (tick == 9)
-        {
-            command.Records[0].Actions[0] = Digital(false, true, true);
-        }
-        buffer.Receive(command);
-    }
-
-    ASSERT_TRUE(buffer.Next(record));  // 5
-    ASSERT_TRUE(buffer.Next(record));  // 6
-    ASSERT_TRUE(buffer.Next(record));  // collapse: 7..11 into one
-
-    ASSERT_EQ(record.Tick, 11u);
-    EXPECT_TRUE(record.Actions[0].WasPressed())
-        << "the tap lived only in a shed tick and vanished with it";
-    EXPECT_TRUE(record.Actions[0].WasFired());
-    EXPECT_FALSE(record.Actions[0].IsHeld())
-        << "held is a state, and the newest state is not-held";
+    EXPECT_EQ(TakenAt(buffer, 2).Tick, 2u) << "what is too far ahead took the place of what is next";
+    EXPECT_EQ(buffer.FilledTicks(), 0u);
+    EXPECT_GE(buffer.LeastLead().value(), 0);
 }
 
 //-----------------------------------------------------------------------------
-// Gap policy
+// A tick whose record has not come
 //
-// What a starved tick does is the whole reason input rides an unreliable
-// channel: it has to degrade into something playable rather than into a stop.
+// Input rides an unreliable channel, so this has to come to something playable
+// and not to a stop.
 //-----------------------------------------------------------------------------
 
-TEST(NetPeerCommandBufferGap, HoldsHeldActionsWhenNothingArrives)
+TEST(NetPeerCommandBufferGap, GoesOnHoldingWhatWasHeld)
 {
     NetPeerCommandBuffer buffer;
-    NetPlayerCommand command;
-    command.RecordCount = 1;
-    command.Records[0] = RecordAt(5, 2);
-    command.Records[0].Actions[0] = Axis(0.0f, 1.0f);
-    command.Records[0].Actions[1] = Digital(true, false, true);
-    buffer.Receive(command);
+    NetCommandRecord held = RecordAt(5, 2);
+    held.Actions[0] = Axis(0.0f, 1.0f);
+    held.Actions[1] = Digital(true, true, true);
+    held.Edges.Append({ 1, InputEdgeKind::Press });
+    buffer.Receive(Alone(held));
+    (void)TakenAt(buffer, 5);
 
-    NetCommandRecord record;
-    ASSERT_TRUE(buffer.Next(record));
-
-    for (int starved = 0; starved < 5; ++starved)
+    for (std::uint64_t tick = 6; tick <= 10; ++tick)
     {
-        ASSERT_TRUE(buffer.Next(record)) << "starved tick " << starved;
+        const NetCommandRecord record = TakenAt(buffer, tick);
+        EXPECT_EQ(record.Tick, tick);
         EXPECT_FLOAT_EQ(record.Actions[0].Y, 1.0f)
-            << "a player holding forward through a dropped datagram is still "
-               "holding forward";
+            << "a player holding forward through a lost datagram still is";
         EXPECT_TRUE(record.Actions[1].IsHeld());
-        EXPECT_TRUE(record.Actions[1].WasFired())
-            << "a hold-mode action still fires while it is held";
+        EXPECT_TRUE(record.Actions[1].WasFired()) << "a hold-mode action fires while it is held";
+        EXPECT_FALSE(record.Actions[1].WasPressed());
+        EXPECT_EQ(record.Edges.Count, 0u) << "repeating the list would press again";
     }
-    EXPECT_EQ(buffer.StarvedTicks(), 5u);
+    EXPECT_EQ(buffer.FilledTicks(), 5u);
+    EXPECT_EQ(buffer.RanThrough(), 10u) << "a filled tick is answered too";
 }
 
-TEST(NetPeerCommandBufferGap, DoesNotRepeatEdges)
+TEST(NetPeerCommandBufferGap, ATapIsNotRepeated)
 {
     NetPeerCommandBuffer buffer;
-    NetPlayerCommand command;
-    command.RecordCount = 1;
-    command.Records[0] = RecordAt(9, 1);
-    // A tap: pressed and fired, but not held. Repeating it would fire the same
-    // request again on every tick the connection is behind.
-    command.Records[0].Actions[0] = Digital(false, true, true);
-    buffer.Receive(command);
+    buffer.Receive(Alone(TapAt(9)));
+    EXPECT_TRUE(TakenAt(buffer, 9).Actions[0].WasPressed());
 
-    NetCommandRecord record;
-    ASSERT_TRUE(buffer.Next(record));
-    ASSERT_TRUE(record.Actions[0].WasPressed());
-
-    ASSERT_TRUE(buffer.Next(record));
-    EXPECT_FALSE(record.Actions[0].WasPressed());
-    EXPECT_FALSE(record.Actions[0].WasFired());
-    EXPECT_FALSE(record.Actions[0].IsHeld());
+    const NetCommandRecord filled = TakenAt(buffer, 10);
+    EXPECT_FALSE(filled.Actions[0].WasPressed());
+    EXPECT_FALSE(filled.Actions[0].WasFired());
+    EXPECT_FALSE(filled.Actions[0].IsHeld());
 }
 
-TEST(NetPeerCommandBufferGap, ResumesFromTheWireWhenTrafficReturns)
+// What was pressed only in a record that came too late was still asked for.
+TEST(NetPeerCommandBufferGap, ALateTapJoinsTheNextTickOnce)
 {
     NetPeerCommandBuffer buffer;
-    NetPlayerCommand held;
-    held.RecordCount = 1;
-    held.Records[0] = RecordAt(1, 1);
-    held.Records[0].Actions[0] = Digital(true, true, true);
-    buffer.Receive(held);
+    buffer.Receive(CommandEndingAt(5, 1));
+    (void)TakenAt(buffer, 5);
+    (void)TakenAt(buffer, 6);
+    (void)TakenAt(buffer, 7);
 
-    NetCommandRecord record;
-    ASSERT_TRUE(buffer.Next(record));
-    ASSERT_TRUE(buffer.Next(record));  // starved, still held
+    // Newest first off the wire, and every one of them eight times over.
+    for (int again = 0; again < 8; ++again)
+    {
+        buffer.Receive(Alone(TapAt(7)));
+        buffer.Receive(Alone(TapAt(6)));
+    }
+    buffer.Receive(Alone(RecordAt(8, 1)));
 
-    NetPlayerCommand released;
-    released.RecordCount = 1;
-    released.Records[0] = RecordAt(2, 1);
-    released.Records[0].Actions[0] = InputActionValue{};
-    buffer.Receive(released);
-
-    ASSERT_TRUE(buffer.Next(record));
-    EXPECT_EQ(record.Tick, 2u);
-    EXPECT_FALSE(record.Actions[0].IsHeld())
-        << "the hold has to end when the wire says it ended";
+    const NetCommandRecord record = TakenAt(buffer, 8);
+    EXPECT_EQ(record.Tick, 8u);
+    EXPECT_TRUE(record.Actions[0].WasFired());
+    EXPECT_FALSE(record.Actions[0].IsHeld()) << "held is a state, and the record that is run has it";
+    EXPECT_EQ(record.Edges.Count, 4u) << "two taps, once each";
+    EXPECT_EQ(buffer.LateRecords(), 2u);
+    EXPECT_EQ(TakenAt(buffer, 9).Edges.Count, 0u);
 }
 
-// Aim rides its own tick, so an overtaking datagram cannot drag the view
-// backwards: it either carries a tick already credited, which is refused at the
-// floor, or a newer one, which is consumed in its turn.
-TEST(NetPeerCommandBufferGap, AnOvertakenCommandDoesNotDragTheAimBack)
+TEST(NetPeerCommandBufferGap, ALateRecordSaysWhatIsHeldNow)
 {
     NetPeerCommandBuffer buffer;
-    buffer.SetTargetDepth(0);
+    NetCommandRecord held = RecordAt(1, 1);
+    held.Actions[0] = Digital(true, true, true);
+    buffer.Receive(Alone(held));
+    (void)TakenAt(buffer, 1);
+    EXPECT_TRUE(TakenAt(buffer, 2).Actions[0].IsHeld());
 
-    NetPlayerCommand newer = CommandEndingAt(60, 1);
-    newer.Records[0].Yaw = 2.0f;
-    buffer.Receive(newer);
+    buffer.Receive(Alone(RecordAt(2, 1)));
+    EXPECT_FALSE(TakenAt(buffer, 3).Actions[0].IsHeld()) << "it was let go of on the tick that was filled in";
+}
 
-    NetPlayerCommand older = CommandEndingAt(59, 1);
-    older.Records[0].Yaw = 1.0f;
-    buffer.Receive(older);
+// A tick that has been run is over, and one nobody is waiting for is not input.
+TEST(NetPeerCommandBufferGap, NothingIsAddedToATickThatWasRun)
+{
+    NetPeerCommandBuffer buffer;
+    buffer.Receive(CommandEndingAt(100, 1));
+    (void)TakenAt(buffer, 100);
+    buffer.Receive(Alone(TapAt(100)));
+    buffer.Receive(Alone(TapAt(40)));
+    EXPECT_EQ(TakenAt(buffer, 101).Edges.Count, 0u);
+}
 
-    NetCommandRecord record;
-    ASSERT_TRUE(buffer.Next(record));
-    EXPECT_EQ(record.Tick, 60u);
-    EXPECT_FLOAT_EQ(record.Yaw, 2.0f);
+TEST(NetPeerCommandBufferGap, AnOvertakenRecordDoesNotDragTheAimBack)
+{
+    NetPeerCommandBuffer buffer;
+    NetCommandRecord newer = RecordAt(60, 1);
+    newer.Yaw = 2.0f;
+    NetCommandRecord older = RecordAt(59, 1);
+    older.Yaw = 1.0f;
+    buffer.Receive(Alone(newer));
+    buffer.Receive(Alone(older));
 
-    // And nothing behind it: the older tick was already credited.
-    EXPECT_EQ(buffer.QueuedTicks(), 0u);
+    EXPECT_FLOAT_EQ(TakenAt(buffer, 60).Yaw, 2.0f);
+    EXPECT_FLOAT_EQ(TakenAt(buffer, 61).Yaw, 2.0f);
+}
+
+//-----------------------------------------------------------------------------
+// How early the input is, which is what a client steers its clock by
+//-----------------------------------------------------------------------------
+
+TEST(NetPeerCommandBufferLead, IsWhatTheWorstTickOfTheLastSecondHad)
+{
+    NetPeerCommandBuffer buffer;
+    constexpr std::uint64_t kLead = 3;
+    const auto run = [&](std::uint64_t from, std::uint64_t to, std::uint64_t lead) {
+        for (std::uint64_t tick = from; tick < to; ++tick)
+        {
+            buffer.Receive(CommandEndingAt(tick + lead, 8));
+            (void)TakenAt(buffer, tick);
+        }
+    };
+    run(100, 200, kLead);
+    EXPECT_EQ(buffer.LeastLead(), 3) << "the ticks sent again are not input that is late";
+
+    (void)TakenAt(buffer, 200); // one datagram lost
+    EXPECT_EQ(buffer.LeastLead(), 2);
+    run(201, 201 + NetPeerCommandBuffer::kLeadWindow, kLead);
+    EXPECT_EQ(buffer.LeastLead(), 3) << "and it is forgotten after the window";
+}
+
+// Three ticks in one datagram: the first of them has the least to spare.
+TEST(NetPeerCommandBufferLead, OfAClientThatRunsSeveralTicksAFrameIsItsWorstTicks)
+{
+    NetPeerCommandBuffer buffer;
+    for (std::uint64_t tick = 10; tick < 100; ++tick)
+    {
+        if (tick % 3 == 0)
+            buffer.Receive(CommandEndingAt(tick + 2, 8));
+        NetCommandRecord record;
+        (void)buffer.Take(tick, record);
+    }
+    EXPECT_EQ(buffer.LeastLead(), 0);
+}
+
+// Refused as too far ahead, and still known to be, or its client would never
+// hear that it has to wait.
+TEST(NetPeerCommandBufferLead, IsKnownOfAPeerTooFarAheadToKeep)
+{
+    NetPeerCommandBuffer buffer;
+    for (std::uint64_t tick = 10; tick < 100; ++tick)
+    {
+        buffer.Receive(CommandEndingAt(tick + 2, 8));
+        NetCommandRecord record;
+        (void)buffer.Take(tick, record);
+    }
+    ASSERT_EQ(buffer.LeastLead(), 2);
+    buffer.Receive(CommandEndingAt(160, 8));
+    (void)TakenAt(buffer, 100);
+    EXPECT_EQ(buffer.LeastLead(), 60) << "at once, whatever the last second was like";
 }
 
 //-----------------------------------------------------------------------------
@@ -623,7 +542,7 @@ TEST(NetPeerCommandBuffer, TakesAnAcknowledgementThatCameWithNoInput)
 
     EXPECT_TRUE(buffer.SnapshotAck().Confirms(5));
     NetCommandRecord record;
-    EXPECT_FALSE(buffer.Next(record)) << "an acknowledgement alone is not input";
+    EXPECT_FALSE(buffer.Take(1, record)) << "an acknowledgement alone is not input";
 }
 
 // It has to be smaller than the thing it exists to avoid, or a client sending
@@ -698,54 +617,6 @@ TEST(NetPlayerCommandEdges, TheEdgeListCrossesTheWireInOrder)
     ASSERT_TRUE(NetDecodePlayerCommand(reader, decoded));
     EXPECT_EQ(EdgesOf(decoded.Records[0]), sent);
     EXPECT_TRUE(decoded.Records[0].Actions[1].WasInterrupted());
-}
-
-TEST(NetPeerCommandBufferDepth, CollapseConcatenatesEdgesInOrder)
-{
-    NetPeerCommandBuffer buffer;
-    buffer.Receive(CommandEndingAt(1, 1));
-    NetCommandRecord record;
-    ASSERT_TRUE(buffer.Next(record));
-
-    // Two taps living in two different shed ticks of a burst.
-    for (std::uint64_t tick = 5; tick <= 12; ++tick)
-    {
-        NetPlayerCommand command;
-        command.RecordCount = 1;
-        command.Records[0] = RecordAt(tick, 1);
-        if (tick == 8 || tick == 9)
-        {
-            command.Records[0].Actions[0] = Digital(false, true, true);
-            command.Records[0].Edges.Append({ 0, InputEdgeKind::Press });
-            command.Records[0].Edges.Append({ 0, InputEdgeKind::Release });
-        }
-        buffer.Receive(command);
-    }
-
-    ASSERT_TRUE(buffer.Next(record));  // 5
-    ASSERT_TRUE(buffer.Next(record));  // 6
-    ASSERT_TRUE(buffer.Next(record));  // collapse: 7..11 into one
-    EXPECT_EQ(EdgesOf(record),
-              (std::vector<InputActionEdge>{ { 0, InputEdgeKind::Press }, { 0, InputEdgeKind::Release },
-                                             { 0, InputEdgeKind::Press }, { 0, InputEdgeKind::Release } }))
-        << "two shots, not one";
-}
-
-TEST(NetPeerCommandBufferGap, AStarvedRepeatCarriesNoEdges)
-{
-    NetPeerCommandBuffer buffer;
-    NetPlayerCommand command;
-    command.RecordCount = 1;
-    command.Records[0] = RecordAt(9, 1);
-    command.Records[0].Actions[0] = Digital(true, true, true);
-    command.Records[0].Edges.Append({ 0, InputEdgeKind::Press });
-    buffer.Receive(command);
-
-    NetCommandRecord record;
-    ASSERT_TRUE(buffer.Next(record));
-    ASSERT_TRUE(buffer.Next(record));
-    EXPECT_EQ(record.Edges.Count, 0u) << "repeating the list would replay the press";
-    EXPECT_TRUE(record.Actions[0].IsHeld());
 }
 
 TEST(NetPlayerCommandEdges, AnEdgeForAnActionTheRecordDoesNotCarryIsNotSent)

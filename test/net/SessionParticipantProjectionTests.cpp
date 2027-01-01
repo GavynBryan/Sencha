@@ -183,6 +183,34 @@ TEST(SessionParticipantProjection, ClientReconciliationIsQueryThenEffect)
     EXPECT_FALSE(fixture.Entities.HasComponent<LocalLookControl>(mine));
 }
 
+// Or the client sends its player's input, simulates its own pawn without it, and
+// is pulled along by the authority.
+TEST(SessionParticipantProjection, AClientsPawnReadsThisMachinesDevicesWhileItIsDriven)
+{
+    ProjectionWorld fixture;
+    ClientPrediction prediction;
+    const EntityId pawn = fixture.Thing();
+    const EntityId turret = fixture.Thing();
+    const auto sourceOf = [&](EntityId entity) -> std::optional<InputActionSourceId> {
+        const InputActionSourceRef* ref = fixture.Entities.TryGet<InputActionSourceRef>(entity);
+        return ref != nullptr ? std::optional(ref->Source) : std::nullopt;
+    };
+
+    fixture.Entities.AddComponent<NetDrivenBy>(pawn, NetDrivenBy{ .Peer = 7 });
+    fixture.Projection.ReconcileClientControl(fixture.Entities, PeerId{ 7 }, prediction);
+    EXPECT_EQ(sourceOf(pawn), kLocalInputActionSource);
+
+    fixture.Entities.RemoveComponent<NetDrivenBy>(pawn);
+    fixture.Entities.AddComponent<NetDrivenBy>(turret, NetDrivenBy{ .Peer = 7 });
+    fixture.Projection.ReconcileClientControl(fixture.Entities, PeerId{ 7 }, prediction);
+    EXPECT_EQ(sourceOf(pawn), std::nullopt) << "one that is left must not walk on";
+    EXPECT_EQ(sourceOf(turret), kLocalInputActionSource);
+
+    fixture.Projection.ReleaseClientControl(fixture.Entities, prediction);
+    EXPECT_EQ(sourceOf(turret), std::nullopt);
+    EXPECT_FALSE(prediction.Predicted().IsValid());
+}
+
 // A singleplayer game's participant and body have no business in the
 // replicated table. Without a session there is nobody to replicate to, and
 // stamping anyway meant every FPS pawn sat in it for its whole life.

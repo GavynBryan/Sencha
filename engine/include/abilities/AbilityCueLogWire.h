@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <tuple>
 
-// Activation, Tick, Target as a wire entity.
+// Activation, Tick, the target's NetEntityId.
 struct AbilityCueWireTicks
 {
     std::uint64_t Values[3] = {};
@@ -29,6 +29,7 @@ struct AbilityCueWireEntry
     AbilityCueWireWords Words;
     Vec3d Point = Vec3d::Zero();
     Vec3d Normal = Vec3d::Zero();
+    ::GravityFrame GravityFrame{};
 };
 
 // NextSeq, Overwritten.
@@ -37,11 +38,9 @@ struct AbilityCueWireCounters
     std::uint32_t Values[2] = {};
 };
 
-static_assert(kAbilityCueLogCapacity == 8, "AbilityCueLogWire names one member per entry.");
-
+// What of the log is no list.
 struct AbilityCueLogWire
 {
-    AbilityCueWireEntry E0, E1, E2, E3, E4, E5, E6, E7;
     AbilityCueWireCounters Counters;
 };
 
@@ -79,6 +78,7 @@ struct TypeSchema<AbilityCueWireEntry>
                 .Quantize(-kNetPositionRange, kNetPositionRange, kAbilityHitPointBits),
             MakeField("normal", &AbilityCueWireEntry::Normal)
                 .Quantize(-1.0f, 1.0f, kAbilityHitNormalBits),
+            MakeField("gravity_frame", &AbilityCueWireEntry::GravityFrame),
         };
     }
 };
@@ -87,24 +87,16 @@ template <>
 struct TypeSchema<AbilityCueLogWire>
 {
     static constexpr std::string_view Name = "ability_cue_log_wire";
-    static auto Fields()
-    {
-        return std::tuple{ MakeField("e0", &AbilityCueLogWire::E0), MakeField("e1", &AbilityCueLogWire::E1),
-                           MakeField("e2", &AbilityCueLogWire::E2), MakeField("e3", &AbilityCueLogWire::E3),
-                           MakeField("e4", &AbilityCueLogWire::E4), MakeField("e5", &AbilityCueLogWire::E5),
-                           MakeField("e6", &AbilityCueLogWire::E6), MakeField("e7", &AbilityCueLogWire::E7),
-                           MakeField("counters", &AbilityCueLogWire::Counters) };
-    }
+    static auto Fields() { return std::tuple{ MakeField("counters", &AbilityCueLogWire::Counters) }; }
 };
 
 template <>
 struct ReplicationCodec<AbilityCueLog>
 {
     using Wire = AbilityCueLogWire;
-    // The gravity frame of each entry, as the component of that name is sent, and only when it changes. Always as many as
-    // there are entries: a list that grew would send every element it grew by.
-    using Lists = std::tuple<ReplicatedListOf<GravityFrame, kAbilityCueLogCapacity>>;
-    static constexpr std::string_view ListNames[] = { "gravity_frames" };
+    // Always as long as the ring: a list that grew would send every element it grew by.
+    using Lists = std::tuple<ReplicatedListOf<AbilityCueWireEntry, kAbilityCueLogCapacity>>;
+    static constexpr std::string_view ListNames[] = { "entries" };
     static void ToWire(const ReplicationWireContext& context, const AbilityCueLog& log, ReplicationImage& image);
     static void FromWire(const ReplicationWireContext& context, const ReplicationImage& image, AbilityCueLog& log);
 };

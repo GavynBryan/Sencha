@@ -31,6 +31,8 @@ struct MarkFigure
     std::optional<DataAssetLease<DecalMarkDefinition>> Kind;
     std::vector<MarkSpot> Spots;
     std::size_t SpotsMarked = 0;
+
+    [[nodiscard]] bool HasArrived() const { return Name.empty() || (Kind.has_value() && SpotsMarked == Spots.size()); }
 };
 
 struct MarkFigureSystem

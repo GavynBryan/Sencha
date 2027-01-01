@@ -314,6 +314,44 @@ TEST(SeatGravity, ASaveMadeAtTheWheelOnAWallDrivesOnThere)
     EXPECT_NEAR(scene.SeenFromTheFloor(scene.Car).Position.Y, SeatScene::kRide, 0.05f);
 }
 
+// As when it blows up under them.
+TEST(SeatGravity, WhenTheCarGoesFromUnderThemOnAWallTheyDropOntoTheWall)
+{
+    CarOnAFloorTurned scene(kOntoTheWall);
+    scene.DriverAndPassengerGetIn();
+    scene.Entities().DestroyEntity(scene.Car);
+    scene.Tick(60);
+    for (const EntityId character : { scene.Driver, scene.Passenger })
+    {
+        EXPECT_TRUE(scene.IsOnFoot(character));
+        EXPECT_TRUE(scene.Stands(character));
+        EXPECT_EQ(UpOf(scene.Reader(), character), scene.FloorsUp());
+        EXPECT_NEAR(scene.SeenFromTheFloor(character).Position.Y, SeatScene::kStand, 0.02f);
+    }
+}
+
+// One side of it is the ground, so they climb out over the other, and slide off it.
+TEST(SeatGravity, OutOfACarOnItsSideTheyStandUprightOnTheFloor)
+{
+    for (const float roll : { 90.0f, -90.0f })
+    {
+        SCOPED_TRACE(roll);
+        SeatScene scene;
+        scene.ParkACar(SeatScene::At(Vec3d(0.0f, 0.95f, 0.0f), TurnedByDegrees(0.0f, 0.0f, roll)));
+        const Vec3d carsUp = scene.PoseOf(scene.Car).Rotation.RotateVector(Vec3d::Up());
+        ASSERT_LT(std::abs(carsUp.Y), 0.3f) << "it lies on its side";
+        const EntityId driver = scene.Player(Vec3d(-5.0f, 0.0f, 0.0f));
+        scene.Tick(2);
+        scene.Board(driver, scene.Driving);
+        ASSERT_TRUE(scene.Leave(driver).Accepted());
+        scene.Tick(180);
+        EXPECT_TRUE(scene.IsOnFoot(driver));
+        EXPECT_EQ(scene.Reader().TryGet<SupportState>(driver)->Kind, SupportKind::Stable);
+        EXPECT_EQ(UpOf(scene.Reader(), driver), Vec3d::Up());
+        EXPECT_NEAR(scene.Middle(driver).Y, SeatScene::kStand, 0.02f);
+    }
+}
+
 // There it comes from the machine that decides, with the car's.
 TEST(SeatGravity, AMachineThatOnlyFollowsGivesNobodyAGravity)
 {

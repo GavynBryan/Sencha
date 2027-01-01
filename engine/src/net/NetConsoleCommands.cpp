@@ -162,27 +162,19 @@ void RegisterNetConsoleCommands(ConsoleRegistry& registry, Engine& engine)
         .Name = "net.command_slack",
         .Owner = "engine",
         .Type = CVarType::Int,
-        .DefaultValue = static_cast<std::int64_t>(
-            NetPeerCommandBuffer::kTargetDepth),
-        .CurrentValue = static_cast<std::int64_t>(
-            NetPeerCommandBuffer::kTargetDepth),
-        // The authority's to set: it is the machine doing the buffering, and a
-        // client choosing how late it is simulated would be choosing its own
-        // advantage.
+        .DefaultValue = NetClientClock::kDefaultWantedLead,
+        .CurrentValue = NetClientClock::kDefaultWantedLead,
+        // The authority's to set: its game is what a late input disturbs.
         .Flags = CVarFlags::Archive | CVarFlags::Replicated,
-        .Help = "Ticks of input the authority holds back before simulating a "
-                "peer. Higher rides out a jittery connection; every tick is "
-                "latency that peer pays on every input.",
+        .Help = "Ticks early that a client's input should reach the authority at "
+                "worst. Higher rides out a jittery connection; every tick is one "
+                "more before the authority and the other players see the input.",
         .Source = { "engine defaults" },
         .Min = static_cast<std::int64_t>(0),
-        .Max = static_cast<std::int64_t>(NetPeerCommandBuffer::kCapacity - 1),
+        .Max = static_cast<std::int64_t>(8),
         .OnChange = [&engine](const CVarChangeContext& change) {
-            if (const std::int64_t* ticks =
-                    std::get_if<std::int64_t>(&change.NewValue))
-            {
-                engine.PeerCommands().SetTargetDepth(
-                    static_cast<std::size_t>(std::max<std::int64_t>(0, *ticks)));
-            }
+            if (const std::int64_t* ticks = std::get_if<std::int64_t>(&change.NewValue))
+                engine.NetClock().SetWantedLead(*ticks);
         },
     });
 

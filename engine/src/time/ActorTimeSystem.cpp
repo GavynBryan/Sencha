@@ -3,6 +3,7 @@
 #include <core/console/ConsoleRegistry.h>
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
+#include <world/SimulationTimeline.h>
 
 #include <algorithm>
 #include <cmath>
@@ -12,16 +13,19 @@ namespace
     using ScaledQuery = Query<Write<ActorTimeLeases>, Write<ActorTime>>;
     using ClockQuery = Query<Write<ActorTime>>;
 
-    void Rescale(ScaledQuery& scaled, const StoragePartitionSet* partitions, std::uint64_t tick,
-                 const ActorScaleLimits& limits)
+    // A lease runs over the ticks of its actor's own simulation, which on a client are not this machine's.
+    void Rescale(const World& world, ScaledQuery& scaled, const StoragePartitionSet* partitions,
+                 std::uint64_t localTick, const ActorScaleLimits& limits)
     {
         scaled.ForEachChunk([&](auto& view) {
             if (partitions != nullptr && !partitions->Contains(view.Partition()))
                 return;
             auto leases = view.template Write<ActorTimeLeases>();
             auto times = view.template Write<ActorTime>();
+            const EntityIndex* indices = view.Entities();
             for (std::uint32_t i = 0; i < view.Count(); ++i)
             {
+                const std::uint64_t tick = SimulationTickOf(world, world.ResolveEntityIndex(indices[i]), localTick);
                 ActorTimeLeases& held = leases[i];
                 for (std::uint8_t l = 0; l < held.ActiveCount;)
                 {
@@ -116,7 +120,7 @@ void ActorTimeSystem::FixedLogic(FixedLogicContext& ctx)
     {
         if (!Scaled)
             Scaled.emplace(world);
-        Rescale(*Scaled, &ctx.Partitions, ctx.Time.TickIndex, Bounds);
+        Rescale(world, *Scaled, &ctx.Partitions, ctx.Time.TickIndex, Bounds);
     }
     if (!Clocks)
         Clocks.emplace(world);
@@ -140,7 +144,7 @@ void AdvanceActorTime(World& world, std::uint64_t tick, const ActorScaleLimits& 
     if (world.IsRegistered<ActorTimeLeases>())
     {
         ScaledQuery scaled(world);
-        Rescale(scaled, nullptr, tick, limits);
+        Rescale(world, scaled, nullptr, tick, limits);
     }
     ClockQuery clocks(world);
     Accumulate(clocks, nullptr);

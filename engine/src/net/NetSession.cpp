@@ -14,6 +14,13 @@ namespace
         return static_cast<std::uint64_t>(seconds * 1'000'000.0);
     }
 
+    // How long ago this machine stamped what has come back to it. Nothing for a stamp it cannot have made yet.
+    std::uint64_t MicrosecondsSince(std::uint64_t sentMicroseconds, double nowSeconds)
+    {
+        const std::uint64_t now = MicroFromSeconds(nowSeconds);
+        return now - std::min(sentMicroseconds, now);
+    }
+
     // The admitted-peer paths peek the leading byte to route control messages
     // before channel delivery, so a control type sharing a value with a channel
     // kind is a channel whose packets are answered as handshake and never
@@ -136,7 +143,7 @@ void NetSession::SendHello()
     SendRaw(AuthorityAddress, NetEncodeHello(hello, scratch));
 }
 
-void NetSession::SendAccept(const NetAddress& to, PeerId peer)
+void NetSession::SendAccept(const NetAddress& to, PeerId peer, std::uint64_t echoSentMicroseconds)
 {
     Scratch scratch{};
     const NetAccept accept{
@@ -146,6 +153,7 @@ void NetSession::SendAccept(const NetAddress& to, PeerId peer)
         .WorldIdentity = LocalIdentity.WorldIdentity,
         .FixedTickRateMilliHz = LocalIdentity.FixedTickRateMilliHz,
         .AuthorityTick = LocalTickIndex,
+        .EchoSentMicroseconds = echoSentMicroseconds,
         .MapName = AnnouncedMapName,
     };
     SendRaw(to, NetEncodeAccept(accept, scratch));
@@ -364,7 +372,7 @@ void NetSession::HandleAuthorityMessage(const NetDatagram& datagram,
                     return;
                 }
                 known->LastHeardSeconds = nowSeconds;
-                SendAccept(datagram.From, known->Id);
+                SendAccept(datagram.From, known->Id, echo.SentMicroseconds);
                 return;
             }
             if (type == NetMessageType::Ping)
@@ -392,9 +400,7 @@ void NetSession::HandleAuthorityMessage(const NetDatagram& datagram,
                     return;
                 }
                 known->LastHeardSeconds = nowSeconds;
-                const std::uint64_t nowMicro = MicroFromSeconds(nowSeconds);
-                if (nowMicro >= pong.SentMicroseconds)
-                    known->RoundTripMicroseconds = nowMicro - pong.SentMicroseconds;
+                known->RoundTripMicroseconds = MicrosecondsSince(pong.SentMicroseconds, nowSeconds);
                 return;
             }
         }
@@ -466,7 +472,7 @@ void NetSession::HandleAuthorityMessage(const NetDatagram& datagram,
         peer.LastHeardSeconds = nowSeconds;
         Peers.push_back(std::move(peer));
 
-        SendAccept(datagram.From, Peers.back().Id);
+        SendAccept(datagram.From, Peers.back().Id, echo.SentMicroseconds);
         Events.push_back(NetPeerEvent{
             .Kind = NetPeerEventKind::Joined,
             .Peer = Peers.back().Id,
@@ -543,9 +549,7 @@ void NetSession::HandleClientMessage(const NetDatagram& datagram,
                 if (NetDecodePong(datagram.Payload, pong) == NetDecodeError::None)
                 {
                     LastAuthorityTick = pong.AuthorityTick;
-                    const std::uint64_t nowMicro = MicroFromSeconds(nowSeconds);
-                    if (nowMicro >= pong.SentMicroseconds)
-                        RttMicroseconds = nowMicro - pong.SentMicroseconds;
+                    RttMicroseconds = MicrosecondsSince(pong.SentMicroseconds, nowSeconds);
                 }
                 return;
             }
@@ -589,6 +593,7 @@ void NetSession::HandleClientMessage(const NetDatagram& datagram,
         echo.ReplicationTableHash = LocalIdentity.ReplicationTableHash;
         echo.WorldIdentity = LocalIdentity.WorldIdentity;
         echo.FixedTickRateMilliHz = LocalIdentity.FixedTickRateMilliHz;
+        echo.SentMicroseconds = MicroFromSeconds(nowSeconds);
         AwaitingChallenge = false;
         SendRaw(AuthorityAddress, NetEncodeCookieEcho(echo, scratch));
         return;
@@ -621,6 +626,7 @@ void NetSession::HandleClientMessage(const NetDatagram& datagram,
         Admitted = true;
         SelfId = PeerId{ accept.PeerId };
         LastAuthorityTick = accept.AuthorityTick;
+        RttMicroseconds = MicrosecondsSince(accept.EchoSentMicroseconds, nowSeconds);
         AnnouncedMapName = std::move(accept.MapName);
         return;
     }

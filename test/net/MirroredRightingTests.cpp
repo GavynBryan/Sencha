@@ -6,7 +6,7 @@
 #include <core/config/EngineConfig.h>
 #include <net/ClientPrediction.h>
 #include <net/NetReplicationComponents.h>
-#include <net/NetTickEstimator.h>
+#include <net/NetClientClock.h>
 #include <net/ReplicationChangeStore.h>
 #include <net/ReplicationCodec.h>
 #include <net/ReplicationInterpolation.h>
@@ -113,7 +113,7 @@ namespace
             Pawn = {};
             world.AddResource<SimulationAuthority>(SimulationAuthority{ .Authoritative = false });
             Interpolation.SetDelayTicks(1);
-            AuthorityClock.Observe(100, 100, 0, kDt);
+            AuthorityClock.Join(100, 100, 0, kDt);
         }
 
         void Receive(Host& host, std::span<const std::byte> bytes)
@@ -210,7 +210,7 @@ namespace
         ReplicationClientIdentity Identity;
         ReplicationInterpolation Interpolation;
         ClientPrediction Prediction;
-        NetTickEstimator AuthorityClock;
+        NetClientClock AuthorityClock;
         ReplicationInterpolationSystem Presenting{ Interpolation, Prediction, AuthorityClock };
         EngineConfig Config;
         RuntimeFrameLoop Frames;

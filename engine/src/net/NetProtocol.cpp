@@ -261,6 +261,7 @@ std::span<const std::byte> NetEncodeCookieEcho(const NetCookieEcho& message, std
         w.WriteU64(message.ReplicationTableHash);
         w.WriteU64(message.WorldIdentity);
         w.WriteU32(message.FixedTickRateMilliHz);
+        w.WriteU64(message.SentMicroseconds);
     });
 }
 
@@ -273,6 +274,7 @@ std::span<const std::byte> NetEncodeAccept(const NetAccept& message, std::span<s
         w.WriteU64(message.WorldIdentity);
         w.WriteU32(message.FixedTickRateMilliHz);
         w.WriteU64(message.AuthorityTick);
+        w.WriteU64(message.EchoSentMicroseconds);
         w.WriteString(message.MapName, NetDefaultCaps().MaxIdentityBytes);
     });
 }
@@ -382,7 +384,8 @@ NetDecodeError NetDecodeCookieEcho(std::span<const std::byte> payload,
     if (!reader.ReadU64(out.ModuleFingerprint)
         || !reader.ReadU64(out.ReplicationTableHash)
         || !reader.ReadU64(out.WorldIdentity)
-        || !reader.ReadU32(out.FixedTickRateMilliHz))
+        || !reader.ReadU32(out.FixedTickRateMilliHz)
+        || !reader.ReadU64(out.SentMicroseconds))
     {
         return reader.Error();
     }
@@ -404,6 +407,7 @@ NetDecodeError NetDecodeAccept(std::span<const std::byte> payload, NetAccept& ou
         || !reader.ReadU64(out.WorldIdentity)
         || !reader.ReadU32(out.FixedTickRateMilliHz)
         || !reader.ReadU64(out.AuthorityTick)
+        || !reader.ReadU64(out.EchoSentMicroseconds)
         // Empty is legal: an authority with no map loaded has nothing to name.
         || !reader.ReadString(out.MapName, caps.MaxIdentityBytes))
     {

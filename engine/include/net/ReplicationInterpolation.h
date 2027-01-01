@@ -4,7 +4,7 @@
 #include <ecs/ComponentTypeId.h>
 #include <ecs/EntityId.h>
 #include <net/ClientPrediction.h>
-#include <net/NetTickEstimator.h>
+#include <net/NetClientClock.h>
 #include <world/GravityFrame.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
@@ -127,7 +127,7 @@ public:
     // measured, less the lag above. Anything else drawn alongside mirrored
     // entities -- a projectile that should appear only while it existed --
     // reads its timeline here. Zero before the clock has an estimate.
-    [[nodiscard]] std::uint64_t PresentedAuthorityTick(const NetTickEstimator& clock,
+    [[nodiscard]] std::uint64_t PresentedAuthorityTick(const NetClientClock& clock,
                                                        std::uint64_t localTick) const;
 
     //-------------------------------------------------------------------------
@@ -257,11 +257,8 @@ private:
 // tick, that one covers tick to frame, and neither is asked to do the other's
 // job.
 //
-// Which tick is presented comes from the shared clock: where the authority is
-// now, less the flight the clock has already measured, less the margin. The
-// flight term is what puts the presented tick at the newest sample that can
-// physically have arrived; the margin is what leaves its neighbours time to
-// arrive too.
+// Which tick is presented comes from the shared clock: the newest that has
+// arrived, less a margin that leaves its neighbours time to arrive too.
 //=============================================================================
 // Its order among the other fixed-logic systems is free, and that is a finding
 // rather than an omission: it writes LocalTransform only on mirrored entities,
@@ -280,7 +277,7 @@ class ReplicationInterpolationSystem
 public:
     ReplicationInterpolationSystem(ReplicationInterpolation& interpolation,
                                    const ClientPrediction& prediction,
-                                   const NetTickEstimator& clock)
+                                   const NetClientClock& clock)
         : Interpolation(&interpolation), Prediction(&prediction), Clock(&clock)
     {
     }
@@ -293,7 +290,7 @@ private:
 
     ReplicationInterpolation* Interpolation = nullptr;
     const ClientPrediction* Prediction = nullptr;
-    const NetTickEstimator* Clock = nullptr;
+    const NetClientClock* Clock = nullptr;
     // Reused across ticks: the tracked set is walked every tick and rebuilding
     // the list each time would allocate for nothing.
     std::vector<EntityId> Scratch;
