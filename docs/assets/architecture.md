@@ -103,7 +103,8 @@ A mount is one content root: the engine's, a game's, a mod's. `AssetRegistry`
 holds them in order and is the one place that says which of two assets is read.
 
 - **The later mount is read.** The engine's content mounts first, then
-  `RuntimeConfig::ContentRoots` in order. Kyusu mounts the engine, the project,
+  `RuntimeConfig::ContentRoots` in order, which the launch sets
+  ([launch.md](../gameplay/launch.md)). Kyusu mounts the engine, the project,
   then its own UI.
 - **A replacement goes by the id of what it replaces**, so a reference by id
   finds it. The id it states itself is not used. That holds whichever of the two

@@ -2,6 +2,7 @@
 
 #include "CapturedLog.h"
 
+#include <core/config/AppConfig.h>
 #include <core/console/CVarArchive.h>
 #include <core/io/FileBytes.h>
 #include <core/logging/LoggingProvider.h>
@@ -15,7 +16,7 @@
 
 namespace
 {
-constexpr const char* kAppName = "Window File Test";
+const EngineAppConfig kApp{ .Name = "Window File Test" };
 
 // Keeps every file in a temporary folder of the test's own.
 class DebugWindowFileTest : public testing::Test
@@ -36,7 +37,7 @@ protected:
 
     [[nodiscard]] std::filesystem::path Path() const
     {
-        return CVarArchive::FileFor(Root, kAppName).parent_path() / "debug_windows.json";
+        return CVarArchive::FileFor(Root, kApp).parent_path() / "debug_windows.json";
     }
 
     [[nodiscard]] std::string TextOnDisk() const
@@ -47,7 +48,7 @@ protected:
 
     [[nodiscard]] DebugWindowFile OpenFile()
     {
-        return DebugWindowFile(Root, kAppName, Logging.GetLogger<DebugWindowFile>());
+        return DebugWindowFile(Root, kApp, Logging.GetLogger<DebugWindowFile>());
     }
 
     static void PutWindow(DebugWindowSet& windows, const std::string& id)
@@ -137,13 +138,13 @@ TEST_F(DebugWindowFileTest, WithoutASettingsRootNothingIsReadOrWritten)
     // Where the file would be if an empty root were taken for the current folder.
     ASSERT_TRUE(std::filesystem::create_directories(Root));
     std::filesystem::current_path(Root);
-    const std::filesystem::path stray = CVarArchive::FileFor("", kAppName).parent_path() / "debug_windows.json";
+    const std::filesystem::path stray = CVarArchive::FileFor("", kApp).parent_path() / "debug_windows.json";
     EXPECT_TRUE(WriteFileTextMakingFolders(
         stray, R"({"windows":{"a":{"open":true,"pinned":true,"x":8,"y":30,"width":200,"height":100}}})"));
     const std::filesystem::file_time_type written = std::filesystem::last_write_time(stray);
 
     DebugWindowSet windows;
-    DebugWindowFile file("", kAppName, Logging.GetLogger<DebugWindowFile>());
+    DebugWindowFile file("", kApp, Logging.GetLogger<DebugWindowFile>());
     file.Load(windows);
     EXPECT_TRUE(windows.Layouts().empty());
     PutWindow(windows, "timing");

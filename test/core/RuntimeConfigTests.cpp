@@ -224,11 +224,9 @@ TEST(RuntimeConfig, ReadsContentRootsInEitherSpelling)
     ASSERT_EQ(snake->ContentRoots.size(), 1u);
     EXPECT_EQ(snake->ContentRoots[0], "content");
 
-    // Absent keeps the default, which is the one root beside the working directory.
     auto absent = Parse("{}");
     ASSERT_TRUE(absent.has_value());
-    ASSERT_EQ(absent->ContentRoots.size(), 1u);
-    EXPECT_EQ(absent->ContentRoots[0], "assets");
+    EXPECT_TRUE(absent->ContentRoots.empty());
 }
 
 TEST(RuntimeConfig, RejectsContentRootsThatAreNotStrings)

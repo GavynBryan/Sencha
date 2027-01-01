@@ -144,9 +144,9 @@ struct GoldenScene
     // IMMEDIATE so the run is not paced by the display's refresh rate; the picture's
     // frame is counted from the scene's arrival, so timing does not affect what it is.
     const std::string command =
-        std::string("cd ") + SENCHA_GOLDEN_CONTENT_ROOT
-        + " && SENCHA_PRESENT_MODE=IMMEDIATE " + scene.Environment + " timeout -k 10 " + std::to_string(kGiveUpSeconds)
-        + " " + SENCHA_GOLDEN_APP
+        std::string("SENCHA_PRESENT_MODE=IMMEDIATE ") + scene.Environment + " timeout -k 10 " + std::to_string(kGiveUpSeconds)
+        + " " + SENCHA_GOLDEN_APP + " --game " + SENCHA_GOLDEN_MODULE
+        + " --content-root " + SENCHA_GOLDEN_CONTENT_ROOT + "/assets"
         // A reference image is of the scene, not of whatever window mode or
         // frame cap the developer running the suite last saved.
         + " --settings none --logs none"
@@ -539,8 +539,7 @@ void CheckEditorCapture(const EditorCapture& capture)
 [[nodiscard]] std::filesystem::path MakeProjectOf(std::initializer_list<const char*> assets)
 {
     const std::filesystem::path fixtures = SENCHA_GOLDEN_CONTENT_ROOT;
-    const std::filesystem::path host = std::filesystem::path(SENCHA_GOLDEN_APP).parent_path();
-    const std::filesystem::path folder = host / "golden_project";
+    const std::filesystem::path folder = std::filesystem::path(SENCHA_GOLDEN_MODULE).parent_path() / "golden_project";
     std::filesystem::remove_all(folder);
     for (const char* asset : assets)
     {

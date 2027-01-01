@@ -29,7 +29,6 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     # SDK satisfies it. find_package also brings in sencha_game_module().
     find_package(Sencha 0.1 REQUIRED)
 
-    # OUTPUT_NAME defaults to "game", so the host discovers it beside itself.
     sencha_game_module(game
         SOURCES ${SENCHA_GAME_MODULE_SOURCES}
         INCLUDE_ROOT src)

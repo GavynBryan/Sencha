@@ -1,6 +1,6 @@
 # Deployment and packaging
 
-Date: 2026-12-21. Status: approved 2026-12-21. P01 to P09 and P18 built.
+Date: 2026-12-21. Status: approved 2026-12-21. P01 to P10 and P18 built.
 Scope: shipping builds for Linux and Windows, packaged content, mod mounting, the
 headless `sencha` tool and its Kyusu surface. Mobile and web are not built here but
 shape the contracts. "Deployment" here ends at a finished folder on disk: uploading or
@@ -180,7 +180,7 @@ content hash of the base asset each was built against, keyed by cook target.
   order stored in the mods list, then by mod id.
 - A mod that cannot mount is disabled together with every mod that requires it, in
   one pass, before the registry is built.
-- Installed mods live in `<UserDataDirectory>/<app-slug>/mods/`. The enabled set and
+- Installed mods live in `<UserDataDirectory>/sencha/<id>/mods/`, beside the game's saves. The enabled set and
   order live in `mods.json` beside it, owned by the host runtime, not by a cvar.
 - `--mod <dir>` mounts one loose cooked directory on top. It is the path Kyusu uses
   for Play Mod.
@@ -470,10 +470,8 @@ What this ticket said that did not hold:
 
 What later tickets should know:
 
-- **P10:** a content root is a path, and one that ends in `.spak` is a package. The launch
-  descriptor names a game's packages in mount order where a project names folders. `ReadContentRoot`
-  opens a loose root's files where its manifest says, without asking whether they are inside the root: a root
-  that did not come from this machine's cook needs that asked first.
+- **P14:** `ReadContentRoot` opens a loose root's files where its manifest says, without asking whether
+  they are inside the root. A mod's folder did not come from this machine's cook, so that is asked first.
 - **P11:** the engine finds `engine.spak` at `../share/sencha` from the folder its library is in.
   A shipped folder that puts the library beside the program has no such place, so either keep the
   library in a folder of its own or have the launch descriptor name the package.
@@ -495,6 +493,28 @@ What later tickets should know:
 - **Removes:** the working-directory `assets` default; module discovery by guessing
   file names.
 - **Gate:** a host started from an unrelated directory mounts and runs.
+
+**Built.** `docs/gameplay/launch.md` has the descriptor, the flags and the order of configuration.
+
+What this ticket said that did not hold:
+
+- The command line was not alone in being undone by the game. `OnConfigure` ran after the host had set
+  everything, so a game could mount another folder or open a window in a headless process. The launch now
+  comes after it.
+- A game's name did not title its window, though the templates said it did. Every game was "Sencha".
+- `sencha` does not write the descriptor yet, since staging is P12. `scripts/package_bundle.sh`, which P12
+  removes, writes one until then.
+
+What later tickets should know:
+
+- **P11:** a shipped executable is `ReadLaunchDescriptor(LaunchDescriptorFile(), error)` and `RunGameHost`.
+  Both say what is wrong on standard error, which a Windows program without a console does not show. The build
+  id goes in `app.build`, and is already on the log's second line.
+- **P12:** `app.id` is stated in the descriptor and not in `project.senchaproj`, which has only a name. A game that
+  has players keeps the folder it has: the `id` has to be what `ApplicationFolderName` made of its `App.Name`.
+- **P14:** `app.id` is the game id a mod names, and `app.version` what its range is checked against. `LaunchDescriptor::Mods`
+  is read and nothing acts on it. Saves and logs go in `<UserDataDirectory>/sencha/<id>/`, so a mods folder
+  belongs beside them there.
 
 ### P11. Shipping configuration
 
