@@ -213,8 +213,9 @@ holders want one limb the latest to ask has it, and the one before gets it back 
 holds one goal. A target that no longer exists, or a socket its rig no longer has, lets go. A point is a place in the world. One that is
 nearer through an opening the character can see into is faced where it is seen, one opening deep, so whoever goes through
 goes on facing the same thing. A character's socket is where the pose puts it before that character's own limbs move, so two
-that reach for each other's hands do not depend on who comes first. The target needs a rig with that socket and no anatomy: asking for
-the socket has the target posed for the simulation from then on.
+that reach for each other's hands do not depend on who comes first. The target's rig has to have that socket, and needs no anatomy.
+Asking for the socket has the target posed for the simulation from then on. Goals move the character's own body. A
+[view model](view-models.md) standing in for it on one machine does not follow them.
 
 A look is shared evenly along the chain, and each joint that runs out of room leaves the rest to the others. It eases as a yaw
 and a pitch against the character's up, so a neck that cannot pitch still turns all the way to what is above and aside. What is

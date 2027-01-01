@@ -23,13 +23,6 @@ struct LimbGoalOperations::Asked
 
 namespace
 {
-const AnimBoundRig* RigOf(World& world, EntityId entity)
-{
-    const AnimRig* rig = std::as_const(world).TryGetIfRegistered<AnimRig>(entity);
-    AnimRigBindings* bindings = world.TryGetResource<AnimRigBindings>();
-    return rig != nullptr && bindings != nullptr ? bindings->Resolve(rig->Rig, world) : nullptr;
-}
-
 std::uint32_t KeyOr(std::string_view name, std::uint32_t none)
 {
     return name.empty() ? none : NameWireKey(name);
@@ -43,7 +36,7 @@ AnatomyLimbUse UseFor(LimbGoalKind kind)
 // What is still loading cannot be asked about its limbs, so only what is known to be missing is refused.
 bool LacksLimb(World& world, EntityId who, AnatomyLimbUse use, std::string_view name)
 {
-    const AnimBoundRig* rig = RigOf(world, who);
+    const AnimBoundRig* rig = BoundRigOf(world, who);
     if (rig == nullptr || !rig->Valid)
         return false;
     if (!rig->Anatomy.IsValid())
@@ -60,7 +53,7 @@ bool LacksSocket(World& world, EntityId target, std::string_view socket)
 {
     if (std::as_const(world).TryGetIfRegistered<AnimRig>(target) == nullptr)
         return true;
-    const AnimBoundRig* rig = RigOf(world, target);
+    const AnimBoundRig* rig = BoundRigOf(world, target);
     return rig != nullptr && rig->Valid && !rig->FindSocket(socket).IsValid();
 }
 } // namespace
