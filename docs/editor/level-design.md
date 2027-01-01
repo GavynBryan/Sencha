@@ -518,6 +518,11 @@ A spline that passes through a portal is warned of, as what follows it does not.
 to ride needs a Collider and a Kinematic Rigid Body too. While it is selected a line shows where on the spline it starts. Its
 settings are in `docs/gameplay/splines.md`, "Following one".
 
+**To give a spline stops**, add Spline Stops to the spline's entity. "Add stop" puts one in the middle of the longest way without
+one. While the spline is selected each stop shows as a short pole with its name, and dragging the top of the pole slides it along the
+spline; a click on it with Ctrl takes it away. Stops on an entity without a spline are warned of. What sends a platform to one is in
+`docs/gameplay/splines.md`, "Stops".
+
 ## Workflows
 
 | Task | Pointer | Keys |

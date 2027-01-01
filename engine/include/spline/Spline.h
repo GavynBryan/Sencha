@@ -45,6 +45,8 @@ public:
     // Another number, of all curves, each time one is made or put elsewhere at once. Zero for none.
     [[nodiscard]] std::uint64_t RevisionOf(EntityId entity) const;
     void NotePlacedElsewhere(EntityId entity);
+    // CubicSpline::LeastScaledBy, worked out again only for another curve or scale.
+    [[nodiscard]] float LeastScaledBy(EntityId entity, const Vec3d& scale);
     [[nodiscard]] std::size_t CurveCount() const { return Curves.size(); }
 
 private:
@@ -52,6 +54,8 @@ private:
     {
         CubicSpline Through;
         std::uint64_t Revision = 0;
+        Vec3d Scale = Vec3d::One();
+        float LeastScaled = 1.0f; // by Scale
         std::uint32_t Rows = 0; // two while a row is replaced, which adds the new before it removes the old
     };
 

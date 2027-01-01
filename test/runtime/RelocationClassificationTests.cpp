@@ -172,6 +172,8 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.contact_line",
     "sencha.span",
     "sencha.spline_follower",
+    // In the frame of its spline.
+    "sencha.spline_stops",
 };
 // clang-format on
 

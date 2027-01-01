@@ -1,6 +1,6 @@
 # Splines
 
-Date: 2027-01-01. Status: tickets 1 to 4 are built, but for a client's own player on a moving platform (`docs/deferred.md`).
+Date: 2027-01-01. Status: tickets 1 to 5 are built, but for a client's own player on a moving platform (`docs/deferred.md`).
 Scope: curves a designer draws in a level, things laid out along them, and platforms that travel them.
 
 Written with a second reviewer, whose findings and what became of each are at the end.
