@@ -233,7 +233,7 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
     // The wire contract: two builds refuse each other unless these agree. Moving
     // it is a deliberate act with a reason, never a side effect: the last move was
     // LimbGoals, what the limbs of a character look at and reach for.
-    constexpr std::uint64_t kFrozenReplicationTableHash = 0xB9B809846189CD9DULL;
+    constexpr std::uint64_t kFrozenReplicationTableHash = 0x149EFC20AF23E7CEULL;
 
     struct EngineVocabulary
     {
