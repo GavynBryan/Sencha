@@ -5193,3 +5193,10 @@ was no. `AttributeFraction` is gone; it is `AttributeQueries::Fraction`.
 `physics.speed` (`PhysicsQueryOperations::Speed`) is new.
 
 No save, wire, scene or cooked format changes. A sound's authored form changes as above.
+
+## v304
+
+**Curves are placed in levels.** The `Spline` component (`spline/Spline.h`, "sencha.spline") is new in the engine's set, with
+`SplineStore`, `SplineCurveOf`, `SplineKnotsOf` and `SetSpline`. `SplineKnot` compares for equality. See `docs/gameplay/splines.md`.
+
+A scene can hold a "Spline". No existing save, wire, scene or cooked form changes.

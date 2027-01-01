@@ -17,6 +17,8 @@ struct SplineKnot
     // Turned about the way it goes, clockwise seen along it. More than a turn between two knots is that many turns,
     // but from the last of a closed one back to the first it turns the shorter way.
     float RollDegrees = 0.0f;
+
+    bool operator==(const SplineKnot&) const = default;
 };
 
 struct SplinePoint

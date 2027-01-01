@@ -10,19 +10,12 @@
 #include <math/Angle.h>
 
 #include <algorithm>
-#include <array>
 #include <format>
 
 namespace
 {
 constexpr std::string_view kWalls = "walls.";
 constexpr std::size_t kBlockedShown = 12;
-
-PropertyNode Vector3(std::string key, std::string label, const Vec3d& value)
-{
-    const std::array<double, 3> parts{ value.X, value.Y, value.Z };
-    return VectorProperty(std::move(key), std::move(label), parts);
-}
 } // namespace
 
 std::vector<PropertyNode> AnimationRootMotionProperties::Nodes() const
@@ -44,8 +37,8 @@ std::vector<PropertyNode> AnimationRootMotionProperties::Nodes() const
         {
             PropertyNode wall = GroupProperty(std::format("{}{}", kWalls, w), std::format("Wall {}", w + 1));
             wall.Descriptor.Verbs = { { .Id = "remove", .Label = "Remove" } };
-            wall.Children = { Vector3(std::format("{}{}.centre", kWalls, w), "Centre", movement->Walls[w].Center),
-                              Vector3(std::format("{}{}.half", kWalls, w), "Half size",
+            wall.Children = { VectorProperty(std::format("{}{}.centre", kWalls, w), "Centre", movement->Walls[w].Center),
+                              VectorProperty(std::format("{}{}.half", kWalls, w), "Half size",
                                       movement->Walls[w].HalfExtents) };
             walls.Children.push_back(std::move(wall));
         }
@@ -129,15 +122,14 @@ PropertyEditResult AnimationRootMotionProperties::CommitEdit(std::string_view ke
     }
     std::optional<AnimationScenarioMovement> movement = session.Scenario().Movement;
     const std::optional<PropertyKeyIndex> wall = ParsePropertyKeyIndex(key, kWalls);
-    const std::optional<std::vector<double>> parts = ParseVector(value, 3);
-    if (!movement || !wall || wall->Index >= movement->Walls.size() || !parts)
+    const std::optional<Vec3d> vector = ParseVec3(value);
+    if (!movement || !wall || wall->Index >= movement->Walls.size() || !vector)
         return PropertyEditResult::Refused;
-    const Vec3d vector(static_cast<float>((*parts)[0]), static_cast<float>((*parts)[1]), static_cast<float>((*parts)[2]));
     AnimationScenarioWall& edited = movement->Walls[wall->Index];
     if (wall->Rest == "centre")
-        edited.Center = vector;
+        edited.Center = *vector;
     else if (wall->Rest == "half")
-        edited.HalfExtents = Vec3d(std::max(vector.X, 0.01f), std::max(vector.Y, 0.01f), std::max(vector.Z, 0.01f));
+        edited.HalfExtents = Vec3d(std::max(vector->X, 0.01f), std::max(vector->Y, 0.01f), std::max(vector->Z, 0.01f));
     else
         return PropertyEditResult::Gone;
     session.SetMovement(std::move(movement));

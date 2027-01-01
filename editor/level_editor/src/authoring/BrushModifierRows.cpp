@@ -39,9 +39,8 @@ bool SetModifierNumber(float& target, std::string_view value)
 
 bool SetModifierVector(Vec3d& target, std::string_view value)
 {
-    const std::optional<std::vector<double>> parsed = ParseVector(value, 3);
+    const std::optional<Vec3d> parsed = ParseVec3(value);
     if (parsed.has_value())
-        target = Vec3d{ static_cast<float>((*parsed)[0]), static_cast<float>((*parsed)[1]),
-                        static_cast<float>((*parsed)[2]) };
+        target = *parsed;
     return parsed.has_value();
 }
