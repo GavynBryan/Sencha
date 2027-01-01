@@ -20,5 +20,5 @@ struct SplinePace
 [[nodiscard]] SplineTravel TravelTowards(const SplineTravel& from, const SplinePace& pace, double stop, double seconds);
 // The same with nothing to brake for. The distance goes on past any end.
 [[nodiscard]] SplineTravel TravelOn(const SplineTravel& from, const SplinePace& pace, bool backwards, double seconds);
-// Whether braking from the speed it has leaves it no further than `metres` on.
+// Whether it can stand still within `metres`, braking a quarter harder than its pace asks if it has to.
 [[nodiscard]] bool CanStopWithin(const SplineTravel& from, const SplinePace& pace, double metres);

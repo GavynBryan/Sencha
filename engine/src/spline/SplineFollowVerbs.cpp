@@ -45,20 +45,20 @@ VerbRefusal<SplineFollowRefusal> SplineFollowOperations::Halt(EntityId entity)
     return SplineFollowRefusal::None;
 }
 
-std::optional<std::string> SplineFollowOperations::Stop(EntityId entity) const
+std::optional<bool> SplineFollowOperations::IsAtStop(EntityId entity, std::string_view name) const
 {
     const SplineFollower* follower = Travelling(entity);
     if (follower == nullptr)
         return std::nullopt;
-    if (follower->CurrentSpeed != 0.0f)
-        return std::string();
     const EntityId spline = ResolvePersistableRef(*Entities, follower->Spline);
+    const std::optional<std::size_t> stop = FindSplineStop(SplineStopsOf(*Entities, spline), name);
+    if (!stop || follower->CurrentSpeed != 0.0f)
+        return false;
     const CubicSpline& curve = *SplineCurveOf(*Entities, spline);
-    const std::optional<std::size_t> stop = StopAt({ .Length = curve.Length(),
-                                                     .Closed = curve.IsClosed(),
-                                                     .Stops = SplineStopStoreOf(*Entities).PlacesOf(*Entities, spline) },
-                                                   follower->Distance);
-    return stop ? SplineStopsOf(*Entities, spline)[*stop].Key : std::string();
+    const SplineRoute route{ .Length = curve.Length(),
+                             .Closed = curve.IsClosed(),
+                             .Stops = SplineStopStoreOf(*Entities).PlacesOf(*Entities, spline) };
+    return IsAt(route, follower->Distance, *stop);
 }
 
 std::optional<double> SplineFollowOperations::Distance(EntityId entity) const

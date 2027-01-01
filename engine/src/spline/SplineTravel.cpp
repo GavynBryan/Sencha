@@ -27,10 +27,11 @@ double FastestThatStops(double ahead, double braking, double seconds)
 
 bool CanStopWithin(const SplineTravel& from, const SplinePace& pace, double metres)
 {
-    constexpr double kRounding = 1e-3; // metres, and of the whole
+    constexpr double kHarder = 1.25; // as where a stretched spline brakes it slower than it was to
+    constexpr double kRounding = 1e-3; // metres
     const double braking = AtLeastNothing(pace.Acceleration);
     const double speed = Numbered(from.Speed);
-    return braking == 0.0 || speed * speed / (2.0 * braking) <= metres * (1.0 + kRounding) + kRounding;
+    return braking == 0.0 || speed * speed / (2.0 * braking) <= metres * kHarder + kRounding;
 }
 
 SplineTravel TravelTowards(const SplineTravel& from, const SplinePace& pace, double stop, double seconds)

@@ -87,7 +87,7 @@ SplineFollower
 
     // The stop it was sent to, where it then stays. Empty is none, and it goes its own way.
     SENCHA_FIELD("going_to") SENCHA_RUNTIME
-    SplineStopName GoingTo;
+    SplineStopName GoingTo{};
 
     // Seconds, at the stop it stands at.
     SENCHA_FIELD("wait_left") SENCHA_RUNTIME

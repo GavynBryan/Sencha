@@ -11,7 +11,6 @@
 #include <array>
 #include <cstdint>
 #include <optional>
-#include <string>
 #include <string_view>
 
 class World;
@@ -74,13 +73,14 @@ public:
     VerbRefusal<SplineFollowRefusal> Halt(
         SENCHA_TARGET("follower", SplineFollower) SENCHA_LABEL("Follower") EntityId follower);
 
-    SENCHA_QUERY("spline.stop")
-    SENCHA_LABEL("Stop it stands at")
-    SENCHA_PHRASE("the stop {follower} stands at")
+    SENCHA_QUERY("spline.is_at_stop")
+    SENCHA_LABEL("Is at stop")
+    SENCHA_PHRASE("{follower} is at {stop}")
     SENCHA_CATEGORY("Splines")
-    SENCHA_DESCRIPTION("The name of the stop a follower stands at; empty while it moves or stands elsewhere.")
-    std::optional<std::string> Stop(
-        SENCHA_TARGET("follower", SplineFollower) SENCHA_LABEL("Follower") EntityId follower) const;
+    SENCHA_DESCRIPTION("Whether a follower stands at a stop of its spline. One that moves past it is not at it.")
+    std::optional<bool> IsAtStop(
+        SENCHA_TARGET("follower", SplineFollower) SENCHA_LABEL("Follower") EntityId follower,
+        SENCHA_ARG("stop") SENCHA_LABEL("Stop") SENCHA_DESCRIPTION("The stop's name.") std::string_view stop) const;
 
     SENCHA_QUERY("spline.distance")
     SENCHA_LABEL("Distance along spline")
