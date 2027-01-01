@@ -38,10 +38,10 @@ and an exit, which has none, by all it says. Either is followed to where it was 
 
 ## What is wrong, and what may be
 
-What stops a profile from being read is listed as a problem, and choosing the problem shows the part. What is wrong in
-a state, or in what every state has, is also told on its box: a mistake inside it, or an exit to a state there is not,
-which has no arrow. What is wrong with the whole, such as a start that names no state, is only listed. What the engine would only warn of when the agent runs, such as a state nothing leads to,
-is listed as information.
+What stops a profile from being read is listed as a problem, and choosing one that is inside a part shows the part. It
+is also told on the box it is in. So is an exit to a state there is not, which has no arrow. What is wrong with the
+whole, such as a start that names no state, is only listed. What the engine would only warn of when the agent runs,
+such as a state nothing leads to, is listed as information.
 
 ## How it is built
 

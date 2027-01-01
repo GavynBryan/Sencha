@@ -107,7 +107,7 @@ private:
             {
                 // One that names no state yet is a problem of its own already.
                 if (const std::string named = ReadMemberString(*exit, "to"); !named.empty())
-                    NoteProblem(Map.Boxes[from], std::format("{}: leads to \"{}\", which is no state", *part.Exit + 1, named),
+                    NoteProblem(Map.Boxes[from], std::format("{}: no state \"{}\"", *part.Exit + 1, named),
                                 MapTone::Failed);
                 continue;
             }

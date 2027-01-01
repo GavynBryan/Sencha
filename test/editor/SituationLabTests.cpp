@@ -274,6 +274,7 @@ TEST_F(SituationLabTest, WhatCameOfItIsSaidInTheProfilesOwnParts)
         { "name": "sneak", "tactics": [ { "name": "flank", "tactic": "asset://data/flank.sdata" } ],
           "exits": [ { "to": "rest", "on": "nothing_possible" } ] } ],
         "from_any_state": [ { "to": "rest", "when": [ { "query": "decision.target_distance", "require": { "min": 90 } } ] },
+                            { "to": "sneak", "on": "done", "tactic": "flank" },
                             { "to": "sneak", "when": [ { "query": "decision.target_distance", "require": { "min": 90 } } ] } ])");
     EXPECT_EQ(Lab->Moment(), (DecisionMoment{ .From = 0, .To = 0, .Taken = {}, .Does = "" }));
     const std::uint64_t still = Lab->Revision();
@@ -282,8 +283,8 @@ TEST_F(SituationLabTest, WhatCameOfItIsSaidInTheProfilesOwnParts)
 
     Give(kFar, "95");
     EXPECT_NE(Lab->Revision(), still);
-    EXPECT_EQ(Lab->Moment(), (DecisionMoment{ .From = 0, .To = 1, .Taken = { exit(std::nullopt, 1) }, .Does = "flank" }))
-        << "the first exit every state has leads where it is already, and is not one of its own";
+    EXPECT_EQ(Lab->Moment(), (DecisionMoment{ .From = 0, .To = 1, .Taken = { exit(std::nullopt, 2) }, .Does = "flank" }))
+        << "of those every state has, the first leads where it is already and the second waits for a tactic it does not list";
 
     Give(kFar, "1");
     Give(kSees, "Yes");

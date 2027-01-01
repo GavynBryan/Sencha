@@ -144,7 +144,7 @@ TEST_F(DecisionWorkbenchTest, AnExitToAStateThereIsNotIsSaidOnTheBoxItLeaves)
     Change([](JsonValue& data) { *StatesIn(data)[1].Find("name") = JsonValue("furious"); });
     EXPECT_EQ(Bench->Map().Map.Arrows.size(), 1u);
     EXPECT_EQ(BoxAt(kCalm)->Tone, MapTone::Failed);
-    EXPECT_EQ(NotesOf(*BoxAt(kCalm)).at(2), "1: leads to \"angry\", which is");
+    EXPECT_EQ(NotesOf(*BoxAt(kCalm)).at(2), "1: no state \"angry\"");
     EXPECT_NE(BoxAt(kAngry)->Tone, MapTone::Failed);
 }
 
