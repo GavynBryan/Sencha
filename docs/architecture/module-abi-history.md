@@ -5177,6 +5177,25 @@ replication table hash moves; no save, scene or cooked format changes.
 
 ## v302
 
+**A sound's pitch can follow any number the game answers.** `SoundPitchFollow` holds an `AuthoredQuestion`
+(`authored/AuthoredQuestion.h`: `query` and `arguments`), `from` and `to` in place of `Attribute`
+([sound-definitions.md](../audio/sound-definitions.md)). `"attribute": "X"` is now `"query": "attribute.fraction", "arguments":
+{ "attribute": "X" }`; a sound that still says `attribute` is refused. `SoundPlayer` takes the query dispatcher, null for none, and
+`SoundPitchQuestions` is new. `SoundStart::AttributeHolder` is `PitchAsker`.
+
+**Asking a query for one entity has one implementation.** `AskedQueryCall`, `CompileAskedQueryCall`, `AskFor` and
+`AskerArgumentLeftOpen` (`authored/AuthoredQueryCall.h`) are new, and `CandidateEvaluation::SlotQuery` holds an `AskedQueryCall`.
+
+**An attribute nobody declares is refused.** `AttributeQueries` takes an `AttributeId`, so `attribute.fraction` and
+`attribute.value` given a name nothing declares answer that they cannot be asked. A condition on one is then not known, where it
+was no. `AttributeFraction` is gone; it is `AttributeQueries::Fraction`.
+
+`physics.speed` (`PhysicsQueryOperations::Speed`) is new.
+
+No save, wire, scene or cooked format changes. A sound's authored form changes as above.
+
+## v303
+
 **A cue can be given at each of several.** A `cue` op takes `targets` in an ability's file, and is given at each entity of
 the list ([abilitykit.md](../gameplay/abilitykit.md), "A cue at each of a list"). In a pulse as well such a cue goes to the
 actor's `AbilityCueLog` and is none of `AbilityRecord::PulseCues`. The op lists of an `AbilityPhase` are each an

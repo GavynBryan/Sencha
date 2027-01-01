@@ -50,7 +50,11 @@ private:
     using Rewriter = std::function<PropertyEditResult(JsonValue& data, const DataDocument& document,
                                                       const DataFieldSchema& root)>;
 
-    PropertyEditResult Rewrite(const Rewriter& rewrite, DataEdit edit);
+    // The schema's root, with what the rules `key` goes through ask described (ArgumentFields.h).
+    [[nodiscard]] DataFieldSchema RootAlong(const DataDocument& document, const DataSchema& schema,
+                                            std::string_view key) const;
+    // Rewrites the value at `key`, or something it takes in.
+    PropertyEditResult Rewrite(std::string_view key, const Rewriter& rewrite, DataEdit edit);
     // The document's root with `change` applied to the value at `key`.
     PropertyEditResult Change(std::string_view key,
                               const std::function<bool(JsonValue& value, const DataFieldSchema&)>& change, DataEdit edit);

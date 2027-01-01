@@ -3,6 +3,7 @@
 #include <authored/AuthoredQueryCall.h>
 #include <authored/AuthoredQueryDispatcher.h>
 #include <authored/AuthoredQueryRegistry.h>
+#include <authored/AuthoredQuestion.h>
 
 #include <format>
 
@@ -120,14 +121,11 @@ namespace candidate_operation
         definition.Description = "Asks a game-declared authored query about each entity candidate. The engine's "
                                  "side of the call allocates nothing with non-string constants; the game's "
                                  "implementation is its own.";
-        DataFieldSchema constants = MakeDataField(DataFieldKind::Record, "arguments", "Constant arguments");
-        constants.Required = false;
-        DataFieldSchema query = MakeDataField(DataFieldKind::String, "query", "Query");
-        query.Reference.NamedIn = kMeasurableQueryNames;
-        definition.Arguments = Record({ std::move(query),
-                                        MakeDataField(DataFieldKind::String, "entity_argument", "Entity argument",
-                                                      "The query's Entity argument that receives the candidate."),
-                                        std::move(constants) });
+        definition.Arguments = Record({});
+        definition.Arguments.Children = MakeAuthoredQuestionFields(kMeasurableQueryNames);
+        definition.Arguments.Children.push_back(
+            MakeDataField(DataFieldKind::String, "entity_argument", "Entity argument",
+                          "The query's Entity argument that receives the candidate."));
         definition.OpenArguments = true;
         definition.Cost = CandidateCostClass::Entity;
         definition.AppliesTo = CandidateAppliesTo::Entity;

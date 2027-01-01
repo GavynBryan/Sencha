@@ -165,7 +165,8 @@ void RuntimeContent::Publish(World& world)
     world.SetResource(assets.Assets.Stores());
     if (assets.AudioClips != nullptr)
     {
-        Sounds = std::make_unique<SoundPlayer>(Host.Logging(), Host.Audio(), *assets.AudioClips, assets.DataAssets);
+        Sounds = std::make_unique<SoundPlayer>(Host.Logging(), Host.Audio(), *assets.AudioClips, assets.DataAssets,
+                                               Host.TryAuthoredQueries());
         Music = std::make_unique<MusicPlayer>(Host.Logging(), Host.Audio(), Host.Tasks(), *assets.CompressedClips,
                                               assets.DataAssets);
     }

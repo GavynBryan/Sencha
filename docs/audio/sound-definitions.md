@@ -29,7 +29,7 @@ definition, never a recording, so a sound can be changed everywhere at once.
 | `bus` | The mixer bus it plays on. | `Sfx` |
 | `gain`, `gain_drop` | How loud, and how much quieter it may randomly be: 0.2 is up to a fifth. | 1, 0 |
 | `pitch`, `pitch_spread` | How high, and how many semitones it may randomly be off either way. | 1, 0 |
-| `pitch_follows` | An attribute its pitch follows as it plays, below. | none |
+| `pitch_follows` | A number the game answers, such as a speed or a share of health, that its pitch follows as it plays, below. | none |
 | `starts_anywhere` | A loop begins at a random place in its clip, so several near each other, such as a row of humming doors, are not heard in step. Not with a `start`. | false |
 | `actor_time` | Whether it runs on the time of whatever it comes from, below. | false |
 | `falloff` | How it fades with distance, below. | heard the same everywhere |
@@ -39,7 +39,7 @@ definition, never a recording, so a sound can be changed everywhere at once.
 | `shortest_gap` | Asked for again within this many seconds, it does not play. | 0 |
 
 A definition is refused when it has no variations, too many, or none with a weight above zero, or
-when its falloff's `inner` is not below its `outer`, or when its `pitch_follows` names no attribute.
+when its falloff's `inner` is not below its `outer`, or when its `pitch_follows` names no query or ends where it starts.
 
 `most_at_once` never ends a loop: something is holding it. When only loops are playing, the new
 sound is refused instead, and so is one out of reach when all of the others are in reach. The old sound
@@ -48,17 +48,30 @@ first few would hold every place, however far away they are.
 
 ## A pitch that follows something
 
-`"pitch_follows": { "attribute": "Heat", "semitones": 7 }` makes a sound 7 semitones higher when `Heat` is at its most, half
-of that half way, and as recorded at nothing. Below zero it falls instead. A loop climbs and sinks
-with the attribute while it is held, eased over about a tenth of a second. A sound played once, and a loop's end clip, keep
-the pitch they began at. Give one that should be heard to climb a `pitch_spread` smaller than each step up.
+```json
+"pitch_follows": { "query": "vehicle.engine_speed", "from": 800, "to": 6000, "semitones": 24 }
+"pitch_follows": { "query": "attribute.fraction", "arguments": { "attribute": "Heat" }, "semitones": 7 }
+```
 
-The attribute is that of the sound's target, or of the `of` that `audio.play` and `audio.loop` take, for a sound at a point.
-It needs a declared most, as `Health` has `MaxHealth`. Whatever holds not both leaves the sound at its own pitch, so
-one sound serves things that have the attribute and things that do not. A name nothing declares does the same, and the log
-says so the first time it plays.
+`query` is any [authored query](../gameplay/authored-api.md) that answers a number or a yes or no, and `arguments` what it is
+given besides who it is asked for. `query <name>` in the console asks one by hand.
 
-A client is sent the attributes of its own player only, so for anything else it hears the sound at its own pitch.
+| Field | Meaning | When left out |
+|---|---|---|
+| `from`, `to` | The answers at which the sound is at its own pitch, and all the way there. It moves evenly between them and no further. `from` may be the greater, as for a distance that closes. | 0, 1 |
+| `semitones` | How much higher it is all the way there, or lower below zero. | required |
+
+A loop climbs and sinks with the answer while it is held, eased over about a tenth of a second. A sound played once, and a
+loop's end clip, keep the pitch they began at. Give one that should be heard to climb a `pitch_spread` smaller than each step up.
+
+The query is asked for the sound's target, or for the `of` that `audio.play` and `audio.loop` take, for a sound at a point.
+Where it has no answer the sound starts at its own pitch, and a loop keeps the pitch it has got to, so one sound serves things
+that have an attribute and things that do not. A query nobody declares, or an argument it refuses, does the same. The log says so
+once, and again after the sound is reloaded or a query or tag is declared. Each loop within reach asks its query once a frame, so
+a loop heard from many places at once should follow something cheap: an attribute or a speed, not a trace.
+
+A client is sent the attributes of its own player only, and the speed of its own character, so for anyone else's it hears the
+sound at its own pitch. Kyusu's preview of a sound follows nothing.
 
 ## Start, loop and end
 
@@ -163,4 +176,4 @@ sound is in reach, and one the player has turned down keeps its caption.
 When no view is drawn, as with the window minimised, the last listener stands.
 
 A definition changed while the game runs is used by the next sound to play. Its falloff, `mix_state` and
-`actor_time` also change for those already playing.
+`actor_time` also change for those already playing, and what its pitch follows for its loops.

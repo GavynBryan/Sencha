@@ -60,16 +60,9 @@ std::optional<CandidateEvaluation::SlotQuery> BindSlotQuery(const CandidateSlotD
     }
     CandidateEvaluation::SlotQuery bound;
     bound.Slot = index;
-    std::vector<std::string_view> asker;
-    if (const AuthoredQueryDefinition* definition = queries->Get(queries->Find(slot.Query)))
-        if (const std::optional<std::string_view> argument = AskerArgumentOf(*definition);
-            argument && slot.Constants.Find(*argument) == nullptr)
-            asker.push_back(*argument);
-    bound.AskerSlots.resize(asker.size());
-    if (!CompileAuthoredQueryCall(*queries, environment.Tags, slot.Query, slot.Constants, asker, bound.AskerSlots, subject,
-                                  bound.Call, errors))
+    if (!CompileAskedQueryCall(*queries, environment.Tags, slot.Query, slot.Constants, subject, bound.Asked, errors))
         return std::nullopt;
-    if (!AnswersWithPlaces(queries->Get(bound.Call.Query.Slot)->Result))
+    if (!AnswersWithPlaces(queries->Get(bound.Asked.Call.Query.Slot)->Result))
     {
         errors.push_back(std::format("{}: '{}' does not answer with places", subject, slot.Query));
         return std::nullopt;
@@ -80,10 +73,7 @@ std::optional<CandidateEvaluation::SlotQuery> BindSlotQuery(const CandidateSlotD
 void AppendSlotAnswer(const CandidateEvaluation::SlotQuery& query, const AuthoredQueryDispatcher& queries, EntityId asker,
                       AuthoredArguments& arguments, AuthoredValue& answer, std::vector<CandidatePoint>& points)
 {
-    arguments = query.Call.Arguments;
-    for (const std::size_t slot : query.AskerSlots)
-        arguments.Set(slot, AuthoredValue::Entity(asker));
-    if (queries.Evaluate(query.Call.Query, arguments.Values(), answer) != AuthoredQueryStatus::Value)
+    if (AskFor(query.Asked, asker, queries, arguments, answer) != AuthoredQueryStatus::Value)
         return;
     if (answer.Kind() != AuthoredValueKind::Array)
         points.push_back(PlaceFrom(answer));
