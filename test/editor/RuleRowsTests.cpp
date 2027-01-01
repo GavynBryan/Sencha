@@ -14,6 +14,7 @@ constexpr std::string_view kNear = "$.data.criteria[0]";
 constexpr std::string_view kBackstop = "$.data.criteria[1]";
 constexpr std::string_view kSeen = "$.data.criteria[2]";
 constexpr std::string_view kAsked = "$.data.criteria[3]";
+constexpr std::string_view kAskedWithMore = "$.data.criteria[4]";
 constexpr std::string_view kCount = "$.data.tactics[0].prefers[0]";
 constexpr std::string_view kSees = "$.data.tactics[0].prefers[1]";
 
@@ -30,7 +31,9 @@ struct RuleRowsTest : DataSheetFixture
                 { "measure": "candidates.measure.backstop", "score": {} },
                 { "measure": "candidates.measure.visibility", "score": {}, "require": {} },
                 { "measure": "candidates.measure.authored_query", "score": {},
-                  "arguments": { "query": "decision.sees_target", "entity_argument": "Target" } } ] } })");
+                  "arguments": { "query": "decision.sees_target", "entity_argument": "Target" } },
+                { "measure": "candidates.measure.authored_query", "score": {},
+                  "arguments": { "query": "decision.sees_target", "entity_argument": "Target", "shape": "round" } } ] } })");
         // Every game has a type of its own for what its agents decide with.
         DataSchema agents;
         agents.TypeName = "test.agent";
@@ -100,6 +103,15 @@ TEST_F(RuleRowsTest, AQuestionNobodyDeclaresIsKeptAndEveryWayToJudgeItIsOffered)
 
     Store.SetQueries({});
     EXPECT_EQ(Row(query).Descriptor.Kind, PropertyKind::Text) << "with no names to pick from it is typed";
+}
+
+TEST_F(RuleRowsTest, WhatAMeasureThatAsksAQueryDoesNotTakeIsShownToBeTakenAway)
+{
+    Show("place");
+    const std::string shape = std::string(kAskedWithMore) + ".arguments.shape";
+    ASSERT_NE(Find(shape), nullptr);
+    EXPECT_EQ(Properties->Act(shape, "remove", {}), PropertyEditResult::Applied);
+    EXPECT_EQ(Find(shape), nullptr);
 }
 
 TEST_F(RuleRowsTest, OnlyWhatFitsTheAnswerIsOffered)

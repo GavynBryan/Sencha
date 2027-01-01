@@ -245,7 +245,7 @@ public:
                 out[first].Descriptor.Verbs.push_back(
                     { .Id = "remove", .Label = "Remove: back to its default", .Removes = true });
         }
-        if (path == ArgumentsPath)
+        if (std::ranges::find(DescribedArguments, path) != DescribedArguments.end())
             UndescribedMembers(out, value, record, path);
     }
 
@@ -311,7 +311,7 @@ private:
                 Names != nullptr ? WithArgumentFields(field, value, *Names) : std::nullopt)
         {
             Layout inside = *this;
-            inside.ArgumentsPath = std::format("{}.{}", path, kArgumentsKey);
+            inside.DescribedArguments.push_back(std::format("{}.{}", path, kArgumentsKey));
             inside.JudgedMembers(node, value, *described, path);
             return;
         }
@@ -549,8 +549,8 @@ private:
     const DeclaredParameters* Parameters = nullptr;
     const MeasuredNames* Names = nullptr;
     std::optional<JudgedRule> Rule;
-    // The arguments being laid out, whose question is known.
-    std::string ArgumentsPath;
+    // The paths of the arguments around here whose question is known.
+    std::vector<std::string> DescribedArguments;
 };
 
 PropertyEditResult AppliedIf(bool found)

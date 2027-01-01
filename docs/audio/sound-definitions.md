@@ -65,10 +65,10 @@ A loop climbs and sinks with the answer while it is held, eased over about a ten
 loop's end clip, keep the pitch they began at. Give one that should be heard to climb a `pitch_spread` smaller than each step up.
 
 The query is asked for the sound's target, or for the `of` that `audio.play` and `audio.loop` take, for a sound at a point.
-Where it has no answer the sound starts at its own pitch, and a loop keeps the pitch it has got to, so one sound serves things that have an attribute and things
-that do not. A query nobody declares, or an argument it refuses, does the same, and the log says so once until the sound is
-reloaded. Each loop within reach asks its query once a frame, so a loop heard from many places at once should follow something cheap: an
-attribute or a speed, not a trace.
+Where it has no answer the sound starts at its own pitch, and a loop keeps the pitch it has got to, so one sound serves things
+that have an attribute and things that do not. A query nobody declares, or an argument it refuses, does the same. The log says so
+once, and again after the sound is reloaded or a query or tag is declared. Each loop within reach asks its query once a frame, so
+a loop heard from many places at once should follow something cheap: an attribute or a speed, not a trace.
 
 A client is sent the attributes of its own player only, and the speed of its own character, so for anyone else's it hears the
 sound at its own pitch. Kyusu's preview of a sound follows nothing.
@@ -176,4 +176,4 @@ sound is in reach, and one the player has turned down keeps its caption.
 When no view is drawn, as with the window minimised, the last listener stands.
 
 A definition changed while the game runs is used by the next sound to play. Its falloff, `mix_state` and
-`actor_time` also change for those already playing.
+`actor_time` also change for those already playing, and what its pitch follows for its loops.

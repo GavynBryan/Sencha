@@ -97,6 +97,8 @@ TEST(SoundDefinition, AnAnswerIsAShareOfTheWayFromOneEndToTheOther)
     EXPECT_FLOAT_EQ(rises.ShareAt(9000.0f), 1.0f);
     const SoundPitchFollow nearing{ .From = 20.0f, .To = 0.0f };
     EXPECT_FLOAT_EQ(nearing.ShareAt(5.0f), 0.75f) << "it may count down";
+    const SoundPitchFollow vast{ .From = -3e38f, .To = 3e38f };
+    EXPECT_FLOAT_EQ(vast.ShareAt(3e38f), 1.0f) << "further apart than a float holds";
 }
 
 TEST(SoundDefinition, SixteenVariationsAreAllowedAndSeventeenAreNot)

@@ -121,6 +121,9 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.resolved_movement_tuning",
     "sencha.mode_transition_request",
     "sencha.locomotion_mode_lease",
+    // Seconds a burst has run and whether a reel has arrived: no place or way.
+    "sencha.motion_burst_progress",
+    "sencha.tether_progress",
     "sencha.stride_cycle",
     "sencha.footfalls",
     "sencha.footfall_state",

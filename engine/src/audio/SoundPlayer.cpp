@@ -290,14 +290,16 @@ void SoundPlayer::FollowDefinition(const SoundDefinition& definition, PlayingSou
 {
     playing.Falloff = definition.Falloff;
     playing.OnActorTime = definition.OnActorTime;
-    playing.SemitonesAtMost = definition.PitchFollows ? definition.PitchFollows->Semitones : 0.0f;
     playing.HeldMixState = definition.HeldMixState.empty() ? DataAssetHandle{} : Definitions.Find(definition.HeldMixState);
 }
 
 void SoundPlayer::FollowPitch(const World& world, PlayingSound& playing, float blend)
 {
     const SoundDefinition* definition = DefinitionOf(playing.Sound);
-    if (definition == nullptr || !definition->PitchFollows)
+    if (definition == nullptr)
+        return;
+    playing.SemitonesAtMost = definition->PitchFollows ? definition->PitchFollows->Semitones : 0.0f;
+    if (!definition->PitchFollows)
         return;
     if (const auto target = PitchQuestions.ShareFor(world, playing.Sound, *definition->PitchFollows, playing.Of))
         playing.PitchShare += (*target - playing.PitchShare) * blend;

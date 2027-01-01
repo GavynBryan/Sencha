@@ -396,6 +396,48 @@ TEST_F(SoundPitchFollowing, ASoundReloadedAsksWhatItNowNames)
     EXPECT_TRUE(Sounds.IsPlaying(before)) << "nothing bounds MaxHeat, and one played once keeps its pitch";
 }
 
+// Says ten, and how often it was asked.
+struct CountedRevs
+{
+    mutable int TimesAsked = 0;
+};
+
+AuthoredQueryStatus AnswerRevs(const CountedRevs& revs, std::span<const AuthoredValue>, AuthoredValue& result)
+{
+    ++revs.TimesAsked;
+    result = AuthoredValue::Float(10.0);
+    return AuthoredQueryStatus::Value;
+}
+
+TEST_F(SoundPlaying, AQueryDeclaredLaterIsAskedFromThenOnAndOnlyWithinReach)
+{
+    const DataAssetHandle tone = Scene.AddTone("late", R"(, "falloff": { "inner": 1, "outer": 10 },
+        "pitch_follows": { "query": "test.revs", "to": 10, "semitones": 36 })");
+    const VoiceId before = Sounds.Play(Entities, tone, { .Point = Vec3d::Zero() });
+
+    AuthoredQueryRegistrationScope scope(Declared, "test");
+    AuthoredQueryDefinition revs;
+    revs.Name = "test.revs";
+    revs.Result = MakeDataField(DataFieldKind::Float, "result", "Result");
+    ASSERT_TRUE(scope.Declare(std::move(revs)));
+    ASSERT_TRUE(scope.Commit());
+    const CountedRevs counted;
+    const AuthoredQueryBindingToken bound = Queries.Bind<&AnswerRevs>(Declared.Find("test.revs"), counted);
+
+    const VoiceId after = Sounds.Play(Entities, tone, { .Point = Vec3d::Zero() });
+    EXPECT_TRUE(Scene.WaitUntilOver(after));
+    EXPECT_TRUE(Sounds.IsPlaying(before));
+
+    (void)Sounds.Play(Entities, tone, { .Looping = true, .Point = Vec3d(100.0f, 0.0f, 0.0f) });
+    Scene.Frame();
+    const int askedFarOff = counted.TimesAsked;
+    Scene.Frame();
+    EXPECT_EQ(counted.TimesAsked, askedFarOff) << "nobody hears it";
+    Scene.Frame(Vec3d(95.0f, 0.0f, 0.0f));
+    Scene.Frame(Vec3d(95.0f, 0.0f, 0.0f));
+    EXPECT_GT(counted.TimesAsked, askedFarOff);
+}
+
 TEST_F(SoundPitchFollowing, ALoopFollowsWhileItIsHeldAndItsEndKeepsWhereItGotTo)
 {
     const DataAssetHandle rifle = Scene.AddRifle(kFollows, 1.0f);
