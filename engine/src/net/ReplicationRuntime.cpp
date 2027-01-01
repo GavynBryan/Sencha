@@ -839,6 +839,12 @@ void ReplicationRuntime::UnmarkClientEntities(World& world) const
         UnmarkReplicated(world, entity);
 }
 
+NetEntityId ReplicationRuntime::NameOf(EntityId entity) const
+{
+    const NetEntityId minted = Identity.TryFind(entity);
+    return minted.IsValid() ? minted : ClientMap.TryFind(entity);
+}
+
 void ReplicationRuntime::Reset(World* world)
 {
     if (world != nullptr)

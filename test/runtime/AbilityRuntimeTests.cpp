@@ -37,10 +37,13 @@
 #include <physics/RigidBodyBinding.h>
 #include <recording/PlayRecordingReader.h>
 #include <recording/PlayRecordingWriter.h>
+#include <spatial/sight/SightComponents.h>
 #include <time/ActorTimeLeases.h>
 #include <time/ActorTimeSystem.h>
 #include <time/SimClock.h>
+#include <world/GravityFrame.h>
 #include <world/identity/PersistableRef.h>
+#include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformComponents.h>
 
 #include <AllocationCounter.h>
@@ -49,6 +52,8 @@
 #include <core/logging/LoggingProvider.h>
 
 #include <gtest/gtest.h>
+
+#include "../support/TurnedUps.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -2720,6 +2725,246 @@ TEST_F(AbilityRuntime, AStaleTargetSkipsClosed)
     const std::vector<AbilityTraceRecord> skipped = Traced(AbilityTraceEvent::Skipped);
     ASSERT_EQ(skipped.size(), 1u);
     EXPECT_EQ(skipped[0].Answer.Status, VerbAdmission::UnresolvedReference) << "skipped for being gone, not for its guard";
+}
+
+namespace
+{
+// Strikes whatever is within ten metres, and shows a cue at each that takes damage.
+constexpr std::string_view kStrikeEach = R"(
+    { "key": "o_find", "op": "query", "query": "physics.overlap", "into": "l_near",
+      "arguments": { "position": { "port": "aim.origin" }, "radius": { "const": 10.0 }, "ignore": { "port": "actor" } } },
+    { "key": "o_damage", "op": "invoke", "verb": "effect.apply", "targets": "l_near",
+      "when": { "key": "w_live", "entity": { "of": { "port": "target" }, "has": ["sencha.attribute_set"] } },
+      "arguments": { "target": { "port": "target" }, "effect": { "data": "asset://effects/charge_damage.sdata" } } },
+    { "key": "o_mark", "op": "invoke", "verb": "test.mark" },
+    { "key": "o_spark", "op": "cue", "cue": "cue.impact", "targets": "l_near" )";
+
+class AbilityCueAtTargets : public AbilityRuntime
+{
+protected:
+    AbilityCueAtTargets()
+    {
+        Entities.RegisterComponent<WorldTransform>();
+        Entities.RegisterComponent<Parent>();
+        Entities.RegisterComponent<GravityFrame>();
+        Entities.RegisterComponent<SightTarget>();
+        Shooter = Actor();
+    }
+
+    // The ops of the pulse of one ability and of the start of another, on the two triggers.
+    void GrantStrikes(std::string_view ofTheCue = "")
+    {
+        const std::string ops = std::string(kStrikeEach) + std::string(ofTheCue) + " }";
+        const auto define = [&](std::string_view path, std::string_view action, std::string_view before,
+                                std::string_view after) {
+            Grant(Shooter, Define(path, std::format(R"({{ "input_default": {{ "action": "{}" }},
+                "locals": [ {{ "key": "l_near", "type": "entities" }} ],
+                "phases": [ {{ "key": "p_go", {} [ {} ] {}, "then": [ {{ "key": "t_end", "to": "end" }} ] }} ] }})",
+                                                    action, before, ops, after)));
+        };
+        define("asset://abilities/at_start.sdata", "Input.PrimaryFire", R"("enter":)", "");
+        define("asset://abilities/in_a_pulse.sdata", "Input.AltFire", R"("while": { "every": 1, "ops":)", "}");
+    }
+
+    EntityId TargetAt(const Vec3d& at, bool withAttributes = true)
+    {
+        const EntityId target = AbilityRuntime::Target(Shooter, withAttributes);
+        Entities.AddComponent<LocalTransform>(target, LocalTransform{ Transform3f{ at, Quatf::Identity(), Vec3d::One() } });
+        SeedDerivedWorldTransform(Entities, target);
+        return target;
+    }
+
+    // What the tick of a press gave, in the order of the targets' ids.
+    std::vector<AbilityCueEntry> CuesOf(std::uint8_t action)
+    {
+        const std::uint64_t tick = Now;
+        Step({ Press(action), Release(action) });
+        std::vector<AbilityCueEntry> cues;
+        for (const AbilityCueEntry& entry : std::as_const(Entities).TryGet<AbilityCueLog>(Shooter)->Entries)
+            if (entry.Seq != 0 && entry.Tick == tick)
+                cues.push_back(entry);
+        std::ranges::sort(cues, {}, [](const AbilityCueEntry& cue) { return cue.Target.Index; });
+        return cues;
+    }
+
+    EntityId Shooter;
+};
+} // namespace
+
+TEST_F(AbilityCueAtTargets, EachThatIsStruckHasOneWhereItIsInAPulseAndOutsideOne)
+{
+    GrantStrikes();
+    const Vec3d places[]{ Vec3d(1.0f, 0.0f, -3.0f), Vec3d(-2.0f, 1.0f, -4.0f), Vec3d(0.0f, 3.0f, 2.0f) };
+    std::vector<EntityId> targets;
+    for (const Vec3d& place : places)
+        targets.push_back(TargetAt(place));
+    // Where a guard who looks for it aims.
+    Entities.AddComponent<SightTarget>(targets[1], SightTarget{ .SampleOffset = Vec3d(0.0f, 0.6f, 0.0f) });
+    for (const std::uint8_t action : { kFire, kAlt })
+    {
+        const std::vector<AbilityCueEntry> cues = CuesOf(action);
+        ASSERT_EQ(cues.size(), 3u);
+        for (std::size_t i = 0; i < cues.size(); ++i)
+        {
+            EXPECT_EQ(cues[i].Target, targets[i]);
+            EXPECT_EQ(cues[i].Point, places[i] + Vec3d(0.0f, i == 1 ? 0.6f : 0.0f, 0.0f)) << i;
+            EXPECT_EQ(cues[i].Cue, Tag("cue.impact"));
+        }
+    }
+    EXPECT_FLOAT_EQ(Base(targets[0], Health), 20.0f) << "struck twice";
+}
+
+TEST_F(AbilityCueAtTargets, OneItsConditionTurnsAwayHasNone)
+{
+    GrantStrikes(R"(, "when": { "key": "w_shown", "entity": { "of": { "port": "target" }, "has": ["sencha.attribute_set"] } })");
+    const EntityId alive = TargetAt(Vec3d(1.0f, 0.0f, -3.0f));
+    (void)TargetAt(Vec3d(-2.0f, 0.0f, -3.0f), false);
+    for (const std::uint8_t action : { kFire, kAlt })
+    {
+        const std::vector<AbilityCueEntry> cues = CuesOf(action);
+        ASSERT_EQ(cues.size(), 1u);
+        EXPECT_EQ(cues[0].Target, alive);
+    }
+}
+
+TEST_F(AbilityCueAtTargets, OnesWithAPlaceAreAllThereAndFallAsTheActorDoes)
+{
+    GrantStrikes(R"(, "at": { "port": "aim.origin" })");
+    const EntityId near = TargetAt(Vec3d(1.0f, 0.0f, -3.0f));
+    const EntityId onAWall = TargetAt(Vec3d(-2.0f, 0.0f, -3.0f));
+    Entities.AddComponent<GravityFrame>(onAWall, GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f)));
+    for (const std::uint8_t action : { kFire, kAlt })
+    {
+        const std::vector<AbilityCueEntry> cues = CuesOf(action);
+        ASSERT_EQ(cues.size(), 2u);
+        EXPECT_EQ(cues[0].Target, near);
+        EXPECT_EQ(cues[1].Target, onAWall);
+        for (const AbilityCueEntry& cue : cues)
+        {
+            EXPECT_EQ(cue.Point, AimOf(Entities, Shooter).Origin);
+            EXPECT_TRUE(TurnsNothing(cue.GravityFrame));
+        }
+    }
+}
+
+// The one on the wall is struck on a part of its body, which has no gravity of its own.
+TEST_F(AbilityCueAtTargets, EachFallsTheWayItsTargetDoes)
+{
+    GrantStrikes();
+    const GravityFrame wall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    Entities.AddComponent<GravityFrame>(Shooter, GravityFrameTurnedBy(TurnedByDegrees(180.0f, 0.0f, 0.0f)));
+    (void)TargetAt(Vec3d(1.0f, 0.0f, -3.0f));
+    const EntityId onAWall = Entities.CreateEntity();
+    Entities.AddComponent<LocalTransform>(onAWall,
+                                          LocalTransform{ Transform3f{ Vec3d(5.0f, 0.0f, 0.0f), Quatf::Identity(), Vec3d::One() } });
+    Entities.AddComponent<GravityFrame>(onAWall, wall);
+    Entities.AddComponent<Parent>(TargetAt(Vec3d(-2.0f, 0.0f, -3.0f)), Parent{ onAWall });
+    for (const std::uint8_t action : { kFire, kAlt })
+    {
+        const std::vector<AbilityCueEntry> cues = CuesOf(action);
+        ASSERT_EQ(cues.size(), 2u);
+        EXPECT_TRUE(TurnsNothing(cues[0].GravityFrame));
+        EXPECT_TRUE(SameFrameBytes(cues[1].GravityFrame, wall));
+        EXPECT_EQ(cues[1].Point, Vec3d(3.0f, 0.0f, -3.0f));
+    }
+}
+
+// `entity.destroy` waits for the end of the tick, but not everything does: a pickup that is taken goes at once.
+TEST_F(AbilityCueAtTargets, OneThatAnOpBeforeItEndedStillHasOneWhereItWas)
+{
+    GrantStrikes();
+    for (const std::uint8_t action : { kFire, kAlt })
+    {
+        const Vec3d place(1.0f, static_cast<float>(action), -3.0f);
+        const EntityId taken = TargetAt(place);
+        Entities.AddComponent<GravityFrame>(taken, GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f)));
+        Host.NameOnTheWire = [taken](EntityId entity) { return entity == taken ? std::uint64_t{ 7 } : std::uint64_t{ 0 }; };
+        Marks.Then = [&] { Entities.DestroyEntity(taken); };
+        const std::vector<AbilityCueEntry> cues = CuesOf(action);
+        ASSERT_FALSE(Entities.IsAlive(taken));
+        ASSERT_EQ(cues.size(), 1u);
+        EXPECT_EQ(cues[0].Point, place);
+        EXPECT_EQ(cues[0].TargetName, 7u) << "or its owner would be shown their guess again";
+        EXPECT_FALSE(TurnsNothing(cues[0].GravityFrame));
+    }
+}
+
+TEST_F(AbilityCueAtTargets, OneThatWasGoneBeforeTheOpsBeganHasNone)
+{
+    const AbilityId late = Define("asset://abilities/late.sdata", R"({
+        "input_default": { "action": "Input.PrimaryFire", "policy": "press_release" },
+        "locals": [ { "key": "l_near", "type": "entities" } ],
+        "phases": [
+          { "key": "p_look", "enter": [ { "key": "o_find", "op": "query", "query": "physics.overlap", "into": "l_near",
+                "arguments": { "position": { "port": "aim.origin" }, "radius": { "const": 10.0 }, "ignore": { "port": "actor" } } } ],
+            "then": [ { "key": "t_show", "on": "release", "to": "p_show" } ] },
+          { "key": "p_show", "enter": [ { "key": "o_spark", "op": "cue", "cue": "cue.impact", "targets": "l_near" } ],
+            "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+    Grant(Shooter, late);
+    const EntityId kept = TargetAt(Vec3d(1.0f, 0.0f, -3.0f));
+    const EntityId gone = TargetAt(Vec3d(-1.0f, 0.0f, -3.0f));
+    Step({ Press(kFire) });
+    Entities.DestroyEntity(gone);
+    Entities.TryGet<LocalTransform>(kept)->Value.Position.X = 2.0f;
+    Step({ Release(kFire) });
+    const AbilityCueLog& log = *std::as_const(Entities).TryGet<AbilityCueLog>(Shooter);
+    ASSERT_EQ(NewestAbilityCue(log), 1u);
+    EXPECT_EQ(log.Entries[1].Target, kept);
+    EXPECT_EQ(log.Entries[1].Point.X, 2.0f) << "where it is now";
+}
+
+// The first list of ops ends one, and the next is run in the same tick.
+TEST_F(AbilityCueAtTargets, OneThatAnEarlierListOfTheSameTickEndedHasNone)
+{
+    const AbilityId twoLists = Define("asset://abilities/two_lists.sdata", R"({
+        "input_default": { "action": "Input.PrimaryFire" },
+        "locals": [ { "key": "l_near", "type": "entities" } ],
+        "phases": [
+          { "key": "p_take", "enter": [
+              { "key": "o_find", "op": "query", "query": "physics.overlap", "into": "l_near",
+                "arguments": { "position": { "port": "aim.origin" }, "radius": { "const": 10.0 }, "ignore": { "port": "actor" } } },
+              { "key": "o_first", "op": "cue", "cue": "cue.shot", "targets": "l_near" },
+              { "key": "o_mark", "op": "invoke", "verb": "test.mark" } ],
+            "then": [ { "key": "t_show", "to": "p_show" } ] },
+          { "key": "p_show", "enter": [ { "key": "o_spark", "op": "cue", "cue": "cue.impact", "targets": "l_near" } ],
+            "then": [ { "key": "t_end", "to": "end" } ] } ] })");
+    Grant(Shooter, twoLists);
+    const EntityId kept = TargetAt(Vec3d(1.0f, 0.0f, -3.0f));
+    const EntityId taken = TargetAt(Vec3d(-1.0f, 0.0f, -3.0f));
+    Marks.Then = [&] { Entities.DestroyEntity(taken); };
+    const std::vector<AbilityCueEntry> cues = CuesOf(kFire);
+    ASSERT_EQ(cues.size(), 3u);
+    EXPECT_EQ(std::ranges::count(cues, Tag("cue.shot"), &AbilityCueEntry::Cue), 2) << "before it went";
+    const auto spark = std::ranges::find(cues, Tag("cue.impact"), &AbilityCueEntry::Cue);
+    EXPECT_EQ(spark->Target, kept);
+}
+
+// All that a list can name, beside as many cues of other ops. Of one more, the oldest goes.
+TEST_F(AbilityCueAtTargets, TheLogHoldsAFullListBesideEightOthersAndOneMoreLosesOnlyTheOldest)
+{
+    static_assert(kAbilityEntityListCapacity == 8);
+    GrantStrikes();
+    std::string single;
+    for (int cue = 0; cue < 8; ++cue)
+        single += std::format(R"({} {{ "key": "o_{}", "op": "cue", "cue": "cue.shot" }})", cue == 0 ? "" : ",", cue);
+    const AbilityId eight = Define("asset://abilities/eight.sdata", std::format(R"({{
+        "phases": [ {{ "key": "p_go", "enter": [ {} ], "then": [ {{ "key": "t_end", "to": "end" }} ] }} ] }})", single));
+    Grant(Shooter, eight, {}, "g_eight");
+    // Two more than the list has room for.
+    for (int target = 0; target < 10; ++target)
+        (void)TargetAt(Vec3d(static_cast<float>(target) - 4.0f, 0.0f, -3.0f));
+    Entities.GetResource<AbilityRequestQueue>().Push(
+        { .Kind = AbilityRequestKind::Activate, .Actor = Shooter, .Ability = eight });
+    Step();
+    ASSERT_EQ(CuesOf(kAlt).size(), kAbilityEntityListCapacity);
+    const AbilityCueLog& log = *std::as_const(Entities).TryGet<AbilityCueLog>(Shooter);
+    EXPECT_EQ(log.Overwritten, 0u);
+    EXPECT_EQ(std::ranges::count(log.Entries, Tag("cue.shot"), &AbilityCueEntry::Cue), 8);
+
+    AppendSourcedCue(Entities, Shooter, 1, Shooter, {}, AbilityCueEntry{ .Cue = Tag("cue.shot"), .Tick = Now, .Target = {} });
+    EXPECT_EQ(log.Overwritten, 1u);
+    EXPECT_EQ(std::ranges::count(log.Entries, std::uint16_t{ 1 }, &AbilityCueEntry::Seq), 0);
+    EXPECT_EQ(std::ranges::count(log.Entries, std::uint16_t{ 2 }, &AbilityCueEntry::Seq), 1);
 }
 
 // A hive's members all answer one death in the same tick.

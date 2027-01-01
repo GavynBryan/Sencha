@@ -9,7 +9,7 @@
 
 namespace
 {
-std::optional<LocalCollisionKey> OpeningBefore(const World& world, EntityId occupant)
+std::optional<LocalCollisionKey> OpeningOccupantIsThrough(const World& world, EntityId occupant)
 {
     const SeatsThroughLinks* seats = world.TryGetResource<SeatsThroughLinks>();
     if (seats == nullptr)
@@ -21,7 +21,7 @@ std::optional<LocalCollisionKey> OpeningBefore(const World& world, EntityId occu
 
 Transform3f VehicleSpaceToOccupant(const World& world, EntityId occupant)
 {
-    const std::optional<LocalCollisionKey> opening = OpeningBefore(world, occupant);
+    const std::optional<LocalCollisionKey> opening = OpeningOccupantIsThrough(world, occupant);
     const ResolvedLinks* links = opening ? world.TryGetResource<ResolvedLinks>() : nullptr;
     const ResolvedLink* link = links != nullptr ? links->Find(opening->Link) : nullptr;
     return link != nullptr ? MappingFrom(*link, opening->Side) : Transform3f::Identity();
@@ -32,5 +32,5 @@ std::optional<GravityFrame> VehicleGravityToOccupant(const World& world, EntityI
     const EntityId body = FallingBodyUnder(world, SeatOf(world, occupant));
     if (!body.IsValid())
         return std::nullopt;
-    return GravityFramePast(world, OpeningBefore(world, occupant), GravityFrameOfRoot(world, body));
+    return GravityFramePast(world, OpeningOccupantIsThrough(world, occupant), GravityFrameOfRoot(world, body));
 }
