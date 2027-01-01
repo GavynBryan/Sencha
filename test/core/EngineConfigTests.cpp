@@ -22,7 +22,8 @@ TEST(EngineConfig, DefaultsDescribeLaunchableEngine)
     EngineConfig config;
 
     EXPECT_EQ(config.App.Name, "Sencha Application");
-    EXPECT_EQ(config.Window.Title, "Sencha");
+    EXPECT_TRUE(config.Window.Title.empty()) << "the window takes the application's name";
+    EXPECT_TRUE(config.Runtime.ContentRoots.empty());
     EXPECT_EQ(config.Window.Width, 1280u);
     EXPECT_EQ(config.Window.Height, 720u);
     EXPECT_EQ(config.Window.GraphicsApi, WindowGraphicsApi::Vulkan);

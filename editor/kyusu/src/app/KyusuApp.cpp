@@ -134,7 +134,6 @@ bool KyusuApp::OpensLevel() const
 
 void KyusuApp::OnConfigure(GameConfigureContext& ctx)
 {
-    ctx.Config.Window.Title = "Kyusu";
     // The editor draws its own caption; the window keeps the platform frame
     // only where client decorations are unavailable.
     ctx.Config.Window.ClientDecorations = true;
@@ -144,10 +143,6 @@ void KyusuApp::OnConfigure(GameConfigureContext& ctx)
     ctx.Config.Runtime.ApplicationShell = false;
     // Its viewports are not a game to stop.
     ctx.Config.Console.PauseOnOpen = false;
-    // The project session mounts the project's content roots into the engine's
-    // stack; the runtime's default mount of `assets` beside the working
-    // directory would be the wrong directory.
-    ctx.Config.Runtime.ContentRoots.clear();
     // The level views re-upload every brush once per view each frame into one
     // scratch slice, which the game's 1 MB default overflows on real scenes.
     if (OpensLevel())

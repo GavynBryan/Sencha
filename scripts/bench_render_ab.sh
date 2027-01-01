@@ -13,17 +13,16 @@
 # SENCHA_VALIDATION=1 keeps it on for a correctness pass.
 #
 # Usage:
-#   bench_render_ab.sh <app-binary> <content-dir> <out-dir> <runs> <frames> <map>
+#   bench_render_ab.sh <app-binary> <game-module> <content-root> <out-dir> <runs> <frames> <map>
 set -euo pipefail
 
-# Resolve to absolute paths: each run cd's into the content dir, so a relative
-# app or output path would no longer resolve from there.
 app=$(realpath "$1")
-content=$(realpath "$2")
-out=$(realpath -m "$3")
-runs=$4
-frames=$5
-map=$6
+module=$2
+content=$3
+out=$4
+runs=$5
+frames=$6
+map=$7
 
 mkdir -p "$out"
 
@@ -48,19 +47,16 @@ for i in $(seq 1 "$runs"); do
     capture=$(printf 'capture_%02d.json' "$i")
     log=$(printf 'run_%02d.log' "$i")
     echo "  run $i/$runs -> $out/$run"
-    (
-        cd "$content"
-        SENCHA_PRESENT_MODE=IMMEDIATE \
-        SENCHA_VALIDATION="${SENCHA_VALIDATION:-0}" \
-        "${pin[@]}" "$app" \
-            +set r.target_fps 0 \
-            +set render_host.camera.scripted 1 \
-            +set app.exit_after_frames "$frames" \
-            +set frame.trace.output "$out/$run" \
-            +set render.profile.mode capture \
-            +set render.capture.output "$out/$capture" \
-            +map "$map" >"$out/$log" 2>&1
-    )
+    SENCHA_PRESENT_MODE=IMMEDIATE \
+    SENCHA_VALIDATION="${SENCHA_VALIDATION:-0}" \
+    "${pin[@]}" "$app" --game "$module" --content-root "$content" --settings none --logs none \
+        +set r.target_fps 0 \
+        +set render_host.camera.scripted 1 \
+        +set app.exit_after_frames "$frames" \
+        +set frame.trace.output "$out/$run" \
+        +set render.profile.mode capture \
+        +set render.capture.output "$out/$capture" \
+        +map "$map" >"$out/$log" 2>&1
 
     # An unresolved asset silently swaps in a default material or drops a mesh,
     # so the run would report timings for content that is not the scene.

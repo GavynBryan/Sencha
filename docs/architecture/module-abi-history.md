@@ -5232,13 +5232,32 @@ participants too. A game that worked around it by adding an `InputActionSourceRe
 `SplineStore`, `SplineCurveOf`, `SplineKnotsOf` and `SetSpline`. `SplineKnot` compares for equality, and
 `IsWithinReach` says whether a curve can be made through it. `TypedComponentSerializer` has `HoldsLists`. See `docs/gameplay/splines.md`.
 
-**Things travel them.** The `SplineFollower` component (`spline/SplineFollower.h`, "sencha.spline_follower") moves its entity along
+A scene can hold a "Spline". No existing save, wire, scene or cooked form changes.
+
+## v306
+
+A host is told what it runs (docs/gameplay/launch.md). `RunGameHost` and `ConfigureGameHost` take a
+`LaunchDescriptor`, and what the launch says comes after the game's `OnConfigure`: a game can no longer choose its
+content roots, or open a window in a headless process. `EngineRuntimeConfig::ContentRoots` is empty by default where it
+was `assets` in the working directory. `EngineAppConfig` gains `Id`, `Version` and `Build`, and `ApplicationFolderName`
+names the folder settings, saves and logs go in. An empty `EngineWindowConfig::Title`, now the default, takes the
+application's name. `CVarArchive::FileFor` and `DebugWindowFile` take the application instead of its name.
+`Application::Run` no longer takes a `beforeRun`. `app` needs `--game` and `--content-root`, or a `launch.json` beside it.
+
+## v308
+
+**Things travel splines.** The `SplineFollower` component (`spline/SplineFollower.h`, "sencha.spline_follower") moves its entity along
 a spline, by `SplineFollowSystem` and the travel maths in `spline/SplineTravel.h`. The host sends its pose: `SharedBodies` is
 `SharedMotion` (`app/SharedMotion.h`). A character stays on ground that rises as fast as it does, where one on a platform that
 climbed and tilted fell off.
 
-**They stop at named places.** The `SplineStops` component (`spline/SplineStops.h`, "sencha.spline_stops") is new, with the verbs
-`spline.go_to_stop`, `spline.start` and `spline.halt`, the event `spline.arrived` and the queries `spline.is_at_stop` and
-`spline.distance`. `CubicSpline` answers `DistanceNearest`. `SplineTravel::Speed` is signed in place of `Backwards`.
+A scene can hold a "SplineFollower". No existing save, wire, scene or cooked form changes.
 
-A scene can hold a "Spline", a "SplineFollower" and "SplineStops". No existing save, wire, scene or cooked form changes.
+## v309
+
+**Followers stop at named places.** The `SplineStops` component (`spline/SplineStops.h`, "sencha.spline_stops") is new, with the verbs
+`spline.go_to_stop`, `spline.start` and `spline.halt`, the event `spline.arrived` and the queries `spline.is_at_stop` and
+`spline.distance`. `CubicSpline` answers `DistanceNearest` and `LeastScaledBy`, and `SplineStore`
+`LeastScaledBy`. `SplineTravel::Speed` is signed in place of `Backwards`, and `SplinePace` has `Braking`.
+
+A scene can hold "SplineStops". No existing save, wire, scene or cooked form changes.

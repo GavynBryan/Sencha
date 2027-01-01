@@ -10,8 +10,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/SenchaGameTests.cmake")
 # the supported way to build a game.so out-of-tree; it mirrors the in-tree
 # SceneViewer wiring so the published contract is the v4 module ABI alone.
 #
-# OUTPUT_NAME defaults to "game" so the host discovers the module beside itself
-# (game<ext>) and a bundle runs with a bare `app +map ...`.
+# OUTPUT_NAME defaults to "game", which is what a new project's descriptor names.
 #
 # COMPONENT_HEADERS lists the module's annotated component headers. Their
 # ComponentDefinition companions are generated into the module's own build tree

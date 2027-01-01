@@ -53,7 +53,12 @@ namespace
             ctx.Config.Runtime.ContentRoots = { Root.string() };
         }
 
-        void OnRegisterSystems(SystemRegisterContext& ctx) override { ctx.Schedule.Register<EditThenWatch>(*this); }
+        void OnRegisterSystems(SystemRegisterContext& ctx) override
+        {
+            if (ReloadsSources)
+                ctx.Schedule.Register<SourceReloadSystem>(GetEngine());
+            ctx.Schedule.Register<EditThenWatch>(*this);
+        }
 
         [[nodiscard]] float CarpetAbsorbs()
         {
@@ -87,6 +92,7 @@ namespace
         };
 
         std::filesystem::path Root;
+        bool ReloadsSources = false;
         std::chrono::milliseconds Patience{ 20000 };
         float AbsorbsAtFirst = 0.0f;
         float AbsorbsAtLast = 0.0f;
@@ -117,9 +123,8 @@ namespace
 TEST_F(SourceReloading, AnEditSavedWhileTheEngineRunsReachesTheWorld)
 {
     CarpetGame game(Root);
-    Application app(0, nullptr);
-    const int result = app.Run(game, [](Engine& engine) { engine.Schedule().Register<SourceReloadSystem>(engine); });
-    EXPECT_EQ(result, 0);
+    game.ReloadsSources = true;
+    EXPECT_EQ(Application(0, nullptr).Run(game), 0);
     EXPECT_FLOAT_EQ(game.AbsorbsAtFirst, 0.5f);
     EXPECT_FLOAT_EQ(game.AbsorbsAtLast, 0.75f);
 }

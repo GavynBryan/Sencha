@@ -18,8 +18,9 @@ namespace
         static std::optional<std::string> Resolve(std::vector<const char*> args)
         {
             args.insert(args.begin(), "editor");
-            return ResolveProjectPath(static_cast<int>(args.size()),
-                                      const_cast<char**>(args.data()));
+            int count = static_cast<int>(args.size());
+            args.push_back(nullptr);
+            return TakeProjectPath(count, const_cast<char**>(args.data()));
         }
 
         // The invoking shell may name a project of its own.
@@ -95,6 +96,25 @@ TEST(ProjectDescriptorTest, CreateThenLoadRoundTrips)
     ASSERT_EQ(loaded.ContentRoots.size(), 1u);
     EXPECT_TRUE(std::filesystem::exists(loaded.ContentRoots[0]));
 
+    std::filesystem::remove_all(dir);
+}
+
+TEST(ProjectDescriptorTest, OneCreatedAtARelativePathKnowsWhereItIs)
+{
+    const auto dir = MakeTempProjectDir("relative");
+    std::filesystem::create_directories(dir);
+    const std::filesystem::path before = std::filesystem::current_path();
+    std::filesystem::current_path(dir);
+    ProjectDescriptor created;
+    std::string error;
+    const bool made = ProjectDescriptor::Create("game", "", created, &error);
+    const std::filesystem::path game = std::filesystem::current_path() / "game";
+    std::filesystem::current_path(before);
+
+    ASSERT_TRUE(made) << error;
+    EXPECT_EQ(created.Name, "game");
+    EXPECT_EQ(created.GameModulePath, (game / "build/game.so").string());
+    EXPECT_EQ(created.ContentRoots, std::vector<std::string>{ (game / "assets").string() });
     std::filesystem::remove_all(dir);
 }
 
