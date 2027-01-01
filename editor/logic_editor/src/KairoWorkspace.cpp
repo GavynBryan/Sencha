@@ -8,11 +8,10 @@
 #include "actions/ActionOffer.h"
 #include "data/DataCreation.h"
 #include "data/DataDocument.h"
+#include "data/DataDocumentOffers.h"
 #include "data/DataDocumentSheet.h"
 #include "data/DataProperties.h"
 #include "documents/DocumentSourceSet.h"
-#include "input/SdlEventTranslation.h"
-#include "presenters/MapSurface.h"
 #include "problems/ProblemList.h"
 #include "recording/PlayRecordingFolder.h"
 #include "rehearsal/LogicRehearsalDesk.h"
@@ -22,9 +21,6 @@
 #include "project/Project.h"
 #include "vocabulary/GameVocabulary.h"
 #include "text/PathLeaf.h"
-#include "ui/EditorUiStyle.h"
-#include "workspaces/ProjectFileNodes.h"
-#include "workspaces/WorkspaceWindow.h"
 
 #include <app/Engine.h>
 #include <app/Game.h>
@@ -71,7 +67,8 @@ KairoWorkspace::KairoWorkspace(Engine& engine, const ProjectDescriptor& project,
                                DocumentSourceSet& sources, DataDocumentStore& store, ProjectFileSteps* files,
                                PromptQueue& prompts, ActionCatalog& catalog, ProblemList& problems,
                                const DataSubtypeAuthoringSetup& authorings)
-    : Sources(sources)
+    : Pane(engine.TryUi())
+    , Sources(sources)
     , Problems(problems)
 {
     Workbench = std::make_unique<LogicWorkbench>(readings, store, project.ContentFolders());
@@ -87,8 +84,6 @@ KairoWorkspace::KairoWorkspace(Engine& engine, const ProjectDescriptor& project,
             Subject = CardSubject::Graph;
             return true;
         });
-    if (UiService* ui = engine.TryUi(); ui != nullptr && ui->IsReady())
-        Surface = std::make_unique<MapSurface>(*ui);
     Replays = std::make_unique<LogicReplayDesk>(LogicReplayDesk::Host{
         .Workbench = *Workbench,
         .Prompts = prompts,
@@ -127,16 +122,10 @@ void KairoWorkspace::DefineActions(ActionCatalog& catalog)
                     Creation->Clear();
                     Subject = CardSubject::Creating;
                 } });
-    OfferAction(catalog, ActionHandlers, SaveAction(), { .Invoke = [this] {
-                    if (const std::optional<DocumentRef> active = Sheet->ActiveRef())
-                        (void)Sources.Save(*active);
-                } });
-    OfferAction(catalog, ActionHandlers,
-                { .Id = std::string(kClose), .Label = "Close", .Category = "File",
-                  .DefaultChords = { { SDLK_W, { .Ctrl = true } } } },
-                { .Invoke = [this] { Sheet->CloseActive(); }, .Enabled = open });
+    OfferSave(catalog, ActionHandlers, *Sheet, Sources);
+    OfferClose(catalog, ActionHandlers, *Sheet, std::string(kClose));
     OfferAction(catalog, ActionHandlers, StepBackAction(), { .Invoke = [this] { StepBack(); } });
-    OfferAction(catalog, ActionHandlers, FrameAction(), { .Invoke = [this] { Canvas.FrameAll(); }, .Enabled = open });
+    OfferAction(catalog, ActionHandlers, FrameAction(), { .Invoke = [this] { Pane.FrameAll(); }, .Enabled = open });
     OfferAction(catalog, ActionHandlers,
                 { .Id = std::string(kCheck), .Label = "Check Against Current Content", .Category = "Resource" },
                 { .Invoke = [this] { Workbench->Refresh(); } });
@@ -164,21 +153,12 @@ void KairoWorkspace::DefineEdits(ActionCatalog& catalog)
 void KairoWorkspace::DefineExplorers(ActionCatalog& catalog)
 {
     ExplorerRows.Offer(catalog, ActionHandlers,
-                       { .Id = std::string(kGraphsExplorer), .Title = "Graphs", .Icon = IconId::Folder,
-                         .Chords = { { SDLK_A, {} } },
-                         .Explore =
-                             [this](const ExplorerQuery& query) {
-                                 const DataDocument* open = Workbench->Graph();
-                                 ExplorerPage page = GraphOutline.Explore(
-                                     ProjectFileNodes(Workbench->Graphs(),
-                                                     open != nullptr ? open->VirtualPath() : std::string_view{}),
-                                     query);
-                                 page.Actions = { NewLogicGraphAction().Id, std::string(kCheck) };
-                                 page.Empty = "No graph's name holds that.";
-                                 return page;
-                             },
-                         .Choose = [this](std::string_view key, ExplorerChoice,
-                                          std::size_t) { (void)OpenGraph(std::string(key)); } });
+                       DataFileExplorer({ .Id = std::string(kGraphsExplorer), .Title = "Graphs",
+                                          .Files = [this] { return std::span<const ProjectFile>(Workbench->Graphs()); },
+                                          .InHand = [this] { return Workbench->Graph(); },
+                                          .Actions = { NewLogicGraphAction().Id, std::string(kCheck) },
+                                          .Empty = "No graph's name holds that.",
+                                          .Choose = [this](std::string_view path) { (void)OpenGraph(std::string(path)); } }));
     ExplorerRows.Offer(catalog, ActionHandlers,
                        { .Id = std::string(kElementsExplorer), .Title = "States and Steps",
                          .Chords = { { SDLK_E, {} } },
@@ -248,13 +228,14 @@ void KairoWorkspace::ChooseElement(std::string_view key, ExplorerChoice choice)
 void KairoWorkspace::RevealElement(std::string_view key)
 {
     Subject = CardSubject::Graph;
-    Revealing = true;
     Workbench->Reveal(key);
+    if (!Workbench->Selected().empty())
+        Pane.BringIntoView(Workbench->Selected().front());
 }
 
 void KairoWorkspace::StepBack()
 {
-    const bool held = Canvas.IsHeld();
+    const bool held = Pane.IsHeld();
     Interrupt();
     if (held)
         return;
@@ -289,36 +270,19 @@ void KairoWorkspace::PublishProblems()
 
 void KairoWorkspace::ShowMap()
 {
-    if (Surface == nullptr)
-        return;
-    if (!Visible || !Ground.All.IsValid() || Ground.All.Area() <= 0.0f)
+    if (!Visible)
     {
-        Surface->Present(std::nullopt);
+        Pane.Hide();
         return;
     }
     const LogicWorkbench::Shown& map = Workbench->Map();
-    const bool elsewhere = Shown.Place != Workbench->Place();
-    const bool isAsShown = Shown.Map == map.Revision && Shown.Played == Replays->Revision() && Shown.Ground == Ground
-        && Shown.Scale == EditorUi::UiScale;
-    if (elsewhere || !isAsShown)
-    {
-        if (elsewhere)
-            Canvas.Cancel();
-        BoxMap marked = map.Map;
-        Replays->Mark(marked);
-        Canvas.Show(marked, Ground, EditorUi::UiScale);
-        if (elsewhere)
-            Canvas.FrameAll();
-        if (Revealing && !Workbench->Selected().empty())
-            Canvas.BringIntoView(Workbench->Selected().front());
-        Revealing = false;
-        Shown = { .Map = map.Revision, .Played = Replays->Revision(), .Place = Workbench->Place(), .Ground = Ground,
-                  .Scale = EditorUi::UiScale };
-    }
-    MapDrawing drawing = Canvas.Draw();
-    if (map.Map.Boxes.empty())
-        drawing.Note = EmptyNote();
-    Surface->Present(drawing);
+    Pane.Show({ .Place = Workbench->Place(), .Map = map.Revision, .Marks = Replays->Revision() },
+              [&] {
+                  BoxMap marked = map.Map;
+                  Replays->Mark(marked);
+                  return marked;
+              },
+              [this] { return EmptyNote(); });
 }
 
 std::string KairoWorkspace::EmptyNote() const
@@ -330,7 +294,7 @@ std::string KairoWorkspace::EmptyNote() const
 
 void KairoWorkspace::Interrupt()
 {
-    Canvas.Cancel();
+    Pane.Cancel();
     Sources.CancelEdits();
 }
 
@@ -345,8 +309,7 @@ void KairoWorkspace::SetVisible(bool visible)
 
 void KairoWorkspace::MoveTo(const WorkspaceWindow& window)
 {
-    if (Surface != nullptr)
-        Surface->MoveTo(window.Content);
+    Pane.MoveTo(window);
 }
 
 bool KairoWorkspace::ClaimPlatformEvent(PlatformEventContext& ctx)
@@ -361,16 +324,11 @@ void KairoWorkspace::HandlePlatformEvent(PlatformEventContext& ctx)
         Interrupt();
         return;
     }
-    const std::optional<InputEvent> event = TranslateSdlEvent(ctx.Event);
-    if (!event || (ctx.Handled && !Canvas.IsHeld()))
-        return;
-    const BoxMapPointer::Took took = Canvas.OnInput(*event);
-    if (took.Consumed == InputConsumed::Yes)
-        ctx.Handled = true;
-    if (std::holds_alternative<std::monostate>(took.Asked))
+    const MapAsk asked = Pane.OnPlatformEvent(ctx);
+    if (std::holds_alternative<std::monostate>(asked))
         return;
     Subject = CardSubject::Graph;
-    if (Workbench->Take(took.Asked))
+    if (Workbench->Take(asked))
         ExplorerRows.Ask(kStepsExplorer);
 }
 
@@ -386,15 +344,7 @@ void KairoWorkspace::RevealDocument(const DocumentRef& document)
 
 WorkspaceDocumentFacet KairoWorkspace::Document() const
 {
-    WorkspaceDocumentFacet facet;
-    Sheet->AppendOpen(facet);
-    if (const std::optional<WorkspaceOpenDocument> active = Sheet->ActiveEntry())
-    {
-        facet.Label = active->Label;
-        facet.Changed = active->Changed;
-        facet.Active = active->Key;
-    }
-    return facet;
+    return Sheet->DocumentFacet();
 }
 
 WorkspaceLocationFacet KairoWorkspace::Location() const
@@ -444,9 +394,7 @@ bool KairoWorkspace::RevealProblem(const Problem& problem)
 
 std::vector<WorkspaceResourceFacet> KairoWorkspace::Resources()
 {
-    const DataDocument* open = Workbench->Graph();
-    return { { .Role = "Graph", .Primary = true, .Explorer = std::string(kGraphsExplorer),
-               .Active = { .Label = open != nullptr ? std::string(PathLeaf(open->VirtualPath())) : std::string{} } } };
+    return { DataFileInHand("Graph", kGraphsExplorer, Workbench->Graph()) };
 }
 
 IWorkspaceTimeline* KairoWorkspace::Timeline()

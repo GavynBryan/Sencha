@@ -26,6 +26,17 @@ std::optional<std::string> KeyOfBoxAt(const BoxMapPointer::Shown& shown, Vec2d a
 }
 } // namespace
 
+std::vector<std::string> SelectedAfter(const MapSelect& select, std::vector<std::string> selected)
+{
+    if (!select.Toggles)
+        selected.clear();
+    for (const std::vector<std::string>* picked : { &select.Boxes, &select.Arrows })
+        for (const std::string& key : *picked)
+            if (std::erase(selected, key) == 0)
+                selected.push_back(key);
+    return selected;
+}
+
 BoxMapPointer::Took BoxMapPointer::Take(const InputEvent& event, const Shown& shown)
 {
     if (const auto* down = std::get_if<PointerDownEvent>(&event))

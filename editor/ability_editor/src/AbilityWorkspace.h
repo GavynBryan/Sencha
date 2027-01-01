@@ -138,7 +138,6 @@ private:
     PromptQueue::Asker Prompts;
     ActionContext ActionHandlers;
     ExplorerTable ExplorerRows;
-    TreeOutline AssetOutline;
     TreeOutline ElementOutline;
     TreeOutline PaletteOutline;
     CardSubject Subject = CardSubject::Document;

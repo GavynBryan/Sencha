@@ -153,15 +153,7 @@ void DataWorkspace::RevealDocument(const DocumentRef& document)
 
 WorkspaceDocumentFacet DataWorkspace::Document() const
 {
-    WorkspaceDocumentFacet facet;
-    Sheet.AppendOpen(facet);
-    if (const std::optional<WorkspaceOpenDocument> active = Sheet.ActiveEntry())
-    {
-        facet.Label = active->Label;
-        facet.Changed = active->Changed;
-        facet.Active = active->Key;
-    }
-    return facet;
+    return Sheet.DocumentFacet();
 }
 
 void DataWorkspace::ShowDocument(std::string_view key)

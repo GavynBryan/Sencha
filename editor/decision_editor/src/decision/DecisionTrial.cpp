@@ -82,6 +82,7 @@ void DecisionTrial::ReleaseQuestions()
     OfAgentBound.Reset();
     AgentQueries.reset();
     Questions_.clear();
+    Advice_.clear();
 }
 
 void DecisionTrial::Clear()
@@ -122,6 +123,7 @@ void DecisionTrial::BindQuestions()
         if (Questions_.back().Source == TrialAnswerSource::Situation)
             ByHand->Take(index);
     }
+    Advice_ = FindDecisionStateProblems(Graph_, Table(), &Vocabulary.Names().Queries(), Profile.DecisionSeconds);
 }
 
 TrialQuestion DecisionTrial::Describe(const SelectionQuestion& question) const

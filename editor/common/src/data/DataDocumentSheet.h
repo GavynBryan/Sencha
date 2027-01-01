@@ -48,7 +48,8 @@ public:
     [[nodiscard]] std::vector<PropertySection> Sections(IPropertySource* fields = nullptr);
 
     void AppendOpen(WorkspaceDocumentFacet& facet) const;
-    [[nodiscard]] std::optional<WorkspaceOpenDocument> ActiveEntry() const;
+    // Every open one, and the active one as what is worked on.
+    [[nodiscard]] WorkspaceDocumentFacet DocumentFacet() const;
     [[nodiscard]] std::optional<DocumentRef> ActiveRef();
     [[nodiscard]] bool Owns(const DocumentRef& document) const;
     // False when `key` names none of its documents.

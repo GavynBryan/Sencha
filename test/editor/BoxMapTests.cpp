@@ -173,13 +173,22 @@ bool JoinTheSameBoxes(const MapArrow& one, const MapArrow& other)
     return std::minmax(one.From, one.To) == std::minmax(other.From, other.To);
 }
 
+// From wherever along the middle of the label is nearest, since it may lie beside its arrow.
+float LabelToArrow(const Rect2d& label, std::span<const Vec2d> arrow)
+{
+    float nearest = DistanceToRoute(arrow, label.Center());
+    for (const float across : { -0.4f, 0.4f })
+        nearest = std::min(nearest, DistanceToRoute(arrow, label.Center() + Vec2d{ across * label.Width(), 0.0f }));
+    return nearest;
+}
+
 void ExpectLabelsClearAndNearTheirArrows(const BoxMap& map, float mostAway)
 {
     const LaidOutBoxMap laid = LayOutBoxMap(map);
     for (std::size_t i = 0; i < laid.Labels.size(); ++i)
     {
         ASSERT_FALSE(OverlapsAny(laid.Boxes, laid.Labels[i])) << "label " << i;
-        ASSERT_LE(DistanceToRoute(laid.Arrows[i], laid.Labels[i].Center()), mostAway) << "label " << i;
+        ASSERT_LE(LabelToArrow(laid.Labels[i], laid.Arrows[i]), mostAway) << "label " << i;
         for (std::size_t other = 0; other < i; ++other)
             ASSERT_FALSE(JoinTheSameBoxes(map.Arrows[i], map.Arrows[other]) && laid.Labels[i].Overlaps(laid.Labels[other]))
                 << "labels " << other << " and " << i;
@@ -196,9 +205,58 @@ TEST(BoxMapLayout, InAnyGraphOfFourBoxesLabelsLieNearTheirArrowsClearOfBoxesAndO
 
 TEST(BoxMapLayout, InAnyGraphOfFourBoxesWithOutletsLabelsLieNearTheirArrowsClearOfBoxesAndOfTheirPair)
 {
-    // Half a stack of four labels.
+    // Half a stack of four labels, and the quarter of it that it may be slid by.
     for (std::uint32_t graph = 0; graph < kGraphs && !HasFatalFailure(); ++graph)
-        ExpectLabelsClearAndNearTheirArrows(GraphOf(graph, true), 32.0f);
+        ExpectLabelsClearAndNearTheirArrows(GraphOf(graph, true), 48.0f);
+}
+
+namespace
+{
+// Of `notes` lines under its title.
+MapBox Listing(const char* key, std::size_t notes)
+{
+    MapBox box = Named(key);
+    box.Width = 220.0f;
+    box.Notes.assign(notes, { .Text = "something it does" });
+    return box;
+}
+
+MapArrow Saying(std::size_t from, std::size_t to, const char* label)
+{
+    return { .Key = label, .From = from, .To = to, .Label = label };
+}
+
+constexpr const char* kJustSeen = "the time since it knew where its target was \u2264 3 s";
+constexpr const char* kLost = "the time since it knew where its target was \u2265 6 s";
+constexpr const char* kStuck = "with nothing possible, the time since it knew where its target was \u2265 4 s";
+constexpr const char* kQuiet = "the seconds since it chose an attack or found its target \u2265 8 s";
+constexpr const char* kCutOff = "not (it could walk to its target)";
+
+void ExpectNoLabelOnAnother(const BoxMap& map)
+{
+    const std::vector<Rect2d> labels = LayOutBoxMap(map).Labels;
+    for (std::size_t i = 0; i < labels.size(); ++i)
+        for (std::size_t other = 0; other < i; ++other)
+            EXPECT_FALSE(labels[i].Overlaps(labels[other])) << "labels " << other << " and " << i;
+}
+} // namespace
+
+TEST(BoxMapLayout, AStackInTheWayOfAnotherIsSlidOverItsArrows)
+{
+    ExpectNoLabelOnAnother({ .Boxes = { Listing("hunt", 8), Listing("charge", 3), Listing("search", 2) },
+                             .Arrows = { Saying(0, 2, kLost), Saying(0, 1, kQuiet), Saying(0, 2, kStuck), Saying(1, 2, kLost),
+                                         Saying(1, 0, kQuiet), Saying(1, 2, kStuck), Saying(2, 0, kJustSeen) } });
+}
+
+TEST(BoxMapLayout, ALabelWithNoRoomOnItsArrowLiesBesideIt)
+{
+    ExpectNoLabelOnAnother(
+        { .Boxes = { Listing("fight", 9), Listing("press", 4), Listing("climb", 5), Listing("chained", 5), Listing("search", 2) },
+          .Arrows = { Saying(0, 2, kCutOff), Saying(0, 1, kQuiet), Saying(0, 1, kQuiet), Saying(0, 4, kLost),
+                      Saying(1, 2, kCutOff), Saying(1, 0, kQuiet), Saying(1, 4, kLost), Saying(1, 4, kStuck),
+                      Saying(2, 0, kCutOff), Saying(2, 4, kLost), Saying(2, 4, kStuck), Saying(3, 2, kCutOff),
+                      Saying(3, 0, kCutOff), Saying(3, 1, kCutOff), Saying(3, 4, kStuck), Saying(4, 2, kStuck),
+                      Saying(4, 0, kJustSeen), Saying(4, 1, kJustSeen) } });
 }
 
 TEST(BoxMapLayout, NoArrowOfAnyArrangementCrossesABoxBetweenWhereItCanGoAround)

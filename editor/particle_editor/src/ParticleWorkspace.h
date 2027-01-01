@@ -136,7 +136,6 @@ private:
     PromptQueue::Asker Prompts;
     ActionContext ActionHandlers;
     ExplorerTable ExplorerRows;
-    TreeOutline EffectOutline;
     TreeOutline EmitterOutline;
     CardSubject Subject = CardSubject::Document;
     Rect2d ContentRect{};

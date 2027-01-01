@@ -34,7 +34,7 @@ enum class TrialAnswerSource : std::uint8_t
 // Something the profile asks, once however many of its rules do.
 struct TrialQuestion
 {
-    // "how far the agent's target is".
+    // "how far its target is".
     std::string Words;
     DataFieldKind Kind = DataFieldKind::Float;
     std::string Units;
@@ -93,6 +93,9 @@ public:
     // Why it is not bound.
     [[nodiscard]] const std::string& Problem() const { return Problem_; }
 
+    // What the author should know though its agents can decide, such as a state nothing leads to.
+    [[nodiscard]] const std::vector<std::string>& Advice() const { return Advice_; }
+
     // The rest only while it is bound.
     [[nodiscard]] const SelectionTable& Table() const { return *Tactics->Table(); }
     [[nodiscard]] const DecisionStateGraph& Graph() const { return Graph_; }
@@ -128,6 +131,7 @@ private:
     DecisionStateGraph Graph_;
     std::vector<TrialQuestion> Questions_;
     std::string Problem_;
+    std::vector<std::string> Advice_;
 
     // Holds the agent, for the questions that are about it.
     World Scene;
