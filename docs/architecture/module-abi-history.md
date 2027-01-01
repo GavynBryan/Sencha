@@ -5225,3 +5225,11 @@ is version 32. No save, scene or cooked format changes. A game that uses only `R
 without its player's input. `SessionParticipantProjection` gives it one as the client takes control and takes it back
 (`ReleaseClientControl`). `AssignInputSource` and `ReleaseInputSource` (`input/InputActionSource.h`) are what does it, for
 participants too. A game that worked around it by adding an `InputActionSourceRef` to its pawn on a client can stop.
+
+## v305
+
+**Curves are placed in levels.** The `Spline` component (`spline/Spline.h`, "sencha.spline") is new in the engine's set, with
+`SplineStore`, `SplineCurveOf`, `SplineKnotsOf` and `SetSpline`. `SplineKnot` compares for equality, and
+`IsWithinReach` says whether a curve can be made through it. `TypedComponentSerializer` has `HoldsLists`. See `docs/gameplay/splines.md`.
+
+A scene can hold a "Spline". No existing save, wire, scene or cooked form changes.

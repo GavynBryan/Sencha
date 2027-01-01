@@ -80,15 +80,6 @@ bool ReadSlot(IReadArchive& archive, std::vector<EntitySlot>& slots, SceneSerial
     return archive.Ok();
 }
 
-// A binary archive holds no lists.
-template <typename Archive>
-bool HoldsLists(Archive& archive)
-{
-    if (!archive.IsText())
-        archive.MarkInvalidField(kSlots);
-    return archive.IsText();
-}
-
 class EntitySlotsSerializer final : public TypedComponentSerializer<EntitySlots>
 {
 public:
@@ -107,7 +98,7 @@ public:
     {
         if (!world.IsRegistered<EntitySlots>() || world.TryGet<EntitySlots>(entity) == nullptr)
             return true;
-        if (!HoldsLists(archive))
+        if (!HoldsLists(archive, kSlots))
             return false;
         const std::span<const EntitySlot> slots = EntitySlotsOf(world, entity);
         archive.BeginObject(std::string_view{});
@@ -132,7 +123,7 @@ public:
     bool LoadIntoWorld(IReadArchive& archive, EntityId entity, World& world,
                        SceneSerializationContext& context) override
     {
-        if (!HoldsLists(archive))
+        if (!HoldsLists(archive, kSlots))
             return false;
         std::vector<EntitySlot> slots;
         std::size_t count = 0;

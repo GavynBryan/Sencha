@@ -3,6 +3,8 @@
 #include <core/text/JoinText.h>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <format>
 
 PropertyNode GroupProperty(std::string key, std::string label, std::vector<PropertyNode> children)
@@ -97,6 +99,12 @@ PropertyNode VectorProperty(std::string key, std::string label, std::span<const 
     return node;
 }
 
+PropertyNode VectorProperty(std::string key, std::string label, const Vec3d& value, std::string tooltip)
+{
+    const std::array<double, 3> parts{ value.X, value.Y, value.Z };
+    return VectorProperty(std::move(key), std::move(label), parts, std::move(tooltip));
+}
+
 void LeadTooltip(PropertyNode& property, std::string_view first)
 {
     std::string& tooltip = property.Descriptor.Tooltip;
@@ -110,6 +118,16 @@ std::optional<std::size_t> ParseChoice(std::string_view value, std::span<const s
     if (it == options.end())
         return std::nullopt;
     return static_cast<std::size_t>(it - options.begin());
+}
+
+std::optional<Vec3d> ParseVec3(std::string_view value)
+{
+    const std::optional<std::vector<double>> parts = ParseVector(value, 3);
+    if (!parts)
+        return std::nullopt;
+    const Vec3d vector(static_cast<float>((*parts)[0]), static_cast<float>((*parts)[1]), static_cast<float>((*parts)[2]));
+    const bool finite = std::isfinite(vector.X) && std::isfinite(vector.Y) && std::isfinite(vector.Z);
+    return finite ? std::optional(vector) : std::nullopt;
 }
 
 std::string NumberText(double value)

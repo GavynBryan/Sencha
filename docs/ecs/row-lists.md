@@ -6,9 +6,10 @@ World resource. The row holds a handle and whatever it needs without the list
 (a count, the next id to mint). An entity pays for what its list holds, not for
 the longest list any entity may have.
 
-Four components use it: `AbilityGrants` (`AbilityGrantLists`),
-`EquipmentState` (`EquipmentRecordLists`), `EntitySlots` (`EntitySlotLists`) and
-`LogicGraph` (`LogicGraphSettingLists`, its settings).
+Five components use it: `AbilityGrants` (`AbilityGrantLists`),
+`EquipmentState` (`EquipmentRecordLists`), `EntitySlots` (`EntitySlotLists`),
+`LogicGraph` (`LogicGraphSettingLists`, its settings) and `Spline`
+(`SplineKnotLists`).
 
 ## Why not a fixed array on the row
 
