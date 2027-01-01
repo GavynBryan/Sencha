@@ -378,6 +378,9 @@ What the struct says:
   at this level: a struct can share a record without the file gaining a level.
   If two keys meet at one level that way, the schema is refused, and the type
   with it.
+- **`AuthoredQuestion`** (`authored/AuthoredQuestion.h`), inline, is a `query` and its `arguments`: a number the asset has
+  the game answer. `CompileAskedQueryCall` compiles it and `AskFor` asks it for one entity. Kyusu offers the queries that
+  answer a number, and lays out the arguments of the one chosen.
 - **`Finish`** runs after the read, on a record or the type itself, for the rules
   that span fields.
 
@@ -645,8 +648,13 @@ both bind through it. The movement leases are described in
 ## Spawning a scene
 
 Two operations make a scene at an entity, in the zone that entity is in, at its
-place and heading and at the scene's own size. They differ in who the scene
-belongs to.
+place and heading and at the scene's own size. What stands at the top of the scene
+falls the way that entity does (`GravityFrame`, of the entity's root), from its first
+tick. At an entity with no gravity of its own, such as a marker, it falls as the
+scene authors it, which is the World's way unless it says another. At an entity held
+past an opening, such as a hand put through a doorway, the scene is made past it, in
+the zone that is there (`PlaceFromOwnerAt`, `docs/zone/links.md`, "Which side a shot
+starts on"). The two differ in who the scene belongs to.
 
 - **`scene.spawn` makes one that stays.** Its zone keeps it as any gained member
   (`docs/gameplay/saves.md`, "What a zone gained"): it is saved, unloads and

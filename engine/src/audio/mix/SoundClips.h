@@ -13,6 +13,12 @@ struct SoundClips
     const AudioClip* Body = nullptr;
     const AudioClip* End = nullptr;
     bool Looping = false;
+    float LoopBeginsAt = 0.0f; // how much of the body a loop passes over the first time round, 0 to 1
+
+    [[nodiscard]] bool BeginsPartWay() const
+    {
+        return Looping && Start == nullptr && LoopBeginsAt > 0.0f && LoopBeginsAt < 1.0f;
+    }
 
     // Mono or stereo, and all of one sample rate and channel count, so one runs into the
     // next with nothing to convert.
@@ -37,6 +43,10 @@ struct SharedSoundClips
     std::shared_ptr<const AudioClip> Body{};
     std::shared_ptr<const AudioClip> End{};
     bool Looping = false;
+    float LoopBeginsAt = 0.0f;
 
-    [[nodiscard]] SoundClips View() const { return SoundClips{ Start.get(), Body.get(), End.get(), Looping }; }
+    [[nodiscard]] SoundClips View() const
+    {
+        return SoundClips{ Start.get(), Body.get(), End.get(), Looping, LoopBeginsAt };
+    }
 };

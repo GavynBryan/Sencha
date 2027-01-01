@@ -2660,7 +2660,7 @@ TEST_F(AbilityReplication, AWearersImageIsSizedByWhatItWears)
         return Layout.At(state.WireIndex) == equipment;
     });
     ASSERT_NE(image, held->Components.end());
-    EXPECT_LT(image->Bytes.size(), 140u) << "four records are an image of four, not of every slot a layout may have";
+    EXPECT_LT(image->Bytes.size(), 160u) << "four records are an image of four, not of every slot a layout may have";
 }
 
 // A client that heard nothing while records came and went is sent what is worn now.

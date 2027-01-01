@@ -20,6 +20,18 @@ do the work and delete the entry.
   `ShadowTwin` run fails; the twins hold 50 km to a looser bound than 2 and 10 km. Make the products light-relative, after `EyeRelativeViewProjection`, and carry the
   forward pass's positions from the eye, or the receiver's own rounding remains.
 
+## Attributes every player is sent
+
+- **What:** an attribute reaches only the client that owns the entity, and so does a character's velocity, so a sound whose
+  pitch follows one (`pitch_follows` with `attribute.fraction` or `physics.speed`) keeps its own pitch for everyone else. A tint or light a graph drives from `attribute.fraction` does reach them, as the
+  authority sends the number.
+- **Where:** `AttributeWire` in `engine/include/attributes/AttributeSetWire.h`, whose every field is `OwnerOnly`, and
+  `KinematicState` in `engine/include/movement/components/CharacterFacts.h`.
+- **Impact:** in a joined game a regenerating door reddens for everyone, and its hum and hits climb for the host alone.
+- **Trigger:** the first networked playtest of a level with such a door, or anything else that must show an attribute of
+  what a client does not own, such as an enemy's health. Let an attribute's declaration say it is sent to everyone, as
+  `GameplayTagRegistry::SetReplicatedToAll` does for tags. It changes the wire format and its protocol number.
+
 ## Continuous sensor trajectories
 
 - **What:** sensor observations query exact endpoint shapes and cast the linear
@@ -748,13 +760,19 @@ do the work and delete the entry.
 - **Impact:** a reaction to a kind of sound takes code.
 - **Trigger:** the first authored reaction to a kind of sound.
 
+## Splines through an opening
+
+- **What:** a spline lives in one space, so a track ends at a world link's opening.
+- **Where:** `docs/plans/splines.md`, "In the world".
+- **Consumer:** `SplineFollower`, ticket 4 of that plan.
+- **Trigger:** the first level whose platform or track carries on through an opening.
+
 ## Queries kept per world by hand
 
 - **What:** `CachedQuery` (`ecs/CachedQuery.h`) keeps a query and makes it again for another
   world. Movement uses it; other systems write the same lines themselves.
-- **Where:** `SightScan`, `ObservationMemorySystem`, `MeshOverrideSystem`, `LightWalk` and
-  `JumpExecutionSystem`.
-- **Impact:** the same few lines in five places.
+- **Where:** `SightScan`, `ObservationMemorySystem`, `MeshOverrideSystem` and `LightWalk`.
+- **Impact:** the same few lines in four places.
 - **Trigger:** the next change to one of those systems; it moves over with the change.
 
 ## Navigation agents
@@ -3171,28 +3189,17 @@ described in `docs/navigation/runtime.md`, "Agents".
   above.
 - **Consumer:** that level; none is planned yet.
 
-## Things that fall the World's way beside someone who does not
-
-- **What:** what a character on a wall drops or throws falls the way it did before it was picked up, and a seat it leaves
-  puts it out upright. Its shots and the particles it gives off fall its own way. What it carries is held
-  upright to the World, from 45 degrees below the World's level to 70 above, so on a wall it cannot follow the aim along the wall's
-  own up and down. A seat that turns takes its occupant's look round by its turn about world up, so someone sitting
-  with a turned frame looks round otherwise than the seat does. Whoever rides a vehicle through a link that carries gravity
-  keeps their own, though the vehicle falls the turned way from there on.
-- **Where:** `carry/BodyCarrySystem.cpp`, `carry/CarryHold.cpp` and `seat/SeatSystem.cpp` each ask `WorldGravityOf` or
-  `Vec3d::Up()`; `CarryCharacterThroughLink` (`LinkTraversal.cpp`) for riders.
-- **Trigger:** stage 16C (`docs/plans/spatial-portals/08-orientation-and-gravity.md`), before a game's level has a
-  link that carries gravity. Only `templates/fps/assets/carried_doorway.sworld` has one.
-- **Consumer:** links that carry gravity, in a game.
-
 ## A gravity frame changed in place
 
 - **What:** when a character's gravity turns with no crossing, its view and body turn at once, within a tick. After a
   link that leaves gravity as it was both ease over `camera.righting.seconds`, and one that carries it turns neither.
-- **Where:** `SetGravityAndTurnBody` (`engine/src/world/GravityFrame.cpp`); `PoseLean`, `PresentationLeans` and
-  `ViewRighting` ease what a crossing leaves and would ease this.
-- **Trigger:** the first volume, ability or platform that turns a character's gravity in play. Today only the
-  console does, and a return to a start.
+  Whoever sits in a vehicle whose gravity turns is turned so too. Their first-person view stays, since it leans with the
+  vehicle; an orbit camera that follows them turns at once.
+- **Where:** `SetGravityAndTurnBody` (`engine/src/world/GravityFrame.cpp`) and `SeatSystem::TakeVehiclesGravity`;
+  `PoseLean`, `PresentationLeans` and `ViewRighting` ease what a crossing leaves and would ease this.
+- **Trigger:** the first volume, ability or platform that turns a character's or a vehicle's gravity in play. Today only
+  the console does, and a return to a start. Sitting down in something that falls another way is no trigger: the view
+  jumps to the seat then in any case.
 - **Consumer:** that feature.
 
 ## Navigation on tilted ground
@@ -3740,3 +3747,14 @@ described in `docs/navigation/runtime.md`, "Agents".
   needs a count of who reads a pose.
 - **Trigger:** a server's animation cost growing with the props that were used, or the next temporary reader of a pose.
 - **Consumer:** hands on doors and levers.
+
+## A view model drawn apart from the world
+
+- **What:** a view model (`docs/gameplay/view-models.md`) is drawn with the world's other meshes, at the camera's field
+  of view, so a wall the holder stands against cuts through it, and its size on screen follows the player's field of
+  view setting.
+- **Where:** the render pipeline's mesh passes; the pass would take its entity from `ViewModelShown`
+  (`engine/include/view_model/ViewModelSystem.h`), never from a game's tag.
+- **Trigger:** the first game that holds a weapon close enough for a wall to reach it, or lets the player change the
+  field of view. Then add a pass that draws the shown entity after the world's depth is cleared, with its own field
+  of view.

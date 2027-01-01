@@ -50,6 +50,18 @@ struct ItemDeclaration
     };
     std::vector<std::string> Occupies;
     std::vector<EquipEffect> EquipEffects;
+    // A view.model data asset's path, or empty.
+    std::string ViewModel;
+    // A mode's names are held until a World resolves them.
+    struct Mode
+    {
+        std::string Key;
+        std::string Effect{};
+        std::string Group{};
+        GameplayTagQueryNames Require{};
+        bool Default = false;
+    };
+    std::vector<Mode> Modes;
     std::vector<std::string> EquipLockTags;
     GameplayTagQueryNames EquipRequire;
     std::vector<ItemGrantParameters> GrantParameters;

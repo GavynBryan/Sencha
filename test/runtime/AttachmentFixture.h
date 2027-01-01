@@ -63,7 +63,8 @@ namespace attach_test
         DataAssetHandle RigHandle;
         EntityId Body;
 
-        explicit AttachFixture(bool install = true)
+        // `registerMore` registers what a fixture built on this one adds, before any entity is made.
+        explicit AttachFixture(bool install = true, void (*registerMore)(World&) = nullptr)
         {
             PropMesh = Meshes.Add("asset://meshes/prop.smesh");
             PropMaterial = Materials.Register("asset://materials/prop.smat", Material{});
@@ -79,7 +80,7 @@ namespace attach_test
             Entities.RegisterComponent<PresentedWith>();
             Entities.RegisterComponent<AttachmentSet>();
             Entities.RegisterComponent<Attachment>();
-            Entities.RegisterComponent<SocketStandIn>();
+            Entities.RegisterComponent<BodyStandIn>();
             // A beam is a span mounted on an attachment.
             Entities.RegisterComponent<Span>();
             Entities.RegisterComponent<SpanEnds>();
@@ -91,6 +92,8 @@ namespace attach_test
             Entities.RegisterComponent<RelocationSerial>();
             Entities.RegisterComponent<PresentationOffset>();
             Entities.RegisterComponent<InheritsPresentationOffset>();
+            if (registerMore != nullptr)
+                registerMore(Entities);
             if (install)
                 InstallAttachments(Entities, nullptr);
 

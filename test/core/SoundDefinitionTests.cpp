@@ -74,6 +74,31 @@ TEST(SoundDefinition, OneThatCouldNeverPlayIsRefused)
     EXPECT_NE(Refusal(R"({ "variations": [ { "clip": "asset://audio/a.wav" } ], "falloff": { "inner": 5, "outer": 5 } })"),
               "");
     EXPECT_NE(Refusal(R"({ "variations": [ { "clip": "asset://audio/a.wav" } ], "pitch": 0 })"), "");
+    EXPECT_NE(Refusal(R"({ "variations": [ { "clip": "asset://audio/a.wav" } ],
+        "pitch_follows": { "query": "", "semitones": 5 } })"), "");
+    EXPECT_NE(Refusal(R"({ "variations": [ { "clip": "asset://audio/a.wav" } ],
+        "pitch_follows": { "query": "physics.speed", "from": 1, "to": 1, "semitones": 5 } })"), "");
+}
+
+TEST(SoundDefinition, TheLowestPitchCountsOneThatFallsWithWhatItFollows)
+{
+    SoundDefinition sound = Weighted({ 1.0f });
+    sound.PitchFollows = SoundPitchFollow{ .Semitones = 12.0f };
+    EXPECT_FLOAT_EQ(LowestPitch(sound), 1.0f);
+    sound.PitchFollows->Semitones = -12.0f;
+    EXPECT_FLOAT_EQ(LowestPitch(sound), 0.5f);
+}
+
+TEST(SoundDefinition, AnAnswerIsAShareOfTheWayFromOneEndToTheOther)
+{
+    const SoundPitchFollow rises{ .From = 800.0f, .To = 6000.0f };
+    EXPECT_FLOAT_EQ(rises.ShareAt(0.0f), 0.0f);
+    EXPECT_FLOAT_EQ(rises.ShareAt(3400.0f), 0.5f);
+    EXPECT_FLOAT_EQ(rises.ShareAt(9000.0f), 1.0f);
+    const SoundPitchFollow nearing{ .From = 20.0f, .To = 0.0f };
+    EXPECT_FLOAT_EQ(nearing.ShareAt(5.0f), 0.75f) << "it may count down";
+    const SoundPitchFollow vast{ .From = -3e38f, .To = 3e38f };
+    EXPECT_FLOAT_EQ(vast.ShareAt(3e38f), 1.0f) << "further apart than a float holds";
 }
 
 TEST(SoundDefinition, SixteenVariationsAreAllowedAndSeventeenAreNot)
@@ -115,6 +140,29 @@ TEST(SoundTake, TwiceTheWeightIsPickedTwiceAsOften)
     EXPECT_NEAR(picked[0], 1000, 100);
     EXPECT_NEAR(picked[1], 2000, 100);
     EXPECT_EQ(picked[2], 0);
+}
+
+TEST(SoundDefinition, OneThatStartsAnywhereHasNoStartClip)
+{
+    EXPECT_TRUE(Refusal(R"({ "variations": [ { "clip": "asset://audio/a.wav" } ], "starts_anywhere": true })").empty());
+    EXPECT_FALSE(Refusal(R"({ "variations": [ { "clip": "asset://audio/a.wav", "start": "asset://audio/b.wav" } ],
+        "starts_anywhere": true })").empty());
+}
+
+TEST(SoundTake, OnlyOneThatStartsAnywhereBeginsPartWayThrough)
+{
+    SoundDefinition sound = Weighted({ 1.0f });
+    std::uint64_t seed = 7;
+    EXPECT_EQ(DrawSoundTake(sound, seed).LoopBeginsAt, 0.0f);
+    sound.StartsAnywhere = true;
+    const float first = DrawSoundTake(sound, seed).LoopBeginsAt;
+    const float second = DrawSoundTake(sound, seed).LoopBeginsAt;
+    EXPECT_NE(first, second);
+    for (const float begins : { first, second })
+    {
+        EXPECT_GE(begins, 0.0f);
+        EXPECT_LT(begins, 1.0f);
+    }
 }
 
 TEST(SoundTake, GainAndPitchStayInTheirRange)

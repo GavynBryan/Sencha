@@ -339,6 +339,11 @@ every other layer only what the simulation asked for. A presented request is
 plays leaves no anchor or tail in either set and never counts as playing a
 simulation request.
 
+`anim.present` on a body with a `BodyStandIn` (`docs/gameplay/view-models.md`)
+plays on the stand-in when the stand-in's rig declares the intent, so a cue that
+says `actor` kicks the view model on the holder's machine and the body
+everywhere else. An intent the stand-in lacks plays on the body.
+
 The binder makes the separation hold (`anim.rig.presentation_layer`): a
 presentation layer takes no selector, and nothing a presented request can make
 it play -- its idle, and every behavior an intent names -- may carry root motion
@@ -597,6 +602,18 @@ of the request driving what played -- for an exit, the request that drove what
 was left -- and its `Parent` that request's `Cause`. A blendspace plays its
 heaviest sample's marks, so binding requires its samples to share one gameplay
 event track: the weights never decide what gameplay hears.
+
+A binding's input named `self` is the animated entity: the one with the `AnimRig`, never the clip, and as a rule the one
+with the skinned mesh. No event supplies it, and it fills only arguments that take an entity. So a sound an animation
+plays comes from what plays it, at that entity's own origin and not at a bone:
+
+```json
+{ "key": "anim.creak", "verb": "audio.play", "inputs": [ "self" ],
+  "arguments": { "sound": { "data": "asset://sounds/creak.sdata" }, "target": { "input": "self" } } }
+```
+
+A behavior's lifecycle event supplies its tag as `behavior`, and a section's as `section`. The animation editor makes a new
+binding with `self` for each entity argument.
 
 Scope gates production, not authority. A gameplay event is produced only in a
 World with simulation authority, a cosmetic one only on a machine that

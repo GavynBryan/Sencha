@@ -15,7 +15,7 @@ of what it holds in a numbered slot and has no body in the world.
 | Field | Holds |
 |---|---|
 | `body` | what is carried (`PersistableRef`); none when nothing is |
-| `turn` | the body's turn from the carrier's heading when it was taken |
+| `turn` | the body's turn from the carrier's heading when it was taken, in the carrier's gravity frame |
 | `distance` | metres from the aim to the near side of the body |
 | `frequency`, `damping` | the spring |
 | `max_force`, `max_torque` | the most it pulls and turns with |
@@ -95,8 +95,9 @@ The prop's `Responses`:
 
 In front of the carrier's `Aim` (`controller/Aim.h`), at `distance` plus how far the body reaches
 toward the carrier. A big crate is so held further out than a small one. Looking down counts to 45
-degrees and up to 70, so the body is not pulled through the carrier's feet or over its head. The
-body turns with the carrier's yaw and does not tilt with its pitch.
+degrees and up to 70, both from the carrier's own level, so the body is not pulled through the carrier's
+feet or over its head. The body turns with the carrier's yaw, about the carrier's up, and does not tilt
+with its pitch.
 
 The held point comes round with the aim no faster than `max_force` can bring that mass along the
 arc (`SwingLimitsOf`). Asked for more, a body would leave along the tangent and swing out. So a
@@ -127,6 +128,34 @@ spring, whatever it weighs. Measured at 60 ticks a second with one collision ste
 Each time is until it stays within 5 cm of where it rests, counted from the start of the move.
 Through a turn that does not let go of it, each keeps its distance from the carrier and stops at the
 end of the turn.
+
+## Whose gravity
+
+A hold is measured in the carrier's gravity frame (`docs/physics/rigid-bodies.md`, "An entity's own gravity"),
+as its look is. So on a wall a crate is held level with the feet that stand there, and follows the aim along
+the wall as it does along a floor. `BodyCarrySystem` takes the frame once a tick for each hold, and all that
+is worked out in that tick goes by it (`CarryHold.h`).
+
+What is taken up falls the way its carrier does from then on. The root of the body's entity is given the carrier's
+gravity (`InheritGravityFrame`), since a body falls by its root's. Held through a link, it is given that gravity as
+the link leaves it (`GravityFramePast`). A crate taken off the floor by someone on a wall is so held, and falls to
+the wall when it is let go.
+
+- **When.** Before the physics step of the first tick it is held, and of each tick that finds it falling another way.
+  So a body whose gravity something else turns while it is held is turned back.
+- **Letting go changes nothing.** It goes on falling the way it did, whatever its carrier's gravity does then.
+- **A carrier whose gravity turns where it stands** keeps hold. The held point starts from where it was in the World
+  and comes round to the aim as quickly as after any turn of the look ("Where it is held"), so the body is not thrown.
+  One too heavy to come round in time is let go as `too_far`.
+- **Through a link** the hold reads what the crossing left the carrier with, and not the link's setting ("Through a link").
+- **On a client** the frame arrives with the body (`GravityFrame` is replicated). Only the machine that holds it gives one.
+- **`max_force` is along the carrier's own axes too** (`DrivenPoseTarget::LimitAxes`), so on any slope it lifts what it
+  lifts on a floor, and as quickly.
+- **A vehicle's chassis** is taken as any dynamic body is. Only a link it goes through writes its gravity besides, and that
+  comes to what the carrier's does.
+
+`CarryGravity*` in `test/physics/` compares everything done with a crate on walls, a ceiling and slopes with the same on a
+floor, in the carrier's axes, and through each kind of link with a plain doorway.
 
 ## What it meets
 
@@ -200,13 +229,15 @@ opening (`docs/physics/rigid-bodies.md`, "Driven poses"), so the body crosses as
   where the eye is then (`docs/zone/links.md`, "Which side a shot starts on").
 - **Crossing.** When the body goes in by an aperture the way gains it. When the carrier does, the way
   starts back out of the other end, and what the carry keeps is taken into the carrier's new space:
-  places by the link's mapping, speeds by its turn, and the swing's heading as an aim is turned. In by one
+  places by the link's mapping, speeds by its turn. The swing's heading points where it did, turned by the link, and is
+  then measured in the frame the crossing left the carrier with. So a link that keeps the carrier's up turns
+  the heading about it, and one that carries gravity leaves it as it was. In by one
   end and out by the other cancel, so whichever of the two goes first, once both are through the way is
   straight again, and the body neither jumps nor is pushed. `LinkTraversalSystem` tells the carry once the
   step's bodies and characters have crossed, before it answers the crossings
   (`BodyCarrySystem::FollowThroughLinks`). A crossing the carry follows is not a relocation that parts it.
-- **One link.** A crossing that would leave two links between them ends the carry as `parted`, and the
-  body stays where it is.
+- **One link.** A body held through more than one opening is let go: a crossing that would leave two links between
+  them ends the carry as `parted`, and the body stays where it is.
 - **Break distance** is measured through the way: from where the aim asks for the body to its middle,
   taken back into the carrier's space. Never straight across the world.
 - **In line.** A body reached or held through an opening has to be in line with the eye by it (`EyeMeetsBodyBy`):

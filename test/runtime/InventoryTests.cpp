@@ -1,3 +1,4 @@
+#include "../support/TurnedUps.h"
 #include "CapturedLog.h"
 
 #include <abilities/AbilityActivations.h>
@@ -1259,6 +1260,39 @@ TEST_F(InventoryPropertyTest, ATotalSumsEachMatchingEntrysCountTimesItsNumber)
     EXPECT_EQ(TotalIn(Hero, Item("asset://items/none.sdata")), std::optional<double>(0.0));
     EXPECT_EQ(TotalIn(Container()), std::optional<double>(0.0));
     EXPECT_EQ(ItemPropertyTotal(Entities(), Hero, Weight, ItemFilter{ .Within = true }), 16 * 2.5 + 4.0);
+}
+
+TEST_F(InventoryVocabularyTest, ADropStandsAndFallsTheWayItsHolderDoes)
+{
+    const StoragePartitionId room = Runtime.AttachZone(ZoneId{ 44 }).Partition;
+    Entities().SetResource(ZonePlacement{ .PartitionAt = [room](const Vec3d&) { return std::optional(room); },
+                                          .PartitionOfFocusFollowing = {},
+                                          .RelocateFocusFollowing = {},
+                                          .SourceFollowing = {},
+                                          .FocusSubjects = {},
+                                          .Topology = {} });
+    Transform3f stands = Transform3f::Identity();
+    stands.Position = Vec3d{ 4.0f, 1.0f, -2.0f };
+    Entities().AddComponent<WorldTransform>(Hero, WorldTransform{ stands });
+    const EntityId bag = BagIn(Hero);
+    const auto dropFrom = [&](EntityId container) {
+        const EntityId entry = Inventory(Entities(), FixedSimTime{}).Give(container, Cloak, 1).Entry;
+        EXPECT_EQ(Invoke(AuthoredApiDefinition<InventoryOperations>::Name_Drop, { { "entry", entry } }, {}),
+                  VerbAdmission::Accepted);
+        return Index().HolderOf(entry);
+    };
+
+    const EntityId onTheFloor = dropFrom(bag);
+    EXPECT_FALSE(Entities().HasComponent<GravityFrame>(onTheFloor));
+    EXPECT_EQ(Entities().TryGet<LocalTransform>(onTheFloor)->Value.Rotation, Quatf::Identity());
+
+    const GravityFrame onTheWall = GravityFrameTurnedBy(TurnedByDegrees(0.0f, 0.0f, 90.0f));
+    Entities().AddComponent<GravityFrame>(Hero, onTheWall);
+    const EntityId pickup = dropFrom(bag);
+    EXPECT_TRUE(SameFrameBytes(GravityFrameOf(Entities(), pickup), onTheWall));
+    const Vec3d pickupsUp =
+        Entities().TryGet<LocalTransform>(pickup)->Value.Rotation.RotateVector(Vec3d::Up());
+    EXPECT_LT((pickupsUp - UpOf(onTheWall)).Magnitude(), 1.0e-6f) << "it stands on the wall";
 }
 
 TEST_F(InventoryConsumingTest, TheGatePicksUpStacksSplitsMovesDropsConsumesAndReaps)

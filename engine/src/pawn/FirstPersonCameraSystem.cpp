@@ -73,8 +73,8 @@ bool IsHeldAtCrossing(const World& world, EntityId body, double alpha)
     return IsDrawnBeforeItsCrossing(world, body, alpha) || IsDrawnBeforeItsCrossing(world, seat, alpha);
 }
 
-// How far what `body` sits in has leant from upright where `body` is, as it is drawn now.
-Quatf DrawnLean(const World& world, EntityId body, double alpha)
+// How far what `body` sits in has leant from `bodysUp`, the way up of the body where it is, all as drawn now.
+Quatf DrawnLean(const World& world, EntityId body, const Vec3d& bodysUp, double alpha)
 {
     const EntityId seat = SeatOf(world, body);
     if (!seat.IsValid())
@@ -82,9 +82,9 @@ Quatf DrawnLean(const World& world, EntityId body, double alpha)
     const Quatf drawn =
         VehicleSpaceToOccupant(world, body).Rotation * PlacedPoseOf(world, seat, alpha).Rotation;
     const Vec3d up = drawn.RotateVector(Vec3d::Up());
-    const Vec3d axis = Vec3d::Up().Cross(up);
+    const Vec3d axis = bodysUp.Cross(up);
     const float across = axis.Magnitude();
-    return across > 0.0001f ? Quatf::FromAxisAngle(axis * (1.0f / across), std::atan2(across, up.Y))
+    return across > 0.0001f ? Quatf::FromAxisAngle(axis * (1.0f / across), std::atan2(across, bodysUp.Dot(up)))
                             : Quatf::Identity();
 }
 } // namespace
@@ -161,7 +161,7 @@ void FirstPersonCameraSystem::Place(World& world, float pitch, double alpha) con
 {
     LocalTransform& transform = *world.TryGet<LocalTransform>(Camera);
     const Quatf facing = PlacedPoseOf(world, Body, alpha).Rotation;
-    const Quatf lean = facing.Inverse() * DrawnLean(world, Body, alpha) * facing;
+    const Quatf lean = facing.Inverse() * DrawnLean(world, Body, facing.RotateVector(Vec3d::Up()), alpha) * facing;
     transform.Value.Rotation = lean * Quatf::FromAxisAngle(Vec3d::Right(), pitch);
     if (const CharacterCrouch* crouch = std::as_const(world).TryGetIfRegistered<CharacterCrouch>(Body))
         transform.Value.Position = lean.RotateVector(Vec3d(0.0f, DrawnEyeOffset(*crouch, alpha), 0.0f));

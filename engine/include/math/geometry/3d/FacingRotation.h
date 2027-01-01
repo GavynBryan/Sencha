@@ -28,3 +28,11 @@
     const Quatf turn = ShortestTurn(current.RotateVector(Vec3d::Forward()), direction, current.RotateVector(Vec3d::Up()));
     return (turn * current).Normalized();
 }
+
+// A unit `from` turned `share` of the angle to a unit `to`, the shorter way round.
+[[nodiscard]] inline Vec3d TurnedToward(const Vec3d& from, const Vec3d& to, float share)
+{
+    const Quatf facing = FacingRotation(from);
+    const Quatf turn = TurnFacingToward(facing, to) * facing.Conjugate();
+    return Quatf::Slerp(Quatf::Identity(), turn, share).RotateVector(from).Normalized();
+}

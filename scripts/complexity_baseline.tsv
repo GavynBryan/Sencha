@@ -8,7 +8,7 @@
 30	cook/src/assets/cook/LightmapSurfaceSamples.cpp	ResolveLightmapSurfaceSamples
 30	cook/src/assets/cook/MeshCook.cpp	BuildSkeletonFromSkin
 18	cook/src/assets/cook/MeshCook.cpp	ComposeRootTracks
-37	cook/src/assets/cook/MeshCook.cpp	GltfMeshImporter::Import
+28	cook/src/assets/cook/MeshCook.cpp	GltfMeshImporter::Import
 67	cook/src/assets/cook/MeshCook.cpp	ImportGltfScene
 39	cook/src/assets/cook/MeshCook.cpp	ReadPrimitive
 27	cook/src/assets/cook/MeshImportSettings.cpp	ParseEvent
@@ -32,7 +32,7 @@
 19	editor/animation_editor/src/authoring/AnimationClipPlayerMigration.cpp	FindAnimationClipPlayers
 22	editor/animation_editor/src/authoring/AnimationClipPlayerMigration.cpp	PlanAnimationClipPlayerMigration
 17	editor/animation_editor/src/authoring/AnimationEventProperties.cpp	AnimationEventProperties::Act
-37	editor/animation_editor/src/authoring/AnimationEventProperties.cpp	AnimationEventProperties::BindingNodes
+34	editor/animation_editor/src/authoring/AnimationEventProperties.cpp	AnimationEventProperties::BindingNodes
 28	editor/animation_editor/src/authoring/AnimationEventProperties.cpp	AnimationEventProperties::CommitEdit
 18	editor/animation_editor/src/authoring/AnimationEventProperties.cpp	InputNode
 23	editor/animation_editor/src/authoring/AnimationFactProperties.cpp	AnimationFactProperties::Nodes
@@ -194,7 +194,7 @@
 16	engine/src/anim/AnimContentSystem.cpp	NoteAnimRequestOutcomes
 19	engine/src/anim/AnimDecisionLog.cpp	AnimChangeReasonName
 24	engine/src/anim/AnimDecisionLog.cpp	AnimDecisionCauseName
-30	engine/src/anim/AnimEventBinding.cpp	AnimRigBinder::BindEvents
+24	engine/src/anim/AnimEventBinding.cpp	AnimRigBinder::BindEvents
 19	engine/src/anim/AnimEventSystem.cpp	AnimEventSystem::RunImpl
 80	engine/src/anim/AnimEventSystem.cpp	CollectAnimEvents
 25	engine/src/anim/AnimEventSystem.cpp	Drain
@@ -291,7 +291,7 @@
 27	engine/src/effects/EffectSystem.cpp	FoldActiveEffectsWhere
 22	engine/src/equipment/Equipment.cpp	Derive
 21	engine/src/equipment/Equipment.cpp	Equipment::Cycle
-29	engine/src/equipment/Equipment.cpp	Equipment::Equip
+23	engine/src/equipment/Equipment.cpp	Equipment::Equip
 17	engine/src/equipment/Equipment.cpp	RedefineEquipmentLayout
 24	engine/src/equipment/EquipmentLayoutData.cpp	Compile
 27	engine/src/graphics/SpirvInterface.cpp	ReadSpirvInterface
@@ -316,9 +316,9 @@
 16	engine/src/input/SdlGamepadCapture.cpp	MapButton
 16	engine/src/inventory/Inventory.cpp	Inventory::Take
 17	engine/src/inventory/Inventory.cpp	VisitItemEntries
-63	engine/src/inventory/ItemDefinitionData.cpp	Compile
+48	engine/src/inventory/ItemDefinitionData.cpp	Compile
 20	engine/src/inventory/ItemDefinitionData.cpp	ReadProperty
-43	engine/src/inventory/ItemDefinitionData.cpp	ResolveItemDeclaration
+40	engine/src/inventory/ItemDefinitionData.cpp	ResolveItemDeclaration
 16	engine/src/math/ResponseCurve.cpp	ReadResponseCurve
 24	engine/src/movement/MovementModeSystems.cpp	LocomotionModeTransitionSystem::StepImpl
 23	engine/src/movement/MovementModeSystems.cpp	ModeTagProjectionSystem::StepImpl
@@ -365,9 +365,8 @@
 27	engine/src/platform/WindowFrameHit.cpp	ClassifyWindowFrameHit
 19	engine/src/prediction/PawnStateReplay.cpp	ReplayPawnState
 16	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::FixedLogic
-40	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Fly
+22	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Fly
 25	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Launch
-18	engine/src/projectile/ProjectileSystem.cpp	ProjectileSystem::Resolve
 27	engine/src/render/FrameComposition.cpp	FrameComposition::Resolve
 22	engine/src/render/MeshOverrides.cpp	ComposeMeshOverrides
 22	engine/src/render/ShadowSlotPool.cpp	ScheduleShadowSubViews

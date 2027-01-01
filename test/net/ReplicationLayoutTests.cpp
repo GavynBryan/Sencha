@@ -5,6 +5,7 @@
 #include <movement/JumpState.h>
 #include <movement/components/CharacterCrouch.h>
 #include <movement/components/CharacterMovement.h>
+#include <movement/components/HeldMotion.h>
 #include <movement/components/LinkCrossing.h>
 #include <movement/components/MovementTuning.h>
 #include <net/ReplicationLayout.h>
@@ -548,7 +549,8 @@ TEST(EngineReplicationLayout, LookOrientationSendsAimAndNotItsLimits)
 
 // The set a client resumes simulating for its own character: where it is, how
 // fast, what it is standing on, which rules it moves under, how far down it is
-// crouched, whether it may jump, and which way it falls. Resuming from a subset of these puts the character in the right place
+// crouched, whether it may jump, which way it falls, and how far its held
+// motion has run. Resuming from a subset of these puts the character in the right place
 // still carrying the wrong everything else, so the membership is pinned here --
 // this is the whole set, stated once, where dropping a flag is caught.
 TEST(EngineReplicationLayout, PredictedComponentsAreTheOnesAReplayResumesFrom)
@@ -575,6 +577,8 @@ TEST(EngineReplicationLayout, PredictedComponentsAreTheOnesAReplayResumesFrom)
         ResolveComponentTypeId<RelocationSerial>(),
         ResolveComponentTypeId<RelocationTurns>(),
         ResolveComponentTypeId<GravityFrame>(),
+        ResolveComponentTypeId<MotionBurstProgress>(),
+        ResolveComponentTypeId<TetherProgress>(),
     };
 
     EXPECT_EQ(predicted.size(), expected.size());

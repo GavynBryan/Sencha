@@ -7,9 +7,12 @@
 #include <authored/AuthoredQueryDispatcher.h>
 #include <ecs/World.h>
 #include <logic/PhysicsAuthoredQueries.h>
+#include <movement/components/CharacterFacts.h>
 #include <physics/PhysicsQueries.h>
 #include <physics/PhysicsWorld.h>
 #include <physics/RigidBodyBinding.h>
+#include <physics/components/PhysicsBodyLink.h>
+#include <world/SimulationAuthority.h>
 
 #include <gtest/gtest.h>
 
@@ -248,4 +251,35 @@ TEST_F(PhysicsAuthoredQueryChannelTest, ATraceAnswersTheRegionStruck)
 TEST_F(PhysicsAuthoredQueryChannelTest, AProfileNobodyDeclaredIsRefused)
 {
     EXPECT_EQ(Trace(1.5f, AuthoredValue::String("Bullet")), AuthoredQueryStatus::InvalidArguments);
+}
+
+TEST_F(PhysicsAuthoredQueryTest, SpeedIsThatOfACharacterOrABodyAndOfNothingElse)
+{
+    Entities.RegisterComponent<KinematicState>();
+    Entities.RegisterComponent<PhysicsBodyLink>();
+    const EntityId runner = Entities.CreateEntity();
+    Entities.AddComponent(runner, KinematicState{ .Velocity = Vec3d(3.0f, 4.0f, 0.0f) });
+    BodyDesc crate;
+    crate.Shape = CollisionShape::MakeBox(Vec3d(1.0f, 1.0f, 1.0f));
+    crate.Position = Vec3d(0.0f, 50.0f, 0.0f);
+    crate.Motion = BodyMotion::Dynamic;
+    const EntityId thrown = Entities.CreateEntity();
+    const PhysicsBodyId body = Physics.AddBody(crate);
+    Entities.AddComponent(thrown, PhysicsBodyLink{ body });
+    Physics.SetLinearVelocity(body, Vec3d(0.0f, 0.0f, -7.0f));
+
+    double speed = 0.0;
+    for (const auto& [entity, expected] : { std::pair(runner, 5.0), std::pair(thrown, 7.0) })
+    {
+        const AuthoredValue target = AuthoredValue::Entity(entity);
+        ASSERT_EQ(Ask("physics.speed", std::span(&target, 1)), AuthoredQueryStatus::Value);
+        ASSERT_TRUE(Result.TryGetFloat(speed));
+        EXPECT_NEAR(speed, expected, 1e-4);
+    }
+    Entities.AddResource<SimulationAuthority>().Authoritative = false;
+    const AuthoredValue another = AuthoredValue::Entity(runner);
+    EXPECT_EQ(Ask("physics.speed", std::span(&another, 1)), AuthoredQueryStatus::Unavailable)
+        << "a client is not sent how fast another player's character goes";
+    const AuthoredValue still = AuthoredValue::Entity(Entities.CreateEntity());
+    EXPECT_EQ(Ask("physics.speed", std::span(&still, 1)), AuthoredQueryStatus::Unavailable);
 }

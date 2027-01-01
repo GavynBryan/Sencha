@@ -78,9 +78,10 @@ a socket its rig lacks.
 ### A view model's sockets
 
 A body drawn from inside is hidden, and what is drawn in its place, such as a
-view model, is another entity. `SocketStandIn { Entity }` on the body names that
-entity, on this machine only: it is never replicated or saved, and only a body
-that has such a stand-in carries it. Its rig answers first for the body's
+view model, is another entity. `BodyStandIn { Entity }`
+(`presentation/BodyStandIn.h`) on the body names that entity, on this machine
+only: it is never replicated or saved, and only a body that has such a stand-in
+carries it. The view model system sets it (`docs/gameplay/view-models.md`). Its rig answers first for the body's
 sockets, in `AttachToSocket` and `PresentedSocketPose`, so a cue says
 `actor` and `muzzle` and each viewer sees the right muzzle. The body answers for
 a socket the stand-in lacks.

@@ -27,13 +27,21 @@ struct SoundPlayer::PlayingSound
     EntityId Target{};
     std::optional<Vec3d> LastPlace{};
     float Gain = 1.0f; // before distance
-    float Pitch = 1.0f; // before the actor's time
+    float Pitch = 1.0f; // before the actor's time and what it follows
     bool OnActorTime = false;
     float ActorSpeed = 1.0f;
+    float SemitonesAtMost = 0.0f;
+    float PitchShare = 0.0f; // as heard now
+    EntityId Of{};
     bool Looping = false;
     bool InReach = true;
     std::optional<SoundObstruction> Obstruction{}; // as heard now; nothing while too far away to hear
     SoundObstruction Answer{}; // the last one asked for, which it moves to
+
+    [[nodiscard]] float PitchNow() const
+    {
+        return Pitch * ActorSpeed * std::exp2(SemitonesAtMost * PitchShare / 12.0f);
+    }
 };
 
 namespace
@@ -85,11 +93,12 @@ float SecondsOf(const AudioClip* clip)
 } // namespace
 
 SoundPlayer::SoundPlayer(LoggingProvider& logging, AudioService& service, const AudioClipCache& clips,
-                         const DataAssetCache& definitions)
+                         const DataAssetCache& definitions, const AuthoredQueryDispatcher* queries)
     : Log(logging.GetLogger<SoundPlayer>())
     , Service(service)
     , Clips(clips)
     , Definitions(definitions)
+    , PitchQuestions(Log, definitions, queries)
 {
 }
 
@@ -118,11 +127,14 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
     PlayingSound playing{ .Sound = sound,
                           .Target = start.Target,
                           .LastPlace = start.Point,
+                          .Of = start.PitchAsker(),
                           .Looping = start.Looping };
     FollowDefinition(*definition, playing);
     FollowTarget(world, playing);
     if (playing.Falloff && !playing.LastPlace)
         return Refuse(Definitions.GetName(sound), "it fades with distance and has no point, nor a target with a transform");
+
+    FollowPitch(world, playing, 1.0f);
 
     const SoundTake take = DrawSoundTake(
         *definition, Seed, last != LastPlayed.end() ? std::optional(last->second.Variation) : std::nullopt);
@@ -146,11 +158,12 @@ VoiceId SoundPlayer::Play(const World& world, DataAssetHandle sound, const Sound
                                  { .Bus = definition->Bus,
                                    .Gain = playing.Gain * placement.Gain,
                                    .Pan = placement.Pan,
-                                   .Pitch = playing.Pitch * playing.ActorSpeed,
+                                   .Pitch = playing.PitchNow(),
                                    .LowPassHz = placement.LowPassHz,
                                    .RoomShare = playing.Gain * placement.RoomShare,
                                    .Priority = definition->Priority,
                                    .Looping = start.Looping,
+                                   .LoopBeginsAt = take.LoopBeginsAt,
                                    .Replaces = *replaced,
                                    .Start = std::move(clips.Start),
                                    .End = std::move(clips.End) });
@@ -247,11 +260,13 @@ void SoundPlayer::Update(const World& world, const Transform3f* listener, double
     {
         if (playing.Obstruction)
             playing.Obstruction = playing.Obstruction->BlendedWith(playing.Answer, settled);
+        if (playing.Looping && playing.InReach)
+            FollowPitch(world, playing, settled);
         const SoundPlacement placement = PlacementOf(playing);
         playing.InReach = placement.Gain > 0.0f;
         Service.Set(playing.Voice, { .Gain = playing.Gain * placement.Gain,
                                      .Pan = placement.Pan,
-                                     .Pitch = playing.Pitch * playing.ActorSpeed,
+                                     .Pitch = playing.PitchNow(),
                                      .LowPassHz = placement.LowPassHz,
                                      .RoomShare = playing.Gain * placement.RoomShare });
     }
@@ -276,6 +291,18 @@ void SoundPlayer::FollowDefinition(const SoundDefinition& definition, PlayingSou
     playing.Falloff = definition.Falloff;
     playing.OnActorTime = definition.OnActorTime;
     playing.HeldMixState = definition.HeldMixState.empty() ? DataAssetHandle{} : Definitions.Find(definition.HeldMixState);
+}
+
+void SoundPlayer::FollowPitch(const World& world, PlayingSound& playing, float blend)
+{
+    const SoundDefinition* definition = DefinitionOf(playing.Sound);
+    if (definition == nullptr)
+        return;
+    playing.SemitonesAtMost = definition->PitchFollows ? definition->PitchFollows->Semitones : 0.0f;
+    if (!definition->PitchFollows)
+        return;
+    if (const auto target = PitchQuestions.ShareFor(world, playing.Sound, *definition->PitchFollows, playing.Of))
+        playing.PitchShare += (*target - playing.PitchShare) * blend;
 }
 
 void SoundPlayer::FollowTarget(const World& world, PlayingSound& playing) const
@@ -392,6 +419,7 @@ std::optional<VoiceId> SoundPlayer::VoiceToReplace(const PlayingSound& starting,
 void SoundPlayer::ForgetUnloaded()
 {
     std::erase_if(LastPlayed, [&](const auto& played) { return DefinitionOf(played.first) == nullptr; });
+    PitchQuestions.ForgetUnloaded();
 }
 
 VoiceId SoundPlayer::Refuse(std::string_view path, std::string_view reason)

@@ -637,13 +637,28 @@ TEST_F(AttributeLimits, AnAttributesFractionIsItsShareOfWhatBoundsIt)
 {
     const AttributeQueries queries(world);
     const EntityId actor = Actor(30.0f, 120.0f);
-    EXPECT_FLOAT_EQ(queries.Fraction(actor, "Health").value_or(-1.0f), 0.25f);
+    EXPECT_FLOAT_EQ(queries.Fraction(actor, attrs->FindAttribute("Health")).value_or(-1.0f), 0.25f);
     Set(actor).CurrentPtr(maximum)[0] = 0.0f;
-    EXPECT_FLOAT_EQ(queries.Fraction(actor, "Health").value_or(-1.0f), 0.0f);
+    EXPECT_FLOAT_EQ(queries.Fraction(actor, attrs->FindAttribute("Health")).value_or(-1.0f), 0.0f);
 
-    EXPECT_FALSE(queries.Fraction(actor, "MaxHealth").has_value()) << "nothing bounds it";
-    EXPECT_FALSE(queries.Fraction(actor, "Helath").has_value());
+    EXPECT_FALSE(queries.Fraction(actor, attrs->FindAttribute("MaxHealth")).has_value()) << "nothing bounds it";
+    EXPECT_FALSE(queries.Fraction(actor, attrs->FindAttribute("Helath")).has_value());
     (void)Set(actor).Remove(maximum);
-    EXPECT_FALSE(queries.Fraction(actor, "Health").has_value()) << "it does not carry its bound";
-    EXPECT_FALSE(queries.Fraction(world.CreateEntity(), "Health").has_value());
+    EXPECT_FALSE(queries.Fraction(actor, attrs->FindAttribute("Health")).has_value()) << "it does not carry its bound";
+    EXPECT_FALSE(queries.Fraction(world.CreateEntity(), attrs->FindAttribute("Health")).has_value());
+}
+
+TEST_F(AttributeLimits, AnAttributesValueIsItsCurrentWithItsLastingEffects)
+{
+    const AttributeQueries queries(world);
+    const EntityId actor = Actor(30.0f, 120.0f);
+    EXPECT_FLOAT_EQ(queries.Value(actor, attrs->FindAttribute("Health")).value_or(-1.0f), 30.0f);
+    Hit(actor, Lasting("Boost", { { maximum, ModifierOp::Override, 150.0f } }));
+    (void)Tick();
+    EXPECT_FLOAT_EQ(queries.Value(actor, attrs->FindAttribute("MaxHealth")).value_or(-1.0f), 150.0f) << "not its base, 120";
+
+    EXPECT_FALSE(queries.Value(actor, attrs->FindAttribute("Helath")).has_value());
+    (void)Set(actor).Remove(maximum);
+    EXPECT_FALSE(queries.Value(actor, attrs->FindAttribute("MaxHealth")).has_value()) << "it does not carry it";
+    EXPECT_FALSE(queries.Value(world.CreateEntity(), attrs->FindAttribute("Health")).has_value());
 }

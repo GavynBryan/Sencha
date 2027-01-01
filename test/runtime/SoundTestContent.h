@@ -34,9 +34,9 @@
 // Sounds compiled from their authored `data` and resident in real caches, with a player for them.
 struct SoundTestContent
 {
-    explicit SoundTestContent(const EngineAudioConfig& config = Bus("Sfx", 8))
+    explicit SoundTestContent(const EngineAudioConfig& config = Bus("Sfx", 8), const AuthoredQueryDispatcher* queries = nullptr)
         : Audio(Logging, WithDummyDevice(config))
-        , Sounds(Logging, Audio, Clips, Definitions)
+        , Sounds(Logging, Audio, Clips, Definitions, queries)
         , Mix(Logging, Audio, Definitions)
         , Music(Logging, Audio, Tasks, Tracks, Definitions)
     {
@@ -137,8 +137,8 @@ private:
 // The same, and a world for its sounds to have places in and be listened to from.
 struct SoundWorld : SoundTestContent
 {
-    explicit SoundWorld(const EngineAudioConfig& config = Bus("Sfx", 8))
-        : SoundTestContent(config)
+    explicit SoundWorld(const EngineAudioConfig& config = Bus("Sfx", 8), const AuthoredQueryDispatcher* queries = nullptr)
+        : SoundTestContent(config, queries)
     {
         Entities.RegisterComponent<WorldTransform>();
     }

@@ -5056,7 +5056,145 @@ material another value.
 
 No save, wire or cooked format version changes: a grant entry writes its window only when it has one.
 
-## v293
+## v294
+
+**An animation can say who plays it.** A binding's input named `self` is the animated entity, for a clip's events and for
+those of behaviors and sections ([animation.md](../gameplay/animation.md), "Events"). `AnimBoundEvent` gains `SelfInput`,
+and a clip event that supplies a value named `self` is refused. No wire, save or cooked format changes.
+
+## v295
+
+**What a character holds, drops and spawns is under its gravity.** `CarrierYaw`, `CarryHeadingOf`, `CarryTarget` and
+`CarryOrigin::Follow` (`carry/CarryHold.h`) take the carrier's `GravityFrame`, which a hold is measured in, and the body's
+root is given it ([carrying.md](../gameplay/carrying.md), "Whose gravity"). `DrivenPoseTarget` gains `LimitAxes`, before
+`Teleported`: the axes that the limit on force is along.
+
+`inventory.drop`, `scene.spawn` and `scene.spawn_hold` give what they make the gravity of whoever drops it or it is spawned
+at, and put it past an opening that lies between. `InventoryOperations` and `SceneSpawnOperations` take the local collision
+sets, and `HeldSceneSpawns::Take` the gravity. `PlaceFromOwnerAt` and `LastOpeningPassed` (`zone/OwnedRay.h`) and
+`SetSpawnedRootGravity` (`runtime/spawn/SceneSpawnOverlay.h`) are new.
+
+No save, wire, scene or cooked format changes, and an older save loads; but `BodyCarry::Turn` is now measured in the
+carrier's frame, so one made while someone with a turned frame carried holds that body turned another way.
+
+## v296
+
+**A loop can begin anywhere in its clip.** `SoundDefinition` gains `StartsAnywhere` (`starts_anywhere`), `SoundTake` and
+`PlayParams` `LoopBeginsAt` ([sound-definitions.md](../audio/sound-definitions.md)). No wire, save or cooked format changes.
+
+## v297
+
+**A worn item can be seen from inside its wearer's body.** An item's `equip.view_model` names a `view.model` data asset
+(`view_model/ViewModelDefinition.h`: mesh, materials, rig, named placements, `shown_seated`); `ItemDeclaration` and
+`ItemDefinition` gain `ViewModel`, its path. `RegisterViewModel` (`view_model/ViewModelSystem.h`) registers the system
+that shows it as a child of the camera, the archived setting `view_model.placement` that picks its placement by name,
+and `ViewModelShown`, which names the shown entity for a pass that draws it apart
+([view-models.md](../gameplay/view-models.md)).
+
+`SocketStandIn` is `BodyStandIn` (`sencha.body_stand_in`), moved to `presentation/BodyStandIn.h` with
+`BodyStandInOf` (`presentation/BodyStandInOf.h`). `anim.present` on a body plays on its stand-in when the stand-in's rig
+has the intent. `BoundRigOf` (`anim/AnimRigBinding.h`) is the rig an entity draws with. `LeaseMesh` takes a span of
+materials and leases a static or skinned mesh, as its reference says; `LeasedMesh::Material` is a list and
+`SkinnedHandle` gives a skinned mesh's handle. No save, wire, scene or cooked format changes.
+
+**A worn item has modes.** An item's `equip.modes` names the ways it works, each with a key, an optional Infinite
+effect, a group, a requirement and a default mark ([equipment.md](../gameplay/equipment.md#modes)). `ItemDefinition`
+gains `Modes` (`ItemMode`: `Key`, `WireKey`, `Effect`, `Group`, `Require`, `HasRequire`) and `DefaultMode`, and
+`ItemDeclaration` gains `Modes`; `ItemModeOf`, `ItemModeNamed`, `WornEffects` and `EveryWornEffect`
+(`inventory/Inventory.h`) read them. `EquipmentRecord` gains `Mode`, the selected mode's `NameWireKey` with 0 as the
+default, so the record's layout moves. `Equipment` gains `SelectMode` and `NextMode`, `ItemModeAllowed` says whether a
+wearer meets a mode's requirement, and `FallBackToAllowedModes` runs in the equipment pass. New verbs
+`equipment.mode.select` and `equipment.mode.next` and the query `equipment.mode`, all authority-only and unpredicted, as
+`equipment.equip` is. Equipping derives the default mode's effect beside the item's, and the worn grant entries cover
+every mode's effect. Formats: the net protocol goes to 29 and the replication table hash moves, since a record's wire words gain the mode; the
+`sencha.bodies` save section goes to 3 and still reads 2, whose records are in the default; the scene format stays 3, as
+a record's `"mode"` is optional and its absence is the default.
+
+A view model is dressed for its item's mode. `view.model` gains `modes` (`ViewModelMode`: a mode's key and its
+materials) and `mode_fade`; `ViewModelDefinition::MaterialsIn` reads them. The model is drawn with a `MaterialFade`, so a
+change of mode fades its materials in place and keeps the entity; `ShownViewModel` gains `Mode`, the key of the mode it
+is dressed for, and `ModeShare`. The `ViewModelSystem` constructor takes the material and material set caches, and
+`RegisterViewModel` takes `RuntimeAssets`. `LeaseMaterials` (`attach/LeasedMesh.h`) is the material half of `LeaseMesh`.
+
+New query `attribute.value` (`AttributeQueries::Value`): an attribute's current value, its lasting effects included, so
+ability data reads a number a mode's effect sets.
+
+## v298
+
+**A projectile can spread as a front.** `Projectile` gains `FrontHalfAngle` (`front_half_angle`) and `ProjectileMotion` `Spread`
+and `OpenRays`, both optional in a save, so an older one loads ([projectiles.md](../gameplay/projectiles.md), "A front"). Every
+projectile is now launched level with its launcher's floor; before, its roll was whichever the shortest turn gave.
+
+**A beam can bend.** `vfx.beam_hold` and `BeamSpec` gain `bend` ([beams.md](../gameplay/beams.md)), and `CubicBezier` is new.
+`strike.trace` gains an optional `direction`, and `AimQueries` (`aim.turned_toward`) is new.
+
+**A jump can be heard.** `Footfalls` gains `JumpCue` (`jump_cue`), `FootfallCause` `Jump`, and `FootfallState` `Jumped` and
+where the character last stood. Whatever steps a character says whether it jumped (`NoteJumped`).
+
+No wire or cooked format changes.
+
+## v299
+
+**Whoever sits in a vehicle is under its gravity.** `SeatSystem` gives an occupant the `GravityFrame` of what they sit in,
+where that falls, and a link that carries gravity turns them with it ([seats.md](../gameplay/seats.md), "Whose gravity").
+`FallingBodyUnder` (`seat/SeatRelations.h`), `VehicleGravityToOccupant` (`seat/SeatsThroughLinks.h`) and a `GravityFramePast`
+that takes an opening (`zone/CrossingAdmission.h`) are new. The seat turns an occupant's look the way it faces as it puts
+them in it, in the tick of `seat.enter` and no longer within that call.
+
+`SetDrivenPoseTarget` asserts that `LimitAxes` has length one.
+
+No save, wire, scene or cooked format changes. In a save made at the wheel of a vehicle that falls another way than its
+driver did, the driver takes the vehicle's gravity on loading.
+
+## v300
+
+**A shot can scatter over its own part of a flat spread.** `projectile.launch` gains `scatter_across` and `scatter_up`
+([projectiles.md](../gameplay/projectiles.md)), and `ProjectileOperations::Launch` the two arguments. `TurnedRight`
+(`controller/Aim.h`) is now `TurnedRightAndUp`. A launch that names neither scatters as before.
+
+**A sound's pitch can follow an attribute.** `SoundDefinition` gains `PitchFollows` (`pitch_follows`), and `SoundStart` and
+the `audio.play` and `audio.loop` verbs an `of` ([sound-definitions.md](../audio/sound-definitions.md)). `AttributeFraction`
+(`attributes/AttributeFraction.h`) is what `attribute.fraction` answers, for native code. A sound that names none is unchanged.
+
+**View models let go before the caches do.** `ViewModelSystem` gains `Close`, which the schedule calls at the end.
+
+No save, wire, scene or cooked format changes.
+
+## v301
+
+**A correction replays held motion as it ran.** `MotionBurst` and `Tether` gain `Hold`, which names a taking of the slot
+by its holder's key and tick (`HeldMotionHold`, `movement/components/HeldMotion.h`); `MotionBurst::RemainingSeconds` is
+`Seconds`, how long the burst lasts, no longer counted down. New components `MotionBurstProgress`
+(`sencha.motion_burst_progress`) and `TetherProgress` (`sencha.tether_progress`), replicated owner-only and predicted,
+which every character carries. `HeldMotionKinds` (`movement/HeldMotionKinds.h`) lists the kinds a step walks, and
+`HeldMotionHistory` (`movement/HeldMotionHistory.h`) records what held the predicted pawn on each tick and how far it
+had run, so a replay keeps the client's own progress for a hold the authority's does not name; both are World
+resources `InstallMovementVocabulary` adds (`InstallHeldMotion`). `LetGoOfFinishedHeldMotion` empties what a live step
+finished, which `StepHeldMotion` no longer does. `HeldMotionSystem::Step` takes the tick. `ExpectReplayMatchesLive`
+(`sencha/testing/ReplayMatchesLive.h`) checks a pawn's replayed ticks against its live ones
+([movement.md](../gameplay/movement.md#held-motion-on-a-predicting-client)). Formats: protocol 30, and the
+replication table hash moves; no save, scene or cooked format changes.
+
+## v302
+
+**A sound's pitch can follow any number the game answers.** `SoundPitchFollow` holds an `AuthoredQuestion`
+(`authored/AuthoredQuestion.h`: `query` and `arguments`), `from` and `to` in place of `Attribute`
+([sound-definitions.md](../audio/sound-definitions.md)). `"attribute": "X"` is now `"query": "attribute.fraction", "arguments":
+{ "attribute": "X" }`; a sound that still says `attribute` is refused. `SoundPlayer` takes the query dispatcher, null for none, and
+`SoundPitchQuestions` is new. `SoundStart::AttributeHolder` is `PitchAsker`.
+
+**Asking a query for one entity has one implementation.** `AskedQueryCall`, `CompileAskedQueryCall`, `AskFor` and
+`AskerArgumentLeftOpen` (`authored/AuthoredQueryCall.h`) are new, and `CandidateEvaluation::SlotQuery` holds an `AskedQueryCall`.
+
+**An attribute nobody declares is refused.** `AttributeQueries` takes an `AttributeId`, so `attribute.fraction` and
+`attribute.value` given a name nothing declares answer that they cannot be asked. A condition on one is then not known, where it
+was no. `AttributeFraction` is gone; it is `AttributeQueries::Fraction`.
+
+`physics.speed` (`PhysicsQueryOperations::Speed`) is new.
+
+No save, wire, scene or cooked format changes. A sound's authored form changes as above.
+
+## v305
 
 **An anatomy names limbs, and they find the ground, look and reach** ([anatomy.md](../gameplay/anatomy.md), "Limbs").
 `AnatomyData` gains `Limbs` and `AnatomyBinding` their bound joints. `PoseGoalSystem` poses them between `AnimPoseSystem` and
@@ -5065,4 +5203,4 @@ goal, kept in the component `LimbGoals`; `PosedLimbs` keeps how far each limb ha
 (`anim/LimbSolver.h`) are the mathematics, `JointRange` how far a joint turns, and `WherePlaceAppears`
 (`zone/LinkedAppearance.h`) where a place is seen through one opening. `ForEachIndex` can also tell which worker runs an index.
 
-Protocol 29: `LimbGoals` is sent. It is not saved. No scene or cooked format changes.
+Protocol 32: `LimbGoals` is sent. It is not saved. No scene or cooked format changes.

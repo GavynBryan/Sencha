@@ -74,6 +74,7 @@ void InstallMovementVocabulary(World& world)
         (void)modes.RegisterFree();
     if (!modes.SwimMode().IsValid())
         (void)modes.RegisterSwim();
+    InstallHeldMotion(world);
     // Its seat moves it, so all it asks for is to go on as it goes.
     (void)modes.Register<CharacterMoverSuspended>(
         std::string(kSeatedMode), [](const World&, EntityId, const LocomotionStepInput& input) {

@@ -9,6 +9,7 @@
 #include <effects/EffectSource.h>
 #include <gameplay_tags/GameplayTagId.h>
 #include <math/Vec.h>
+#include <math/geometry/3d/Ray3d.h>
 #include <physics/LinkedPhysicsQueries.h>
 #include <projectile/Projectile.h>
 #include <projectile/ProjectileState.h>
@@ -234,13 +235,57 @@ private:
         bool BeyondReach = false;
     };
 
+    struct Flight
+    {
+        EntityId Projectile{};
+        const ResolvedProjectile& Definition;
+        EntityId Instigator{};
+        const FixedSimTime& Now;
+    };
+
+    // The last thing that stopped or was passed by a ray of a front this tick.
+    struct FrontStop
+    {
+        Vec3d Position = Vec3d::Zero();
+        Vec3d Normal = Vec3d::Zero();
+        ProjectileStopKind Kind = ProjectileStopKind::Expired;
+        bool LevelShown = false;
+    };
+    // Ignored entities one tick's path may pass; a path crossing more flies on.
+    static constexpr std::size_t kMostPassedPerTick = 8;
+
+    // Where a tick's flight left a projectile.
+    struct Flown
+    {
+        Vec3d Position = Vec3d::Zero();
+        Vec3d Direction = Vec3d::Forward();
+        Vec3d EndNormal = Vec3d::Zero();
+        std::optional<LinkPassage> Crossed = std::nullopt;
+        ProjectileStopKind Stop = ProjectileStopKind::Expired;
+        bool Ended = false;
+    };
+
     std::optional<std::uint32_t> Resolve(AssetId prefab, EntityId root);
     // A projectile a load made: its definition resolved again and its launch tick the tick it is loaded on.
     bool Adopt(EntityId projectile, std::uint64_t tick);
     void Fly(EntityId projectile, const FixedSimTime& now, const Gravity& worldGravity);
+    // Its time ran out at `at`.
+    void EndPath(const Flight& flight, ProjectileMotion& state, const Vec3d& at, const Vec3d& back);
+    // One tick along `direction`. Neither answers for a projectile that a strike of its own removed.
+    std::optional<Flown> FlyPath(const Flight& flight, ProjectileMotion& state, const Vec3d& start,
+                                 const Vec3d& direction, float length);
+    std::optional<Flown> FlyFront(const Flight& flight, ProjectileMotion& state, const Vec3d& start,
+                                  const Quatf& facing, const Vec3d& direction, float length);
+    // One ray of a front. True while nothing has stopped it. Only the ray that is the front's `path` takes it through a
+    // link; another stops there.
+    bool FlyRay(const Flight& flight, ProjectileMotion& state, const Ray3d& along, float length, Flown* path,
+                FrontStop& last);
+    // Strikes what a ray of a front met, unless another ray has. True when the ray goes on through it.
+    bool MeetWithRay(const Flight& flight, ProjectileMotion& state, const Contact& contact, FrontStop& last);
+    [[nodiscard]] bool Carries(EntityId entity, GameplayTagId tag) const;
     // The nearest thing the sphere meets along `direction` within `distance`, through one of `links`, or
     // on from the exit of the link it `crossed` this tick.
-    Swept Sweep(const ProjectileMotion& motion, const ResolvedProjectile& definition, EntityId instigator,
+    Swept Sweep(std::span<const EntityId> struck, const ResolvedProjectile& definition, EntityId instigator,
                 const Vec3d& from, const Vec3d& direction, float distance, std::span<const EntityId> passed,
                 std::span<const ResolvedLink> links, const LinkPassage* crossed);
     // Relocates the projectile `fraction` of the way through the tick, turning

@@ -8,6 +8,7 @@
 #include <attributes/AttributeSet.h>
 #include <authored/AuthoredDataRead.h>
 #include <core/assets/AssetRefCodec.h>
+#include <core/hash/Fnv1a.h>
 #include <core/json/JsonValue.h>
 #include <core/metadata/DataSchemaFields.h>
 #include <ecs/World.h>
@@ -79,6 +80,26 @@ namespace
                                  std::move(scale),
                                  MakeOptionalDataField(DataFieldKind::GameplayTag, "scale_by", "Scaled by",
                                                        "A number property of this item the scale is multiplied by.") };
+        DataFieldSchema viewModel = MakeOptionalDataField(DataFieldKind::Record, "view_model", "View model",
+                                                          "What its wearer sees of it from inside their body.");
+        DataFieldSchema viewModelData = MakeDataField(DataFieldKind::DataAssetRef, "data", "View model");
+        viewModelData.Reference.DataSubtype = "view.model";
+        viewModel.Children.push_back(std::move(viewModelData));
+        DataFieldSchema modeEffect =
+            MakeOptionalDataField(DataFieldKind::Record, "effect", "Effect", "Maintained while this mode is selected.");
+        DataFieldSchema modeEffectData = MakeDataField(DataFieldKind::DataAssetRef, "data", "Effect");
+        modeEffectData.Reference.DataSubtype = "effect.definition";
+        modeEffect.Children.push_back(std::move(modeEffectData));
+        DataFieldSchema modeRequire = MakeOptionalDataField(DataFieldKind::Record, "require", "Requires of its wearer",
+                                                            "Checked while it is selected; failing, the default is.");
+        modeRequire.Children.push_back(MakeTagQueryNamesField("tags", "Wearer's tags"));
+        DataFieldSchema mode = MakeOptionalDataField(DataFieldKind::Record, "mode", "Mode");
+        mode.Children = { MakeDataField(DataFieldKind::StableKey, "key", "Key"), std::move(modeEffect),
+                          MakeOptionalDataField(DataFieldKind::String, "group", "Group",
+                                                "equipment.mode.next steps through one group's modes."),
+                          std::move(modeRequire),
+                          MakeOptionalDataField(DataFieldKind::Bool, "default", "Default",
+                                                "Selected when it is put on; else the first mode is.") };
         DataFieldSchema equip = MakeOptionalDataField(DataFieldKind::Record, "equip", "When equipped",
                                                       "The slots it takes and what it maintains in them.");
         DataFieldSchema require = MakeOptionalDataField(DataFieldKind::Record, "require", "Requires of its wearer",
@@ -87,7 +108,9 @@ namespace
         equip.Children = { DataField::Cards("occupies", "Occupies", MakeDataField(DataFieldKind::String, "slot", "Slot or group"), {}),
                            DataField::Cards("effects", "Effects", std::move(equipEffect), {}),
                            TagList("lock_tags", "Locked while it holds"),
-                           std::move(require) };
+                           std::move(require),
+                           DataField::Cards("modes", "Modes", std::move(mode), {}),
+                           std::move(viewModel) };
 
         DataFieldSchema grant = MakeOptionalDataField(DataFieldKind::Record, "grant", "Grant");
         grant.Children = { MakeDataField(DataFieldKind::StableKey, "key", "Key"),
@@ -196,6 +219,111 @@ namespace
         return true;
     }
 
+    std::string ReadEquipEffects(const JsonValue& effects, ItemDeclaration& value, std::vector<AssetRef>& dependencies)
+    {
+        for (std::size_t i = 0; i < effects.AsArray().size(); ++i)
+        {
+            const JsonValue& entry = effects.AsArray()[i];
+            const std::string path = DataPath(entry.Find("effect"));
+            if (path.empty())
+                return std::format("$.data.equip.effects[{}].effect An effect is {{ \"data\": ... }}.", i);
+            const JsonValue* scale = entry.Find("scale");
+            const JsonValue* scaleBy = entry.Find("scale_by");
+            dependencies.push_back(AssetRef{ .Type = AssetType::Data, .Path = path });
+            value.EquipEffects.push_back(
+                { path, scale != nullptr && scale->IsNumber() ? static_cast<float>(scale->AsNumber()) : 1.0f,
+                  scaleBy != nullptr && scaleBy->IsString() ? scaleBy->AsString() : std::string{} });
+        }
+        return {};
+    }
+
+    // `require.tags` of an equip or a mode: what it asks of its wearer.
+    GameplayTagQueryNames ReadRequiredTags(const JsonValue& owner)
+    {
+        const JsonValue* require = owner.Find("require");
+        const JsonValue* tags = require != nullptr && require->IsObject() ? require->Find("tags") : nullptr;
+        return tags != nullptr && tags->IsObject() ? ReadTagQueryNames(*tags) : GameplayTagQueryNames{};
+    }
+
+    std::string ReadMode(const JsonValue& entry, const std::string& at, ItemDeclaration::Mode& mode,
+                         std::vector<AssetRef>& dependencies)
+    {
+        const JsonValue* key = entry.Find("key");
+        if (key == nullptr || !key->IsString() || key->AsString().empty())
+            return at + ".key A mode is named by its key.";
+        mode.Key = key->AsString();
+        if (const JsonValue* effect = entry.Find("effect"))
+        {
+            mode.Effect = DataPath(effect);
+            if (mode.Effect.empty())
+                return at + ".effect An effect is { \"data\": ... }.";
+            dependencies.push_back(AssetRef{ .Type = AssetType::Data, .Path = mode.Effect });
+        }
+        if (const JsonValue* group = entry.Find("group"); group != nullptr && group->IsString())
+            mode.Group = group->AsString();
+        mode.Require = ReadRequiredTags(entry);
+        if (const JsonValue* chosen = entry.Find("default"); chosen != nullptr && chosen->IsBool())
+            mode.Default = chosen->AsBool();
+        return {};
+    }
+
+    // The default is the one marked so, else the first, and is what every wearer can fall back to.
+    std::string ReadModes(const JsonValue& modes, ItemDeclaration& value, std::vector<AssetRef>& dependencies)
+    {
+        for (std::size_t i = 0; i < modes.AsArray().size(); ++i)
+        {
+            ItemDeclaration::Mode mode;
+            const std::string at = std::format("$.data.equip.modes[{}]", i);
+            if (std::string problem = ReadMode(modes.AsArray()[i], at, mode, dependencies); !problem.empty())
+                return problem;
+            if (std::ranges::find(value.Modes, mode.Key, &ItemDeclaration::Mode::Key) != value.Modes.end())
+                return std::format("{}.key Two modes are named '{}'.", at, mode.Key);
+            value.Modes.push_back(std::move(mode));
+        }
+        if (value.Modes.size() > kMaxItemModes)
+            return std::format("$.data.equip.modes An item has at most {} modes.", kMaxItemModes);
+        if (std::ranges::count(value.Modes, true, &ItemDeclaration::Mode::Default) > 1)
+            return "$.data.equip.modes One mode is the default.";
+        const auto chosen = std::ranges::find(value.Modes, true, &ItemDeclaration::Mode::Default);
+        const auto fallback = chosen != value.Modes.end() ? chosen : value.Modes.begin();
+        if (fallback != value.Modes.end() && !fallback->Require.Empty())
+            return "$.data.equip.modes The default mode is what a wearer falls back to, so it requires nothing.";
+        return {};
+    }
+
+    std::string ReadViewModel(const JsonValue& viewModel, ItemDeclaration& value, std::vector<AssetRef>& dependencies)
+    {
+        value.ViewModel = DataPath(&viewModel);
+        if (value.ViewModel.empty())
+            return "$.data.equip.view_model A view model is { \"data\": ... }.";
+        dependencies.push_back(AssetRef{ .Type = AssetType::Data, .Path = value.ViewModel });
+        return {};
+    }
+
+    // Its view model is data of the view.model type, so a path to anything else is refused when it loads.
+    std::string ReadEquip(const JsonValue& equip, ItemDeclaration& value, std::vector<AssetRef>& dependencies)
+    {
+        if (!ReadTags(equip, "occupies", value.Occupies))
+            return "$.data.equip.occupies A slot or group is named.";
+        if (!ReadTags(equip, "lock_tags", value.EquipLockTags))
+            return "$.data.equip.lock_tags A tag is a name.";
+        value.EquipRequire = ReadRequiredTags(equip);
+        if (const JsonValue* effects = equip.Find("effects"); effects != nullptr && effects->IsArray())
+            if (std::string problem = ReadEquipEffects(*effects, value, dependencies); !problem.empty())
+                return problem;
+        if (const JsonValue* modes = equip.Find("modes"); modes != nullptr && modes->IsArray())
+            if (std::string problem = ReadModes(*modes, value, dependencies); !problem.empty())
+                return problem;
+        if (const JsonValue* viewModel = equip.Find("view_model"))
+            if (std::string problem = ReadViewModel(*viewModel, value, dependencies); !problem.empty())
+                return problem;
+        if (value.Occupies.empty())
+            return "$.data.equip.occupies Equipping takes at least one slot.";
+        if (!value.Keep)
+            return "$.data.equip An item that is not kept is never there to equip.";
+        return {};
+    }
+
     DataAssetCompileResult Compile(const JsonValue& data)
     {
         auto value = std::make_shared<ItemDeclaration>();
@@ -253,33 +381,8 @@ namespace
         if (!value->Keep && value->Use)
             return Refused("$.data.use An item that is not kept is never there to use.");
         if (const JsonValue* equip = data.Find("equip"); equip != nullptr && equip->IsObject())
-        {
-            if (!ReadTags(*equip, "occupies", value->Occupies))
-                return Refused("$.data.equip.occupies A slot or group is named.");
-            if (!ReadTags(*equip, "lock_tags", value->EquipLockTags))
-                return Refused("$.data.equip.lock_tags A tag is a name.");
-            if (const JsonValue* require = equip->Find("require"); require != nullptr && require->IsObject())
-                if (const JsonValue* tags = require->Find("tags"); tags != nullptr && tags->IsObject())
-                    value->EquipRequire = ReadTagQueryNames(*tags);
-            if (const JsonValue* effects = equip->Find("effects"); effects != nullptr && effects->IsArray())
-                for (std::size_t i = 0; i < effects->AsArray().size(); ++i)
-                {
-                    const JsonValue& entry = effects->AsArray()[i];
-                    const std::string path = DataPath(entry.Find("effect"));
-                    if (path.empty())
-                        return Refused(std::format("$.data.equip.effects[{}].effect An effect is {{ \"data\": ... }}.", i));
-                    const JsonValue* scale = entry.Find("scale");
-                    const JsonValue* scaleBy = entry.Find("scale_by");
-                    dependencies.push_back(AssetRef{ .Type = AssetType::Data, .Path = path });
-                    value->EquipEffects.push_back(
-                        { path, scale != nullptr && scale->IsNumber() ? static_cast<float>(scale->AsNumber()) : 1.0f,
-                          scaleBy != nullptr && scaleBy->IsString() ? scaleBy->AsString() : std::string{} });
-                }
-            if (value->Occupies.empty())
-                return Refused("$.data.equip.occupies Equipping takes at least one slot.");
-            if (!value->Keep)
-                return Refused("$.data.equip An item that is not kept is never there to equip.");
-        }
+            if (std::string problem = ReadEquip(*equip, *value, dependencies); !problem.empty())
+                return Refused(std::move(problem));
         if (const JsonValue* grants = data.Find("grants"); grants != nullptr && grants->IsArray())
             for (std::size_t i = 0; i < grants->AsArray().size(); ++i)
             {
@@ -318,6 +421,52 @@ namespace
                 out.push_back(tag);
             else
                 errors.push_back(std::format("no gameplay tag '{}'", name));
+        }
+    }
+
+    // An equip effect, or a mode's: maintained for exactly as long as it is worn, so Infinite.
+    std::optional<ItemEquipEffect> ResolveWornEffect(const EffectRegistry* effects, const std::string& path,
+                                                     float scale, std::vector<std::string>& errors)
+    {
+        const EffectId effect = effects != nullptr ? effects->Find(path) : EffectId{};
+        const EffectDefinition* definition = effects != nullptr ? effects->Get(effect) : nullptr;
+        if (definition == nullptr)
+            errors.push_back(std::format("no effect '{}'", path));
+        else if (definition->Duration != EffectDuration::Infinite)
+            errors.push_back(std::format("equip_effect_not_maintained: '{}' is not Infinite, and equipment maintains "
+                                         "its effects for exactly as long as it is worn",
+                                         path));
+        else
+            return ItemEquipEffect{ effect, scale };
+        return std::nullopt;
+    }
+
+    void ResolveModes(const ItemDeclaration& declaration, const World& world, ItemDefinition& out,
+                      std::vector<std::string>& errors)
+    {
+        const GameplayTagRegistry* tags = world.TryGetResource<GameplayTagRegistry>();
+        const EffectRegistry* effects = world.TryGetResource<EffectRegistry>();
+        for (const ItemDeclaration::Mode& declared : declaration.Modes)
+        {
+            ItemMode mode{ .Key = declared.Key, .WireKey = NameWireKey(declared.Key), .Group = declared.Group };
+            if (std::ranges::find(out.Modes, mode.WireKey, &ItemMode::WireKey) != out.Modes.end())
+                errors.push_back(std::format("equip.modes: '{}' shares its wire key with another mode", declared.Key));
+            if (!declared.Effect.empty())
+                mode.Effect = ResolveWornEffect(effects, declared.Effect, 1.0f, errors);
+            if (!declared.Require.Empty())
+            {
+                std::vector<std::string> missing;
+                if (tags == nullptr)
+                    errors.push_back("equip.modes: this World has no gameplay tags");
+                else
+                    mode.Require = ResolveTagQuery(declared.Require, *tags, missing);
+                for (const std::string& name : missing)
+                    errors.push_back(std::format("equip.modes '{}': no gameplay tag '{}'", declared.Key, name));
+                mode.HasRequire = true;
+            }
+            if (declared.Default)
+                out.DefaultMode = static_cast<std::uint8_t>(out.Modes.size());
+            out.Modes.push_back(std::move(mode));
         }
     }
 
@@ -408,28 +557,23 @@ bool ResolveItemDeclaration(const ItemDeclaration& declaration, World& world, It
     }
 
     out.Occupies = declaration.Occupies;
+    out.ViewModel = declaration.ViewModel;
     out.GrantParameters = declaration.GrantParameters;
     for (const ItemDeclaration::EquipEffect& equipped : declaration.EquipEffects)
     {
-        const EffectId effect = effects != nullptr ? effects->Find(equipped.Effect) : EffectId{};
-        const EffectDefinition* definition = effects != nullptr ? effects->Get(effect) : nullptr;
         const GameplayTagId scaleBy =
             tags != nullptr && !equipped.ScaleBy.empty() ? tags->FindTag(equipped.ScaleBy) : GameplayTagId{};
         const std::optional<double> by = equipped.ScaleBy.empty() ? std::optional<double>(1.0) : ItemNumberOf(out, scaleBy);
-        if (definition == nullptr)
-            errors.push_back(std::format("no effect '{}'", equipped.Effect));
-        else if (definition->Duration != EffectDuration::Infinite)
-            errors.push_back(std::format("equip_effect_not_maintained: '{}' is not Infinite, and equipment maintains "
-                                         "its effects for exactly as long as it is worn",
-                                         equipped.Effect));
-        else if (!by.has_value())
+        if (!by.has_value())
             errors.push_back(std::format("equip.effects: scale_by '{}' names no number this item states",
                                          equipped.ScaleBy));
-        else
-            out.EquipEffects.push_back({ effect, equipped.Scale * static_cast<float>(*by) });
+        else if (const std::optional<ItemEquipEffect> worn =
+                     ResolveWornEffect(effects, equipped.Effect, equipped.Scale * static_cast<float>(*by), errors))
+            out.EquipEffects.push_back(*worn);
     }
+    ResolveModes(declaration, world, out, errors);
     for (const ItemGrantParameters& granted : declaration.GrantParameters)
-        if (!EquipEffectsGrant(world, out.EquipEffects, granted.Key))
+        if (!EquipEffectsGrant(world, EveryWornEffect(out), granted.Key))
             errors.push_back(std::format("grants: no equip effect grants '{}'", granted.Key));
 
     const AttributeRegistry* attributes = world.TryGetResource<AttributeRegistry>();

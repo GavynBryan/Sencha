@@ -17,6 +17,7 @@ class AttachedLightOperations;
 class AttachmentOperations;
 class BeamOperations;
 class AuthoredEventDispatcher;
+class AimQueries;
 class AttributeQueries;
 class AudioOperations;
 class CameraFovScaleOperations;
@@ -95,6 +96,7 @@ public:
 
     // The attribute.* queries, answered from this World's attribute sets.
     void BindAttributes(AuthoredQueryDispatcher& queries);
+    void BindAim(AuthoredQueryDispatcher& queries);
 
     // The navigation.* queries, answered from this World's agents' progress.
     void BindNavigation(AuthoredQueryDispatcher& queries);
@@ -111,9 +113,9 @@ public:
     // joint.set_motor, joint.motor_hold and joint.position, answered by `joints`, which must outlive this.
     void BindJoints(JointBinding& joints, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
 
-    // scene.spawn and scene.spawn_hold. All three must outlive this.
+    // scene.spawn and scene.spawn_hold. All of them must outlive this; `sets` is null in a game without physics.
     void BindSceneSpawns(RuntimeWorld& runtime, const SceneSpawnService& spawns, HeldSceneSpawns& held,
-                         VerbDispatcher& verbs);
+                         const LocalCollisionSets* sets, VerbDispatcher& verbs);
 
     // The vehicle.* queries, answered by `vehicles`, which must outlive this.
     void BindVehicles(const VehicleBinding& vehicles, PhysicsWorld& physics, VerbDispatcher& verbs,
@@ -147,7 +149,8 @@ public:
     void BindCounters(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries, Logger& log,
                       AuthoredEventDispatcher* events);
 
-    void BindInventory(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
+    // `sets` must outlive this, and is null in a game without physics.
+    void BindInventory(const LocalCollisionSets* sets, VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
     void BindEquipment(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
 
     // `physics`, `events` and `sets` must outlive this.
@@ -181,6 +184,7 @@ private:
     std::unique_ptr<DecisionQueries> Decisions;
     std::unique_ptr<DecisionAllyQueries> Allies;
     std::unique_ptr<AttributeQueries> Attributes;
+    std::unique_ptr<AimQueries> Aiming;
     std::unique_ptr<ProjectileOperations> Projectiles;
     std::unique_ptr<StrikeOperations> Strikes;
     std::unique_ptr<GravityQueries> EntityGravity;

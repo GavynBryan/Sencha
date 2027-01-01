@@ -1,6 +1,5 @@
 #include <seat/SeatVerbs.h>
 
-#include <controller/LookOrientation.h>
 #include <ecs/World.h>
 #include <movement/components/CharacterMovement.h>
 #include <physics/CharacterMoverPool.h>
@@ -8,7 +7,6 @@
 #include <seat/Seat.h>
 #include <seat/SeatExit.h>
 #include <seat/SeatRelations.h>
-#include <world/GravityFrame.h>
 #include <world/transform/DerivedTransform.h>
 
 #include <algorithm>
@@ -40,9 +38,6 @@ VerbRefusal<SeatRefusal> SeatOperations::Enter(EntityId occupant, EntityId seat)
                          (ComposeWorldTransform(reader, free).Position - from).SqrMagnitude());
     });
     world.AddComponent<SeatOccupancy>(occupant, SeatOccupancy{ MakePersistableRef(world, chosen) });
-    if (reader.TryGetIfRegistered<LookOrientation>(occupant) != nullptr)
-        ApplyLook(*world.TryGet<LookOrientation>(occupant),
-                  StandingYaw(GravityFrameOf(reader, occupant), ComposeWorldTransform(reader, chosen).Rotation), 0.0f);
     return SeatRefusal::None;
 }
 

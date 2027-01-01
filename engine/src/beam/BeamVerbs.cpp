@@ -82,10 +82,11 @@ VerbAdmission BeamOperations::Hold(const VerbInvocation& invocation, EntityId fr
                                    std::optional<EntityId> endTarget, float range,
                                    std::optional<std::string_view> socket, std::optional<Vec3d> offset,
                                    std::optional<Vec3d> withoutSocket, float width,
-                                   std::optional<AuthoredDataRef> endEffect, float attack, float release)
+                                   std::optional<AuthoredDataRef> endEffect, float attack, float release,
+                                   float bend)
 {
     const std::optional<SpanEnd> end = EndOf(from, endFollows, point, endTarget, range);
-    if (!end)
+    if (!end || !(bend >= 0.0f && bend <= 1.0f))
         return VerbAdmission::InvalidArguments;
     const DataAssetCache* effects = Verbs->GetDataAssets();
     const DataAssetHandle effect =
@@ -98,6 +99,7 @@ VerbAdmission BeamOperations::Hold(const VerbInvocation& invocation, EntityId fr
                          .Mesh = mesh,
                          .Material = material,
                          .Width = width,
+                         .Bend = bend,
                          .EndEffect = effect };
     const EffectEnvelope held{ .Attack = attack, .Release = release };
     return Show(spec, EffectTiming::Held(held, EffectTickOf(invocation, *Clock), invocation.Owner));
