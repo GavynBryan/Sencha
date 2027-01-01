@@ -459,8 +459,8 @@ engine is wrong and is fixed before the editor starts.
 `docs/plans/physics-overhaul.md`; if that has not landed, this part waits for it in `docs/deferred.md`, and the ticket names the
 game's own C++ that its graphs replace before it starts.
 *Tests:* played through headless; dying, leaving by a portal, and loading in every state.
-*Done.* Loss Function's graph playground, `scripts/graph-playground.sh` there. The gate in `use_playground` waits in
-`docs/deferred.md`. The game had no sequence written in C++ for a graph to replace.
+*Done.* Loss Function's graph playground, `scripts/graph-playground.sh` there, and the gate in its `use_playground`,
+which two machines are tested at. The game had no sequence written in C++ for a graph to replace.
 
 ### The engine again
 
@@ -471,8 +471,8 @@ then knows the state each graph is in, so its own Use prompt counts what that st
 from ticket 5.
 *Debt removed:* a general mechanism locked inside abilities, and `Presenter::Actor` (21)
 from the baseline.
-*Depends on:* a gate moved by a joint shows on clients only after Stage 4 of
-`docs/plans/physics-overhaul.md`, which replicates bodies.
+*Depends on:* clients following the bodies that a graph's joints move, 4c-1 of Stage 4 of
+`docs/plans/physics-overhaul.md`. Landed.
 *Done.* `docs/gameplay/logic-graphs.md`, "On other machines".
 
 ### Kyusu

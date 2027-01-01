@@ -50,6 +50,8 @@
 #include <projectile/ProjectileVerbs.h>
 #include <render/decal_marks/DecalMarkVerbs.h>
 #include <seat/SeatVerbs.h>
+#include <spline/SplineArrivedEvent.h>
+#include <spline/SplineFollowVerbs.h>
 #include <strike/StrikeVerbs.h>
 #include <time/ActorTimeVerbs.h>
 #include <logic/AttributeCrossed.h>
@@ -107,6 +109,8 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredEvent<LinkCrossed>(eventScope);
     DeclareAuthoredApi<JointOperations>(&scope, &queryScope);
     DeclareAuthoredEvent<JointBroken>(eventScope);
+    DeclareAuthoredApi<SplineFollowOperations>(&scope, &queryScope);
+    DeclareAuthoredEvent<SplineArrived>(eventScope);
     DeclareAuthoredApi<CarryOperations>(&scope, &queryScope);
     DeclareAuthoredEvent<CarryEnded>(eventScope);
     DeclareAuthoredApi<SeatOperations>(&scope, &queryScope);

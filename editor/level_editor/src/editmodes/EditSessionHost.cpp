@@ -29,10 +29,9 @@ InputConsumed EditSessionHost::OnPointerDown(ToolContext& ctx, EditorViewport& v
     return Active->OnPointerDown(ctx, viewport, pointer);
 }
 
-void EditSessionHost::UpdateHover(const EditorViewport& viewport, Vec2d pos)
+bool EditSessionHost::UpdateHover(const EditorViewport& viewport, Vec2d pos)
 {
-    if (Active)
-        Active->UpdateHover(viewport, pos);
+    return Active != nullptr && Active->UpdateHover(viewport, pos);
 }
 
 void EditSessionHost::ClearHover()

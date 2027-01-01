@@ -232,7 +232,7 @@ shares the window's input, are in [the debug overlay](../debug/overlay.md).
 and writes one chrome://tracing frame trace per run.
 
 ```sh
-scripts/bench_render_ab.sh <app-binary> <content-dir> <out-dir> <runs> <frames> <map>
+scripts/bench_render_ab.sh <app-binary> <game-module> <content-root> <out-dir> <runs> <frames> <map>
 ```
 
 What makes a run comparable:

@@ -32,6 +32,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <filesystem>
 #include <string>
 
 TEST(GameModuleLoader, RejectsMissingArtifact)
@@ -41,6 +42,18 @@ TEST(GameModuleLoader, RejectsMissingArtifact)
     LoadedModule m = loader.Load("/no/such/module.so", &error);
     EXPECT_FALSE(m.IsValid());
     EXPECT_FALSE(error.empty());
+}
+
+TEST(GameModuleLoader, ABareFileNameIsInTheWorkingDirectory)
+{
+    const std::filesystem::path before = std::filesystem::current_path();
+    std::filesystem::current_path(std::filesystem::path(TEST_GAME_MODULE_PATH).parent_path());
+    GameModuleLoader loader;
+    std::string error;
+    LoadedModule module = loader.Load(std::filesystem::path(TEST_GAME_MODULE_PATH).filename(), &error);
+    std::filesystem::current_path(before);
+    EXPECT_TRUE(module.IsValid()) << error;
+    loader.Unload(module);
 }
 
 TEST(GameModuleLoader, RejectsLibraryWithoutFactory)

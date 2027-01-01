@@ -24,6 +24,7 @@
 #include <navigation/NavigationVerbs.h>
 #include <beam/BeamVerbs.h>
 #include <particles/ParticleVerbs.h>
+#include <spline/SplineFollowVerbs.h>
 #include <strike/StrikeVerbs.h>
 #include <fluid/FluidSolidSystem.h>
 #include <line/ContactLineSystem.h>
@@ -169,6 +170,12 @@ void EngineVocabularyBindings::BindGravity(VerbDispatcher& verbs, AuthoredQueryD
     Generated.push_back(BindAuthoredApi(&verbs, nullptr, *EntityGravityVerbs));
     EntityGravity = std::make_unique<GravityQueries>(Entities);
     Generated.push_back(BindAuthoredApi(nullptr, &queries, *EntityGravity));
+}
+
+void EngineVocabularyBindings::BindSplineFollowing(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries)
+{
+    SplineFollowing = std::make_unique<SplineFollowOperations>(Entities);
+    Generated.push_back(BindAuthoredApi(&verbs, &queries, *SplineFollowing));
 }
 
 void EngineVocabularyBindings::BindProjectiles(ProjectileSystem& projectiles, VerbDispatcher& verbs)

@@ -64,6 +64,16 @@ TEST(ProjectSettings, ARelativeRootIsTakenFromTheProjectAndARootCanBeRemoved)
     EXPECT_EQ(std::filesystem::path(settings.Shown()->ContentRoots[0]), "/work/tea/more");
 }
 
+TEST(ProjectSettings, ARelativeGameModuleIsTakenFromTheProjectAndMayBeNone)
+{
+    ProjectSettings settings([](const ProjectDescriptor&, std::string&) { return true; });
+    settings.Show(Descriptor());
+    EXPECT_EQ(Commit(settings, "module", "out/tea.so"), PropertyEditResult::Applied);
+    EXPECT_EQ(std::filesystem::path(settings.Shown()->GameModulePath), "/work/tea/out/tea.so");
+    EXPECT_EQ(Commit(settings, "module", ""), PropertyEditResult::Applied);
+    EXPECT_TRUE(settings.Shown()->GameModulePath.empty());
+}
+
 TEST(ProjectSettings, AFailedSaveKeepsWhatWasThereAndSaysWhy)
 {
     ProjectSettings settings([](const ProjectDescriptor&, std::string& error) {

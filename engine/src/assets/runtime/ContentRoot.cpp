@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <system_error>
 #include <utility>
 
 namespace
@@ -67,6 +68,13 @@ namespace
 bool IsPackageFile(const std::filesystem::path& root)
 {
     return root.extension() == kPackageExtension;
+}
+
+bool ContentRootExists(const std::filesystem::path& root)
+{
+    std::error_code unreadable;
+    return IsPackageFile(root) ? std::filesystem::is_regular_file(root, unreadable)
+                               : std::filesystem::is_directory(root, unreadable);
 }
 
 ContentRootAssets ReadContentRoot(const std::filesystem::path& root, std::string& error)

@@ -183,16 +183,6 @@ void LogicWorkbench::Select(std::vector<std::string> keys)
     ForgetMap();
 }
 
-void LogicWorkbench::TakeSelection(const MapSelect& select)
-{
-    std::vector<std::string> keys = select.Toggles ? Selected() : std::vector<std::string>{};
-    for (const std::vector<std::string>* picked : { &select.Boxes, &select.Arrows })
-        for (const std::string& key : *picked)
-            if (std::erase(keys, key) == 0)
-                keys.push_back(key);
-    Select(std::move(keys));
-}
-
 std::optional<LogicGraphElement> LogicWorkbench::SelectedElement()
 {
     if (Selected().size() != 1)
@@ -302,7 +292,7 @@ bool LogicWorkbench::Add(const std::function<std::optional<std::string>(JsonValu
 bool LogicWorkbench::Take(const MapAsk& ask)
 {
     if (const auto* select = std::get_if<MapSelect>(&ask))
-        TakeSelection(*select);
+        Select(SelectedAfter(*select, Selected()));
     else if (const auto* open = std::get_if<MapOpen>(&ask))
         OpenPart(open->Key);
     else if (const auto* move = std::get_if<MapMove>(&ask))

@@ -103,7 +103,6 @@ private:
     [[nodiscard]] std::string RowOf(const LogicGraphElement& element);
     [[nodiscard]] bool IsThere(std::string_view key) const;
     void GoTo(std::optional<std::size_t> state);
-    void TakeSelection(const MapSelect& select);
     void OpenPart(const std::string& key);
     // True when it still wants a step chosen.
     bool Connect(const MapConnect& arrow);

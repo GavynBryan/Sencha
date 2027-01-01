@@ -354,7 +354,7 @@ What it does not see:
 
 ## The situation lab
 
-Kyusu's Data workspace shows three more sections on any asset that holds a profile. **What if** is a moment set by
+Kyusu's Behavior workspace (`docs/editor/behavior-workspace.md`) shows three more sections on any asset that holds a profile. **What if** is a moment set by
 hand. **What it does**, above it, is what an agent of that profile would do then, and **Why**, below it, is what became
 of each way out and each tactic, with what every rule read and what that was worth.
 

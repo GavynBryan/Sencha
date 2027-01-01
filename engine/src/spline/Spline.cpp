@@ -10,6 +10,9 @@ void SplineStore::Add(EntityId entity, const Spline& spline)
     Pool.Retain(spline.Knots);
     Curve& curve = Curves[entity];
     curve.Through = CubicSpline(Pool.Read(spline.Knots), spline.Closed);
+    curve.Revision = ++LastRevision;
+    curve.Scale = Vec3d::One();
+    curve.LeastScaled = 1.0f;
     ++curve.Rows;
 }
 
@@ -24,6 +27,32 @@ const CubicSpline* SplineStore::CurveOf(EntityId entity) const
 {
     const auto curve = Curves.find(entity);
     return curve != Curves.end() ? &curve->second.Through : nullptr;
+}
+
+std::uint64_t SplineStore::RevisionOf(EntityId entity) const
+{
+    const auto curve = Curves.find(entity);
+    return curve != Curves.end() ? curve->second.Revision : 0;
+}
+
+void SplineStore::NotePlacedElsewhere(EntityId entity)
+{
+    if (const auto curve = Curves.find(entity); curve != Curves.end())
+        curve->second.Revision = ++LastRevision;
+}
+
+float SplineStore::LeastScaledBy(EntityId entity, const Vec3d& scale)
+{
+    const auto found = Curves.find(entity);
+    if (found == Curves.end())
+        return 1.0f;
+    Curve& curve = found->second;
+    if (curve.Scale != scale)
+    {
+        curve.Scale = scale;
+        curve.LeastScaled = curve.Through.LeastScaledBy(scale);
+    }
+    return curve.LeastScaled;
 }
 
 SplineStore& SplineStoreOf(World& world)

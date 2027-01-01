@@ -17,6 +17,15 @@ bool HoldsDecisionProfile(const DataSchema& schema)
     });
 }
 
+std::vector<std::string> DecisionProfileTypes(const DataSchemaRegistry& schemas)
+{
+    std::vector<std::string> types;
+    for (const DataSchema& schema : schemas.Entries())
+        if (HoldsDecisionProfile(schema))
+            types.push_back(schema.TypeName);
+    return types;
+}
+
 std::optional<DecisionProfile> ReadDecisionProfile(const DataDocumentStore& documents, std::string_view virtualPath)
 {
     if (const DataDocument* open = documents.Find(virtualPath); open != nullptr && !open->ValidationErrors().empty())

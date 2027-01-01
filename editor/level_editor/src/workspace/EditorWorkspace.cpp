@@ -26,6 +26,8 @@
 #include "authoring/CharacterFactEditorAdapters.h"
 #include "authoring/LinkEditorAdapters.h"
 #include "authoring/SplineEditorAdapter.h"
+#include "authoring/SplineFollowerEditorAdapter.h"
+#include "authoring/SplineStopsEditorAdapter.h"
 #include "authoring/WorldDockEditorAdapter.h"
 #include "brush/BrushBounds.h"
 #include "document/EditorScene.h"
@@ -163,6 +165,15 @@ void EditorWorkspace::CancelOpenEdits()
         pending->Cancel();
 }
 
+// What is then deleted comes back as it was before the drag, and not as the drag showed it.
+void EditorWorkspace::CancelPreviews()
+{
+    if (Interaction.Interactions.IsActive())
+        Interaction.CancelGestures();
+    for (const std::shared_ptr<const PendingEditHooks>& pending : LivePendingEdits())
+        pending->Cancel();
+}
+
 void EditorWorkspace::CancelDocumentTransactions()
 {
     CancelOpenEdits();
@@ -232,6 +243,8 @@ void EditorWorkspace::Build()
     Affordances->Registry().Register(MakeJointEditorAdapter());
     Affordances->Registry().Register(MakeDecalEditorAdapter());
     Affordances->Registry().Register(MakeSplineEditorAdapter());
+    Affordances->Registry().Register(MakeSplineFollowerEditorAdapter());
+    Affordances->Registry().Register(MakeSplineStopsEditorAdapter());
     CreationRecipes.Register("world_dock", std::make_unique<WorldDockRecipe>());
     Picking.SetEntityProxyProvider(
         [this](const EditorViewport& viewport, Vec2d point, const Ray3d& ray, const EditorScene& scene)
@@ -698,6 +711,7 @@ void EditorWorkspace::PasteFaceProjectionToSelection()
 
 EditorWorkspace::Deletion EditorWorkspace::DeleteSelection()
 {
+    CancelPreviews();
     const SelectionSnapshot selection = Selection.GetSnapshot();
     std::vector<EntityId> entities;
     for (const SelectableRef& ref : selection.Items)

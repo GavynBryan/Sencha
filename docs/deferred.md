@@ -32,6 +32,16 @@ do the work and delete the entry.
   what a client does not own, such as an enemy's health. Let an attribute's declaration say it is sent to everyone, as
   `GameplayTagRegistry::SetReplicatedToAll` does for tags. It changes the wire format and its protocol number.
 
+## Which exit an agent's decision took, by the profile's own count
+
+- **What:** a bound state lists its exits without those of `from_any_state` that it leaves out, so an outcome's exit is
+  no index into the profile. `ExitMet` leaves out the same ones again to find the exit an author wrote.
+- **Where:** `ExitMet` in `editor/decision_editor/src/decision/DecisionLab.cpp`, and `AddExit` in
+  `engine/src/logic/decision/DecisionStateGraph.cpp`.
+- **Impact:** none today; a test holds the two together. Changing the engine's rule alone would light the wrong arrow.
+- **Trigger:** the next change to the module ABI that touches `BoundDecisionExit`, or playback of an agent's decisions on
+  its map (`docs/plans/enemy-behaviour.md`, 6.8), which must name exits too. Let the bound exit carry where it was written.
+
 ## Continuous sensor trajectories
 
 - **What:** sensor observations query exact endpoint shapes and cast the linear
@@ -3622,15 +3632,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** P12 of `docs/plans/deployment-packaging.md`, whose tool uses these types with no editor beside it.
 - **Consumer:** that tool.
 
-## The switch in Loss Function's use playground still destroys its gate
-
-- **What:** the gate should rise on a motor, as the graph playground's do. A client sees a destroyed entity go, and
-  does not see one the host moves, so until then it would walk into a doorway it sees as shut.
-- **Where:** `assets/levels/use_playground.sscene` in Loss Function; `prefabs/lift_gate.sscene` there is the gate to
-  place, and `UsePlaygroundSmoke.cpp` and `SaveStationSmoke.cpp` ask whether the old one is gone.
-- **Trigger:** clients follow the bodies the host simulates (Stage 4c of `docs/plans/physics-overhaul.md`).
-- **Consumer:** ticket 8 of `docs/plans/kairo.md`, which this is the rest of.
-
 ## Chunked zstd for streamed blobs
 
 - **What:** a package stores each asset as one zstd frame, so reading any of it decompresses all of it. A sound or a
@@ -3747,3 +3748,23 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** the first game that holds a weapon close enough for a wall to reach it, or lets the player change the
   field of view. Then add a pass that draws the shown entity after the world's depth is cleared, with its own field
   of view.
+
+## A client's own player on moving ground
+
+- **What:** a correction puts a client's pawn where the host had it and re-runs its unanswered ticks over ground that stands still
+  where the client shows it, some ticks behind the host. The pawn is then off its place by that delay times the speed: afloat or
+  sunk on a lift, and along the way on a tram, past the edge of a small or fast one.
+  Each replayed tick needs the ground where this client had it on that tick, and the restored pawn needs its place on the ground
+  as the host had it.
+- **Where:** `engine/src/prediction/PawnStateReplay.cpp`, with a history kept as `HeldMotionHistory` keeps what holds a pawn.
+- **Trigger:** now. It is ticket 4b of `docs/plans/splines.md`, a PR of its own as it changes prediction and physics.
+- **Consumer:** `SplineFollower`, and crates and motor lifts a client follows.
+
+## A main loop that yields to a browser
+
+- **What:** `RunGameHost` runs a game until it ends and then returns. A browser calls a page once for each
+  frame and stops one that does not return.
+- **Where:** `RunGameHost` in `engine/src/app/GameHost.cpp`, and the loop in `FrameDriver::Run`.
+- **Impact:** none on a desktop or a server. A web build could not run.
+- **Trigger:** the web target. Split `Engine::Run` into what comes before the loop, one frame, and what comes
+  after, and have the host hand the frame to the browser.

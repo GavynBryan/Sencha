@@ -60,6 +60,30 @@ struct RectEditTarget
     std::function<std::unique_ptr<IValueEditTransaction<RectangleEditValue>>()> BeginEdit;
 };
 
+// Where a dragged point is, in the world.
+struct DraggedPoint
+{
+    Vec3d Place;
+    bool Alone = false; // what would come along with it stays
+};
+
+struct PointEditTarget
+{
+    Vec3d World;
+    float Pixels = 0.0f; // how large its handle is
+    std::function<std::unique_ptr<IValueEditTransaction<DraggedPoint>>()> BeginEdit;
+    // A click on it with Ctrl; none for one that cannot go.
+    std::function<void()> Remove;
+};
+
+// A line picked by how near the pointer is to it on screen, and ahead of what lies behind.
+struct EditorPickLine
+{
+    EntityId Entity;
+    Vec3d From;
+    Vec3d To;
+};
+
 struct EditorPickProxy
 {
     enum class Kind : uint8_t { Rectangle };
@@ -79,6 +103,16 @@ struct ViewportAffordanceOutput
     std::vector<EditorMarker> Markers;
     std::vector<AabbEditTarget> Aabbs;
     std::vector<RectEditTarget> Rectangles;
+    std::vector<PointEditTarget> Points;
+    std::vector<EditorPickLine> PickLines;
+
+    [[nodiscard]] bool HasEditTargets() const { return !Aabbs.empty() || !Rectangles.empty() || !Points.empty(); }
+    void DropEditTargets()
+    {
+        Aabbs.clear();
+        Rectangles.clear();
+        Points.clear();
+    }
 };
 
 struct EditorComponentContext
@@ -92,6 +126,8 @@ struct EditorComponentContext
     bool Selected = false;
     // The selected entity's field whose knob the pointer is on or drags, else empty.
     std::string_view PointedField{};
+    // Whether its points can be dragged now: in Resize, and with a tool that draws it.
+    bool PointsInReach = false;
 };
 
 // What an edit of a shared inspector row makes of every holder at once.
@@ -188,7 +224,8 @@ public:
     }
     // What the entity-reference property `key` may name, asked when its picker
     // opens; none for a key that is not one. Picking and clearing arrive as
-    // SetInspectorValue, the target's identity as text or empty.
+    // SetInspectorValue, the target's identity as text or empty. Asked too with the name of each
+    // plain field that refers to an entity, where none admits any and the field writes itself.
     [[nodiscard]] virtual std::optional<EntityReferenceFilter> ReferenceFilter(const EditorComponentInspectorContext&,
                                                                                std::string_view /*key*/) const
     {

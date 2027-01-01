@@ -27,6 +27,13 @@ inline constexpr float kSplineKnotReach = 1'000'000.0f;
 // A curve is made only through knots this is true of. Nothing that is not a number is within it.
 [[nodiscard]] bool IsWithinReach(const SplineKnot& knot);
 
+// The curve from one knot to the next; a handle of no length reaches a third of the way there.
+[[nodiscard]] CubicBezier SplineStretch(const SplineKnot& from, const SplineKnot& to);
+
+// The roll the curve has come to where it reaches `to`: on from the one before, and the shorter way where a closed curve
+// joins its first knot.
+[[nodiscard]] float SplineRollAtEnd(const SplineKnot& from, const SplineKnot& to, bool joins);
+
 struct SplinePoint
 {
     Vec3d Position = Vec3d::Zero();
@@ -46,6 +53,12 @@ public:
 
     // Past an end it is that end, and on a closed one it goes round. `distance` is finite.
     [[nodiscard]] SplinePoint At(double distance) const;
+
+    // Where it passes nearest `place`, the first such where it does so twice. Every station is looked at.
+    [[nodiscard]] double DistanceNearest(const Vec3d& place) const;
+
+    // The shortest a metre of it becomes anywhere under `scale`, which is along the curve's own axes.
+    [[nodiscard]] float LeastScaledBy(const Vec3d& scale) const;
 
     [[nodiscard]] std::size_t KnotCount() const { return KnotDistances.size(); }
     [[nodiscard]] double DistanceOfKnot(std::size_t knot) const;

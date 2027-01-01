@@ -436,12 +436,11 @@ TEST_F(FactDocuments, TheSheetRunsWhatTheSubtypeAddsWhereverItIsShown)
     EXPECT_EQ(sections[2].Source, &sheet.Fields());
     EXPECT_EQ(sections[3].Heading, "Preview");
 
-    WorkspaceDocumentFacet facet;
-    sheet.AppendOpen(facet);
+    const WorkspaceDocumentFacet facet = sheet.DocumentFacet();
     ASSERT_EQ(facet.Open.size(), 1u);
     EXPECT_TRUE(facet.Open[0].Changed);
-    ASSERT_TRUE(sheet.ActiveEntry().has_value());
-    EXPECT_EQ(sheet.ActiveEntry()->Key, kGame);
+    EXPECT_EQ(facet.Active, kGame);
+    EXPECT_TRUE(facet.Changed);
     EXPECT_TRUE(sheet.Owns(Set->RefOf(game)));
 }
 

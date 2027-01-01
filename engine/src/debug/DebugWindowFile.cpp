@@ -13,11 +13,11 @@
 
 namespace
 {
-std::filesystem::path PathBesideSettings(const std::filesystem::path& settingsRoot, std::string_view appName)
+std::filesystem::path PathBesideSettings(const std::filesystem::path& settingsRoot, const EngineAppConfig& app)
 {
 	if (settingsRoot.empty())
 		return {};
-	return CVarArchive::FileFor(settingsRoot, appName).replace_filename("debug_windows.json");
+	return CVarArchive::FileFor(settingsRoot, app).replace_filename("debug_windows.json");
 }
 
 std::string TextOf(const DebugWindowSet& windows)
@@ -26,8 +26,8 @@ std::string TextOf(const DebugWindowSet& windows)
 }
 }
 
-DebugWindowFile::DebugWindowFile(const std::filesystem::path& settingsRoot, std::string_view appName, const Logger& log)
-	: Path(PathBesideSettings(settingsRoot, appName))
+DebugWindowFile::DebugWindowFile(const std::filesystem::path& settingsRoot, const EngineAppConfig& app, const Logger& log)
+	: Path(PathBesideSettings(settingsRoot, app))
 	, Log(log)
 {
 }

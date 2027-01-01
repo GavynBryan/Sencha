@@ -52,7 +52,6 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.body_stand_in",
     "sencha.navigation.link",
     "sencha.fluid_solid_tile",
-    "sencha.spline",
     // Records of what happened where it happened, which stay there.
     "sencha.ability_cue_log",
     // A place given to a limb stays where it was given.
@@ -175,6 +174,9 @@ constexpr std::string_view kHoldsNoWorldSpaceState[] = {
     "sencha.projectile_muzzle",
     "sencha.contact_line",
     "sencha.span",
+    "sencha.spline_follower",
+    // In the frame of its spline.
+    "sencha.spline_stops",
 };
 // clang-format on
 

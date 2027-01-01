@@ -4,6 +4,7 @@
 #include "text/WrapWords.h"
 
 #include <algorithm>
+#include <array>
 #include <iterator>
 #include <optional>
 
@@ -24,6 +25,10 @@ constexpr float kMostApart = 30.0f;
 // ones on an arrow of more than this many.
 constexpr float kStep = 2.0f * Metrics::kGrid;
 constexpr float kMostSteps = 125.0f;
+// Where else a stack is tried, as parts of its size from its usual place: slid over its arrows, or for a
+// single one beside it. Words are narrower than the room counted for them, so that is less than half.
+constexpr std::array kSlid{ Vec2d(0.0f, 0.25f), Vec2d(0.0f, -0.25f) };
+constexpr std::array kBeside{ Vec2d(-0.4f, 0.0f), Vec2d(0.4f, 0.0f) };
 
 std::vector<Rect2d> Within(const Rect2d& area, std::span<const Rect2d> all)
 {
@@ -53,15 +58,19 @@ private:
     struct PlaceFound
     {
         std::optional<Rect2d> Clear;
+        // Of earlier stacks too.
+        bool IsFree = false;
         // Somewhere clear of boxes the arrows were too far from each other to share a stack.
         bool RanApart = false;
     };
+
+    static bool IsToSplit(const PlaceFound& found) { return !found.Clear && found.RanApart; }
 
     // In the order they are stacked in.
     void PlaceTogether(const LabelStack& stack)
     {
         const PlaceFound found = FindPlace(stack);
-        if (!found.Clear && found.RanApart)
+        if (IsToSplit(found))
         {
             for (const LabelStack& part : Split(stack))
                 PlaceTogether(part);
@@ -99,8 +108,25 @@ private:
         }
     }
 
-    // The nearest to the usual one that is clear of boxes and earlier stacks, or else of boxes alone.
+    // On its arrows where there is room, or else slid over them, or beside the only one.
     PlaceFound FindPlace(const LabelStack& stack) const
+    {
+        const PlaceFound usual = FindPlaceAlong(stack, {});
+        if (usual.IsFree || IsToSplit(usual))
+            return usual;
+        for (const Vec2d& over : kSlid)
+            if (const PlaceFound slid = FindPlaceAlong(stack, over); slid.IsFree)
+                return slid;
+        // Beside several it would seem to be about the outermost alone.
+        if (stack.Arrows.size() == 1)
+            for (const Vec2d& over : kBeside)
+                if (const PlaceFound beside = FindPlaceAlong(stack, over); beside.IsFree)
+                    return beside;
+        return usual;
+    }
+
+    // The nearest to the usual one that is clear of boxes and earlier stacks, or else of boxes alone.
+    PlaceFound FindPlaceAlong(const LabelStack& stack, const Vec2d& over) const
     {
         const Rect2d reach = ReachOf(stack);
         const std::vector<Rect2d> boxes = Within(reach, Laid.Boxes);
@@ -111,13 +137,13 @@ private:
         for (float away = 0.0f; away <= 1.0f - kUsualAlong; away += step)
             for (const float along : { kUsualAlong + away, std::max(kUsualAlong - away, 0.0f) })
             {
-                const Rect2d at = PlaceAt(stack, along);
+                const Rect2d at = PlaceAt(stack, along, over);
                 if (OverlapsAny(boxes, at))
                     continue;
                 if (SpreadsApart(stack, along))
                     found.RanApart = true;
                 else if (!OverlapsAny(taken, at))
-                    return { .Clear = at };
+                    return { .Clear = at, .IsFree = true };
                 else if (!found.Clear)
                     found.Clear = at;
             }
@@ -150,7 +176,7 @@ private:
         return Rect2d::FromMinMax(low - stack.Size, high + stack.Size);
     }
 
-    Rect2d PlaceAt(const LabelStack& stack, float along) const
+    Rect2d PlaceAt(const LabelStack& stack, float along, const Vec2d& over = {}) const
     {
         Vec2d middle;
         for (const std::size_t arrow : stack.Arrows)
@@ -158,6 +184,7 @@ private:
         // Over its own box there is room only upwards.
         if (const MapArrow& any = Map.Arrows[stack.Arrows.front()]; any.From == any.To)
             middle.Y -= (stack.Size.Y - Metrics::kNote) * 0.5f;
+        middle += Vec2d{ over.X * stack.Size.X, over.Y * stack.Size.Y };
         return Rect2d::FromCenterSize(middle, stack.Size);
     }
 

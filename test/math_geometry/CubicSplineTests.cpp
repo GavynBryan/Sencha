@@ -271,3 +271,34 @@ TEST(CubicSpline, AtTheEdgeOfItsReachItIsStillMeasuredAndPastItIsRefused)
         EXPECT_FALSE(IsWithinReach({ .RollDegrees = value }));
     }
 }
+
+TEST(CubicSpline, WhereItPassesNearestIsFoundToAFractionOfAMillimetre)
+{
+    for (const bool closed : { false, true })
+    {
+        const CubicSpline curve(RoundACircle(20.0f, 6.0f), closed);
+        for (double distance = 0.0; distance < curve.Length(); distance += 0.37)
+        {
+            const SplinePoint at = curve.At(distance);
+            EXPECT_NEAR(curve.DistanceNearest(at.Position), distance, 2e-4);
+            EXPECT_NEAR(curve.DistanceNearest(at.Position + at.Up * 3.0f), distance, 2e-4) << "from beside it";
+        }
+    }
+}
+
+TEST(CubicSpline, NearestPastAnEndIsThatEndAndAtACornerTheCorner)
+{
+    const std::vector<SplineKnot> bent{ {}, { .Position = Vec3d(0, 0, -10) }, { .Position = Vec3d(10, 0, -10) } };
+    const CubicSpline curve(bent, false);
+    EXPECT_EQ(curve.DistanceNearest(Vec3d(1, 0, 5)), 0.0);
+    EXPECT_NEAR(curve.DistanceNearest(Vec3d(-3, 0, -14)), 10.0, 1e-4);
+    EXPECT_NEAR(curve.DistanceNearest(Vec3d(50, 0, -10)), 20.0, 1e-4);
+    EXPECT_EQ(CubicSpline().DistanceNearest(Vec3d::One()), 0.0);
+}
+
+TEST(CubicSpline, WhereItCrossesItselfTheFirstTimeThereIsTaken)
+{
+    const std::vector<SplineKnot> crossing{ { .Position = Vec3d(-10, 0, 0) }, { .Position = Vec3d(10, 0, 0) },
+                                            { .Position = Vec3d(0, 0, 10) }, { .Position = Vec3d(0, 0, -10) } };
+    EXPECT_NEAR(CubicSpline(crossing, false).DistanceNearest(Vec3d::Zero()), 10.0, 1e-3);
+}

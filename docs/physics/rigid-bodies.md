@@ -328,7 +328,7 @@ In a session the host simulates every dynamic body, and the clients follow it. A
 everything. `IsFollowedHere` (`physics/BodyFollowing.h`) is the one rule: a dynamic body that this machine neither has
 authority over nor predicts (`IsSimulatedHere`, `world/SimulationTimeline.h`), and that is not debris ("Debris").
 
-**What is sent.** Before each snapshot `SharedBodies` (`app/SharedBodies.h`) marks every dynamic body but debris `NetReplicated`. A
+**What is sent.** Before each snapshot `SharedMotion` (`app/SharedMotion.h`) marks every dynamic body but debris `NetReplicated`. A
 client has to know the entity to have the same one, so the level authored it or it is the root of a prefab. Any other
 moves on the host alone, and the host's log names it once. What travels is its pose (`LocalTransform`), and its
 `GravityFrame` when it has one. A body at rest costs nothing, and one that moves and turns costs about 600 bytes a
@@ -354,10 +354,11 @@ it a client hears where a body is and never shows it, so its crates stand where 
 When a machine starts or stops simulating a body, as when a session ends, the body is made again and goes on at the
 speed it was shown at ("Editing a live body").
 
-**Limits.** A player who pushes a crate is stopped by it until the host's answer arrives, and is then pulled forward.
-Predicting that is a later step (`docs/plans/physics-overhaul.md`, section 8). The wheels of a followed vehicle stay as the
-prefab has them. A part of a prefab with a body of its own moves on the host alone. A followed body makes no contact
-events here.
+**Limits.** A machine that joins has each body where the level was authored to have it until the host's first poses
+arrive, and then puts it where it is. A player who pushes a crate is stopped by it until the host's answer arrives, and is
+then pulled forward. Predicting that is a later step (`docs/plans/physics-overhaul.md`, section 8). The wheels of a
+followed vehicle stay as the prefab has them. A part with a body of its own, in a prefab that was spawned and not placed
+in a level, moves on the host alone. A followed body makes no contact events here.
 
 ## Debris
 

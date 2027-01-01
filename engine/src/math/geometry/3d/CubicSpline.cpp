@@ -7,24 +7,13 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <limits>
 #include <optional>
 
 namespace
 {
 constexpr std::uint32_t kStepsPerStretch = 32;
 constexpr float kShortestStretch = 1e-4f; // metres
-
-CubicBezier CurveBetween(const SplineKnot& from, const SplineKnot& to)
-{
-    const Vec3d third = (to.Position - from.Position) / 3.0f;
-    const auto handle = [](const Vec3d& given, const Vec3d& straight) {
-        return given.SqrMagnitude() > kShortestStretch * kShortestStretch ? given : straight;
-    };
-    return { .P0 = from.Position,
-             .P1 = from.Position + handle(from.Leave, third),
-             .P2 = to.Position + handle(to.Arrive, -third),
-             .P3 = to.Position };
-}
 
 bool HasLength(const CubicBezier& curve)
 {
@@ -116,6 +105,11 @@ float EasedShare(float share)
     return share * share * (3.0f - 2.0f * share);
 }
 
+bool LeavesBehind(const CubicBezier& curve, const Vec3d& place, float t)
+{
+    return (curve.PointAt(t) - place).Dot(DirectionAt(curve, t)) >= 0.0f;
+}
+
 // Where the curve is `length` past `from`, which is known to be before `to`, of `whole` between the two.
 float ParameterPast(const CubicBezier& curve, float from, float to, double length, double whole)
 {
@@ -136,12 +130,36 @@ float ParameterPast(const CubicBezier& curve, float from, float to, double lengt
     return t;
 }
 
+// Where between `from` and `to` it stops coming nearer `place`, which it does at the one and no longer at the other.
+float ParameterNearest(const CubicBezier& curve, const Vec3d& place, float from, float to)
+{
+    constexpr int kHalvings = 24; // as fine as a float
+    for (int halving = 0; halving < kHalvings; ++halving)
+    {
+        const float middle = (from + to) * 0.5f;
+        (LeavesBehind(curve, place, middle) ? to : from) = middle;
+    }
+    return from;
+}
+
 Vec3d UpOfFirst(const Vec3d& direction)
 {
     return LevelUp(direction).value_or(
         UnitOr(Vec3d::Forward() - direction * direction.Dot(Vec3d::Forward()), Vec3d::Up()));
 }
 } // namespace
+
+CubicBezier SplineStretch(const SplineKnot& from, const SplineKnot& to)
+{
+    const Vec3d third = (to.Position - from.Position) / 3.0f;
+    const auto handle = [](const Vec3d& given, const Vec3d& straight) {
+        return given.SqrMagnitude() > kShortestStretch * kShortestStretch ? given : straight;
+    };
+    return { .P0 = from.Position,
+             .P1 = from.Position + handle(from.Leave, third),
+             .P2 = to.Position + handle(to.Arrive, -third),
+             .P3 = to.Position };
+}
 
 bool IsWithinReach(const SplineKnot& knot)
 {
@@ -166,12 +184,56 @@ CubicSpline::CubicSpline(std::span<const SplineKnot> knots, bool closed)
             break;
         const SplineKnot& from = knots[knot];
         const SplineKnot& to = knots[isLast ? 0 : knot + 1];
-        const float roll = to.RollDegrees - from.RollDegrees;
-        if (const CubicBezier curve = CurveBetween(from, to); HasLength(curve))
+        if (const CubicBezier curve = SplineStretch(from, to); HasLength(curve))
             AddStretch(curve, ToRadians(from.RollDegrees),
-                       ToRadians(from.RollDegrees + (isLast ? std::remainder(roll, 360.0f) : roll)));
+                       ToRadians(SplineRollAtEnd(from, to, isLast)));
     }
     CarryUps();
+}
+
+float SplineRollAtEnd(const SplineKnot& from, const SplineKnot& to, bool joins)
+{
+    return joins ? from.RollDegrees + std::remainder(to.RollDegrees - from.RollDegrees, 360.0f) : to.RollDegrees;
+}
+
+float CubicSpline::LeastScaledBy(const Vec3d& scale) const
+{
+    float least = std::max({ std::abs(scale.X), std::abs(scale.Y), std::abs(scale.Z) });
+    for (const Station& station : Stations)
+    {
+        const Vec3d way = DirectionAt(Stretches[station.Stretch].Curve, station.T);
+        least = std::min(least, Vec3d(way.X * scale.X, way.Y * scale.Y, way.Z * scale.Z).Magnitude());
+    }
+    return least;
+}
+
+double CubicSpline::DistanceNearest(const Vec3d& place) const
+{
+    constexpr float kNearer = 1e-4f; // metres; less is the same, and the first is kept
+    double nearest = 0.0;
+    float apart = std::numeric_limits<float>::max();
+    const auto consider = [&](const Station& after, const CubicBezier& curve, float t) {
+        const float here = (curve.PointAt(t) - place).Magnitude();
+        if (here >= apart - kNearer)
+            return;
+        apart = here;
+        nearest = after.Distance + LengthBetween(curve, after.T, t);
+    };
+    for (std::size_t i = 0; i + 1 < Stations.size(); ++i)
+    {
+        const Station& from = Stations[i];
+        const Station& to = Stations[i + 1];
+        if (from.Stretch != to.Stretch)
+            continue;
+        const CubicBezier& curve = Stretches[from.Stretch].Curve;
+        if (LeavesBehind(curve, place, from.T))
+            consider(from, curve, from.T);
+        else if (LeavesBehind(curve, place, to.T))
+            consider(from, curve, ParameterNearest(curve, place, from.T, to.T));
+        else if (to.T == 1.0f)
+            consider(to, curve, to.T);
+    }
+    return nearest;
 }
 
 double CubicSpline::DistanceOfKnot(std::size_t knot) const

@@ -81,9 +81,7 @@ namespace
         return std::filesystem::temp_directory_path() / name;
     }
 
-    // One `app` process with its output captured. The content root is the
-    // template directory, because content roots resolve against the working
-    // directory exactly as they do for a shipped game.
+    // One `app` process with its output captured.
     class AppProcess
     {
     public:
@@ -91,7 +89,8 @@ namespace
             : LogPath(std::move(logPath))
         {
             std::vector<std::string> argv{
-                TEST_APP_PATH, "--headless", "--logs", "none", "--game", TEST_ARENA_MODULE_PATH
+                TEST_APP_PATH, "--headless", "--logs", "none", "--game", TEST_ARENA_MODULE_PATH,
+                "--content-root", SENCHA_REPO_ROOT "/templates/arena/assets"
             };
             argv.insert(argv.end(), args.begin(), args.end());
 
@@ -112,10 +111,10 @@ namespace
             Pid = ::fork();
             if (Pid == 0)
             {
-                // Child: content root, stdin from the pipe, then output to the
-                // log both ways so a crash message is captured beside the
-                // ordinary logging.
-                if (::chdir(SENCHA_REPO_ROOT "/templates/arena") != 0)
+                // Child: started somewhere unrelated to its content, stdin from
+                // the pipe, then output to the log both ways so a crash message
+                // is captured beside the ordinary logging.
+                if (::chdir("/") != 0)
                     ::_exit(127);
                 ::close(pipeFds[1]);
                 ::dup2(pipeFds[0], STDIN_FILENO);

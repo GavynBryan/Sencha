@@ -113,14 +113,17 @@ void DataDocumentSheet::AppendOpen(WorkspaceDocumentFacet& facet) const
                                    .Changed = document->IsDirty() });
 }
 
-std::optional<WorkspaceOpenDocument> DataDocumentSheet::ActiveEntry() const
+WorkspaceDocumentFacet DataDocumentSheet::DocumentFacet() const
 {
-    const DataDocument* active = Set.Active();
-    if (active == nullptr)
-        return std::nullopt;
-    return WorkspaceOpenDocument{ .Key = active->VirtualPath(),
-                                  .Label = std::string(PathLeaf(active->VirtualPath())),
-                                  .Changed = active->IsDirty() };
+    WorkspaceDocumentFacet facet;
+    AppendOpen(facet);
+    if (const DataDocument* active = Set.Active())
+    {
+        facet.Label = std::string(PathLeaf(active->VirtualPath()));
+        facet.Changed = active->IsDirty();
+        facet.Active = active->VirtualPath();
+    }
+    return facet;
 }
 
 std::optional<DocumentRef> DataDocumentSheet::ActiveRef()

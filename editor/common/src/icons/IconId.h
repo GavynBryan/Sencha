@@ -20,6 +20,7 @@ enum class IconId : std::uint8_t
     Pivot,
     Anchor,
     Chain,
+    Spline,
     World, // the gizmo along world axes
     Local, // the gizmo along the selection's own axes
 

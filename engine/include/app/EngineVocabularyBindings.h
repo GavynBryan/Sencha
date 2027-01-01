@@ -27,6 +27,7 @@ class CarryOperations;
 class CharacterMoverPool;
 class SeatOperations;
 class SensorQueries;
+class SplineFollowOperations;
 class ContactLineSystem;
 class FluidSolidSystem;
 class CounterOperations;
@@ -103,6 +104,7 @@ public:
 
     // entity.gravity, answered from this World.
     void BindGravity(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
+    void BindSplineFollowing(VerbDispatcher& verbs, AuthoredQueryDispatcher& queries);
 
     // The physics.* queries, answered from `physics` and its local collision `sets`, which must outlive
     // this; decision.predicted_position then stops at its walls. And the sensor.* queries, from what this
@@ -189,6 +191,7 @@ private:
     std::unique_ptr<StrikeOperations> Strikes;
     std::unique_ptr<GravityQueries> EntityGravity;
     std::unique_ptr<GravityOperations> EntityGravityVerbs;
+    std::unique_ptr<SplineFollowOperations> SplineFollowing;
     std::unique_ptr<PhysicsQueryOperations> Physics;
     std::unique_ptr<SensorQueries> Sensors;
     std::unique_ptr<JointOperations> Joints;

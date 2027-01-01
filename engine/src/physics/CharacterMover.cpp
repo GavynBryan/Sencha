@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 #include <Jolt/Physics/Character/CharacterVirtual.h>
@@ -42,6 +43,15 @@ CharacterSupportKind ClassifySupport(const JPH::CharacterVirtual& character)
     return CharacterSupportKind::None;
 }
 
+// How fast the ground a character stands on goes up, in the character's own seconds. Zero for none.
+float RiseOfGround(JPH::CharacterVirtual& character, const CharacterMoveRequest& request, const Vec3d& up)
+{
+    if (!character.IsSupported() || request.TimeScale <= 0.0f)
+        return 0.0f;
+    character.UpdateGroundVelocity();
+    return FromJph(character.GetGroundVelocity()).Dot(up) / request.TimeScale;
+}
+
 // What to take off the rise of a standing character whose ground has slowed: it falls onto it, as anything
 // else there does, unless the ground slowed harder than things fall. Nothing for a jump.
 float FallOntoSlowedGround(JPH::CharacterVirtual& character, const CharacterMoveRequest& request, const Vec3d& up,
@@ -49,8 +59,7 @@ float FallOntoSlowedGround(JPH::CharacterVirtual& character, const CharacterMove
 {
     if (!request.AllowGroundSnap || !character.IsSupported())
         return 0.0f;
-    character.UpdateGroundVelocity();
-    const float rise = (request.Velocity - FromJph(character.GetGroundVelocity())).Dot(up);
+    const float rise = request.Velocity.Dot(up) - RiseOfGround(character, request, up);
     const float fall = -gravity.Dot(up) * request.DeltaSeconds;
     return rise > 0.0f && rise < fall ? rise + fall : 0.0f;
 }
@@ -228,6 +237,8 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
         updateSettings.mStickToFloorStepDown = JPH::Vec3::sZero();
     }
 
+    const Vec3d before = FromJphR(character.GetPosition());
+    const float groundRise = RiseOfGround(character, request, up);
     Impl->Contacts.BeginMove(request.DeltaSeconds);
     character.ExtendedUpdate(
         request.DeltaSeconds,
@@ -238,6 +249,12 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
         bodies,
         {},
         Impl->Scene->Temp);
+    // The backend keeps no one on the floor who moved up, though the floor may have risen as fast.
+    const float noHigher = std::max(1.0e-4f, 4.0f * std::numeric_limits<float>::epsilon() * std::abs(before.Dot(up)));
+    const float climbed = (FromJphR(character.GetPosition()) - before).Dot(up);
+    if (request.AllowGroundSnap && groundRise > 0.0f && !character.IsSupported()
+        && climbed <= groundRise * request.DeltaSeconds + noHigher)
+        character.StickToFloor(updateSettings.mStickToFloorStepDown, broadPhase, layers, bodies, {}, Impl->Scene->Temp);
     Impl->Contacts.EndMove(character, ToJph(gravity));
 
     CharacterMoveResult result;

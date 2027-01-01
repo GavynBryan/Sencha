@@ -17,17 +17,7 @@
 
 namespace
 {
-    // Resolve a path from the descriptor against the project directory unless it
-    // is already absolute, so a .senchaproj is a relocatable folder.
-    std::string ResolveAgainst(const std::filesystem::path& dir, const std::string& value)
-    {
-        std::filesystem::path p(value);
-        if (p.is_absolute())
-            return p.lexically_normal().string();
-        return (dir / p).lexically_normal().string();
-    }
-
-    // The inverse of ResolveAgainst: store a path relative to the project dir when
+    // The inverse of ProjectDescriptor::Resolved: store a path relative to the project dir when
     // it lives under it, so a saved descriptor stays relocatable.
     std::string RelativeTo(const std::filesystem::path& dir, const std::string& absolute)
     {
@@ -66,6 +56,11 @@ namespace
         return ReadCookProfileSettings(project, out, error)
             && (groups == nullptr || ReadPackageGroups(*groups, out.PackageGroups, error));
     }
+}
+
+std::string ProjectDescriptor::Resolved(std::string_view path) const
+{
+    return (std::filesystem::path(Directory) / path).lexically_normal().string();
 }
 
 std::vector<std::filesystem::path> ProjectDescriptor::ContentFolders() const
@@ -124,12 +119,12 @@ bool ProjectDescriptor::Load(const std::string& path, ProjectDescriptor& out, st
         return setError("project file missing required string field 'gameModule'");
     // Empty names no module: a project of content alone.
     if (!module->AsString().empty())
-        out.GameModulePath = ResolveAgainst(dir, module->AsString());
+        out.GameModulePath = out.Resolved(module->AsString());
 
     if (const JsonValue* roots = json->Find("contentRoots"); roots != nullptr && roots->IsArray())
         for (const JsonValue& entry : roots->AsArray())
             if (entry.IsString())
-                out.ContentRoots.push_back(ResolveAgainst(dir, entry.AsString()));
+                out.ContentRoots.push_back(out.Resolved(entry.AsString()));
 
     if (std::string wrong; !ReadCookAndPackageSettings(*json, out, wrong))
         return setError(std::move(wrong));
@@ -253,9 +248,10 @@ bool ProjectDescriptor::Create(const std::string& directory,
     std::filesystem::create_directories(std::filesystem::path(directory) / "assets", ec);
 
     out = ProjectDescriptor{};
+    out.Directory = std::filesystem::absolute(directory).lexically_normal().string();
     out.Name = name.empty() ? std::filesystem::path(directory).filename().string() : name;
-    out.GameModulePath = (std::filesystem::path(directory) / "build/game.so").lexically_normal().string();
-    out.ContentRoots = { (std::filesystem::path(directory) / "assets").lexically_normal().string() };
+    out.GameModulePath = out.Resolved("build/game.so");
+    out.ContentRoots = { out.AssetsRoot().string() };
 
     const std::string descriptorPath =
         (std::filesystem::path(directory) / "project.senchaproj").string();

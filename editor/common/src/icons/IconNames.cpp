@@ -20,6 +20,7 @@ constexpr NamedIcon kIcons[] = {
     { IconId::Pivot, "pivot" },
     { IconId::Anchor, "anchor" },
     { IconId::Chain, "chain" },
+    { IconId::Spline, "spline" },
     { IconId::World, "world" },
     { IconId::Local, "local" },
     { IconId::Box, "box" },
