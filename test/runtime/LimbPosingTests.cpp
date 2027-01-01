@@ -174,6 +174,7 @@ TEST(LimbPosing, ATargetWanderingOverheadDoesNotTurnTheHeadRound)
         walker.Tick();
         EXPECT_GT(walker.Looking().first, -5.0f) << "it lifts, and does not go round to where the target stands";
     }
+    EXPECT_GT(walker.Looking().second, 25.0f);
 }
 
 // An update of a reach, or a place seen through an opening giving way to the direct one, moves the same goal.
