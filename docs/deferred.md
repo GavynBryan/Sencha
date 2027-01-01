@@ -3632,15 +3632,6 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Trigger:** P12 of `docs/plans/deployment-packaging.md`, whose tool uses these types with no editor beside it.
 - **Consumer:** that tool.
 
-## The switch in Loss Function's use playground still destroys its gate
-
-- **What:** the gate should rise on a motor, as the graph playground's do. A client sees a destroyed entity go, and
-  does not see one the host moves, so until then it would walk into a doorway it sees as shut.
-- **Where:** `assets/levels/use_playground.sscene` in Loss Function; `prefabs/lift_gate.sscene` there is the gate to
-  place, and `UsePlaygroundSmoke.cpp` and `SaveStationSmoke.cpp` ask whether the old one is gone.
-- **Trigger:** clients follow the bodies the host simulates (Stage 4c of `docs/plans/physics-overhaul.md`).
-- **Consumer:** ticket 8 of `docs/plans/kairo.md`, which this is the rest of.
-
 ## Chunked zstd for streamed blobs
 
 - **What:** a package stores each asset as one zstd frame, so reading any of it decompresses all of it. A sound or a
