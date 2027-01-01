@@ -84,12 +84,19 @@ Vec3d UpAtKnot(const Vec3d& direction, const Vec3d& carried)
     return carried.Dot(*level) < kUpsideDown ? -*level : *level;
 }
 
-// `up` taken past a knot: as it is where the curve runs on smoothly, and levelled again where it turns a corner.
+// `up` taken past a knot. At a corner it is level again and the same side up: the least turn from one way to the other
+// can go over the top, as where a ramp doubles back.
 Vec3d UpPastKnot(const Vec3d& up, const Vec3d& from, const Vec3d& to)
 {
     constexpr float kSmooth = 0.9999f;
     const Vec3d carried = CarriedUp(up, from, to);
-    return from.Dot(to) < kSmooth ? UpAtKnot(to, carried) : carried;
+    if (from.Dot(to) > kSmooth)
+        return carried;
+    const std::optional<Vec3d> levelBefore = LevelUp(from);
+    const std::optional<Vec3d> levelAfter = LevelUp(to);
+    if (!levelBefore || !levelAfter)
+        return UpAtKnot(to, carried);
+    return up.Dot(*levelBefore) < 0.0f ? -*levelAfter : *levelAfter;
 }
 
 Vec3d TurnedAbout(const Vec3d& axis, const Vec3d& up, float radians)
@@ -100,7 +107,8 @@ Vec3d TurnedAbout(const Vec3d& axis, const Vec3d& up, float radians)
 float TurnBetween(const Vec3d& axis, const Vec3d& from, const Vec3d& to)
 {
     constexpr float kHalfATurn = -0.9999f; // rounding must not choose which way round that is
-    return from.Dot(to) < kHalfATurn ? ToRadians(180.0f) : std::atan2(axis.Dot(from.Cross(to)), from.Dot(to));
+    const float turn = std::atan2(axis.Dot(from.Cross(to)), from.Dot(to));
+    return from.Dot(to) < kHalfATurn && turn < 0.0f ? turn + ToRadians(360.0f) : turn;
 }
 
 float EasedShare(float share)

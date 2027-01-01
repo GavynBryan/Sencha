@@ -99,6 +99,17 @@ TEST(CubicSpline, AClosedOneIsLevelOnBothSidesOfACornerWhereItCloses)
     }
 }
 
+TEST(CubicSpline, ARampThatDoublesBackStaysTheRightWayUp)
+{
+    const std::array<SplineKnot, 4> knots{ { { .Position = Vec3d(0, 0, 0) },
+                                             { .Position = Vec3d(10, 3, 0) },
+                                             { .Position = Vec3d(0, 6, 0) },
+                                             { .Position = Vec3d(-10, 6, 0) } } };
+    const CubicSpline ramp(knots, false);
+    for (double at = 0.0; at < ramp.Length(); at += 0.25)
+        EXPECT_GT(ramp.At(at).Up.Y, 0.9f) << at;
+}
+
 TEST(CubicSpline, AnOpenOneStopsAtItsEnds)
 {
     const std::vector<SplineKnot> knots = RoundACircle(10.0f);
