@@ -3,10 +3,8 @@
 // carries it there, the innermost target taking the drop.
 
 #include "AbilityPhaseStrip.h"
-#include "actions/ActionContext.h"
 #include "authoring/AbilityStrip.h"
-#include "prompts/PromptQueue.h"
-#include "shell/PromptDialog.h"
+#include "shell/ColorPicker.h"
 #include "vocabulary/AuthoringNames.h"
 
 #include <assets/runtime/RuntimeAssets.h>
@@ -134,26 +132,24 @@ TEST(AbilityPhaseStrip, AnOpDraggedOntoAnotherIsCarriedThere)
     EXPECT_TRUE(Asked(asked, AbilityStripAsk::Put, {}));
 }
 
-TEST(AbilityPhaseStrip, WhatTheWindowShowsOverItStillHearsTheMouse)
+TEST(AbilityPhaseStrip, AWindowOverItsEmptyPartHearsTheMouse)
 {
     Harness strip;
     strip.Strip->SetVisible(false);
-    PromptQueue prompts;
-    ActionContextStack actions;
-    PromptDialog dialog(*strip.Ui, strip.Surface, prompts, actions);
-    PromptQueue::Asker asker = prompts.MakeAsker();
-    std::string answered;
-    asker.Ask({ .Title = "Save?", .Message = "It has changes.", .Choices = { { "save", "Save" } },
-                .Answer = [&](std::string_view key, std::string_view) { answered = key; } });
-    dialog.Update();
+    ColorPicker picker(*strip.Ui, strip.Surface);
+    picker.Open({ .Source = [] { return nullptr; }, .Key = "color", .Label = "Color" }, "1, 1, 1",
+                UiElementBox{ .X = 900.0f, .Y = 400.0f, .Width = 300.0f, .Height = 24.0f });
     strip.Strip->SetVisible(true);
     strip.Frame();
     strip.Frame();
 
-    const UiElementBox choices =
-        strip.Ui->MeasureElement(dialog.CurrentScreen(), "choices", UiBoxArea::Content).value_or(UiElementBox{});
-    ASSERT_GT(choices.Width, 0.0f) << "the question was laid out";
-    strip.Click(choices.X + choices.Width - 12.0f, choices.Y + choices.Height * 0.5f);
-    dialog.Update();
-    EXPECT_EQ(answered, "save") << "the strip's empty middle took the click";
+    const UiElementBox wheel =
+        strip.Ui->MeasureElement(picker.CurrentScreen(), "color_wheel", UiBoxArea::Content).value_or(UiElementBox{});
+    ASSERT_GT(wheel.Width, 0.0f);
+    const Vec2d onTheWheel(wheel.X + wheel.Width * 0.5f, wheel.Y + wheel.Height * 0.5f);
+    EXPECT_EQ(strip.Ui->ElementAt(strip.Surface, onTheWheel).Screen, picker.CurrentScreen());
+
+    const UiElementBox op = strip.Box("op:o_b");
+    const Vec2d onAnOp(op.X + op.Width * 0.5f, op.Y + op.Height * 0.5f);
+    EXPECT_EQ(strip.Ui->ElementAt(strip.Surface, onAnOp).Screen, strip.Strip->CurrentScreen());
 }
