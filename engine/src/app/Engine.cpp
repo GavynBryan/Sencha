@@ -1622,6 +1622,7 @@ int Engine::Run(Game& game)
     VocabularyBindings->BindAim(*QueryDispatcherState);
     VocabularyBindings->BindNavigation(*QueryDispatcherState);
     VocabularyBindings->BindGravity(*VerbDispatcherState, *QueryDispatcherState);
+    VocabularyBindings->BindSplineFollowing(*VerbDispatcherState, *QueryDispatcherState);
     VocabularyBindings->BindCounters(*VerbDispatcherState, *QueryDispatcherState,
                                      LoggingState.GetLogger<CounterOperations>(), EventDispatcherState.get());
 
@@ -1739,7 +1740,7 @@ int Engine::Run(Game& game)
             EngineSystems.Register<SoundBlockerSystem>(physics->GetSimulation());
         }
         EngineSystems.Register<AcousticVolumeSystem>();
-        EngineSystems.Register<SplineFollowSystem>();
+        EngineSystems.Register<SplineFollowSystem>(EventDispatcherState.get());
         // Every host crosses links: with none resolved a tick costs a resource
         // lookup. After the bulk sweep it judges and before sensors observe it.
         LinkTraversalSystem::Services traversal = TraversalOfPhysics(physics, EngineSystems.Get<SeatSystem>(),

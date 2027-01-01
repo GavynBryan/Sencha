@@ -1,23 +1,24 @@
 #pragma once
 
-// How far along a curve something is, in metres, and how fast it goes there.
+// How far along a curve something is, in metres, and how fast it goes there: below zero towards the curve's start.
 struct SplineTravel
 {
     double Distance = 0.0;
-    float Speed = 0.0f; // never below zero
-    bool Backwards = false;
+    float Speed = 0.0f;
 
     friend bool operator==(const SplineTravel&, const SplineTravel&) = default;
 };
 
 struct SplinePace
 {
-    float Speed = 0.0f;        // what it speeds up or slows down to
+    float Speed = 0.0f;        // what it speeds up or slows down to, whichever way it goes
     float Acceleration = 0.0f; // both ways; zero or less is at once
 };
 
-// One tick of `seconds` on the way to `stop`, which lies the way it goes. It brakes in time to stand still there, and is
-// exactly there when it does.
+// One tick of `seconds` on the way to `stop`, on either side of it. It brakes in time to stand still there, and is exactly
+// there when it does. Going the other way, or too fast to stop in time, it brakes first and then comes back.
 [[nodiscard]] SplineTravel TravelTowards(const SplineTravel& from, const SplinePace& pace, double stop, double seconds);
-// The same with nothing ahead to brake for. The distance goes on past any end.
-[[nodiscard]] SplineTravel TravelOn(const SplineTravel& from, const SplinePace& pace, double seconds);
+// The same with nothing to brake for. The distance goes on past any end.
+[[nodiscard]] SplineTravel TravelOn(const SplineTravel& from, const SplinePace& pace, bool backwards, double seconds);
+// Whether braking from the speed it has leaves it no further than `metres` on.
+[[nodiscard]] bool CanStopWithin(const SplineTravel& from, const SplinePace& pace, double metres);

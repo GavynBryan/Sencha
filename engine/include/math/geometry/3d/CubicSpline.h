@@ -54,6 +54,9 @@ public:
     // Past an end it is that end, and on a closed one it goes round. `distance` is finite.
     [[nodiscard]] SplinePoint At(double distance) const;
 
+    // Where it passes nearest `place`, the first such where it does so twice. Every station is looked at.
+    [[nodiscard]] double DistanceNearest(const Vec3d& place) const;
+
     [[nodiscard]] std::size_t KnotCount() const { return KnotDistances.size(); }
     [[nodiscard]] double DistanceOfKnot(std::size_t knot) const;
 
