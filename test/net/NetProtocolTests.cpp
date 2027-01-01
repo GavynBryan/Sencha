@@ -27,6 +27,7 @@ namespace
         echo.ModuleFingerprint = 0x0123456789ABCDEFull;
         echo.WorldIdentity = 0xFEDCBA9876543210ull;
         echo.FixedTickRateMilliHz = 60000;
+        echo.SentMicroseconds = 1'234'567;
         return echo;
     }
 }
@@ -59,6 +60,7 @@ TEST(NetProtocol, CookieEchoRoundTripsEveryField)
     EXPECT_EQ(received.ModuleFingerprint, sent.ModuleFingerprint);
     EXPECT_EQ(received.WorldIdentity, sent.WorldIdentity);
     EXPECT_EQ(received.FixedTickRateMilliHz, sent.FixedTickRateMilliHz);
+    EXPECT_EQ(received.SentMicroseconds, sent.SentMicroseconds);
 }
 
 TEST(NetProtocol, AcceptRoundTripsEveryField)
@@ -70,6 +72,7 @@ TEST(NetProtocol, AcceptRoundTripsEveryField)
         .WorldIdentity = 22,
         .FixedTickRateMilliHz = 60000,
         .AuthorityTick = 987654321,
+        .EchoSentMicroseconds = 1'234'567,
         .MapName = "levels/village_square.level",
     };
 
@@ -82,6 +85,7 @@ TEST(NetProtocol, AcceptRoundTripsEveryField)
     EXPECT_EQ(received.ModuleFingerprint, sent.ModuleFingerprint);
     EXPECT_EQ(received.WorldIdentity, sent.WorldIdentity);
     EXPECT_EQ(received.AuthorityTick, sent.AuthorityTick);
+    EXPECT_EQ(received.EchoSentMicroseconds, sent.EchoSentMicroseconds);
     EXPECT_EQ(received.MapName, sent.MapName);
 }
 

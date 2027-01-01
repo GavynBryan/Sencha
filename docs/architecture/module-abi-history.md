@@ -5210,7 +5210,31 @@ guesses moves from `AbilityPresentationState` to `AbilityPredictedCues`, and is 
 Formats: the net protocol goes to 31 and the replication table hash moves, since the cue log is sent as one list of its
 entries. No save, scene or cooked format changes, and an ability's file as it was reads the same.
 
+## v304
+
+**A client's input runs on the tick it names.** `NetPeerCommandBuffer` is no longer a queue: `Take(tick)` replaces `Next`,
+`RanThrough` `ConsumedThrough`, and `LeastLead`, `FilledTicks` and `LateRecords` say how the input arrives. Its depth target,
+and `PeerCommandRuntime`'s, are gone, and so is `AckFor`. `NetClientClock` replaces `NetTickEstimator`: ticks are commanded one
+by one, and `Pace` keeps them early enough through `RuntimeFrameLoop::SetClockPace`. `HasJoined` replaces `HasEstimate`.
+`AuthorityTickOf` on a client is the newest authority tick it has heard of, without the flight time it used to add, so what
+animates of others starts with the snapshot that brought it. `ClientPrediction` counts the corrections over a centimetre and
+keeps the worst. `net.command_slack` is how many ticks early a client's input should come, at most eight. The network protocol
+is version 32. No save, scene or cooked format changes. A game that uses only `RegisterNetSystems` changes nothing.
+
+**A client's pawn reads this machine's devices.** Since 2026-09-06 it had no input source, so a client simulated its own pawn
+without its player's input. `SessionParticipantProjection` gives it one as the client takes control and takes it back
+(`ReleaseClientControl`). `AssignInputSource` and `ReleaseInputSource` (`input/InputActionSource.h`) are what does it, for
+participants too. A game that worked around it by adding an `InputActionSourceRef` to its pawn on a client can stop.
+
 ## v305
+
+**Curves are placed in levels.** The `Spline` component (`spline/Spline.h`, "sencha.spline") is new in the engine's set, with
+`SplineStore`, `SplineCurveOf`, `SplineKnotsOf` and `SetSpline`. `SplineKnot` compares for equality, and
+`IsWithinReach` says whether a curve can be made through it. `TypedComponentSerializer` has `HoldsLists`. See `docs/gameplay/splines.md`.
+
+A scene can hold a "Spline". No existing save, wire, scene or cooked form changes.
+
+## v306
 
 **An anatomy names limbs, and they find the ground, look and reach** ([anatomy.md](../gameplay/anatomy.md), "Limbs").
 `AnatomyData` gains `Limbs` and `AnatomyBinding` their bound joints. `PoseGoalSystem` poses them between `AnimPoseSystem` and
@@ -5219,4 +5243,4 @@ goal, kept in the component `LimbGoals`; `PosedLimbs` keeps how far each limb ha
 (`anim/LimbSolver.h`) are the mathematics, `JointRange` how far a joint turns, and `WherePlaceAppears`
 (`zone/LinkedAppearance.h`) where a place is seen through one opening. `ForEachIndex` can also tell which worker runs an index.
 
-Protocol 32: `LimbGoals` is sent. It is not saved. No scene or cooked format changes.
+Protocol 33: `LimbGoals` is sent. It is not saved. No scene or cooked format changes.

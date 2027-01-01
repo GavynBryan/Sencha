@@ -216,7 +216,7 @@ TEST(NetComposition, TheInputChannelIsOrderedAroundTheGamesOwnSystem)
     PeerCommandRuntime commands;
     ClientPrediction prediction;
     ReplicationInterpolation interpolation;
-    NetTickEstimator clock;
+    NetClientClock clock;
 
     RegisterNetSystems(schedule, commands, prediction, interpolation, clock);
     schedule.Register<ActionConsumer>();

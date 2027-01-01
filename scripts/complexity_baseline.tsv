@@ -235,7 +235,7 @@
 19	engine/src/app/DefaultRenderPipeline.cpp	DefaultRenderPipeline::ExtractRender
 25	engine/src/app/Engine.cpp	Engine::Initialize
 77	engine/src/app/Engine.cpp	Engine::Run
-65	engine/src/app/EngineFramePhases.cpp	Engine::RegisterNetFramePhases
+62	engine/src/app/EngineFramePhases.cpp	Engine::RegisterNetFramePhases
 41	engine/src/app/EngineFramePhases.cpp	Engine::RegisterPresentationFramePhases
 22	engine/src/app/EngineFramePhases.cpp	Engine::RegisterSimulationFramePhases
 21	engine/src/app/LinkTraversalSystem.cpp	LinkTraversalSystem::Drain
@@ -282,7 +282,7 @@
 22	engine/src/core/json/JsonStringify.cpp	StringifyValue
 63	engine/src/core/metadata/DataSchema.cpp	NormalizeDataValue
 23	engine/src/debug/NavAgentPanel.cpp	NavAgentPanel::DrawContents
-25	engine/src/debug/NetStatsPanel.cpp	NetStatsPanel::DrawContents
+23	engine/src/debug/NetStatsPanel.cpp	NetStatsPanel::DrawContents
 43	engine/src/ecs/CommandBuffer.cpp	CommandBuffer::Flush
 16	engine/src/effects/AppliedEffects.cpp	AppliedEffectsSerializer::LoadIntoWorld
 19	engine/src/effects/EffectCost.cpp	CheckTarget
@@ -333,8 +333,8 @@
 17	engine/src/net/NetDesyncProbe.cpp	NetFoldLocalEntity
 21	engine/src/net/NetPlayerCommand.cpp	NetDecodePlayerCommand
 22	engine/src/net/NetPlayerCommand.cpp	ReadRecord
-24	engine/src/net/NetSession.cpp	NetSession::HandleAuthorityMessage
-22	engine/src/net/NetSession.cpp	NetSession::HandleClientMessage
+23	engine/src/net/NetSession.cpp	NetSession::HandleAuthorityMessage
+21	engine/src/net/NetSession.cpp	NetSession::HandleClientMessage
 17	engine/src/net/NetSession.cpp	NetSession::Pump
 27	engine/src/net/NetStatusReport.cpp	NetFormatEntity
 16	engine/src/net/NetZoneStreaming.cpp	NetZoneStreaming::FollowPeers
@@ -346,7 +346,7 @@
 24	engine/src/net/ReplicationRuntime.cpp	ReplicationRuntime::PublishZoneScope
 16	engine/src/net/ReplicationRuntime.cpp	ReplicationRuntime::ReleaseRevokedZone
 22	engine/src/net/ReplicationSnapshot.cpp	PlanEntity
-126	engine/src/net/ReplicationSnapshot.cpp	ReplicationApplySnapshot
+122	engine/src/net/ReplicationSnapshot.cpp	ReplicationApplySnapshot
 47	engine/src/net/ReplicationSnapshot.cpp	ReplicationWriteSnapshot
 18	engine/src/particles/ParticleEffect.cpp	Appearance
 21	engine/src/particles/ParticleEffect.cpp	Emission

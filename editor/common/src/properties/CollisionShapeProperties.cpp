@@ -21,19 +21,6 @@ std::size_t ShapeIndex(CollisionShapeType type)
     return static_cast<std::size_t>(std::ranges::find(kShapeTypes, type) - kShapeTypes.begin());
 }
 
-std::array<double, 3> Doubles(const Vec3d& value)
-{
-    return { value.X, value.Y, value.Z };
-}
-
-std::optional<Vec3d> ParseVec3(std::string_view value)
-{
-    const std::optional<std::vector<double>> parts = ParseVector(value, 3);
-    if (!parts)
-        return std::nullopt;
-    return Vec3d(static_cast<float>((*parts)[0]), static_cast<float>((*parts)[1]), static_cast<float>((*parts)[2]));
-}
-
 // The same room in another kind, when the kind is switched by hand.
 CollisionShape Reshaped(const CollisionShape& shape, CollisionShapeType type)
 {
@@ -83,16 +70,15 @@ std::vector<PropertyNode> CollisionShapeProperties(const CollisionShape& shape)
     std::vector<PropertyNode> nodes{ ChoiceProperty("shape", "Shape", kShapes, ShapeIndex(shape.Type)) };
     if (shape.Type == CollisionShapeType::Box)
     {
-        const std::array<double, 3> size = Doubles(shape.HalfExtents * 2.0f);
-        nodes.push_back(VectorProperty("size", "Size", size, "Width, height and depth, before anything scales it."));
+        nodes.push_back(VectorProperty("size", "Size", shape.HalfExtents * 2.0f,
+                                       "Width, height and depth, before anything scales it."));
     }
     else
         nodes.push_back(NumberProperty("radius", "Radius", shape.Radius, kSmallest, -1.0, kStep));
     if (shape.Type == CollisionShapeType::Capsule)
         nodes.push_back(NumberProperty("height", "Height", 2.0 * (shape.HalfHeight + shape.Radius), kSmallest, -1.0,
                                        kStep, "End to end, caps included."));
-    const std::array<double, 3> offset = Doubles(shape.Center);
-    nodes.push_back(VectorProperty("offset", "Offset", offset, "The shape's centre from where it is authored."));
+    nodes.push_back(VectorProperty("offset", "Offset", shape.Center, "The shape's centre from where it is authored."));
     return nodes;
 }
 

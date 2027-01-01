@@ -99,9 +99,7 @@ namespace
 TEST(AnimRequestBandwidth, TheBaselineIsTheSnapshotHeader)
 {
     AuthorityWire wire;
-    constexpr std::size_t kHeaderBytes =
-        (ReplicationSnapshotWire::TickBits + ReplicationSnapshotWire::SequenceBits
-         + ReplicationSnapshotWire::CommandAckBits + 2 * ReplicationSnapshotWire::CountBits + 7) / 8;
+    constexpr std::size_t kHeaderBytes = (ReplicationSnapshotWire::HeaderBits + 7) / 8;
     EXPECT_EQ(wire.StillSnapshot(), kHeaderBytes);
 }
 

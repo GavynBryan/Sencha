@@ -10,7 +10,7 @@ class ReplicationRuntime;
 class ConsoleRegistry;
 class NetSession;
 class NetStats;
-class NetTickEstimator;
+class NetClientClock;
 class PeerCommandRuntime;
 
 //=============================================================================
@@ -18,12 +18,8 @@ class PeerCommandRuntime;
 //
 // Debug-overlay window over a live session: role and identity, traffic rates by
 // payload kind, and one row per peer with the round trip, the strike count, and
-// how deep that peer's input is buffered.
-//
-// Buffer depth earns its place next to the round trip because the two are the
-// same measurement from opposite ends. A peer whose ping is fine and whose
-// queue is deep is being made late by this machine, not by the network, and
-// that distinction is invisible from either number alone.
+// how its input is arriving: how early at worst, how many ticks had none, and
+// how much came too late to run.
 //
 // Holds the session slot rather than the session, because a session comes and
 // goes underneath a panel that is registered once for the process. Draws a line
@@ -35,7 +31,7 @@ class NetStatsPanel : public IDebugPanel
 public:
     NetStatsPanel(const std::unique_ptr<NetSession>& session,
                   const NetStats& traffic,
-                  const NetTickEstimator& clock,
+                  const NetClientClock& clock,
                   const ClientPrediction& prediction,
                   const ReplicationInterpolation& interpolation,
                   const ReplicationRuntime& replication,
@@ -48,7 +44,7 @@ public:
 private:
     const std::unique_ptr<NetSession>& Session;
     const NetStats& Traffic;
-    const NetTickEstimator& Clock;
+    const NetClientClock& Clock;
     const ClientPrediction& Prediction;
     const ReplicationInterpolation& Interpolation;
     const ReplicationRuntime& Replication;

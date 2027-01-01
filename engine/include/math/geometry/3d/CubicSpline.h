@@ -17,7 +17,15 @@ struct SplineKnot
     // Turned about the way it goes, clockwise seen along it. More than a turn between two knots is that many turns,
     // but from the last of a closed one back to the first it turns the shorter way.
     float RollDegrees = 0.0f;
+
+    bool operator==(const SplineKnot&) const = default;
 };
+
+// The most a knot's place and handles are, in metres along each axis, and its roll, in degrees.
+inline constexpr float kSplineKnotReach = 1'000'000.0f;
+
+// A curve is made only through knots this is true of. Nothing that is not a number is within it.
+[[nodiscard]] bool IsWithinReach(const SplineKnot& knot);
 
 struct SplinePoint
 {

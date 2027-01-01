@@ -22,6 +22,6 @@ class World;
 [[nodiscard]] bool IsSimulatedHere(const World& world, EntityId entity);
 
 // `localTick` as `entity`'s simulation names it: the command timeline for the
-// entity this process predicts, the authority's estimated present for any other.
+// entity this process predicts, the newest authority tick heard of for any other.
 // Floors at zero.
 [[nodiscard]] std::uint64_t SimulationTickOf(const World& world, EntityId entity, std::uint64_t localTick);

@@ -371,7 +371,7 @@ plus the ordered edge list, with no strings, pointers, or platform types. The
 player command (`net/NetPlayerCommand.h`) carries each tick's values and edges for
 up to 32 actions, newest first with a redundancy window; when the authority sheds
 backlog it concatenates the shed ticks' edges in order rather than merging them,
-and a starved tick repeats held state with no edges.
+and a tick whose record is late repeats held state with no edges.
 
 Note that accumulated view angles are *not* in the record. The mapper produces
 per-tick look displacement; the entity's `LookOrientation` holds the running

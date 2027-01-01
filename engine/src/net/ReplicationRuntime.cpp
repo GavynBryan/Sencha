@@ -169,7 +169,12 @@ ReplicationRuntime::PublishStats ReplicationRuntime::Publish(
         request.OwnerPeer = peer.Value;
         request.Tick = tick;
         request.Sequence = baseline.NextSnapshotSequence();
-        request.CommandAck = commands == nullptr ? 0 : commands->AckFor(peer);
+        const NetPeerCommandBuffer* input = commands == nullptr ? nullptr : commands->Peer(peer);
+        if (input != nullptr)
+        {
+            request.CommandAck = input->RanThrough();
+            request.LeastLead = input->LeastLead();
+        }
         request.StreamedZones = StreamedZones_;
 
         // What this peer has proved it holds, before the difference against it
