@@ -163,18 +163,18 @@ SplineForm WithPointAdded(SplineForm spline, const Vec3d& place, bool smooth)
 bool HasSharpCorner(const SplineForm& spline)
 {
     constexpr float kTurnDegrees = 5.0f;
-    for (std::size_t knot = 0; knot < spline.Knots.size(); ++knot)
-    {
-        if (!ArrivesSomewhere(spline, knot) || !LeavesForSomewhere(spline, knot))
-            continue;
-        const CubicBezier before = SplineStretchAt(spline, KnotBefore(spline, knot));
-        const CubicBezier after = SplineStretchAt(spline, knot);
+    // Two points in one place have no way between them, so the corner is from the stretch before to the one after.
+    std::vector<CubicBezier> stretches;
+    for (std::size_t stretch = 0; stretch < SplineStretchCount(spline); ++stretch)
+        if (const CubicBezier curve = SplineStretchAt(spline, stretch); HasHandle(curve.P1 - curve.P0) && HasHandle(curve.P3 - curve.P2))
+            stretches.push_back(curve);
+    const auto turnsSharply = [](const CubicBezier& before, const CubicBezier& after) {
         const Vec3d arriving = before.P3 - before.P2;
         const Vec3d leaving = after.P1 - after.P0;
-        if (std::atan2(arriving.Cross(leaving).Magnitude(), arriving.Dot(leaving)) > ToRadians(kTurnDegrees))
-            return true;
-    }
-    return false;
+        return std::atan2(arriving.Cross(leaving).Magnitude(), arriving.Dot(leaving)) > ToRadians(kTurnDegrees);
+    };
+    return std::ranges::adjacent_find(stretches, turnsSharply) != stretches.end()
+        || (spline.Closed && !stretches.empty() && turnsSharply(stretches.back(), stretches.front()));
 }
 
 SplineForm WithPointAfterLast(SplineForm spline)

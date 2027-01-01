@@ -54,10 +54,12 @@ platform a Collider and a **Kinematic** Rigid Body, and it carries who stands on
 | `moving` | off, it brakes and stands | yes |
 
 It brakes in time to stand still exactly at the end. Code may write any of these while it runs. A new `distance` moves it there in
-one tick, which flings its riders; clear `PutOn` as well and it is placed there. It is placed, not moved, when play starts, when
-its spline changes, and when it starts again from the other end, which leaves its riders behind.
+one tick, which flings its riders; set `PutOn` to zero as well and it is placed there. It is placed, not moved, when play starts,
+when it is given another spline or its spline is changed or placed elsewhere, and when it starts again from the other end. Who
+stood on it is left behind.
 
-`SplineFollowSystem` moves it in the fixed step, before the physics step. A spline that moves takes it along. One attached to the
+`SplineFollowSystem` moves it in the fixed step, before the physics step. A spline that moves takes it along, and one carried by
+another follower may be a tick late. One attached to the
 follower itself is not followed. While its spline is not loaded it stands still, and then goes on from the same distance. A save
 keeps its distance and its speed.
 
@@ -66,7 +68,9 @@ at a sharp corner, which flings them: round the corner with the point's handles.
 not move.
 
 **In a session** the host moves it and sends clients its pose, as it does a crate's (`docs/physics/rigid-bodies.md`, "Bodies on a
-client"). A client shows it a little behind the host.
+client"). A client shows it a little behind the host. A client's own player on a moving one is corrected again and again and does not ride
+smoothly yet (`docs/deferred.md`, "A client's own player on moving ground"). A follower that is part of a prefab spawned during
+play moves on the host alone, since only a prefab's root can be sent: place it in the level, or make it the root.
 
 ## Where it is kept
 

@@ -12,6 +12,7 @@
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 
@@ -38,9 +39,16 @@ Advanced Advance(const CubicSpline& curve, const SplineTravel& from, const Splin
         return { .Travel = to };
     }
     SplineTravel to = TravelOn(from, pace, seconds);
+    if (to.Speed == 0.0f)
+        return { .Travel = to };
     const double turns = std::floor(to.Distance / length);
     to.Distance -= turns * length;
     return { .Travel = to, .Jumped = turns != 0.0 && !curve.IsClosed() };
+}
+
+double DistanceOn(const CubicSpline& curve, double distance)
+{
+    return std::isfinite(distance) ? std::clamp(distance, 0.0, curve.Length()) : 0.0;
 }
 
 // Metres of the world to one of the curve's, where it is.
@@ -89,15 +97,19 @@ void Follow(World& world, EntityId entity, double seconds)
     if (curve == nullptr || hangsFromIt || world.TryGet<LocalTransform>(entity) == nullptr)
     {
         follower.CurrentSpeed = 0.0f;
-        follower.PutOn = {};
+        follower.PutOn = 0;
         return;
     }
 
     const Transform3f toWorld = ComposeWorldTransform(world, spline);
-    const bool isNew = follower.PutOn != spline;
-    bool isPlaced = isNew;
+    const std::uint64_t revision = world.GetResource<SplineStore>().RevisionOf(spline);
+    bool isPlaced = follower.PutOn != revision;
+    follower.PutOn = revision;
+    follower.Distance = DistanceOn(*curve, follower.Distance);
     const float stretched = StretchAt(toWorld, *curve, follower.Distance);
-    if (!isNew && curve->Length() > 0.0 && stretched > kFlat)
+    if (stretched <= kFlat || curve->Length() <= 0.0)
+        follower.CurrentSpeed = 0.0f;
+    else if (!isPlaced)
     {
         const SplineTravel from{ .Distance = follower.Distance,
                                  .Speed = follower.CurrentSpeed / stretched,
@@ -110,7 +122,6 @@ void Follow(World& world, EntityId entity, double seconds)
         follower.Backwards = to.Travel.Backwards;
         isPlaced = to.Jumped;
     }
-    follower.PutOn = spline;
     const SplinePoint at = curve->At(follower.Distance);
     const bool turns = follower.Facing == SplineFacing::Along;
     Put(world, entity, toWorld.TransformPoint(at.Position), turns ? RotationAlong(toWorld, at) : std::nullopt, isPlaced);

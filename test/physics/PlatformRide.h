@@ -21,7 +21,10 @@
 #include <spline/Spline.h>
 #include <spline/SplineFollowSystem.h>
 #include <spline/SplineFollower.h>
+#include <spline/SplineRegistration.h>
+#include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHistory.h>
 #include <world/transform/DerivedTransform.h>
 #include <world/transform/TransformPropagation.h>
 
@@ -43,9 +46,12 @@ struct PlatformRide
     {
         ComponentStorageTraits<LocalTransform>::Register(Entities);
         Entities.RegisterComponent<Parent>();
+        Entities.RegisterComponent<WorldTransformHistory>();
+        Entities.RegisterComponent<RelocationSerial>();
         RegisterPhysicsComponents(Entities);
         Entities.RegisterComponent<Spline>();
         Entities.RegisterComponent<SplineFollower>();
+        RegisterSplineRelocation(Entities);
         RegisterMovement(Entities);
         RegisterPhysics(Schedule);
         RegisterAbilityKitSystems(Schedule);
@@ -62,6 +68,7 @@ struct PlatformRide
         const EntityId platform = Entities.CreateEntity();
         Entities.AddComponent<LocalTransform>(platform, LocalTransform{ pose });
         Entities.AddComponent<WorldTransform>(platform, WorldTransform{ pose });
+        Entities.AddComponent<RelocationSerial>(platform, {});
         Entities.AddComponent<Collider>(platform, Collider{ CollisionShape::MakeBox(Vec3d(4.0f, 0.25f, 4.0f)) });
         Entities.AddComponent<RigidBody>(platform, RigidBody{ .Motion = BodyMotion::Kinematic });
         return platform;
@@ -95,6 +102,7 @@ struct PlatformRide
         PhysicsContext physics{ Config, Runtime, time, Entities, Partitions, &Partitions };
         Schedule.RunPhysics(physics);
         PropagateTransforms(Entities, Partitions, TransformPropagationDomain::Simulation);
+        CaptureWorldTransformHistory(Entities, Partitions, false);
     }
 
     Vec3d Feet(EntityId character) const

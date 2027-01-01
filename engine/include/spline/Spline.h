@@ -42,16 +42,21 @@ public:
     void Remove(EntityId entity, const Spline& spline);
 
     [[nodiscard]] const CubicSpline* CurveOf(EntityId entity) const;
+    // Another number, of all curves, each time one is made or put elsewhere at once. Zero for none.
+    [[nodiscard]] std::uint64_t RevisionOf(EntityId entity) const;
+    void NotePlacedElsewhere(EntityId entity);
     [[nodiscard]] std::size_t CurveCount() const { return Curves.size(); }
 
 private:
     struct Curve
     {
         CubicSpline Through;
+        std::uint64_t Revision = 0;
         std::uint32_t Rows = 0; // two while a row is replaced, which adds the new before it removes the old
     };
 
     SplineKnotLists Pool;
+    std::uint64_t LastRevision = 0;
     std::unordered_map<EntityId, Curve, EntityIdHash> Curves;
 };
 

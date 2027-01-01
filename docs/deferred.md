@@ -3736,7 +3736,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 ## A client's own player on moving ground
 
 - **What:** a correction puts a client's pawn where the host had it and re-runs its unanswered ticks over ground that stands still
-  where the client shows it, some ticks behind the host. On a lift the pawn then floats or sinks by that delay times the speed.
+  where the client shows it, some ticks behind the host. The pawn is then off its place by that delay times the speed: afloat or
+  sunk on a lift, and along the way on a tram, past the edge of a small or fast one.
   Each replayed tick needs the ground where this client had it on that tick, and the restored pawn needs its place on the ground
   as the host had it.
 - **Where:** `engine/src/prediction/PawnStateReplay.cpp`, with a history kept as `HeldMotionHistory` keeps what holds a pawn.

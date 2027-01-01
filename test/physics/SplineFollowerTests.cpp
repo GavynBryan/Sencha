@@ -4,6 +4,10 @@
 
 #include <core/logging/LoggingProvider.h>
 #include <core/serialization/JsonArchive.h>
+#include <physics/PhysicsStepSystem.h>
+#include <physics/components/PhysicsBodyLink.h>
+#include <time/ActorTimeLeases.h>
+#include <world/relocation/Relocation.h>
 #include <world/serialization/ComponentSerializer.h>
 #include <world/serialization/SceneSerializationContext.h>
 
@@ -11,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 namespace
@@ -27,6 +32,7 @@ struct TrackRide : PlatformRide
     {
         const EntityId track = Entities.CreateEntity();
         Entities.AddComponent<LocalTransform>(track, LocalTransform{ pose });
+        Entities.AddComponent<WorldTransform>(track, WorldTransform{ pose });
         SetSpline(Entities, track, knots, closed);
         return track;
     }
@@ -40,6 +46,12 @@ struct TrackRide : PlatformRide
         return platform;
     }
 
+    std::uint32_t TimesPlaced(EntityId platform) const { return RelocationSerialOf(Entities, platform); }
+    float SpeedOfBody(EntityId platform)
+    {
+        const PhysicsBodyId body = Entities.TryGet<PhysicsBodyLink>(platform)->Body;
+        return Schedule.Get<PhysicsStepSystem>()->GetSimulation().GetLinearVelocity(body).Magnitude();
+    }
     const SplineFollower& Of(EntityId platform) const { return *Entities.TryGet<SplineFollower>(platform); }
     Transform3f PoseOf(EntityId entity) const { return Entities.TryGet<LocalTransform>(entity)->Value; }
     void Run(int ticks)
@@ -95,6 +107,91 @@ TEST(SplineFollower, ItIsPutOnItsSplineAndNotMovedThere)
         ASSERT_LT((ride.Feet(rider) - Vec3d(0, 0, -4)).Magnitude(), 0.1f) << "tick " << tick;
     }
     EXPECT_EQ(ride.Support(rider).Surface, platform);
+}
+
+// Moved there in one tick, it would fling whatever it met on the way.
+TEST(SplineFollower, ItIsPlacedOnWhatItHasNotFollowedYetAndOnAnotherLap)
+{
+    TrackRide ride;
+    const EntityId track = ride.Track(kAhead);
+    const EntityId far = ride.Track(kAhead, false, Transform3f::Translation(Vec3d(40, 0, 0)));
+    const EntityId platform = ride.Follow(track, { .Distance = 2.0, .Moving = false });
+    const EntityId ship = ride.Platform(Transform3f::Translation(Vec3d(0, 30, 0)));
+    const EntityId child = ride.Follow(track, { .Distance = 2.0, .Moving = false });
+    ride.Entities.AddComponent<Parent>(child, Parent{ ship });
+    ride.Run(3);
+    const auto expectPlacedAt = [&](const Vec3d& place, auto&& change) {
+        const std::uint32_t before = ride.TimesPlaced(platform);
+        const std::uint32_t childBefore = ride.TimesPlaced(child);
+        change();
+        ride.Tick();
+        ExpectNear(ride.PoseOf(platform).Position, place);
+        EXPECT_LT(ride.SpeedOfBody(platform), 0.01f);
+        EXPECT_EQ(ride.TimesPlaced(platform), before + 1);
+        EXPECT_EQ(ride.TimesPlaced(child), childBefore + 1);
+        ride.Run(3);
+        EXPECT_EQ(ride.TimesPlaced(platform), before + 1) << "once";
+    };
+    const auto both = [&](auto&& change) {
+        for (const EntityId each : { platform, child })
+            change(*ride.Entities.TryGet<SplineFollower>(each));
+    };
+    expectPlacedAt(Vec3d(40, 0, -2), [&] { both([&](SplineFollower& each) { each.Spline.Entity = far; }); });
+    expectPlacedAt(Vec3d(40, 20, -2), [&] {
+        SetSpline(ride.Entities, far, std::vector<SplineKnot>{ { .Position = Vec3d(0, 20, 0) }, { .Position = Vec3d(0, 20, -9) } }, false);
+    });
+    expectPlacedAt(Vec3d(-7, 20, -2), [&] { ASSERT_EQ(PlaceEntity(ride.Entities, far, Vec3d(-7, 0, 0)), PlacementOutcome::Placed); });
+    expectPlacedAt(Vec3d(-7, 20, -0.02f), [&] {
+        both([](SplineFollower& each) {
+            each = { .Spline = each.Spline, .Speed = 1.2f, .Acceleration = 0.0f, .AtEnd = SplineEnd::StartAgain, .Distance = 9.0, .PutOn = each.PutOn };
+        });
+    });
+}
+
+TEST(SplineFollower, OneThatStandsAtTheEndWaitsThereToStartAgain)
+{
+    TrackRide ride;
+    const EntityId platform =
+        ride.Follow(ride.Track(kAhead), { .AtEnd = SplineEnd::StartAgain, .Distance = 50.0, .Moving = false });
+    ride.Run(10);
+    ExpectNear(ride.PoseOf(platform).Position, Vec3d(0, 0, -10));
+}
+
+TEST(SplineFollower, NumbersThatAreNoneCountAsNothing)
+{
+    const float infinite = std::numeric_limits<float>::infinity();
+    const float none = std::numeric_limits<float>::quiet_NaN();
+    TrackRide ride;
+    const EntityId round = ride.Track(std::vector<SplineKnot>{ {}, { .Position = Vec3d(0, 0, -5) }, { .Position = Vec3d(5, 0, -5) } }, true);
+    std::vector<EntityId> followers;
+    for (const float speed : { infinite, none, -3.0f })
+        for (const float acceleration : { 0.0f, infinite, none, -1.0f })
+            followers.push_back(ride.Follow(round, { .Speed = speed, .Acceleration = acceleration, .Distance = none }));
+    ride.Run(5);
+    for (const EntityId each : followers)
+        ExpectNear(ride.PoseOf(each).Position, Vec3d::Zero());
+}
+
+// A slowed character has its own seconds, and the platform the world's.
+TEST(SplineFollower, ItCarriesASlowedRiderUpAClimbThatTilts)
+{
+    TrackRide ride;
+    std::vector<SplineKnot> knots = kBend;
+    knots[1].Position.Y = 3.0f;
+    const EntityId track = ride.Track(knots, false, Transform3f::Translation(Vec3d(0, -0.25f, 0)));
+    const EntityId platform = ride.Follow(track, { .AtEnd = SplineEnd::Stop, .Facing = SplineFacing::Along, .Moving = false });
+    const EntityId rider = ride.Character(Vec3d(0.5f, 0.0f, 0.5f));
+    ride.Entities.AddComponent<ActorTimeLeases>(rider, ActorTimeLeases{});
+    ASSERT_TRUE(AcquireActorTimeLease(*ride.Entities.TryGet<ActorTimeLeases>(rider), LeaseOwner{ .Entity = rider },
+                                      kActorTimeOne / 2, 0));
+    ride.Run(120);
+    ASSERT_TRUE(ride.Entities.HasComponent<ActorTimeDilated>(rider));
+    ride.Entities.TryGet<SplineFollower>(platform)->Moving = true;
+    for (int tick = 0; tick < 700; ++tick)
+    {
+        ride.Tick();
+        ASSERT_EQ(ride.Support(rider).Surface, platform) << "tick " << tick;
+    }
 }
 
 TEST(SplineFollower, ItCarriesARiderRoundABendAndUpAndDown)
@@ -208,7 +305,7 @@ TEST(SplineFollower, WhatASaveKeepsGoesOnFromWhereItWasAtTheSpeedItHad)
     ASSERT_TRUE(serializer.LoadIntoWorld(read, loaded, ride.Entities, context));
     ride.Entities.TryGet<SplineFollower>(loaded)->Spline.Entity = track;
     EXPECT_EQ(ride.Of(loaded).Distance, ride.Of(kept).Distance);
-    ride.Entities.TryGet<SplineFollower>(kept)->PutOn = {};
+    ride.Entities.TryGet<SplineFollower>(kept)->PutOn = 0;
     ride.Run(30);
     ExpectNear(ride.PoseOf(loaded).Position, ride.PoseOf(kept).Position);
     EXPECT_GT(ride.Of(loaded).CurrentSpeed, 1.9f);

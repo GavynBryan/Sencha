@@ -2,7 +2,6 @@
 
 #include <core/metadata/EnumSchema.h>
 #include <ecs/ComponentAnnotations.h>
-#include <ecs/EntityId.h>
 #include <world/identity/PersistableRef.h>
 
 #include <array>
@@ -84,8 +83,8 @@ SplineFollower
     SENCHA_FIELD("current_speed") SENCHA_RUNTIME
     float CurrentSpeed = 0.0f;
 
-    // The spline it was last put on. Another, or none, and it is placed there and not moved there.
-    EntityId PutOn{};
+    // Which curve it was last put on (SplineStore::RevisionOf). On another it is placed and not moved there, and zero asks for that.
+    std::uint64_t PutOn = 0;
 };
 
 #if !defined(SENCHA_CODEGEN)

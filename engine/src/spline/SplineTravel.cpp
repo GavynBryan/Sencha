@@ -5,21 +5,23 @@
 
 namespace
 {
+// What is no number, or none to go by, counts as nothing.
+double AtLeastNothing(float value) { return std::isfinite(value) ? std::max(value, 0.0f) : 0.0; }
+
 double SpeedAfter(const SplineTravel& from, const SplinePace& pace, double seconds)
 {
-    const double wanted = std::max(pace.Speed, 0.0f);
-    if (pace.Acceleration <= 0.0f)
-        return wanted;
-    const double change = static_cast<double>(pace.Acceleration) * seconds;
-    return std::clamp(wanted, std::max(from.Speed - change, 0.0), from.Speed + change);
+    const double wanted = AtLeastNothing(pace.Speed);
+    const double had = AtLeastNothing(from.Speed);
+    const double change = AtLeastNothing(pace.Acceleration) * seconds;
+    return change > 0.0 ? std::clamp(wanted, std::max(had - change, 0.0), had + change) : wanted;
 }
 
 // The fastest it can go this tick and still brake in what is then left of `ahead`.
 double FastestThatStops(double ahead, const SplinePace& pace, double seconds)
 {
-    if (pace.Acceleration <= 0.0f)
+    const double braking = AtLeastNothing(pace.Acceleration);
+    if (braking == 0.0)
         return ahead / seconds;
-    const double braking = pace.Acceleration;
     return braking * (std::sqrt(seconds * seconds + 2.0 * ahead / braking) - seconds);
 }
 } // namespace

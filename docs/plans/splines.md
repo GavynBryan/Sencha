@@ -80,7 +80,7 @@ Each is useful by itself, and adds to the one before without opening it again.
 | 1 | `CubicSpline` | even speed, level, closed, rolled, straight up, no length and kilometres are tested |
 | 2 | The `Spline` component, its store and its scene form ([splines.md](../gameplay/splines.md)) | it survives a cook, a prefab, a save and a zone leaving |
 | 3 | Kyusu: draw, drag, roll, add and remove knots | every edit is undone, snaps to the grid and can be abandoned |
-| 4 | `SplineFollower`, and its pose sent to clients | a platform carries a rider round a bend, alone and in a session of two |
+| 4 | `SplineFollower`, and its pose sent to clients | a platform carries a rider round a bend, alone and in a session of two (the client's own player waits for PR #501) |
 | 5 | Stops with names, verbs, events and questions | a switch sends a lift to a floor and a graph hears it arrive |
 | 6 | Prefabs repeated along a spline in Kyusu | changing the curve lays them out again in one undo |
 | 7 | A follower that gives way: a dynamic body held to the track by a limited force | a crate under it stops it, and it goes on once the crate is gone |

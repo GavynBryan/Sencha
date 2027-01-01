@@ -12,3 +12,5 @@ inline void RegisterSplineComponents(ComponentRegistrar& registrar)
     registrar.AddAll<SplineComponents>();
     registrar.AddSerializer(MakeSplineSerializer());
 }
+
+void RegisterSplineRelocation(World& world);

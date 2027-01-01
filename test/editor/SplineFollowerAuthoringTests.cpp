@@ -110,6 +110,8 @@ TEST_F(SplineFollowerAuthoringTest, ASharpCornerMattersOnlyToOneThatFacesAlong)
     along.Facing = SplineFacing::Along;
     Scene().SetComponent(Platform, along);
     EXPECT_EQ(Problems(), Rules{ "sharp_corner" });
+    SetKnots({ {}, { .Position = Vec3d(0, 0, -10) }, { .Position = Vec3d(0, 0, -10), .RollDegrees = 20.0f }, { .Position = Vec3d(10, 0, -10) } });
+    EXPECT_EQ(Problems(), Rules{ "sharp_corner" }) << "two points in one place";
     SetKnots({ {},
                { .Position = Vec3d(0, 0, -10), .Arrive = Vec3d(-2, 0, 2), .Leave = Vec3d(2, 0, -2) },
                { .Position = Vec3d(10, 0, -10) } });
