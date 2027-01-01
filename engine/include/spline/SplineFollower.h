@@ -2,6 +2,7 @@
 
 #include <core/metadata/EnumSchema.h>
 #include <ecs/ComponentAnnotations.h>
+#include <spline/SplineStops.h>
 #include <world/identity/PersistableRef.h>
 
 #include <array>
@@ -77,11 +78,20 @@ SplineFollower
     bool Backwards = false;
 
     SENCHA_FIELD("moving")
-    SENCHA_TOOLTIP("Off, it brakes and stands still.")
+    SENCHA_TOOLTIP("Off, it brakes and stands still, until it is started or sent to a stop.")
     bool Moving = true;
 
+    // Below zero towards the first point.
     SENCHA_FIELD("current_speed") SENCHA_RUNTIME
     float CurrentSpeed = 0.0f;
+
+    // The stop it was sent to, where it then stays. Empty is none, and it goes its own way.
+    SENCHA_FIELD("going_to") SENCHA_RUNTIME
+    SplineStopName GoingTo{};
+
+    // Seconds, at the stop it stands at.
+    SENCHA_FIELD("wait_left") SENCHA_RUNTIME
+    float WaitLeft = 0.0f;
 
     // Which curve it was last put on (SplineStore::RevisionOf). On another it is placed and not moved there, and zero asks for that.
     std::uint64_t PutOn = 0;

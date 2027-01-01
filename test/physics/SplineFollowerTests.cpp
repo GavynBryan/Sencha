@@ -6,6 +6,8 @@
 #include <core/serialization/JsonArchive.h>
 #include <physics/PhysicsStepSystem.h>
 #include <physics/components/PhysicsBodyLink.h>
+#include <spline/SplineFollowVerbs.h>
+#include <spline/SplineStops.h>
 #include <time/ActorTimeLeases.h>
 #include <world/relocation/Relocation.h>
 #include <world/serialization/ComponentSerializer.h>
@@ -317,6 +319,8 @@ TEST(SplineFollower, WhatASaveKeepsGoesOnFromWhereItWasAtTheSpeedItHad)
     TrackRide ride;
     const EntityId track = ride.Track(kAhead);
     const EntityId kept = ride.Follow(track, { .Distance = 1.0 });
+    SetSplineStops(ride.Entities, track, std::vector<SplineStop>{ { .Key = "end", .Position = Vec3d(0, 0, -10) } });
+    EXPECT_TRUE(SplineFollowOperations(ride.Entities).GoToStop(kept, "end").Answer().Accepted());
     ride.Run(60);
     LoggingProvider logging;
     SceneSerializationContext context{ logging };
@@ -335,4 +339,96 @@ TEST(SplineFollower, WhatASaveKeepsGoesOnFromWhereItWasAtTheSpeedItHad)
     ride.Run(30);
     ExpectNear(ride.PoseOf(loaded).Position, ride.PoseOf(kept).Position);
     EXPECT_GT(ride.Of(loaded).CurrentSpeed, 1.9f);
+    EXPECT_EQ(ride.Of(loaded).GoingTo.View(), "end");
+}
+
+TEST(SplineFollower, ItWaitsAtItsStopsAndIsSentToOneWhereItStays)
+{
+    TrackRide ride;
+    const EntityId track = ride.Track(kAhead, false, Transform3f::Translation(Vec3d(0, -0.25f, 0)));
+    SetSplineStops(ride.Entities, track, std::vector<SplineStop>{ { .Key = "middle", .Position = Vec3d(2, 0, -5), .WaitSeconds = 1.0f },
+                                                                  { .Key = "near", .Position = Vec3d(0, 0, -2) } });
+    const EntityId platform = ride.Follow(track);
+    const EntityId rider = ride.Character(Vec3d::Zero());
+    SplineFollowOperations following(ride.Entities);
+    EXPECT_EQ(following.IsAtStop(platform, "middle"), false);
+    ride.Tick();
+    const std::uint32_t placed = ride.TimesPlaced(platform);
+    int waited = 0;
+    for (int tick = 0; tick < 60 * 6; ++tick)
+    {
+        ride.Tick();
+        waited += following.IsAtStop(platform, "middle") == true ? 1 : 0;
+    }
+    EXPECT_NEAR(waited, 60, 2);
+    EXPECT_GT(ride.Of(platform).Distance, 5.0);
+    EXPECT_EQ(ride.Support(rider).Surface, platform);
+
+    EXPECT_TRUE(following.GoToStop(platform, "near").Answer().Accepted());
+    ride.Run(60 * 8);
+    EXPECT_EQ(following.IsAtStop(platform, "near"), true) << "past the one it waits at, and it stays";
+    EXPECT_NEAR(*following.Distance(platform), 2.0, 1e-4);
+    EXPECT_FALSE(ride.Of(platform).Moving);
+    ExpectNear(ride.PoseOf(platform).Position, Vec3d(0, -0.25f, -2));
+    EXPECT_EQ(ride.Support(rider).Surface, platform);
+    EXPECT_EQ(ride.TimesPlaced(platform), placed) << "every metre of it was travelled";
+
+    EXPECT_TRUE(following.Start(platform, true).Answer().Accepted());
+    ride.Run(30);
+    EXPECT_LT(*following.Distance(platform), 2.0);
+    EXPECT_TRUE(following.Halt(platform).Answer().Accepted());
+    ride.Run(60);
+    const double halted = *following.Distance(platform);
+    ride.Run(60);
+    EXPECT_EQ(*following.Distance(platform), halted);
+}
+
+TEST(SplineFollower, WhereItCannotGoIsRefusedAndAStopTakenAwayOnTheWayHaltsIt)
+{
+    TrackRide ride;
+    const EntityId track = ride.Track(kAhead);
+    SetSplineStops(ride.Entities, track, std::vector<SplineStop>{ { .Key = "end", .Position = Vec3d(0, 0, -10) } });
+    const EntityId platform = ride.Follow(track, { .Moving = false });
+    SplineFollowOperations following(ride.Entities);
+    const auto refused = [](VerbAnswer answer, SplineFollowRefusal reason) {
+        return answer.Status == VerbAdmission::Refused && answer.Detail == static_cast<std::uint16_t>(reason);
+    };
+    EXPECT_TRUE(refused(following.GoToStop(platform, "attic").Answer(), SplineFollowRefusal::NoSuchStop));
+    EXPECT_TRUE(refused(following.GoToStop(track, "end").Answer(), SplineFollowRefusal::NoSpline));
+    EXPECT_FALSE(following.Distance(track).has_value());
+
+    EXPECT_TRUE(following.GoToStop(platform, "end").Answer().Accepted());
+    ride.Run(90);
+    ride.Entities.RemoveComponent<SplineStops>(track);
+    ride.Run(90);
+    EXPECT_EQ(ride.Of(platform).CurrentSpeed, 0.0f);
+    EXPECT_LT(ride.Of(platform).Distance, 5.0);
+    SetSplineStops(ride.Entities, track, std::vector<SplineStop>{ { .Key = "end", .Position = Vec3d(0, 0, -3) } });
+    ride.Run(600);
+    EXPECT_NEAR(ride.Of(platform).Distance, 3.0, 1e-4) << "once it is there again, wherever it now is";
+}
+
+// A curve three times as long one way as the other, with a corner between: what is left to brake on changes at once there.
+TEST(SplineFollower, OnAnUnevenlyScaledSplineItBrakesForAStopJustPastACorner)
+{
+    for (const double past : { 0.3, 0.4, 1.5 })
+        for (const float speed : { 2.0f, 4.0f })
+        {
+            SCOPED_TRACE(testing::Message() << past << " m past at " << speed);
+            TrackRide ride;
+            const std::vector<SplineKnot> bent{ {}, { .Position = Vec3d(0, 0, -10) }, { .Position = Vec3d(10, 0, -10) } };
+            const EntityId track = ride.Track(bent, true, Transform3f(Vec3d::Zero(), Quatf::Identity(), Vec3d(1, 1, 3)));
+            SetSplineStops(ride.Entities, track, std::vector<SplineStop>{ { .Key = "here", .Position = Vec3d(static_cast<float>(past), 0, -10) } });
+            const EntityId platform = ride.Follow(track, { .Speed = speed, .Moving = false });
+            SplineFollowOperations following(ride.Entities);
+            EXPECT_TRUE(following.GoToStop(platform, "here").Answer().Accepted());
+            float before = 0.0f;
+            for (int tick = 0; tick < 60 * 40; ++tick)
+            {
+                ride.Tick();
+                ASSERT_LE(std::abs(ride.Of(platform).CurrentSpeed - before), 3.0f / 60.0f * 2.0f + 1e-3f) << "tick " << tick;
+                before = ride.Of(platform).CurrentSpeed;
+            }
+            EXPECT_EQ(following.IsAtStop(platform, "here"), true);
+        }
 }

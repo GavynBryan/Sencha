@@ -55,6 +55,11 @@
 #include <physics/components/PhysicsBodyLink.h>
 #include <physics/components/PhysicsJoint.h>
 #include <physics/components/SensorFilter.h>
+#include <spline/Spline.h>
+#include <spline/SplineArrivedEvent.h>
+#include <spline/SplineFollowSystem.h>
+#include <spline/SplineFollowVerbs.h>
+#include <spline/SplineStops.h>
 #include <world/relocation/Relocation.h>
 #include <runtime/RuntimeFrameLoop.h>
 #include <time/SimClock.h>
@@ -1816,6 +1821,61 @@ TEST_F(ResponsesFixture, AJointThatBreaksTellsItsOwnResponsesOnceAndNamesItsEnds
     ASSERT_EQ(Calls.size(), 1u);
     EXPECT_EQ(Calls[0].Target, crate);
     EXPECT_EQ(Calls[0].Producer, joint);
+}
+
+// What named stops are for: a switch sends a lift to a floor, and what waits for it hears it arrive.
+TEST_F(ResponsesFixture, ASwitchSendsALiftToAFloorAndItsArrivalIsAnswered)
+{
+    {
+        VerbRegistrationScope verbs(*Verbs, "splines");
+        AuthoredQueryRegistrationScope queries(*FindAuthoredQueryRegistry(WorldState), "splines");
+        AuthoredEventRegistrationScope events(*FindAuthoredEventRegistry(WorldState), "splines");
+        DeclareAuthoredApi<SplineFollowOperations>(&verbs, &queries);
+        DeclareAuthoredEvent<SplineArrived>(events);
+        ASSERT_TRUE(CommitTogether(verbs, queries, events));
+    }
+    WorldState.RegisterComponent<Spline>();
+    WorldState.RegisterComponent<SplineStops>();
+    WorldState.RegisterComponent<SplineFollower>();
+    SplineFollowOperations following(WorldState);
+    AuthoredApiBindings bound = BindAuthoredApi(Dispatcher.get(), Queries.get(), following);
+
+    const EntityId lift = Place(Bindings({ Binding("called", kAuthoredEventName<SensorEntered>, R"({"commands": [
+            {"verb": "spline.go_to_stop", "arguments": {"follower": {"port": "self"}, "stop": {"const": "top"}}}]})"),
+                                           Binding("there", "spline.arrived", R"({
+            "conditions": [{"query": "spline.is_at_stop", "arguments": {"follower": {"port": "self"}, "stop": {"const": "top"}}, "expect": true}],
+            "commands": [{"verb": "test.record", "arguments": {"target": {"port": "spline"}}}]})") }));
+    const EntityId shaft = WorldState.CreateEntity();
+    for (const EntityId entity : { lift, shaft })
+    {
+        WorldState.AddComponent<LocalTransform>(entity, {});
+        WorldState.AddComponent<WorldTransform>(entity, {});
+    }
+    SetSpline(WorldState, shaft, std::vector<SplineKnot>{ {}, { .Position = Vec3d(0, 8, 0) } }, false);
+    SetSplineStops(WorldState, shaft, std::vector<SplineStop>{ { .Key = "bottom" }, { .Key = "top", .Position = Vec3d(0, 6, 0) } });
+    WorldState.AddComponent<SplineFollower>(lift, SplineFollower{ .Spline = { shaft, {} }, .Moving = false });
+
+    SplineFollowSystem follows(Events.get());
+    const auto run = [&](int ticks) {
+        for (int tick = 0; tick < ticks; ++tick)
+        {
+            FixedLogicContext fixed{ .Config = Config, .Runtime = Runtime, .Time = { .DeltaSeconds = 0.1, .TickIndex = TickIndex },
+                                     .Entities = WorldState, .Partitions = Logic };
+            follows.FixedLogic(fixed);
+            Tick();
+        }
+    };
+    run(20);
+    EXPECT_EQ(WorldState.TryGet<SplineFollower>(lift)->Distance, 0.0) << "nobody called it";
+    Sample({ { lift, WorldState.CreateEntity() } });
+    Tick();
+    run(20);
+    EXPECT_TRUE(Calls.empty()) << "still on its way";
+    run(60);
+    ASSERT_EQ(Calls.size(), 1u);
+    EXPECT_EQ(Calls[0].Target, shaft);
+    EXPECT_NEAR(WorldState.TryGet<LocalTransform>(lift)->Value.Position.Y, 6.0f, 1e-3f);
+    bound.Reset();
 }
 
 TEST_F(ResponsesFixture, AJointTheStepBreaksTellsItsResponsesOnce)

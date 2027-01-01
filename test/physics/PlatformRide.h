@@ -22,6 +22,7 @@
 #include <spline/SplineFollowSystem.h>
 #include <spline/SplineFollower.h>
 #include <spline/SplineRegistration.h>
+#include <spline/SplineStops.h>
 #include <world/relocation/RelocationSerial.h>
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
@@ -50,6 +51,7 @@ struct PlatformRide
         Entities.RegisterComponent<RelocationSerial>();
         RegisterPhysicsComponents(Entities);
         Entities.RegisterComponent<Spline>();
+        Entities.RegisterComponent<SplineStops>();
         Entities.RegisterComponent<SplineFollower>();
         RegisterSplineRelocation(Entities);
         RegisterMovement(Entities);

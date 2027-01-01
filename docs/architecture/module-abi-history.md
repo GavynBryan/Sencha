@@ -5253,6 +5253,15 @@ climbed and tilted fell off.
 
 A scene can hold a "SplineFollower". No existing save, wire, scene or cooked form changes.
 
+## v309
+
+**Followers stop at named places.** The `SplineStops` component (`spline/SplineStops.h`, "sencha.spline_stops") is new, with the verbs
+`spline.go_to_stop`, `spline.start` and `spline.halt`, the event `spline.arrived` and the queries `spline.is_at_stop` and
+`spline.distance`. `CubicSpline` answers `DistanceNearest` and `LeastScaledBy`, and `SplineStore`
+`LeastScaledBy`. `SplineTravel::Speed` is signed in place of `Backwards`, and `SplinePace` has `Braking`.
+
+A scene can hold "SplineStops". No existing save, wire, scene or cooked form changes.
+
 ## v310
 
 **What an ability's values are is said in one place.** `abilities/AbilityValueShape.h` is new: `AbilityPortShape` and
