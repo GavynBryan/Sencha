@@ -3,7 +3,10 @@
 // carries it there, the innermost target taking the drop.
 
 #include "AbilityPhaseStrip.h"
+#include "actions/ActionContext.h"
 #include "authoring/AbilityStrip.h"
+#include "prompts/PromptQueue.h"
+#include "shell/PromptDialog.h"
 #include "vocabulary/AuthoringNames.h"
 
 #include <assets/runtime/RuntimeAssets.h>
@@ -129,4 +132,28 @@ TEST(AbilityPhaseStrip, AnOpDraggedOntoAnotherIsCarriedThere)
     ASSERT_NE(drop, asked.end());
     EXPECT_EQ(drop->Key, "o_a") << "the innermost target is told first";
     EXPECT_TRUE(Asked(asked, AbilityStripAsk::Put, {}));
+}
+
+TEST(AbilityPhaseStrip, WhatTheWindowShowsOverItStillHearsTheMouse)
+{
+    Harness strip;
+    strip.Strip->SetVisible(false);
+    PromptQueue prompts;
+    ActionContextStack actions;
+    PromptDialog dialog(*strip.Ui, strip.Surface, prompts, actions);
+    PromptQueue::Asker asker = prompts.MakeAsker();
+    std::string answered;
+    asker.Ask({ .Title = "Save?", .Message = "It has changes.", .Choices = { { "save", "Save" } },
+                .Answer = [&](std::string_view key, std::string_view) { answered = key; } });
+    dialog.Update();
+    strip.Strip->SetVisible(true);
+    strip.Frame();
+    strip.Frame();
+
+    const UiElementBox choices =
+        strip.Ui->MeasureElement(dialog.CurrentScreen(), "choices", UiBoxArea::Content).value_or(UiElementBox{});
+    ASSERT_GT(choices.Width, 0.0f) << "the question was laid out";
+    strip.Click(choices.X + choices.Width - 12.0f, choices.Y + choices.Height * 0.5f);
+    dialog.Update();
+    EXPECT_EQ(answered, "save") << "the strip's empty middle took the click";
 }

@@ -30,6 +30,7 @@ public:
     // Per frame: act on an answer, then show whatever is in front now.
     void Update();
     [[nodiscard]] bool IsShowing() const { return Screen.IsOpen(); }
+    [[nodiscard]] UiScreenHandle CurrentScreen() const { return Screen.Handle(); }
 
 private:
     void Show();
