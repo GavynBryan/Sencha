@@ -119,6 +119,13 @@ TransformMode ManipulatorSession::EffectiveMode() const
     return ActiveMode;
 }
 
+bool ManipulatorSession::OffersComponentHandles() const
+{
+    const ToolGizmo gizmo = Gizmo();
+    return gizmo == ToolGizmo::ComponentHandles
+        || (gizmo == ToolGizmo::Transform && EffectiveMode() == TransformMode::Resize);
+}
+
 bool ManipulatorSession::IsOffered(const IManipulator& manipulator, const ManipulatorContext& context,
                                    const EditorViewport& viewport) const
 {
@@ -156,7 +163,7 @@ InputConsumed ManipulatorSession::OnPointerDown(ToolContext& ctx, EditorViewport
     return InputConsumed::No;
 }
 
-void ManipulatorSession::UpdateHover(const EditorViewport& viewport, Vec2d pos)
+bool ManipulatorSession::UpdateHover(const EditorViewport& viewport, Vec2d pos)
 {
     ClearHover();
 
@@ -174,9 +181,10 @@ void ManipulatorSession::UpdateHover(const EditorViewport& viewport, Vec2d pos)
             HoverViewport = viewport.Id;
             HoverIndex = static_cast<int>(i);
             HoverPart = part;
-            break;
+            return true;
         }
     }
+    return false;
 }
 
 void ManipulatorSession::ClearHover()

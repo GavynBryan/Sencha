@@ -33,11 +33,12 @@ public:
     void OnCancel(ToolContext& context) override;
 
 private:
-    void DragTo(const ToolContext& context, const EditorViewport& viewport, const PointerEvent& pointer);
+    void DragTo(const ToolContext& context, const EditorViewport& viewport, Vec2d pixel);
 
     PointEditTarget Target;
     std::unique_ptr<IValueEditTransaction<DraggedPoint>> Edit;
     GestureRecognizer Gesture;
+    ModifierFlags Held; // as the last move had them
     PointSlide Slide = PointSlide::AcrossGrid;
     Vec3d From; // where this slide began
     DraggedPoint Shown;

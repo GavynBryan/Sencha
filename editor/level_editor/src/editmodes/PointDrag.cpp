@@ -49,20 +49,21 @@ PointDrag::PointDrag(PointEditTarget target, std::unique_ptr<IValueEditTransacti
 void PointDrag::OnPointerMove(ToolContext& context, EditorViewport& viewport, const PointerEvent& pointer)
 {
     (void)Gesture.Move(pointer);
+    Held = pointer.Modifiers;
     if (Gesture.IsDragging())
-        DragTo(context, viewport, pointer);
+        DragTo(context, viewport, pointer.Position);
 }
 
-void PointDrag::DragTo(const ToolContext& context, const EditorViewport& viewport, const PointerEvent& pointer)
+void PointDrag::DragTo(const ToolContext& context, const EditorViewport& viewport, Vec2d pixel)
 {
-    const PointSlide slide = pointer.Modifiers.Shift ? PointSlide::OffGrid : PointSlide::AcrossGrid;
+    const PointSlide slide = Held.Shift ? PointSlide::OffGrid : PointSlide::AcrossGrid;
     if (slide != Slide)
         From = Shown.Place;
     Slide = slide;
-    std::optional<Vec3d> place = ElementSnapPoint(context, viewport, pointer.Position);
+    std::optional<Vec3d> place = ElementSnapPoint(context, viewport, pixel);
     if (!place)
-        place = SlidePoint(From, viewport.Projection().RayThroughPixel(pointer.Position), viewport.GetGrid(context.Grid), slide);
-    Shown = { .Place = place.value_or(Shown.Place), .Alone = pointer.Modifiers.Alt };
+        place = SlidePoint(From, viewport.Projection().RayThroughPixel(pixel), viewport.GetGrid(context.Grid), slide);
+    Shown = { .Place = place.value_or(Shown.Place), .Alone = Held.Alt };
     Edit->Preview(Shown);
 }
 
@@ -70,7 +71,8 @@ void PointDrag::OnPointerUp(ToolContext& context, EditorViewport& viewport, cons
 {
     if (Gesture.IsDragging())
     {
-        DragTo(context, viewport, pointer);
+        // A key let go just before the button changes nothing that was seen.
+        DragTo(context, viewport, pointer.Position);
         Edit->Commit(Shown);
         return;
     }

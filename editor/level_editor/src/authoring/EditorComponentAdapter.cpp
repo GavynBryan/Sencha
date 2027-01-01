@@ -26,11 +26,10 @@ std::optional<EntityId> LineUnder(std::span<const EditorPickLine> lines, const P
     float nearest = EditorTheme::LinePickPixels * EditorTheme::LinePickPixels;
     for (const EditorPickLine& line : lines)
     {
-        const std::optional<ProjectedPoint> from = view.WorldToPixel(line.From);
-        const std::optional<ProjectedPoint> to = view.WorldToPixel(line.To);
-        if (!from || !to || scene.IsEntityEffectivelyLocked(line.Entity))
+        const std::optional<ProjectedSegment> seen = view.SegmentToPixels(line.From, line.To);
+        if (!seen || scene.IsEntityEffectivelyLocked(line.Entity))
             continue;
-        if (const float away = SqrDistanceToSegment(point, from->Pixel, to->Pixel); away <= nearest)
+        if (const float away = SqrDistanceToSegment(point, seen->From.Pixel, seen->To.Pixel); away <= nearest)
         {
             nearest = away;
             under = line.Entity;
@@ -230,6 +229,9 @@ void EditorAffordanceService::Build(ViewportAffordanceOutput& output) const
             }
         }
     }
+
+    if (selected.IsEntity() && scene.IsEntityEffectivelyLocked(selected.Entity))
+        output.DropEditTargets();
 
     std::vector<const IComponentSerializer*> drawn;
     for (const EditorComponentAdapterRegistry::Entry& entry : entries)

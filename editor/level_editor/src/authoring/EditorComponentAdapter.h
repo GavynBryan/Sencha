@@ -107,6 +107,12 @@ struct ViewportAffordanceOutput
     std::vector<EditorPickLine> PickLines;
 
     [[nodiscard]] bool HasEditTargets() const { return !Aabbs.empty() || !Rectangles.empty() || !Points.empty(); }
+    void DropEditTargets()
+    {
+        Aabbs.clear();
+        Rectangles.clear();
+        Points.clear();
+    }
 };
 
 struct EditorComponentContext
@@ -120,6 +126,8 @@ struct EditorComponentContext
     bool Selected = false;
     // The selected entity's field whose knob the pointer is on or drags, else empty.
     std::string_view PointedField{};
+    // Whether its points can be dragged now: in Resize, and with a tool that draws it.
+    bool PointsInReach = false;
 };
 
 // What an edit of a shared inspector row makes of every holder at once.

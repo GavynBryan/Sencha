@@ -249,6 +249,96 @@ TEST_F(SplineDrawingTest, OneThroughAPortalIsWarnedOfAndOneBesideItIsNot)
     EXPECT_EQ(warned(), 0);
 }
 
+TEST_F(SplineDrawingTest, KeysDoNothingToASplineWhileItsPointIsHeld)
+{
+    DrawCorner();
+    const EntityId spline = Selected();
+    DragHeld(Vec3d(4, 0, 4), Vec3d(7, 0, 4));
+    Key(SDLK_BACKSPACE);
+    Key(SDLK_RETURN);
+    EXPECT_EQ(Selected(), spline);
+    EXPECT_EQ(Drawn().Knots.size(), 3u);
+    Release(Vec3d(7, 0, 4));
+    ExpectPoint(2, Vec3d(7, 0, 4));
+    Commands.Undo();
+    ExpectPoint(2, Vec3d(4, 0, 4));
+    Commands.Undo();
+    EXPECT_EQ(Drawn().Knots.size(), 2u);
+}
+
+TEST_F(SplineDrawingTest, AnUndoBetweenThePressAndTheFirstMoveEndsTheDrag)
+{
+    DrawCorner();
+    Move(Vec3d(4, 0, 4));
+    Press(Vec3d(4, 0, 4));
+    Commands.Undo();
+    Move(Vec3d(7, 0, 4));
+    Release(Vec3d(7, 0, 4));
+    ExpectPoint(2, Vec3d(4, 0, 4));
+}
+
+TEST_F(SplineDrawingTest, OneDeletedWhileItsPointIsHeldComesBackAsItWas)
+{
+    DrawCorner();
+    DragHeld(Vec3d(4, 0, 4), Vec3d(7, 0, 4));
+    (void)Workspace.DeleteSelection();
+    Release(Vec3d(7, 0, 4));
+    Commands.Undo();
+    const EntityId back = Scene().GetAllEntities().back();
+    const std::optional<SplineForm> form = SplineFormOf(Scene().GetRegistry().Components, back);
+    ASSERT_TRUE(form.has_value());
+    EXPECT_LE((Scene().TryGetWorldTransform(back)->TransformPoint(form->Knots[2].Position) - Vec3d(4, 0, 4)).Magnitude(), kNear);
+}
+
+TEST_F(SplineDrawingTest, ALockedOneIsNotEdited)
+{
+    DrawCorner();
+    const EntityId spline = Selected();
+    Scene().SetEntityLocked(spline, true);
+    const SplineForm before = Drawn();
+    ModifierFlags ctrl;
+    ctrl.Ctrl = true;
+    Drag(Vec3d(4, 0, 4), Vec3d(7, 0, 4));
+    Click(Vec3d(4, 0, 0), ctrl);
+    Key(SDLK_BACKSPACE);
+    EXPECT_EQ(*SplineFormOf(Scene().GetRegistry().Components, spline), before);
+}
+
+TEST_F(SplineDrawingTest, OneWithASinglePointIsPickedByItsIcon)
+{
+    Click(Vec3d(2, 0, 2));
+    const EntityId spline = Selected();
+    Key(SDLK_RETURN);
+    Take("select");
+    Click(Vec3d(2, 0, 2));
+    EXPECT_EQ(Selected(), spline);
+}
+
+TEST_F(SplineDrawingTest, OnAHandleNoNewPointIsShown)
+{
+    Click(Vec3d(0, 0, 0));
+    Click(Vec3d(6, 0, 0));
+    Move(Vec3d(3, 0, 0));
+    EXPECT_FALSE(Workspace.Interaction.Overlay.PointHandles.empty());
+    Move(Vec3d(2, 0, 0));
+    EXPECT_TRUE(Workspace.Interaction.Overlay.PointHandles.empty()) << "a press takes the handle, a third of the way along";
+}
+
+TEST_F(SplineDrawingTest, AScaleThatFlattensItIsDrawn)
+{
+    DrawCorner();
+    for (const Vec3d& scale : { Vec3d(0, 1, 1), Vec3d(1, 0, 1), Vec3d(1, 1, 0), Vec3d::Zero() })
+    {
+        Scene().SetTransform(Selected(), Transform3f(Vec3d::Zero(), Quatf::Identity(), scale));
+        Scene().RefreshDerivedTransforms();
+        ViewportAffordanceOutput output;
+        Workspace.Affordances->Build(output);
+        EXPECT_TRUE(std::ranges::all_of(output.Lines, [](const auto& line) {
+            return std::isfinite(line.A.SqrMagnitude()) && std::isfinite(line.B.SqrMagnitude());
+        }));
+    }
+}
+
 TEST(PointSlide, GoesOverTheGridAtItsOwnHeightOrStraightOffIt)
 {
     const GridPlane floor{ .Origin = Vec3d(0, 0.25f, 0), .Spacing = 1.0f };

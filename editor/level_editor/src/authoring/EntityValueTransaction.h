@@ -12,7 +12,7 @@
 #include <utility>
 
 // A drag of one entity's handles. Each dragged Value makes a State of the entity out of the one the drag began with;
-// letting go writes that as one command. Cancelling, or an undo while the drag shows, writes back the first.
+// letting go writes that as one command. Cancelling, or an undo while it is held, writes back the first.
 template <typename Value, std::equality_comparable State>
 class EntityValueTransaction final : public IValueEditTransaction<Value>
 {
@@ -29,6 +29,7 @@ public:
         , Edited(context.Scene, context.Entity)
         , Write(write)
     {
+        Hold();
     }
     ~EntityValueTransaction() override { Cancel(); }
     EntityValueTransaction(const EntityValueTransaction&) = delete;
@@ -38,8 +39,8 @@ public:
     {
         if (Now == Phase::Undone)
             return;
-        if (Now == Phase::Unshown)
-            Commands.OpenPendingEdit([this] { PutBack(Phase::Undone); });
+        if (Now == Phase::LetGo)
+            Hold();
         Now = Phase::Shown;
         Show(StateFrom(Before, dragged));
     }
@@ -56,19 +57,27 @@ public:
 
     void Cancel() override
     {
-        if (Now != Phase::Shown)
+        if (Now != Phase::Held && Now != Phase::Shown)
             return;
         Commands.ClosePendingEdit();
-        PutBack(Phase::Unshown);
+        PutBack(Phase::LetGo);
     }
 
 private:
     enum class Phase : std::uint8_t
     {
-        Unshown,
+        Held, // nothing shown yet
         Shown,
+        LetGo,
         Undone,
     };
+
+    // From the press on, an undo ends the drag and not what came before it.
+    void Hold()
+    {
+        Commands.OpenPendingEdit([this] { PutBack(Phase::Undone); });
+        Now = Phase::Held;
+    }
 
     void Show(const State& state)
     {
@@ -76,10 +85,10 @@ private:
             Write(Scene, entity, state);
     }
 
-    void PutBack(Phase now)
+    void PutBack(Phase next)
     {
-        Show(Before);
-        Now = now;
+        if (std::exchange(Now, next) == Phase::Shown)
+            Show(Before);
     }
 
     CommandStack& Commands;
@@ -89,5 +98,5 @@ private:
     EditorScene& Scene;
     EntityByIdentity Edited;
     WriteFn Write;
-    Phase Now = Phase::Unshown;
+    Phase Now = Phase::Held;
 };

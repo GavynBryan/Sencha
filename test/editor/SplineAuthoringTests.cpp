@@ -103,3 +103,12 @@ TEST(SplineAuthoring, APointPutOnAStraightStretchHasNoHandles)
         EXPECT_TRUE(knot.Arrive == Vec3d::Zero() && knot.Leave == Vec3d::Zero());
     ExpectNear(split.Knots[1].Position, Vec3d(3, 0, 0));
 }
+
+TEST(SplineAuthoring, APointWhereAClosedOneJoinsRollsTheShorterWayToo)
+{
+    SplineForm spline{ .Knots = { {}, { .Position = Vec3d(4, 0, 0) }, { .Position = Vec3d(4, 0, 4), .RollDegrees = 350.0f } },
+                       .Closed = true };
+    spline = WithPointWithin(std::move(spline), 2, 0.5f);
+    ASSERT_EQ(spline.Knots.size(), 4u);
+    EXPECT_FLOAT_EQ(spline.Knots[3].RollDegrees, 355.0f);
+}

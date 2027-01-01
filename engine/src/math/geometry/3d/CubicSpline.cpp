@@ -166,12 +166,16 @@ CubicSpline::CubicSpline(std::span<const SplineKnot> knots, bool closed)
             break;
         const SplineKnot& from = knots[knot];
         const SplineKnot& to = knots[isLast ? 0 : knot + 1];
-        const float roll = to.RollDegrees - from.RollDegrees;
         if (const CubicBezier curve = SplineStretch(from, to); HasLength(curve))
             AddStretch(curve, ToRadians(from.RollDegrees),
-                       ToRadians(from.RollDegrees + (isLast ? std::remainder(roll, 360.0f) : roll)));
+                       ToRadians(SplineRollAtEnd(from, to, isLast)));
     }
     CarryUps();
+}
+
+float SplineRollAtEnd(const SplineKnot& from, const SplineKnot& to, bool joins)
+{
+    return joins ? from.RollDegrees + std::remainder(to.RollDegrees - from.RollDegrees, 360.0f) : to.RollDegrees;
 }
 
 double CubicSpline::DistanceOfKnot(std::size_t knot) const

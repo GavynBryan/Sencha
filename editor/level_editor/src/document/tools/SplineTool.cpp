@@ -43,30 +43,32 @@ std::optional<PlaceOnSpline> PlaceUnderPointer(const SplineForm& spline, const T
     for (std::size_t stretch = 0; stretch < SplineStretchCount(spline); ++stretch)
     {
         const auto places = SplineStretchLines(SplineStretchAt(spline, stretch));
-        std::optional<ProjectedPoint> from = view.WorldToPixel(toWorld.TransformPoint(places.front()));
         for (std::size_t i = 1; i < places.size(); ++i)
         {
-            const std::optional<ProjectedPoint> to = view.WorldToPixel(toWorld.TransformPoint(places[i]));
-            if (from && to)
-                if (const float away = SqrDistanceToSegment(pixel, from->Pixel, to->Pixel); away < nearest)
-                {
-                    nearest = away;
-                    const float within = SegmentClosestT(pixel, from->Pixel, to->Pixel);
-                    under = { stretch, (static_cast<float>(i - 1) + within) / static_cast<float>(kLinesPerStretch) };
-                }
-            from = to;
+            const std::optional<ProjectedSegment> seen =
+                view.SegmentToPixels(toWorld.TransformPoint(places[i - 1]), toWorld.TransformPoint(places[i]));
+            if (!seen)
+                continue;
+            if (const float away = SqrDistanceToSegment(pixel, seen->From.Pixel, seen->To.Pixel); away < nearest)
+            {
+                nearest = away;
+                const float within = seen->ShareAt(SegmentClosestT(pixel, seen->From.Pixel, seen->To.Pixel));
+                under = { stretch, (static_cast<float>(i - 1) + within) / static_cast<float>(kLinesPerStretch) };
+            }
         }
     }
     return under;
 }
 
-// The selected entity, when it is one with a spline.
+// The selected entity, when it is one with a spline that can be edited.
 EntityId SelectedSpline(const ToolContext& ctx)
 {
     const SelectableRef selected = ctx.Selection.GetPrimarySelection();
     const ::Registry& registry = ctx.Scene.GetRegistry();
     const bool holds = selected.IsEntity() && selected.Registry == registry.Id
-                    && SplineFormOf(registry.Components, selected.Entity).has_value();
+                    && SplineFormOf(registry.Components, selected.Entity).has_value()
+                    && ctx.Scene.IsEntityEffectivelyVisible(selected.Entity)
+                    && !ctx.Scene.IsEntityEffectivelyLocked(selected.Entity);
     return holds ? selected.Entity : EntityId{};
 }
 
@@ -182,7 +184,8 @@ InputConsumed SplineTool::OnDoubleClick(ToolContext& ctx, EditorViewport& viewpo
 InputConsumed SplineTool::OnKeyDown(ToolContext& ctx, const KeyDownEvent& event)
 {
     const EntityId entity = SelectedSpline(ctx);
-    if (!entity.IsValid())
+    // A drag holds the spline as it was when it began, so nothing else may change it until that ends.
+    if (!entity.IsValid() || ctx.Commands.HasPendingEdit())
         return InputConsumed::No;
     if (event.Key == SDLK_RETURN)
     {

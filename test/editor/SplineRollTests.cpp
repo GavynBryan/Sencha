@@ -3,8 +3,10 @@
 #include "ObjectHandlesFixture.h"
 
 #include "document/SplineAuthoring.h"
+#include "editmodes/ManipulatorSession.h"
 
 #include <math/Angle.h>
+#include <spline/Spline.h>
 
 #include <cmath>
 
@@ -68,5 +70,30 @@ TEST_F(SplineRollTest, EscapePutsTheRollBack)
 TEST_F(SplineRollTest, SeenFromTheSideThereIsNoKnob)
 {
     See(ViewportOrientation::Top);
+    EXPECT_TRUE(Shown().Knobs.empty());
+}
+
+TEST_F(SplineRollTest, MirroredOrStretchedItTurnsAsTheCurveIsDrawn)
+{
+    WriteSplineForm(Scene(), Track, { .Knots = { { .RollDegrees = 40.0f }, { .Position = Vec3d(0, 0, -5) } } });
+    for (const Vec3d& scale : { Vec3d(1, 1, -1), Vec3d(-1, 1, 1), Vec3d(1, -1, 1), Vec3d(3, 3, 1) })
+    {
+        const Transform3f pose(Vec3d::Zero(), Quatf::Identity(), scale);
+        Scene().SetTransform(Track, pose);
+        Scene().RefreshDerivedTransforms();
+        const Vec3d up = pose.TransformVector(SplineCurveOf(Scene().GetRegistry().Components, Track)->At(0.0).Up).Normalized();
+        const HandleMarks marks = Shown();
+        ASSERT_EQ(marks.Knobs.size(), 2u);
+        EXPECT_GT(marks.Knobs[0].World.Normalized().Dot(up), 0.999f) << scale.X << ", " << scale.Y << ", " << scale.Z;
+    }
+}
+
+TEST_F(SplineRollTest, NoKnobStandsInTheWayOfTheMoveArrowsOrOnALockedOne)
+{
+    Workspace.Interaction.Manipulators->SetTransformMode(TransformMode::Move);
+    EXPECT_TRUE(Shown().Knobs.empty());
+    Workspace.Interaction.Manipulators->SetTransformMode(TransformMode::Resize);
+    EXPECT_EQ(Shown().Knobs.size(), 2u);
+    Scene().SetEntityLocked(Track, true);
     EXPECT_TRUE(Shown().Knobs.empty());
 }

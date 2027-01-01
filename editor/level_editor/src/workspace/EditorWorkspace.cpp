@@ -163,6 +163,15 @@ void EditorWorkspace::CancelOpenEdits()
         pending->Cancel();
 }
 
+// What is then deleted comes back as it was before the drag, and not as the drag showed it.
+void EditorWorkspace::CancelPreviews()
+{
+    if (Interaction.Interactions.IsActive())
+        Interaction.CancelGestures();
+    for (const std::shared_ptr<const PendingEditHooks>& pending : LivePendingEdits())
+        pending->Cancel();
+}
+
 void EditorWorkspace::CancelDocumentTransactions()
 {
     CancelOpenEdits();
@@ -698,6 +707,7 @@ void EditorWorkspace::PasteFaceProjectionToSelection()
 
 EditorWorkspace::Deletion EditorWorkspace::DeleteSelection()
 {
+    CancelPreviews();
     const SelectionSnapshot selection = Selection.GetSnapshot();
     std::vector<EntityId> entities;
     for (const SelectableRef& ref : selection.Items)

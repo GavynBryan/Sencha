@@ -47,7 +47,8 @@ public:
     // hit-testing the live mouse there compares mismatched spaces and never
     // hits. ClearHover drops the highlight when the cursor leaves the
     // viewports or a drag owns the pointer.
-    void UpdateHover(const EditorViewport& viewport, Vec2d pos);
+    // True when a part of it is.
+    bool UpdateHover(const EditorViewport& viewport, Vec2d pos);
     void ClearHover();
 
     // Visuals for every applicable manipulator (drawn by the overlay renderer).
@@ -63,6 +64,8 @@ public:
     // falls back to Move (there is always a working gizmo) without discarding the
     // user's chosen mode. UI highlights this, not ActiveMode.
     [[nodiscard]] TransformMode EffectiveMode() const;
+    // Whether the points and sides a component offers can be dragged now.
+    [[nodiscard]] bool OffersComponentHandles() const;
 
     // Called when the element kind changes: restores the gizmo last used in the
     // entered context (object vs element), so leaving Face mode does not carry the

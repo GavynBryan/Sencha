@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -35,6 +36,7 @@ constexpr float kPointPixels = 8.0f;
 constexpr float kHandlePixels = 5.0f;
 constexpr float kRollReachDp = 44.0f;
 constexpr double kArrowLength = 0.5; // metres
+constexpr float kFlat = 1e-4f; // how much of a metre a scale leaves
 
 PropertyNode PointRow(const SplineKnot& knot, std::size_t index, std::size_t count)
 {
@@ -98,24 +100,35 @@ SplineForm KeptWithinReach(const SplineForm& before, SplineForm after)
     return IsWithinReach(after) ? std::move(after) : before;
 }
 
+SplineForm HeldBy(const EditorComponentContext& context)
+{
+    return *SplineFormOf(context.Scene.GetRegistry().Components, context.Entity);
+}
+
+// These are built several times a frame for each point, so they read the spline only once it is edited.
 PointEditTarget GripTarget(const EditorComponentContext& context, const SplineForm& spline, const SplineGrip& grip)
 {
     PointEditTarget target{ .World = context.Transform.TransformPoint(SplineGripPlace(spline, grip)),
                             .Pixels = grip.Part == SplineGripPart::Point ? kPointPixels : kHandlePixels,
-                            .BeginEdit = [context, spline, grip] {
+                            .BeginEdit = [context, grip] {
                                 const auto drag = [toWorld = context.Transform, grip](const SplineForm& before,
                                                                                       const DraggedPoint& dragged) {
                                     return KeptWithinReach(before,
                                                            WithGripAt(before, grip, toWorld.InverseTransformPoint(dragged.Place),
                                                                       dragged.Alone));
                                 };
-                                return std::make_unique<EntityValueTransaction<DraggedPoint, SplineForm>>(context, spline, drag,
-                                                                                                          WriteSplineForm);
+                                return std::make_unique<EntityValueTransaction<DraggedPoint, SplineForm>>(
+                                    context, HeldBy(context), drag, WriteSplineForm);
                             },
                             .Remove = {} };
     if (grip.Part == SplineGripPart::Point)
-        target.Remove = [context, spline, knot = grip.Knot] {
-            context.Commands.Execute(MakeEntityValueCommand(context.Entity, spline, WithoutPoint(spline, knot),
+        target.Remove = [context, knot = grip.Knot] {
+            // The button was held since this was offered, and an undo may have taken the point.
+            std::optional<SplineForm> now = SplineFormOf(context.Scene.GetRegistry().Components, context.Entity);
+            if (!now || knot >= now->Knots.size())
+                return;
+            SplineForm shorter = WithoutPoint(*now, knot);
+            context.Commands.Execute(MakeEntityValueCommand(context.Entity, std::move(*now), std::move(shorter),
                                                             WriteSplineForm, context.Document));
         };
     return target;
@@ -149,26 +162,38 @@ void DrawWay(const Transform3f& toWorld, const CubicSpline& curve, const Vec4& c
                 toWorld.TransformVector(middle.Direction.Cross(middle.Up)), colour);
 }
 
-ValueHandle RollHandle(const EditorComponentContext& context, const SplineForm& spline, const CubicSpline& curve,
-                       std::size_t knot)
+// The dial a knot is rolled by, as the entity's scale leaves the curve there. None where that is flat.
+std::optional<TurnDial> RollDial(const Transform3f& toWorld, const SplinePoint& at, float roll)
 {
-    const SplinePoint at = curve.At(curve.DistanceOfKnot(knot));
-    const float roll = spline.Knots[knot].RollDegrees;
     const Vec3d level = Quatf::FromAxisAngle(at.Direction, -ToRadians(roll)).RotateVector(at.Up);
+    const Vec3d way = toWorld.TransformVector(at.Direction);
+    const Vec3d up = toWorld.TransformVector(level);
+    const Vec3d side = toWorld.TransformVector(at.Direction.Cross(level));
+    if (way.Magnitude() < kFlat || up.Cross(way).Magnitude() < kFlat * way.Magnitude())
+        return std::nullopt;
+    const Vec3d along = way.Normalized();
+    const Vec3d zero = (up - along * up.Dot(along)).Normalized();
+    const bool isMirrored = side.Dot(along.Cross(zero)) < 0.0f;
+    return TurnDial{ .Centre = toWorld.TransformPoint(at.Position),
+                     .Axis = isMirrored ? -along : along,
+                     .Zero = zero,
+                     .Value = roll,
+                     .ReachDp = kRollReachDp };
+}
+
+ValueHandle RollHandle(const EditorComponentContext& context, const TurnDial& dial, std::size_t knot)
+{
     return { .Key = std::format("{}{}.roll", kPoint, knot),
              .Label = "Roll",
-             .Shape = TurnDial{ .Centre = context.Transform.TransformPoint(at.Position),
-                                .Axis = context.Transform.Rotation.RotateVector(at.Direction),
-                                .Zero = context.Transform.Rotation.RotateVector(level),
-                                .Value = roll,
-                                .ReachDp = kRollReachDp },
-             .BeginEdit = [context, spline, knot] {
+             .Shape = dial,
+             .BeginEdit = [context, knot] {
                  const auto turn = [knot](const SplineForm& before, float degrees) {
                      SplineForm after = before;
                      after.Knots[knot].RollDegrees = degrees;
                      return KeptWithinReach(before, std::move(after));
                  };
-                 return std::make_unique<EntityValueTransaction<float, SplineForm>>(context, spline, turn, WriteSplineForm);
+                 return std::make_unique<EntityValueTransaction<float, SplineForm>>(context, HeldBy(context), turn,
+                                                                                    WriteSplineForm);
              } };
 }
 
@@ -187,6 +212,9 @@ public:
             return;
         const Vec4& colour = context.Selected ? EditorTheme::Selection : EditorTheme::SplineEdge;
         DrawPath(context, *spline, colour, output);
+        // With no line to click, it is clicked as any other thing without a shape is.
+        if (SplineCurveOf(world, context.Entity)->Length() <= 0.0)
+            output.Markers.push_back({ .Entity = context.Entity, .World = context.Transform.Position, .Icon = IconId::Spline });
         if (!context.Selected)
             return;
         DrawWay(context.Transform, *SplineCurveOf(world, context.Entity), colour, output);
@@ -202,12 +230,15 @@ public:
     std::vector<ValueHandle> Handles(const EditorComponentContext& context) const override
     {
         const World& world = context.Scene.GetRegistry().Components;
-        const std::optional<SplineForm> spline = SplineFormOf(world, context.Entity);
         const CubicSpline* curve = SplineCurveOf(world, context.Entity);
         std::vector<ValueHandle> handles;
-        if (spline && curve != nullptr && curve->Length() > 0.0)
-            for (std::size_t knot = 0; knot < spline->Knots.size(); ++knot)
-                handles.push_back(RollHandle(context, *spline, *curve, knot));
+        if (!context.PointsInReach || curve == nullptr || curve->Length() <= 0.0)
+            return handles;
+        const std::span<const SplineKnot> knots = SplineKnotsOf(world, context.Entity);
+        for (std::size_t knot = 0; knot < knots.size(); ++knot)
+            if (const std::optional<TurnDial> dial =
+                    RollDial(context.Transform, curve->At(curve->DistanceOfKnot(knot)), knots[knot].RollDegrees))
+                handles.push_back(RollHandle(context, *dial, knot));
         return handles;
     }
 

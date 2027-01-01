@@ -96,8 +96,8 @@ A straight lift or a turning door needs none of this: a slider or a hinge with a
 - Knots: no count is fixed. One follower costs one search and a handful of curve evaluations a tick, whatever the length.
   Measured in ticket 4 with a thousand followers on one spline.
 - A platform that brakes downward harder than gravity leaves its riders in the air. The default acceleration stays below it.
-- A sharp corner turns a follower that faces its way in one tick, which flings its riders. Kyusu warns; a follower can keep its
-  own facing.
+- A sharp corner turns a follower that faces its way in one tick, which flings its riders. Kyusu warns of one from ticket 4, where
+  it is known what follows the curve; a follower can keep its own facing.
 
 ## What the reviewer said
 

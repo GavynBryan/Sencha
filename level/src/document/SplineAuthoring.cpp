@@ -174,7 +174,9 @@ SplineForm WithPointWithin(SplineForm spline, std::size_t stretch, float t)
     SplineKnot& from = spline.Knots[stretch];
     SplineKnot& to = spline.Knots[(stretch + 1) % spline.Knots.size()];
     const auto [before, after] = SplineStretchAt(spline, stretch).SplitAt(t);
-    SplineKnot within{ .Position = before.P3, .RollDegrees = std::lerp(from.RollDegrees, to.RollDegrees, t) };
+    const bool joins = stretch + 1 == spline.Knots.size();
+    SplineKnot within{ .Position = before.P3,
+                       .RollDegrees = std::lerp(from.RollDegrees, SplineRollAtEnd(from, to, joins), t) };
     // One with no handles is straight, and stays so without any.
     if (HasHandle(from.Leave) || HasHandle(to.Arrive))
     {
