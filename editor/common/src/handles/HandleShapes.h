@@ -96,6 +96,20 @@ struct TurnLimit
     [[nodiscard]] std::optional<float> ValueAt(const PixelProjection& view, Vec2d pointer) const;
 };
 
+// A turn about `Axis` with no end to it, measured from `Zero`: a drag goes on past a whole turn.
+struct TurnDial
+{
+    Vec3d Centre;
+    Vec3d Axis;
+    Vec3d Zero;
+    float Value = 0.0f;
+    float ReachDp = kAngleEdgeDp; // design pixels
+
+    [[nodiscard]] std::optional<Vec3d> Knob(const PixelProjection& view) const;
+    void AppendStrokes(const PixelProjection& view, const Vec4& colour, std::vector<EditorLineSegment>& out) const;
+    [[nodiscard]] std::optional<float> ValueAt(const PixelProjection& view, Vec2d pointer) const;
+};
+
 // A distance from `Origin` along `Axis`; a view straight down the axis has no knob for it.
 struct AxisDistance
 {
@@ -119,7 +133,7 @@ struct WheeledNumber
     float Value = 0.0f;
 };
 
-using HandleShape = std::variant<RadiusRing, AxisRadius, AngleFan, TurnLimit, AxisDistance, WheeledNumber>;
+using HandleShape = std::variant<RadiusRing, AxisRadius, AngleFan, TurnLimit, TurnDial, AxisDistance, WheeledNumber>;
 
 [[nodiscard]] bool MeasuresAngle(const HandleShape& shape);
 [[nodiscard]] std::optional<Vec3d> HandleKnobPoint(const HandleShape& shape, const PixelProjection& view);

@@ -13,6 +13,7 @@
 #include "document/tools/PlaceTool.h"
 #include "document/tools/FaceCarveTool.h"
 #include "document/tools/SelectTool.h"
+#include "document/tools/SplineTool.h"
 #include "editmodes/ManipulatorSession.h"
 #include "editmodes/PivotState.h"
 #include "input/ViewportToolDispatcher.h"
@@ -84,6 +85,7 @@ void WorkspaceInteractionRuntime::Rebuild(const WorkspaceInteractionInputs& inpu
         Tools->Register(std::make_unique<FaceCarveTool>());
         Tools->Register(std::make_unique<PlaceTool>());
         Tools->Register(std::make_unique<ChainTool>());
+        Tools->Register(std::make_unique<SplineTool>());
         Tools->Register(std::make_unique<ClipTool>());
         Tools->Activate("select");
         Tools->ForwardResourceChanges(inputs.Settings.Resources);
@@ -135,7 +137,7 @@ void WorkspaceInteractionRuntime::Rebuild(const WorkspaceInteractionInputs& inpu
         // registry live rather than capturing a tool.
         Manipulators->SetGizmoQuery([this] {
             const ITool* active = Tools != nullptr ? Tools->GetActiveTool() : nullptr;
-            return active == nullptr || active->UsesTransformGizmo();
+            return active != nullptr ? active->Gizmo() : ToolGizmo::Transform;
         });
     }
     else

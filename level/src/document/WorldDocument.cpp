@@ -1,6 +1,7 @@
 #include "WorldDocument.h"
 
 #include "JointAuthoring.h"
+#include "SplineAuthoring.h"
 #include "cook/LinkCook.h"
 #include "ZoneBounds.h"
 #include "project/ProjectFiles.h"
@@ -1208,6 +1209,7 @@ void WorldDocument::RunValidation()
             ValidationRecords_.push_back(std::move(record));
     ValidateLinksInHost();
     ReportJointProblems(*this, ValidationRecords_);
+    ReportSplineProblems(*this, ValidationRecords_);
     if (WorldMode_)
         ValidateWorld(docks, links, apertures, collected);
 

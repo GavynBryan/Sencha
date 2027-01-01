@@ -68,6 +68,8 @@ struct IManipulator
     // Which transform gizmo this is. The session shows and routes only the
     // manipulator(s) matching the active TransformMode, so gizmos are switchable.
     [[nodiscard]] virtual TransformMode Mode() const = 0;
+    // Whether it drags what components put on their entity rather than the entity.
+    [[nodiscard]] virtual bool IsOfComponents() const { return false; }
 
     [[nodiscard]] virtual bool AppliesTo(const ManipulatorContext& ctx,
                                          const EditorViewport& viewport) const = 0;

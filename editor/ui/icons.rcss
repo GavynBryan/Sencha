@@ -58,6 +58,7 @@
 .icon-scale { decorator: image(icons/scale.svg contain); }
 .icon-search { decorator: image(icons/search.svg contain); }
 .icon-snap { decorator: image(icons/snap.svg contain); }
+.icon-spline { decorator: image(icons/spline.svg contain); }
 .icon-stop { decorator: image(icons/stop.svg contain); }
 .icon-unlock { decorator: image(icons/unlock.svg contain); }
 .icon-window-close { decorator: image(icons/window-close.svg contain); }

@@ -119,20 +119,36 @@ TransformMode ManipulatorSession::EffectiveMode() const
     return ActiveMode;
 }
 
+bool ManipulatorSession::OffersComponentHandles() const
+{
+    const ToolGizmo gizmo = Gizmo();
+    return gizmo == ToolGizmo::ComponentHandles
+        || (gizmo == ToolGizmo::Transform && EffectiveMode() == TransformMode::Resize);
+}
+
+bool ManipulatorSession::IsOffered(const IManipulator& manipulator, const ManipulatorContext& context,
+                                   const EditorViewport& viewport) const
+{
+    switch (Gizmo())
+    {
+    case ToolGizmo::None: return false;
+    case ToolGizmo::ComponentHandles:
+        // With nothing selected the handles there are would be the zone's.
+        return manipulator.IsOfComponents() && !Selection.GetSelection().empty() && manipulator.AppliesTo(context, viewport);
+    case ToolGizmo::Transform: break;
+    }
+    return manipulator.Mode() == EffectiveMode() && manipulator.AppliesTo(context, viewport);
+}
+
 InputConsumed ManipulatorSession::OnPointerDown(ToolContext& ctx, EditorViewport& viewport, const PointerEvent& pointer)
 {
-    if (!GizmoApplies())
-        return InputConsumed::No;
     const Vec2d pos = pointer.Position;
     const SelectionSnapshot snapshot = Selection.GetSnapshot();
     const ManipulatorContext mctx = MakeContext(snapshot);
-    const TransformMode mode = EffectiveMode();
 
     for (const std::unique_ptr<IManipulator>& manipulator : Manipulators)
     {
-        if (manipulator->Mode() != mode)
-            continue;
-        if (!manipulator->AppliesTo(mctx, viewport))
+        if (!IsOffered(*manipulator, mctx, viewport))
             continue;
         const int part = manipulator->HitTest(mctx, viewport, pos);
         if (part == 0)
@@ -147,32 +163,28 @@ InputConsumed ManipulatorSession::OnPointerDown(ToolContext& ctx, EditorViewport
     return InputConsumed::No;
 }
 
-void ManipulatorSession::UpdateHover(const EditorViewport& viewport, Vec2d pos)
+bool ManipulatorSession::UpdateHover(const EditorViewport& viewport, Vec2d pos)
 {
     ClearHover();
-    if (!GizmoApplies())
-        return;
 
     const SelectionSnapshot snapshot = Selection.GetSnapshot();
     const ManipulatorContext mctx = MakeContext(snapshot);
-    const TransformMode mode = EffectiveMode();
 
     // Same priority order routing uses, so only the manipulator that would
     // receive the click shows a hovered part.
     for (std::size_t i = 0; i < Manipulators.size(); ++i)
     {
-        if (Manipulators[i]->Mode() != mode)
-            continue;
-        if (!Manipulators[i]->AppliesTo(mctx, viewport))
+        if (!IsOffered(*Manipulators[i], mctx, viewport))
             continue;
         if (const int part = Manipulators[i]->HitTest(mctx, viewport, pos))
         {
             HoverViewport = viewport.Id;
             HoverIndex = static_cast<int>(i);
             HoverPart = part;
-            break;
+            return true;
         }
     }
+    return false;
 }
 
 void ManipulatorSession::ClearHover()
@@ -184,18 +196,13 @@ void ManipulatorSession::ClearHover()
 
 void ManipulatorSession::BuildVisuals(const EditorViewport& viewport, ManipulatorVisual& out) const
 {
-    if (!GizmoApplies())
-        return;
     const SelectionSnapshot snapshot = Selection.GetSnapshot();
     const ManipulatorContext mctx = MakeContext(snapshot);
-    const TransformMode mode = EffectiveMode();
 
     const bool hoverHere = viewport.Id == HoverViewport;
     for (std::size_t i = 0; i < Manipulators.size(); ++i)
     {
-        if (Manipulators[i]->Mode() != mode)
-            continue;
-        if (!Manipulators[i]->AppliesTo(mctx, viewport))
+        if (!IsOffered(*Manipulators[i], mctx, viewport))
             continue;
         Manipulators[i]->BuildVisual(mctx, viewport,
                                      hoverHere && static_cast<int>(i) == HoverIndex ? HoverPart : 0,

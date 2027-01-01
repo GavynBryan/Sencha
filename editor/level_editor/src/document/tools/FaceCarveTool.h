@@ -103,7 +103,7 @@ public:
     [[nodiscard]] ToolDraft Draft() const override;
     [[nodiscard]] std::string Hint(const ToolContext& ctx) const override;
     [[nodiscard]] Shortcut GetShortcut() const override;
-    [[nodiscard]] bool UsesTransformGizmo() const override { return false; }
+    [[nodiscard]] ToolGizmo Gizmo() const override { return ToolGizmo::None; }
 
     // Toolbar wiring: Apply/Cancel enable state.
     [[nodiscard]] bool HasPending() const { return Phase != FaceCarvePhase::Idle && PreviewValid; }

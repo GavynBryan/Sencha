@@ -10,6 +10,7 @@
 #include "viewport/EditorViewport.h"
 
 #include <world/serialization/SceneSerializer.h>
+#include <math/geometry/Segment.h>
 
 #include <algorithm>
 #include <cmath>
@@ -17,6 +18,46 @@
 
 namespace
 {
+// What is drawn over everything in a view is picked by where it is on screen.
+std::optional<EntityId> LineUnder(std::span<const EditorPickLine> lines, const PixelProjection& view, Vec2d point,
+                                  const EditorScene& scene)
+{
+    std::optional<EntityId> under;
+    float nearest = EditorTheme::LinePickPixels * EditorTheme::LinePickPixels;
+    for (const EditorPickLine& line : lines)
+    {
+        const std::optional<ProjectedSegment> seen = view.SegmentToPixels(line.From, line.To);
+        if (!seen || scene.IsEntityEffectivelyLocked(line.Entity))
+            continue;
+        if (const float away = SqrDistanceToSegment(point, seen->From.Pixel, seen->To.Pixel); away <= nearest)
+        {
+            nearest = away;
+            under = line.Entity;
+        }
+    }
+    return under;
+}
+
+std::optional<EntityId> MarkerUnder(std::span<const EditorMarker> markers, const PixelProjection& view, Vec2d point,
+                                    const EditorScene& scene)
+{
+    std::optional<EntityId> under;
+    float nearest = EditorTheme::MarkerPixels * 0.5f;
+    for (const EditorMarker& marker : markers)
+    {
+        const std::optional<ProjectedPoint> at = view.WorldToPixel(marker.World);
+        if (!at || scene.IsEntityEffectivelyLocked(marker.Entity))
+            continue;
+        if (const float away = (at->Pixel - point).Magnitude(); away <= nearest)
+        {
+            nearest = away;
+            under = marker.Entity;
+        }
+    }
+    return under;
+}
+
+
 class ZoneBoundsTransaction final : public IValueEditTransaction<Aabb3d>
 {
 public:
@@ -189,6 +230,9 @@ void EditorAffordanceService::Build(ViewportAffordanceOutput& output) const
         }
     }
 
+    if (selected.IsEntity() && scene.IsEntityEffectivelyLocked(selected.Entity))
+        output.DropEditTargets();
+
     std::vector<const IComponentSerializer*> drawn;
     for (const EditorComponentAdapterRegistry::Entry& entry : entries)
         drawn.push_back(entry.Serializer);
@@ -244,27 +288,13 @@ std::optional<std::pair<SelectableRef, float>> EditorAffordanceService::Pick(
         if (const std::optional<float> distance = IntersectRectangle(ray, proxy))
             consider(proxy.Entity, *distance);
 
-    // A marker is its icon, drawn over everything in the view: the pointer on
-    // it picks it ahead of whatever lies behind, and of two under the pointer,
-    // the one it is nearer on screen.
+    // Both are drawn over everything in the view, so they are picked ahead of
+    // whatever lies behind: an icon first, as the smaller of the two.
     const PixelProjection projection = viewport.Projection();
-    float nearest = EditorTheme::MarkerPixels * 0.5f;
-    std::optional<EntityId> onTop;
-    for (const EditorMarker& marker : output.Markers)
-    {
-        if (scene.IsEntityEffectivelyLocked(marker.Entity))
-            continue;
-        const std::optional<ProjectedPoint> at = projection.WorldToPixel(marker.World);
-        if (!at.has_value())
-            continue;
-        const float offset = (at->Pixel - point).Magnitude();
-        if (offset <= nearest)
-        {
-            nearest = offset;
-            onTop = marker.Entity;
-        }
-    }
-    if (onTop.has_value())
+    std::optional<EntityId> onTop = MarkerUnder(output.Markers, projection, point, scene);
+    if (!onTop)
+        onTop = LineUnder(output.PickLines, projection, point, scene);
+    if (onTop)
         return std::pair{ SelectableRef::EntitySelection(scene.GetRegistry().Id, *onTop), 0.0f };
     return best;
 }
@@ -288,5 +318,5 @@ bool EditorAffordanceService::HasEditTargets() const
 {
     ViewportAffordanceOutput output;
     Build(output);
-    return !output.Aabbs.empty() || !output.Rectangles.empty();
+    return output.HasEditTargets();
 }

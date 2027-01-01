@@ -66,7 +66,7 @@ public:
     [[nodiscard]] ToolDraft Draft() const override;
     [[nodiscard]] std::string Hint(const ToolContext& ctx) const override;
     [[nodiscard]] Shortcut GetShortcut() const override;
-    [[nodiscard]] bool UsesTransformGizmo() const override { return false; }
+    [[nodiscard]] ToolGizmo Gizmo() const override { return ToolGizmo::None; }
 
     [[nodiscard]] ClipMode GetMode() const { return Mode; }
     void SetMode(ToolContext& ctx, ClipMode mode);

@@ -73,3 +73,26 @@ TEST(PixelProjection, TheScreensDirectionsAndSizesAreTheCameras)
     EXPECT_NEAR(up.Y - middle.Y, -50.0f, 0.1f) << "up the screen is a smaller y";
     EXPECT_NEAR((projection.RayThroughPixel(middle).Direction - projection.Forward()).Magnitude(), 0.0f, 1.0e-3f);
 }
+
+// Half the pixels of a line running away from the eye are not half its length.
+TEST(PixelProjection, APointOnADrawnLineIsFoundWhereItLiesAlongTheLine)
+{
+    const Vec3d target(2.0f, 1.0f, -3.0f);
+    const OrbitCamera camera = LookingAt(target);
+    const PixelProjection projection(camera.BuildRenderData(2.0f), Rect2d(0.0f, 0.0f, 400.0f, 200.0f));
+    const Vec3d ahead = projection.Forward();
+    const Vec3d from = camera.Eye() + ahead * 1.0f + projection.Right() * 0.3f;
+    const Vec3d behind = camera.Eye() - ahead * 5.0f + projection.Right() * 0.3f;
+    const Vec3d to = camera.Eye() + ahead * 40.0f - projection.Right() * 4.0f;
+    for (const Vec3d& start : { from, behind })
+        for (const float share : { 0.2f, 0.5f, 0.9f })
+        {
+            const std::optional<ProjectedPoint> at = projection.WorldToPixel(start + (to - start) * share);
+            const std::optional<ProjectedSegment> seen = projection.SegmentToPixels(start, to);
+            ASSERT_TRUE(at && seen);
+            const Vec2d drawn = seen->To.Pixel - seen->From.Pixel;
+            const float onScreen = (at->Pixel - seen->From.Pixel).Magnitude() / drawn.Magnitude();
+            EXPECT_NEAR(seen->ShareAt(onScreen), share, 0.01f);
+        }
+    EXPECT_FALSE(projection.SegmentToPixels(behind, behind - ahead).has_value());
+}
