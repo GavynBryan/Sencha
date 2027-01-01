@@ -89,8 +89,8 @@ client's pawn is the one entity a client predicts locally, and prediction is a
 client-local replay, never authority (Section 7). No client-authoritative transforms,
 no shared-authority objects, no host migration in v1 (trigger recorded in
 Section 13). The enforcement mechanism is composition, not branching: clients simply
-do not run authority systems, and replicated zones on a client carry participation
-without Logic, so gameplay systems never see them (Section 7.2).
+do not run authority systems. Replicated zones on a client do take part in Logic
+(`NetZoneStreaming`), so a gameplay system asks `IsSimulatedHere` before it moves anything.
 
 **4. Security's spine is three cheap structural facts, then hardening.** (a) Clients
 send inputs and requests, never state, so the class of "teleport/health/ammo hacks"
@@ -1191,7 +1191,8 @@ the component.
   maintained beside the systems that require it rather than restated in every game.
   `EngineSchedule::AddDependency` refuses an edge whose ends share no phase rather
   than silently dropping it, which is how a mis-declared one is now found.
-- **Client-side gating of zone content** rides participation, which already exists:
+- **Client-side gating of zone content** was planned as below and built otherwise: a granted zone
+  takes part in Logic too (`NetZoneStreaming`), and each system asks `IsSimulatedHere`. The plan was that
   on a client, granted zones converge to participation without Logic
   (Visible, Physics, Audio per the normal demand policy), so fixed-logic systems
   never see replicated zone partitions (`EngineFramePhases.cpp` binds FixedLogic

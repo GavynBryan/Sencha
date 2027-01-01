@@ -760,13 +760,12 @@ do the work and delete the entry.
 - **Impact:** a reaction to a kind of sound takes code.
 - **Trigger:** the first authored reaction to a kind of sound.
 
-## Paths along a curve
+## Splines through an opening
 
-- **What:** `CubicBezier` is one curve between two points. A path needs several joined, a loop, distance along
-  it, so that what travels it keeps its speed, and which way is up along it; authored in Kyusu, and followed by a component.
-- **Where:** `math/geometry/3d/CubicBezier.h`, which draws a bent beam today.
-- **Consumer:** moving platforms on tracks and level design along a path, which the owner has asked for as work of its own.
-- **Trigger:** that ticket. How its roll goes with gravity is not decided.
+- **What:** a spline lives in one space, so a track ends at a world link's opening.
+- **Where:** `docs/plans/splines.md`, "In the world".
+- **Consumer:** `SplineFollower`, ticket 4 of that plan.
+- **Trigger:** the first level whose platform or track carries on through an opening.
 
 ## Queries kept per world by hand
 
