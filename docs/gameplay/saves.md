@@ -880,7 +880,7 @@ Restore is refused inside a network session, as the level change is.
 
 ## The file
 
-`<saves root>/<slug of App.Name>/saves/<slot>.ssav`, with the last file it
+`<saves root>/<application folder>/saves/<slot>.ssav`, with the last file it
 replaced that still read beside it as `.bak`: a write copies the current file
 over the backup only when the current file decodes, so a corrupt file never
 replaces a good backup, and the slot always has a current file while the copy

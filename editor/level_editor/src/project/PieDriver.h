@@ -36,8 +36,9 @@ private:
     [[nodiscard]] std::string ResolveHostAppPath() const;
     // Where the game is to record itself; none when it is not to, or there is nowhere for it.
     [[nodiscard]] std::optional<std::filesystem::path> NextRecording(const FileSeries& recordings);
-    [[nodiscard]] bool LaunchAlone(const std::string& app, const std::vector<std::string>& startupArgs,
-                                   std::string& error);
+    // Runs the project's game in `session`.
+    [[nodiscard]] bool Start(PieSession& session, const std::string& app, const std::vector<std::string>& startupArgs,
+                             std::string& error);
     [[nodiscard]] bool LaunchHosted(const std::string& app, const std::vector<std::string>& startupArgs,
                                     std::string& error);
 

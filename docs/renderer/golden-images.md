@@ -135,7 +135,8 @@ The pictures of Kyusu (`CheckEditorCapture`) are taken at a frame counted from t
 In the render host, which waits for the scene and then exits:
 
 ```sh
-cd test/fixtures/content && SENCHA_PRESENT_MODE=IMMEDIATE ../../../build/test/fixtures/render_host/app \
+SENCHA_PRESENT_MODE=IMMEDIATE build/app/app --game build/test/fixtures/render_host/game.so \
+  --content-root test/fixtures/content/assets \
   +map levels/shadow_probe.level \
   +set render_host.still /tmp/frame.png
 ```

@@ -36,7 +36,7 @@ struct RuntimeAssets;
 class ProjectSession
 {
 public:
-    // projectPath is the resolved .senchaproj (ResolveProjectPath), if any.
+    // projectPath is the resolved .senchaproj (TakeProjectPath), if any.
     // Without one, SENCHA_GAME_MODULE may still name a bare game module.
     ProjectSession(Engine& engine, std::optional<std::string> projectPath);
     ~ProjectSession();

@@ -52,7 +52,6 @@
 
 #include <app/EngineBuildIdentity.h>
 #include <app/EngineVocabularyBindings.h>
-#include <core/text/Slug.h>
 #include <save/EngineSaveSections.h>
 #include <equipment/EquipmentKit.h>
 #include <equipment/EquipmentLayout.h>
@@ -253,8 +252,7 @@ namespace
     // <root>/<application>/<folder>/<application>[-server]-<stamp>. Its folder is empty where no root is set.
     FileSeries FilesOfApplication(const EngineConfig& config, const char* folder)
     {
-        const std::string slug = SlugOf(config.App.Name);
-        const std::string application = slug.empty() ? "sencha-application" : slug;
+        const std::string application = ApplicationFolderName(config.App);
         FileSeries files{ .Name = config.Runtime.HasLocalPlayer ? application : application + "-server" };
         if (!config.Debug.LogRoot.empty())
             files.Directory = std::filesystem::path(config.Debug.LogRoot) / application / folder;
@@ -339,6 +337,7 @@ bool Engine::Initialize()
 
     LoggingProvider& logging = LoggingState;
     const LogHistory& history = AddLogSinks(logging, Configuration);
+    logging.GetLogger<Engine>().Info("this is {}", DescribeApplication(Configuration.App));
     DebugState = std::make_unique<DebugService>(logging, history);
     ConsoleState = std::make_unique<ConsoleService>();
     RegisterEngineConsoleBuiltins(*ConsoleState, *DebugState);
@@ -357,12 +356,11 @@ bool Engine::Initialize()
         EngineSystems.Register<MeshOverrideSystem>();
         EngineSystems.Register<PresentationLifetimeSystem>();
     }
-
-    // A process with nothing to present has nobody listening to it either, so
-    // it holds no playback device. Mixing still exists as a service; it simply
-    // has no output, the same shape as a machine whose device failed to open.
-    if (!PresentsAWindow(Configuration))
+    else
+    {
+        // Nobody is listening either. Mixing still runs, as on a machine whose device failed to open.
         Configuration.Audio.EnablePlayback = false;
+    }
 
     AudioState = std::make_unique<AudioService>(logging, Configuration.Audio);
     EngineSystems.Register<AudioSystem>(AudioState.get());
@@ -445,6 +443,8 @@ bool Engine::Initialize()
     if (!GamepadCaptureState->IsAvailable())
         logging.GetLogger<Engine>().Info("gamepad subsystem unavailable; pads will not be read");
 
+    if (Configuration.Window.Title.empty())
+        Configuration.Window.Title = Configuration.App.Name;
     SdlWindow* window = PlatformState->CreatePrimaryWindow(Configuration.Window);
     if (window == nullptr || !window->IsValid())
     {
@@ -1448,7 +1448,7 @@ int Engine::Run(Game& game)
     SavedGameState.emplace(*this, Configuration.Runtime.SavesRoot.empty()
                                       ? std::filesystem::path()
                                       : std::filesystem::path(Configuration.Runtime.SavesRoot)
-                                            / SlugOf(Configuration.App.Name) / "saves");
+                                            / ApplicationFolderName(Configuration.App) / "saves");
     RegisterEngineSaveSections(*SavedGameState, *this);
 
     // The player's own settings, before the shell that offers them and before
@@ -1497,14 +1497,12 @@ int Engine::Run(Game& game)
     // A name no cvar claims yet is queued rather than dropped, so a setting for
     // a cvar the game module registers in OnStart is applied when it appears.
     //
-    // The host names the directory and the game names itself, and this is the
-    // first point where both are known: the host configured before the game's
-    // OnConfigure ran. No directory means no archive, so a default
-    // configuration cannot reach a user's disk.
+    // No directory means no archive, so a default configuration cannot reach a
+    // user's disk.
     if (!Configuration.Console.SettingsRoot.empty())
     {
         SettingsStore = std::make_unique<CVarArchive>(
-            CVarArchive::FileFor(Configuration.Console.SettingsRoot, Configuration.App.Name));
+            CVarArchive::FileFor(Configuration.Console.SettingsRoot, Configuration.App));
         SettingsStore->Load(console.Registry(), ConsolePhase::EngineReady);
         for (const std::string& diagnostic : SettingsStore->LoadDiagnostics())
             LoggingState.GetLogger<Engine>().Warn("{}", diagnostic);
@@ -2154,7 +2152,7 @@ void Engine::OfferBackToDebugOverlay()
 
 void Engine::RestoreDebugWindows()
 {
-    SavedDebugWindows = std::make_unique<DebugWindowFile>(Configuration.Console.SettingsRoot, Configuration.App.Name,
+    SavedDebugWindows = std::make_unique<DebugWindowFile>(Configuration.Console.SettingsRoot, Configuration.App,
                                                           LoggingState.GetLogger<DebugWindowFile>());
     SavedDebugWindows->Load(DebugOverlayFeature->Windows());
     DebugOverlayFeature->Input().SetOnClosed([this] { SaveDebugWindows(); });
