@@ -5234,7 +5234,7 @@ field, and `CanPlaceAbilityCue` and `CanSetAbilityLocal` what may be done with i
 (`abilities/AbilityDefinitionResolve.h`), `AbilityOpMembers` and `CanCommitPay` (`abilities/AbilityDefinitionData.h`) are
 new too. The compiler checks with them, and Kyusu offers by them.
 
-**A cue's `at` is a place.** It may now be a constant. A direction (`aim.direction`, a hit's `normal` or `up`) was taken for
-a point near the world's origin and is refused (`local_type`); a `vec3` local is taken whatever it holds.
+**A cue's `at` is a place.** It may now be a constant. A direction (`aim.direction`, a hit's `normal` or `up`) was taken
+for a point near the world's origin and is refused (`local_type`); a `vec3` local is taken whatever it holds.
 
 No save, wire, scene or cooked format changes. An ability's file reads the same but for such a cue.
