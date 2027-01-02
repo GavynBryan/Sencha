@@ -3,6 +3,7 @@
 #include <abilities/AbilityCapacity.h>
 #include <abilities/AbilityDefinitionData.h>
 #include <abilities/AbilityGrantEntries.h>
+#include <abilities/AbilityValueShape.h>
 #include <attributes/AttributeRegistry.h>
 #include <authored/AuthoredComparison.h>
 #include <authored/AuthoredLiteral.h>
@@ -22,17 +23,7 @@
 
 namespace
 {
-    enum class Shape : std::uint8_t
-    {
-        Bool,
-        Number,
-        Vector,
-        Entity,
-        Hit,
-        Entities,
-        Text,
-        Tag,
-    };
+    using Shape = AbilityValueShape;
 
     // A refused commit ends the activation unless it says otherwise; any other op goes on.
     bool EndsOnFail(const AbilityOpDecl& declared)
@@ -50,7 +41,9 @@ namespace
         case DataFieldKind::Bool: return shape == Shape::Bool;
         case DataFieldKind::Int:
         case DataFieldKind::Float: return shape == Shape::Number;
-        case DataFieldKind::Vector: return field.VectorLength == 3 && shape == Shape::Vector;
+        case DataFieldKind::Vector:
+            return field.VectorLength == 3
+                && (shape == Shape::Place || shape == Shape::Direction || shape == Shape::PlaceOrDirection);
         case DataFieldKind::Entity: return shape == Shape::Entity;
         case DataFieldKind::String: return shape == Shape::Text;
         case DataFieldKind::GameplayTag: return shape == Shape::Tag;
@@ -58,7 +51,26 @@ namespace
         }
     }
 
-    std::optional<AbilityLocalType> LocalTypeFor(const DataFieldSchema& result, AbilityHitLayout* hit = nullptr)
+    // A hit is any record with these members, wherever they stand; others are not read.
+    std::optional<AbilityHitLayout> HitLayoutOf(const DataFieldSchema& result)
+    {
+        const auto member = [&result](std::string_view key, DataFieldKind kind) -> std::optional<std::uint8_t> {
+            for (std::size_t i = 0; i < result.Children.size() && i <= 0xff; ++i)
+                if (result.Children[i].Key == key && result.Children[i].Kind == kind)
+                    return static_cast<std::uint8_t>(i);
+            return std::nullopt;
+        };
+        const std::optional<std::uint8_t> struck = member("hit", DataFieldKind::Bool);
+        const std::optional<std::uint8_t> entity = member("entity", DataFieldKind::Entity);
+        const std::optional<std::uint8_t> point = member("point", DataFieldKind::Vector);
+        const std::optional<std::uint8_t> normal = member("normal", DataFieldKind::Vector);
+        if (!struck || !entity || !point || !normal)
+            return std::nullopt;
+        return AbilityHitLayout{ .Hit = *struck, .Entity = *entity, .Point = *point, .Normal = *normal,
+                                 .Up = member("up", DataFieldKind::Vector) };
+    }
+
+    std::optional<AbilityLocalType> LocalTypeFor(const DataFieldSchema& result)
     {
         switch (result.Kind)
         {
@@ -73,41 +85,9 @@ namespace
                 ? std::optional(AbilityLocalType::Entities)
                 : std::nullopt;
         case DataFieldKind::Record:
-        {
-            // A hit is any record with these members, wherever they stand; others are not read.
-            const auto member = [&result](std::string_view key, DataFieldKind kind) -> std::optional<std::uint8_t> {
-                for (std::size_t i = 0; i < result.Children.size() && i <= 0xff; ++i)
-                    if (result.Children[i].Key == key && result.Children[i].Kind == kind)
-                        return static_cast<std::uint8_t>(i);
-                return std::nullopt;
-            };
-            const std::optional<std::uint8_t> struck = member("hit", DataFieldKind::Bool);
-            const std::optional<std::uint8_t> entity = member("entity", DataFieldKind::Entity);
-            const std::optional<std::uint8_t> point = member("point", DataFieldKind::Vector);
-            const std::optional<std::uint8_t> normal = member("normal", DataFieldKind::Vector);
-            if (!struck || !entity || !point || !normal)
-                return std::nullopt;
-            if (hit != nullptr)
-                *hit = AbilityHitLayout{ .Hit = *struck, .Entity = *entity, .Point = *point, .Normal = *normal,
-                                         .Up = member("up", DataFieldKind::Vector) };
-            return AbilityLocalType::Hit;
-        }
+            return HitLayoutOf(result) ? std::optional(AbilityLocalType::Hit) : std::nullopt;
         default: return std::nullopt;
         }
-    }
-
-    DataFieldSchema FieldFor(AbilityLocalType type)
-    {
-        DataFieldSchema field;
-        switch (type)
-        {
-        case AbilityLocalType::Bool: field.Kind = DataFieldKind::Bool; break;
-        case AbilityLocalType::Int: field.Kind = DataFieldKind::Int; break;
-        case AbilityLocalType::Vec3: field.Kind = DataFieldKind::Vector; break;
-        case AbilityLocalType::Entity: field.Kind = DataFieldKind::Entity; break;
-        default: field.Kind = DataFieldKind::Float; break;
-        }
-        return field;
     }
 
     bool SameSource(const AbilityValueDecl& a, const AbilityValueDecl& b)
@@ -323,67 +303,25 @@ namespace
             return found != LocalIndex.end() ? &Declared.Locals[found->second].Type : nullptr;
         }
 
-        static Shape ShapeOfPort(AbilityPort port)
-        {
-            switch (port)
-            {
-            case AbilityPort::Actor:
-            case AbilityPort::Instigator:
-            case AbilityPort::Target:
-            case AbilityPort::Source: return Shape::Entity;
-            case AbilityPort::AimOrigin:
-            case AbilityPort::AimStart:
-            case AbilityPort::AimDirection: return Shape::Vector;
-            default: return Shape::Number;
-            }
-        }
-
         std::optional<Shape> ShapeOf(const AbilityValueDecl& value) const
         {
             if (value.Source == AbilityValueSource::Port)
-                return ShapeOfPort(value.Port);
+                return AbilityPortShape(value.Port);
             if (value.Source == AbilityValueSource::Parameter)
                 return ParameterShape(value.Parameter);
             if (value.Source != AbilityValueSource::Local)
                 return std::nullopt;
             const AbilityLocalType* type = LocalType(value.Local);
-            if (type == nullptr)
-                return std::nullopt;
-            switch (*type)
-            {
-            case AbilityLocalType::Bool: return Shape::Bool;
-            case AbilityLocalType::Int:
-            case AbilityLocalType::Float: return Shape::Number;
-            case AbilityLocalType::Vec3: return Shape::Vector;
-            case AbilityLocalType::Entity: return Shape::Entity;
-            case AbilityLocalType::Entities: return Shape::Entities;
-            case AbilityLocalType::Hit:
-                return value.Field == AbilityHitField::Entity ? Shape::Entity
-                     : value.Field == AbilityHitField::None   ? Shape::Hit
-                                                              : Shape::Vector;
-            }
-            return std::nullopt;
+            return type != nullptr ? std::optional(AbilityLocalShape(*type, value.Field)) : std::nullopt;
         }
 
         // The kind of field a value that is not a constant would fill; none for a whole hit or a list.
         std::optional<DataFieldSchema> FieldOf(const AbilityValueDecl& value) const
         {
             const std::optional<Shape> shape = ShapeOf(value);
-            if (!shape)
+            if (!shape || *shape == Shape::Hit || *shape == Shape::Entities)
                 return std::nullopt;
-            DataFieldSchema field;
-            switch (*shape)
-            {
-            case Shape::Bool: field.Kind = DataFieldKind::Bool; break;
-            case Shape::Number: field.Kind = DataFieldKind::Float; break;
-            case Shape::Vector: field.Kind = DataFieldKind::Vector; break;
-            case Shape::Entity: field.Kind = DataFieldKind::Entity; break;
-            case Shape::Text: field.Kind = DataFieldKind::String; break;
-            case Shape::Tag: field.Kind = DataFieldKind::GameplayTag; break;
-            case Shape::Hit:
-            case Shape::Entities: return std::nullopt;
-            }
-            return field;
+            return AbilityShapeField(*shape);
         }
 
         std::uint16_t Input(const AbilityInput& input)
@@ -599,14 +537,14 @@ namespace
             if (!attribute.IsValid())
                 Error("attribute_unknown", declared.Key, declared.Path, std::format("no attribute '{}'", declared.Name));
             CompareWith(declared, Reads({ .Kind = AbilityInputKind::Attribute, .Attribute = attribute }),
-                        FieldFor(AbilityLocalType::Float), out);
+                        AbilityLocalField(AbilityLocalType::Float), out);
         }
 
         void EntityCondition(const AbilityConditionDecl& declared, CompiledAuthoredCondition& out)
         {
             out.Kind = AuthoredConditionKind::Entity;
-            const bool entity = Value(declared.Subject, FieldFor(AbilityLocalType::Entity), declared.Key, declared.Path,
-                                      out.Subject);
+            const bool entity = Value(declared.Subject, AbilityLocalField(AbilityLocalType::Entity), declared.Key,
+                                      declared.Path, out.Subject);
             if (entity && declared.Subject.Source == AbilityValueSource::Local)
                 out.Subject = LocalIfSet(declared.Subject, DataFieldKind::Entity);
             for (const std::string& identity : declared.Components)
@@ -670,7 +608,7 @@ namespace
 
         std::uint16_t Condition(const AbilityConditionDecl& declared)
         {
-            const DataFieldSchema number = FieldFor(AbilityLocalType::Float);
+            const DataFieldSchema number = AbilityLocalField(AbilityLocalType::Float);
             CompiledAuthoredCondition condition;
             condition.Key = declared.Key;
             switch (declared.Kind)
@@ -784,12 +722,18 @@ namespace
 
         void PlaceCue(const AbilityValueDecl& at, const AbilityOpDecl& declared, AbilityOp& op)
         {
+            const std::string path = declared.Path + ".at";
+            if (at.Source == AbilityValueSource::Constant)
+            {
+                (void)Value(at, AbilityShapeField(Shape::Place), declared.Key, path, op.At.emplace());
+                return;
+            }
             op.At = Reads(InputFor(at, DataFieldKind::Vector));
             const std::optional<Shape> shape = ShapeOf(at);
-            if (shape == Shape::Hit)
+            if (!shape || !CanPlaceAbilityCue(*shape))
+                Error("local_type", declared.Key, path, "a cue is placed at a point or a hit");
+            else if (*shape == Shape::Hit)
                 op.AtHit = LocalSlot(at.Local);
-            else if (shape != Shape::Vector)
-                Error("local_type", declared.Key, declared.Path + ".at", "a cue is placed at a point or a hit");
         }
 
         std::uint16_t Op(const AbilityOpDecl& declared)
@@ -818,19 +762,17 @@ namespace
                 if (const AuthoredQueryDefinition* query = Asked(declared.Operation, declared.Arguments, declared.Key,
                                                                  declared.Path, op.From))
                 {
-                    const std::optional<AbilityLocalType> answer = LocalTypeFor(query->Result, &op.HitFields);
+                    op.HitFields = HitLayoutOf(query->Result).value_or(AbilityHitLayout{});
                     const AbilityLocalType* into = LocalType(declared.Local);
-                    const auto numeric = [](AbilityLocalType type) {
-                        return type == AbilityLocalType::Int || type == AbilityLocalType::Float;
-                    };
-                    if (into != nullptr && (!answer || (*answer != *into && !(numeric(*answer) && numeric(*into)))))
+                    if (into != nullptr && !CanHoldAbilityAnswer(*into, query->Result))
                         Error("local_type", declared.Key, declared.Path,
                               std::format("'{}' answers a value '{}' cannot hold", declared.Operation, declared.Local));
                 }
                 break;
             case AbilityOpKind::Set:
                 if (const AbilityLocalType* type = LocalType(declared.Local))
-                    (void)Value(declared.From, FieldFor(*type), declared.Key, declared.Path + ".from", op.From);
+                    (void)Value(declared.From, AbilityLocalField(*type), declared.Key, declared.Path + ".from",
+                                op.From);
                 break;
             case AbilityOpKind::Commit:
                 for (const std::string& group : declared.Groups)
@@ -956,6 +898,15 @@ AbilityResolveEnvironment MakeAbilityResolveEnvironment(const World& world)
 bool WouldPassOpeningsTwice(AbilityPort port, const DataFieldSchema& argument)
 {
     return port == AbilityPort::AimStart && UnwrapDataField(argument).HeldPoint;
+}
+
+bool CanHoldAbilityAnswer(AbilityLocalType local, const DataFieldSchema& result)
+{
+    const auto isNumber = [](AbilityLocalType type) {
+        return type == AbilityLocalType::Int || type == AbilityLocalType::Float;
+    };
+    const std::optional<AbilityLocalType> answer = LocalTypeFor(result);
+    return answer && (*answer == local || (isNumber(*answer) && isNumber(local)));
 }
 
 bool ResolveAbilityDeclaration(const AbilityDeclaration& declaration,

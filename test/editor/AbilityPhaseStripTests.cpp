@@ -4,6 +4,7 @@
 
 #include "AbilityPhaseStrip.h"
 #include "authoring/AbilityStrip.h"
+#include "shell/ColorPicker.h"
 #include "vocabulary/AuthoringNames.h"
 
 #include <assets/runtime/RuntimeAssets.h>
@@ -129,4 +130,28 @@ TEST(AbilityPhaseStrip, AnOpDraggedOntoAnotherIsCarriedThere)
     ASSERT_NE(drop, asked.end());
     EXPECT_EQ(drop->Key, "o_a") << "the innermost target is told first";
     EXPECT_TRUE(Asked(asked, AbilityStripAsk::Put, {}));
+}
+
+TEST(AbilityPhaseStrip, AWindowOverItsEmptyPartHearsTheMouse)
+{
+    Harness strip;
+    strip.Strip->SetVisible(false);
+    ColorPicker picker(*strip.Ui, strip.Surface);
+    picker.Open({ .Source = [] { return nullptr; }, .Key = "color", .Label = "Color" }, "1, 1, 1",
+                UiElementBox{ .X = 900.0f, .Y = 400.0f, .Width = 300.0f, .Height = 24.0f });
+    strip.Strip->SetVisible(true);
+    strip.Frame();
+    strip.Frame();
+
+    const UiElementBox wheel =
+        strip.Ui->MeasureElement(picker.CurrentScreen(), "color_wheel", UiBoxArea::Content).value_or(UiElementBox{});
+    ASSERT_GT(wheel.Width, 0.0f);
+    const Vec2d onTheWheel(wheel.X + wheel.Width * 0.5f, wheel.Y + wheel.Height * 0.5f);
+    EXPECT_EQ(strip.Ui->ElementAt(strip.Surface, onTheWheel).Screen, picker.CurrentScreen());
+
+    picker.Close();
+    strip.Frame();
+    const UiElementBox op = strip.Box("op:o_b");
+    const Vec2d onAnOp(op.X + op.Width * 0.5f, op.Y + op.Height * 0.5f);
+    EXPECT_EQ(strip.Ui->ElementAt(strip.Surface, onAnOp).Screen, strip.Strip->CurrentScreen());
 }

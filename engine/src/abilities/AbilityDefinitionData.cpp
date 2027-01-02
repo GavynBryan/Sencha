@@ -4,6 +4,7 @@
 #include <abilities/AbilityCapacity.h>
 #include <abilities/AbilityPressBuffer.h>
 #include <abilities/AbilityValueNames.h>
+#include <abilities/AbilityValueShape.h>
 #include <authored/AuthoredDataRead.h>
 #include <authored/VerbBindingData.h>
 #include <core/assets/AssetPath.h>
@@ -40,19 +41,9 @@ namespace
         { "complete", AbilityTransitionTrigger::Complete },
     } };
 
-    constexpr std::array<Named<AbilityCostTiming>, 2> kCostTimings{ {
-        { "start", AbilityCostTiming::Start },
-        { "commit", AbilityCostTiming::Commit },
-    } };
-
     constexpr std::array<Named<AbilityCostTarget>, 2> kCostTargets{ {
         { "actor", AbilityCostTarget::Actor },
         { "source", AbilityCostTarget::Source },
-    } };
-
-    constexpr std::array<Named<AbilityCostRepeat>, 2> kCostRepeats{ {
-        { "once", AbilityCostRepeat::Once },
-        { "per_pulse", AbilityCostRepeat::PerPulse },
     } };
 
     constexpr std::array<Named<AbilityCooldownStart>, 3> kCooldownStarts{ {
@@ -67,13 +58,15 @@ namespace
         { "simulation", AbilityPredictionLevel::Simulation },
     } };
 
-    constexpr std::array<Named<AbilityOpKind>, 5> kOpKinds{ {
-        { "invoke", AbilityOpKind::Invoke },
-        { "query", AbilityOpKind::Query },
-        { "set", AbilityOpKind::Set },
-        { "commit", AbilityOpKind::Commit },
-        { "cue", AbilityOpKind::Cue },
-    } };
+    // The members an op of each kind may have in a file, a lease's `lease` among them.
+    constexpr std::array<std::string_view, 8> kInvokeMembers{
+        "key", "op", "when", "verb", "arguments", "targets", "on_fail", "every_pulses",
+    };
+    constexpr std::array<std::string_view, 6> kQueryMembers{ "key", "op", "when", "query", "arguments", "into" };
+    constexpr std::array<std::string_view, 6> kLeaseMembers{ "key", "lease", "when", "arguments", "targets", "scope" };
+    constexpr std::array<std::string_view, 5> kSetMembers{ "key", "op", "when", "local", "from" };
+    constexpr std::array<std::string_view, 5> kCommitMembers{ "key", "op", "when", "groups", "on_fail" };
+    constexpr std::array<std::string_view, 6> kCueMembers{ "key", "op", "when", "cue", "at", "targets" };
 
     constexpr std::array<Named<AbilityConditionKind>, 14> kConditionKinds{ {
         { "tags", AbilityConditionKind::Tags },
@@ -126,7 +119,13 @@ namespace
 
         // Fields an element does not know are mistakes worth naming: a misspelled
         // list would otherwise be silently empty.
-        void CheckFields(const JsonValue& object, const std::vector<std::string_view>& known, std::string_view key,
+        void CheckFields(const JsonValue& object, std::initializer_list<std::string_view> known,
+                         std::string_view key, const std::string& path)
+        {
+            CheckFields(object, std::span(known.begin(), known.size()), key, path);
+        }
+
+        void CheckFields(const JsonValue& object, std::span<const std::string_view> known, std::string_view key,
                          const std::string& path)
         {
             if (!object.IsObject())
@@ -574,10 +573,10 @@ namespace
             out.Path = path;
             out.Key = Key(value, path);
             out.When = When(value, path);
-            if (value.Find("lease") != nullptr)
+            if (AbilityOpKindOf(value) == AbilityOpKind::Lease)
             {
-                CheckFields(value, { "key", "lease", "when", "arguments", "targets", "scope" }, out.Key, path);
                 out.Kind = AbilityOpKind::Lease;
+                CheckFields(value, AbilityOpMembers(out.Kind), out.Key, path);
                 out.Operation = Text(value, "lease", out.Key, path, true);
                 out.Arguments = Arguments(value, out.Key, path);
                 out.Targets = Text(value, "targets", out.Key, path, false);
@@ -587,13 +586,13 @@ namespace
                     Error("schema", out.Key, path, "a hold's scope is 'phase' or 'activation'");
                 return true;
             }
-            out.Kind = Choice(value, "op", kOpKinds, out.Key, path, AbilityOpKind::Invoke);
+            out.Kind = Choice(value, "op", kAbilityOpKindNames, out.Key, path, AbilityOpKind::Invoke);
             if (value.Find("op") == nullptr)
                 Error("schema", out.Key, path, "an op names its kind ('op') or the lease it holds ('lease')");
+            CheckFields(value, AbilityOpMembers(out.Kind), out.Key, path);
             switch (out.Kind)
             {
             case AbilityOpKind::Invoke:
-                CheckFields(value, { "key", "op", "when", "verb", "arguments", "targets", "on_fail", "every_pulses" }, out.Key, path);
                 out.Operation = Text(value, "verb", out.Key, path, true);
                 out.Arguments = Arguments(value, out.Key, path);
                 out.Targets = Text(value, "targets", out.Key, path, false);
@@ -601,13 +600,11 @@ namespace
                 out.EveryPulses = Count(value, "every_pulses", out.Key, path, 1, 1);
                 break;
             case AbilityOpKind::Query:
-                CheckFields(value, { "key", "op", "when", "query", "arguments", "into" }, out.Key, path);
                 out.Operation = Text(value, "query", out.Key, path, true);
                 out.Arguments = Arguments(value, out.Key, path);
                 out.Local = Text(value, "into", out.Key, path, true);
                 break;
             case AbilityOpKind::Set:
-                CheckFields(value, { "key", "op", "when", "local", "from" }, out.Key, path);
                 out.Local = Text(value, "local", out.Key, path, true);
                 if (const JsonValue* from = value.Find("from"))
                     (void)Value(*from, out.Key, path + ".from", out.From);
@@ -616,7 +613,6 @@ namespace
                 break;
             case AbilityOpKind::Commit:
             {
-                CheckFields(value, { "key", "op", "when", "groups", "on_fail" }, out.Key, path);
                 out.Groups = Names(value, "groups", out.Key, path);
                 if (out.Groups.empty())
                     Error("schema", out.Key, path, "a commit names the cost groups it pays");
@@ -624,7 +620,6 @@ namespace
                 break;
             }
             case AbilityOpKind::Cue:
-                CheckFields(value, { "key", "op", "when", "cue", "at", "targets" }, out.Key, path);
                 out.Cue = Text(value, "cue", out.Key, path, true);
                 out.Targets = Text(value, "targets", out.Key, path, false);
                 if (const JsonValue* at = value.Find("at"))
@@ -925,8 +920,10 @@ namespace
                     group.Key = Key(entry, path);
                     CheckFields(entry, { "key", "name", "when", "repeat", "target", "effects", "resources" }, group.Key, path);
                     group.Name = Text(entry, "name", group.Key, path, false);
-                    group.Timing = Choice(entry, "when", kCostTimings, group.Key, path, AbilityCostTiming::Commit);
-                    group.Repeat = Choice(entry, "repeat", kCostRepeats, group.Key, path, AbilityCostRepeat::Once);
+                    group.Timing =
+                        Choice(entry, "when", kAbilityCostTimingNames, group.Key, path, AbilityCostGroupDecl{}.Timing);
+                    group.Repeat =
+                        Choice(entry, "repeat", kAbilityCostRepeatNames, group.Key, path, AbilityCostGroupDecl{}.Repeat);
                     group.Target = Choice(entry, "target", kCostTargets, group.Key, path, AbilityCostTarget::Actor);
                     if (const JsonValue* resources = entry.Find("resources"); resources != nullptr && resources->IsArray())
                         for (std::size_t r = 0; r < resources->AsArray().size(); ++r)
@@ -1305,21 +1302,24 @@ namespace
                     continue;
                 }
                 const AbilityCostGroupDecl& group = *found->second;
-                if (group.Timing == AbilityCostTiming::Start)
+                if (CanCommitPay(group.Timing, group.Repeat, inPulse))
+                {
+                    if (group.Repeat == AbilityCostRepeat::Once && !OnceCommitters.emplace(name, op.Key).second
+                        && OnceCommitters[name] != op.Key)
+                        Report.Warn("commit_twice", op.Key, op.Path,
+                                    std::format("'{}' is paid once, but more than one commit names it", name));
+                }
+                else if (group.Timing == AbilityCostTiming::Start)
                     Report.Error("cost_shape", op.Key, op.Path,
                                  std::format("'{}' is paid at start, not by a commit", name));
-                else if (inPulse && group.Repeat != AbilityCostRepeat::PerPulse)
+                else if (inPulse)
                     Report.Error("commit_repeat", op.Key, op.Path,
                                  std::format("a commit inside 'while' pays '{}' every pulse, so it needs "
                                              "repeat: per_pulse",
                                              name));
-                else if (!inPulse && group.Repeat == AbilityCostRepeat::PerPulse)
+                else
                     Report.Error("commit_repeat", op.Key, op.Path,
                                  std::format("'{}' is per_pulse, so only a commit inside 'while' pays it", name));
-                else if (group.Repeat == AbilityCostRepeat::Once && !OnceCommitters.emplace(name, op.Key).second
-                         && OnceCommitters[name] != op.Key)
-                    Report.Warn("commit_twice", op.Key, op.Path,
-                                std::format("'{}' is paid once, but more than one commit names it", name));
             }
         }
 
@@ -1353,7 +1353,7 @@ namespace
                 {
                     CheckGiven(op.From, op.Key, op.Path + ".from", &op, "the value");
                     const AbilityLocalType* type = TypeOf(op.Local);
-                    if (type != nullptr && (*type == AbilityLocalType::Hit || *type == AbilityLocalType::Entities))
+                    if (type != nullptr && !CanSetAbilityLocal(*type))
                         Report.Error("local_type", op.Key, op.Path,
                                      std::format("'{}' is written by a query, not set", op.Local));
                 }
@@ -1570,7 +1570,7 @@ namespace
         condition.Children.push_back(std::move(input));
 
         DataFieldSchema op = KeyedRecord("op", "Op");
-        op.Children.push_back(Choices("op", "Kind", kOpKinds));
+        op.Children.push_back(Choices("op", "Kind", kAbilityOpKindNames));
         op.Children.push_back(Field(DataFieldKind::String, "verb", "Verb"));
         op.Children.push_back(Field(DataFieldKind::String, "query", "Query"));
         op.Children.push_back(Field(DataFieldKind::String, "lease", "Lease"));
@@ -1579,9 +1579,19 @@ namespace
         op.Children.push_back(Field(DataFieldKind::String, "targets", "Targets",
                                     "An entities local. The op is done once for each in it, as Target. A cue with no "
                                     "place of its own is given at each."));
-        op.Children.push_back(Field(DataFieldKind::String, "scope", "Scope",
-                                    "A hold's lifetime: 'phase' (default) or 'activation'."));
+        DataFieldSchema scope = Field(DataFieldKind::Enum, "scope", "Scope",
+                                      "How long it is held. Left out, until its phase ends.");
+        scope.EnumChoices = { { "phase", "Until its phase ends", {} }, { "activation", "Until the ability ends", {} } };
+        op.Children.push_back(std::move(scope));
         op.Children.push_back(Field(DataFieldKind::GameplayTag, "cue", "Cue"));
+        DataFieldSchema groups = Field(DataFieldKind::Array, "groups", "Costs",
+                                       "The cost groups it pays, all of them or none.");
+        groups.Children.push_back(MakeDataField(DataFieldKind::String, "group", "Cost group"));
+        op.Children.push_back(std::move(groups));
+        DataFieldSchema onFail = Field(DataFieldKind::Enum, "on_fail", "If refused",
+                                       "Left out, a refused commit ends the ability and a refused verb does not.");
+        onFail.EnumChoices = { { "end", "End the ability", {} }, { "continue", "Go on", {} } };
+        op.Children.push_back(std::move(onFail));
         DataFieldSchema everyPulses = Field(DataFieldKind::Int, "every_pulses", "Every pulses",
                                             "In 'while': a verb runs on the first pulse and on each so many after it.");
         everyPulses.Numeric.Minimum = 1.0;
@@ -1592,7 +1602,7 @@ namespace
         DataFieldSchema ticks = Field(DataFieldKind::Int, "ticks", "Ticks");
         ticks.Numeric.Minimum = 1.0;
         transition.Children.push_back(std::move(ticks));
-        transition.Children.push_back(Field(DataFieldKind::String, "to", "To", "A phase's key, or 'end'."));
+        transition.Children.push_back(Field(DataFieldKind::String, "to", "To", "The phase it goes to."));
 
         DataFieldSchema timing = Field(DataFieldKind::Record, "timing", "Timing");
         timing.Children.push_back(Choices("domain", "Clock", kDomains));
@@ -1635,8 +1645,8 @@ namespace
 
         DataFieldSchema cost = KeyedRecord("cost", "Cost group");
         cost.Children.push_back(Field(DataFieldKind::String, "name", "Name"));
-        cost.Children.push_back(Choices("when", "Paid", kCostTimings));
-        cost.Children.push_back(Choices("repeat", "Repeat", kCostRepeats));
+        cost.Children.push_back(Choices("when", "Paid", kAbilityCostTimingNames));
+        cost.Children.push_back(Choices("repeat", "Repeat", kAbilityCostRepeatNames));
         cost.Children.push_back(Choices("target", "Effects paid by", kCostTargets));
         cost.Children.push_back(DataField::Cards("effects", "Effects", effect, "data"));
         DataFieldSchema resource = KeyedRecord("resource", "Resource");
@@ -1732,6 +1742,33 @@ DataFieldSchema AbilityGrantEntriesSchema(std::string key, std::string label)
     entry.Children.push_back(BindingSchema("binding", "Binding"));
     entry.Children.push_back(AuthoredParameterValuesField("parameters", "Settings", "ability.data"));
     return DataField::Cards(std::move(key), std::move(label), std::move(entry));
+}
+
+std::optional<AbilityOpKind> AbilityOpKindOf(const JsonValue& op)
+{
+    if (op.Find("lease") != nullptr)
+        return AbilityOpKind::Lease;
+    const JsonValue* kind = op.Find("op");
+    return kind != nullptr && kind->IsString() ? FindAbilityNamed(kAbilityOpKindNames, kind->AsString()) : std::nullopt;
+}
+
+std::span<const std::string_view> AbilityOpMembers(AbilityOpKind kind)
+{
+    switch (kind)
+    {
+    case AbilityOpKind::Invoke: break;
+    case AbilityOpKind::Query: return kQueryMembers;
+    case AbilityOpKind::Lease: return kLeaseMembers;
+    case AbilityOpKind::Set: return kSetMembers;
+    case AbilityOpKind::Commit: return kCommitMembers;
+    case AbilityOpKind::Cue: return kCueMembers;
+    }
+    return kInvokeMembers;
+}
+
+bool CanCommitPay(AbilityCostTiming timing, AbilityCostRepeat repeat, bool inPulse)
+{
+    return timing == AbilityCostTiming::Commit && inPulse == (repeat == AbilityCostRepeat::PerPulse);
 }
 
 std::string AbilityParameterPath(std::size_t index)

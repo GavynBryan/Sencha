@@ -169,15 +169,18 @@ TEST(AbilityPalette, ANewOpGoesWhereItWasAskedForAndALeaseOnlyWhereItIsHeld)
     EXPECT_FALSE(at({}, "l_hit", false).has_value()) << "no phase to put it in";
 }
 
-TEST(AbilityWords, ACueSaysWhetherItIsGivenAtEachOfAList)
+TEST(AbilityWords, ACueSaysWhereItIsGivenAndForEachOfWhat)
 {
-    const JsonValue data = *JsonParse(R"({ "locals": [ { "key": "l_near", "name": "Near", "type": "entities" } ] })");
+    const JsonValue data = *JsonParse(R"({ "locals": [ { "key": "l_near", "name": "Near", "type": "entities" },
+                                                       { "key": "l_hit", "name": "Hit", "type": "hit" } ] })");
     const VocabularyCatalog names;
     const auto text = [&](std::string_view json) { return AbilityOpWords(data, *JsonParse(json), names.Declared()); };
     EXPECT_EQ(text(R"({ "op": "cue", "cue": "cue.spark" })"), "Cue cue.spark");
     EXPECT_EQ(text(R"({ "op": "cue", "cue": "cue.spark", "targets": "l_near" })"), "Cue cue.spark at each of Near");
     EXPECT_EQ(text(R"({ "op": "cue", "cue": "cue.spark", "targets": "l_near", "at": { "port": "aim.origin" } })"),
-              "Cue cue.spark for each of Near");
+              "Cue cue.spark at aim.origin for each of Near");
+    EXPECT_EQ(text(R"({ "op": "cue", "cue": "cue.spark", "at": { "local": "l_hit", "field": "point" } })"),
+              "Cue cue.spark at Hit's point");
 }
 
 TEST(AbilityWords, AGuardReadsAsWhatItChecks)

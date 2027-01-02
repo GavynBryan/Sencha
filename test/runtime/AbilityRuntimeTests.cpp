@@ -703,6 +703,28 @@ TEST_F(AbilityRuntime, AHitLocalFindsItsMembersByNameWhereverTheQueryPutsThem)
     EXPECT_NEAR(cues[0].At.Z, 5.0f, 1e-5f);
 }
 
+TEST_F(AbilityRuntime, ACueIsGivenAtAConstantPlaceAndNotAtADirection)
+{
+    const auto cueAt = [](std::string_view place) {
+        return std::format(R"({{ "input_default": {{ "action": "Input.PrimaryFire" }},
+            "phases": [ {{ "key": "p_show",
+                "enter": [ {{ "key": "o_show", "op": "cue", "cue": "cue.impact", "at": {} }} ],
+                "then": [ {{ "key": "t_end", "to": "end" }} ] }} ] }})",
+                           place);
+    };
+    const AbilityId showing = Define("asset://abilities/showing.sdata", cueAt(R"({ "const": [1, 2, 3] })"));
+    ASSERT_TRUE(showing.IsValid());
+    Grant(Actor(), showing);
+    Step({ Press(kFire) });
+    const std::vector<AbilityTraceRecord> cues = Traced(AbilityTraceEvent::Cue);
+    ASSERT_EQ(cues.size(), 1u);
+    EXPECT_EQ(cues[0].At, Vec3d(1, 2, 3));
+
+    EXPECT_TRUE(TryDefine("asset://abilities/aimed.sdata", cueAt(R"({ "port": "aim.start" })")));
+    for (const std::string_view nowhere : { R"({ "port": "aim.direction" })", R"({ "const": 4 })" })
+        EXPECT_FALSE(TryDefine("asset://abilities/nowhere.sdata", cueAt(nowhere))) << nowhere;
+}
+
 TEST_F(AbilityRuntime, MissSkipsDamageAndImpact)
 {
     const AbilityId charge = DefineCharge();

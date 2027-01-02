@@ -1369,12 +1369,43 @@ described in `docs/navigation/runtime.md`, "Agents".
   plain data. An op's arguments are laid out from the verb's or query's contract
   (`editor/ability_editor/src/authoring/AbilityArguments.cpp`); a resource's are
   not.
-- **Where:** `AbilityArgumentProperties` reads `AbilityOpContract`, which knows
+- **Where:** `AbilityArgumentProperties` reads `AbilityOpContractOf`, which knows
   ops only.
 - **Trigger:** the first cost provider content authors use, which is
   inventory's item provider (composition Stage 4). The provider is declared
   since inventory landed; no content authors an item cost yet.
 - **Consumer:** item-cost abilities (an arrow per shot, a bottle per drink).
+
+## Rows for every condition of an ability
+
+- **What:** the card of a condition in an ability has rows for `tags`, `hit` and
+  `input` only. The eleven other kinds (`attribute`, `local`, `entity`,
+  `phase_ticks`, `pulse`, `query`, `compare`, `target_lost`, `all`, `any`, `not`)
+  are shown in words and edited in the file. An op's or a transition's `when` has
+  no rows of any kind: it is read on the strip, added by the fix a problem offers,
+  and otherwise edited in the file.
+- **Where:** `MakeSchema` in `engine/src/abilities/AbilityDefinitionData.cpp` lists
+  the three, and gives an op and a transition no `when`. A response's conditions have rows for most of these already
+  (`editor/common/src/vocabulary/AuthoredConditionRows.h`), but an ability writes
+  several another way, so they take an adapter or one form for both.
+- **Trigger:** the next ability authored in Kyusu with such a condition, or the
+  next change to what an ability's conditions may be.
+- **Consumer:** every ability with a guard, a continuation on an attribute or a
+  condition on a transition.
+
+## The point of a cue that names no place
+
+- **What:** a cue with neither `at` nor `targets` has (0, 0, 0) for its `point`,
+  not where its actor is. A presentation that reads `point` for it is shown at
+  the origin of the level. Kyusu says so on the cue's card.
+- **Where:** `AbilityPass::PlaceOf` in `engine/src/abilities/AbilityPass.cpp`.
+  Giving the actor's place changes what each such cue says in the cue log and a
+  record's pulse cues, and whether a mispredicted one is shown twice has to be
+  decided with it.
+- **Trigger:** the first cue presentation that is used both with a place and
+  without, or a report of a cue shown at the origin.
+- **Consumer:** sounds and effects of an ability's own cues, such as a release or
+  a charge, that are also given at a hit.
 
 ## Totals of counters under a name
 

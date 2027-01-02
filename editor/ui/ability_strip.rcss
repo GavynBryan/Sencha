@@ -2,14 +2,16 @@
 @font-face { src: "fonts/ChakraPetch-SemiBold.ttf"; }
 @font-face { src: "fonts/fa-solid-900.ttf"; }
 
-/* The phase strip: an ability's phases as cards over the workspace's content,
-   placed by the host. Geometry only; colours are the theme's roles. */
+/* The phase strip: an ability's phases as cards over the workspace's content
+   and behind every instrument the shell mounts, placed by the host. Geometry
+   only; colours are the theme's roles. */
 
 body
 {
     display: block;
     width: 100%;
     height: 100%;
+    z-index: -1;
     pointer-events: none;
     font-family: Inter;
     font-size: 11dp;

@@ -12,6 +12,7 @@
 #include "ProjectWorkspace.h"
 #include "SubtypeEditors.h"
 #include "UiPreviewWorkspace.h"
+#include "authoring/AbilityDefinitionAuthoring.h"
 #include "authoring/AnimationPredicateAuthoring.h"
 #include "authoring/ParticleSubtypeAuthoring.h"
 #include "decision/DecisionProfileData.h"
@@ -34,6 +35,7 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
     const DataSubtypeAuthoringSetup authorings = [graphs, &session](DataSubtypeAuthoringRegistry& registry) {
         RegisterBuiltInSubtypeAuthoring(registry);
         (void)registry.Register(CreateLogicGraphAuthoring(*graphs));
+        (void)registry.Register(CreateAbilityDefinitionAuthoring(session.Vocabulary()));
         RegisterAnimationSubtypeAuthoring(registry);
         RegisterParticleSubtypeAuthoring(registry);
     };

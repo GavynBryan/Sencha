@@ -6,10 +6,13 @@
 #include "data/DataPath.h"
 #include "json/JsonObjectEdit.h"
 
+#include <abilities/AbilityDefinitionData.h>
+
 #include <array>
 #include <format>
 #include <limits>
 #include <map>
+#include <optional>
 
 namespace
 {
@@ -73,12 +76,12 @@ std::string GuardOf(const JsonValue& data, const JsonValue& element, const Autho
 
 std::string KindOf(const JsonValue& op)
 {
-    if (FindMember(op, "lease") != nullptr)
+    const std::optional<AbilityOpKind> kind = AbilityOpKindOf(op);
+    if (kind == AbilityOpKind::Lease)
         return "LEASE";
-    const std::string kind = ReadMemberString(op, "op");
-    if (kind == "invoke")
+    if (kind == AbilityOpKind::Invoke)
         return "VERB";
-    std::string upper = kind;
+    std::string upper = ReadMemberString(op, "op");
     for (char& c : upper)
         c = static_cast<char>(c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c);
     return upper;

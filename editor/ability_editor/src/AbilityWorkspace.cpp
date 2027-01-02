@@ -250,7 +250,7 @@ void AbilityWorkspace::InsertOp(std::string_view entry)
     if (data == nullptr || op.IsNull())
         return;
     const std::optional<AbilityOpPlacement> placement =
-        AbilityOpPlacementFor(*data, InsertSlot, Workbench->Selected(), op.Find("lease") != nullptr);
+        AbilityOpPlacementFor(*data, InsertSlot, Workbench->Selected(), AbilityOpKindOf(op) == AbilityOpKind::Lease);
     InsertSlot.clear();
     if (!placement)
         return;

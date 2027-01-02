@@ -58,14 +58,46 @@ groups holding it, marks its row and scrolls to it.
 The card sits beside the strip as the inspector; the strip is the work. With an
 element selected, the card is that element alone: `DataProperties`
 scoped to the element's path, so its fields are edited by their whole paths
-exactly as the whole document's are. An op's card adds its **arguments**
-(`AbilityArgumentProperties`), laid out from the contract the catalog declares
-for the verb, lease or query it runs (`AbilityOpContract`): each argument comes
-from a constant, a port or a local (a hit's fields among the locals), as its kind
-allows, and an optional one may be unset. An argument naming an effect offers
+exactly as the whole document's are. An op's card adds what it is **given**
+(`AbilityArgumentProperties`), laid out from its contract (`AbilityOpContractOf`),
+which says the fields, what each can be read from, and where in the op they are
+written. Each value comes from a constant, a port, a local (a hit's fields among
+the locals) or a parameter, as its kind allows, and an optional one may be unset.
+
+- A verb, a lease or a query has its **Arguments**, as the catalog declares them.
+- A cue has **Where** (`at`): a place, or a whole hit. Unset, the card says what
+  that means for this cue: "At each of Near", or "On the actor, with no point of
+  its own" for one with no targets.
+- A set has **Set to** (`from`), of the kind its local is. With no local picked,
+  or one a set cannot write, the card says to pick it first.
+
+A value that nobody offers, in a file written by hand, is shown as it is written
+and kept until another is chosen. The port `target` is offered only to an op that
+has targets.
+
+An argument naming an effect offers
 **New effect…**: the effect is made where the person says, the argument names it,
 and the effect's sheet shows while the ability stays open on the strip -- picking
 on the strip brings the card back to the ability.
+
+A field that names another part of the same ability is a choice among the parts
+that fit, by name (`AbilityDefinitionAuthoring`, which every workspace that shows
+an ability uses): a query's `into`, a set's `local`, an op's `targets`, a
+condition's hit and tag parameters, a transition's `to`, and the cost groups of a
+commit and of the cooldown. Two of one name have their keys beside them. Where
+none fits, a line under the field says what to add. An op's Add lists only the
+fields its kind has (`AbilityOpMembers`).
+
+What a cue can be at, a set can write, a local can keep of an answer and a commit
+can pay is asked of the engine, by the functions its compiler checks with
+(`abilities/AbilityValueShape.h`, `CanHoldAbilityAnswer`, `CanCommitPay`). Which
+list a field's parts are in, and that `targets` takes a list of entities, a
+condition a hit and a tag parameter, is said in `kNamingFields`; a new field that
+names a part goes there. `AbilityOpValueTests` asks the compiler about every
+port, local and part, so nothing is offered that would not compile or left out
+that would. A condition has
+rows only for tags, a hit and the input, and an op's or a transition's guard has
+none (`docs/deferred.md`, "Rows for every condition of an ability").
 
 Under the element are its **problems** (`AbilityProblemProperties`). A problem a
 guard answers -- a hit that may not have struck, a recipient that may be gone or
