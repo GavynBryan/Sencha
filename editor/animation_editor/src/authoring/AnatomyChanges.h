@@ -19,8 +19,6 @@ struct SkeletonData;
 [[nodiscard]] std::optional<std::size_t> PartOnBone(const AnatomyData& body, std::string_view bone);
 // The one the others hang from: of those that hang from nothing, the one that holds the most.
 [[nodiscard]] std::optional<std::size_t> RootPart(const AnatomyData& body);
-// Whether `part` is `above` or hangs from it, through any others.
-[[nodiscard]] bool HangsUnder(const AnatomyData& body, std::size_t part, std::size_t above);
 // Those that hang from nothing. An anatomy with more than one does not load.
 [[nodiscard]] std::vector<std::size_t> LooseParts(const AnatomyData& body);
 // The parts that keep a body from being one: every loose one but that which holds the most.

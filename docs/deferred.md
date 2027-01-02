@@ -32,6 +32,16 @@ do the work and delete the entry.
   what a client does not own, such as an enemy's health. Let an attribute's declaration say it is sent to everyone, as
   `GameplayTagRegistry::SetReplicatedToAll` does for tags. It changes the wire format and its protocol number.
 
+## Which exit an agent's decision took, by the profile's own count
+
+- **What:** a bound state lists its exits without those of `from_any_state` that it leaves out, so an outcome's exit is
+  no index into the profile. `ExitMet` leaves out the same ones again to find the exit an author wrote.
+- **Where:** `ExitMet` in `editor/decision_editor/src/decision/DecisionLab.cpp`, and `AddExit` in
+  `engine/src/logic/decision/DecisionStateGraph.cpp`.
+- **Impact:** none today; a test holds the two together. Changing the engine's rule alone would light the wrong arrow.
+- **Trigger:** the next change to the module ABI that touches `BoundDecisionExit`, or playback of an agent's decisions on
+  its map (`docs/plans/enemy-behaviour.md`, 6.8), which must name exits too. Let the bound exit carry where it was written.
+
 ## Continuous sensor trajectories
 
 - **What:** sensor observations query exact endpoint shapes and cast the linear
@@ -3639,7 +3649,8 @@ described in `docs/navigation/runtime.md`, "Agents".
 - **Fix:** a test for each that fails first. Going to nothing should fade the layer's weight; the mix showing when a
   crossfade is interrupted is what `StartInertialization` already samples.
 - **Trigger:** a rig seen to jump as a layer ends or is interrupted, or the next change to how layers blend.
-- **Consumer:** limbs, which are posed on top of the blended layers and would follow a jump.
+- **Consumer:** limbs (`docs/gameplay/anatomy.md`, "Limbs"), which are posed on top of the blended layers. A foot, a hand
+  and a head at its goal hide such a jump in the limb, and the rest of the body still shows it.
 
 ## The authored level's types are still named for the editor
 
@@ -3732,6 +3743,31 @@ described in `docs/navigation/runtime.md`, "Agents".
   defaults in `ReplicationApplySnapshot` (`engine/src/net/ReplicationSnapshot.cpp`).
 - **Trigger:** the first list with an owner-local field; none has one. Show its element runs in the introduction and
   keep the owner's own elements where it holds the component, as the head's are kept.
+
+## A limb's goal the owner let go of too soon
+
+- **What:** found by reading, not reproduced. A snapshot carries only the fields of `LimbGoals` that changed on the authority. An
+  owner whose predicted ability ends before the authority's lets its goal go, and as that goal never changes on the authority it is
+  not sent again: the head or hand stays with the clip on that one screen until the goal ends, and moving it does not bring it back.
+  With two goals the other can be left behind instead: it stays on that screen after the authority ended it. A change to another
+  goal can also overwrite a guess for the few ticks until the authority has taken it.
+- **Where:** `LimbGoals` (`engine/include/anim/LimbGoals.h`), its wire, and the decode over the client's own component in
+  `engine/src/net/ReplicationSnapshot.cpp`.
+- **Why not now:** any component a client predicts in place has the same gap, so the answer belongs to replication: decode over
+  what the authority last sent, not over what the client made of it.
+- **Trigger:** the first ability that looks or reaches, is predicted, and can end early on its owner; or another predicted component
+  found with the gap.
+- **Consumer:** Loss Function's first networked character with limbs.
+
+## A rig reached for by a socket stays posed
+
+- **What:** `anim.look` and `anim.reach` at a socket mark the target `AnimSimulatedPoseConsumer`, so that a machine that draws nothing
+  poses it. Nothing takes the mark off, so a door whose handle was used once costs its pose every tick until it is gone.
+- **Where:** `LimbGoalOperations::Hold` (`engine/src/anatomy/LimbGoalVerbs.cpp`).
+- **Why not now:** other systems put the same mark on for good, and it does not say who asked, so taking it off could stop theirs. It
+  needs a count of who reads a pose.
+- **Trigger:** a server's animation cost growing with the props that were used, or the next temporary reader of a pose.
+- **Consumer:** hands on doors and levers.
 
 ## A view model drawn apart from the world
 

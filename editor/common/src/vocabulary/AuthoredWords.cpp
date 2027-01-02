@@ -126,24 +126,29 @@ std::string WordsForGone(const AuthoredWording& wording, const JsonValue&, const
     return WordsForValue(wording, entity) + " is gone";
 }
 
-std::string WordsForBounds(const AuthoredWording& wording, const JsonValue& require)
+// Of what is `measured`, in its units.
+std::string WordsForBounds(const AuthoredWording& wording, const JsonValue& require, const DataFieldSchema& measured)
 {
     std::vector<std::string> bounds;
     for (const auto& [member, symbol] : { std::pair{ "min", kCompareSymbols[0] }, std::pair{ "max", kCompareSymbols[1] } })
         if (const JsonValue* bound = FindMember(require, member))
-            bounds.push_back(std::format("{} {}", symbol, WordsForValue(wording, *bound)));
+            bounds.push_back(std::format("{} {}", symbol, WordsForValue(wording, *bound, measured)));
     return JoinText(bounds, ", ");
 }
 
 std::string WordsForAnswer(const AuthoredWording& wording, const JsonValue& condition, const JsonValue& query)
 {
-    const std::string asked =
-        WordsForQuery(wording, query.IsString() ? query.AsString() : std::string(), FindMember(condition, "arguments"));
+    const std::string name = query.IsString() ? query.AsString() : std::string();
+    const std::string asked = WordsForQuery(wording, name, FindMember(condition, "arguments"));
     const JsonValue* expect = FindMember(condition, "expect");
     if (expect != nullptr && expect->IsBool() && !expect->AsBool())
         return std::format("not ({})", asked);
     const JsonValue* require = FindMember(condition, "require");
-    return require != nullptr ? std::format("{} {}", asked, WordsForBounds(wording, *require)) : asked;
+    if (require == nullptr)
+        return asked;
+    const AuthoredQueryDefinition* known = wording.Names.Query(name);
+    const DataFieldSchema measured = known != nullptr ? known->Result : DataFieldSchema{};
+    return std::format("{} {}", asked, WordsForBounds(wording, *require, measured));
 }
 
 std::string WordsForCompared(const AuthoredWording& wording, const JsonValue& condition, const JsonValue& value)

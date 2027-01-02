@@ -15,6 +15,7 @@
 #include "data/DataArrayEdit.h"
 #include "data/DataCreation.h"
 #include "data/DataDocument.h"
+#include "data/DataDocumentOffers.h"
 #include "data/DataDocumentSheet.h"
 #include "data/DataProperties.h"
 #include "documents/DocumentSourceSet.h"
@@ -23,7 +24,6 @@
 #include "problems/ProblemList.h"
 #include "project/Project.h"
 #include "render/RenderFeatureDetach.h"
-#include "workspaces/ProjectFileNodes.h"
 #include "workspaces/TimelineTransport.h"
 #include "workspaces/WorkspaceWindow.h"
 
@@ -158,19 +158,8 @@ void ParticleWorkspace::DefineActions(ActionCatalog& catalog)
                     Creation->Clear();
                     Subject = CardSubject::Creating;
                 } });
-    OfferAction(catalog, ActionHandlers, SaveAction(), { .Invoke = [this] {
-                    Curves->Cancel();
-                    if (const std::optional<DocumentRef> active = Sheet->ActiveRef())
-                        (void)Sources.Save(*active);
-                } });
-    OfferAction(catalog, ActionHandlers,
-                { .Id = std::string(kClose), .Label = "Close", .Category = "File",
-                  .DefaultChords = { { SDLK_W, { .Ctrl = true } } } },
-                { .Invoke = [this] {
-                     Interrupt();
-                     Sheet->CloseActive();
-                 },
-                  .Enabled = [this] { return Workbench->Documents.Active() != nullptr; } });
+    OfferSave(catalog, ActionHandlers, *Sheet, Sources, [this] { Curves->Cancel(); });
+    OfferClose(catalog, ActionHandlers, *Sheet, std::string(kClose), [this] { Interrupt(); });
     OfferAction(catalog, ActionHandlers, StepBackAction(), { .Invoke = [this] {
                     const bool held = Curves->IsDragging() || Workbench->IsEditing();
                     Interrupt();
@@ -251,21 +240,12 @@ void ParticleWorkspace::DefineTransport(ActionCatalog& catalog)
 void ParticleWorkspace::DefineExplorers(ActionCatalog& catalog)
 {
     ExplorerRows.Offer(catalog, ActionHandlers,
-                       { .Id = std::string(kEffectsExplorer), .Title = "Effects", .Icon = IconId::Particles,
-                         .Chords = { { SDLK_A, {} } },
-                         .Explore =
-                             [this](const ExplorerQuery& query) {
-                                 const DataDocument* open = Workbench->Effect();
-                                 ExplorerPage page = EffectOutline.Explore(
-                                     ProjectFileNodes(Workbench->Effects(),
-                                                         open != nullptr ? open->VirtualPath() : std::string_view{}),
-                                     query);
-                                 page.Actions = { NewParticleEffectAction().Id };
-                                 page.Empty = "No effect's name holds that.";
-                                 return page;
-                             },
-                         .Choose = [this](std::string_view key, ExplorerChoice,
-                                          std::size_t) { (void)OpenDocument(std::string(key)); } });
+                       DataFileExplorer({ .Id = std::string(kEffectsExplorer), .Title = "Effects", .Icon = IconId::Particles,
+                                          .Files = [this] { return std::span<const ProjectFile>(Workbench->Effects()); },
+                                          .InHand = [this] { return Workbench->Effect(); },
+                                          .Actions = { NewParticleEffectAction().Id },
+                                          .Empty = "No effect's name holds that.",
+                                          .Choose = [this](std::string_view path) { (void)OpenDocument(std::string(path)); } }));
     ExplorerRows.Offer(
         catalog, ActionHandlers,
         { .Id = std::string(kEmittersExplorer), .Title = "Emitters", .Chords = { { SDLK_E, {} } },
@@ -565,15 +545,7 @@ void ParticleWorkspace::RevealDocument(const DocumentRef& document)
 
 WorkspaceDocumentFacet ParticleWorkspace::Document() const
 {
-    WorkspaceDocumentFacet facet;
-    Sheet->AppendOpen(facet);
-    if (const std::optional<WorkspaceOpenDocument> active = Sheet->ActiveEntry())
-    {
-        facet.Label = active->Label;
-        facet.Changed = active->Changed;
-        facet.Active = active->Key;
-    }
-    return facet;
+    return Sheet->DocumentFacet();
 }
 
 void ParticleWorkspace::ShowDocument(std::string_view key)
@@ -618,9 +590,7 @@ bool ParticleWorkspace::RevealProblem(const Problem& problem)
 
 std::vector<WorkspaceResourceFacet> ParticleWorkspace::Resources()
 {
-    const DataDocument* open = Workbench->Effect();
-    return { { .Role = "Effect", .Primary = true, .Explorer = std::string(kEffectsExplorer),
-               .Active = { .Label = open != nullptr ? std::string(PathLeaf(open->VirtualPath())) : std::string{} } } };
+    return { DataFileInHand("Effect", kEffectsExplorer, Workbench->Effect()) };
 }
 
 WorkspaceSelectionFacet ParticleWorkspace::Selection()

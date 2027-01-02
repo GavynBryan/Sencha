@@ -23,6 +23,7 @@ own, outside `editor/`:
 | `editor/animation_editor/` | `animation_authoring` + `animation_editor` (static libs) | The Animation workspace: rig, selector and clip-event authoring over a live skinned preview and a scenario lab. |
 | `editor/ability_editor/` | `ability_authoring` + `ability_editor` (static libs) | The Abilities workspace (the Ability Workbench, `docs/editor/ability-workbench.md`): `ability.definition` documents edited as elements selected by key, checked against the project's names as they change. The authoring library (element model, edits, checks, recipes, `AbilityWorkbench`) is GUI-free; the workspace library holds `AbilityWorkspace` alone. |
 | `editor/logic_editor/` | `logic_editor` (static lib) | The logic graph workspace, Kairo to designers (`docs/editor/kairo-workspace.md`): `logic.graph` documents as a map of states and of the steps in each, and what a graph adds to its sheet, which the Data workspace shows too. |
+| `editor/decision_editor/` | `decision_editor` (static lib) | The decision profile workspace, Behavior to designers (`docs/editor/behavior-workspace.md`): any data that holds a `DecisionProfile` as a map of its states, and the situation lab, a moment set by hand (`DecisionSituation`, `SituationProperties`) with what an agent would do in it (`DecisionTrial`, `TrialVerdictProperties`, `TrialReasonProperties`), decided by the engine's own `ChooseTactic`. |
 | `editor/particle_editor/` | `particle_authoring` + `particle_editor` (static libs) | The particle workspace, Hoshi to designers (`docs/editor/particle-workspace.md`): `particle.effect` documents whose emitters are edited on the card, whose curves over life are dragged as keys, and which the real particle runtime plays in a preview of its own, on its own fixed clock and cache. The authoring library (`ParticleEffectWorkbench`, `ParticleEmitterEdits`, `ParticleLifeCurves`, `ParticlePreviewSession`, `ParticlePreviewControls`, `ParticlePreviewMarks`, `ParticleExplorers`, `ParticleSubtypeAuthoring`) is GUI-free; the workspace library holds `ParticleWorkspace` and `ParticlePreviewRenderFeature`. |
 | `editor/material_editor/` | `material_editor` (static lib) | The Materials workspace: browse, edit and save `.smat` with a live MeshForwardPass preview. |
 | `editor/project_browser/` | `project_browser` (static lib) | The Project workspace: recent projects, create project, project settings. Opening a project starts Kyusu again on it and ends the choosing process. Kyusu opens on it when started without a project. |
@@ -309,11 +310,7 @@ binding's shape setting its slots, and a slot picked or filled by pressing a
 control. The movement profile (`movement/MovementProfileAuthoring`) titles
 its rules and marks each live or off in a situation the author dials, with
 what that situation resolves to and how the profile feels as sections beside
-it (`MovementPreviewProperties`). Every subtype that holds a decision profile, whatever a game calls it
-(`HoldsDecisionProfile`, `decision/DecisionProfileData` in `common`), gets the
-situation lab (`decision/DecisionProfileAuthoring`): a moment set by hand (`DecisionSituation`, `SituationProperties`)
-and what an agent would do in it (`DecisionTrial`, `TrialVerdictProperties`, `TrialReasonProperties`), decided by the engine's own
-`ChooseTactic` (`docs/gameplay/decision-agent.md`, "The situation lab"). Selectors and slot maps
+it (`MovementPreviewProperties`). Selectors and slot maps
 (`animation_editor` `authoring/AnimationPredicateAuthoring`) title each
 condition row as it reads, add tests of the facts and requests the project's
 schemas declare, widen a row with an "or", and choose facts, intents and

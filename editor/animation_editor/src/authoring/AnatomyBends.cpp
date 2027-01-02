@@ -7,6 +7,7 @@
 #include <anim/AnimationClipSampling.h>
 #include <anim/Skeleton.h>
 #include <math/geometry/3d/LongestAxis.h>
+#include <math/geometry/3d/RotationVector.h>
 #include <math/geometry/3d/SwingTwist.h>
 #include <math/geometry/3d/UnitOr.h>
 
@@ -33,15 +34,6 @@ void AppendTurns(std::span<const Mat4> model, std::vector<Quatf>& turns)
 {
     for (const Mat4& joint : model)
         turns.push_back(Transform3f::FromMat4(joint).Rotation);
-}
-
-// A turn as its axis times its angle, the short way round.
-Vec3d AxisAngle(const Quatf& turn)
-{
-    const Quatf near = turn.W < 0.0f ? -turn : turn;
-    const Vec3d axis(near.X, near.Y, near.Z);
-    const float sine = axis.Magnitude();
-    return sine > 1.0e-6f ? axis * (2.0f * std::atan2(sine, near.W) / sine) : Vec3d::Zero();
 }
 
 // The way most turning is about, turned so most of it is positive.
@@ -85,12 +77,6 @@ PosedMoments MomentsOf(const SkeletonData& skeleton, std::span<const NamedClip> 
         }
     }
     return moments;
-}
-
-Quatf TurnFromBound(const Quatf& bone, const Quatf& held, const Quatf& boundBone, const Quatf& boundHeld)
-{
-    const Quatf resting = boundHeld.Conjugate() * boundBone;
-    return (resting.Conjugate() * (held.Conjugate() * bone)).Normalized();
 }
 
 std::vector<Quatf> TurnsAgainst(const PosedMoments& moments, std::uint16_t bone, std::uint16_t held)
@@ -202,7 +188,7 @@ AnatomyJoint GuessedJoint(const Vec3d& along, std::span<const Quatf> turns)
     float furthest = 0.0f;
     for (const Quatf& turn : turns)
     {
-        turned.push_back(AxisAngle(turn));
+        turned.push_back(RotationVectorOf(turn));
         furthest = std::max(furthest, turned.back().Magnitude());
     }
     if (furthest < kStillTurn)

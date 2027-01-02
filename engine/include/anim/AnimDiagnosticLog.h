@@ -8,6 +8,8 @@
 
 class Logger;
 
+void LogAnimDiagnostics(Logger& logger, std::span<const AnimDiagnostic> diagnostics);
+
 // Logs what each binding found wrong once, however often the binding is resolved.
 class AnimDiagnosticLog
 {

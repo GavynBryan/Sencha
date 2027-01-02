@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <anatomy/PoseGoalSystem.h>
 #include <app/Application.h>
 #include <app/Engine.h>
 #include <app/EngineSchedule.h>
@@ -22,6 +23,7 @@
 #include <equipment/EquipmentSystem.h>
 #include <inventory/ItemDefinition.h>
 #include <inventory/InventorySystem.h>
+#include <physics/PhysicsStepSystem.h>
 #include <recording/PlayRecordingReader.h>
 #include <world/RuntimeWorld.h>
 
@@ -292,6 +294,8 @@ TEST(EmptyGameBoot, AGameThatInstallsNoKitCarriesNoInventoryOrEquipment)
     EXPECT_FALSE(world.HasResource<ItemRegistry>());
     EXPECT_FALSE(world.HasResource<EquipmentRecordLists>());
     EXPECT_FALSE(world.HasResource<EquipmentLayoutRegistry>());
+    EXPECT_FALSE(engine.Schedule().Has<PhysicsStepSystem>());
+    EXPECT_TRUE(engine.Schedule().Has<PoseGoalSystem>()) << "heads and hands follow their goals without physics";
     EXPECT_FALSE(engine.Schedule().Has<InventorySystem>());
     EXPECT_FALSE(engine.Schedule().Has<EquipmentSystem>());
     EXPECT_EQ(probe.Answer, "inventory.give: no implementation");

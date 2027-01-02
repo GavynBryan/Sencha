@@ -11,6 +11,7 @@
 #include <anim/AnimRig.h>
 #include <anim/AnimRigComposition.h>
 #include <anim/AnimSelectorState.h>
+#include <anim/LimbGoals.h>
 #include <world/ComponentSet.h>
 
 class ComponentRegistrar;
@@ -40,7 +41,8 @@ using AnimationComponents = ComponentSet<
     AnimRequestReport,
     AnimFlowState,
     AnimPoseState,
-    AnimDecisionLog>;
+    AnimDecisionLog,
+    LimbGoals>;
 
 void RegisterAnimationComponents(ComponentRegistrar& registrar);
 

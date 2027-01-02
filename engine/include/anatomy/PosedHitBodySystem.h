@@ -2,8 +2,8 @@
 
 #include <anatomy/PosedHitBody.h>
 #include <anim/AnimDiagnosticLog.h>
-#include <anim/AnimPoseState.h>
 #include <anim/AnimRig.h>
+#include <anim/KeptWithRig.h>
 #include <core/logging/RepeatedFailureLog.h>
 #include <ecs/CachedQuery.h>
 #include <ecs/StoragePartitionSet.h>
@@ -13,19 +13,19 @@
 
 #include <cstdint>
 #include <optional>
-#include <span>
 #include <vector>
 
 class CharacterMoverPool;
 class CharacterPartsBodies;
 class Logger;
 class PhysicsWorld;
+class PosedAnatomies;
 class SystemOrder;
 struct AnatomyBinding;
 struct FixedLogicContext;
 struct PhysicsContext;
+struct PosedAnatomy;
 struct PostFixedContext;
-struct SkeletonData;
 struct ZoneResidencyContext;
 
 // Keeps the parts of every posed character whose rig names an anatomy where its pose has them
@@ -59,18 +59,7 @@ public:
     [[nodiscard]] std::uint32_t Refused() const { return RefusedThisTick; }
 
 private:
-    struct PosedAnatomy
-    {
-        const AnatomyBinding* Anatomy = nullptr;
-        const SkeletonData* Skeleton = nullptr;
-        std::span<const Transform3f> Pose{}; // each joint from its parent
-    };
-
-    // What binds and poses are read from; it does not outlast the pass.
-    struct Sources;
-
-    [[nodiscard]] std::optional<PosedAnatomy> PosedAnatomyOf(Sources& sources, EntityId entity, const AnimRig& rig,
-                                                    const AnimPoseState* pose);
+    [[nodiscard]] std::optional<PosedAnatomy> PartsOf(PosedAnatomies& posed, EntityId entity, const AnimRig& rig);
     void Update(const World& world, EntityId entity, const std::optional<PosedAnatomy>& parts, PosedHitBody& hit);
     void Release(PosedHitBody& hit);
     [[nodiscard]] PhysicsBodyId MakeBody(const World& world, const AnatomyBinding& anatomy, const Transform3f& at,
@@ -80,9 +69,7 @@ private:
     Services Uses;
     World* Installed;
     CharacterPartsBodies& PartsBodies;
-    CachedQuery<Query<Read<AnimRig>, Without<PosedHitBody>>> Rigged;
-    CachedQuery<Query<Read<AnimRig>, With<PosedHitBody>>> RiggedAndStruck;
-    CachedQuery<Query<Without<AnimRig>, With<PosedHitBody>>> Orphans;
+    KeptWithRig<PosedHitBody> Struck;
     CachedQuery<Query<Write<PosedHitBody>>> EveryHitBody;
     CachedQuery<Query<Read<AnimRig>, Write<PosedHitBody>>> Posed;
     // Where this tick's physics ran: a character elsewhere has neither a capsule nor parts.

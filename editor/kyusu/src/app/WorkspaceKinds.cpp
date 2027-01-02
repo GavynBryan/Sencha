@@ -5,6 +5,7 @@
 #include "AbilityWorkspace.h"
 #include "AnimationWorkspace.h"
 #include "DataWorkspace.h"
+#include "DecisionWorkspace.h"
 #include "KairoWorkspace.h"
 #include "MaterialWorkspace.h"
 #include "ParticleWorkspace.h"
@@ -14,11 +15,14 @@
 #include "authoring/AbilityDefinitionAuthoring.h"
 #include "authoring/AnimationPredicateAuthoring.h"
 #include "authoring/ParticleSubtypeAuthoring.h"
-#include "decision/DecisionProfileAuthoring.h"
+#include "decision/DecisionProfileData.h"
 #include "logic/LogicGraphAuthoring.h"
 #include "logic/LogicGraphReadings.h"
 
 #include <memory>
+#include <string>
+#include <utility>
+#include <vector>
 
 std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window, ProjectSession& session,
                                                ActionCatalog& actions, PromptQueue& prompts, ProblemList& problems,
@@ -30,7 +34,6 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
     // Every workspace that shows data documents reads them the same way.
     const DataSubtypeAuthoringSetup authorings = [graphs, &session](DataSubtypeAuthoringRegistry& registry) {
         RegisterBuiltInSubtypeAuthoring(registry);
-        RegisterDecisionProfileAuthoring(registry, session.Assets(), session.Vocabulary());
         (void)registry.Register(CreateLogicGraphAuthoring(*graphs));
         (void)registry.Register(CreateAbilityDefinitionAuthoring(session.Vocabulary()));
         RegisterAnimationSubtypeAuthoring(registry);
@@ -107,6 +110,21 @@ std::vector<WorkspaceKind> BuildWorkspaceKinds(Engine& engine, SdlWindow& window
         },
         .Opens = { { ".sdata", "logic.graph" } },
         .Creates = { NewLogicGraphAction() },
+    });
+    // A game has a type of its own for what its agents decide with, which its module has registered by now.
+    std::vector<ContentKind> behaviors;
+    for (std::string& type : DecisionProfileTypes(session.Assets().DataSchemas))
+        behaviors.push_back({ ".sdata", std::move(type) });
+    kinds.push_back(WorkspaceKind{
+        .Id = "decision",
+        // The name designers know the decision profile workspace by.
+        .DisplayName = "Behavior",
+        .Create = [&engine, &session, &prompts, &actions, &problems, authorings] {
+            return std::make_unique<DecisionWorkspace>(engine, *session.Project(), session.Vocabulary(),
+                                                       session.Documents(), session.DataDocuments(), session.Files(),
+                                                       prompts, actions, problems, authorings);
+        },
+        .Opens = std::move(behaviors),
     });
     kinds.push_back(WorkspaceKind{
         .Id = "particles",

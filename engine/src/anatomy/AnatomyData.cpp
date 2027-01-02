@@ -5,12 +5,12 @@
 #include <gameplay_tags/GameplayTagRegistry.h>
 #include <math/Angle.h>
 #include <math/VecJson.h>
-#include <math/geometry/3d/OrthonormalBasis.h>
 #include <math/geometry/3d/UnitOr.h>
 #include <physics/JointFaults.h>
 
 #include <algorithm>
 #include <format>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <span>
@@ -103,6 +103,30 @@ DataFieldSchema PartsField()
     return parts;
 }
 
+DataFieldSchema LimbsField()
+{
+    DataFieldSchema limb = DataField::Record({}, "Limb", {}, {
+        Field("name", DataFieldKind::String, "Name", "What asks it to reach or look names it by."),
+        DataField::Enum("does", "Does", "", {
+            { "plants", "Plants", "Finds the ground under its tip, as a foot does" },
+            { "reaches", "Reaches", "Brings its tip to a point, as a hand does" },
+            { "looks", "Looks", "Turns its tip to face a point, as a head does" },
+        }),
+        Field("tip", DataFieldKind::String, "Tip", "The part that is put somewhere."),
+        Field("from", DataFieldKind::String, "From", "The first part that turns to put it there. Without one a leg or an "
+                                                     "arm bends at the two nearest joints, and a look turns the tip alone.",
+              false),
+        AnimPredicateSchema("when", "When", "Every row passes while it does so. Without any it always does."),
+    });
+    DataFieldSchema limbs = DataField::ArrayOf("limbs", "Limbs", "What the parts are put to besides what a clip does.",
+                                               std::move(limb), false);
+    limbs.Editor.Widget = "cards";
+    limbs.Editor.TitleKey = "name";
+    limbs.MergeKey = "name";
+    limbs.MaxElements = static_cast<std::uint32_t>(kMostAnatomyLimbs);
+    return limbs;
+}
+
 DataSchema MakeSchema()
 {
     DataFieldSchema skeleton = Field("skeleton", DataFieldKind::AssetRef, "Skeleton", "Whose bones the parts name.");
@@ -117,6 +141,7 @@ DataSchema MakeSchema()
         std::move(skeleton),
         Measured(DataField::OptionalNumber("mass", "Weight", "Of the whole character.", AnatomyData{}.Mass, 0.0), "kg"),
         PartsField(),
+        LimbsField(),
     };
     return schema;
 }
@@ -196,6 +221,28 @@ AnatomyPart ReadPart(const JsonValue& data)
     for (const JsonValue& shape : ElementsOf(data, "shapes"))
         part.Shapes.push_back({ ReadShape(shape), std::string(shape.TextOr("region", region)) });
     return part;
+}
+
+AnatomyLimbUse LimbUseNamed(std::string_view word)
+{
+    return word == "plants"  ? AnatomyLimbUse::Plants
+         : word == "reaches" ? AnatomyLimbUse::Reaches
+         : word == "looks"   ? AnatomyLimbUse::Looks
+                             : AnatomyLimbUse::None;
+}
+
+std::string FieldOfLimb(std::size_t limb)
+{
+    return std::format("$.data.limbs[{}]", limb);
+}
+
+// `error` says what is wrong with its condition, which is then as far as it could be read.
+AnatomyLimb ReadLimb(const JsonValue& data, const std::string& at, std::string& error)
+{
+    AnatomyLimb limb{ .Name = std::string(data.TextOr("name")), .Does = LimbUseNamed(data.TextOr("does")),
+                      .Tip = std::string(data.TextOr("tip")), .From = std::string(data.TextOr("from")) };
+    (void)ReadAnimPredicate(data.Find("when"), at + ".when", limb.When, error);
+    return limb;
 }
 
 AnatomyFault AnatomyFaultAt(AnatomyFaultKind kind, std::string field, std::string text)
@@ -318,6 +365,79 @@ void AppendFaultsOfRoom(const std::vector<AnatomyPart>& parts, std::vector<Anato
                                         std::format("It has {} shapes, and a body has at most {}.", shapes, kMostBodyParts)));
 }
 
+std::string_view UseWordOf(const AnatomyLimb& limb)
+{
+    return limb.Does == AnatomyLimbUse::Plants ? "plants" : "reaches";
+}
+
+// `mover` has, for each part, the limb before this one that moves it.
+std::string WhyTooFewOrManyBends(const AnatomyLimb& limb, std::size_t bends)
+{
+    if (limb.Does == AnatomyLimbUse::Looks)
+        return bends == 0 ? "looks, and no part of it has a joint that turns" : "";
+    if (bends == 2)
+        return "";
+    return std::format("{} and bends {} above its tip, and only one that bends twice can", UseWordOf(limb),
+                       bends == 0 ? "nowhere" : bends == 1 ? "once" : std::format("{} times", bends));
+}
+
+std::optional<AnatomyFault> FaultOfLimb(const AnatomyData& body, std::size_t at,
+                                        const std::vector<const AnatomyLimb*>& mover)
+{
+    const AnatomyLimb& limb = body.Limbs[at];
+    const auto fault = [&](std::string_view field, std::string text) {
+        return AnatomyFaultAt(AnatomyFaultKind::Limb, FieldOfLimb(at) + std::string(field),
+                              std::format("The limb '{}' {}.", limb.Name, text));
+    };
+    if (limb.Name.empty())
+        return AnatomyFaultAt(AnatomyFaultKind::Limb, FieldOfLimb(at) + ".name", "A limb has no name.");
+    if (std::ranges::find(body.Limbs, limb.Name, &AnatomyLimb::Name) != body.Limbs.begin() + static_cast<std::ptrdiff_t>(at))
+        return fault(".name", "has the name of another limb");
+    if (limb.Does == AnatomyLimbUse::None)
+        return fault(".does", "does nothing that a limb does");
+    if (FindPart(body.Parts, limb.Tip) == nullptr)
+        return fault(".tip", std::format("has '{}' for its tip, which is not a part", limb.Tip));
+    if (!limb.From.empty() && FindPart(body.Parts, limb.From) == nullptr)
+        return fault(".from", std::format("turns from '{}', which is not a part", limb.From));
+    const std::vector<std::uint16_t> parts = PartsOfLimb(body, limb);
+    if (parts.empty())
+        return fault(".from", std::format("turns from '{}', and its tip '{}' does not hang from that", limb.From, limb.Tip));
+    if (const std::string wrong = WhyTooFewOrManyBends(limb, BendsOfLimb(body, limb, parts).size()); !wrong.empty())
+        return fault(".from", wrong);
+    if (const AnatomyPart& first = body.Parts[parts.front()]; first.HangsFrom == kHangsFromNothing)
+        return fault(".from", std::format("starts at '{}', which hangs from nothing, so it has nothing to turn against",
+                                          first.Name));
+    for (const std::uint16_t part : parts)
+        if (mover[part] != nullptr)
+            return fault(".from", std::format("moves '{}', as the limb '{}' does already", body.Parts[part].Name,
+                                              mover[part]->Name));
+    return std::nullopt;
+}
+
+void AppendFaultsOfLimbs(const AnatomyData& body, std::vector<AnatomyFault>& faults)
+{
+    if (body.Limbs.size() > kMostAnatomyLimbs)
+        faults.push_back(AnatomyFaultAt(AnatomyFaultKind::Room, "$.data.limbs",
+                                        std::format("It has {} limbs, and a body has at most {}.", body.Limbs.size(),
+                                                    kMostAnatomyLimbs)));
+    std::vector<const AnatomyLimb*> mover(body.Parts.size());
+    for (std::size_t limb = 0; limb < body.Limbs.size(); ++limb)
+        if (std::optional<AnatomyFault> fault = FaultOfLimb(body, limb, mover))
+            faults.push_back(*std::move(fault));
+        else
+            for (const std::uint16_t part : PartsOfLimb(body, body.Limbs[limb]))
+                mover[part] = &body.Limbs[limb];
+}
+
+// Read, such a limb always does what it does.
+std::string FaultOfConditions(std::span<const JsonValue> limbs)
+{
+    std::string error;
+    for (std::size_t limb = 0; limb < limbs.size() && error.empty(); ++limb)
+        (void)ReadLimb(limbs[limb], FieldOfLimb(limb), error);
+    return error;
+}
+
 // Read, such a part hangs from nothing: only the file still says from what.
 std::string FaultOfHolderNames(const std::vector<AnatomyPart>& parts, std::span<const JsonValue> written)
 {
@@ -340,6 +460,8 @@ DataAssetCompileResult Compile(const JsonValue& data)
     auto anatomy = std::make_shared<AnatomyData>(ReadAnatomy(data));
     if (std::string fault = FaultOfHolderNames(anatomy->Parts, ElementsOf(data, "parts")); !fault.empty())
         return { {}, {}, std::move(fault) };
+    if (std::string fault = FaultOfConditions(ElementsOf(data, "limbs")); !fault.empty())
+        return { {}, {}, std::move(fault) };
     if (const std::vector<AnatomyFault> faults = FaultsOf(*anatomy); !faults.empty())
         return { {}, {}, AsRefusal(*anatomy, faults.front()) };
     std::vector<AssetRef> dependencies{ { AssetType::Skeleton, anatomy->SkeletonPath } };
@@ -347,9 +469,49 @@ DataAssetCompileResult Compile(const JsonValue& data)
 }
 } // namespace
 
-Vec3d PlainTowardOf(const Vec3d& axis)
+bool HangsUnder(const AnatomyData& body, std::size_t part, std::size_t above)
 {
-    return OrthonormalBasisOf(axis).first;
+    for (std::size_t steps = 0; steps <= body.Parts.size(); ++steps)
+    {
+        if (part == above)
+            return true;
+        if (body.Parts[part].HangsFrom == kHangsFromNothing)
+            return false;
+        part = static_cast<std::size_t>(body.Parts[part].HangsFrom);
+    }
+    return false;
+}
+
+std::vector<std::uint16_t> PartsOfLimb(const AnatomyData& anatomy, const AnatomyLimb& limb)
+{
+    std::vector<std::uint16_t> parts;
+    const AnatomyPart* at = FindPart(anatomy.Parts, limb.Tip);
+    std::size_t bends = 0;
+    while (at != nullptr && parts.size() < anatomy.Parts.size())
+    {
+        parts.push_back(static_cast<std::uint16_t>(at - anatomy.Parts.data()));
+        bends += parts.size() > 1 && at->Joint.Kind != AnatomyJointKind::Stiff ? 1 : 0;
+        const bool enough = limb.Does == AnatomyLimbUse::Looks || bends == 2;
+        const bool last = at->HangsFrom == kHangsFromNothing;
+        if (limb.From.empty() ? enough || last : at->Name == limb.From)
+        {
+            std::ranges::reverse(parts);
+            return parts;
+        }
+        at = last ? nullptr : &anatomy.Parts[static_cast<std::size_t>(at->HangsFrom)];
+    }
+    return {};
+}
+
+std::vector<std::uint16_t> BendsOfLimb(const AnatomyData& anatomy, const AnatomyLimb& limb,
+                                       std::span<const std::uint16_t> parts)
+{
+    std::vector<std::uint16_t> bends;
+    const std::size_t turned = limb.Does == AnatomyLimbUse::Looks || parts.empty() ? parts.size() : parts.size() - 1;
+    std::ranges::copy_if(parts.first(turned), std::back_inserter(bends), [&](std::uint16_t part) {
+        return anatomy.Parts[part].Joint.Kind != AnatomyJointKind::Stiff;
+    });
+    return bends;
 }
 
 AnatomyData ReadAnatomy(const JsonValue& data)
@@ -364,6 +526,9 @@ AnatomyData ReadAnatomy(const JsonValue& data)
         if (const std::string_view named = written[p].TextOr("hangs_from"); !named.empty())
             if (const AnatomyPart* held = FindPart(anatomy.Parts, named))
                 anatomy.Parts[p].HangsFrom = static_cast<std::int16_t>(held - anatomy.Parts.data());
+    std::string unread;
+    for (const JsonValue& limb : ElementsOf(data, "limbs"))
+        anatomy.Limbs.push_back(ReadLimb(limb, FieldOfLimb(anatomy.Limbs.size()), unread));
     return anatomy;
 }
 
@@ -387,6 +552,7 @@ std::vector<AnatomyFault> FaultsOf(const AnatomyData& anatomy)
             fault->Field = std::format("$.data.parts[{}]{}", p, fault->Field);
             faults.push_back(*std::move(fault));
         }
+    AppendFaultsOfLimbs(anatomy, faults);
     return faults;
 }
 

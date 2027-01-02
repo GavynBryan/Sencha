@@ -1,5 +1,6 @@
 #pragma once
 
+#include <anatomy/AnatomyData.h>
 #include <math/Quat.h>
 #include <math/geometry/3d/Transform3d.h>
 
@@ -9,7 +10,6 @@
 #include <vector>
 
 struct AnatomyFit;
-struct AnatomyJoint;
 struct BoundFlesh;
 struct SkeletonData;
 

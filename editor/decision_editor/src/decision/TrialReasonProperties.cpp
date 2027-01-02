@@ -1,5 +1,6 @@
 #include "decision/TrialReasonProperties.h"
 
+#include "decision/ExitWords.h"
 #include "properties/SettingProperties.h"
 
 #include <core/text/JoinText.h>
@@ -121,10 +122,8 @@ std::string ExitText(DecisionExitOutcome outcome)
 std::string ExitLabel(const DecisionTrial& trial, const BoundDecisionExit& exit)
 {
     std::string label = "To " + trial.StateName(exit.To);
-    if (exit.On == DecisionExitEvent::NothingPossible)
-        label += ", with nothing possible";
-    else if (exit.On == DecisionExitEvent::Done)
-        label += exit.Tactic ? std::format(", when {} is done", trial.TacticName(*exit.Tactic)) : std::string(", when done");
+    if (exit.On)
+        label += ", " + WordsForExitEvent(*exit.On, exit.Tactic ? trial.TacticName(*exit.Tactic) : std::string());
     return label;
 }
 

@@ -183,19 +183,6 @@ std::optional<std::size_t> RootPart(const AnatomyData& body)
     return root;
 }
 
-bool HangsUnder(const AnatomyData& body, std::size_t part, std::size_t above)
-{
-    for (std::size_t steps = 0; steps <= body.Parts.size(); ++steps)
-    {
-        if (part == above)
-            return true;
-        if (body.Parts[part].HangsFrom == kHangsFromNothing)
-            return false;
-        part = static_cast<std::size_t>(body.Parts[part].HangsFrom);
-    }
-    return false;
-}
-
 std::vector<std::size_t> LooseParts(const AnatomyData& body)
 {
     std::vector<std::size_t> loose;

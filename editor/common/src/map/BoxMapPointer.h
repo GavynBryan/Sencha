@@ -20,6 +20,9 @@ struct MapSelect
     // Turns each on or off and leaves the rest.
     bool Toggles = false;
 };
+// The keys selected after it, boxes and arrows alike, where `selected` were.
+[[nodiscard]] std::vector<std::string> SelectedAfter(const MapSelect& select, std::vector<std::string> selected);
+
 struct MapOpen
 {
     // Of a box, or of an arrow.

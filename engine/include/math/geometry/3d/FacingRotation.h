@@ -2,6 +2,7 @@
 
 #include <math/Quat.h>
 #include <math/Vec.h>
+#include <math/geometry/3d/ShortestTurn.h>
 
 #include <algorithm>
 #include <cmath>
@@ -24,15 +25,8 @@
 // a turn about `current`'s up.
 [[nodiscard]] inline Quatf TurnFacingToward(const Quatf& current, const Vec3d& direction)
 {
-    const Vec3d forward = current.RotateVector(Vec3d::Forward());
-    const float cosine = std::clamp(forward.Dot(direction), -1.0f, 1.0f);
-    const Vec3d axis = forward.Cross(direction);
-    if (axis.SqrMagnitude() > 1.0e-8f)
-        return (Quatf::FromAxisAngle(axis.Normalized(), std::atan2(axis.Magnitude(), cosine)) * current).Normalized();
-    if (cosine < 0.0f)
-        return (Quatf::FromAxisAngle(current.RotateVector(Vec3d::Up()), std::numbers::pi_v<float>) * current)
-            .Normalized();
-    return current;
+    const Quatf turn = ShortestTurn(current.RotateVector(Vec3d::Forward()), direction, current.RotateVector(Vec3d::Up()));
+    return (turn * current).Normalized();
 }
 
 // A unit `from` turned `share` of the angle to a unit `to`, the shorter way round.

@@ -17,14 +17,15 @@ namespace
     // How far past a limit a pitch still counts as at it, so that an aim held there
     // keeps its own yaw when rounding carries it over.
     constexpr float kAtLimitSlack = 1.0e-3f;
+}
 
-    // The turn the shorter way round, in (-half a turn + slack, half a turn + slack]: a half turn is always the
-    // positive one.
-    float ShorterWayRound(float turn)
-    {
-        return std::remainder(turn - kHalfTurnSlack, 2.0f * std::numbers::pi_v<float>) + kHalfTurnSlack;
-    }
+float ShorterWayRound(float radians)
+{
+    return std::remainder(radians - kHalfTurnSlack, 2.0f * std::numbers::pi_v<float>) + kHalfTurnSlack;
+}
 
+namespace
+{
     float YawChangeTo(const Vec3d& heading, float yaw) { return ShorterWayRound(YawOfDirection(heading) - yaw); }
 
     // The level direction a face looks along when `forward` has none to read: the top of the head points

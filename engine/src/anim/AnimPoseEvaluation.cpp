@@ -7,6 +7,7 @@
 #include <anim/AnimationClipCache.h>
 #include <anim/AnimationClipSampling.h>
 #include <math/Smoothing.h>
+#include <math/geometry/3d/RotationVector.h>
 
 #include <algorithm>
 #include <cmath>
@@ -16,22 +17,17 @@ namespace
     constexpr float kRestDistance = 1e-6f;
     constexpr float kRestAngle = 1e-6f;
 
-    // The shortest rotation's axis and angle in [0, pi]. Read from the vector part, so
-    // a quaternion slightly off unit length still gives a unit axis.
-    void AxisAngle(Quatf q, Vec3d& axis, float& angle)
+    void AxisAngle(const Quatf& turn, Vec3d& axis, float& angle)
     {
-        if (q.W < 0.0f)
-            q = -q;
-        const Vec3d vector(q.X, q.Y, q.Z);
-        const float sine = vector.Magnitude();
-        angle = 2.0f * std::atan2(sine, q.W);
-        if (sine < 1e-9f || angle < kRestAngle)
+        const Vec3d vector = RotationVectorOf(turn);
+        angle = vector.Magnitude();
+        if (angle < kRestAngle)
         {
             axis = Vec3d(1.0f, 0.0f, 0.0f);
             angle = 0.0f;
             return;
         }
-        axis = vector / sine;
+        axis = vector / angle;
     }
 
     // The quintic from x0 with speed v0 to rest at T, with no velocity or
