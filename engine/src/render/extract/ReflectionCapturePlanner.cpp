@@ -64,9 +64,7 @@ void ReflectionCapturePlanner::FillFace(const ReflectedScene& scene, const Place
 
     // The view's settings. Select empties it of the view's lights and volumes, so AddStill comes after.
     view.Lights = scene.Settings;
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     view.Lights.DebugView = RenderDebugView::None;
-#endif
     Lights.Select(view.Camera, volume.Box, view.Lights);
     scene.Shadows.CopySlotRecords(view.Lights);
     scene.AddStill(view);

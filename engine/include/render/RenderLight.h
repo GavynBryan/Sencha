@@ -1,9 +1,7 @@
 #pragma once
 
 #include <render/LightGpuTypes.h>
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
 #include <render/RenderDebugView.h>
-#endif
 
 // Frame-facing aggregate. GPU record definitions and packing mechanisms live
 // in LightGpuTypes so descriptor/upload code can depend on payloads without
@@ -25,9 +23,7 @@ struct RenderLightSet
     // than left as the host's flat clear. Off restores the pre-gradient look in
     // both the game and the editor viewport.
     bool SkyEnabled = true;
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     RenderDebugView DebugView = RenderDebugView::None;
-#endif
 
     std::uint32_t Count = 0;
     GpuLight Lights[kMaxForwardLights];
@@ -101,21 +97,13 @@ struct RenderLightSet
 };
 
 // A debug view shows the surfaces under the decals, except the one that counts what is drawn.
-[[nodiscard]] inline bool DrawsDecals([[maybe_unused]] const RenderLightSet& lights)
+[[nodiscard]] inline bool DrawsDecals(const RenderLightSet& lights)
 {
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     return lights.DebugView == RenderDebugView::None || lights.DebugView == RenderDebugView::Overdraw;
-#else
-    return true;
-#endif
 }
 
 // A debug view's blended meshes write depth, so nothing may read the scene's while one is up.
-[[nodiscard]] inline bool DrawsDebugView([[maybe_unused]] const RenderLightSet& lights)
+[[nodiscard]] inline bool DrawsDebugView(const RenderLightSet& lights)
 {
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     return lights.DebugView != RenderDebugView::None;
-#else
-    return false;
-#endif
 }

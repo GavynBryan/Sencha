@@ -54,9 +54,6 @@
 #include <world/serialization/ComponentSerializerRegistry.h>
 #include <world/serialization/LentComponentSerializers.h>
 
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-#include <profiling/RenderCapture.h>
-#endif
 
 #include <cstdint>
 #include <memory>
@@ -74,7 +71,7 @@ class DebugService;
 class DebugWindowFile;
 class FrameDriver;
 class Game;
-class GpuTimestampPool;
+struct RenderProfilingStores;
 struct GraphicsServices;
 class CVarArchive;
 class PauseMenu;
@@ -750,9 +747,6 @@ private:
     std::uint64_t FrameDelayPeriod = 1;
     std::string FrameTraceOutputPath;
     std::unique_ptr<ChromeJsonFrameTrace> FrameTraceStore;
-    // Written by render.capture.output; the render capture is flushed here at
-    // shutdown when profiling is compiled in and the run recorded in capture mode.
-    std::string RenderCaptureOutputPath;
     // Instrumentation storage beside the timing history. The bundle's
     // pointers select into these per the active mode; the objects exist in
     // every build so consumers stay #ifdef-free at the publish points.
@@ -764,13 +758,8 @@ private:
     // Written by the render.profile.mode cvar; consumed by the frame latch.
     RenderProfileMode PendingProfileMode = RenderProfileMode::Off;
     std::uint64_t RenderStatsFrameIndex = 0;
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-    RenderCapture RenderCaptureStore;
-    // Behind a pointer so the module ABI surface stays free of Vulkan types.
-    // Created with graphics; its query pools are created lazily on the first
-    // Gpu-mode frame and destroyed in Shutdown while the device is alive.
-    std::unique_ptr<GpuTimestampPool> GpuTimestampsPool;
-#endif
+    // Null when render profiling is not built, which a game module cannot tell from here.
+    std::unique_ptr<RenderProfilingStores> ProfilingStores;
 #ifdef SENCHA_ENABLE_DEBUG_UI
     // Borrowed view of the renderer-owned overlay feature (event forwarding
     // and panel registration); cleared when graphics tear down.

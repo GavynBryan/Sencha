@@ -159,9 +159,7 @@ void EditorRenderFeature::BuildContextZones(const BrushEvaluationPolicy& preview
     EditorDocument& focusDocument = World.FocusDocument();
     ContextLights.AmbientSky = Vec<3>(1.0f, 1.0f, 1.0f);
     ContextLights.AmbientGround = Vec<3>(1.0f, 1.0f, 1.0f);
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     ContextLights.DebugView = WorldView.DebugViewMode;
-#endif
     World.VisitOpenZones(
         [&](ZoneId zone, EditorDocument& document, const ZoneViewState& view)
         {
@@ -401,14 +399,10 @@ void EditorRenderFeature::OnDraw(const RenderFrame& renderFrame)
         ApplyRendererCVars(Console, lights);
         OutputTransformParams authored;
         ApplyOutputTransformCVars(Console, authored);
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
         // The one tunable the shared reader leaves alone: the editor selects it
         // from its view menu rather than from render.debug.view.
         lights.DebugView = WorldView.DebugViewMode;
         ViewOutput = OutputTransformForView(authored, WorldView.DebugViewMode);
-#else
-        ViewOutput = authored;
-#endif
 
         // Derived world transforms are refreshed here, immediately before the
         // queues that read them. This feature is ordered after the UI feature,
@@ -728,10 +722,7 @@ void EditorRenderFeature::RenderViewportOffscreen(const FrameContext& frame, Edi
         Targets.NoteOutlineMaskQuiet(viewport.Id);
     // A debug channel is shown as it is drawn.
     const bool previewsPost = PreviewPost && ShowsGameLook(viewport)
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-                          && WorldView.DebugViewMode == RenderDebugView::None
-#endif
-        ;
+                          && WorldView.DebugViewMode == RenderDebugView::None;
     const PresentationSettings preview = previewsPost ? PreviewSettings : PresentationSettings{};
     const std::vector<SceneDraw> scene = SceneDrawsFor(viewport, camera);
     const bool depthSampled = target.Display.DepthBindlessIndex != UINT32_MAX

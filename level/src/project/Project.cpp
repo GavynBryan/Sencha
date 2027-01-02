@@ -4,10 +4,12 @@
 
 #include <assets/runtime/ContentRoot.h>
 #include <core/assets/ContentFolder.h>
+#include <core/config/AppConfig.h>
 #include <core/io/FileBytes.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 #include <core/json/JsonValue.h>
+#include <core/text/Slug.h>
 
 #include <cstddef>
 #include <filesystem>
@@ -48,6 +50,24 @@ namespace
         }
         error = "project defaultCookProfile names no cook profile '" + id + "'";
         return false;
+    }
+
+    // What the game is: id, name and version, as launch.json states them too, and the icon.
+    bool ReadIdentity(const JsonValue& project, ProjectDescriptor& out, std::string& error)
+    {
+        AppConfigError wrong;
+        const std::optional<EngineAppConfig> app = DeserializeAppConfig(project, &wrong);
+        if (!app)
+        {
+            error = std::move(wrong.Message);
+            return false;
+        }
+        out.Name = project.Find("name") != nullptr ? app->Name : std::filesystem::path(out.Directory).filename().string();
+        out.Id = app->Id;
+        out.Version = app->Version;
+        if (const JsonValue* icon = project.Find("icon"); icon != nullptr && icon->IsString())
+            out.Icon = out.Resolved(icon->AsString());
+        return true;
     }
 
     bool ReadCookAndPackageSettings(const JsonValue& project, ProjectDescriptor& out, std::string& error)
@@ -109,10 +129,8 @@ bool ProjectDescriptor::Load(const std::string& path, ProjectDescriptor& out, st
     out = ProjectDescriptor{};
     out.Directory = dir.lexically_normal().string();
 
-    if (const JsonValue* name = json->Find("name"); name != nullptr && name->IsString())
-        out.Name = name->AsString();
-    else
-        out.Name = dir.filename().string();
+    if (std::string wrong; !ReadIdentity(*json, out, wrong))
+        return setError(std::move(wrong));
 
     const JsonValue* module = json->Find("gameModule");
     if (module == nullptr || !module->IsString())
@@ -152,6 +170,12 @@ bool ProjectDescriptor::Save(const std::string& path, std::string* error)
 
     JsonValue root = AsRead;
     SetMember(root, "name", JsonValue(Name));
+    if (!Id.empty())
+        SetMember(root, "id", JsonValue(Id));
+    if (!Version.empty())
+        SetMember(root, "version", JsonValue(Version));
+    if (!Icon.empty())
+        SetMember(root, "icon", JsonValue(RelativeTo(dir, Icon)));
     SetMember(root, "gameModule", JsonValue(GameModulePath.empty() ? std::string{} : RelativeTo(dir, GameModulePath)));
     SetMember(root, "contentRoots", JsonValue(std::move(roots)));
     SetMember(root, "cookProfiles", WriteCookProfiles(CookProfiles));
@@ -164,6 +188,34 @@ bool ProjectDescriptor::Save(const std::string& path, std::string* error)
 
 namespace
 {
+    struct NewProjectIdentity
+    {
+        std::string Name{};
+        std::string Id{};
+    };
+
+    // The same with and without a slash at the end.
+    std::string NameOfFolder(const std::filesystem::path& folder)
+    {
+        return std::filesystem::absolute(folder / "").parent_path().filename().string();
+    }
+
+    // Nothing, with why in `error`, when neither the name nor the folder's makes an id.
+    std::optional<NewProjectIdentity> IdentifyNewProject(const std::filesystem::path& folder, const std::string& name,
+                                                         std::string& error)
+    {
+        const std::string folderName = NameOfFolder(folder);
+        NewProjectIdentity identity{ .Name = name.empty() ? folderName : name };
+        identity.Id = SlugOf(identity.Name);
+        if (identity.Id.empty())
+            identity.Id = SlugOf(folderName);
+        if (!identity.Id.empty())
+            return identity;
+        error = "a game's program and saves folder are named in the letters a to z and digits, and neither '"
+            + identity.Name + "' nor its folder '" + folderName + "' has one; give the folder such a name";
+        return std::nullopt;
+    }
+
     // What a working copy of a template carries that a new project must not.
     bool IsLocalState(const std::filesystem::path& relative)
     {
@@ -196,6 +248,11 @@ bool ProjectDescriptor::CreateFromTemplate(const std::string& templateDirectory,
         return setError("'" + templateDirectory + "' is not a template: no project.senchaproj");
     if (std::filesystem::exists(target / "project.senchaproj", ec))
         return setError("'" + directory + "' already holds a project");
+
+    std::string why;
+    std::optional<NewProjectIdentity> identity = IdentifyNewProject(target, name, why);
+    if (!identity)
+        return setError(std::move(why));
 
     std::filesystem::create_directories(target, ec);
     if (ec)
@@ -231,10 +288,8 @@ bool ProjectDescriptor::CreateFromTemplate(const std::string& templateDirectory,
     const std::string descriptorPath = (target / "project.senchaproj").string();
     if (!Load(descriptorPath, out, error))
         return false;
-    if (!name.empty())
-        out.Name = name;
-    else
-        out.Name = target.filename().string();
+    out.Name = std::move(identity->Name);
+    out.Id = std::move(identity->Id);
     return out.Save(descriptorPath, error);
 }
 
@@ -243,13 +298,23 @@ bool ProjectDescriptor::Create(const std::string& directory,
                                ProjectDescriptor& out,
                                std::string* error)
 {
+    std::string why;
+    std::optional<NewProjectIdentity> identity = IdentifyNewProject(directory, name, why);
+    if (!identity)
+    {
+        if (error != nullptr)
+            *error = std::move(why);
+        return false;
+    }
+
     std::error_code ec;
     std::filesystem::create_directories(directory, ec);
     std::filesystem::create_directories(std::filesystem::path(directory) / "assets", ec);
 
     out = ProjectDescriptor{};
     out.Directory = std::filesystem::absolute(directory).lexically_normal().string();
-    out.Name = name.empty() ? std::filesystem::path(directory).filename().string() : name;
+    out.Name = std::move(identity->Name);
+    out.Id = std::move(identity->Id);
     out.GameModulePath = out.Resolved("build/game.so");
     out.ContentRoots = { out.AssetsRoot().string() };
 

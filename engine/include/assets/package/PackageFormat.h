@@ -81,6 +81,8 @@ struct PackageTable
     std::vector<PackageGroupListing> OtherGroups;
     // By volume, then by offset.
     std::vector<PackageBlob> Blobs;
+    // Which build of the game it was made for, when it was told.
+    std::string Build;
 };
 
 // Empty when it could not be made.

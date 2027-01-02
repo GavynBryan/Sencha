@@ -32,6 +32,15 @@ namespace
     static_assert(sizeof(kNames) / sizeof(kNames[0]) == kRenderDebugViewCount);
 }
 
+bool RenderDebugViewsAreBuilt()
+{
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+    return true;
+#else
+    return false;
+#endif
+}
+
 const char* ToString(RenderDebugView view)
 {
     for (const RenderDebugViewName& entry : kNames)

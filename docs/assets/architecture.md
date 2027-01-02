@@ -83,9 +83,9 @@ scene's texture is a texture it was not given. An asset of a kind the process ca
 passed over, as it is on a server with every file. One of a kind it can hold fails to load, and the reason names the group.
 A later mount that replaces such an asset takes its place and its id, as if it were mounted.
 
-**The engine's own content** is `share/sencha/engine.spak`, beside the folder the engine's
-library is in (`ShippedFolder`). A build tree, an installed SDK and a packaged game are all
-laid out so. `SENCHA_ENGINE_CONTENT` names another root in place of it, a package or a folder,
+**The engine's own content** is `engine.spak` beside the engine's library, as a shipped game has
+it, or else `share/sencha/engine.spak` beside the folder the library is in (`ShippedFolder`), as a
+build tree and an installed SDK do. `SENCHA_ENGINE_CONTENT` names another root in place of it, a package or a folder,
 and is taken as given: when nothing is there the mount says so, and the one that ships is not
 used instead. `docs/building.md`, "Sencha's own content", has how the build makes it and how
 to work on it.

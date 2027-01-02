@@ -47,7 +47,6 @@
 
 namespace
 {
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     RenderDebugView ReadDebugViewCVar(const ConsoleRegistry* console)
     {
         RenderDebugView view = RenderDebugView::None;
@@ -55,7 +54,6 @@ namespace
             ReadCVarString(console, "render.debug.view", ""), view);
         return view;
     }
-#endif
 
     [[nodiscard]] ParticleBudgets ReadParticleBudgets(const ConsoleRegistry* console)
     {
@@ -101,11 +99,9 @@ namespace
     void ApplyRendererTunables(const ConsoleRegistry* console, RenderLightSet& lights)
     {
         ApplyRendererCVars(console, lights);
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
         // Not part of the shared reader: the editor drives this from its own
         // view menu, so the cvar is only the game's source for it.
         lights.DebugView = ReadDebugViewCVar(console);
-#endif
     }
 }
 
@@ -615,11 +611,7 @@ void DefaultRenderPipeline::ExtractRender(RenderExtractContext& ctx)
         Extraction.ExtractLights(world, ctx.Partitions, main, &ProbeVolumes);
         OutputTransformParams authored;
         ApplyOutputTransformCVars(Console, authored);
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
         Output = OutputTransformForView(authored, main.Lights.DebugView);
-#else
-        Output = authored;
-#endif
     }
 
     {

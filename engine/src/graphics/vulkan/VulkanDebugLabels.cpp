@@ -12,8 +12,9 @@ namespace
 
 namespace VulkanDebugLabels
 {
-    void Load(VkInstance instance)
+    void Load([[maybe_unused]] VkInstance instance)
     {
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
         if (instance == VK_NULL_HANDLE)
             return;
         BeginFn = reinterpret_cast<PFN_vkCmdBeginDebugUtilsLabelEXT>(
@@ -24,6 +25,7 @@ namespace VulkanDebugLabels
             vkGetInstanceProcAddr(instance, "vkCmdInsertDebugUtilsLabelEXT"));
         NameFn = reinterpret_cast<PFN_vkSetDebugUtilsObjectNameEXT>(
             vkGetInstanceProcAddr(instance, "vkSetDebugUtilsObjectNameEXT"));
+#endif
     }
 
     void BeginLabel(VkCommandBuffer cmd, const char* name)

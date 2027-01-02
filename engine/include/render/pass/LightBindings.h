@@ -85,10 +85,9 @@ private:
     VkSampler PointShadowSampler = VK_NULL_HANDLE;  // comparison, edge-clamped
     VkSampler ProbeSampler = VK_NULL_HANDLE;        // linear
     VkSampler ReflectionSampler = VK_NULL_HANDLE;   // linear; the sampler cache's
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
+    // Null in a build without render profiling.
     VkSampler RawShadowSampler = VK_NULL_HANDLE;       // nearest depth
     VkSampler RawPointShadowSampler = VK_NULL_HANDLE;  // nearest cube depth
-#endif
     VkDescriptorSetLayout SetLayout = VK_NULL_HANDLE;
     VkDescriptorPool Pool = VK_NULL_HANDLE;
     VkDescriptorSet Set = VK_NULL_HANDLE;

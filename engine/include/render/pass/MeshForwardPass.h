@@ -214,14 +214,10 @@ private:
     [[nodiscard]] DrawStats FinishRecording();
     // Makes the queue's outline slot and debug view those the pipelines and uniforms are chosen by.
     void ActivateQueue(const DrawContext& ctx);
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     void ClearForOverdraw(const FrameContext& frame, std::span<const DrawContext> queues) const;
-#endif
     [[nodiscard]] bool EnsureShadedPipelines(const FrameContext& frame, MeshLayer layer, MeshDrawVariant variant);
     [[nodiscard]] bool EnsureOutlineMaskPipelines(const FrameContext& frame, std::size_t inPart);
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     [[nodiscard]] bool EnsureDebugPipelines(const FrameContext& frame, bool overdraw, MeshDrawVariant variant);
-#endif
     // Created when a link is first active or an item drawn in part first queued, so a game with
     // neither pays nothing for them. All modules or none.
     [[nodiscard]] bool EnsureDrawnInPartShaders();
@@ -313,18 +309,10 @@ private:
         ShaderHandle Fragment;
         ShaderHandle OutlineMaskVertex;
         ShaderHandle OutlineMaskFragment;
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
+        // Invalid in a build without render profiling.
         ShaderHandle DebugFragment;
-#endif
 
-        [[nodiscard]] bool Complete() const
-        {
-            return Vertex.IsValid() && Fragment.IsValid() && OutlineMaskVertex.IsValid()
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-                && DebugFragment.IsValid()
-#endif
-                && OutlineMaskFragment.IsValid();
-        }
+        [[nodiscard]] bool Complete() const;
     };
     std::array<ForwardShaders, kClipVariantCount> ShaderSets;
     MeshClipMethod ClipMethod = MeshClipMethod::Discard;
@@ -333,18 +321,10 @@ private:
     struct LightImageShaders
     {
         ShaderHandle Fragment;
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
+        // Invalid in a build without render profiling.
         ShaderHandle DebugFragment;
-#endif
 
-        [[nodiscard]] bool Complete() const
-        {
-            return Fragment.IsValid()
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-                && DebugFragment.IsValid()
-#endif
-                ;
-        }
+        [[nodiscard]] bool Complete() const;
     };
     std::array<LightImageShaders, kClipVariantCount> LightImageShaderSets;
     OnDemandFamilyState LightImageFamily = OnDemandFamilyState::NotBuilt;
@@ -492,7 +472,6 @@ private:
     // What a DrawSecondStage draws, kept for the same reason.
     std::vector<std::uint32_t> SecondStageOrder;
     std::vector<RenderQueueRun> SecondStageRuns;
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     // The debug families carry the cull and alpha-mask axes and drop the
     // lit/unlit one -- the channel itself is a frame-uniform value, not a
     // pipeline variant. A queue item's pipeline id is folded down to those two
@@ -502,7 +481,6 @@ private:
     ByLightImagesAndClip<kDebugPipelineCount> DebugPipelines;
     ByClip<kDebugPipelineCount> OverdrawPipelines;
     RenderDebugView ActiveDebugView = RenderDebugView::None;
-#endif
     MeshDrawSubmitter Submitter;
     // One per queue of the DrawOpaqueThenDecals being recorded: a queue's decals draw with the block its
     // opaque items did. Kept so a frame allocates nothing.

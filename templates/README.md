@@ -1,8 +1,10 @@
 # Starter templates
 
 Each directory is a complete Sencha game project: a `CMakeLists.txt` that
-builds a game module against an installed SDK, a `project.senchaproj` the
-editor opens, the module's sources, and its authored content. Copy one to start
+builds a game module and the program that ships it against an installed SDK, a
+`project.senchaproj` that says what the game is and that the editor opens, the
+module's sources, and its authored content. Change `id` and `name` in a copy made by
+hand; Kyusu does it for one it makes. Copy one to start
 a game; nothing in a template refers to anything outside its own directory.
 
 A template composes engine mechanisms and owns every policy. The engine boots,

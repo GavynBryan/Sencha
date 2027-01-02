@@ -29,7 +29,7 @@ namespace
             std::filesystem::remove_all(Root);
             Template = Root / "template";
             Write(Template / "project.senchaproj",
-                  R"({"name":"SenchaSomeTemplate","gameModule":"build/game.so","contentRoots":["assets"]})");
+                  R"({"id":"some-template","name":"Some Template","version":"0.1.0","icon":"art/game.ico","gameModule":"build/game.so","contentRoots":["assets"]})");
             Write(Template / "CMakeLists.txt", "# a front door\n");
             Write(Template / "src" / "Game.cpp", "// game\n");
             Write(Template / "assets" / "levels" / "room.sscene", "{}");
@@ -59,7 +59,7 @@ TEST(ProjectTemplate, CopiesSourcesAndContentAndRenames)
     ProjectDescriptor descriptor;
     std::string error;
     ASSERT_TRUE(ProjectDescriptor::CreateFromTemplate(
-        fixture.Template.string(), target.string(), "MyGame", descriptor, &error))
+        fixture.Template.string(), target.string(), "My Game", descriptor, &error))
         << error;
 
     EXPECT_TRUE(std::filesystem::exists(target / "CMakeLists.txt"));
@@ -67,15 +67,61 @@ TEST(ProjectTemplate, CopiesSourcesAndContentAndRenames)
     EXPECT_TRUE(std::filesystem::exists(target / "assets" / "levels" / "room.sscene"));
     EXPECT_TRUE(std::filesystem::exists(target / ".gitignore"))
         << "the ignore list is what keeps the copy's own local state out of its repository";
-    EXPECT_EQ(descriptor.Name, "MyGame");
+    EXPECT_EQ(descriptor.Name, "My Game");
 
     ProjectDescriptor reloaded;
     ASSERT_TRUE(ProjectDescriptor::Load((target / "project.senchaproj").string(), reloaded, &error))
         << error;
-    EXPECT_EQ(reloaded.Name, "MyGame");
+    EXPECT_EQ(reloaded.Name, "My Game");
+    EXPECT_EQ(reloaded.Id, "my-game") << "or its players' saves would be in the template's folder";
+    EXPECT_EQ(reloaded.Version, "0.1.0");
+    EXPECT_EQ(std::filesystem::path(reloaded.Icon), target / "art" / "game.ico");
     EXPECT_EQ(std::filesystem::path(reloaded.GameModulePath).lexically_normal(),
               (target / "build" / "game.so").lexically_normal())
         << "the module path is the copy's, not the template's";
+}
+
+TEST(ProjectTemplate, ANameWithNoLatinLetterTakesItsIdFromTheFolderAndNeverTheTemplates)
+{
+    const TemplateRoot fixture;
+    const std::string name = "\xE8\x8C\xB6\xE5\xAE\xA4";
+    ProjectDescriptor descriptor;
+    std::string error;
+    ASSERT_TRUE(ProjectDescriptor::CreateFromTemplate(fixture.Template.string(), (fixture.Root / "Tea House").string(),
+                                                      name, descriptor, &error)) << error;
+    EXPECT_EQ(descriptor.Name, name);
+    EXPECT_EQ(descriptor.Id, "tea-house");
+
+    const std::filesystem::path unnameable = fixture.Root / name;
+    EXPECT_FALSE(ProjectDescriptor::CreateFromTemplate(fixture.Template.string(), unnameable.string(), {}, descriptor, &error));
+    EXPECT_NE(error.find(name), std::string::npos) << error;
+    EXPECT_FALSE(ProjectDescriptor::Create(unnameable.string(), {}, descriptor, &error));
+    EXPECT_FALSE(std::filesystem::exists(unnameable)) << "a refused project leaves nothing behind";
+}
+
+TEST(ProjectDescriptor, AProjectWithNoIdIsGivenNone)
+{
+    const TemplateRoot fixture;
+    const std::string file = (fixture.Root / "old" / "project.senchaproj").string();
+    Write(file, R"({"name":"Old Game","gameModule":"build/game.so"})");
+    ProjectDescriptor descriptor;
+    std::string error;
+    ASSERT_TRUE(ProjectDescriptor::Load(file, descriptor, &error)) << error;
+    ASSERT_TRUE(descriptor.Save(file, &error)) << error;
+    ASSERT_TRUE(ProjectDescriptor::Load(file, descriptor, &error)) << error;
+    EXPECT_TRUE(descriptor.Id.empty()) << "an id it did not choose would move its saves";
+    EXPECT_EQ(descriptor.AsRead.Find("id"), nullptr);
+}
+
+TEST(ProjectDescriptor, AnIdThatIsNoFolderNameIsRefused)
+{
+    const TemplateRoot fixture;
+    const std::string file = (fixture.Root / "odd" / "project.senchaproj").string();
+    Write(file, R"({"id":"Odd Game","name":"Odd Game","gameModule":""})");
+    ProjectDescriptor descriptor;
+    std::string error;
+    EXPECT_FALSE(ProjectDescriptor::Load(file, descriptor, &error));
+    EXPECT_NE(error.find("Odd Game"), std::string::npos) << error;
 }
 
 TEST(ProjectTemplate, LeavesLocalStateBehind)

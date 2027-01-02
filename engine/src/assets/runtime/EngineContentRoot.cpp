@@ -15,6 +15,7 @@
 namespace
 {
 const int kInThisLibrary = 0;
+constexpr const char* kEnginePackage = "engine.spak";
 
 #ifdef _WIN32
 std::filesystem::path EngineLibraryFile()
@@ -35,25 +36,31 @@ std::filesystem::path EngineLibraryFile()
 }
 #endif
 
-std::filesystem::path FindShippedFolder()
+std::filesystem::path FindLibraryFolder()
 {
     std::error_code ec;
-    const std::filesystem::path library = std::filesystem::weakly_canonical(EngineLibraryFile(), ec);
-    return library.parent_path().parent_path() / "share" / "sencha";
+    return std::filesystem::weakly_canonical(EngineLibraryFile(), ec).parent_path();
+}
+
+const std::filesystem::path& LibraryFolder()
+{
+    static const std::filesystem::path folder = FindLibraryFolder();
+    return folder;
 }
 }
 
 std::filesystem::path ShippedFolder()
 {
-    static const std::filesystem::path folder = FindShippedFolder();
-    return folder;
+    return LibraryFolder().parent_path() / "share" / "sencha";
 }
 
 std::filesystem::path EngineContentRoot()
 {
     if (const char* given = SDL_getenv_unsafe("SENCHA_ENGINE_CONTENT"); given != nullptr)
         return given;
-    return ShippedFolder() / "engine.spak";
+    std::error_code ec;
+    const std::filesystem::path beside = LibraryFolder() / kEnginePackage;
+    return std::filesystem::is_regular_file(beside, ec) ? beside : ShippedFolder() / kEnginePackage;
 }
 
 std::vector<std::filesystem::path> RootsAGameMounts(std::span<const std::string> own)

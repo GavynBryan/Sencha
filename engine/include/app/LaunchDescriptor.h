@@ -25,7 +25,7 @@ struct LaunchDescriptor
                                                                     const std::filesystem::path& folder,
                                                                     std::string& error);
 
-// The same, of a file, whose paths are from the folder it is in.
+// The same, of a file, whose paths are from the folder it is in. `error` names the file.
 [[nodiscard]] std::optional<LaunchDescriptor> ReadLaunchDescriptor(const std::filesystem::path& file,
                                                                    std::string& error);
 

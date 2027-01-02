@@ -1,5 +1,7 @@
 {
-  "name": "SenchaPlatformerTemplate",
+  "id": "sencha-platformer-template",
+  "name": "Sencha Platformer Template",
+  "version": "0.1.0",
   "gameModule": "build/game.so",
   "contentRoots": ["assets"]
 }

@@ -79,9 +79,11 @@ TEST(FpsLaunch, AGameStartedFromElsewhereRunsWhatItsDescriptorNames)
         argv.push_back(word.data());
     argv.push_back(nullptr);
 
+    int count = static_cast<int>(words.size());
+    const HostArguments flags = TakeHostArguments(count, argv.data());
     Seen seen;
-    EXPECT_EQ(RunGameHost(*launch, static_cast<int>(words.size()), argv.data(),
-                          [&seen](Engine& engine) { engine.Schedule().Register<WatchTheLevel>(engine, seen); }), 0);
+    EXPECT_EQ(RunGameHost(*launch, flags, count, argv.data(),
+                          { .BeforeRun = [&seen](Engine& engine) { engine.Schedule().Register<WatchTheLevel>(engine, seen); } }), 0);
     EXPECT_TRUE(seen.LevelLoaded);
     EXPECT_EQ(seen.Name, "The Range");
     EXPECT_EQ(seen.ContentRoots, launch->ContentRoots);

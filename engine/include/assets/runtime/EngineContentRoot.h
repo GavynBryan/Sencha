@@ -5,12 +5,12 @@
 #include <string>
 #include <vector>
 
-// Where Sencha keeps what it ships: share/sencha beside the folder the engine's library is
-// in, which is one rule for a build tree, an installed SDK and a packaged game.
+// Where an SDK or a build tree keeps what Sencha ships: share/sencha beside the folder the
+// engine's library is in.
 [[nodiscard]] std::filesystem::path ShippedFolder();
 
 // The engine's own content root: what SENCHA_ENGINE_CONTENT names, taken as given, else the
-// package in ShippedFolder(). Nothing here asks whether it exists; mounting it does.
+// package beside the engine's library, as a shipped game has it, else the one in ShippedFolder().
 [[nodiscard]] std::filesystem::path EngineContentRoot();
 
 // What a game with these content roots mounts, in order: the engine's, then its own. Each may

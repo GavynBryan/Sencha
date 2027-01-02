@@ -1,0 +1,32 @@
+# sencha_program_resources(<executable> NAME <name> [VERSION <version>] [ICON <file.ico>])
+#
+# What Windows shows of a program file: its icon, and the name and version on its properties page.
+include_guard(GLOBAL)
+
+if(WIN32 AND NOT MSVC)
+    enable_language(RC)
+endif()
+
+function(sencha_program_resources target)
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "NAME;VERSION;ICON" "")
+    if(NOT WIN32)
+        return()
+    endif()
+    set(_icon "")
+    if(ARG_ICON)
+        set(_icon "1 ICON \"${ARG_ICON}\"")
+    endif()
+    # Windows compares four numbers. They are those the version begins with, then noughts.
+    string(REGEX MATCH "^[0-9]+(\\.[0-9]+)*" _numbers "${ARG_VERSION}")
+    string(REPLACE "." ";" _numbers "${_numbers}")
+    list(APPEND _numbers 0 0 0 0)
+    list(SUBLIST _numbers 0 4 _numbers)
+    list(JOIN _numbers "," _numbers)
+    foreach(_text NAME VERSION)
+        string(REPLACE "\\" "\\\\" ARG_${_text} "${ARG_${_text}}")
+        string(REPLACE "\"" "\"\"" ARG_${_text} "${ARG_${_text}}")
+    endforeach()
+    set(_resource "${CMAKE_CURRENT_BINARY_DIR}/${target}-program.rc")
+    configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ProgramResources.rc.in" "${_resource}" @ONLY)
+    target_sources(${target} PRIVATE "${_resource}")
+endfunction()

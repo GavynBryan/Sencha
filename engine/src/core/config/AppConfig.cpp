@@ -30,7 +30,7 @@ namespace
         if (!ReadText(root, "id", out.Id, error) || !ReadText(root, "name", out.Name, error)
             || !ReadText(root, "version", out.Version, error) || !ReadText(root, "build", out.Build, error))
             return false;
-        if (out.Id != SlugOf(out.Id))
+        if (!out.Id.empty() && !IsApplicationId(out.Id))
         {
             error = "app config: 'id' names a folder, so it is lower-case letters, digits and single dashes, and '"
                 + out.Id + "' is not";
@@ -46,6 +46,11 @@ std::string ApplicationFolderName(const EngineAppConfig& app)
         return app.Id;
     std::string slug = SlugOf(app.Name);
     return slug.empty() ? "sencha-application" : slug;
+}
+
+bool IsApplicationId(std::string_view text)
+{
+    return !text.empty() && text == SlugOf(text);
 }
 
 std::string DescribeApplication(const EngineAppConfig& app)

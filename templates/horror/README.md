@@ -24,5 +24,5 @@ engine does not have yet.
 ```sh
 cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/sencha-sdk
 cmake --build build
-/path/to/sencha-sdk/bin/app --game build/game.so --content-root assets +map levels/horror_room
+./build/sencha-horror-template +map levels/horror_room
 ```

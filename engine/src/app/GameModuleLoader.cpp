@@ -6,6 +6,7 @@
 #include <string>
 
 #if defined(_WIN32)
+  #include <system_error>
   #include <windows.h>
 #else
   #include <dlfcn.h>
@@ -23,7 +24,7 @@ namespace
     void*  OpenLibrary(const char* path)         { return ::LoadLibraryA(path); }
     void*  ResolveSymbol(void* h, const char* s) { return reinterpret_cast<void*>(::GetProcAddress(static_cast<HMODULE>(h), s)); }
     void   CloseLibrary(void* h)                 { ::FreeLibrary(static_cast<HMODULE>(h)); }
-    std::string LastError()                      { return "LoadLibrary/GetProcAddress failed"; }
+    std::string LastError()                      { return std::system_category().message(static_cast<int>(::GetLastError())); }
 #else
     void*  OpenLibrary(const char* path)         { return ::dlopen(path, RTLD_NOW | RTLD_LOCAL); }
     void*  ResolveSymbol(void* h, const char* s) { return ::dlsym(h, s); }

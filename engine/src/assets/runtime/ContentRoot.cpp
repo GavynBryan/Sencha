@@ -61,6 +61,7 @@ namespace
                 { .Entry = entry,
                   .Content = std::make_shared<PackagedContent>(package, PackageBlobOf(entry).value()) });
         assets.OtherGroups.assign(package->OtherGroups().begin(), package->OtherGroups().end());
+        assets.Build = package->Build();
         return assets;
     }
 }

@@ -1,4 +1,5 @@
 include("${CMAKE_CURRENT_LIST_DIR}/SenchaGameTests.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/SenchaSeparateSymbols.cmake")
 
 # sencha_game_module(<target> [OUTPUT_NAME <name>] SOURCES <src>...
 #                    [INCLUDE_ROOT <dir>] [COMPONENT_HEADERS <header>...]
@@ -49,6 +50,8 @@ function(sencha_game_module target)
         VISIBILITY_INLINES_HIDDEN ON
         PREFIX ""
         OUTPUT_NAME "${ARG_OUTPUT_NAME}")
+
+    sencha_separate_symbols(${target})
 
     target_include_directories(${target} PRIVATE "${ARG_INCLUDE_ROOT}")
     sencha_generate_component_metadata(${target}

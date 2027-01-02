@@ -46,6 +46,36 @@ namespace
     // What reads the push block: mesh_material_values.glsli.
     constexpr VkShaderStageFlags kPushStages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 
+    struct DebugViewFragmentVariant
+    {
+        bool LightImages = false;
+        bool ClipDiscard = false;
+    };
+
+    // Invalid in a build without render profiling, which has no such shader.
+    ShaderHandle CreateDebugViewFragment([[maybe_unused]] VulkanShaderCache& shaders,
+                                         [[maybe_unused]] DebugViewFragmentVariant variant)
+    {
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+        if (variant.LightImages)
+            return variant.ClipDiscard
+                ? shaders.CreateModuleFromSpirv(kMeshDebugViewFragLightImagesClipDiscardSpv,
+                                                kMeshDebugViewFragLightImagesClipDiscardSpvWordCount,
+                                                "Mesh debug-view fragment, light images, clip discard")
+                : shaders.CreateModuleFromSpirv(kMeshDebugViewFragLightImagesSpv,
+                                                kMeshDebugViewFragLightImagesSpvWordCount,
+                                                "Mesh debug-view fragment, light images");
+        return variant.ClipDiscard
+            ? shaders.CreateModuleFromSpirv(kMeshDebugViewFragClipDiscardSpv,
+                                            kMeshDebugViewFragClipDiscardSpvWordCount,
+                                            "Mesh debug-view fragment, clip discard")
+            : shaders.CreateModuleFromSpirv(kMeshDebugViewFragSpv, kMeshDebugViewFragSpvWordCount,
+                                            "Mesh debug-view fragment");
+#else
+        return {};
+#endif
+    }
+
     // The vertex interface every forward mesh pipeline shares. The lit, unlit,
     // debug-view, and overdraw pipelines differ only in shading and blend
     // state, so the binding and attribute layout is described once: adding a
@@ -308,10 +338,7 @@ void MeshForwardPass::Setup(const RendererServices& services, LightBindings& bin
                                                             "Outline mask vertex"),
         .OutlineMaskFragment = Shaders->CreateModuleFromSpirv(kOutlineMaskFragSpv, kOutlineMaskFragSpvWordCount,
                                                               "Outline mask fragment"),
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-        .DebugFragment = Shaders->CreateModuleFromSpirv(kMeshDebugViewFragSpv, kMeshDebugViewFragSpvWordCount,
-                                                        "Mesh debug-view fragment"),
-#endif
+        .DebugFragment = CreateDebugViewFragment(*Shaders, {}),
     };
 
     // Without valid lighting bindings there is no legal set-2 layout to
@@ -364,6 +391,17 @@ void MeshForwardPass::Setup(const RendererServices& services, LightBindings& bin
     }
 }
 
+bool MeshForwardPass::ForwardShaders::Complete() const
+{
+    return Vertex.IsValid() && Fragment.IsValid() && OutlineMaskVertex.IsValid() && OutlineMaskFragment.IsValid()
+        && (DebugFragment.IsValid() || !RenderDebugViewsAreBuilt());
+}
+
+bool MeshForwardPass::LightImageShaders::Complete() const
+{
+    return Fragment.IsValid() && (DebugFragment.IsValid() || !RenderDebugViewsAreBuilt());
+}
+
 bool MeshForwardPass::EnsureDrawnInPartShaders()
 {
     ForwardShaders& drawnInPart = ShaderSets[1];
@@ -394,14 +432,7 @@ bool MeshForwardPass::EnsureDrawnInPartShaders()
                                         : Shaders->CreateModuleFromSpirv(kOutlineMaskFragClipDiscardSpv,
                                                                          kOutlineMaskFragClipDiscardSpvWordCount,
                                                                          "Outline mask fragment, clip discard"),
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-        .DebugFragment = distance ? Shaders->CreateModuleFromSpirv(kMeshDebugViewFragSpv,
-                                                                   kMeshDebugViewFragSpvWordCount,
-                                                                   "Mesh debug-view fragment")
-                                  : Shaders->CreateModuleFromSpirv(kMeshDebugViewFragClipDiscardSpv,
-                                                                   kMeshDebugViewFragClipDiscardSpvWordCount,
-                                                                   "Mesh debug-view fragment, clip discard"),
-#endif
+        .DebugFragment = CreateDebugViewFragment(*Shaders, { .ClipDiscard = !distance }),
     };
     if (drawnInPart.Complete())
         return true;
@@ -424,15 +455,7 @@ bool MeshForwardPass::EnsureLightImageShaders()
                                 : Shaders->CreateModuleFromSpirv(kMeshForwardFragLightImagesSpv,
                                                                  kMeshForwardFragLightImagesSpvWordCount,
                                                                  "Mesh forward fragment, light images"),
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-            .DebugFragment = discard
-                ? Shaders->CreateModuleFromSpirv(kMeshDebugViewFragLightImagesClipDiscardSpv,
-                                                 kMeshDebugViewFragLightImagesClipDiscardSpvWordCount,
-                                                 "Mesh debug-view fragment, light images, clip discard")
-                : Shaders->CreateModuleFromSpirv(kMeshDebugViewFragLightImagesSpv,
-                                                 kMeshDebugViewFragLightImagesSpvWordCount,
-                                                 "Mesh debug-view fragment, light images"),
-#endif
+            .DebugFragment = CreateDebugViewFragment(*Shaders, { .LightImages = true, .ClipDiscard = discard }),
         };
     }
     if (LightImageShaderSets[0].Complete() && LightImageShaderSets[1].Complete())
@@ -446,9 +469,7 @@ void MeshForwardPass::DestroyLightImageShaders()
     for (LightImageShaders& set : LightImageShaderSets)
     {
         Shaders->Destroy(set.Fragment);
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
         Shaders->Destroy(set.DebugFragment);
-#endif
         set = {};
     }
 }
@@ -460,9 +481,7 @@ void MeshForwardPass::DestroyShaders(std::size_t inPart)
     Shaders->Destroy(set.Fragment);
     Shaders->Destroy(set.OutlineMaskVertex);
     Shaders->Destroy(set.OutlineMaskFragment);
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     Shaders->Destroy(set.DebugFragment);
-#endif
     set = {};
 }
 
@@ -515,7 +534,6 @@ bool MeshForwardPass::EnsureOutlineMaskPipelines(const FrameContext& frame, std:
         });
 }
 
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
 bool MeshForwardPass::EnsureDebugPipelines(const FrameContext& frame, bool overdraw, MeshDrawVariant variant)
 {
     static constexpr const char* kDebugNames[kDebugPipelineCount] = {
@@ -568,16 +586,13 @@ bool MeshForwardPass::EnsureDebugPipelines(const FrameContext& frame, bool overd
     return overdraw ? OverdrawPipelines[inPart].Ensure(key, build)
                     : DebugPipelines[variant.LightImages][inPart].Ensure(key, build);
 }
-#endif
 
 bool MeshForwardPass::EnsureVariant(const FrameContext& frame, MeshLayer layer, MeshDrawVariant variant)
 {
     if (ActiveOutlineSlot != 0)
         return EnsureOutlineMaskPipelines(frame, variant.DrawnInPart);
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     if (ActiveDebugView != RenderDebugView::None)
         return EnsureDebugPipelines(frame, ActiveDebugView == RenderDebugView::Overdraw, variant);
-#endif
     return EnsureShadedPipelines(frame, layer, variant);
 }
 
@@ -652,9 +667,7 @@ std::optional<VkDeviceSize> MeshForwardPass::UploadViewUniforms(const FrameConte
                                                                ScratchTag tag)
 {
     MeshViewUniforms uniforms = MeshViewUniformsOf(frame, ctx.Camera, ctx.Lights);
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     uniforms.DebugView = static_cast<std::uint32_t>(ActiveDebugView);
-#endif
     uniforms.OutlineStyleSlot = ActiveOutlineSlot;
     if (Ripples != nullptr)
     {
@@ -743,12 +756,10 @@ VkPipeline MeshForwardPass::SelectPipeline(const FrameContext& frame, const Mate
     const MeshDrawVariant variant = VariantOf(item);
     if (ActiveOutlineSlot != 0)
         return OutlineMaskPipelines[variant.DrawnInPart].Get(DebugPipelineIndex(item.Pipeline));
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     if (ActiveDebugView != RenderDebugView::None)
         return (ActiveDebugView == RenderDebugView::Overdraw ? OverdrawPipelines[variant.DrawnInPart]
                                                              : DebugPipelines[variant.LightImages][variant.DrawnInPart])
             .Get(DebugPipelineIndex(item.Pipeline));
-#endif
     if (DrawsWithMaterialShader(material, item))
         if (const VkPipeline custom = MaterialShaderPipeline(frame, shaders, material.Shader, item.Pipeline, variant, layer);
             custom != VK_NULL_HANDLE)
@@ -825,10 +836,8 @@ VkPipeline MeshForwardPass::MaterialShaderPipeline(const FrameContext& frame, co
 
 void MeshForwardPass::BuildNewMaterialShaders(const FrameContext& frame, const MaterialCache& materials)
 {
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     if (ActiveDebugView != RenderDebugView::None)
         return;
-#endif
     const MaterialShadersBuilt wanted{ materials.Arrivals(), frame.AttachmentFormats(), ViewVariant.Reflections };
     if (ActiveOutlineSlot != 0 || BuiltFor == wanted)
         return;
@@ -1040,9 +1049,8 @@ bool MeshForwardPass::BeginRecording(const FrameContext& frame)
 void MeshForwardPass::ActivateQueue(const DrawContext& ctx)
 {
     ActiveOutlineSlot = ctx.OutlineStyleSlot;
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-    ActiveDebugView = ActiveOutlineSlot != 0 ? RenderDebugView::None : ctx.Lights.DebugView;
-#endif
+    const bool showsDebugView = RenderDebugViewsAreBuilt() && ActiveOutlineSlot == 0;
+    ActiveDebugView = showsDebugView ? ctx.Lights.DebugView : RenderDebugView::None;
 }
 
 uint32_t MeshForwardPass::BeginLayer(const FrameContext& frame, const DrawContext& ctx, MeshLayer layer,
@@ -1106,7 +1114,6 @@ void MeshForwardPass::DrawDecalsOf(const FrameContext& frame, std::span<const Dr
     }
 }
 
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
 // Overdraw adds one fragment at a time, from black.
 void MeshForwardPass::ClearForOverdraw(const FrameContext& frame, std::span<const DrawContext> queues) const
 {
@@ -1125,16 +1132,13 @@ void MeshForwardPass::ClearForOverdraw(const FrameContext& frame, std::span<cons
     rect.layerCount = 1;
     vkCmdClearAttachments(frame.Cmd, 1, &clear, 1, &rect);
 }
-#endif
 
 MeshForwardPass::DrawStats MeshForwardPass::DrawOpaqueThenDecals(const FrameContext& frame,
                                                                  std::span<const DrawContext> queues)
 {
     if (!BeginRecording(frame))
         return Stats;
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     ClearForOverdraw(frame, queues);
-#endif
     ViewUniformsByQueue.clear();
     RoomKeptForBlended = {};
     for (const DrawContext& queue : queues)
@@ -1286,16 +1290,12 @@ void MeshForwardPass::Teardown()
     for (std::size_t inPart = 0; inPart < kClipVariantCount; ++inPart)
     {
         OutlineMaskPipelines[inPart].Reset();
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
         OverdrawPipelines[inPart].Reset();
         for (ByClip<kDebugPipelineCount>& family : DebugPipelines)
             family[inPart].Reset();
-#endif
     }
     ShadedPipelines = {};
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     ActiveDebugView = RenderDebugView::None;
-#endif
     if (PipelineLayout != VK_NULL_HANDLE && Device != VK_NULL_HANDLE)
         vkDestroyPipelineLayout(Device, PipelineLayout, nullptr);
     PipelineLayout = VK_NULL_HANDLE;

@@ -96,7 +96,7 @@ if bad:
     sys.exit(1)
 env = data.get("environment", {})
 print(f"    {env.get('gpu_name', '?')} | validation={env.get('validation_enabled', '?')} "
-      f"| build={env.get('build_type', '?')} {env.get('build_sha', '?')} "
+      f"| build={env.get('build_type', '?')} {env.get('build', '?')} "
       f"| map={env.get('map', '?')} | {len(frames)} frames clean")
 PY
 done

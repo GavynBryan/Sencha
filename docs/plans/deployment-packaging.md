@@ -1,6 +1,6 @@
 # Deployment and packaging
 
-Date: 2026-12-21. Status: approved 2026-12-21. P01 to P10 and P18 built.
+Date: 2026-12-21. Status: approved 2026-12-21. P01 to P11 and P18 built.
 Scope: shipping builds for Linux and Windows, packaged content, mod mounting, the
 headless `sencha` tool and its Kyusu surface. Mobile and web are not built here but
 shape the contracts. "Deployment" here ends at a finished folder on disk: uploading or
@@ -510,8 +510,8 @@ What later tickets should know:
 - **P11:** a shipped executable is `ReadLaunchDescriptor(LaunchDescriptorFile(), error)` and `RunGameHost`.
   Both say what is wrong on standard error, which a Windows program without a console does not show. The build
   id goes in `app.build`, and is already on the log's second line.
-- **P12:** `app.id` is stated in the descriptor and not in `project.senchaproj`, which has only a name. A game that
-  has players keeps the folder it has: the `id` has to be what `ApplicationFolderName` made of its `App.Name`.
+- **P12:** a game that has players keeps the folder it has: its `id` has to be what `ApplicationFolderName` made of its
+  `App.Name`.
 - **P14:** `app.id` is the game id a mod names, and `app.version` what its range is checked against. `LaunchDescriptor::Mods`
   is read and nothing acts on it. Saves and logs go in `<UserDataDirectory>/sencha/<id>/`, so a mods folder
   belongs beside them there.
@@ -535,6 +535,29 @@ What later tickets should know:
   packages. CI builds the preset.
 - **Guidance:** the engine compiles once per configuration, as it does now. Do not add a
   static engine target.
+
+**Built.** `docs/building.md`, "A shipping build", has the folder a player gets, build ids and symbols;
+`docs/gameplay/launch.md`, "A game's own executable", has the program.
+
+What this ticket said that did not hold:
+
+- **The build id is in packages and not in loose manifests.** A folder is cooked a file at a time and belongs to no
+  build, and an id in its manifest would rewrite it at every commit. `launch.json` need not repeat the id either: the
+  program carries it, and `app.build` replaces it only when a launch states one.
+- Render profiling was not the only option that changed what a module sees. Shader hot reload did too. Neither does now.
+- A game's name was in its C++, so every game made from a template shared the template's saves. `project.senchaproj`
+  states `id`, `name`, `version` and `icon`, and the templates no longer name themselves.
+- "No editor" needed no option of its own: the editor is only built with the cook.
+
+What later tickets should know:
+
+- **P12:** `cmake --install <build> --component <id>` already makes the folder of programs and libraries: the
+  game's program, its module, the engine and SDL, and on Windows everything else the engine needs that Windows does
+  not have. What is left is the packages, `engine.spak` beside the engine, `launch.json`, FreeType on Linux, the
+  compiler's runtime, and licences. `<id>-symbols` has the symbols. `test/cmake/CheckShippedGame.cmake` puts a whole game together
+  by hand and is what `stage` and `verify` replace. `verify` is where build ids are compared; nothing does at run time.
+- **P14:** `app.id` and `app.version` come from the project file.
+- **P17:** the symbols of a shipped build have to be kept with it, or its crashes cannot be read.
 
 ### P12. The `sencha` tool and target descriptors
 

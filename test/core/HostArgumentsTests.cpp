@@ -205,3 +205,25 @@ TEST(DevelopmentLaunch, ABrokenDescriptorIsRefusedWhateverTheFlagsReplace)
     EXPECT_NE(error.find("launch.json"), std::string::npos) << error;
     EXPECT_NE(error.find("module"), std::string::npos) << error;
 }
+
+TEST(DevelopmentLaunch, AnIdSaysWhatTheGameIsAndANameAloneDoesNot)
+{
+    const TemporaryFolder folder;
+    const std::filesystem::path none = folder.Folder / "launch.json";
+    std::string error;
+    Argv argv{ "--game", "g.so", "--app-id", "tea", "--app-name", "Tea", "--app-version", "1.2", "+map", "m" };
+    const std::optional<LaunchDescriptor> launch =
+        DescribeDevelopmentLaunch(none, argv.Count, argv.Pointers.data(), error);
+    ASSERT_TRUE(launch.has_value() && launch->App.has_value()) << error;
+    EXPECT_EQ(launch->App->Id, "tea");
+    EXPECT_EQ(launch->App->Name, "Tea");
+    EXPECT_EQ(launch->App->Version, "1.2");
+    EXPECT_EQ(argv.Remaining(), (std::vector<std::string>{ "+map", "m" }));
+
+    const std::optional<LaunchDescriptor> nameless = Describe(none, Argv{ "--game", "g.so", "--app-name", "Tea" }, error);
+    ASSERT_TRUE(nameless.has_value()) << error;
+    EXPECT_FALSE(nameless->App.has_value());
+
+    EXPECT_FALSE(Describe(none, Argv{ "--game", "g.so", "--app-id", "../tea" }, error).has_value());
+    EXPECT_NE(error.find("../tea"), std::string::npos) << error;
+}

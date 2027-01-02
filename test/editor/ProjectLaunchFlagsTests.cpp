@@ -36,6 +36,21 @@ TEST(ProjectLaunchFlags, NameTheModuleAndEachRootInMountOrder)
                                          "--content-root", (folder.Folder / "assets").string() }));
 }
 
+TEST(ProjectLaunchFlags, SayWhatTheGameIsOnlyWhenTheProjectStatesAnId)
+{
+    const TemporaryFolder folder;
+    ProjectDescriptor project = ProjectIn(folder);
+    const std::vector<std::string> bare = ProjectLaunchFlags(project);
+    project.Name = "Tea House";
+    EXPECT_EQ(ProjectLaunchFlags(project), bare) << "a game whose project has no id keeps the folder its own name gives";
+
+    project.Id = "tea-house";
+    project.Version = "1.2";
+    std::vector<std::string> whole = bare;
+    whole.insert(whole.end(), { "--app-id", "tea-house", "--app-name", "Tea House", "--app-version", "1.2" });
+    EXPECT_EQ(ProjectLaunchFlags(project), whole);
+}
+
 TEST(MissingToPlay, NamesWhatIsNotThere)
 {
     const TemporaryFolder folder;

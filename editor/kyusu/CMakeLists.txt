@@ -14,15 +14,8 @@ sencha_utf8_code_page(kyusu)
 add_dependencies(kyusu sencha_shipped_content)
 target_include_directories(kyusu PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
-# The executable's Windows icon. The .rc is generated so the path CMake knows
-# is substituted outright: a resource compiler resolving it relatively differs
-# between windres and rc, and there is nothing to gain by finding out how.
-if(WIN32)
-    enable_language(RC)
-    set(SENCHA_KYUSU_ICON "${CMAKE_CURRENT_SOURCE_DIR}/../branding/kyusu.ico")
-    configure_file("${CMAKE_CURRENT_SOURCE_DIR}/kyusu.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/kyusu.rc" @ONLY)
-    target_sources(kyusu PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/kyusu.rc")
-endif()
+sencha_program_resources(kyusu NAME "Kyusu" VERSION "${PROJECT_VERSION}"
+    ICON "${CMAKE_CURRENT_SOURCE_DIR}/../branding/kyusu.ico")
 
 # Install into the SDK (engine-roadmap.md: SDK boundary, shipped). RPATH matches the
 # app's bin/ + lib/ layout.

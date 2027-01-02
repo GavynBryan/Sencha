@@ -196,10 +196,8 @@ if(NOT SENCHA_ENABLE_RENDER_PROFILING)
     # compiled in every build; only the instrumentation bodies are removed.
     foreach(_pattern
         "[/\\\\]graphics[/\\\\]vulkan[/\\\\]GpuTimestampPool\\."
-        "[/\\\\]graphics[/\\\\]vulkan[/\\\\]VulkanDebugLabels\\."
         "[/\\\\]profiling[/\\\\]RenderCapture\\."
         "[/\\\\]debug[/\\\\]RenderStatsPanel\\."
-        "[/\\\\]render[/\\\\]RenderDebugView\\."
     )
         list(FILTER SENCHA_ENGINE_SOURCES EXCLUDE REGEX "${_pattern}")
         list(FILTER SENCHA_ENGINE_HEADERS EXCLUDE REGEX "${_pattern}")
@@ -1125,7 +1123,7 @@ target_include_directories(sencha_engine SYSTEM PUBLIC
     "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
 
 if(SENCHA_ENABLE_HOT_RELOAD)
-    target_compile_definitions(sencha_engine PUBLIC SENCHA_ENABLE_HOT_RELOAD)
+    target_compile_definitions(sencha_engine PRIVATE SENCHA_ENABLE_HOT_RELOAD)
 
     set(ENABLE_HLSL             OFF CACHE BOOL "" FORCE)
     set(ENABLE_CTEST            OFF CACHE BOOL "" FORCE)
@@ -1140,9 +1138,7 @@ if(SENCHA_ENABLE_HOT_RELOAD)
         GIT_TAG        14.3.0
     )
     FetchContent_MakeAvailable(glslang)
-    # PRIVATE: glslang is compiled into the engine .so and only leaks through
-    # public headers behind SENCHA_ENABLE_HOT_RELOAD, which a game module
-    # never defines. Keeping it off the export interface lets install(EXPORT)
+    # PRIVATE: keeping it off the export interface lets install(EXPORT)
     # succeed without exporting the glslang FetchContent targets.
     target_link_libraries(sencha_engine
         PRIVATE
@@ -1218,33 +1214,21 @@ if(SENCHA_ENABLE_DEBUG_UI)
     target_compile_definitions(sencha_engine PUBLIC SENCHA_ENABLE_DEBUG_UI)
 endif()
 
+# PRIVATE, as hot reload is: no installed header may look different to a module for it, or a
+# shipping module and a development engine would refuse each other.
 if(SENCHA_ENABLE_RENDER_PROFILING)
-    target_compile_definitions(sencha_engine PUBLIC SENCHA_ENABLE_RENDER_PROFILING)
+    target_compile_definitions(sencha_engine PRIVATE SENCHA_ENABLE_RENDER_PROFILING)
 endif()
 
-# Build identity for render captures: a measurement that cannot name the build
-# it came from cannot be compared against another one. Resolved at configure
-# time, so a capture taken after later commits reports the configured SHA;
-# reconfigure (or touch the cache) when that distinction matters. In a header
-# with one reader, or configuring after a commit would rebuild the engine.
-execute_process(
-    COMMAND git -C ${CMAKE_SOURCE_DIR} rev-parse --short HEAD
-    OUTPUT_VARIABLE SENCHA_BUILD_SHA_VALUE
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    ERROR_QUIET)
-if(NOT SENCHA_BUILD_SHA_VALUE)
-    set(SENCHA_BUILD_SHA_VALUE "unknown")
-endif()
-file(CONFIGURE
-    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/app/EngineBuildIdentity.h"
-    CONTENT "#pragma once
-#define SENCHA_BUILD_SHA \"@SENCHA_BUILD_SHA_VALUE@\"
-#define SENCHA_BUILD_TYPE \"@CMAKE_BUILD_TYPE@\"
-"
-    @ONLY)
+# What logs and render captures say of the engine. It states a build id only when SENCHA_BUILD_ID is
+# set: a commit read while configuring goes stale, and one read while building relinks everything.
+set_source_files_properties(src/app/Engine.cpp PROPERTIES
+    COMPILE_DEFINITIONS "SENCHA_BUILD_TYPE=\"$<CONFIG>\";SENCHA_ENGINE_BUILD=\"${SENCHA_BUILD_ID}\"")
 
 # ImGui exports itself through IMGUI_API, and Recast stays private to the engine.
 sencha_export_functions(sencha_engine)
+
+sencha_separate_symbols(sencha_engine)
 
 add_library(engine ALIAS sencha_engine)
 
@@ -1258,7 +1242,8 @@ include(CMakePackageConfigHelpers)
 # Export as sencha::engine (matching the in-tree ALIAS), not sencha::sencha_engine:
 # ALIAS targets are not exported, so the consumer-facing name comes from
 # EXPORT_NAME + the NAMESPACE below.
-set_target_properties(sencha_engine PROPERTIES EXPORT_NAME engine)
+# The engine finds SDL beside itself by its own search path. That of the program loading it is not asked.
+set_target_properties(sencha_engine PROPERTIES EXPORT_NAME engine INSTALL_RPATH "$ORIGIN")
 
 install(TARGETS sencha_engine
     EXPORT SenchaTargets
@@ -1266,6 +1251,14 @@ install(TARGETS sencha_engine
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
     INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+if(SENCHA_SEPARATE_SYMBOLS)
+    sencha_symbols_file(_engine_symbols sencha_engine)
+    set(_beside_the_engine "${CMAKE_INSTALL_LIBDIR}")
+    if(WIN32)
+        set(_beside_the_engine "${CMAKE_INSTALL_BINDIR}")
+    endif()
+    install(FILES "${_engine_symbols}" DESTINATION "${_beside_the_engine}")
+endif()
 
 # Public engine headers, the generated ABI fingerprint + SDK version headers,
 # and the component companions the public headers include.
@@ -1377,6 +1370,15 @@ install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/SenchaConfigVersion.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/SenchaGameModule.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/SenchaGameTests.cmake"
+    "${CMAKE_SOURCE_DIR}/cmake/SenchaGameExecutable.cmake"
+    "${CMAKE_SOURCE_DIR}/cmake/SenchaGameMain.cpp"
+    "${CMAKE_SOURCE_DIR}/cmake/SenchaBuildId.cmake"
+    "${CMAKE_SOURCE_DIR}/cmake/WriteBuildId.cmake"
+    "${CMAKE_SOURCE_DIR}/cmake/SenchaCodePage.cmake"
+    "${CMAKE_SOURCE_DIR}/cmake/utf8.manifest"
+    "${CMAKE_SOURCE_DIR}/cmake/SenchaProgramResources.cmake"
+    "${CMAKE_SOURCE_DIR}/cmake/ProgramResources.rc.in"
+    "${CMAKE_SOURCE_DIR}/cmake/SenchaSeparateSymbols.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/SenchaComponentCodegen.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/GenerateRegistration.cmake"
     "${CMAKE_SOURCE_DIR}/cmake/ValidateComponentIndex.cmake"

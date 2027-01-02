@@ -62,8 +62,9 @@ namespace
             Table.OtherGroups.push_back(std::move(group));
         }
 
-        bool Finish()
+        bool Finish(const std::string& build)
         {
+            Table.Build = build;
             if (Report.VolumeSizes.empty() && !BeginVolume())
                 return false;
             for (std::uint32_t volume = 1; volume < Report.VolumeSizes.size(); ++volume)
@@ -212,7 +213,7 @@ std::optional<PackageReport> WritePackage(const PackageContents& contents, std::
     PackageBuilder package(volumeBytes, output);
     for (const PackageGroupListing& group : contents.OtherGroups)
         package.List(group);
-    if (std::ranges::all_of(contents.Runs, [&](const PackagedRun& run) { return package.AddRun(run); }) && package.Finish())
+    if (std::ranges::all_of(contents.Runs, [&](const PackagedRun& run) { return package.AddRun(run); }) && package.Finish(contents.Build))
         return std::move(package.Report);
     error = std::move(package.Error);
     return std::nullopt;

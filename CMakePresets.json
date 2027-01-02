@@ -41,6 +41,20 @@
       }
     },
     {
+      "name": "shipping",
+      "inherits": "base",
+      "displayName": "Shipping (what a player gets)",
+      "description": "The engine and games as they ship: no cook, no editor, no shader compiler, no render profiling, and symbols in files of their own (docs/building.md, \"A shipping build\").",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "SENCHA_ENABLE_COOK": "OFF",
+        "SENCHA_ENABLE_HOT_RELOAD": "OFF",
+        "SENCHA_ENABLE_RENDER_PROFILING": "OFF",
+        "SENCHA_SEPARATE_SYMBOLS": "ON",
+        "SENCHA_WARNINGS_AS_ERRORS": "OFF"
+      }
+    },
+    {
       "name": "profile",
       "inherits": "base",
       "displayName": "Profiling (Release codegen + symbols)",
@@ -87,6 +101,7 @@
   "buildPresets": [
     { "name": "dev", "configurePreset": "dev" },
     { "name": "release", "configurePreset": "release" },
+    { "name": "shipping", "configurePreset": "shipping" },
     { "name": "profile", "configurePreset": "profile" },
     { "name": "tsan", "configurePreset": "tsan" },
     { "name": "asan", "configurePreset": "asan" },

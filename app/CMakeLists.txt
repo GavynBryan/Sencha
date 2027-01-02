@@ -13,6 +13,7 @@ if(TARGET sencha::cook)
 endif()
 sencha_warnings(app)
 sencha_utf8_code_page(app)
+sencha_build_id(app "${CMAKE_SOURCE_DIR}")
 add_dependencies(app sencha_shipped_content)
 
 # Install the runtime host into the SDK (engine-roadmap.md: SDK boundary, shipped). RPATH

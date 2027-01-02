@@ -18,7 +18,7 @@ jobs:
   linux:
     name: Linux / GCC / Vulkan
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 240
 
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 4
@@ -143,6 +143,23 @@ jobs:
           cmp build-ci/engine/generated-public/app/GameModuleAbiFingerprint.h \
               build-ci-no-cook/engine/generated-public/app/GameModuleAbiFingerprint.h
 
+      # Each template as a player gets it, from the packages the tests above made. Its module
+      # has to fit a Kyusu with everything in it, so the two builds agree on the module ABI.
+      - name: Build and start every template as a shipping game
+        run: |
+          cmake --preset shipping \
+            -DSENCHA_ENGINE_CONTENT_PACKAGE="$PWD/build-ci/share/sencha/engine.spak" \
+            -DSENCHA_BUILD_ID="ci-${GITHUB_SHA::12}" \
+            -DCMAKE_PREFIX_PATH="${{ steps.sdl.outputs.prefix }}" \
+            -DClang_DIR=/usr/lib/llvm-18/lib/cmake/clang \
+            -DLLVM_DIR=/usr/lib/llvm-18/lib/cmake/llvm
+          cmake --build --preset shipping --parallel 4
+          ./scripts/check_render_profiling_off.sh build-shipping
+          cmp build-ci/engine/generated-public/app/GameModuleAbiFingerprint.h \
+              build-shipping/engine/generated-public/app/GameModuleAbiFingerprint.h
+          cmake -DBUILD="$PWD/build-shipping" -DPACKAGES_FROM="$PWD/build-ci" -DBUILD_ID="ci-${GITHUB_SHA::12}" \
+            -DWORK="$RUNNER_TEMP/shipped" -P scripts/check_shipping_templates.cmake
+
       # The SDK front door, proven the way a game developer meets it: install
       # the SDK, copy a template out of it -- the copy is what Kyusu's "new
       # project" does -- and build the copy against the installed SDK alone.
@@ -167,6 +184,9 @@ jobs:
             cmake -S "$copy" -B "$copy/build" -DCMAKE_PREFIX_PATH="$sdk;${{ steps.sdl.outputs.prefix }}"
             cmake --build "$copy/build" --parallel 2
             "$sdk/bin/app" --game "$copy/build/game.so" --content-root "$copy/assets" --headless +set app.exit_after_frames 30
+            cmake -DBUILD="$copy/build" -DPROJECT="$copy/project.senchaproj" \
+              -DENGINE="$sdk/share/sencha/engine.spak" -DPACKAGES="$(ls -d "$PWD"/build-ci/test/packages/"$name"/*.spak | paste -sd ';')" \
+              -DWORK="$RUNNER_TEMP/shipped-sdk-$name" -P test/cmake/CheckShippedGame.cmake
           done
 
   # The renderer has only ever been compiled by GCC on Linux. MSVC is a
@@ -178,7 +198,7 @@ jobs:
   windows:
     name: Windows / MSVC / Vulkan
     runs-on: windows-2022
-    timeout-minutes: 180
+    timeout-minutes: 300
 
     env:
       VULKAN_SDK_VERSION: 1.4.350.0
@@ -288,6 +308,26 @@ jobs:
         shell: pwsh
         run: |
           ctest --test-dir build -C Debug --output-on-failure 2>&1 | Tee-Object test-windows.log
+          exit $LASTEXITCODE
+
+      - name: Build and start every template as a shipping game
+        shell: pwsh
+        run: |
+          $content = (Get-ChildItem build -Recurse -Filter engine.spak | Select-Object -First 1).FullName
+          cmake -B build-shipping -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" `
+            -DSENCHA_COMPONENT_CODEGEN_EXECUTABLE=C:/sencha-codegen/bin/sencha-component-codegen.exe `
+            -DSENCHA_ENGINE_CONTENT_PACKAGE="$content" `
+            -DSENCHA_BUILD_ID=ci-windows `
+            -DSENCHA_ENABLE_COOK=OFF `
+            -DSENCHA_ENABLE_RENDER_PROFILING=OFF `
+            -DSENCHA_SEPARATE_SYMBOLS=ON 2>&1 | Tee-Object -Append test-windows.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build-shipping --config Release --parallel 4 2>&1 | Tee-Object -Append test-windows.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake -DBUILD="$PWD/build-shipping" -DCONFIG=Release -DPACKAGES_FROM="$PWD/build" -DBUILD_ID=ci-windows `
+            -DWORK="$env:RUNNER_TEMP/shipped" -P scripts/check_shipping_templates.cmake 2>&1 |
+            Tee-Object -Append test-windows.log
           exit $LASTEXITCODE
 
       - name: Upload failed test log

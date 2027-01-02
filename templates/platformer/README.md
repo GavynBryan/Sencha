@@ -23,5 +23,5 @@ wall cling are the axis this template grows along.
 ```sh
 cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/sencha-sdk
 cmake --build build
-/path/to/sencha-sdk/bin/app --game build/game.so --content-root assets +map levels/platformer_room
+./build/sencha-platformer-template +map levels/platformer_room
 ```

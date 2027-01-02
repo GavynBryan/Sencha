@@ -20,14 +20,6 @@
 
 #include <cstdio>
 
-void PlatformerGame::OnConfigure(GameConfigureContext& ctx)
-{
-    // The name is the game's identity to the host -- its window, its saved
-    // settings' namespace -- so it is the game's to state, not the host's to
-    // guess.
-    ctx.Config.App.Name = "Sencha Platformer Template";
-}
-
 void PlatformerGame::OnRegisterVocabulary(World& world)
 {
     InstallPawnVocabulary(world);

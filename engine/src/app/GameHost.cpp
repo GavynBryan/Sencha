@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <csignal>
 #include <cstdio>
+#include <format>
 #include <optional>
 #include <string>
 #include <utility>
@@ -80,18 +81,29 @@ namespace
         config.Runtime.TargetFps = 2.0 * config.Runtime.FixedTickRate;
     }
 
-    int RunModule(Game& game, EngineConfig config, const ConsoleStartupScript& commands,
-                  const std::function<void(Engine&)>& beforeRun)
+    int RunModule(Game& game, EngineConfig config, const ConsoleStartupScript& commands, const HostProgram& program)
     {
+        const std::string name = config.App.Name;
+        const std::string logs = config.Debug.LogRoot;
         Engine engine(std::move(config));
         engine.SetStartupScript(commands);
-        if (beforeRun)
-            beforeRun(engine);
-        return engine.Run(game);
+        if (program.BeforeRun)
+            program.BeforeRun(engine);
+        const int result = engine.Run(game);
+        if (result != 0)
+            program.ReportFailure(logs.empty() ? std::format("{} ended with an error.", name)
+                                               : std::format("{} ended with an error. Its log is under '{}'.", name, logs));
+        return result;
     }
 }
 
-EngineConfig ConfigureGameHost(Game& game, const LaunchDescriptor& launch, const HostArguments& arguments)
+void PrintHostFailure(const std::string& why)
+{
+    std::fprintf(stderr, "Sencha: %s\n", why.c_str());
+}
+
+EngineConfig ConfigureGameHost(Game& game, const LaunchDescriptor& launch, const HostArguments& arguments,
+                               std::string_view programBuild)
 {
     EngineConfig config;
     GameConfigureContext configure{ .Config = config };
@@ -99,6 +111,8 @@ EngineConfig ConfigureGameHost(Game& game, const LaunchDescriptor& launch, const
 
     if (launch.App.has_value())
         config.App = *launch.App;
+    if (config.App.Build.empty())
+        config.App.Build = programBuild;
     config.Runtime.ContentRoots = launch.ContentRoots;
     const std::string data = (UserDataDirectory() / "sencha").string();
     config.Console.SettingsRoot = ResolveSettingsRoot(arguments, (UserConfigDirectory() / "sencha").string());
@@ -110,12 +124,12 @@ EngineConfig ConfigureGameHost(Game& game, const LaunchDescriptor& launch, const
     return config;
 }
 
-int RunGameHost(const LaunchDescriptor& launch, int argc, char** argv, const std::function<void(Engine&)>& beforeRun)
+int RunGameHost(const LaunchDescriptor& launch, const HostArguments& arguments, int argc, char** argv,
+                const HostProgram& program)
 {
-    const HostArguments arguments = TakeHostArguments(argc, argv);
     if (const auto missing = std::ranges::find_if_not(launch.ContentRoots, ContentRootExists); missing != launch.ContentRoots.end())
     {
-        std::fprintf(stderr, "Sencha: there is no content at '%s'\n", missing->c_str());
+        program.ReportFailure(std::format("there is no content at '{}'", *missing));
         return 1;
     }
 
@@ -124,11 +138,11 @@ int RunGameHost(const LaunchDescriptor& launch, int argc, char** argv, const std
     LoadedModule module = loader.Load(launch.Module, &error);
     if (!module.IsValid())
     {
-        std::fprintf(stderr, "Sencha: %s\n", error.c_str());
+        program.ReportFailure(error);
         return 1;
     }
 
-    EngineConfig config = ConfigureGameHost(*module.Instance, launch, arguments);
+    EngineConfig config = ConfigureGameHost(*module.Instance, launch, arguments, program.Build);
     std::optional<StopSignals> signals;
     if (arguments.Headless)
     {
@@ -138,7 +152,7 @@ int RunGameHost(const LaunchDescriptor& launch, int argc, char** argv, const std
     }
     // The engine is gone before the module, whose code its registrations point into.
     const int result =
-        RunModule(*module.Instance, std::move(config), ConsoleStartupScript::FromArgv(argc, argv), beforeRun);
+        RunModule(*module.Instance, std::move(config), ConsoleStartupScript::FromArgv(argc, argv), program);
     loader.Unload(module);
     return result;
 }

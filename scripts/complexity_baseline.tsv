@@ -128,7 +128,7 @@
 16	editor/level_editor/src/project/CookProfileEditor.cpp	CookProfileEditor::SetOwned
 16	editor/level_editor/src/render/DraftPreview.cpp	Stage
 25	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::DrawViewportChrome
-22	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::OnDraw
+21	editor/level_editor/src/render/EditorRenderFeature.cpp	EditorRenderFeature::OnDraw
 20	editor/level_editor/src/render/SceneWireframeRenderer.cpp	SceneWireframeRenderer::DrawWireframe
 26	editor/level_editor/src/render/SelectionRenderer.cpp	SelectionRenderer::DrawViewport
 16	editor/level_editor/src/render/VolumeRenderer.cpp	VolumeRenderer::DrawViewport
@@ -232,7 +232,7 @@
 42	engine/src/anim/AnimationClip.cpp	ValidateAnimationClipData
 22	engine/src/anim/AnimationClip.cpp	ValidateAnimationClipEvent
 16	engine/src/anim/AnimationRegistration.cpp	RegisterAnimationConsole
-19	engine/src/app/DefaultRenderPipeline.cpp	DefaultRenderPipeline::ExtractRender
+18	engine/src/app/DefaultRenderPipeline.cpp	DefaultRenderPipeline::ExtractRender
 25	engine/src/app/Engine.cpp	Engine::Initialize
 77	engine/src/app/Engine.cpp	Engine::Run
 61	engine/src/app/EngineFramePhases.cpp	Engine::RegisterNetFramePhases

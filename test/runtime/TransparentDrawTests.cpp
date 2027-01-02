@@ -252,9 +252,7 @@ TEST(BlendedSceneReads, AreWhatTheShadersOfTheItemsInViewRead)
     EXPECT_EQ(MeshForwardPass::BlendedReadsOfScene(queue, materials, lights),
               (SceneReads{ .Depth = true, .Color = true, .Mirrored = true }));
 
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     lights.DebugView = RenderDebugView::WorldNormals;
     EXPECT_FALSE(MeshForwardPass::BlendedReadsOfScene(queue, materials, lights).Any())
         << "a debug view writes depth, so it cannot draw over depth that is being read";
-#endif
 }
