@@ -315,7 +315,7 @@ PawnReplayResult ReplayPawnState(const PawnReplayRequest& request)
                     if (!carried)
                         ++result.CommandsRunAsSampled;
                     HoldAsOn(world, pawn, live, command.Tick);
-                    ground.StandAsOn(command.Tick);
+                    ground.StandAsMetOn(command.Tick);
                     StepScaledCharacterTick(world, request.Movers, pawn, carried.value_or(command.Intent),
                                             command.Tick, request.FixedDeltaSeconds,
                                             ActorScaleOnTick(world, pawn, command.Tick));

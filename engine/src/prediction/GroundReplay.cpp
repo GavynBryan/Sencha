@@ -109,6 +109,13 @@ Vec3d GroundReplay::CarryPawn(const RiddenGround& ridden, const Vec3d& velocityH
     return pose.Value.Position - from;
 }
 
+void GroundReplay::StandAsMetOn(std::uint64_t tick)
+{
+    // One whose time is scaled steps before the tick's physics moves the ground (DilatedCharacterStepSystem).
+    const bool stepsFirst = ActorScaleOnTick(Entities, Pawn, tick) != kActorTimeOne;
+    StandAsOn(stepsFirst ? tick - 1 : tick);
+}
+
 void GroundReplay::StandAsOn(std::uint64_t tick)
 {
     const GroundHistory::Tick* kept = Ground.History != nullptr ? Ground.History->Find(Pawn, tick) : nullptr;

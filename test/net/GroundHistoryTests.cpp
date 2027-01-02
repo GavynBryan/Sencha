@@ -1,9 +1,15 @@
+#include "../support/ShadowPawn.h"
 #include "ConvergenceRig.h"
 
 #include <gtest/gtest.h>
 
+#include <movement/CharacterTickStep.h>
 #include <prediction/GroundHistory.h>
+#include <prediction/PawnStateReplay.h>
+#include <time/ActorTimeLeases.h>
+#include <time/ActorTimeSystem.h>
 
+using convergence::kDt;
 using convergence::SimWorld;
 
 namespace
@@ -64,4 +70,57 @@ TEST(GroundHistory, KeepsWhatMovesWithinItsReachForItsLastTicks)
 
     history.Record(machine.Entities, machine.Physics, pawn, 7 + GroundHistory::kTicks);
     EXPECT_EQ(history.Find(pawn, 7), nullptr);
+}
+
+// Its character step comes before the physics of its tick, which then moves the ground.
+TEST(GroundHistory, ASlowedRiderIsReplayedOnTheGroundItsLiveTicksMet)
+{
+    constexpr float kRise = 0.05f; // metres a tick
+    constexpr std::uint64_t kAcknowledged = 20;
+    SimWorld machine([](PhysicsWorld&) {});
+    const auto addAt = [&](const Vec3d& place) {
+        const EntityId entity = machine.Entities.CreateEntity();
+        machine.Entities.AddComponent<LocalTransform>(
+            entity, LocalTransform{ Transform3f{ place, Quatf::Identity(), Vec3d::One() } });
+        return entity;
+    };
+    const EntityId lift = addAt(Vec3d::Zero());
+    machine.AddGround(lift);
+    const EntityId pawn = addAt(Vec3d(0.0f, 1.2f, 0.0f));
+    machine.AddBody(pawn);
+    machine.Entities.AddComponent<ActorTimeLeases>(pawn, ActorTimeLeases{});
+    ASSERT_TRUE(AcquireActorTimeLease(*machine.Entities.TryGet<ActorTimeLeases>(pawn), { .Entity = pawn, .Key = 1 },
+                                      kActorTimeOne / 2, 1));
+    ClientPrediction prediction;
+    prediction.Bind(machine.Layout);
+    prediction.SetPredicted(pawn);
+
+    GroundHistory history;
+    for (std::uint64_t tick = 1; tick <= 2 * kAcknowledged; ++tick)
+    {
+        AdvanceActorTime(machine.Entities, tick);
+        StepScaledCharacterTick(machine.Entities, &machine.Movers, pawn, {}, tick, kDt,
+                                ActorScaleOnTick(machine.Entities, pawn, tick));
+        machine.Entities.TryGet<LocalTransform>(lift)->Value.Position.Y += kRise;
+        machine.TickBodies();
+        history.Record(machine.Entities, machine.Physics, pawn, tick);
+        PawnCommandTick command;
+        command.Tick = tick;
+        prediction.Commands().Push(command);
+        if (tick == kAcknowledged)
+            ShadowPawn(prediction, machine.Layout, machine.Entities, pawn);
+    }
+    const Vec3d live = machine.PositionOf(pawn);
+    ASSERT_GT(live.Y, machine.PositionOf(lift).Y + 1.0f) << "it fell off the lift";
+
+    PawnReplayRequest request;
+    request.Entities = &machine.Entities;
+    request.Schema = &machine.Schema;
+    request.Prediction = &prediction;
+    request.Movers = &machine.Movers;
+    request.Ground = { .Physics = &machine.Physics, .History = &history };
+    request.AckTick = kAcknowledged;
+    request.FixedDeltaSeconds = kDt;
+    EXPECT_EQ(ReplayPawnState(request).TicksReplayed, kAcknowledged);
+    EXPECT_NEAR(machine.PositionOf(pawn).Y, live.Y, 0.005f);
 }

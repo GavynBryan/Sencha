@@ -20,9 +20,11 @@ public:
     // The ground as this client had it on `tick`, and the pawn that the authority put on its own, on that.
     // Nothing for a pawn this machine cannot re-run.
     void ReturnTo(std::uint64_t tick);
-    void StandAsOn(std::uint64_t tick);
+    // As the pawn's own step of `tick` met it.
+    void StandAsMetOn(std::uint64_t tick);
 
 private:
+    void StandAsOn(std::uint64_t tick);
     struct RiddenGround
     {
         BodyTransform There; // the authority's
