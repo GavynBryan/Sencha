@@ -5273,7 +5273,16 @@ goal, kept in the component `LimbGoals`; `PosedLimbs` keeps how far each limb ha
 
 Protocol 33: `LimbGoals` is sent. It is not saved. No scene or cooked format changes.
 
-## v311
+## v312
+
+**A client's own player rides what the host moves.** `PawnReplayRequest` takes `Ground` (`ReplayedGround`), which the engine fills
+from its new `GroundHistorySystem` (`prediction/GroundHistorySystem.h`). `PhysicsWorld` has `GetBodyMotion` and `StandBodyAt`, and
+`CharacterMoverPool` and `CharacterMover` have `FindContacts`. `PhysicsQueryFilter` takes
+`IncludeStatic`. See [movement.md](../gameplay/movement.md#moving-ground-on-a-predicting-client).
+
+No save, wire, scene or cooked form changes.
+
+## v313
 
 **What an ability's values are is said in one place.** `abilities/AbilityValueShape.h` is new: `AbilityPortShape` and
 `AbilityLocalShape` say what each port, local and field of a hit gives, `AbilityShapeField` and `AbilityLocalField` as a

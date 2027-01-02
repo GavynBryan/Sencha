@@ -106,6 +106,9 @@ public:
     [[nodiscard]] bool RestorePosition(World& world, EntityId entity,
                                        const Vec3d& position);
 
+    // CharacterMover::FindContacts, moving and standing as the entity's components say.
+    void FindContacts(const World& world, EntityId entity);
+
     // RestorePosition, then a history snap. Used by world-partition threshold
     // clamps and explicit gameplay teleports so the next physics tick cannot
     // restore the pre-clamp position.

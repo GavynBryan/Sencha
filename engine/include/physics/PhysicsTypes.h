@@ -267,4 +267,16 @@ struct BodyTransform
 {
     Vec3d Position;
     Quatf Rotation;
+
+    bool operator==(const BodyTransform&) const = default;
+};
+
+// A body's pose and how it moves, in metres and radians a second.
+struct BodyMotionState
+{
+    BodyTransform Pose;
+    Vec3d Linear;
+    Vec3d Angular;
+
+    bool operator==(const BodyMotionState&) const = default;
 };

@@ -50,6 +50,7 @@
 #include <net/ReplicationSnapshot.h>
 #include <participant/LocalControl.h>
 #include <physics/PhysicsStepSystem.h>
+#include <prediction/GroundHistorySystem.h>
 #include <prediction/PawnStateReplay.h>
 #include <world/transform/TransformPropagation.h>
 
@@ -76,6 +77,28 @@
 
 namespace
 {
+// What re-runs the predicted pawn's ticks after `acknowledged`, with its physics as the last snapshot left it.
+PawnReplayRequest ReplayFrom(Engine& engine, std::uint64_t acknowledged)
+{
+    World& world = engine.World().Entities();
+    PawnReplayRequest replay{ .Entities = &world,
+                              .Schema = &engine.RuntimeComponents(),
+                              .Prediction = &engine.Prediction(),
+                              .AckTick = acknowledged,
+                              .FixedDeltaSeconds = static_cast<float>(engine.Runtime().GetSimulationClock().GetFixedDt()),
+                              .Replay = engine.Prediction().IsEnabled() };
+    PhysicsStepSystem* physics = engine.Schedule().Get<PhysicsStepSystem>();
+    if (physics == nullptr)
+        return replay;
+    physics->SyncBodiesBetweenTicks(world);
+    replay.Movers = &physics->GetCharacterMovers();
+    if (GroundHistorySystem* ground = engine.Schedule().Get<GroundHistorySystem>())
+        replay.Ground = { .Physics = &physics->GetSimulation(),
+                          .History = &ground->History(),
+                          .AuthorityPoses = &engine.Interpolation() };
+    return replay;
+}
+
     [[nodiscard]] std::string LoadedLevelName(const Engine& engine)
     {
         const std::optional<LevelReference>& loaded = engine.Level().Loaded();
@@ -587,22 +610,7 @@ void Engine::RegisterNetFramePhases()
             // this machine already guessed with.
             if (applied.ReconcilePredicted)
             {
-                PawnReplayRequest replay;
-                replay.Entities = &world;
-                replay.Schema = &engine.RuntimeComponents();
-                replay.Prediction = &engine.Prediction();
-                if (PhysicsStepSystem* physics =
-                        engine.Schedule().Get<PhysicsStepSystem>())
-                {
-                    // The snapshot may have changed what the replayed ticks collide with.
-                    physics->SyncBodiesBetweenTicks(world);
-                    replay.Movers = &physics->GetCharacterMovers();
-                }
-                replay.AckTick = applied.CommandAck;
-                replay.FixedDeltaSeconds =
-                    static_cast<float>(simulation.GetFixedDt());
-                replay.Replay = engine.Prediction().IsEnabled();
-                (void)ReplayPawnState(replay);
+                (void)ReplayPawnState(ReplayFrom(engine, applied.CommandAck));
             }
             if (applied.Ok() && isAdmitted)
             {

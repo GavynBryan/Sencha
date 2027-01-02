@@ -47,6 +47,8 @@ public:
             return false;
         if (!Filter.IncludeCharacters && body.GetObjectLayer() == PhysicsObjectLayers::CharacterBody)
             return false;
+        if (!Filter.IncludeStatic && body.IsStatic())
+            return false;
         return !IsIgnored(Filter.IgnoreEntities, UnpackEntity(body.GetUserData()));
     }
 
