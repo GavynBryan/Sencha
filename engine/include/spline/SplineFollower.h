@@ -57,7 +57,7 @@ SplineFollower
     float Speed = 2.0f;
 
     SENCHA_FIELD("acceleration")
-    SENCHA_TOOLTIP("Metres per second it gains or loses each second. Zero is at once. Above 9.8, one that brakes on its way down leaves its riders in the air.")
+    SENCHA_TOOLTIP("Metres per second it gains or loses each second. Zero is at once. Above the world's gravity, one that brakes on its way down leaves its riders in the air.")
     float Acceleration = 3.0f;
 
     SENCHA_FIELD("at_end")
