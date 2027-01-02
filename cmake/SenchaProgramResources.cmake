@@ -16,7 +16,7 @@ function(sencha_program_resources target)
     if(ARG_ICON)
         set(_icon "1 ICON \"${ARG_ICON}\"")
     endif()
-    # The four numbers Windows compares, which are those the version begins with.
+    # Windows compares four numbers. They are those the version begins with, then noughts.
     string(REGEX MATCH "^[0-9]+(\\.[0-9]+)*" _numbers "${ARG_VERSION}")
     string(REPLACE "." ";" _numbers "${_numbers}")
     list(APPEND _numbers 0 0 0 0)

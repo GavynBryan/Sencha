@@ -7,12 +7,16 @@
 cmake_minimum_required(VERSION 3.21)
 
 set(_repository "${CMAKE_CURRENT_LIST_DIR}/..")
+file(GLOB_RECURSE _engine "${BUILD}/engine.spak")
+list(LENGTH _engine _engines)
+if(NOT _engines EQUAL 1)
+    message(FATAL_ERROR "'${BUILD}' should have one engine.spak, and has: ${_engine}")
+endif()
 foreach(_template blank fps arena platformer horror)
     file(GLOB _packages "${PACKAGES_FROM}/test/packages/${_template}/*.spak")
     if(NOT _packages)
         message(FATAL_ERROR "'${PACKAGES_FROM}' has no packages of ${_template}: run its ShippedGame tests first")
     endif()
-    file(GLOB_RECURSE _engine "${BUILD}/engine.spak")
     execute_process(
         COMMAND ${CMAKE_COMMAND} "-DBUILD=${BUILD}" "-DCONFIG=${CONFIG}"
                 "-DPROJECT=${_repository}/templates/${_template}/project.senchaproj" "-DENGINE=${_engine}"

@@ -50,7 +50,9 @@ namespace
         for (std::string& word : words)
             argv.push_back(word.data());
         argv.push_back(nullptr);
-        return RunGameHost(launch, static_cast<int>(words.size()), argv.data(), { .BeforeRun = beforeRun });
+        int count = static_cast<int>(words.size());
+        const HostArguments flags = TakeHostArguments(count, argv.data());
+        return RunGameHost(launch, flags, count, argv.data(), { .BeforeRun = beforeRun });
     }
 
     struct FrameCount
@@ -128,7 +130,7 @@ TEST(GameHost, TheProgramIsToldWhyItDidNotStart)
 {
     std::string why;
     std::vector<char*> none{ nullptr };
-    EXPECT_EQ(RunGameHost({ .ContentRoots = { "/nowhere" } }, 0, none.data(),
+    EXPECT_EQ(RunGameHost({ .ContentRoots = { "/nowhere" } }, {}, 0, none.data(),
                           { .ReportFailure = [&why](const std::string& reason) { why = reason; } }), 1);
     EXPECT_NE(why.find("/nowhere"), std::string::npos) << why;
 }

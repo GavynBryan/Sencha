@@ -150,15 +150,15 @@ void OfferManipulationActions(ActionCatalog& catalog, ActionContext& context, Ed
     offer({ .Id = "view.listen_from_here", .Label = "Listen From Here", .Category = "View" },
           { .Invoke = [w] { w->ToggleListening(); },
             .Checked = [w] { return w->WorldView.ListenFrom.has_value(); } });
-    const std::uint32_t debugViews = RenderDebugViewsAreBuilt() ? kRenderDebugViewCount : 0;
-    for (std::uint32_t index = 0; index < debugViews; ++index)
-    {
-        const RenderDebugView view = static_cast<RenderDebugView>(index);
-        offer({ .Id = std::format("view.debug.{}", index),
-                .Label = std::format("Show: {}", RenderDebugViewLabel(view)), .Category = "View" },
-              { .Invoke = [w, view] { w->WorldView.DebugViewMode = view; },
-                .Checked = [w, view] { return w->WorldView.DebugViewMode == view; } });
-    }
+    if (RenderDebugViewsAreBuilt())
+        for (std::uint32_t index = 0; index < kRenderDebugViewCount; ++index)
+        {
+            const RenderDebugView view = static_cast<RenderDebugView>(index);
+            offer({ .Id = std::format("view.debug.{}", index),
+                    .Label = std::format("Show: {}", RenderDebugViewLabel(view)), .Category = "View" },
+                  { .Invoke = [w, view] { w->WorldView.DebugViewMode = view; },
+                    .Checked = [w, view] { return w->WorldView.DebugViewMode == view; } });
+        }
 }
 
 WorkspaceManipulationFacet ManipulationOf(const EditorWorkspace& workspace)

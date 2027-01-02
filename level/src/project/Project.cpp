@@ -52,7 +52,7 @@ namespace
         return false;
     }
 
-    // What launch.json says of the game, under the same keys.
+    // What the game is: id, name and version, as launch.json states them too, and the icon.
     bool ReadIdentity(const JsonValue& project, ProjectDescriptor& out, std::string& error)
     {
         AppConfigError wrong;
@@ -190,15 +190,21 @@ namespace
 {
     struct NewProjectIdentity
     {
-        std::string Name;
-        std::string Id;
+        std::string Name{};
+        std::string Id{};
     };
+
+    // The same with and without a slash at the end.
+    std::string NameOfFolder(const std::filesystem::path& folder)
+    {
+        return std::filesystem::absolute(folder / "").parent_path().filename().string();
+    }
 
     // Nothing, with why in `error`, when neither the name nor the folder's makes an id.
     std::optional<NewProjectIdentity> IdentifyNewProject(const std::filesystem::path& folder, const std::string& name,
                                                          std::string& error)
     {
-        const std::string folderName = std::filesystem::absolute(folder / "").parent_path().filename().string();
+        const std::string folderName = NameOfFolder(folder);
         NewProjectIdentity identity{ .Name = name.empty() ? folderName : name };
         identity.Id = SlugOf(identity.Name);
         if (identity.Id.empty())
@@ -243,10 +249,10 @@ bool ProjectDescriptor::CreateFromTemplate(const std::string& templateDirectory,
     if (std::filesystem::exists(target / "project.senchaproj", ec))
         return setError("'" + directory + "' already holds a project");
 
-    std::string unnamed;
-    std::optional<NewProjectIdentity> identity = IdentifyNewProject(target, name, unnamed);
+    std::string why;
+    std::optional<NewProjectIdentity> identity = IdentifyNewProject(target, name, why);
     if (!identity)
-        return setError(std::move(unnamed));
+        return setError(std::move(why));
 
     std::filesystem::create_directories(target, ec);
     if (ec)
@@ -292,12 +298,12 @@ bool ProjectDescriptor::Create(const std::string& directory,
                                ProjectDescriptor& out,
                                std::string* error)
 {
-    std::string unnamed;
-    std::optional<NewProjectIdentity> identity = IdentifyNewProject(directory, name, unnamed);
+    std::string why;
+    std::optional<NewProjectIdentity> identity = IdentifyNewProject(directory, name, why);
     if (!identity)
     {
         if (error != nullptr)
-            *error = std::move(unnamed);
+            *error = std::move(why);
         return false;
     }
 

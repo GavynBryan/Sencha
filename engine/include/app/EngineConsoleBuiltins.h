@@ -94,8 +94,8 @@ namespace EngineConsoleBuiltins
     void RegisterProfilingCVars(ConsoleRegistry& registry,
                                 RenderProfileMode& pendingMode);
 
-    // This and RegisterCaptureCommands are defined only when render profiling is compiled in.
-    //
+    // WriteRenderCapture and RegisterCaptureCommands are defined only when render profiling is compiled in.
+
     // Serialize the buffered capture to `path` (CSV when it ends in .csv, else a
     // schema-versioned JSON envelope with a snapshot of `registry`'s cvars) and
     // write it. Returns false on I/O failure; on success sets *bytesWritten when

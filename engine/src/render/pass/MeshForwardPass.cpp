@@ -394,12 +394,12 @@ void MeshForwardPass::Setup(const RendererServices& services, LightBindings& bin
 bool MeshForwardPass::ForwardShaders::Complete() const
 {
     return Vertex.IsValid() && Fragment.IsValid() && OutlineMaskVertex.IsValid() && OutlineMaskFragment.IsValid()
-        && DebugFragment.IsValid() == RenderDebugViewsAreBuilt();
+        && (DebugFragment.IsValid() || !RenderDebugViewsAreBuilt());
 }
 
 bool MeshForwardPass::LightImageShaders::Complete() const
 {
-    return Fragment.IsValid() && DebugFragment.IsValid() == RenderDebugViewsAreBuilt();
+    return Fragment.IsValid() && (DebugFragment.IsValid() || !RenderDebugViewsAreBuilt());
 }
 
 bool MeshForwardPass::EnsureDrawnInPartShaders()

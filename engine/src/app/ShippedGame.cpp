@@ -1,19 +1,20 @@
 #include <app/ShippedGame.h>
 
 #include <app/GameHost.h>
+#include <app/HostArguments.h>
 #include <app/LaunchDescriptor.h>
 
 #include <SDL3/SDL.h>
 
-#include <algorithm>
 #include <filesystem>
 #include <optional>
-#include <span>
 #include <string>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 
 #include <cstdio>
@@ -22,19 +23,23 @@
 namespace
 {
 #ifdef _WIN32
-    void WriteToParentConsole(DWORD stream, std::FILE* file)
+    bool LeadsNowhere(DWORD stream)
     {
-        if (GetFileType(GetStdHandle(stream)) == FILE_TYPE_UNKNOWN)
-            (void)std::freopen("CONOUT$", "w", file);
+        return GetFileType(GetStdHandle(stream)) == FILE_TYPE_UNKNOWN;
     }
 
-    // Windows gives a program that is no console program none of the one it was started from.
+    // A windowed program is not connected to the console it was started from until it asks to be.
     void JoinParentConsole()
     {
+        // Asked first: attaching connects what led nowhere, and the C library is not told.
+        const bool reopenOutput = LeadsNowhere(STD_OUTPUT_HANDLE);
+        const bool reopenErrors = LeadsNowhere(STD_ERROR_HANDLE);
         if (!AttachConsole(ATTACH_PARENT_PROCESS))
             return;
-        WriteToParentConsole(STD_OUTPUT_HANDLE, stdout);
-        WriteToParentConsole(STD_ERROR_HANDLE, stderr);
+        if (reopenOutput)
+            (void)std::freopen("CONOUT$", "w", stdout);
+        if (reopenErrors)
+            (void)std::freopen("CONOUT$", "w", stderr);
     }
 #else
     void JoinParentConsole() {}
@@ -44,13 +49,12 @@ namespace
 int RunShippedGame(std::string_view build, int argc, char** argv)
 {
     JoinParentConsole();
-    const std::span<char*> words(argv, static_cast<std::size_t>(argc));
-    const bool attended = std::ranges::find(words, std::string_view("--headless")) == words.end();
-    const std::string program = words.empty() ? "Sencha" : std::filesystem::path(words.front()).stem().string();
+    const std::string title = argc > 0 ? std::filesystem::path(argv[0]).stem().string() : "Sencha";
+    const HostArguments arguments = TakeHostArguments(argc, argv);
     const auto report = [&](const std::string& why) {
-        PrintLaunchFailure(why);
-        if (attended)
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, program.c_str(), why.c_str(), nullptr);
+        PrintHostFailure(why);
+        if (!arguments.Headless)
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), why.c_str(), nullptr);
     };
 
     std::string error;
@@ -60,5 +64,5 @@ int RunShippedGame(std::string_view build, int argc, char** argv)
         report(error);
         return 2;
     }
-    return RunGameHost(*launch, argc, argv, { .Build = std::string(build), .ReportFailure = report });
+    return RunGameHost(*launch, arguments, argc, argv, { .Build = std::string(build), .ReportFailure = report });
 }

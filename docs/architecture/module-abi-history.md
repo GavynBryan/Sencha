@@ -5285,7 +5285,7 @@ No save, wire, scene or cooked form changes.
 ## v313
 
 **A game has a program of its own** ([launch.md](../gameplay/launch.md), "A game's own executable"). `RunShippedGame`
-(`app/ShippedGame.h`) is all of it. `RunGameHost` takes a `HostProgram` in place of a `beforeRun`, and `ConfigureGameHost` the program's build.
+(`app/ShippedGame.h`) is all of it. `RunGameHost` takes the `HostArguments` its caller took, and a `HostProgram` in place of a `beforeRun`, and `ConfigureGameHost` the program's build.
 `IsApplicationId` says what an id may be. `EngineContentRoot` finds `engine.spak` beside the engine's library.
 
 **Render profiling and shader hot reload no longer change what a module sees**, so a module of a shipping build loads in an engine

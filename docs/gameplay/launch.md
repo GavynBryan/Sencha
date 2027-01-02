@@ -105,7 +105,7 @@ not name. Its `App.Name` counts when the launch states no `app`.
 
 Everything else on the command line is the console's (`+map`, `+set`).
 
-`RunGameHost` takes a descriptor and runs it: it checks that each content root is there,
+`RunGameHost` takes a descriptor and these flags, and runs the game: it checks that each content root is there,
 loads the module, configures, runs, and unloads the module after the engine is gone. It
 returns 1 and says why when a root or the module is missing. What the program adds is in
 `HostProgram`: its build id, its own systems, and where a failure is reported, which is standard error

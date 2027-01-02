@@ -97,7 +97,7 @@ namespace
     }
 }
 
-void PrintLaunchFailure(const std::string& why)
+void PrintHostFailure(const std::string& why)
 {
     std::fprintf(stderr, "Sencha: %s\n", why.c_str());
 }
@@ -124,9 +124,9 @@ EngineConfig ConfigureGameHost(Game& game, const LaunchDescriptor& launch, const
     return config;
 }
 
-int RunGameHost(const LaunchDescriptor& launch, int argc, char** argv, const HostProgram& program)
+int RunGameHost(const LaunchDescriptor& launch, const HostArguments& arguments, int argc, char** argv,
+                const HostProgram& program)
 {
-    const HostArguments arguments = TakeHostArguments(argc, argv);
     if (const auto missing = std::ranges::find_if_not(launch.ContentRoots, ContentRootExists); missing != launch.ContentRoots.end())
     {
         program.ReportFailure(std::format("there is no content at '{}'", *missing));

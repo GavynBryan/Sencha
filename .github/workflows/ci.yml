@@ -321,7 +321,7 @@ jobs:
             -DSENCHA_BUILD_ID=ci-windows `
             -DSENCHA_ENABLE_COOK=OFF `
             -DSENCHA_ENABLE_RENDER_PROFILING=OFF `
-            -DSENCHA_SEPARATE_SYMBOLS=ON 2>&1 | Tee-Object test-windows.log
+            -DSENCHA_SEPARATE_SYMBOLS=ON 2>&1 | Tee-Object -Append test-windows.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmake --build build-shipping --config Release --parallel 4 2>&1 | Tee-Object -Append test-windows.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

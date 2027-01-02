@@ -39,7 +39,8 @@ constexpr std::string_view kUsage =
     "cook imports what changed in a content root's sources, and lists all it holds for a mount to read. Levels are\n"
     "cooked by kyusu_batch.\n"
     "package writes a cooked content root as one package. With a project it writes one of the project's groups:\n"
-    "'shared', or one its file declares. The build is which one of the game the package is for, as its log says.\n";
+    "'shared', or one its file declares. --build says which build of the game the\n"
+    "package is for, and the log states it when the package is mounted.\n";
 
 int FailWith(int code, std::string_view why)
 {

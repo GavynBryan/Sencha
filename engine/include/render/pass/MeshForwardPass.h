@@ -309,7 +309,7 @@ private:
         ShaderHandle Fragment;
         ShaderHandle OutlineMaskVertex;
         ShaderHandle OutlineMaskFragment;
-        // Invalid in a build without render profiling, here and below.
+        // Invalid in a build without render profiling.
         ShaderHandle DebugFragment;
 
         [[nodiscard]] bool Complete() const;
@@ -321,6 +321,7 @@ private:
     struct LightImageShaders
     {
         ShaderHandle Fragment;
+        // Invalid in a build without render profiling.
         ShaderHandle DebugFragment;
 
         [[nodiscard]] bool Complete() const;

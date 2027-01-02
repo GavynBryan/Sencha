@@ -1220,8 +1220,8 @@ if(SENCHA_ENABLE_RENDER_PROFILING)
     target_compile_definitions(sencha_engine PRIVATE SENCHA_ENABLE_RENDER_PROFILING)
 endif()
 
-# What logs and render captures say of the engine. Its build is stated only when it was given:
-# a commit read here would be old at the next one, and read at build time would link everything again.
+# What logs and render captures say of the engine. It states a build id only when SENCHA_BUILD_ID is
+# set: a commit read while configuring goes stale, and one read while building relinks everything.
 set_source_files_properties(src/app/Engine.cpp PROPERTIES
     COMPILE_DEFINITIONS "SENCHA_BUILD_TYPE=\"$<CONFIG>\";SENCHA_ENGINE_BUILD=\"${SENCHA_BUILD_ID}\"")
 
@@ -1242,7 +1242,7 @@ include(CMakePackageConfigHelpers)
 # Export as sencha::engine (matching the in-tree ALIAS), not sencha::sencha_engine:
 # ALIAS targets are not exported, so the consumer-facing name comes from
 # EXPORT_NAME + the NAMESPACE below.
-# A library's own search path is the only one that finds what it links, whoever loads it.
+# The engine finds SDL beside itself by its own search path. That of the program loading it is not asked.
 set_target_properties(sencha_engine PROPERTIES EXPORT_NAME engine INSTALL_RPATH "$ORIGIN")
 
 install(TARGETS sencha_engine
@@ -1253,7 +1253,11 @@ install(TARGETS sencha_engine
     INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 if(SENCHA_SEPARATE_SYMBOLS)
     sencha_symbols_file(_engine_symbols sencha_engine)
-    install(FILES "${_engine_symbols}" DESTINATION "$<IF:$<PLATFORM_ID:Windows>,${CMAKE_INSTALL_BINDIR},${CMAKE_INSTALL_LIBDIR}>")
+    set(_beside_the_engine "${CMAKE_INSTALL_LIBDIR}")
+    if(WIN32)
+        set(_beside_the_engine "${CMAKE_INSTALL_BINDIR}")
+    endif()
+    install(FILES "${_engine_symbols}" DESTINATION "${_beside_the_engine}")
 endif()
 
 # Public engine headers, the generated ABI fingerprint + SDK version headers,

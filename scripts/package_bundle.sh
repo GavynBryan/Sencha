@@ -33,8 +33,8 @@ Usage: package_bundle.sh --content <dir> --map <levels/name> --out <dir> [option
   --content <dir>   Project content root (the directory holding assets/).
   --map <name>      Level the server hosts, e.g. levels/EntranceHall.
   --out <dir>       Directory to write the bundles into.
-  --build <dir>     Build of the engine that built the game too: a template, or SENCHA_GAME_PROJECT_DIR
-                    (default: <repo>/build).
+  --build <dir>     Build tree of the engine in which the game was built too, as a template in this
+                    repository or as its SENCHA_GAME_PROJECT_DIR (default: <repo>/build).
   --program <id>    The id of the game it built, when that is not the project's own.
   --port <n>        UDP port the server binds (default: 27500).
   --name <text>     Bundle name prefix (default: the content directory's name).

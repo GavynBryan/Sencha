@@ -533,7 +533,7 @@ if(TEMPLATE_TEST_SOURCES AND TARGET level_cook_tests)
                 COMMAND sencha package "${CMAKE_SOURCE_DIR}/templates/fps/assets" "${_fps_packages}/${_group}.spak"
                         --project "${CMAKE_SOURCE_DIR}/templates/fps/project.senchaproj" --group ${_group})
             set_tests_properties(PackageFpsTemplate_${_group} PROPERTIES
-                FIXTURES_SETUP TemplateContent
+                FIXTURES_SETUP "TemplateContent;ShippedPackages_fps"
                 RESOURCE_LOCK FpsTemplateCook
                 DEPENDS "CookFpsTemplateContent;CookFpsTemplateWorld;CookFpsTemplateOverlapWorld;CookFpsPortalDemoWorld;CookFpsFloorOpeningWorld;CookFpsMomentumWorld;CookFpsCarriedDoorwayWorld")
         endforeach()
