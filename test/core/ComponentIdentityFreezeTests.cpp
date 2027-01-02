@@ -102,7 +102,9 @@ constexpr FrozenComponent kFrozenComponents[] = {
     { "sencha.body_carry",                    0xBCB563517DCE41F5ull },
     { "sencha.seat",                          0xF66572FE246AE5E0ull },
     { "sencha.seat_occupancy",                0xBE3E0C469DE692EEull },
+    { "sencha.limb_goals",                    0x981572A77FE3B102ull },
     { "sencha.posed_hit_body",                0x7F6F4B2019389F67ull },
+    { "sencha.posed_limbs",                   0x712E6B3B192E512Eull },
     { "sencha.gameplay_tag_container",        0x8AD70174123D7D06ull },
     { "sencha.attribute_set",                 0xCBAB285D411E9BC8ull },
     { "sencha.ability_grants",                0xED200FDB07495669ull },
@@ -230,9 +232,8 @@ constexpr FrozenSerializer kFrozenSerializers[] = {
 
     // The wire contract: two builds refuse each other unless these agree. Moving
     // it is a deliberate act with a reason, never a side effect: the last move was
-    // AbilityCueLog, whose sixteen entries are one list, each with its gravity frame
-    // (net protocol 31).
-    constexpr std::uint64_t kFrozenReplicationTableHash = 0x9F04E6A522A84303ULL;
+    // LimbGoals, what the limbs of a character look at and reach for.
+    constexpr std::uint64_t kFrozenReplicationTableHash = 0x149EFC20AF23E7CEULL;
 
     struct EngineVocabulary
     {

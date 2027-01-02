@@ -11,6 +11,8 @@
 #include <abilities/AbilityWirePrecision.h>
 #include <abilities/CuePresentationData.h>
 #include <abilities/CuePresentationLibrary.h>
+#include <anim/AnimRig.h>
+#include <anim/LimbGoals.h>
 #include <app/EngineVocabulary.h>
 #include <app/EngineVocabularyBindings.h>
 #include <authored/AuthoredQueryDispatcher.h>
@@ -2074,6 +2076,59 @@ TEST_F(AbilityReplication, RefusedPredictionEndsSustainedPresentation)
     EXPECT_EQ(Client.Entities.GetResource<AbilityPredictionJournal>().Size(), 0u);
     Locksteps(static_cast<int>(Client.Settings.LingerTicks) + 2);
     EXPECT_EQ(Client.Entities.GetResource<AbilityActivations>().Stats().Live, 0u) << "a refused guess gives its slot back";
+}
+
+// Looks at a place for as long as its button is held, and the owner predicts it.
+constexpr std::string_view kWatching = R"({
+    "input_default": { "action": "Input.PrimaryFire", "policy": "press_release" }, "prediction": "simulation",
+    "phases": [ { "key": "p_watch", "hold": [ { "key": "o_look", "lease": "anim.look",
+                    "arguments": { "who": { "port": "actor" }, "point": { "const": [1, 2, 3] } } } ],
+                  "then": [ { "key": "t_off", "on": "release", "to": "end" } ] } ] })";
+
+// The goals of the limbs of the actor, on the client and on the authority.
+struct LimbGoalReplication : AbilityReplication
+{
+    void Watch()
+    {
+        Grant(kWatching, "asset://abilities/watching.sdata");
+        Authority.Entities.AddComponent(Actor, AnimRig{});
+        Predict();
+        Client.Entities.AddComponent(Remote(), AnimRig{});
+    }
+
+    [[nodiscard]] std::vector<LimbGoal> GoalsHere() const
+    {
+        const LimbGoals* goals = std::as_const(Client.Entities).TryGet<LimbGoals>(Remote());
+        return goals != nullptr ? std::vector<LimbGoal>(goals->Held, goals->Held + goals->Count) : std::vector<LimbGoal>{};
+    }
+};
+
+TEST_F(LimbGoalReplication, AGoalTheAuthorityNeverTakesGoes)
+{
+    Watch();
+    Lockstep({ { kFire, InputEdgeKind::Press } }, std::vector<InputActionEdge>{});
+    ASSERT_EQ(GoalsHere().size(), 1u) << "the guess looks at once";
+    Locksteps(12);
+    EXPECT_TRUE(GoalsHere().empty()) << "the authority started nothing for that press, so it lets go";
+}
+
+TEST_F(LimbGoalReplication, AGoalTheAuthorityHasStaysThroughAnUnrelatedChange)
+{
+    Watch();
+    Lockstep({ { kFire, InputEdgeKind::Press } });
+    Locksteps(12);
+    ASSERT_EQ(GoalsHere().size(), 1u);
+    const LeaseOwner predicted = GoalsHere().front().Owner;
+
+    ASSERT_TRUE(HoldLimbGoal(*Authority.Entities.TryGet<LimbGoals>(Actor), { .Owner = { .Entity = Actor, .Key = 99 } }));
+    Locksteps(12);
+    ASSERT_EQ(GoalsHere().size(), 2u);
+    EXPECT_EQ(std::ranges::count(GoalsHere(), predicted, &LimbGoal::Owner), 1) << "named as the client's guess named it";
+
+    Lockstep({ { kFire, InputEdgeKind::Release } });
+    Locksteps(12);
+    ASSERT_EQ(GoalsHere().size(), 1u);
+    EXPECT_EQ(GoalsHere().front().Owner.Key, 99u);
 }
 
 TEST_F(AbilityReplication, AGuessOutlastsTheTicksItsPressWaitsAtTheAuthority)

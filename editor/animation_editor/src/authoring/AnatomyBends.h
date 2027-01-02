@@ -40,8 +40,7 @@ struct PosedMoments
 };
 [[nodiscard]] PosedMoments MomentsOf(const SkeletonData& skeleton, std::span<const NamedClip> clips);
 
-// One moment of a part against what it hangs from: the turn from the bind pose, in the part's bone.
-[[nodiscard]] Quatf TurnFromBound(const Quatf& bone, const Quatf& held, const Quatf& boundBone, const Quatf& boundHeld);
+// Of a part against what it hangs from, in each moment: the turn from the bind pose, in the part's bone.
 [[nodiscard]] std::vector<Quatf> TurnsAgainst(const PosedMoments& moments, std::uint16_t bone, std::uint16_t held);
 
 // What turns use of a joint, in radians, and at which of them they use the most.

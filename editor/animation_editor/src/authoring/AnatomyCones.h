@@ -1,17 +1,15 @@
 #pragma once
 
+#include <anatomy/AnatomyData.h>
 #include <math/geometry/3d/SwingTwist.h>
 
 #include <cstddef>
 #include <span>
 #include <vector>
 
-struct AnatomyJoint;
-
 // The oval a cone is, and how one is fitted to how far clips lean a part.
 
 [[nodiscard]] bool IsRound(const AnatomyJoint& cone);
-[[nodiscard]] SwingLimit SwingLimitOf(const AnatomyJoint& cone);
 // How far the oval is turned about its axis from the way a cone that does not say is wide, in radians either way.
 [[nodiscard]] float OvalTurnOf(const AnatomyJoint& cone);
 void SetOvalTurn(AnatomyJoint& cone, float radians);

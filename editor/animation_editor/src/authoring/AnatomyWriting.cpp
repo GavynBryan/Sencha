@@ -27,6 +27,11 @@ std::string PathOf(std::string_view part, std::string_view member = {})
     return member.empty() ? std::format("{}{{{}}}", kParts, part) : std::format("{}{{{}}}.{}", kParts, part, member);
 }
 
+std::string PathOfLimb(std::string_view limb, std::string_view member)
+{
+    return std::format("$.data.limbs{{{}}}.{}", limb, member);
+}
+
 // Rounded as a double, so it is written as short as it reads.
 double Rounded(float value, double steps)
 {
@@ -297,6 +302,10 @@ bool AnatomyWriting::Rename(std::string_view part, std::string_view name)
     for (const AnatomyPart& other : body.Parts)
         if (NameOfHeld(body, other) == part)
             Set(PathOf(other.Name == part ? name : std::string_view(other.Name), "hangs_from"), std::string(name));
+    for (const AnatomyLimb& limb : body.Limbs)
+        for (const auto& [field, named] : { std::pair("tip", &limb.Tip), std::pair("from", &limb.From) })
+            if (*named == part)
+                Set(PathOfLimb(limb.Name, field), std::string(name));
     return true;
 }
 

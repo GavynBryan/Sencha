@@ -107,15 +107,15 @@ designer can see and change, and the tool has to be the model rather than a list
         "shapes": [ { "type": "capsule", "radius": 0.06, "half_height": 0.16 } ],
         "joint": { "type": "hinge", "axis": [-1, 0, 0], "min": 0, "max": 130, "grip": 0.1 } }
     ],
-    "limbs": {
-      "leg_l": { "tip": "foot_l", "does": "plants" },
-      "head":  { "tip": "head", "from": "chest", "does": "looks" }
-    }
+    "limbs": [
+      { "name": "leg_l", "tip": "foot_l", "does": "plants" },
+      { "name": "head", "tip": "head", "from": "chest", "does": "looks" }
+    ]
   }
 }
 ```
 
-Parts are keyed by name, so a variant changes one part through the existing composition
+Parts and limbs are keyed by name, so a variant changes one part through the existing composition
 (`docs/assets/composition.md`): a list where they are first written, a map of names where a variant patches them.
 Sizes are metres in the bone's frame, with the scale the skeleton was exported at taken out (his is 0.27). Bones bind through the lookup sockets use, with the same located
 warning for a bone that is missing or named twice. Left and right are matched by where parts stand, so
@@ -289,7 +289,7 @@ say they went without it.
 | B7. Portals and water follow bodies, in groups | Nothing: a change of structure, proven on props and vehicles | One body per entity, assumed by portals, relocation and water |
 | B8. Going limp | Dead enemies fall. Go limp in the Body view. A part's joint gets its `grip` | "A character's collision profile at a link's exit" |
 | B9. Bodies through portals | A body falls through a floor portal whole | The refusal B8 leaves at portals |
-| B10. Limbs | Feet on stairs, a head that watches you | None old. It lands on the split B2 made and adds no second solver, ray or range |
+| B10. Limbs | Feet on stairs, a head that watches you. **The engine half is built** (`docs/gameplay/anatomy.md`, "Limbs"); the Limbs tool in Kyusu and his feet and head are left | None old. It lands on the split B2 made and adds no second solver, ray or range |
 | B11. Planted feet stay put | No skating. Footsteps sound when a foot lands | Footfalls guessed from distance for characters that have feet |
 | B12. Steps aim ahead | Steps land on the stair, not across its edge, and lead into turns | None old. It uses B11's steps and B10's solver |
 

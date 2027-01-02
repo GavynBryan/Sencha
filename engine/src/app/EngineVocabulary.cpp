@@ -3,6 +3,7 @@
 #include <movement/LinkCrossedEvent.h>
 
 #include <abilities/AbilityVerbs.h>
+#include <anatomy/LimbGoalVerbs.h>
 #include <anim/AnimRequestVerbs.h>
 #include <attach/AttachmentVerbs.h>
 #include <attributes/AttributeQueries.h>
@@ -76,6 +77,7 @@ bool InstallEngineVocabulary(World& world)
     DeclareAuthoredApi<ApplicationQuitOperation>(&scope, nullptr);
 
     DeclareAuthoredApi<AnimRequestOperations>(&scope, nullptr);
+    DeclareAuthoredApi<LimbGoalOperations>(&scope, nullptr);
     DeclareAuthoredApi<EffectOperations>(&scope, nullptr);
     DeclareAuthoredApi<AbilityOperations>(&scope, nullptr);
     DeclareAuthoredApi<GameplayTagOperations>(&scope, nullptr);

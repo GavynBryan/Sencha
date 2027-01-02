@@ -2,65 +2,29 @@
 
 #include <anatomy/AnatomyBinding.h>
 #include <anatomy/CharacterPartsBodies.h>
+#include <anatomy/PosedAnatomy.h>
 #include <anatomy/PosedAnatomyShapes.h>
-#include <anim/AnimPosePool.h>
 #include <anim/AnimPoseSystem.h>
 #include <anim/AnimRigBinding.h>
 #include <anim/AnimRigCompositionSystem.h>
-#include <anim/SkeletonCache.h>
 #include <app/EngineSchedule.h>
 #include <app/GameContexts.h>
 #include <core/logging/ReachedLimits.h>
-#include <ecs/CommandBuffer.h>
 #include <ecs/World.h>
 #include <physics/CharacterControllerSystem.h>
 #include <physics/PhysicsStepSystem.h>
 #include <physics/PhysicsWorld.h>
-#include <physics/components/CharacterController.h>
 #include <world/relocation/RelocationRules.h>
-#include <world/transform/NearestAbove.h>
 #include <world/transform/TransformComponents.h>
 
 #include <algorithm>
 #include <utility>
-
-struct PosedHitBodySystem::Sources
-{
-    AnimRigRunCache Rigs;
-    const SkeletonCache* Skeletons;
-    AnatomyBindings& Anatomies;
-    const AnimPosePool& Poses;
-
-    [[nodiscard]] static std::optional<Sources> Of(World& world)
-    {
-        AnimRigBindings* rigs = world.TryGetResource<AnimRigBindings>();
-        AnatomyBindings* anatomies = world.TryGetResource<AnatomyBindings>();
-        const AnimPosePool* poses = world.TryGetResource<AnimPosePool>();
-        if (rigs == nullptr || anatomies == nullptr || poses == nullptr)
-            return std::nullopt;
-        return Sources{ AnimRigRunCache(*rigs, world), rigs->SkeletonSource(), *anatomies, *poses };
-    }
-};
 
 namespace
 {
 bool HasTheComponents(const World& world)
 {
     return world.IsRegistered<PosedHitBody>() && world.IsRegistered<AnimRig>();
-}
-
-bool NamesAnatomy(const AnimBoundRig& rig)
-{
-    return rig.Anatomy.IsValid();
-}
-
-// The rig may be on a child of the character, as a mesh is.
-EntityId CharacterOf(const World& world, EntityId rigged)
-{
-    const EntityId character = NearestAtOrAbove(world, rigged, [&](EntityId at) {
-        return world.TryGetIfRegistered<CharacterController>(at) != nullptr;
-    });
-    return character.IsValid() ? character : rigged;
 }
 } // namespace
 
@@ -99,31 +63,7 @@ void PosedHitBodySystem::FixedLogic(FixedLogicContext& ctx)
     if (rigs == nullptr || !HasTheComponents(world))
         return;
 
-    CommandBuffer commands(world);
-    AnimRigRunCache bound(*rigs, world);
-    // A rig that is still loading, or is broken for now, says nothing about what it needs.
-    const auto forEachBound = [&](auto& query, const auto& visit) {
-        query.In(world).ForEachChunkIn(ctx.Partitions, [&](auto& view) {
-            const auto handles = view.template Read<AnimRig>();
-            for (std::uint32_t i = 0; i < view.Count(); ++i)
-                if (const AnimBoundRig* rig = bound.Resolve(handles[i].Rig); rig != nullptr && rig->Valid)
-                    visit(view.Entity(i), *rig);
-        });
-    };
-    forEachBound(Rigged, [&](EntityId entity, const AnimBoundRig& rig) {
-        if (NamesAnatomy(rig))
-            commands.AddComponent(entity, PosedHitBody{});
-    });
-    forEachBound(RiggedAndStruck, [&](EntityId entity, const AnimBoundRig& rig) {
-        if (!NamesAnatomy(rig))
-            commands.RemoveComponent<PosedHitBody>(entity);
-    });
-    // In every zone: one with no logic still has its bodies.
-    Orphans.In(world).ForEachChunk([&](auto& view) {
-        for (std::uint32_t i = 0; i < view.Count(); ++i)
-            commands.RemoveComponent<PosedHitBody>(view.Entity(i));
-    });
-    commands.Flush();
+    Struck.Settle(world, ctx.Partitions, *rigs, [](const AnimBoundRig& rig) { return rig.Anatomy.IsValid(); });
 }
 
 void PosedHitBodySystem::ZoneResidency(ZoneResidencyContext& ctx)
@@ -163,8 +103,8 @@ void PosedHitBodySystem::Physics(PhysicsContext& ctx)
 void PosedHitBodySystem::PostFixed(PostFixedContext& ctx)
 {
     World& world = ctx.Entities;
-    std::optional<Sources> sources = Sources::Of(world);
-    if (!sources || !HasTheComponents(world))
+    std::optional<PosedAnatomies> posed = PosedAnatomies::In(world);
+    if (!posed || !HasTheComponents(world))
         return;
 
     RefusedThisTick = 0;
@@ -177,8 +117,7 @@ void PosedHitBodySystem::PostFixed(PostFixedContext& ctx)
         for (std::uint32_t i = 0; i < view.Count(); ++i)
         {
             const EntityId entity = view.Entity(i);
-            const AnimPoseState* pose = std::as_const(world).TryGetIfRegistered<AnimPoseState>(entity);
-            Update(world, entity, PosedAnatomyOf(*sources, entity, rigs[i], pose), hits[i]);
+            Update(world, entity, PartsOf(*posed, entity, rigs[i]), hits[i]);
         }
     });
     const ReachedLimit bodies{ .Times = RefusedThisTick, .Limit = "The physics world's room for bodies",
@@ -186,22 +125,12 @@ void PosedHitBodySystem::PostFixed(PostFixedContext& ctx)
     LogReachedLimits({ &bodies, 1 }, { &Refusals, 1 }, Uses.Log);
 }
 
-std::optional<PosedHitBodySystem::PosedAnatomy> PosedHitBodySystem::PosedAnatomyOf(
-    Sources& sources, EntityId entity, const AnimRig& rig, const AnimPoseState* pose)
+std::optional<PosedAnatomy> PosedHitBodySystem::PartsOf(PosedAnatomies& posed, EntityId entity, const AnimRig& rig)
 {
-    const AnimBoundRig* bound = sources.Rigs.Resolve(rig.Rig);
-    const AnimPosePool::Slot* slot = pose != nullptr ? sources.Poses.Find(pose->Slot, entity) : nullptr;
-    if (bound == nullptr || !bound->Valid || slot == nullptr || !slot->Simulated.HasCurrent)
-        return std::nullopt;
-    const AnatomyBinding* anatomy = sources.Anatomies.Resolve(bound->Anatomy, slot->Skeleton, *Installed);
-    if (anatomy == nullptr)
-        return std::nullopt;
-    if (Uses.Log != nullptr)
-        Diagnostics.Report(*Uses.Log, anatomy->Generation, anatomy->Diagnostics);
-    const SkeletonData* skeleton = sources.Skeletons->Get(slot->Skeleton);
-    if (anatomy->Shapes.empty() || skeleton == nullptr || skeleton->Joints.size() != slot->Simulated.Current.size())
-        return std::nullopt;
-    return PosedAnatomy{ .Anatomy = anatomy, .Skeleton = skeleton, .Pose = slot->Simulated.Current };
+    std::optional<PosedAnatomy> parts = posed.Of(entity, rig.Rig);
+    if (parts && Uses.Log != nullptr)
+        Diagnostics.Report(*Uses.Log, parts->Anatomy->Generation, parts->Anatomy->Diagnostics);
+    return parts && !parts->Anatomy->Shapes.empty() ? parts : std::nullopt;
 }
 
 void PosedHitBodySystem::Update(const World& world, EntityId entity, const std::optional<PosedAnatomy>& parts,
@@ -219,7 +148,7 @@ void PosedHitBodySystem::Update(const World& world, EntityId entity, const std::
         return;
     }
 
-    PlaceAnatomyShapes(*parts->Anatomy, *parts->Skeleton, parts->Pose, at->Value.Scale, Joints, Places);
+    PlaceAnatomyShapes(*parts->Anatomy, *parts->Skeleton, parts->Slot->Simulated.Current, at->Value.Scale, Joints, Places);
     if (hit.Body.IsValid())
     {
         Uses.Physics->PlaceBodyOfParts(hit.Body, at->Value.Position, at->Value.Rotation, Places);
@@ -254,11 +183,10 @@ void PosedHitBodySystem::Release(PosedHitBody& hit)
 void PosedHitBodySystem::Relocate(World& world, EntityId entity)
 {
     const World& reader = world;
-    std::optional<Sources> sources = Sources::Of(world);
+    std::optional<PosedAnatomies> posed = PosedAnatomies::In(world);
     PosedHitBody* hit = world.TryGet<PosedHitBody>(entity);
     const AnimRig* rig = reader.TryGet<AnimRig>(entity);
-    if (!sources || hit == nullptr || rig == nullptr || !hit->Body.IsValid())
+    if (!posed || hit == nullptr || rig == nullptr || !hit->Body.IsValid())
         return;
-    const AnimPoseState* pose = reader.TryGetIfRegistered<AnimPoseState>(entity);
-    Update(reader, entity, PosedAnatomyOf(*sources, entity, *rig, pose), *hit);
+    Update(reader, entity, PartsOf(*posed, entity, *rig), *hit);
 }
