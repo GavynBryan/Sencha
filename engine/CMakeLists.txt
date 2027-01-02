@@ -1251,6 +1251,10 @@ install(TARGETS sencha_engine
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
     INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+if(SENCHA_SEPARATE_SYMBOLS)
+    sencha_symbols_file(_engine_symbols sencha_engine)
+    install(FILES "${_engine_symbols}" DESTINATION "$<IF:$<PLATFORM_ID:Windows>,${CMAKE_INSTALL_BINDIR},${CMAKE_INSTALL_LIBDIR}>")
+endif()
 
 # Public engine headers, the generated ABI fingerprint + SDK version headers,
 # and the component companions the public headers include.

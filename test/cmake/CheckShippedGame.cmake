@@ -1,7 +1,7 @@
 # Puts a game together as a player has it and starts it with no window, from another folder.
 #
-#   cmake -DBUILD=<build folder> [-DCONFIG=<configuration>] -DPROGRAM=<sencha_game_executable target>
-#         -DPROJECT=<file.senchaproj> -DENGINE=<engine.spak> -DPACKAGES=<file.spak>[;...]
+#   cmake -DBUILD=<build folder> [-DCONFIG=<configuration>] -DPROJECT=<file.senchaproj>
+#         -DENGINE=<engine.spak> -DPACKAGES=<file.spak>[;...]
 #         [-DBUILD_ID=<id>] [-DPACKAGE_BUILD=<id>] [-DSYMBOLS=ON] -DWORK=<folder to use> -P CheckShippedGame.cmake
 #
 # Fails unless it runs, says which game and build it is, loads its first level with no error, keeps its log in
@@ -14,22 +14,22 @@ set(_symbols "${WORK}/symbols")
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${_game}" "${_elsewhere}" "${_symbols}")
 
+file(READ "${PROJECT}" _project)
+string(JSON _id GET "${_project}" id)
+string(JSON _name GET "${_project}" name)
+string(JSON _version GET "${_project}" version)
+
 set(_config "")
 if(CONFIG)
     set(_config --config "${CONFIG}")
 endif()
-foreach(_part "${PROGRAM}|${_game}" "${PROGRAM}-symbols|${_symbols}")
+foreach(_part "${_id}|${_game}" "${_id}-symbols|${_symbols}")
     string(REPLACE "|" ";" _part "${_part}")
     list(GET _part 0 _component)
     list(GET _part 1 _folder)
     execute_process(COMMAND ${CMAKE_COMMAND} --install "${BUILD}" ${_config} --component ${_component} --prefix "${_folder}"
         COMMAND_ERROR_IS_FATAL ANY OUTPUT_QUIET)
 endforeach()
-
-file(READ "${PROJECT}" _project)
-string(JSON _id GET "${_project}" id)
-string(JSON _name GET "${_project}" name)
-string(JSON _version GET "${_project}" version)
 
 get_filename_component(_assets "${PROJECT}" DIRECTORY)
 string(APPEND _assets "/assets")
@@ -56,7 +56,7 @@ file(WRITE "${_game}/launch.json" "{
 
 file(GLOB _program "${_game}/${_id}" "${_game}/${_id}.exe")
 if(NOT _program)
-    message(FATAL_ERROR "the component '${PROGRAM}' installed no program named '${_id}'")
+    message(FATAL_ERROR "the component '${_id}' installed no program of that name")
 endif()
 
 # A build folder's libraries may be found by a path written in a file, which another machine has not.

@@ -81,6 +81,24 @@ TEST(ProjectTemplate, CopiesSourcesAndContentAndRenames)
         << "the module path is the copy's, not the template's";
 }
 
+TEST(ProjectTemplate, ANameWithNoLatinLetterTakesItsIdFromTheFolderAndNeverTheTemplates)
+{
+    const TemplateRoot fixture;
+    const std::string name = "\xE8\x8C\xB6\xE5\xAE\xA4";
+    ProjectDescriptor descriptor;
+    std::string error;
+    ASSERT_TRUE(ProjectDescriptor::CreateFromTemplate(fixture.Template.string(), (fixture.Root / "Tea House").string(),
+                                                      name, descriptor, &error)) << error;
+    EXPECT_EQ(descriptor.Name, name);
+    EXPECT_EQ(descriptor.Id, "tea-house");
+
+    const std::filesystem::path unnameable = fixture.Root / name;
+    EXPECT_FALSE(ProjectDescriptor::CreateFromTemplate(fixture.Template.string(), unnameable.string(), {}, descriptor, &error));
+    EXPECT_NE(error.find(name), std::string::npos) << error;
+    EXPECT_FALSE(ProjectDescriptor::Create(unnameable.string(), {}, descriptor, &error));
+    EXPECT_FALSE(std::filesystem::exists(unnameable)) << "a refused project leaves nothing behind";
+}
+
 TEST(ProjectDescriptor, AProjectWithNoIdIsGivenNone)
 {
     const TemplateRoot fixture;

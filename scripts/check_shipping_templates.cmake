@@ -14,7 +14,7 @@ foreach(_template blank fps arena platformer horror)
     endif()
     file(GLOB_RECURSE _engine "${BUILD}/engine.spak")
     execute_process(
-        COMMAND ${CMAKE_COMMAND} "-DBUILD=${BUILD}" "-DCONFIG=${CONFIG}" -DPROGRAM=${_template}_game_program
+        COMMAND ${CMAKE_COMMAND} "-DBUILD=${BUILD}" "-DCONFIG=${CONFIG}"
                 "-DPROJECT=${_repository}/templates/${_template}/project.senchaproj" "-DENGINE=${_engine}"
                 "-DPACKAGES=${_packages}" "-DBUILD_ID=${BUILD_ID}" -DSYMBOLS=ON "-DWORK=${WORK}/${_template}"
                 -P "${_repository}/test/cmake/CheckShippedGame.cmake"

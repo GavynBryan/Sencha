@@ -695,7 +695,7 @@ if(TARGET sencha AND TARGET level_cook_tests AND NOT CMAKE_CROSSCOMPILING)
         endif()
         add_test(NAME ShippedGame.${_template}
             COMMAND ${CMAKE_COMMAND} "-DBUILD=${CMAKE_BINARY_DIR}" -DCONFIG=$<CONFIG>
-                    -DPROGRAM=${_template}_game_program "-DPROJECT=${_project}/project.senchaproj"
+                    "-DPROJECT=${_project}/project.senchaproj"
                     "-DENGINE=${SENCHA_SHIPPED_FOLDER}/engine.spak" "-DPACKAGES=${_packages}"
                     "-DBUILD_ID=${SENCHA_BUILD_ID}" "-DPACKAGE_BUILD=${_package_build}" -DSYMBOLS=${SENCHA_SEPARATE_SYMBOLS}
                     "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/shipped/${_template}"
@@ -703,6 +703,17 @@ if(TARGET sencha AND TARGET level_cook_tests AND NOT CMAKE_CROSSCOMPILING)
         set_tests_properties(ShippedGame.${_template} PROPERTIES
             FIXTURES_REQUIRED "TemplateContent;ShippedPackages_${_template}")
     endforeach()
+
+    # And as its programmer has it, where it was built.
+    if(TARGET fps_game_program)
+        add_test(NAME GameProgram.RunsWhereItIsBuilt
+            COMMAND fps_game_program --headless --settings none --saves none --logs none
+                    +map levels/room_2 +set app.exit_after_frames 120)
+        set_tests_properties(GameProgram.RunsWhereItIsBuilt PROPERTIES
+            FIXTURES_REQUIRED TemplateContent
+            PASS_REGULAR_EXPRESSION "this is Sencha FPS Template 0.1.0.*loading 'levels/room_2'"
+            FAIL_REGULAR_EXPRESSION "\\[ERROR\\]")
+    endif()
 endif()
 
 # The fixture requirement lands on every runtime case rather than only the

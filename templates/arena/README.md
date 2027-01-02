@@ -37,8 +37,8 @@ it -- and it is how the two-process tests prove that path.
 ```sh
 cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/sencha-sdk
 cmake --build build
-/path/to/sencha-sdk/bin/app --game build/game.so --content-root assets +map levels/arena_room +host 0
-/path/to/sencha-sdk/bin/app --game build/game.so --content-root assets +map levels/arena_room +connect 127.0.0.1:27500
+./build/sencha-arena-template +map levels/arena_room +host 0
+./build/sencha-arena-template +map levels/arena_room +connect 127.0.0.1:27500
 ```
 
 `turret place` puts a turret down; `turret` takes the nearest one or leaves the

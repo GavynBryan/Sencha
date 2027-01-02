@@ -89,17 +89,18 @@ cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/sencha-sdk
 cmake --build build
 ```
 
-This produces `build/game.so`. Nothing here rebuilds the engine.
+This produces `build/game.so` and the game's own program, `build/sencha-fps-template`, named by the
+`id` in `project.senchaproj`. Nothing here rebuilds the engine.
 
 ## Play
 
 Open it in the editor (`kyusu`, which starts on its Project workspace, or
 `kyusu --project $PWD/project.senchaproj`)
-and use Cook / Play, or run the host from this directory:
+and use Cook / Play, or run the game's own program:
 
 ```sh
-/path/to/sencha-sdk/bin/app --game build/game.so --content-root assets +map levels/room_2
-/path/to/sencha-sdk/bin/app --game build/game.so --content-root assets +world traversal3
+./build/sencha-fps-template +map levels/room_2
+./build/sencha-fps-template +world traversal3
 ```
 
 Right mouse looks, WASD moves, Space jumps, left mouse fires.

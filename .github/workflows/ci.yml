@@ -184,7 +184,7 @@ jobs:
             cmake -S "$copy" -B "$copy/build" -DCMAKE_PREFIX_PATH="$sdk;${{ steps.sdl.outputs.prefix }}"
             cmake --build "$copy/build" --parallel 2
             "$sdk/bin/app" --game "$copy/build/game.so" --content-root "$copy/assets" --headless +set app.exit_after_frames 30
-            cmake -DBUILD="$copy/build" -DPROGRAM=game_program -DPROJECT="$copy/project.senchaproj" \
+            cmake -DBUILD="$copy/build" -DPROJECT="$copy/project.senchaproj" \
               -DENGINE="$sdk/share/sencha/engine.spak" -DPACKAGES="$(ls -d "$PWD"/build-ci/test/packages/"$name"/*.spak | paste -sd ';')" \
               -DWORK="$RUNNER_TEMP/shipped-sdk-$name" -P test/cmake/CheckShippedGame.cmake
           done
@@ -320,7 +320,6 @@ jobs:
             -DSENCHA_ENGINE_CONTENT_PACKAGE="$content" `
             -DSENCHA_BUILD_ID=ci-windows `
             -DSENCHA_ENABLE_COOK=OFF `
-            -DSENCHA_ENABLE_DEBUG_UI=OFF `
             -DSENCHA_ENABLE_RENDER_PROFILING=OFF `
             -DSENCHA_SEPARATE_SYMBOLS=ON 2>&1 | Tee-Object test-windows.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

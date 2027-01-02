@@ -2,7 +2,8 @@
 #
 # With SENCHA_SEPARATE_SYMBOLS on, builds the target with debug information and keeps it in a
 # file of its own beside the binary: <binary>.debug, or the .pdb of a Microsoft build.
-# sencha_install_symbols(<target> <component>) installs that file.
+# sencha_install_symbols(<target> <component>) installs that file where a game's component goes, and
+# sencha_symbols_file(<variable> <target>) is its path.
 # docs/building.md, "Symbols of a shipping build".
 include_guard(GLOBAL)
 
@@ -35,13 +36,18 @@ function(sencha_separate_symbols target)
         VERBATIM)
 endfunction()
 
+function(sencha_symbols_file out target)
+    if(MSVC)
+        set(${out} "$<TARGET_PDB_FILE:${target}>" PARENT_SCOPE)
+    else()
+        set(${out} "$<TARGET_FILE:${target}>.debug" PARENT_SCOPE)
+    endif()
+endfunction()
+
 function(sencha_install_symbols target component)
     if(NOT SENCHA_SEPARATE_SYMBOLS)
         return()
     endif()
-    set(_symbols "$<TARGET_FILE:${target}>.debug")
-    if(MSVC)
-        set(_symbols "$<TARGET_PDB_FILE:${target}>")
-    endif()
+    sencha_symbols_file(_symbols ${target})
     install(FILES "${_symbols}" DESTINATION . COMPONENT ${component} EXCLUDE_FROM_ALL)
 endfunction()

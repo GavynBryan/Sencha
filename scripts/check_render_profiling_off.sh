@@ -108,7 +108,7 @@ else
     labels="$obj_root/graphics/vulkan/VulkanDebugLabels.cpp.o"
     if [ ! -f "$labels" ]; then
         bad "VulkanDebugLabels.cpp.o missing"
-    elif grep -q vkCmdBeginDebugUtilsLabelEXT "$labels"; then
+    elif grep -qaw vkCmdBeginDebugUtilsLabelEXT "$labels"; then
         bad "VulkanDebugLabels.cpp.o still names the debug-label commands"
     else
         ok "VulkanDebugLabels.cpp.o names no debug-label command"

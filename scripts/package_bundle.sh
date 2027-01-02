@@ -19,7 +19,7 @@ set -euo pipefail
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="$REPO_ROOT/build"
 CONTENT_DIR=""
-PROGRAM="fps_game_program"
+PROGRAM=""
 MAP=""
 OUT_DIR=""
 PORT="27500"
@@ -33,8 +33,9 @@ Usage: package_bundle.sh --content <dir> --map <levels/name> --out <dir> [option
   --content <dir>   Project content root (the directory holding assets/).
   --map <name>      Level the server hosts, e.g. levels/EntranceHall.
   --out <dir>       Directory to write the bundles into.
-  --program <name>  The game's sencha_game_executable target (default: fps_game_program).
-  --build <dir>     Build tree to take binaries from (default: <repo>/build).
+  --build <dir>     Build of the engine that built the game too: a template, or SENCHA_GAME_PROJECT_DIR
+                    (default: <repo>/build).
+  --program <id>    The id of the game it built, when that is not the project's own.
   --port <n>        UDP port the server binds (default: 27500).
   --name <text>     Bundle name prefix (default: the content directory's name).
 USAGE
@@ -70,6 +71,11 @@ ENGINE_CONTENT="$BUILD_DIR/share/sencha/engine.spak"
 [[ -n "$NAME" ]] || NAME="$(basename -- "$CONTENT_DIR")"
 PLATFORM="$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m)"
 
+if [[ -z "$PROGRAM" && -f "$CONTENT_DIR/project.senchaproj" ]]; then
+    PROGRAM="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("id", ""))' "$CONTENT_DIR/project.senchaproj")"
+fi
+[[ -n "$PROGRAM" ]] || { echo "the project has no id to find its program by: pass --program" >&2; exit 1; }
+
 mkdir -p "$OUT_DIR"
 
 # What the program runs, wherever it is started from: docs/gameplay/launch.md. A project that states
@@ -96,9 +102,7 @@ write_bundle()
     mkdir -p "$dir/bin" "$dir/licenses"
 
     cmake --install "$BUILD_DIR" --component "$PROGRAM" --prefix "$dir/bin" > /dev/null
-    local program
-    program="$(find "$dir/bin" -maxdepth 1 -type f -perm -u+x ! -name '*.so*' -printf '%f\n')"
-    [[ -n "$program" ]] || { echo "'$BUILD_DIR' has no game program '$PROGRAM'" >&2; exit 1; }
+    [[ -x "$dir/bin/$PROGRAM" ]] || { echo "'$BUILD_DIR' built no game with the id '$PROGRAM'" >&2; exit 1; }
     write_launch_descriptor "$dir/bin/launch.json"
     install -m 644 "$ENGINE_CONTENT" "$dir/bin/engine.spak"
 
@@ -124,7 +128,7 @@ echo "Give players this machine's address:"
 hostname -I 2>/dev/null || true
 echo "Type 'quit' or press Ctrl-C to stop."
 
-exec "\$bundle_dir/bin/$program" --headless \\
+exec "\$bundle_dir/bin/$PROGRAM" --headless \\
     +map $MAP \\
     +host $PORT
 EOF
@@ -172,7 +176,7 @@ fi
 [[ "\$server" == *:* ]] || server="\$server:$PORT"
 
 echo "Connecting to \$server ..."
-exec "\$bundle_dir/bin/$program" +connect "\$server"
+exec "\$bundle_dir/bin/$PROGRAM" +connect "\$server"
 EOF
         chmod +x "$dir/run-client.sh"
 

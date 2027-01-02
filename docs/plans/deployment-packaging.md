@@ -551,10 +551,10 @@ What this ticket said that did not hold:
 
 What later tickets should know:
 
-- **P12:** `cmake --install <build> --component <target>` already makes the folder of programs and libraries: the
+- **P12:** `cmake --install <build> --component <id>` already makes the folder of programs and libraries: the
   game's program, its module, the engine and SDL, and on Windows everything else the engine needs that Windows does
   not have. What is left is the packages, `engine.spak` beside the engine, `launch.json`, FreeType on Linux, the
-  compiler's runtime, and licences. `<target>-symbols` has the symbols. `test/cmake/CheckShippedGame.cmake` puts a whole game together
+  compiler's runtime, and licences. `<id>-symbols` has the symbols. `test/cmake/CheckShippedGame.cmake` puts a whole game together
   by hand and is what `stage` and `verify` replace. `verify` is where build ids are compared; nothing does at run time.
 - **P14:** `app.id` and `app.version` come from the project file.
 - **P17:** the symbols of a shipped build have to be kept with it, or its crashes cannot be read.

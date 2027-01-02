@@ -188,6 +188,28 @@ bool ProjectDescriptor::Save(const std::string& path, std::string* error)
 
 namespace
 {
+    struct NewProjectIdentity
+    {
+        std::string Name;
+        std::string Id;
+    };
+
+    // Nothing, with why in `error`, when neither the name nor the folder's makes an id.
+    std::optional<NewProjectIdentity> IdentifyNewProject(const std::filesystem::path& folder, const std::string& name,
+                                                         std::string& error)
+    {
+        const std::string folderName = std::filesystem::absolute(folder / "").parent_path().filename().string();
+        NewProjectIdentity identity{ .Name = name.empty() ? folderName : name };
+        identity.Id = SlugOf(identity.Name);
+        if (identity.Id.empty())
+            identity.Id = SlugOf(folderName);
+        if (!identity.Id.empty())
+            return identity;
+        error = "a game's program and saves folder are named in the letters a to z and digits, and neither '"
+            + identity.Name + "' nor its folder '" + folderName + "' has one; give the folder such a name";
+        return std::nullopt;
+    }
+
     // What a working copy of a template carries that a new project must not.
     bool IsLocalState(const std::filesystem::path& relative)
     {
@@ -220,6 +242,11 @@ bool ProjectDescriptor::CreateFromTemplate(const std::string& templateDirectory,
         return setError("'" + templateDirectory + "' is not a template: no project.senchaproj");
     if (std::filesystem::exists(target / "project.senchaproj", ec))
         return setError("'" + directory + "' already holds a project");
+
+    std::string unnamed;
+    std::optional<NewProjectIdentity> identity = IdentifyNewProject(target, name, unnamed);
+    if (!identity)
+        return setError(std::move(unnamed));
 
     std::filesystem::create_directories(target, ec);
     if (ec)
@@ -255,8 +282,8 @@ bool ProjectDescriptor::CreateFromTemplate(const std::string& templateDirectory,
     const std::string descriptorPath = (target / "project.senchaproj").string();
     if (!Load(descriptorPath, out, error))
         return false;
-    out.Name = name.empty() ? target.filename().string() : name;
-    out.Id = SlugOf(out.Name);
+    out.Name = std::move(identity->Name);
+    out.Id = std::move(identity->Id);
     return out.Save(descriptorPath, error);
 }
 
@@ -265,14 +292,23 @@ bool ProjectDescriptor::Create(const std::string& directory,
                                ProjectDescriptor& out,
                                std::string* error)
 {
+    std::string unnamed;
+    std::optional<NewProjectIdentity> identity = IdentifyNewProject(directory, name, unnamed);
+    if (!identity)
+    {
+        if (error != nullptr)
+            *error = std::move(unnamed);
+        return false;
+    }
+
     std::error_code ec;
     std::filesystem::create_directories(directory, ec);
     std::filesystem::create_directories(std::filesystem::path(directory) / "assets", ec);
 
     out = ProjectDescriptor{};
     out.Directory = std::filesystem::absolute(directory).lexically_normal().string();
-    out.Name = name.empty() ? std::filesystem::path(directory).filename().string() : name;
-    out.Id = SlugOf(out.Name);
+    out.Name = std::move(identity->Name);
+    out.Id = std::move(identity->Id);
     out.GameModulePath = out.Resolved("build/game.so");
     out.ContentRoots = { out.AssetsRoot().string() };
 

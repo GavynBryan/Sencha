@@ -8,7 +8,7 @@ if(WIN32 AND NOT MSVC)
 endif()
 
 function(sencha_program_resources target)
-    cmake_parse_arguments(ARG "" "NAME;VERSION;ICON" "" ${ARGN})
+    cmake_parse_arguments(PARSE_ARGV 1 ARG "" "NAME;VERSION;ICON" "")
     if(NOT WIN32)
         return()
     endif()

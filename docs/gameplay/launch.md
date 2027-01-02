@@ -35,7 +35,8 @@ A shipped game has `launch.json` beside its executable:
 - Relative paths are from the descriptor's folder.
 - A field that is missing, unknown, empty or of the wrong kind is refused by name, and the
   game does not start.
-- A tool writes the file; nobody edits it. Today that is `scripts/package_bundle.sh`, which leaves `app` out for a project that states no `id`.
+- A tool writes the file; nobody edits it. `sencha_game_executable` writes one where a game is built, and
+  `scripts/package_bundle.sh` one for each bundle, which leaves `app` out for a project that states no `id`.
 - It has no format version. It ships beside the one executable that reads it, and the two are replaced together.
 
 `ParseLaunchDescriptor` opens no file. `ReadLaunchDescriptor` reads one, and
@@ -49,6 +50,13 @@ program a player starts:
 ```cmake
 sencha_game_module(game SOURCES src/TeaHouse.cpp)
 sencha_game_executable(game_program MODULE game PROJECT project.senchaproj)
+```
+
+In the build folder it has a `launch.json` for the project's own content, so it runs as soon as it is built and its
+levels are cooked:
+
+```sh
+./build/tea-house +map levels/room
 ```
 
 It is a few lines over the engine (`RunShippedGame`): it reads the `launch.json` beside it and
@@ -65,7 +73,8 @@ runs the game. What the game is comes from its project file:
   already in, which is the name in `OnConfigure` in lower case with a dash for every run of other
   characters. Kyusu's Play uses the `id` too. A project without one is left to name itself, and
   only building the program asks for it.
-- A project made from a template gets an `id` from its own name.
+- A project made from a template gets an `id` from its own name, or from its folder's when the name has no letter
+  from a to z and no digit.
 - A game that will not start says why on standard error, and in a message box unless it was
   started with `--headless`.
 - On Windows the program opens no console. Started from one, it writes there.
@@ -117,7 +126,8 @@ app --game build/game.so --content-root assets +map levels/room
   they are in.
 - With a `launch.json` beside `app`, each flag replaces what the file says and the rest stands.
   The file has to be right even when the flags replace all of it.
-- `--app-id`, `--app-name` and `--app-version` say what the game is. Without an id it names itself.
+- `--app-id`, `--app-name` and `--app-version` say what the game is. Without an id it names itself, and a game that
+  does not, as the templates do not, shares the folder `sencha-application` with every other. Its own program never does.
 - With neither it says what to pass and returns 2. With no content root it says so and runs
   with the engine's own content alone.
 - Built with the cook, it also reloads edited source files while it runs.

@@ -100,17 +100,17 @@ it needs beside itself (`$ORIGIN`), and Windows looks there first.
 ```sh
 cmake --preset shipping -DSENCHA_ENGINE_CONTENT_PACKAGE=$PWD/build/share/sencha/engine.spak
 cmake --build --preset shipping --parallel
-cmake --install build-shipping --component fps_game_program --prefix /tmp/game
+cmake --install build-shipping --component sencha-fps-template --prefix /tmp/game
 ```
 
-The install component has the name of the `sencha_game_executable` target and holds the
+The install component is named by the project's `id` and holds the
 program, the module, the engine and SDL. On Windows it also holds the other libraries the engine
 needs, such as FreeType; on Linux those are the system's. The packages come from a build with
 the cook ([pipeline.md](assets/pipeline.md), "The sencha tool"). The
 `ShippedGame.*` tests put each template together this way and start it from another folder.
 
 **Symbols.** Binaries carry none. Each has its debug information in a file of its own,
-`<binary>.debug` or a `.pdb`, which the component `<target>-symbols` installs. Keep that file for
+`<binary>.debug` or a `.pdb`, which the component `<id>-symbols` installs. An SDK holds the engine's beside its library. Keep that file for
 every build given to anybody: no later build's fits. gdb finds a `.debug` file beside its
 binary.
 
@@ -400,7 +400,8 @@ scripts/package_bundle.sh --content ~/MyProject --map levels/EntranceHall --out 
 
 Writes two self-contained directories — a dedicated server and a client that
 joins one — carrying the game's program, its module, cooked content, the engine
-and SDL. `--program` names the game's `sencha_game_executable` target. Both ends must be
+and SDL. They come from `--build`, a build of the engine that also built the game: a template, or the
+project it was configured with (`SENCHA_GAME_PROJECT_DIR`). Both ends must be
 built from the same source: a mismatch is refused at the handshake.
 
 ### From the editor
