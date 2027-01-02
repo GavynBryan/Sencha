@@ -149,6 +149,8 @@ TEST(AbilityPhaseStrip, AWindowOverItsEmptyPartHearsTheMouse)
     const Vec2d onTheWheel(wheel.X + wheel.Width * 0.5f, wheel.Y + wheel.Height * 0.5f);
     EXPECT_EQ(strip.Ui->ElementAt(strip.Surface, onTheWheel).Screen, picker.CurrentScreen());
 
+    picker.Close();
+    strip.Frame();
     const UiElementBox op = strip.Box("op:o_b");
     const Vec2d onAnOp(op.X + op.Width * 0.5f, op.Y + op.Height * 0.5f);
     EXPECT_EQ(strip.Ui->ElementAt(strip.Surface, onAnOp).Screen, strip.Strip->CurrentScreen());
