@@ -168,6 +168,11 @@ public:
     // seconds, at the velocity that covers it. Any other body is set there.
     void MoveKinematicBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation, float dt);
 
+    [[nodiscard]] BodyMotionState GetBodyMotion(PhysicsBodyId id) const;
+    // A kinematic body for what sweeps against it between two steps, as a replay does. It wakes nothing and no sensor
+    // hears of it, so whoever asks puts it back before the next step.
+    void StandBodyAt(PhysicsBodyId id, const BodyMotionState& state);
+
     // A kinematic body for queries to strike, that the step does not collide, that senses nothing and wakes nothing.
     // Characters stop at it only if its channels meet theirs, and a query that leaves characters out leaves it out.
     // Refused, with an assert, for parts FaultOf finds fault with.

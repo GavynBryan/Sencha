@@ -1,6 +1,6 @@
 # Splines
 
-Date: 2027-01-01. Status: tickets 1 to 5 are built, but for a client's own player on a moving platform (`docs/deferred.md`).
+Date: 2027-01-01. Status: tickets 1 to 5 are built.
 Scope: curves a designer draws in a level, things laid out along them, and platforms that travel them.
 
 Written with a second reviewer, whose findings and what became of each are at the end.
@@ -80,8 +80,8 @@ Each is useful by itself, and adds to the one before without opening it again.
 | 1 | `CubicSpline` | even speed, level, closed, rolled, straight up, no length and kilometres are tested |
 | 2 | The `Spline` component, its store and its scene form ([splines.md](../gameplay/splines.md)) | it survives a cook, a prefab, a save and a zone leaving |
 | 3 | Kyusu: draw, drag, roll, add and remove knots | every edit is undone, snaps to the grid and can be abandoned |
-| 4 | `SplineFollower`, and its pose sent to clients | a platform carries a rider round a bend, alone and in a session of two (the client's own player is 4b) |
-| 4b | A client's own player on moving ground | two programs: riding a lift and a turning platform, a client is corrected by less than a centimetre |
+| 4 | `SplineFollower`, and its pose sent to clients | a platform carries a rider round a bend, alone and in a session of two |
+| 4b | A client's own player on moving ground | in a session, standing on a lift and on a turning platform, a client is corrected by less than a centimetre |
 | 5 | Stops with names, verbs, events and questions | a switch sends a lift to a floor and a graph hears it arrive |
 | 6 | Prefabs repeated along a spline in Kyusu | changing the curve lays them out again in one undo |
 | 7 | A follower that gives way: a dynamic body held to the track by a limited force | a crate under it stops it, and it goes on once the crate is gone |

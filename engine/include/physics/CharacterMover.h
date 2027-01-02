@@ -147,6 +147,9 @@ public:
     // What queries strike for this character, and other characters meet. It moves with the mover and pushes nothing.
     [[nodiscard]] PhysicsBodyId Body() const;
     void SetPosition(const Vec3d& position);
+    // Meets what is about it now, as a move that ended here at `velocity` left it, standing or not. Without this, one
+    // that was put somewhere looks as it next moves, by when its ground may have gone on.
+    void FindContacts(const Vec3d& velocity, bool stands, const StaticCollisionSource& source);
     // About its centre, through whatever is there. `up` is unit.
     void StandAlong(const Vec3d& up);
     // Whether other characters go through it, as through one who sits.

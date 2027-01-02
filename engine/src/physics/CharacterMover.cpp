@@ -190,6 +190,26 @@ CharacterMover::CharacterMover(PhysicsWorld& world, const CharacterMoverConfig& 
     }
 }
 
+namespace
+{
+// What the capsule meets from where it is, with `source` as the level's static geometry.
+struct WhatItMeets
+{
+    WhatItMeets(const CharacterMoverImpl& mover, const StaticCollisionSource& source)
+        : CharacterLayers(mover.Scene->System.GetDefaultLayerFilter(PhysicsObjectLayers::Character))
+        , BroadPhase(mover.Scene->System.GetDefaultBroadPhaseLayerFilter(PhysicsObjectLayers::Character))
+        , Layers(CharacterLayers, source)
+        , Bodies(source, mover.Collision(), *mover.Scene, mover.Body(), FromJphR(mover.Character->GetPosition()))
+    {
+    }
+
+    JPH::DefaultObjectLayerFilter CharacterLayers;
+    JPH::DefaultBroadPhaseLayerFilter BroadPhase;
+    StaticCollisionLayerFilter Layers;
+    MetByBodyFilter Bodies;
+};
+} // namespace
+
 CharacterMover::~CharacterMover() = default;
 CharacterMover::CharacterMover(CharacterMover&&) noexcept = default;
 CharacterMover& CharacterMover::operator=(CharacterMover&&) noexcept = default;
@@ -207,13 +227,8 @@ CharacterMoveResult CharacterMover::Move(const CharacterMoveRequest& request)
     // composed velocity.
     const Vec3d gravity = request.Gravity * request.GravityScale;
 
-    const JPH::PhysicsSystem& system = Impl->Scene->System;
-    const JPH::DefaultObjectLayerFilter characterLayers = system.GetDefaultLayerFilter(PhysicsObjectLayers::Character);
-    const JPH::DefaultBroadPhaseLayerFilter broadPhase =
-        system.GetDefaultBroadPhaseLayerFilter(PhysicsObjectLayers::Character);
-    const StaticCollisionLayerFilter layers(characterLayers, request.StaticCollision);
-    const MetByBodyFilter bodies(request.StaticCollision, Impl->Collision(), *Impl->Scene, Impl->Body(),
-                                 FromJphR(character.GetPosition()));
+    const WhatItMeets met(*Impl, request.StaticCollision);
+    const auto& [characterLayers, broadPhase, layers, bodies] = met;
 
     Impl->Contacts.ListenTo(character);
     if (std::exchange(Impl->Placed, false))
@@ -308,6 +323,24 @@ void CharacterMover::StandAlong(const Vec3d& up)
     Impl->Character->SetUp(ToJph(up));
     Impl->Character->SetRotation(ToJph(ShortestTurnFromUp(up)));
     Impl->Placed = true;
+}
+
+void CharacterMover::FindContacts(const Vec3d& velocity, bool stands, const StaticCollisionSource& source)
+{
+    JPH::CharacterVirtual& character = *Impl->Character;
+    const WhatItMeets met(*Impl, source);
+    Impl->Contacts.ListenTo(character);
+    character.SetLinearVelocity(ToJph(velocity));
+    character.RefreshContacts(met.BroadPhase, met.Layers, met.Bodies, {}, Impl->Scene->Temp);
+    if (stands && !character.IsSupported())
+    {
+        // A move leaves whoever stands on a rising floor a tick's rise above it. The floor is felt for, and no one moved.
+        const JPH::RVec3 position = character.GetPosition();
+        character.StickToFloor(-Impl->GroundSnapDistance * character.GetUp(), met.BroadPhase, met.Layers, met.Bodies, {},
+                               Impl->Scene->Temp);
+        character.SetPosition(position);
+    }
+    Impl->Placed = false;
 }
 
 void CharacterMover::SetAside(bool aside)
