@@ -1,5 +1,6 @@
 #include <anim/AnimSelectSystem.h>
 
+#include <anim/AnimPredicateReading.h>
 #include <anim/AnimRequests.h>
 #include <app/GameContexts.h>
 #include <core/hash/Fnv1a.h>
@@ -436,8 +437,6 @@ void SelectAnimEntity(const World& world, EntityId entity, const AnimBoundRig& r
         world.IsRegistered<AnimRequestSet>() ? world.TryGet<AnimRequestSet>(entity) : nullptr;
     const AnimContentState* content =
         world.IsRegistered<AnimContentState>() ? world.TryGet<AnimContentState>(entity) : nullptr;
-    const GameplayTagContainer* tags =
-        world.IsRegistered<GameplayTagContainer>() ? world.TryGet<GameplayTagContainer>(entity) : nullptr;
 
     // Latches may rest on a prediction the authority refused, so selection starts
     // again from the authority's word, as a joiner's does.
@@ -497,18 +496,14 @@ void SelectAnimEntity(const World& world, EntityId entity, const AnimBoundRig& r
     state.RequestDigest = requestDigest;
     state.Evaluated = true;
 
+    const AnimPredicateInputs read = AnimPredicateInputsOf(world, entity, facts, now, tickSeconds);
     for (std::size_t l = 0; l < rig.Layers.size() && l < kAnimMaxLayers; ++l)
     {
         const int selectorIndex = rig.Layers[l].Selector;
         if (selectorIndex < 0)
             continue;
         AnimLayerSelectInputs inputs;
-        inputs.Predicate.Facts = facts;
-        inputs.Predicate.Tags = tags;
-        inputs.Predicate.Registry = world.TryGetResource<GameplayTagRegistry>();
-        inputs.Predicate.Requests = requests;
-        inputs.Predicate.Now = now;
-        inputs.Predicate.TickSeconds = tickSeconds;
+        inputs.Predicate = read;
         inputs.Predicate.LayerBit = static_cast<std::uint8_t>(1u << l);
         inputs.ContentComplete = content != nullptr && content->Layers[l].ContentComplete;
         inputs.RequestsChanged = requestsChanged;

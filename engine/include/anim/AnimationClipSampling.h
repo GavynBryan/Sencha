@@ -39,3 +39,7 @@ void SampleAnimationClip(const AnimationClipData& clip,
 void BuildPosedModelTransforms(const SkeletonData& skeleton,
                                std::span<const Transform3f> localPose,
                                std::vector<Mat4>& out);
+
+// One joint of it, for the price of its parents.
+[[nodiscard]] Mat4 PosedModelTransform(const SkeletonData& skeleton, std::span<const Transform3f> localPose,
+                                       std::size_t joint);

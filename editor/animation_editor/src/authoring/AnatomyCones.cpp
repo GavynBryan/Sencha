@@ -2,7 +2,6 @@
 
 #include "authoring/AnatomyAngles.h"
 
-#include <anatomy/AnatomyData.h>
 #include <math/geometry/2d/ConvexOutline.h>
 
 #include <algorithm>
@@ -29,11 +28,6 @@ float LeastAcross(float toward, std::span<const UsedLean> leans)
 bool IsRound(const AnatomyJoint& cone)
 {
     return cone.Swing == cone.SwingAcross;
-}
-
-SwingLimit SwingLimitOf(const AnatomyJoint& cone)
-{
-    return { .Toward = cone.Swing, .Across = cone.SwingAcross };
 }
 
 float OvalTurnOf(const AnatomyJoint& cone)

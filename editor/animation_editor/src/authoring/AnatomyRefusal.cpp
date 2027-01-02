@@ -16,6 +16,13 @@ bool IsLedOutOf(AnatomyFaultKind kind)
     return kind == AnatomyFaultKind::Loose || kind == AnatomyFaultKind::NoParts;
 }
 
+std::vector<AnatomyFault> LimbsAtFault(const AnatomyData& body)
+{
+    std::vector<AnatomyFault> faults = FaultsOf(body);
+    std::erase_if(faults, [](const AnatomyFault& fault) { return fault.Kind != AnatomyFaultKind::Limb; });
+    return faults;
+}
+
 // The first fault of each part that has one its card does not lead out of.
 std::vector<AnatomyFault> PartsAtFault(const AnatomyData& body)
 {
@@ -31,6 +38,8 @@ std::string WhyRefused(const AnatomyData& before, const AnatomyData& after)
         return WhyNoRoomForShapes(before, has - had);
     if (after.Parts.size() > kMostAnatomyParts && after.Parts.size() > before.Parts.size())
         return WhyNoRoomForParts(before, after.Parts.size() - before.Parts.size());
+    if (const std::vector<AnatomyFault> limbs = LimbsAtFault(after); limbs.size() > LimbsAtFault(before).size())
+        return "The game would refuse the body. " + limbs.back().Text;
     // By how many parts are at fault and not by their faults: putting one right may uncover another on the same part.
     const std::vector<AnatomyFault> had = PartsAtFault(before);
     const std::vector<AnatomyFault> has = PartsAtFault(after);

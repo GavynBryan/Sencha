@@ -7,6 +7,7 @@
 
 #include <anatomy/AnatomyBinding.h>
 #include <anatomy/AnatomyData.h>
+#include <anatomy/PoseGoalSystem.h>
 #include <anatomy/PosedHitBodySystem.h>
 #include <anim/AnimationRegistration.h>
 #include <app/EngineSchedule.h>
@@ -24,6 +25,7 @@
 #include <runtime/RuntimeFrameLoop.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHistory.h>
 #include <world/transform/TransformPropagation.h>
 
 #include <functional>
@@ -93,7 +95,7 @@ struct Fixture : AnimRigFixture
     std::function<void()> AfterEachPhase;
 
     explicit Fixture(bool draws = false, std::uint32_t workers = 0, std::string_view anatomy = kAnatomy,
-                     SkeletonData skeleton = FigureSkeleton())
+                     SkeletonData skeleton = FigureSkeleton(), bool limbsFeelGround = true)
         : AnimRigFixture({ "Anim.Idle", "Anim.Lunge", "test.region.head", "test.region.torso" })
         , Workers(workers)
     {
@@ -125,6 +127,11 @@ struct Fixture : AnimRigFixture
         Step = &Schedule.Register<PhysicsStepSystem>();
         Schedule.Register<CharacterControllerSystem>(*Step);
         Schedule.After<CharacterControllerSystem, PhysicsStepSystem>();
+        Schedule.Register<PoseGoalSystem>(PoseGoalSystem::Services{ .Physics = limbsFeelGround ? &Step->GetSimulation()
+                                                                                                : nullptr,
+                                                                    .Openings = Step->GetCharacterMovers().LocalCollision(),
+                                                                    .Jobs = &Workers,
+                                                                    .Log = &Logging.GetLogger<PoseGoalSystem>() });
         Parts = &Schedule.Register<PosedHitBodySystem>(
             Entities, PosedHitBodySystem::Services{ .Physics = &Step->GetSimulation(),
                                                     .Movers = &Step->GetCharacterMovers(),
@@ -214,6 +221,7 @@ struct Fixture : AnimRigFixture
             PostFixedContext post{ .Config = Config, .Runtime = Runtime, .Time = time, .Entities = Entities,
                                    .Partitions = withLogic };
             Schedule.RunPostFixed(post);
+            CaptureWorldTransformHistory(Entities, Partitions, false);
             Phase();
         }
     }

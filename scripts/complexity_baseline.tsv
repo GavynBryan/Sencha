@@ -190,7 +190,6 @@
 17	engine/src/anim/AnimBehaviorBinding.cpp	AnimRigBinder::BindBlendOverrides
 40	engine/src/anim/AnimBehaviorSet.cpp	Compile
 30	engine/src/anim/AnimBlendspaceData.cpp	Compile
-19	engine/src/anim/AnimContentSystem.cpp	AnimContentSystem::ResolveImpl
 39	engine/src/anim/AnimContentSystem.cpp	AnimLayerDrivingRequest
 16	engine/src/anim/AnimContentSystem.cpp	NoteAnimRequestOutcomes
 19	engine/src/anim/AnimDecisionLog.cpp	AnimChangeReasonName
@@ -224,7 +223,7 @@
 25	engine/src/anim/AnimRootMotionSource.cpp	PlaybackFromRequests
 18	engine/src/anim/AnimRootMotionSource.cpp	SampleAnimRootMotion
 34	engine/src/anim/AnimSelectSystem.cpp	AnimSelectSystem::SelectImpl
-23	engine/src/anim/AnimSelectSystem.cpp	SelectAnimEntity
+22	engine/src/anim/AnimSelectSystem.cpp	SelectAnimEntity
 88	engine/src/anim/AnimSelectSystem.cpp	SelectAnimLayer
 17	engine/src/anim/AnimSelectorBinding.cpp	SelectorFlattener::Flatten
 32	engine/src/anim/AnimSelectorData.cpp	Compile

@@ -18,6 +18,7 @@
 #include <movement/FootfallSystem.h>
 #include <abilities/AbilityKit.h>
 #include <abilities/AbilityPresentationSystem.h>
+#include <anatomy/PoseGoalSystem.h>
 #include <anatomy/PosedHitBodySystem.h>
 #include <anim/AnimFactProviders.h>
 #include <physics/PhysicsStepSystem.h>
@@ -166,6 +167,19 @@
 
 namespace
 {
+    // Without physics heads and hands still follow their goals, and no foot finds ground.
+    void RegisterPoseGoals(EngineSchedule& systems, PhysicsStepSystem* physics, JobSystem& jobs,
+                           ConsoleRegistry& console, Logger& log)
+    {
+        PoseGoalSystem::Services services{ .Jobs = &jobs, .Console = &console, .Log = &log };
+        if (physics != nullptr)
+        {
+            services.Physics = &physics->GetSimulation();
+            services.Openings = physics->GetCharacterMovers().LocalCollision();
+        }
+        systems.Register<PoseGoalSystem>(services);
+    }
+
     // A window presents what this process simulates: poses, attachments and
     // presentation systems exist only then.
     bool PresentsAWindow(const EngineConfig& config)
@@ -1658,6 +1672,8 @@ int Engine::Run(Game& game)
         VocabularyBindings->BindSceneSpawns(*RuntimeWorldState, *SpawnServiceState, heldSpawns, sets,
                                             *VerbDispatcherState);
         PhysicsWorld* simulation = physics != nullptr ? &physics->GetSimulation() : nullptr;
+        RegisterPoseGoals(EngineSystems, physics, Jobs(), console.Registry(),
+                          LoggingState.GetLogger<PoseGoalSystem>());
         if (physics != nullptr)
         {
             LevelState->ConnectCollision(physics->GetShapeCache());

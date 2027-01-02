@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <jobs/ForEachIndex.h>
 #include <jobs/JobSystem.h>
 
 #include <atomic>
@@ -14,6 +15,26 @@
 // the calling thread in index order. This configuration is the reference
 // implementation the threaded configurations are compared against.
 //=============================================================================
+
+// A caller keeps a scratch for each worker and writes it unguarded.
+TEST(ForEachIndex, TellsEachIndexAWorkerThatNoOtherRunsOnAtOnce)
+{
+    for (const std::uint32_t workers : { 0u, 3u })
+    {
+        JobSystem jobs(workers);
+        std::vector<std::atomic<int>> inUse(ForEachIndexWorkers(&jobs));
+        std::vector<std::atomic<int>> ran(500);
+        ForEachIndex(&jobs, 500, 8, [&](std::uint32_t i, std::size_t worker) {
+            ASSERT_LT(worker, inUse.size());
+            EXPECT_EQ(inUse[worker].fetch_add(1), 0);
+            ran[i].fetch_add(1);
+            inUse[worker].fetch_sub(1);
+        });
+        for (const std::atomic<int>& times : ran)
+            EXPECT_EQ(times.load(), 1);
+    }
+    EXPECT_EQ(ForEachIndexWorkers(nullptr), 1u);
+}
 
 TEST(JobSystemZeroWorkers, RunsAllJobsInlineInIndexOrder)
 {

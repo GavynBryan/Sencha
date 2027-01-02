@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "build": "release-codegen",
+  "metrics": [
+    { "name": "pose_goals.256.no_limbs.serial", "unit": "ms", "value": 0.005258 },
+    { "name": "pose_goals.256.feet_and_head.0_workers", "unit": "ms", "value": 1.09449 },
+    { "name": "pose_goals.256.feet_and_head.0_workers.aiming", "unit": "ms", "value": 0.328947 },
+    { "name": "pose_goals.256.feet_and_head.4_workers", "unit": "ms", "value": 0.612105 },
+    { "name": "pose_goals.256.feet_and_head.4_workers.aiming", "unit": "ms", "value": 0.341335 }
+  ]
+}

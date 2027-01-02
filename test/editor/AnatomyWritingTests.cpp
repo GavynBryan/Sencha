@@ -6,6 +6,7 @@
 
 #include "authoring/AnatomyChanges.h"
 #include "authoring/AnatomyCones.h"
+#include "authoring/AnatomyRefusal.h"
 #include "authoring/AnatomyWriting.h"
 #include "data/DataDocumentSet.h"
 
@@ -190,6 +191,28 @@ TEST_F(AnatomyWritingTest, ARenamedPartKeepsWhatHangsFromIt)
     const AnatomyData body = ReadAnatomy(document.ComposedData());
     EXPECT_EQ(body.Parts[0].Name, "hips");
     EXPECT_EQ(body.Parts[1].HangsFrom, 0);
+}
+
+TEST_F(AnatomyWritingTest, ALimbFollowsAPartToItsNewNameAndItsRefusalIsSaid)
+{
+    std::string text(kBodyText);
+    text.replace(text.rfind("] } }"), 5, R"(,
+        { "name": "shin_l", "bone": "shin", "hangs_from": "thigh_l", "shapes": [ { "type": "sphere", "radius": 0.05 } ] } ],
+        "limbs": [ { "name": "gaze", "tip": "shin_l", "from": "thigh_l", "does": "looks" } ] } })");
+    Project.Write("man.anatomy.sdata", text);
+    DataDocument& document = Open(kBody);
+    AnatomyWriting writing(document, *Documents.Store.SchemaOf(document));
+    ASSERT_TRUE(writing.Rename("thigh_l", "haunch"));
+    ASSERT_TRUE(writing.Rename("shin_l", "tail"));
+    Set.ApplyEdit(document, std::move(writing).TakeRoot(), DataEdit::Step);
+    const AnatomyData body = ReadAnatomy(document.ComposedData());
+    EXPECT_EQ(body.Limbs[0].From, "haunch");
+    EXPECT_EQ(body.Limbs[0].Tip, "tail");
+    EXPECT_TRUE(document.IsSemanticallyValid());
+
+    AnatomyData without = body;
+    without.Parts.pop_back();
+    EXPECT_NE(WhyRefused(body, without).find("The limb 'gaze' has 'tail' for its tip"), std::string::npos);
 }
 
 TEST_F(AnatomyWritingTest, TheWeightIsWrittenToATenth)

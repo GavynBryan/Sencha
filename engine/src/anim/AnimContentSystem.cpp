@@ -4,13 +4,12 @@
 #include <anim/AnimBlendspaceData.h>
 #include <anim/AnimFacts.h>
 #include <anim/AnimFlowRunner.h>
+#include <anim/AnimPredicateReading.h>
 #include <anim/AnimPresentationRequests.h>
 #include <anim/AnimRequests.h>
 #include <app/GameContexts.h>
 #include <core/logging/LoggingProvider.h>
 #include <ecs/StoragePartitionSet.h>
-#include <gameplay_tags/GameplayTagContainer.h>
-#include <gameplay_tags/GameplayTagRegistry.h>
 #include <time/ActorTimeSystem.h>
 #include <world/SimulationAuthority.h>
 
@@ -672,12 +671,7 @@ void ResolveAnimEntity(World& world, EntityId entity, const AnimBoundRig& rig,
     AnimFlowState* flows = world.IsRegistered<AnimFlowState>() ? world.TryGet<AnimFlowState>(entity) : nullptr;
     const bool authority = IsSimulationAuthority(world);
 
-    AnimPredicateInputs inputs;
-    inputs.Facts = facts;
-    inputs.Tags = reader.IsRegistered<GameplayTagContainer>() ? reader.TryGet<GameplayTagContainer>(entity) : nullptr;
-    inputs.Registry = reader.TryGetResource<GameplayTagRegistry>();
-    inputs.Now = now;
-    inputs.TickSeconds = tickSeconds;
+    AnimPredicateInputs inputs = AnimPredicateInputsOf(reader, entity, facts, now, tickSeconds);
 
     const bool rebound = content.BindingGeneration != rig.Generation;
     content.BindingGeneration = rig.Generation;
@@ -801,8 +795,6 @@ void AnimContentSystem::ResolveImpl(World& world, const StoragePartitionSet* par
     if (!ContentQuery.has_value())
         ContentQuery.emplace(world);
 
-    const bool hasSmall = world.IsRegistered<AnimFacts>();
-    const bool hasLarge = world.IsRegistered<AnimFactsLarge>();
     const bool hasSelection = world.IsRegistered<AnimSelectorState>();
     const bool hasLog = world.IsRegistered<AnimDecisionLog>();
 
@@ -818,13 +810,9 @@ void AnimContentSystem::ResolveImpl(World& world, const StoragePartitionSet* par
             if (rig == nullptr || !rig->Valid)
                 continue;
             const EntityId entity = view.Entity(i);
-            // Facts and selection are optional: a Prop carries neither.
-            std::span<const std::uint32_t> facts;
             const World& reader = world;
-            if (const AnimFacts* small = hasSmall ? reader.TryGet<AnimFacts>(entity) : nullptr)
-                facts = std::span<const std::uint32_t>(small->Values, std::min(rig->Slots.size(), kAnimFactsSmall));
-            else if (const AnimFactsLarge* large = hasLarge ? reader.TryGet<AnimFactsLarge>(entity) : nullptr)
-                facts = std::span<const std::uint32_t>(large->Values, std::min(rig->Slots.size(), kAnimFactsLarge));
+            const std::span<const std::uint32_t> facts = AnimFactsOf(reader, entity, *rig);
+            // Optional: a Prop selects nothing.
             const AnimSelectorState* selection = hasSelection ? reader.TryGet<AnimSelectorState>(entity) : nullptr;
             AnimDecisionLog* log = hasLog ? world.TryGet<AnimDecisionLog>(entity) : nullptr;
             const AnimTick now = clock.For(entity);

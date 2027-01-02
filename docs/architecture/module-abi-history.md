@@ -5262,6 +5262,17 @@ A scene can hold a "SplineFollower". No existing save, wire, scene or cooked for
 
 A scene can hold "SplineStops". No existing save, wire, scene or cooked form changes.
 
+## v310
+
+**An anatomy names limbs, and they find the ground, look and reach** ([anatomy.md](../gameplay/anatomy.md), "Limbs").
+`AnatomyData` gains `Limbs` and `AnatomyBinding` their bound joints. `PoseGoalSystem` poses them between `AnimPoseSystem` and
+`PosedHitBodySystem`, and an anatomy that names none is posed as it was. `anim.look` and `anim.reach` are leases that give a limb its
+goal, kept in the component `LimbGoals`; `PosedLimbs` keeps how far each limb has come. `ReachWithTwoBones` and `TurnChainToFace`
+(`anim/LimbSolver.h`) are the mathematics, `JointRange` how far a joint turns, and `WherePlaceAppears`
+(`zone/LinkedAppearance.h`) where a place is seen through one opening. `ForEachIndex` can also tell which worker runs an index.
+
+Protocol 33: `LimbGoals` is sent. It is not saved. No scene or cooked format changes.
+
 ## v312
 
 **A client's own player rides what the host moves.** `PawnReplayRequest` takes `Ground` (`ReplayedGround`), which the engine fills

@@ -12,6 +12,7 @@ class AbilityOperations;
 class GameplayTagOperations;
 class ActorTimeOperations;
 class AnimRequestOperations;
+class LimbGoalOperations;
 class AttachedLightOperations;
 class AttachmentOperations;
 class BeamOperations;
@@ -162,6 +163,7 @@ private:
     World& Entities;
     const FixedSimulationLoop& Clock;
     std::unique_ptr<AnimRequestOperations> Animation;
+    std::unique_ptr<LimbGoalOperations> Limbs;
     std::unique_ptr<EffectOperations> Effects;
     std::unique_ptr<ActorTimeOperations> Time;
     std::unique_ptr<AbilityOperations> Abilities;
