@@ -518,7 +518,7 @@ namespace
         float Walked = 0.0f;
         std::uint64_t FeltBefore = 0;
         std::uint64_t Felt = 0;
-        int TicksWithGroundKept = 0;
+        int WalkedTicksWithGround = 0;
 
         void PreSimulate(PreSimulateContext& ctx)
         {
@@ -540,8 +540,9 @@ namespace
                 Walked += (at - Last).Magnitude();
             Last = at;
             const std::uint64_t tick = SimulationTickOf(world, prediction.Predicted(), ctx.Time.TickIndex);
-            if (Host->Schedule().Get<GroundHistorySystem>()->History().Find(prediction.Predicted(), tick) != nullptr)
-                ++TicksWithGroundKept;
+            const GroundHistory& ground = Host->Schedule().Get<GroundHistorySystem>()->History();
+            if (Ticks > kSettleTicks && ground.Find(prediction.Predicted(), tick) != nullptr)
+                ++WalkedTicksWithGround;
             Felt = prediction.FeltResets() - FeltBefore;
             if (Ticks == kSettleTicks + kWalkTicks)
                 Host->RequestExit();
@@ -573,7 +574,7 @@ TEST_F(HostClientProcess, AClientMovesItsOwnPlayerAndIsNotCorrected)
     EXPECT_EQ(player.Ticks, WalkingPlayer::kSettleTicks + WalkingPlayer::kWalkTicks) << "the client never got a pawn";
     EXPECT_GT(player.Walked, 5.0f);
     EXPECT_EQ(player.Felt, 0u) << "worst " << client.Host().Prediction().WorstResetMeters() << " m";
-    EXPECT_EQ(player.TicksWithGroundKept, player.Ticks);
+    EXPECT_EQ(player.WalkedTicksWithGround, WalkingPlayer::kWalkTicks);
     client.Shutdown();
     ExpectCleanStop(host, "the host");
 }

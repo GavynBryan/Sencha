@@ -266,7 +266,7 @@ PawnReplayResult ReplayPawnState(const PawnReplayRequest& request)
     RestoreLinkExit(world, pawn, live.Serial);
 
     GroundReplay ground(world, request.Ground, pawn);
-    if (request.Replay && CharacterTickModeSupported(world, pawn))
+    if (request.Replay)
         ground.ReturnTo(request.AckTick);
     if (request.Movers != nullptr)
         PutMoverBack(world, *request.Movers, pawn);

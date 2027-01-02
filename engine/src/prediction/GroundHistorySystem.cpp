@@ -4,13 +4,11 @@
 #include <app/GameContexts.h>
 #include <app/LinkTraversalSystem.h>
 #include <ecs/World.h>
-#include <movement/DilatedCharacterStepSystem.h>
 #include <world/SimulationTimeline.h>
 
 void GroundHistorySystem::Order(SystemOrder& order)
 {
     order.AfterIfPresent<LinkTraversalSystem>();
-    order.AfterIfPresent<DilatedCharacterStepSystem>();
 }
 
 void GroundHistorySystem::Physics(PhysicsContext& ctx)

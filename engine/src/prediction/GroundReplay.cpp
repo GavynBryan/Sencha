@@ -1,6 +1,7 @@
 #include "GroundReplay.h"
 
 #include <ecs/World.h>
+#include <movement/CharacterTickStep.h>
 #include <movement/components/CharacterFacts.h>
 #include <net/PawnCommandRing.h>
 #include <net/ReplicationInterpolation.h>
@@ -53,6 +54,8 @@ GroundReplay::~GroundReplay()
 
 void GroundReplay::ReturnTo(std::uint64_t tick)
 {
+    if (!CharacterTickModeSupported(Entities, Pawn))
+        return;
     CarryPawnOver(tick);
     StandAsOn(tick);
 }

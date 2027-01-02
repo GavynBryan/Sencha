@@ -18,6 +18,7 @@ public:
     GroundReplay& operator=(const GroundReplay&) = delete;
 
     // The ground as this client had it on `tick`, and the pawn that the authority put on its own, on that.
+    // Nothing for a pawn this machine cannot re-run.
     void ReturnTo(std::uint64_t tick);
     void StandAsOn(std::uint64_t tick);
 
