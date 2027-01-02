@@ -25,6 +25,8 @@ struct ContentRootAssets
     std::vector<ContentRootAsset> Held;
     // Known to a package of one group, and in the packages of the others.
     std::vector<PackageGroupListing> OtherGroups;
+    // Which build of the game a package says it was made for. A folder says none.
+    std::string Build;
 };
 
 // Nothing, with why in `error`, when the root cannot be read.

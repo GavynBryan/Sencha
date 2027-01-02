@@ -31,6 +31,9 @@ enum class RenderDebugView : std::uint32_t
 inline constexpr std::uint32_t kRenderDebugViewCount =
     static_cast<std::uint32_t>(RenderDebugView::Count);
 
+// Whether this build of the engine can draw one: SENCHA_ENABLE_RENDER_PROFILING.
+[[nodiscard]] bool RenderDebugViewsAreBuilt();
+
 [[nodiscard]] const char* ToString(RenderDebugView view);
 [[nodiscard]] const char* RenderDebugViewLabel(RenderDebugView view);
 

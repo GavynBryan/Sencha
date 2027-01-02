@@ -101,9 +101,8 @@ public:
                                           ShaderStage stage,
                                           const char* debugName = nullptr);
 
-    // ── Hot-reload ingestion (SENCHA_ENABLE_HOT_RELOAD builds only) ───────
+    // ── Hot-reload ingestion (defined in SENCHA_ENABLE_HOT_RELOAD builds only) ───────
 
-#ifdef SENCHA_ENABLE_HOT_RELOAD
     // Compile a GLSL source file to SPIR-V via glslang.  An on-disk .spv
     // side-car (foo.frag -> foo.frag.spv) is written next to the source and
     // reused if it is newer than the source.  Used by the file watcher for
@@ -118,7 +117,6 @@ public:
                                                   ShaderStage stage,
                                                   const char* debugName = nullptr,
                                                   bool optimize = false);
-#endif
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
 
@@ -153,18 +151,9 @@ private:
                                               ShaderStage stage,
                                               const char* debugLabel);
 
-#ifdef SENCHA_ENABLE_HOT_RELOAD
     [[nodiscard]] bool CompileGlsl(std::string_view source,
                                     ShaderStage stage,
                                     const char* debugLabel,
                                     std::vector<uint32_t>& outSpirv,
                                     bool optimize);
-
-    static bool ReadTextFile(const std::filesystem::path& path, std::string& out);
-    static bool ReadSpirvFile(const std::filesystem::path& path, std::vector<uint32_t>& out);
-    static bool WriteSpirvFile(const std::filesystem::path& path,
-                                const std::vector<uint32_t>& spirv);
-    static bool SpirvCacheIsFresh(const std::filesystem::path& source,
-                                   const std::filesystem::path& cache);
-#endif
 };

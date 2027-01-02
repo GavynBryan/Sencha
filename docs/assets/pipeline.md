@@ -855,12 +855,17 @@ one of these.
 sencha cook <folder>                                     # imports what changed and writes the manifest
 sencha package <folder> <file.spak>                      # the whole root as one package
 sencha package <folder> <file.spak> --project <file.senchaproj> --group shared
+sencha package <folder> <file.spak> --build 9f3c21a      # any of them: which build it is for
 ```
 
 `cook` imports a folder's own sources. Levels are cooked by `kyusu_batch --cook`, which has the
 game module they need. `package` reads what a cook wrote and imports nothing. It fails, and
 leaves any package that was there, when an asset the manifest lists cannot be read. It exits with 1 for that and with 2 for
 arguments it does not understand.
+
+A package given a build id holds it in its table of contents, and the log states it at each mount
+([building.md](../building.md), "Build ids"). The manifest of a folder has none: a folder is cooked a
+file at a time and belongs to no build.
 
 | Limit | Value | Past it | Reported |
 |---|---|---|---|

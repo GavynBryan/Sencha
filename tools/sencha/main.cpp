@@ -35,11 +35,11 @@ constexpr int kBadArguments = 2;
 
 constexpr std::string_view kUsage =
     "usage: sencha cook <folder>\n"
-    "       sencha package <folder> <file.spak> [--project <file.senchaproj> --group <name>]\n"
+    "       sencha package <folder> <file.spak> [--project <file.senchaproj> --group <name>] [--build <id>]\n"
     "cook imports what changed in a content root's sources, and lists all it holds for a mount to read. Levels are\n"
     "cooked by kyusu_batch.\n"
     "package writes a cooked content root as one package. With a project it writes one of the project's groups:\n"
-    "'shared', or one its file declares.\n";
+    "'shared', or one its file declares. The build is which one of the game the package is for, as its log says.\n";
 
 int FailWith(int code, std::string_view why)
 {
@@ -62,19 +62,23 @@ struct PackageOrder
     std::filesystem::path File;
     std::string Project;
     std::string Group;
+    std::string Build;
 };
 
 std::optional<PackageOrder> ReadPackageOrder(std::span<const std::string> arguments)
 {
     PackageOrder order;
     std::vector<std::string> named;
+    const std::pair<std::string_view, std::string*> options[] = {
+        { "--project", &order.Project }, { "--group", &order.Group }, { "--build", &order.Build }
+    };
     for (std::size_t at = 0; at < arguments.size(); ++at)
     {
-        const bool isProject = arguments[at] == "--project";
-        if (!isProject && arguments[at] != "--group")
+        const auto option = std::ranges::find(options, arguments[at], &std::pair<std::string_view, std::string*>::first);
+        if (option == std::end(options))
             named.push_back(arguments[at]);
         else if (++at < arguments.size())
-            (isProject ? order.Project : order.Group) = arguments[at];
+            *option->second = arguments[at];
         else
             return std::nullopt;
     }
@@ -131,9 +135,10 @@ int Package(const PackageOrder& order, LoggingProvider& logging)
     if (!error.empty())
         return FailWith(kFailed, std::format("'{}': {}", order.Root.string(), error));
     std::vector<PackagedRun> runs = LayOutPackage(std::move(held.Held), assets);
-    const PackageContents contents = order.Group.empty()
+    PackageContents contents = order.Group.empty()
         ? PackageContents{ .Runs = std::move(runs) }
         : ContentsOfGroup(std::move(runs), project.PackageGroups, order.Group);
+    contents.Build = order.Build;
 
     PackageFileOutput output(order.File);
     const std::optional<PackageReport> report = WritePackage(contents, kDefaultPackageVolumeBytes, output, error);

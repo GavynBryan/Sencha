@@ -28,14 +28,6 @@
 
 #include <cstdio>
 
-void FpsGame::OnConfigure(GameConfigureContext& ctx)
-{
-    // The name is the game's identity to the host -- its window, its saved
-    // settings' namespace -- so it is the game's to state, not the host's to
-    // guess.
-    ctx.Config.App.Name = "Sencha FPS Template";
-}
-
 void FpsGame::OnRegisterVocabulary(World& world)
 {
     InstallInventoryVocabulary(world);

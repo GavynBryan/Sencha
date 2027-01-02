@@ -19,6 +19,7 @@ struct PackageContents
     // Each asset with its content.
     std::vector<PackagedRun> Runs;
     std::vector<PackageGroupListing> OtherGroups{};
+    std::string Build{};
 };
 
 // Where a package's bytes go.

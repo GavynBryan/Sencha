@@ -201,7 +201,6 @@ TEST(DecalMaterials, AnOutlineLeavesThemOut)
     EXPECT_TRUE(frame.QueueFor(onlyDecal)->Decals().empty());
 }
 
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
 TEST(DecalMaterials, OfTheDebugViewsOnlyOverdrawCountsThem)
 {
     RenderLightSet lights;
@@ -214,7 +213,6 @@ TEST(DecalMaterials, OfTheDebugViewsOnlyOverdrawCountsThem)
         EXPECT_FALSE(DrawsDecals(lights));
     }
 }
-#endif
 
 TEST(DecalPipeline, IsPulledTowardTheEyeAndWritesNoDepth)
 {

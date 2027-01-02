@@ -1,0 +1,24 @@
+// Generated from cmake/ProgramResources.rc.in.
+#pragma code_page(65001)
+@_icon@
+1 VERSIONINFO
+FILEVERSION @_numbers@
+PRODUCTVERSION @_numbers@
+FILEOS 0x40004L
+FILETYPE 0x1L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "000004b0"
+        BEGIN
+            VALUE "FileDescription", "@ARG_NAME@"
+            VALUE "ProductName", "@ARG_NAME@"
+            VALUE "FileVersion", "@ARG_VERSION@"
+            VALUE "ProductVersion", "@ARG_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0, 1200
+    END
+END

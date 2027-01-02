@@ -3,8 +3,9 @@
 Two independent switches:
 
 - **`SENCHA_ENABLE_RENDER_PROFILING`** (CMake option, ON in `dev`, OFF in the
-  shipping preset) decides whether the instrumentation bodies are compiled at
-  all.
+  `shipping` preset) decides whether the instrumentation bodies are compiled at
+  all. No header looks different for it, so a module of a build without it fits an
+  engine with it. Code outside the engine asks `RenderDebugViewsAreBuilt()`.
 - **`render.profile.mode`** (cvar) decides which tier runs at runtime in a build
   that has them.
 
@@ -209,8 +210,9 @@ schema-versioned envelope (`RenderCapture::kSchemaVersion`), stable keys, explic
 A `_gpu_ms` column is read back when the frame's slot comes round again, so it is the time of the frame
 `GraphicsConfig::FramesInFlight` rows earlier, two by default. The counts beside it in its row are not that frame's.
 
-`SetEnvironment` records device, driver, validation state, and build identity
-(the git short SHA is resolved at configure time into the binary). A capture
+`SetEnvironment` records device, driver, validation state, and the build: the
+program's (`build`), the engine's when it was given one (`engine_build`), and the configuration
+(`build_type`). [building.md](../building.md), "Build ids", says where they come from. A capture
 that cannot name the machine and build it came from cannot be compared against
 one from another machine.
 

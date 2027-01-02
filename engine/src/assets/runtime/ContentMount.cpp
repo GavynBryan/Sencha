@@ -91,6 +91,7 @@ ContentMountResult MountContentRoot(const std::filesystem::path& root, AssetRegi
     if (!result.Unreadable.empty())
         log.Error("'{}' has {} assets in a format this build does not read, '{}' first; cook the project again",
                   root.generic_string(), result.Unreadable.size(), result.Unreadable.front());
-    log.Info("mounted '{}' ({} assets)", root.generic_string(), result.Assets);
+    log.Info("mounted '{}' ({} assets{})", root.generic_string(), result.Assets,
+             assets.Build.empty() ? std::string{} : ", build " + assets.Build);
     return result;
 }

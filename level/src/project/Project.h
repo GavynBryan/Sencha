@@ -14,7 +14,10 @@
 // For the tools: a running game is told its module and content (docs/gameplay/launch.md).
 struct ProjectDescriptor
 {
-    std::string Name;
+    std::string Name;                       // what a player sees
+    std::string Id;                         // EngineAppConfig::Id; empty leaves the game to name itself
+    std::string Version;                    // the game's own, or empty
+    std::string Icon;                       // absolute path to its program's .ico, or empty
     std::string Directory;                  // absolute dir containing the .senchaproj
     std::string GameModulePath;             // absolute path to the built game module
     std::vector<std::string> ContentRoots;  // absolute; folders or packages, in mount order
@@ -50,7 +53,8 @@ struct ProjectDescriptor
     // A new project as a copy of a starter template: the template directory's
     // files land in `directory` (minus a build tree, cook output
     // and per-user editor state, which a source template never carries
-    // but a working copy might), and the descriptor is renamed. `directory`
+    // but a working copy might), and the descriptor takes `name` and an id of its
+    // own, so its players' saves are not the template's. `directory`
     // must not already hold a project.
     static bool CreateFromTemplate(const std::string& templateDirectory,
                                    const std::string& directory,

@@ -16,6 +16,7 @@ namespace
     constexpr std::uint32_t kBlobsChunk = MakeFourCC('B', 'L', 'O', 'B');
     // One for each other group.
     constexpr std::uint32_t kGroupChunk = MakeFourCC('G', 'R', 'U', 'P');
+    constexpr std::uint32_t kBuildChunk = MakeFourCC('B', 'I', 'L', 'D');
     constexpr std::uint32_t kHashChunk = MakeFourCC('H', 'A', 'S', 'H');
 
     bool WriteGroup(HashedChunkFileWriter& chunks, const PackageGroupListing& group)
@@ -45,6 +46,8 @@ std::vector<std::byte> EncodePackageTable(const PackageTable& table)
     for (const PackageGroupListing& group : table.OtherGroups)
         if (!WriteGroup(chunks, group))
             return {};
+    if (!table.Build.empty())
+        chunks.Chunk(kBuildChunk, 1, [&] { return Serialize(chunks.Writer(), table.Build); });
     return chunks.Finish(kHashChunk);
 }
 
@@ -65,6 +68,8 @@ bool DecodePackageTable(std::span<const std::byte> bytes, PackageTable& table, s
             return DeserializeTrivialArray(reader, table.Blobs, chunk.Size / sizeof(PackageBlob));
         if (chunk.Id == kGroupChunk)
             return ReadGroup(reader, chunk.Size, table.OtherGroups.emplace_back());
+        if (chunk.Id == kBuildChunk)
+            return Deserialize(reader, table.Build, chunk.Size);
         return true;
     };
     return ReadHashedChunkFile(bytes, format, read, &error) == HashedChunkFileRead::Read

@@ -90,8 +90,13 @@ std::optional<LaunchDescriptor> ParseLaunchDescriptor(const JsonValue& json, con
 std::optional<LaunchDescriptor> ReadLaunchDescriptor(const std::filesystem::path& file, std::string& error)
 {
     const std::optional<JsonValue> json = JsonParseFile(file, &error);
-    return json.has_value() ? ParseLaunchDescriptor(*json, std::filesystem::absolute(file).parent_path(), error)
-                            : std::nullopt;
+    if (!json.has_value())
+        return std::nullopt;
+    std::optional<LaunchDescriptor> launch =
+        ParseLaunchDescriptor(*json, std::filesystem::absolute(file).parent_path(), error);
+    if (!launch.has_value())
+        error.insert(0, "'" + file.string() + "': ");
+    return launch;
 }
 
 std::filesystem::path LaunchDescriptorFile()

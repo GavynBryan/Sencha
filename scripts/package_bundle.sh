@@ -6,9 +6,9 @@
 # hosts, and a client that joins one -- because that is the pair a session
 # needs and building them separately is how they drift apart.
 #
-# The bundle is self-contained apart from the platform's graphics driver: it
-# carries its own SDL and engine libraries and a launcher that points the loader
-# at them, which is what makes "copy the directory to the other laptop" work.
+# The bundle is self-contained apart from the platform's graphics driver: the
+# program, the engine and SDL are in one folder and find each other there, which
+# is what makes "copy the directory to the other laptop" work.
 #
 #   scripts/package_bundle.sh --content <dir> --map <levels/name> --out <dir>
 #
@@ -19,8 +19,7 @@ set -euo pipefail
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="$REPO_ROOT/build"
 CONTENT_DIR=""
-GAME_MODULE=""
-TEMPLATE="fps"
+PROGRAM="fps_game_program"
 MAP=""
 OUT_DIR=""
 PORT="27500"
@@ -34,8 +33,7 @@ Usage: package_bundle.sh --content <dir> --map <levels/name> --out <dir> [option
   --content <dir>   Project content root (the directory holding assets/).
   --map <name>      Level the server hosts, e.g. levels/EntranceHall.
   --out <dir>       Directory to write the bundles into.
-  --module <path>   Game module .so (default: the built module of --template).
-  --template <name> Starter template whose in-tree module to bundle (default: fps).
+  --program <name>  The game's sencha_game_executable target (default: fps_game_program).
   --build <dir>     Build tree to take binaries from (default: <repo>/build).
   --port <n>        UDP port the server binds (default: 27500).
   --name <text>     Bundle name prefix (default: the content directory's name).
@@ -48,8 +46,7 @@ while [[ $# -gt 0 ]]; do
         --content) CONTENT_DIR="${2:-}"; shift 2 ;;
         --map)     MAP="${2:-}"; shift 2 ;;
         --out)     OUT_DIR="${2:-}"; shift 2 ;;
-        --module)  GAME_MODULE="${2:-}"; shift 2 ;;
-        --template) TEMPLATE="${2:-}"; shift 2 ;;
+        --program) PROGRAM="${2:-}"; shift 2 ;;
         --build)   BUILD_DIR="${2:-}"; shift 2 ;;
         --port)    PORT="${2:-}"; shift 2 ;;
         --name)    NAME="${2:-}"; shift 2 ;;
@@ -67,45 +64,27 @@ CONTENT_DIR="$(cd -- "$CONTENT_DIR" && pwd)"
     exit 1
 }
 
-APP_BIN="$BUILD_DIR/app/app"
-[[ -x "$APP_BIN" ]] || { echo "host binary not found at '$APP_BIN'" >&2; exit 1; }
 ENGINE_CONTENT="$BUILD_DIR/share/sencha/engine.spak"
 [[ -f "$ENGINE_CONTENT" ]] || { echo "the engine's content not found at '$ENGINE_CONTENT'" >&2; exit 1; }
-
-if [[ -z "$GAME_MODULE" ]]; then
-    GAME_MODULE="$REPO_ROOT/templates/$TEMPLATE/build/game.so"
-fi
-[[ -f "$GAME_MODULE" ]] || { echo "game module not found at '$GAME_MODULE'" >&2; exit 1; }
 
 [[ -n "$NAME" ]] || NAME="$(basename -- "$CONTENT_DIR")"
 PLATFORM="$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m)"
 
 mkdir -p "$OUT_DIR"
 
-# The shared libraries a clean machine will not already have. System libraries
-# (glibc, libstdc++, the graphics driver stack) are deliberately left behind:
-# copying them is what makes a bundle fail on a machine slightly unlike the one
-# that built it.
-copy_runtime_libraries()
-{
-    local dest="$1"
-    mkdir -p "$dest"
-    ldd "$APP_BIN" | awk '/=> \//{print $3}' | while read -r lib; do
-        case "$(basename -- "$lib")" in
-            libSDL3*|libsencha_*)
-                cp -L "$lib" "$dest/"
-                ;;
-        esac
-    done
-}
-
-# What bin/app runs, wherever it is started from: docs/gameplay/launch.md. The game names itself,
-# since a name guessed here would move its players' settings and saves.
+# What the program runs, wherever it is started from: docs/gameplay/launch.md. A project that states
+# no id is left to name itself: a guess would move its players' settings and saves.
 write_launch_descriptor()
 {
-    cat > "$1" <<'JSON'
-{ "module": "game.so", "content": ["../assets"] }
-JSON
+    python3 - "$CONTENT_DIR/project.senchaproj" > "$1" <<'PYTHON'
+import json, pathlib, sys
+file = pathlib.Path(sys.argv[1])
+project = json.loads(file.read_text()) if file.exists() else {}
+launch = {"module": "game.so", "content": ["../assets"]}
+if "id" in project:
+    launch["app"] = {key: project[key] for key in ("id", "name", "version") if key in project}
+print(json.dumps(launch, indent=2))
+PYTHON
 }
 
 write_bundle()
@@ -116,12 +95,12 @@ write_bundle()
     rm -rf "$dir"
     mkdir -p "$dir/bin" "$dir/licenses"
 
-    cp "$APP_BIN" "$dir/bin/app"
-    cp "$GAME_MODULE" "$dir/bin/game.so"
+    cmake --install "$BUILD_DIR" --component "$PROGRAM" --prefix "$dir/bin" > /dev/null
+    local program
+    program="$(find "$dir/bin" -maxdepth 1 -type f -perm -u+x ! -name '*.so*' -printf '%f\n')"
+    [[ -n "$program" ]] || { echo "'$BUILD_DIR' has no game program '$PROGRAM'" >&2; exit 1; }
     write_launch_descriptor "$dir/bin/launch.json"
-    copy_runtime_libraries "$dir/lib"
-    # Where the engine library in lib/ looks for it.
-    install -D -m 644 "$ENGINE_CONTENT" "$dir/share/sencha/engine.spak"
+    install -m 644 "$ENGINE_CONTENT" "$dir/bin/engine.spak"
 
     # Content, cooked output included: a bundle that has to be cooked on the
     # target machine is not a bundle.
@@ -140,14 +119,12 @@ write_bundle()
 set -euo pipefail
 bundle_dir="\$(cd -- "\$(dirname -- "\${BASH_SOURCE[0]}")" && pwd)"
 
-export LD_LIBRARY_PATH="\$bundle_dir/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
-
 echo "Sencha dedicated server: $MAP on UDP port $PORT"
 echo "Give players this machine's address:"
 hostname -I 2>/dev/null || true
 echo "Type 'quit' or press Ctrl-C to stop."
 
-exec "\$bundle_dir/bin/app" --headless \\
+exec "\$bundle_dir/bin/$program" --headless \\
     +map $MAP \\
     +host $PORT
 EOF
@@ -194,10 +171,8 @@ fi
 [[ -n "\$server" ]] || { echo "A server address is required." >&2; exit 2; }
 [[ "\$server" == *:* ]] || server="\$server:$PORT"
 
-export LD_LIBRARY_PATH="\$bundle_dir/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
-
 echo "Connecting to \$server ..."
-exec "\$bundle_dir/bin/app" +connect "\$server"
+exec "\$bundle_dir/bin/$program" +connect "\$server"
 EOF
         chmod +x "$dir/run-client.sh"
 

@@ -75,6 +75,22 @@ namespace
     }
 }
 
+TEST(PackageMount, TheLogSaysWhichBuildAPackageIsFor)
+{
+    const TemporaryFolder root;
+    WriteWall(root, "one");
+    const std::filesystem::path told = root.Folder / "told.spak";
+    const std::filesystem::path untold = root.Folder / "untold.spak";
+    WritePackageFile(told, { .Runs = LaidOut(root.Folder), .Build = "9f3c21a" });
+    WriteWallPackage(root, untold);
+
+    HeadlessGame game;
+    EXPECT_EQ(MountContentRoot(told, game.Assets).Assets, 2u);
+    EXPECT_EQ(MountContentRoot(untold, game.Assets).Assets, 2u);
+    EXPECT_EQ(game.Log.Count(LogLevel::Info, "told.spak' (2 assets, build 9f3c21a)"), 1u);
+    EXPECT_EQ(game.Log.Count(LogLevel::Info, "untold.spak' (2 assets)"), 1u);
+}
+
 TEST(PackageMount, APackageMountsWhatTheFolderItWasMadeOfDoes)
 {
     const TemporaryFolder root;

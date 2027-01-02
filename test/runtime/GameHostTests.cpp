@@ -6,6 +6,7 @@
 #include <app/Game.h>
 #include <app/GameContexts.h>
 #include <app/GameHost.h>
+#include <app/ShippedGame.h>
 
 #include <SDL3/SDL.h>
 #include <gtest/gtest.h>
@@ -49,7 +50,7 @@ namespace
         for (std::string& word : words)
             argv.push_back(word.data());
         argv.push_back(nullptr);
-        return RunGameHost(launch, static_cast<int>(words.size()), argv.data(), beforeRun);
+        return RunGameHost(launch, static_cast<int>(words.size()), argv.data(), { .BeforeRun = beforeRun });
     }
 
     struct FrameCount
@@ -110,6 +111,36 @@ TEST(GameHost, TheEnvironmentOverridesWhatTheGameConfigures)
     const ScopedEnv size("SENCHA_WINDOW_SIZE", "320x200");
     AssertiveGame game;
     EXPECT_EQ(ConfigureGameHost(game, {}, {}).Window.Width, 320u);
+}
+
+TEST(GameHost, TheProgramsBuildIsStatedUnlessTheLaunchStatesOne)
+{
+    AssertiveGame game;
+    const EngineConfig own = ConfigureGameHost(game, {}, {}, "9f3c21a");
+    EXPECT_EQ(own.App.Build, "9f3c21a");
+    EXPECT_EQ(own.App.Name, "Assertive") << "a build is no identity";
+
+    const LaunchDescriptor launch{ .App = EngineAppConfig{ .Id = "tea", .Name = "Tea", .Build = "release-7" } };
+    EXPECT_EQ(ConfigureGameHost(game, launch, {}, "9f3c21a").App.Build, "release-7");
+}
+
+TEST(GameHost, TheProgramIsToldWhyItDidNotStart)
+{
+    std::string why;
+    std::vector<char*> none{ nullptr };
+    EXPECT_EQ(RunGameHost({ .ContentRoots = { "/nowhere" } }, 0, none.data(),
+                          { .ReportFailure = [&why](const std::string& reason) { why = reason; } }), 1);
+    EXPECT_NE(why.find("/nowhere"), std::string::npos) << why;
+}
+
+TEST(ShippedGame, WithNoDescriptorBesideItNamesTheFileAndEnds)
+{
+    std::string program = "game";
+    std::string headless = "--headless";
+    std::vector<char*> argv{ program.data(), headless.data(), nullptr };
+    ::testing::internal::CaptureStderr();
+    EXPECT_EQ(RunShippedGame("9f3c21a", 2, argv.data()), 2);
+    EXPECT_NE(::testing::internal::GetCapturedStderr().find("launch.json"), std::string::npos);
 }
 
 TEST(GameHost, AMissingContentRootIsNamedAndNothingStarts)

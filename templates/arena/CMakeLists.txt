@@ -41,6 +41,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         COMPONENT_HEADERS ${SENCHA_GAME_COMPONENT_HEADERS}
         API_HEADERS ${SENCHA_GAME_API_HEADERS})
     target_include_directories(game PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    sencha_game_executable(game_program MODULE game PROJECT project.senchaproj)
 else()
     include("${CMAKE_SOURCE_DIR}/templates/InTreeTemplate.cmake")
     sencha_game_module(arena_game
@@ -50,4 +51,5 @@ else()
         API_HEADERS ${SENCHA_GAME_API_HEADERS})
     target_include_directories(arena_game PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     sencha_in_tree_template(arena_game)
+    sencha_game_executable(arena_game_program MODULE arena_game PROJECT project.senchaproj)
 endif()

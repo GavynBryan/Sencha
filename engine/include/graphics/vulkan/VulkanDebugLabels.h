@@ -11,22 +11,14 @@
 // profile mode is Gpu or above (the caller's gate); object names are
 // creation-time metadata and cost nothing per frame.
 //
-// When render profiling is compiled out the bodies are excluded from the
-// build and these inline stubs take over, so call sites carry no #ifdefs.
+// When render profiling is compiled out Load() resolves nothing, so every call
+// no-ops and call sites carry no #ifdefs.
 namespace VulkanDebugLabels
 {
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     void Load(VkInstance instance);
     void BeginLabel(VkCommandBuffer cmd, const char* name);
     void EndLabel(VkCommandBuffer cmd);
     void InsertLabel(VkCommandBuffer cmd, const char* name);
     void NameObject(VkDevice device, VkObjectType type, std::uint64_t handle,
                     const char* name);
-#else
-    inline void Load(VkInstance) {}
-    inline void BeginLabel(VkCommandBuffer, const char*) {}
-    inline void EndLabel(VkCommandBuffer) {}
-    inline void InsertLabel(VkCommandBuffer, const char*) {}
-    inline void NameObject(VkDevice, VkObjectType, std::uint64_t, const char*) {}
-#endif
 }

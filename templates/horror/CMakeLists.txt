@@ -21,10 +21,12 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     sencha_game_module(game
         SOURCES ${SENCHA_GAME_MODULE_SOURCES}
         INCLUDE_ROOT src)
+    sencha_game_executable(game_program MODULE game PROJECT project.senchaproj)
 else()
     include("${CMAKE_SOURCE_DIR}/templates/InTreeTemplate.cmake")
     sencha_game_module(horror_game
         SOURCES ${SENCHA_GAME_MODULE_SOURCES}
         INCLUDE_ROOT src)
     sencha_in_tree_template(horror_game)
+    sencha_game_executable(horror_game_program MODULE horror_game PROJECT project.senchaproj)
 endif()

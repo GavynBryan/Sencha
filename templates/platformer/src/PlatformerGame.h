@@ -16,7 +16,6 @@ class PawnKit;
 class PlatformerGame final : public Game
 {
 public:
-    void OnConfigure(GameConfigureContext& ctx) override;
     void OnRegisterVocabulary(World& world) override;
     void OnStart(GameStartupContext& ctx) override;
     void OnRegisterSystems(SystemRegisterContext& ctx) override;

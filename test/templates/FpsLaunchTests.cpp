@@ -81,7 +81,7 @@ TEST(FpsLaunch, AGameStartedFromElsewhereRunsWhatItsDescriptorNames)
 
     Seen seen;
     EXPECT_EQ(RunGameHost(*launch, static_cast<int>(words.size()), argv.data(),
-                          [&seen](Engine& engine) { engine.Schedule().Register<WatchTheLevel>(engine, seen); }), 0);
+                          { .BeforeRun = [&seen](Engine& engine) { engine.Schedule().Register<WatchTheLevel>(engine, seen); } }), 0);
     EXPECT_TRUE(seen.LevelLoaded);
     EXPECT_EQ(seen.Name, "The Range");
     EXPECT_EQ(seen.ContentRoots, launch->ContentRoots);

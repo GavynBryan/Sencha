@@ -114,6 +114,10 @@ target_include_directories(core_tests SYSTEM PRIVATE
 target_include_directories(core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # Committed content lives in the source tree, not beside the test binary.
 target_compile_definitions(core_tests PRIVATE SENCHA_REPO_ROOT="${CMAKE_SOURCE_DIR}")
+# Their own copy of what the engine keeps to itself: some link what only that build has.
+if(SENCHA_ENABLE_RENDER_PROFILING)
+    target_compile_definitions(core_tests PRIVATE SENCHA_ENABLE_RENDER_PROFILING)
+endif()
 get_target_property(_engine_component_index sencha_engine SENCHA_COMPONENT_INDEX)
 target_compile_definitions(core_tests PRIVATE
     SENCHA_ENGINE_COMPONENT_INDEX="${_engine_component_index}")
@@ -571,7 +575,7 @@ endforeach()
 
 if(WIN32)
     set(_programs "")
-    foreach(_program app kyusu kyusu_batch kyusu_client CubeDemo sencha sencha-export-table)
+    foreach(_program app kyusu kyusu_batch kyusu_client CubeDemo sencha sencha-export-table blank_game_program)
         if(TARGET ${_program})
             list(APPEND _programs "$<TARGET_FILE:${_program}>")
         endif()
@@ -671,6 +675,34 @@ if(TARGET runtime_tests AND TARGET app AND TARGET arena_game
         set_property(TEST CookFpsTemplateContent APPEND PROPERTY
             FIXTURES_SETUP ${SENCHA_HOST_MAP_FIXTURE})
     endif()
+endif()
+
+# Each template as a player has it: its own program, started from packages.
+if(TARGET sencha AND TARGET level_cook_tests AND NOT CMAKE_CROSSCOMPILING)
+    foreach(_template IN LISTS SENCHA_BUILD_TEMPLATES)
+        set(_project "${CMAKE_SOURCE_DIR}/templates/${_template}")
+        set(_packages "${CMAKE_CURRENT_BINARY_DIR}/packages/${_template}/shared.spak")
+        set(_package_build a-build)
+        if(_template STREQUAL "fps")
+            list(APPEND _packages "${CMAKE_CURRENT_BINARY_DIR}/packages/fps/client.spak")
+            set(_package_build "")
+        else()
+            add_test(NAME PackageTemplate_${_template}
+                COMMAND sencha package "${_project}/assets" "${_packages}" --build ${_package_build})
+            set_tests_properties(PackageTemplate_${_template} PROPERTIES
+                FIXTURES_REQUIRED "TemplateContent;${SENCHA_HOST_MAP_FIXTURE}"
+                FIXTURES_SETUP ShippedPackages_${_template})
+        endif()
+        add_test(NAME ShippedGame.${_template}
+            COMMAND ${CMAKE_COMMAND} "-DBUILD=${CMAKE_BINARY_DIR}" -DCONFIG=$<CONFIG>
+                    -DPROGRAM=${_template}_game_program "-DPROJECT=${_project}/project.senchaproj"
+                    "-DENGINE=${SENCHA_SHIPPED_FOLDER}/engine.spak" "-DPACKAGES=${_packages}"
+                    "-DBUILD_ID=${SENCHA_BUILD_ID}" "-DPACKAGE_BUILD=${_package_build}" -DSYMBOLS=${SENCHA_SEPARATE_SYMBOLS}
+                    "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/shipped/${_template}"
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/CheckShippedGame.cmake)
+        set_tests_properties(ShippedGame.${_template} PROPERTIES
+            FIXTURES_REQUIRED "TemplateContent;ShippedPackages_${_template}")
+    endforeach()
 endif()
 
 # The fixture requirement lands on every runtime case rather than only the

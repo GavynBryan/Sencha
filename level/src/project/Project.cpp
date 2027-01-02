@@ -4,10 +4,12 @@
 
 #include <assets/runtime/ContentRoot.h>
 #include <core/assets/ContentFolder.h>
+#include <core/config/AppConfig.h>
 #include <core/io/FileBytes.h>
 #include <core/json/JsonParser.h>
 #include <core/json/JsonStringify.h>
 #include <core/json/JsonValue.h>
+#include <core/text/Slug.h>
 
 #include <cstddef>
 #include <filesystem>
@@ -48,6 +50,24 @@ namespace
         }
         error = "project defaultCookProfile names no cook profile '" + id + "'";
         return false;
+    }
+
+    // What launch.json says of the game, under the same keys.
+    bool ReadIdentity(const JsonValue& project, ProjectDescriptor& out, std::string& error)
+    {
+        AppConfigError wrong;
+        const std::optional<EngineAppConfig> app = DeserializeAppConfig(project, &wrong);
+        if (!app)
+        {
+            error = std::move(wrong.Message);
+            return false;
+        }
+        out.Name = project.Find("name") != nullptr ? app->Name : std::filesystem::path(out.Directory).filename().string();
+        out.Id = app->Id;
+        out.Version = app->Version;
+        if (const JsonValue* icon = project.Find("icon"); icon != nullptr && icon->IsString())
+            out.Icon = out.Resolved(icon->AsString());
+        return true;
     }
 
     bool ReadCookAndPackageSettings(const JsonValue& project, ProjectDescriptor& out, std::string& error)
@@ -109,10 +129,8 @@ bool ProjectDescriptor::Load(const std::string& path, ProjectDescriptor& out, st
     out = ProjectDescriptor{};
     out.Directory = dir.lexically_normal().string();
 
-    if (const JsonValue* name = json->Find("name"); name != nullptr && name->IsString())
-        out.Name = name->AsString();
-    else
-        out.Name = dir.filename().string();
+    if (std::string wrong; !ReadIdentity(*json, out, wrong))
+        return setError(std::move(wrong));
 
     const JsonValue* module = json->Find("gameModule");
     if (module == nullptr || !module->IsString())
@@ -152,6 +170,12 @@ bool ProjectDescriptor::Save(const std::string& path, std::string* error)
 
     JsonValue root = AsRead;
     SetMember(root, "name", JsonValue(Name));
+    if (!Id.empty())
+        SetMember(root, "id", JsonValue(Id));
+    if (!Version.empty())
+        SetMember(root, "version", JsonValue(Version));
+    if (!Icon.empty())
+        SetMember(root, "icon", JsonValue(RelativeTo(dir, Icon)));
     SetMember(root, "gameModule", JsonValue(GameModulePath.empty() ? std::string{} : RelativeTo(dir, GameModulePath)));
     SetMember(root, "contentRoots", JsonValue(std::move(roots)));
     SetMember(root, "cookProfiles", WriteCookProfiles(CookProfiles));
@@ -231,10 +255,8 @@ bool ProjectDescriptor::CreateFromTemplate(const std::string& templateDirectory,
     const std::string descriptorPath = (target / "project.senchaproj").string();
     if (!Load(descriptorPath, out, error))
         return false;
-    if (!name.empty())
-        out.Name = name;
-    else
-        out.Name = target.filename().string();
+    out.Name = name.empty() ? target.filename().string() : name;
+    out.Id = SlugOf(out.Name);
     return out.Save(descriptorPath, error);
 }
 
@@ -250,6 +272,7 @@ bool ProjectDescriptor::Create(const std::string& directory,
     out = ProjectDescriptor{};
     out.Directory = std::filesystem::absolute(directory).lexically_normal().string();
     out.Name = name.empty() ? std::filesystem::path(directory).filename().string() : name;
+    out.Id = SlugOf(out.Name);
     out.GameModulePath = out.Resolved("build/game.so");
     out.ContentRoots = { out.AssetsRoot().string() };
 

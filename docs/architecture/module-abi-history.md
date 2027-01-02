@@ -5281,3 +5281,16 @@ from its new `GroundHistorySystem` (`prediction/GroundHistorySystem.h`). `Physic
 `IncludeStatic`. See [movement.md](../gameplay/movement.md#moving-ground-on-a-predicting-client).
 
 No save, wire, scene or cooked form changes.
+
+## v313
+
+**A game has a program of its own** ([launch.md](../gameplay/launch.md), "A game's own executable"). `RunShippedGame`
+(`app/ShippedGame.h`) is all of it. `RunGameHost` takes a `HostProgram` in place of a `beforeRun`, and `ConfigureGameHost` the program's build.
+`IsApplicationId` says what an id may be. `EngineContentRoot` finds `engine.spak` beside the engine's library.
+
+**Render profiling and shader hot reload no longer change what a module sees**, so a module of a shipping build loads in an engine
+built with both. `RenderLightSet::DebugView`, the raw samplers of `LightBindings` and the debug members of `MeshForwardPass` are
+always there, `RenderDebugViewsAreBuilt` says whether they do anything, and `Engine` keeps its capture stores out of its header.
+
+The templates no longer name themselves: `project.senchaproj` states `id`, `name`, `version` and `icon`. A package can state its
+build in a new chunk of its table of contents, which an older reader passes over. No save, wire, scene or cooked form changes.

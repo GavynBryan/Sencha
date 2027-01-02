@@ -1,5 +1,7 @@
 {
-  "name": "SenchaArenaTemplate",
+  "id": "sencha-arena-template",
+  "name": "Sencha Arena Template",
+  "version": "0.1.0",
   "gameModule": "build/game.so",
   "contentRoots": ["assets"]
 }

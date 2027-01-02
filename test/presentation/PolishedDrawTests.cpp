@@ -91,11 +91,9 @@ TEST(PolishedSceneReads, OnlyWhereSomethingPolishedReflectsARoom)
     EXPECT_EQ(reads(LightsOfARoom()), kDepthAndColor);
     EXPECT_FALSE(reads(RenderLightSet{}).Any()) << "there is no room whose picture it would replace";
 
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
     RenderLightSet debugging = LightsOfARoom();
     debugging.DebugView = RenderDebugView::WorldNormals;
     EXPECT_FALSE(reads(debugging).Any());
-#endif
 }
 
 TEST(PolishedSceneReads, NothingForAShaderWithoutThatStage)

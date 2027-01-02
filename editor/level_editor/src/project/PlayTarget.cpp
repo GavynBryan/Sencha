@@ -48,6 +48,11 @@ std::vector<std::string> ProjectLaunchFlags(const ProjectDescriptor& project)
     std::vector<std::string> arguments{ "--game", project.GameModulePath };
     for (const std::string& root : project.ContentRoots)
         arguments.insert(arguments.end(), { "--content-root", root });
+    if (project.Id.empty())
+        return arguments;
+    arguments.insert(arguments.end(), { "--app-id", project.Id, "--app-name", project.Name });
+    if (!project.Version.empty())
+        arguments.insert(arguments.end(), { "--app-version", project.Version });
     return arguments;
 }
 

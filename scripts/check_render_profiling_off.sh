@@ -28,8 +28,8 @@ bad()  { printf 'FAIL  %s\n' "$1"; fail=1; }
 echo "== Part A: source invariants =="
 
 # The Vulkan timestamp / query / debug-label commands must live only in the two
-# translation units the OFF build excludes. If they leak into any other TU, the
-# CMake exclusion no longer removes them and this proof is void.
+# translation units the OFF build excludes or empties. If they leak into any other
+# TU, the OFF build still holds them and this proof is void.
 timestamp_tus="$(grep -rln \
     -e vkCmdWriteTimestamp -e vkCmdResetQueryPool -e vkGetQueryPoolResults \
     engine/src || true)"
@@ -50,9 +50,18 @@ else
     note "$label_tus"
 fi
 
-# Those TUs, plus the capture/stats-panel/debug-view sources, must be named in
+# No installed header may test the option: a module would see another engine for it.
+option_headers="$(grep -rl -E '^#[[:space:]]*(el)?if.*SENCHA_ENABLE_(RENDER_PROFILING|HOT_RELOAD)' engine/include || true)"
+if [ -z "$option_headers" ]; then
+    ok "no installed header looks different without profiling or hot reload"
+else
+    bad "installed headers test an option that is private to the engine:"
+    note "$option_headers"
+fi
+
+# The timestamp pool, and the capture and stats-panel sources, must be named in
 # the OFF-build exclusion list in engine/CMakeLists.txt.
-for tu in GpuTimestampPool VulkanDebugLabels RenderCapture RenderStatsPanel RenderDebugView; do
+for tu in GpuTimestampPool RenderCapture RenderStatsPanel; do
     if grep -q "$tu" engine/CMakeLists.txt; then
         ok "engine/CMakeLists.txt excludes $tu in the OFF build"
     else
@@ -87,15 +96,23 @@ else
     for tu in \
         profiling/RenderCapture \
         graphics/vulkan/GpuTimestampPool \
-        graphics/vulkan/VulkanDebugLabels \
-        debug/RenderStatsPanel \
-        render/RenderDebugView; do
+        debug/RenderStatsPanel; do
         if [ -f "$obj_root/$tu.cpp.o" ]; then
             bad "excluded TU was compiled: $tu.cpp.o present"
         else
             ok "not compiled: $(basename "$tu").cpp.o"
         fi
     done
+
+    # Compiled in every build, and in this one it resolves no label command.
+    labels="$obj_root/graphics/vulkan/VulkanDebugLabels.cpp.o"
+    if [ ! -f "$labels" ]; then
+        bad "VulkanDebugLabels.cpp.o missing"
+    elif grep -q vkCmdBeginDebugUtilsLabelEXT "$labels"; then
+        bad "VulkanDebugLabels.cpp.o still names the debug-label commands"
+    else
+        ok "VulkanDebugLabels.cpp.o names no debug-label command"
+    fi
 
     # The always-compiled tier policy (the mode enum + ResolveInstrumentationBundle)
     # must still be there: it is the seam that keeps the Off path null.

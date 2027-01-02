@@ -1,4 +1,5 @@
 #include "NetContentPhases.h"
+#include "RenderProfilingStores.h"
 
 #ifdef SENCHA_ENABLE_UI
 #include <render/feature/UiRenderFeature.h>
@@ -51,7 +52,6 @@
 #include <render/decal_marks/DecalMarkCVars.h>
 #include <render/post/EnginePostEffects.h>
 
-#include <app/EngineBuildIdentity.h>
 #include <app/EngineVocabularyBindings.h>
 #include <save/EngineSaveSections.h>
 #include <equipment/EquipmentKit.h>
@@ -68,6 +68,7 @@
 
 #include <app/SessionParticipantDiagnostics.h>
 #include <app/EngineConsoleBuiltins.h>
+#include <app/SenchaSdkVersion.h>
 #include <app/PauseInputSystem.h>
 #include <input/InputActionResolveSystem.h>
 #include <input/InputContextSet.h>
@@ -130,10 +131,7 @@
 #include <zone_rules/EngineZoneRules.h>
 
 #include <graphics/vulkan/GraphicsServices.h>
-#ifdef SENCHA_ENABLE_RENDER_PROFILING
-#include <graphics/vulkan/GpuTimestampPool.h>
 #include <graphics/vulkan/VulkanDebugLabels.h>
-#endif
 
 #ifdef SENCHA_ENABLE_DEBUG_UI
 #include <debug/ConsolePanel.h>
@@ -339,6 +337,9 @@ namespace
 Engine::Engine(EngineConfig engineConfig)
     : Configuration(std::move(engineConfig))
 {
+#ifdef SENCHA_ENABLE_RENDER_PROFILING
+    ProfilingStores = std::make_unique<RenderProfilingStores>();
+#endif
 }
 
 Engine::~Engine()
@@ -353,7 +354,10 @@ bool Engine::Initialize()
 
     LoggingProvider& logging = LoggingState;
     const LogHistory& history = AddLogSinks(logging, Configuration);
-    logging.GetLogger<Engine>().Info("this is {}", DescribeApplication(Configuration.App));
+    logging.GetLogger<Engine>().Info("this is {}, on {}", DescribeApplication(Configuration.App),
+                                     DescribeApplication({ .Name = "Sencha",
+                                                           .Version = SENCHA_SDK_VERSION_STRING,
+                                                           .Build = SENCHA_ENGINE_BUILD }));
     DebugState = std::make_unique<DebugService>(logging, history);
     ConsoleState = std::make_unique<ConsoleService>();
     RegisterEngineConsoleBuiltins(*ConsoleState, *DebugState);
@@ -533,8 +537,8 @@ bool Engine::Initialize()
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     // A zero timestampPeriod means the device cannot timestamp; the pool
     // stays permanently inert and Gpu mode degrades to Counters behavior.
-    GpuTimestampsPool = std::make_unique<GpuTimestampPool>();
-    GpuTimestampsPool->Configure(
+    ProfilingStores->GpuTimestamps = std::make_unique<GpuTimestampPool>();
+    ProfilingStores->GpuTimestamps->Configure(
         GraphicsState->Device.GetDevice(),
         GraphicsState->PhysicalDevice.GetProperties().limits.timestampPeriod,
         GraphicsState->Frames.GetFramesInFlight());
@@ -612,13 +616,13 @@ void Engine::Shutdown()
     // Query pools die before the device they were created from. ~Renderer
     // has already waited for device idle by the time GraphicsState resets,
     // but the pools are engine members, so their teardown is explicit.
-    if (GpuTimestampsPool != nullptr && GraphicsState != nullptr
+    if (ProfilingStores->GpuTimestamps != nullptr && GraphicsState != nullptr
         && GraphicsState->Device.GetDevice() != VK_NULL_HANDLE)
     {
         GraphicsState->WaitIdle();
-        GpuTimestampsPool->Destroy();
+        ProfilingStores->GpuTimestamps->Destroy();
     }
-    GpuTimestampsPool.reset();
+    ProfilingStores->GpuTimestamps.reset();
     InstrumentationBundle = RenderInstrumentation{};
     ActiveProfileMode = RenderProfileMode::Off;
     PendingProfileMode = RenderProfileMode::Off;
@@ -1880,8 +1884,8 @@ int Engine::Run(Game& game)
         // Arm the render capture for the whole run, every frame of a bounded one;
         // records only append once the mode latch makes Capture active
         // (render.profile.mode capture), so this is inert unless both are set.
-        if (!RenderCaptureOutputPath.empty())
-            RenderCaptureStore.Start(ExitAfterFrames);
+        if (!ProfilingStores->CaptureOutputPath.empty())
+            ProfilingStores->Capture.Start(ExitAfterFrames);
 #endif
         FrameDriverInstance->Run();
         if (FrameTraceStore != nullptr
@@ -1892,12 +1896,12 @@ int Engine::Run(Game& game)
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
         // Re-stamped here because the map is not known at graphics init.
         PublishCaptureEnvironment();
-        if (!RenderCaptureOutputPath.empty()
+        if (!ProfilingStores->CaptureOutputPath.empty()
             && !EngineConsoleBuiltins::WriteRenderCapture(
-                   RenderCaptureStore, Console().Registry(), RenderCaptureOutputPath,
+                   ProfilingStores->Capture, Console().Registry(), ProfilingStores->CaptureOutputPath,
                    nullptr))
         {
-            LoggingState.GetLogger<Engine>().Error("Failed to write render capture to '{}'.", RenderCaptureOutputPath);
+            LoggingState.GetLogger<Engine>().Error("Failed to write render capture to '{}'.", ProfilingStores->CaptureOutputPath);
         }
 #endif
     }
@@ -2035,7 +2039,7 @@ void Engine::ApplyPendingRenderProfileMode()
     ActiveProfileMode = PendingProfileMode;
     InstrumentationBundle = ResolveInstrumentationBundle(
         ActiveProfileMode, &FrameRenderStats, &RenderStatsRing, &FrameCpuScopes,
-        GpuTimestampsPool.get(), &RenderCaptureStore);
+        ProfilingStores->GpuTimestamps.get(), &ProfilingStores->Capture);
     if (InstrumentationBundle.Stats != nullptr)
     {
         FrameRenderStats = RenderStats{};
@@ -2062,7 +2066,7 @@ void Engine::PublishCaptureEnvironment()
     const SdlWindow* window = PlatformState != nullptr ? PlatformState->Windows.GetPrimaryWindow() : nullptr;
     const float refreshHz = window != nullptr ? window->GetDisplayRefreshHz() : 0.0f;
 
-    RenderCaptureStore.SetEnvironment({
+    ProfilingStores->Capture.SetEnvironment({
         { "gpu_name", device.deviceName },
         { "gpu_vendor_id", std::to_string(device.vendorID) },
         { "gpu_device_id", std::to_string(device.deviceID) },
@@ -2075,7 +2079,8 @@ void Engine::PublishCaptureEnvironment()
           std::to_string(Configuration.Graphics.FramesInFlight) },
         { "scratch_bytes_per_frame",
           std::to_string(Configuration.Graphics.FrameScratchBytesPerFrame) },
-        { "build_sha", SENCHA_BUILD_SHA },
+        { "build", Configuration.App.Build },
+        { "engine_build", SENCHA_ENGINE_BUILD },
         { "build_type", SENCHA_BUILD_TYPE },
         { "map", LevelState.has_value() && LevelState->Loaded().has_value() ? LevelState->Loaded()->Name
                                                                              : std::string{} },
@@ -2203,7 +2208,7 @@ void Engine::RegisterEngineConsoleBuiltins(ConsoleService& console, DebugService
 #ifdef SENCHA_ENABLE_RENDER_PROFILING
     EngineConsoleBuiltins::RegisterProfilingCVars(registry, PendingProfileMode);
     EngineConsoleBuiltins::RegisterCaptureCommands(
-        registry, RenderCaptureStore, PendingProfileMode, RenderCaptureOutputPath);
+        registry, ProfilingStores->Capture, PendingProfileMode, ProfilingStores->CaptureOutputPath);
 #endif
     EngineConsoleBuiltins::RegisterHostCommands(
         console, [this] { RequestExit(ExitSource::Console); });

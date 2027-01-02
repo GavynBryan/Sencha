@@ -8,15 +8,28 @@
 #  include <glslang/Public/ResourceLimits.h>
 #  include <glslang/Public/ShaderLang.h>
 #  include <SPIRV/GlslangToSpv.h>
-#  include <fstream>
-#  include <sstream>
 #  include <system_error>
 #endif
 
-#include <fstream>
+#include <core/io/FileBytes.h>
+
+#include <cstddef>
+#include <cstring>
+#include <span>
+#include <string>
+#include <vector>
 
 namespace
 {
+    bool ReadSpirvFile(const std::filesystem::path& path, std::vector<uint32_t>& out)
+    {
+        std::vector<std::byte> bytes;
+        if (!ReadFileBytes(path, bytes) || bytes.empty() || bytes.size() % sizeof(uint32_t) != 0)
+            return false;
+        out.resize(bytes.size() / sizeof(uint32_t));
+        std::memcpy(out.data(), bytes.data(), bytes.size());
+        return true;
+    }
 
 #ifdef SENCHA_ENABLE_HOT_RELOAD
     // Process-wide ref-count for glslang initialisation.
@@ -33,6 +46,18 @@ namespace
         case ShaderStage::Compute:  return EShLangCompute;
         }
         return EShLangVertex;
+    }
+
+    bool SpirvCacheIsFresh(const std::filesystem::path& source,
+                            const std::filesystem::path& cache)
+    {
+        std::error_code ec;
+        if (!std::filesystem::exists(cache, ec)) return false;
+        const auto cacheTime  = std::filesystem::last_write_time(cache, ec);
+        if (ec) return false;
+        const auto sourceTime = std::filesystem::last_write_time(source, ec);
+        if (ec) return false;
+        return cacheTime >= sourceTime;
     }
 #endif
 } // namespace
@@ -190,34 +215,17 @@ ShaderHandle VulkanShaderCache::LoadSpirv(const std::filesystem::path& path,
         return {};
     }
 
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
-    if (!file.is_open())
+    std::vector<uint32_t> spirv;
+    if (!ReadSpirvFile(path, spirv))
     {
-        Log.Error("LoadSpirv: cannot open '{}'", path.generic_string());
+        Log.Error("LoadSpirv: '{}' cannot be read as SPIR-V", path.generic_string());
         return {};
     }
 
-    const std::streamsize bytes = file.tellg();
-    if (bytes <= 0 || (bytes % static_cast<std::streamsize>(sizeof(uint32_t))) != 0)
-    {
-        Log.Error("LoadSpirv: '{}' has invalid size ({} bytes)",
-                   path.generic_string(), bytes);
-        return {};
-    }
-
-    file.seekg(0);
-    std::vector<uint32_t> spirv(static_cast<size_t>(bytes) / sizeof(uint32_t));
-    file.read(reinterpret_cast<char*>(spirv.data()), bytes);
-    if (!file.good() && !file.eof())
-    {
-        Log.Error("LoadSpirv: read error on '{}'", path.generic_string());
-        return {};
-    }
-
-    const char* label = debugName ? debugName : path.filename().string().c_str();
+    const std::string label = debugName ? debugName : path.filename().string();
     ShaderHandle handle = CreateModuleFromSpirv(spirv.data(),
                                                  static_cast<uint32_t>(spirv.size()),
-                                                 label);
+                                                 label.c_str());
     if (handle.IsValid())
     {
         // Patch the stage now that we know it.
@@ -257,52 +265,6 @@ ShaderStage VulkanShaderCache::GetStage(ShaderHandle handle) const
 // ── Hot-reload ingestion (SENCHA_ENABLE_HOT_RELOAD only) ─────────────────────
 
 #ifdef SENCHA_ENABLE_HOT_RELOAD
-
-bool VulkanShaderCache::ReadTextFile(const std::filesystem::path& path,
-                                      std::string& out)
-{
-    std::ifstream file(path, std::ios::binary);
-    if (!file.is_open()) return false;
-    std::ostringstream ss;
-    ss << file.rdbuf();
-    out = ss.str();
-    return true;
-}
-
-bool VulkanShaderCache::ReadSpirvFile(const std::filesystem::path& path,
-                                       std::vector<uint32_t>& out)
-{
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
-    if (!file.is_open()) return false;
-    const std::streamsize bytes = file.tellg();
-    if (bytes <= 0 || (bytes % sizeof(uint32_t)) != 0) return false;
-    file.seekg(0);
-    out.resize(static_cast<size_t>(bytes) / sizeof(uint32_t));
-    file.read(reinterpret_cast<char*>(out.data()), bytes);
-    return file.good() || file.eof();
-}
-
-bool VulkanShaderCache::WriteSpirvFile(const std::filesystem::path& path,
-                                        const std::vector<uint32_t>& spirv)
-{
-    std::ofstream file(path, std::ios::binary | std::ios::trunc);
-    if (!file.is_open()) return false;
-    file.write(reinterpret_cast<const char*>(spirv.data()),
-               static_cast<std::streamsize>(spirv.size() * sizeof(uint32_t)));
-    return file.good();
-}
-
-bool VulkanShaderCache::SpirvCacheIsFresh(const std::filesystem::path& source,
-                                           const std::filesystem::path& cache)
-{
-    std::error_code ec;
-    if (!std::filesystem::exists(cache, ec)) return false;
-    const auto cacheTime  = std::filesystem::last_write_time(cache, ec);
-    if (ec) return false;
-    const auto sourceTime = std::filesystem::last_write_time(source, ec);
-    if (ec) return false;
-    return cacheTime >= sourceTime;
-}
 
 bool VulkanShaderCache::CompileGlsl(std::string_view source,
                                      ShaderStage stage,
@@ -385,17 +347,17 @@ ShaderHandle VulkanShaderCache::LoadFromFile(const std::filesystem::path& path,
         return h;
     }
 
-    std::string source;
-    if (!ReadTextFile(path, source))
+    std::vector<std::byte> source;
+    if (!ReadFileBytes(path, source))
     {
         Log.Error("LoadFromFile: failed to read source: {}", label);
         return {};
     }
 
-    if (!CompileGlsl(source, stage, label.c_str(), spirv, optimize))
+    if (!CompileGlsl(BytesAsText(source), stage, label.c_str(), spirv, optimize))
         return {};
 
-    if (!WriteSpirvFile(cachePath, spirv))
+    if (!WriteFileBytes(cachePath, std::as_bytes(std::span(spirv))))
         Log.Warn("LoadFromFile: could not write SPIR-V cache: {}",
                   cachePath.string());
 

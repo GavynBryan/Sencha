@@ -1,5 +1,6 @@
 #include "DevelopmentLaunch.h"
 
+#include <SenchaBuildId.h>
 #include <app/GameHost.h>
 #ifdef SENCHA_APP_RELOADS_SOURCES
 #include <app/Engine.h>
@@ -30,10 +31,10 @@ int main(int argc, char** argv)
         DescribeDevelopmentLaunch(LaunchDescriptorFile(), argc, argv, error);
     if (!launch.has_value())
     {
-        std::fprintf(stderr, "Sencha: %s\n", error.c_str());
+        PrintLaunchFailure(error);
         return 2;
     }
     if (launch->ContentRoots.empty())
         std::fputs("Sencha: the launch names no content root, so only the engine's own content is mounted\n", stderr);
-    return RunGameHost(*launch, argc, argv, AddDevelopmentSystems);
+    return RunGameHost(*launch, argc, argv, { .Build = SENCHA_BUILD_ID, .BeforeRun = AddDevelopmentSystems });
 }

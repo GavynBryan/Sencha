@@ -44,6 +44,7 @@ several checkouts can run their tests at once. One left behind is from a run tha
 |-----------|------------|------|----------|-------|
 | `dev`     | Debug      | on   | on       | Daily development. Builds in `build/`. |
 | `release` | Release    | on   | on       | Optimized. Hot-reload stays off — shipping binaries carry no GLSL compiler. |
+| `shipping` | Release   | off  | on       | What a player gets. `build-shipping/`. See [A shipping build](#a-shipping-build). |
 | `tsan`    | Debug      | on   | on       | ThreadSanitizer for the job system. GCC/Clang only. `build-tsan/`. |
 | `ci`      | Debug      | on   | on       | For CI runners with the Vulkan SDK; no GPU needed to build/run the (non-graphical) tests. `build-ci/`. |
 
@@ -67,12 +68,63 @@ All `SENCHA_ENABLE_*` options are declared in
 |----------------------------|---------|--------|
 | `SENCHA_ENABLE_COOK`       | ON      | Builds `sencha_cook` and what needs it: the editor, the tests, the examples that cook. OFF leaves the engine, `app` and the templates. The engine and its module ABI are the same either way. |
 | `SENCHA_ENABLE_DEBUG_UI`   | ON      | ImGui debug overlay, and ImGui itself. See [the debug overlay](debug/overlay.md). |
-| `SENCHA_ENABLE_HOT_RELOAD` | OFF     | glslang for live GLSL reload. Never in release. |
+| `SENCHA_ENABLE_HOT_RELOAD` | OFF     | glslang for live GLSL reload. Never in release. A game module fits an engine built either way. |
+| `SENCHA_ENABLE_RENDER_PROFILING` | ON | The renderer's GPU timers, captures and debug views ([instrumentation.md](renderer/instrumentation.md)). A game module fits an engine built either way. |
+| `SENCHA_SEPARATE_SYMBOLS`  | OFF (ON in `shipping`) | Debug information in a file beside each binary that ships. See [A shipping build](#a-shipping-build). |
+| `SENCHA_BUILD_ID`          | empty   | The id every program of this build states. See [Build ids](#build-ids). |
 | `SENCHA_ENABLE_TSAN`       | OFF     | ThreadSanitizer (GCC/Clang). |
 | `SENCHA_WARNINGS_AS_ERRORS` | OFF (ON in `dev`) | Compiler warnings fail the build. See [Warnings](#warnings). |
 | `SENCHA_COMPONENT_CODEGEN_EXECUTABLE` | empty | A prebuilt `sencha-component-codegen` to run instead of building the tool. See [The component generator on MSVC](#the-component-generator-on-msvc). |
 
 Override any of them on a classic configure with `-DSENCHA_ENABLE_FOO=ON/OFF`.
+
+## A shipping build
+
+A shipped game is a small program of its own, its module, the shared engine and SDL, in one
+folder with its packages:
+
+```
+loss-function          the program a player starts
+game.so                the game module
+libsencha_engine.so
+libSDL3.so.0
+engine.spak            the engine's content
+shared.spak client.spak
+launch.json            what the program runs
+```
+
+[launch.md](gameplay/launch.md) has the program and `launch.json`. Nothing in the folder is
+found through an environment variable or a wrapper script: on Linux each file looks for what
+it needs beside itself (`$ORIGIN`), and Windows looks there first.
+
+```sh
+cmake --preset shipping -DSENCHA_ENGINE_CONTENT_PACKAGE=$PWD/build/share/sencha/engine.spak
+cmake --build --preset shipping --parallel
+cmake --install build-shipping --component fps_game_program --prefix /tmp/game
+```
+
+The install component has the name of the `sencha_game_executable` target and holds the
+program, the module, the engine and SDL. On Windows it also holds the other libraries the engine
+needs, such as FreeType; on Linux those are the system's. The packages come from a build with
+the cook ([pipeline.md](assets/pipeline.md), "The sencha tool"). The
+`ShippedGame.*` tests put each template together this way and start it from another folder.
+
+**Symbols.** Binaries carry none. Each has its debug information in a file of its own,
+`<binary>.debug` or a `.pdb`, which the component `<target>-symbols` installs. Keep that file for
+every build given to anybody: no later build's fits. gdb finds a `.debug` file beside its
+binary.
+
+### Build ids
+
+A build id says which build a program is from. The program states it in the first line of its
+log and in render captures, and `sencha package --build <id>` puts one in a package, which the
+log states as it mounts it. Nothing compares them while the game runs.
+
+It is the commit the program's own sources are at, with `-dirty` after it when tracked files
+differ, or `SENCHA_BUILD_ID` when that is given. It is empty outside a git repository. It is
+found again at each build and compiled into the game's program and `app` alone, so a commit
+does not rebuild the engine. The engine states an id only when its own build was given
+`SENCHA_BUILD_ID`, which a build that makes an SDK should be. Its version is always there.
 
 ## The component generator on MSVC
 
@@ -133,6 +185,7 @@ which embeds a manifest that makes UTF-8 the program's code page. It covers the
 environment, the command line and file paths, and needs Windows 10 version 1903 or
 later. A game module takes the code page of the program that loads it. A new
 program calls the function and joins the `programs_read_text_as_utf8` test.
+`sencha_game_executable` calls it for a game's own program.
 
 ## Warnings
 
@@ -211,8 +264,8 @@ folder:
 | `share/sencha/editor/{themes,meshes,branding}/` | what the editor reads as files |
 
 Nothing cooked is in the repository. Editing a file under `engine/assets` or `editor/ui` and
-building brings the package up to date. The engine looks in `share/sencha` beside the folder its
-library is in, so `CMAKE_INSTALL_LIBDIR` has to be directly under the prefix; configuring with
+building brings the package up to date. The engine looks for `engine.spak` beside its library,
+where a shipped game has it, and then in `share/sencha` beside the folder its library is in, so `CMAKE_INSTALL_LIBDIR` has to be directly under the prefix; configuring with
 another says so.
 
 **To see an edit at once**, point the program at the source folder, which it then watches:
@@ -346,8 +399,8 @@ scripts/package_bundle.sh --content ~/MyProject --map levels/EntranceHall --out 
 ```
 
 Writes two self-contained directories — a dedicated server and a client that
-joins one — carrying the host binary, the game module, cooked content, and the
-non-system shared libraries a clean machine will not have. Both ends must be
+joins one — carrying the game's program, its module, cooked content, the engine
+and SDL. `--program` names the game's `sencha_game_executable` target. Both ends must be
 built from the same source: a mismatch is refused at the handshake.
 
 ### From the editor
