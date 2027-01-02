@@ -3749,17 +3749,6 @@ described in `docs/navigation/runtime.md`, "Agents".
   field of view. Then add a pass that draws the shown entity after the world's depth is cleared, with its own field
   of view.
 
-## A client's own player on moving ground
-
-- **What:** a correction puts a client's pawn where the host had it and re-runs its unanswered ticks over ground that stands still
-  where the client shows it, some ticks behind the host. The pawn is then off its place by that delay times the speed: afloat or
-  sunk on a lift, and along the way on a tram, past the edge of a small or fast one.
-  Each replayed tick needs the ground where this client had it on that tick, and the restored pawn needs its place on the ground
-  as the host had it.
-- **Where:** `engine/src/prediction/PawnStateReplay.cpp`, with a history kept as `HeldMotionHistory` keeps what holds a pawn.
-- **Trigger:** now. It is ticket 4b of `docs/plans/splines.md`, a PR of its own as it changes prediction and physics.
-- **Consumer:** `SplineFollower`, and crates and motor lifts a client follows.
-
 ## A main loop that yields to a browser
 
 - **What:** `RunGameHost` runs a game until it ends and then returns. A browser calls a page once for each

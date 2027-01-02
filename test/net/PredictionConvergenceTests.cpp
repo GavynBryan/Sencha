@@ -2,6 +2,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <utility>
 #include <vector>
 
 //=============================================================================
@@ -235,4 +239,93 @@ TEST(PredictionConvergence, PredictionOffStillConverges)
     EXPECT_LT(rig.Disagreement(), 1e-3f)
         << "input-delay mode settled " << rig.Disagreement()
         << " metres apart, so the restore is not actually reaching the mover";
+}
+
+namespace
+{
+// Both stand still while the pawn lands on them, and then set off gently.
+Transform3f LiftAt(double seconds)
+{
+    seconds = std::max(seconds - 2.0, 0.0);
+    const float rise = 3.0f * static_cast<float>(1.0 - std::cos(seconds * 0.8));
+    return Transform3f{ Vec3d(0.0f, rise, 0.0f), Quatf::Identity(), Vec3d::One() };
+}
+
+Transform3f TramAt(double seconds)
+{
+    seconds = std::max(seconds - 2.0, 0.0);
+    return Transform3f{ Vec3d(0.0f, 0.0f, static_cast<float>(-0.6 * (seconds - 1.0 + std::exp(-seconds)))), Quatf::Identity(),
+                        Vec3d::One() };
+}
+
+Transform3f TurningTramAt(double seconds)
+{
+    Transform3f pose = TramAt(seconds);
+    pose.Rotation = Quatf::FromAxisAngle(Vec3d::Up(), static_cast<float>(std::max(seconds - 2.0, 0.0)));
+    return pose;
+}
+
+struct RideResult
+{
+    float WorstCorrection = 0.0f;
+    float Apart = 0.0f; // between where on the ground each machine has the rider at the end, once it stands still
+};
+
+Vec3d PlaceOnGround(const SimWorld& machine, EntityId pawn, EntityId ground)
+{
+    const Quatf turned = machine.Entities.TryGet<LocalTransform>(ground)->Value.Rotation;
+    return turned.Conjugate().RotateVector(machine.PositionOf(pawn) - machine.PositionOf(ground));
+}
+
+RideResult Ride(const std::function<Transform3f(double)>& path, bool keepsGround, bool stands)
+{
+    ConvergenceRig rig(NetImpairment{ .LatencySteps = 4 }, [](PhysicsWorld&) {});
+    rig.GroundPath = path;
+    rig.KeepsGround = keepsGround;
+    EXPECT_TRUE(rig.Join(600));
+    for (int step = 0; step < 180; ++step)
+        rig.Advance(ScriptTick{});
+    EXPECT_TRUE(rig.ClientGround.IsValid());
+    RideResult ride;
+    for (int step = 0; step < 480; ++step)
+    {
+        const int beat = step % 120;
+        const bool moves = !stands && step < 360;
+        const float walk = !moves || beat >= 30 ? 0.0f : (step / 120 % 2 == 0 ? 0.3f : -0.3f);
+        rig.Advance({ .Forward = walk, .Jump = moves && beat == 60 });
+        ride.WorstCorrection = std::max(ride.WorstCorrection, rig.Prediction.LastResetMeters());
+    }
+    const Vec3d onHost = PlaceOnGround(rig.Authority, rig.AuthorityPawn, rig.AuthorityGround);
+    EXPECT_GT(onHost.Y, 1.0f) << "it fell off on the host";
+    ride.Apart = (PlaceOnGround(rig.Mirror, rig.ClientPawn, rig.ClientGround) - onHost).Magnitude();
+    EXPECT_EQ(rig.Prediction.Snaps(), 0u);
+    return ride;
+}
+} // namespace
+
+TEST(PredictionConvergence, AClientStandsWhereTheHostHasItOnMovingGround)
+{
+    for (const auto& path : { &LiftAt, &TurningTramAt })
+    {
+        SCOPED_TRACE(path == &LiftAt ? "lift" : "turning tram");
+        const RideResult ride = Ride(path, true, true);
+        EXPECT_LT(ride.WorstCorrection, 0.005f);
+        EXPECT_LT(ride.Apart, 0.02f);
+        const RideResult without = Ride(path, false, true);
+        EXPECT_GT(std::max(without.WorstCorrection, without.Apart), 0.03f) << "without where the ground was it is well off";
+    }
+}
+
+// A jump takes the ground's speed with it, and the lift a client sees is at another point of its way than the host's.
+TEST(PredictionConvergence, AClientThatWalksAndJumpsOnMovingGroundLandsWhereTheHostHasIt)
+{
+    for (const auto& path : { &LiftAt, &TramAt })
+    {
+        SCOPED_TRACE(path == &LiftAt ? "lift" : "tram");
+        const RideResult ride = Ride(path, true, false);
+        EXPECT_LT(ride.WorstCorrection, 0.1f);
+        EXPECT_LT(ride.Apart, 0.02f);
+        const RideResult without = Ride(path, false, false);
+        EXPECT_GT(std::max(without.WorstCorrection, without.Apart), 0.03f) << "without where the ground was it is well off";
+    }
 }

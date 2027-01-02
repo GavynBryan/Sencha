@@ -29,12 +29,19 @@
 #include <net/ReplicationRuntime.h>
 #include <net/SimulatedTransport.h>
 #include <physics/CharacterMoverPool.h>
+#include <net/ReplicationInterpolation.h>
 #include <physics/PhysicsWorld.h>
+#include <physics/RigidBodyBinding.h>
 #include <physics/components/CharacterController.h>
+#include <physics/components/Collider.h>
+#include <physics/components/RigidBody.h>
+#include <prediction/GroundHistory.h>
 #include <prediction/PawnStateReplay.h>
 #include <world/ComponentRegistrar.h>
 #include <world/RuntimeComponentSchema.h>
 #include <world/transform/TransformComponents.h>
+#include <world/transform/TransformHistory.h>
+#include <world/transform/TransformPropagation.h>
 
 #include <cmath>
 #include <cstdint>
@@ -158,6 +165,7 @@ struct SimWorld
 
     World Entities;
     CharacterMoverPool Movers{ Physics };
+    RigidBodyBinding Bodies{ Physics };
     MovementTuningResolutionSystem Tuning{ DataAssets };
 
     LocomotionSystem Locomotion;
@@ -206,6 +214,23 @@ struct SimWorld
             .Mode = Entities.GetResource<LocomotionModeRegistry>().FreeMode(),
         });
         Movers.Reconcile(Entities, ActivePartitions());
+    }
+
+    // Ground that moves: a slab its level has, put where it is said to be each tick.
+    void AddGround(EntityId ground)
+    {
+        if (!Entities.HasComponent<WorldTransform>(ground)) // what a snapshot spawns has one
+            Entities.AddComponent<WorldTransform>(ground, WorldTransform{ Entities.TryGet<LocalTransform>(ground)->Value });
+        Entities.AddComponent<Collider>(ground, Collider{ .Shape = CollisionShape::MakeBox(Vec3d(3.0f, 0.25f, 3.0f)) });
+        Entities.AddComponent<RigidBody>(ground, RigidBody{ .Motion = BodyMotion::Kinematic });
+    }
+
+    void TickBodies()
+    {
+        PropagateTransforms(Entities, ActivePartitions(), TransformPropagationDomain::Simulation);
+        Bodies.SyncToPhysics(Entities, ActivePartitions(), kDt);
+        Physics.Step(kDt);
+        CaptureWorldTransformHistory(Entities, ActivePartitions(), false);
     }
 
     // The movement chain in schedule order.
@@ -274,6 +299,14 @@ struct ConvergenceRig
     // the engine-default path the other tests run on.
     bool AuthoredTuning = false;
 
+    // Where the authority has the moving ground, by seconds since the pawn joined. None has no such ground.
+    std::function<Transform3f(double)> GroundPath;
+    EntityId AuthorityGround;
+    EntityId ClientGround;
+    ReplicationInterpolation Interpolation;
+    GroundHistory Ground;
+    bool KeepsGround = true; // whether replays are given where the ground was
+
     // How a machine falls short: frames of several ticks, a clock that is a
     // little fast or slow, and frames that do not come at all.
     int StepsPerClientFrame = 1;
@@ -300,6 +333,14 @@ struct ConvergenceRig
             return false;
 
         // The authority gives the new player a pawn, the way admission does.
+        if (GroundPath)
+        {
+            AuthorityGround = Authority.Entities.CreateEntity();
+            Authority.Entities.AddComponent<NetReplicated>(AuthorityGround);
+            Authority.Entities.AddComponent<LocalTransform>(AuthorityGround, LocalTransform{ GroundPath(0.0) });
+            Authority.AddGround(AuthorityGround);
+            GroundSince = AuthorityTick;
+        }
         AuthorityPawn = Authority.Entities.CreateEntity();
         Authority.Entities.AddComponent<NetReplicated>(AuthorityPawn);
         Authority.Entities.AddComponent<LocalTransform>(
@@ -349,6 +390,7 @@ struct ConvergenceRig
 private:
     int Steps = 0;
     double TicksOwed = 0.0;
+    std::uint64_t GroundSince = 0;
     // Until a tick takes it, as the frame keeps an edge.
     bool HasJumpPress = false;
 
@@ -369,6 +411,12 @@ private:
             const LookOrientation* look = Authority.Entities.TryGet<LookOrientation>(AuthorityPawn);
             *Authority.Entities.TryGet<MovementIntent>(AuthorityPawn) =
                 DeriveIntentFromActions(sources.TickFor(AuthorityPawn), look == nullptr ? 0.0f : look->Yaw);
+        }
+        if (AuthorityGround.IsValid())
+        {
+            Authority.Entities.TryGet<LocalTransform>(AuthorityGround)->Value =
+                GroundPath(static_cast<double>(AuthorityTick - GroundSince) * kTickSeconds);
+            Authority.TickBodies();
         }
         Authority.TickMovement();
 
@@ -402,7 +450,8 @@ private:
     void ApplySnapshot(const std::vector<std::byte>& payload)
     {
         const SnapshotApplyResult applied = ClientReplication.Apply(
-            payload, Mirror.Entities, Mirror.Schema, Mirror.Layout, nullptr, &Prediction, nullptr);
+            payload, Mirror.Entities, Mirror.Schema, Mirror.Layout, nullptr, &Prediction,
+            GroundPath ? &Interpolation : nullptr);
         if (!applied.Ok())
             return;
         if (Clock.HasJoined())
@@ -419,6 +468,8 @@ private:
         replay.Schema = &Mirror.Schema;
         replay.Prediction = &Prediction;
         replay.Movers = &Mirror.Movers;
+        if (GroundPath && KeepsGround)
+            replay.Ground = { .Physics = &Mirror.Physics, .History = &Ground, .AuthorityPoses = &Interpolation };
         replay.AckTick = applied.CommandAck;
         replay.FixedDeltaSeconds = kDt;
         replay.Replay = ReplayEnabled;
@@ -435,9 +486,16 @@ private:
             Mirror.Entities.TryGet<LookOrientation>(ClientPawn)->Yaw = input.Yaw;
             *Mirror.Entities.TryGet<MovementIntent>(ClientPawn) = DeriveIntent(input);
         }
+        if (ClientGround.IsValid())
+        {
+            ShowGround();
+            Mirror.TickBodies();
+        }
         Mirror.TickMovement();
         if (!ClientPawn.IsValid() || !Clock.HasJoined())
             return;
+        if (GroundPath)
+            Ground.Record(Mirror.Entities, Mirror.Physics, ClientPawn, Clock.CommandTickAt(ClientTick));
 
         PawnCommandTick record;
         record.Tick = Clock.CommandTickAt(ClientTick);
@@ -453,12 +511,27 @@ private:
         Prediction.Commands().Push(record);
     }
 
+    void ShowGround()
+    {
+        if (!Clock.HasJoined())
+            return;
+        if (const auto shown = Interpolation.Present(ClientGround, Interpolation.PresentedAuthorityTick(Clock, ClientTick)))
+            *Mirror.Entities.TryGet<LocalTransform>(ClientGround) = shown->Pose;
+    }
+
     void AdoptPawn()
     {
         if (ClientPawn.IsValid())
             return;
         for (const auto& [netId, entity] : ClientReplication.ClientEntities().All())
         {
+            if (!Mirror.Entities.HasComponent<KinematicState>(entity))
+            {
+                if (!ClientGround.IsValid())
+                    Mirror.AddGround(entity);
+                ClientGround = entity;
+                continue;
+            }
             ClientPawn = entity;
             Mirror.AddBody(ClientPawn);
             // What the spawn recipe does in a real game: the receiving

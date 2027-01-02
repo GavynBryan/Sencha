@@ -5272,3 +5272,12 @@ goal, kept in the component `LimbGoals`; `PosedLimbs` keeps how far each limb ha
 (`zone/LinkedAppearance.h`) where a place is seen through one opening. `ForEachIndex` can also tell which worker runs an index.
 
 Protocol 33: `LimbGoals` is sent. It is not saved. No scene or cooked format changes.
+
+## v312
+
+**A client's own player rides what the host moves.** `PawnReplayRequest` takes `Ground` (`ReplayedGround`), which the engine fills
+from its new `GroundHistorySystem` (`prediction/GroundHistorySystem.h`). `PhysicsWorld` has `GetBodyMotion` and `StandBodyAt`, and
+`CharacterMoverPool` and `CharacterMover` have `FindContacts`. `PhysicsQueryFilter` takes
+`IncludeStatic`. See [movement.md](../gameplay/movement.md#moving-ground-on-a-predicting-client).
+
+No save, wire, scene or cooked form changes.

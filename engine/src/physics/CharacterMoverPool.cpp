@@ -556,6 +556,16 @@ bool CharacterMoverPool::RestorePosition(World& world, EntityId entity,
     return true;
 }
 
+void CharacterMoverPool::FindContacts(const World& world, EntityId entity)
+{
+    const std::optional<uint32_t> slot = Ready(world) && S ? S->SlotOf(world, entity) : std::nullopt;
+    const KinematicState* motion = world.TryGet<KinematicState>(entity);
+    const SupportState* support = world.TryGet<SupportState>(entity);
+    if (slot && motion != nullptr && support != nullptr)
+        S->Slots[*slot].Mover->FindContacts(motion->Velocity, support->Kind == SupportKind::Stable,
+                                            StaticCollisionOf(world, entity, Vec3d::Zero()));
+}
+
 StaticCollisionSource CharacterMoverPool::StaticCollisionOf(const World& world, EntityId entity, const Vec3d& travel)
 {
     const std::optional<uint32_t> slot = Ready(world) && S ? S->SlotOf(world, entity) : std::nullopt;
