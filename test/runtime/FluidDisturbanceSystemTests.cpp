@@ -1,6 +1,8 @@
 // What moving things do to a fluid's surface as it is presented: what makes a ring, and what throws a
 // splash up.
 
+#include "../physics/LimbedBody.h"
+
 #include <gtest/gtest.h>
 
 #include <abilities/CuePresentationData.h>
@@ -28,6 +30,7 @@
 #include <world/transform/TransformComponents.h>
 #include <world/transform/TransformHistory.h>
 
+#include <array>
 #include <memory>
 #include <optional>
 #include <span>
@@ -275,4 +278,22 @@ TEST(FluidDisturbanceSystem, ABodyThatAuthorsNoMassWeighsWhatTheSimulationGivesI
     };
     const auto [unauthored, simulated] = strengthOf(0.0f);
     EXPECT_FLOAT_EQ(unauthored, strengthOf(simulated).first);
+}
+
+TEST(FluidDisturbanceSystem, AGroupWeighsWhatAllOfItDoes)
+{
+    const auto strengthOf = [](float authored, float ofLimb) {
+        Pools pools;
+        const EntityId crate = pools.Drawn(Vec3d(2.0f, 1.0f, 0.0f));
+        pools.Entities.AddComponent(crate, Collider{ .Shape = CollisionShape::MakeBox(Vec3d(0.1f, 0.5f, 0.1f)) });
+        pools.Entities.AddComponent(crate, RigidBody{ .Mass = authored });
+        pools.Bodies.SyncToPhysics(pools.Entities, pools.Partitions, kDt);
+        const std::array limbs{ Limb{ .At = Vec3d(0.3f, 0.0f, 0.0f), .Mass = ofLimb } };
+        if (ofLimb > 0.0f)
+            (void)GiveLimbs(pools.Physics, pools.Entities.TryGet<PhysicsBodyLink>(crate)->Body, limbs);
+        pools.MoveTo(crate, Vec3d(2.0f, 0.4f, 0.0f));
+        return pools.Impulses()[0].Strength;
+    };
+    EXPECT_FLOAT_EQ(strengthOf(4.0f, 2.0f), strengthOf(6.0f, 0.0f));
+    EXPECT_GT(strengthOf(0.0f, 20.0f), strengthOf(0.0f, 0.0f)) << "and where the simulation weighs its leader";
 }

@@ -53,8 +53,9 @@ namespace
             world.TryGet<PhysicsJoint>(joint)->Broken = true;
     }
 
-    // A live body's pose and velocities are pulled from the backend each step.
-    void MirrorBody(void* context, World& world, EntityId entity, const RelocationFrame&)
+    // A live body's pose and velocities are pulled from the backend each step. What has no awake RigidBody to turn
+    // is turned where it is.
+    void MirrorBody(void* context, World& world, EntityId entity, const RelocationFrame& frame)
     {
         PhysicsWorld& simulation = *static_cast<PhysicsWorld*>(context);
         const World& reader = world;
@@ -63,14 +64,12 @@ namespace
             || reader.TryGet<LocalTransform>(entity) != nullptr;
         if (link == nullptr || !link->Body.IsValid() || !isPlaced)
             return;
-        const BodyTransform pose = ReadPose(reader, entity);
-        simulation.TeleportBody(link->Body, pose.Position, pose.Rotation);
-        const RigidBody* body = world.IsRegistered<RigidBody>() ? reader.TryGet<RigidBody>(entity) : nullptr;
-        if (body != nullptr && MotionHere(reader, entity, *body) == BodyMotion::Dynamic && !body->Asleep)
-        {
-            simulation.SetLinearVelocity(link->Body, body->LinearVelocity);
-            simulation.SetAngularVelocity(link->Body, body->AngularVelocity);
-        }
+        const RigidBody* body = reader.TryGetIfRegistered<RigidBody>(entity);
+        const bool isTurned = body != nullptr && !body->Asleep;
+        simulation.TeleportGroup(
+            link->Body, ReadPose(reader, entity),
+            isTurned ? body->LinearVelocity : frame.MapVector(simulation.GetLinearVelocity(link->Body)),
+            isTurned ? body->AngularVelocity : frame.MapVector(simulation.GetAngularVelocity(link->Body)));
     }
 
     void MirrorMover(void* context, World& world, EntityId entity, const RelocationFrame&)

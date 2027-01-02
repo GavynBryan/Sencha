@@ -64,6 +64,21 @@ void FluidBuoyancy::WakeWhereFluidChanged()
     }
 }
 
+// The sensors say which entity is in, and one of a group may be beside the volume and below its surface.
+void FluidBuoyancy::AddThoseIn(const World& world, const Fluid& fluid, EntityId entity)
+{
+    const PhysicsBodyLink* link = world.TryGet<PhysicsBodyLink>(entity);
+    const PhysicsBodyLink* sensor = world.TryGet<PhysicsBodyLink>(fluid.Volume);
+    if (link == nullptr || sensor == nullptr)
+        return;
+    const BodyGroup group = Simulation->GroupOfBody(link->Body);
+    const RigidBody* authored = world.TryGet<RigidBody>(entity);
+    const float buoyancy = authored != nullptr ? authored->Buoyancy : group.Buoyancy;
+    for (const PhysicsBodyId body : group.Bodies())
+        if (group.Others.empty() || Simulation->AreWithin(body, sensor->Body, 0.0f))
+            Bodies.push_back({ .Body = body, .Buoyancy = buoyancy, .Acting = &fluid });
+}
+
 void FluidBuoyancy::FindBodies(const World& world)
 {
     Bodies.clear();
@@ -72,12 +87,7 @@ void FluidBuoyancy::FindBodies(const World& world)
         return;
     for (const Fluid& fluid : Fluids)
         for (const SensorPair& pair : std::ranges::equal_range(overlaps->Pairs(), fluid.Volume, {}, &SensorPair::Sensor))
-        {
-            const RigidBody* body = world.TryGet<RigidBody>(pair.Activator);
-            const PhysicsBodyLink* link = world.TryGet<PhysicsBodyLink>(pair.Activator);
-            if (body != nullptr && link != nullptr)
-                Bodies.push_back({ .Body = link->Body, .Buoyancy = body->Buoyancy, .Acting = &fluid });
-        }
+            AddThoseIn(world, fluid, pair.Activator);
 
     // One volume acts on a body in several, as one answers QueryFluidAt: each in turn would lift it again.
     std::ranges::sort(Bodies, [](const BodyInFluid& a, const BodyInFluid& b) {

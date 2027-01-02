@@ -13,6 +13,7 @@
 #include <math/Vec.h>
 #include <math/geometry/3d/Aabb3d.h>
 #include <math/geometry/3d/Plane.h>
+#include <physics/BodyGroup.h>
 #include <physics/BodyParts.h>
 #include <physics/CollisionShape.h>
 #include <physics/PhysicsConstraintTypes.h>
@@ -122,7 +123,10 @@ struct BodyMassProperties
 struct PhysicsCapacityFailures
 {
     uint64_t BodiesRefused = 0;
+    uint64_t GroupsRefused = 0; // BodyGroup::MaxBodies
     uint64_t OverflowedSteps = 0;
+
+    friend bool operator==(const PhysicsCapacityFailures&, const PhysicsCapacityFailures&) = default;
 };
 
 class PhysicsWorld
@@ -156,6 +160,10 @@ public:
     // stops, the sensor sweep origin resets, and a driven pose that it follows
     // starts its next step with none of the push it had where the body was.
     void TeleportBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation);
+    // The same for a body and, if it leads a group, for the others with it: they keep their places and how they move
+    // as seen from the leader. Only a dynamic leader takes the velocities.
+    void TeleportGroup(PhysicsBodyId leader, const BodyTransform& pose, const Vec3d& linearVelocity,
+                       const Vec3d& angularVelocity);
     // A kinematic body reaches the pose at the end of the next step of `dt`
     // seconds, at the velocity that covers it. Any other body is set there.
     void MoveKinematicBody(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation, float dt);
@@ -168,6 +176,15 @@ public:
     // body's space and in the order it was made from; a scale scales the part.
     void PlaceBodyOfParts(PhysicsBodyId id, const Vec3d& position, const Quatf& rotation,
                           std::span<const Transform3f> places);
+
+    // From here on the bodies go as one, until the leader is removed. They are live, dynamic, of one UserData and in
+    // no group, which is asserted. False for one of more than BodyGroup::MaxBodies, whose bodies each stay on their own.
+    bool GroupBodies(const BodyGroup& group);
+    // The group the body is in, and of one that is in none, itself alone.
+    [[nodiscard]] BodyGroup GroupOfBody(PhysicsBodyId id) const;
+    // The groups made, without those of one body that nobody made, in the same order on every machine and run.
+    [[nodiscard]] std::size_t BodyGroupCount() const;
+    [[nodiscard]] BodyGroup BodyGroupAt(std::size_t index) const;
 
     [[nodiscard]] Vec3d GetLinearVelocity(PhysicsBodyId id) const;
     void SetLinearVelocity(PhysicsBodyId id, const Vec3d& velocity);
@@ -292,8 +309,9 @@ public:
     // Removing a body removes the constraints it is in.
     void RemoveConstraint(PhysicsConstraintId id);
     [[nodiscard]] bool IsConstraintValid(PhysicsConstraintId id) const;
-    // Whether a joint or a driven pose holds the body where it is in the world. A chassis is not held by its own
-    // wheels, nor a follower by a driven pose whose target follows it through links.
+    // Whether a joint or a driven pose holds the body, or another of its group, where it is in the world. A joint
+    // between two of the group does not, nor a chassis's own wheels, nor a driven pose whose target follows it
+    // through links.
     [[nodiscard]] bool IsHeld(PhysicsBodyId id) const;
 
     // Joints. Making or removing one wakes both bodies, which still collide unless the pair

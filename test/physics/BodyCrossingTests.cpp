@@ -1,7 +1,7 @@
 // Dynamic bodies through a link (docs/zone/links.md, "Bodies").
 
 #include "../support/TurnedUps.h"
-#include "LinkedRooms.h"
+#include "LinkedRoomsCrates.h"
 
 #include <gtest/gtest.h>
 
@@ -15,63 +15,6 @@ namespace
 using namespace LinkCrossingTest;
 using far_places::Facing;
 using far_places::Facings;
-
-constexpr Vec3d kCrateHalf(0.2f, 0.2f, 0.2f);
-constexpr float kNear[] = { 0.0f, 4000.0f };
-
-const Facing& FacingNamed(std::string_view name)
-{
-    return *std::ranges::find_if(Facings(), [&](const Facing& facing) { return facing.Name == name; });
-}
-
-struct Crates : LinkedRooms
-{
-    explicit Crates(const Facing& facing, const Vec3d& place = Vec3d::Zero(),
-                    std::uint32_t directions = DockDirectionBoth, LinkGravity gravity = LinkGravity::Preserved)
-        : LinkedRooms(facing, place, far_places::HallDoorBeside(place), directions, gravity)
-    {
-    }
-
-    // At `local` in the room's own axes, moving at `velocity` in them.
-    EntityId Crate(const Vec3d& local, const Vec3d& velocity, float gravityScale = 0.0f,
-                   const Vec3d& half = kCrateHalf)
-    {
-        RigidBody body;
-        body.Motion = BodyMotion::Dynamic;
-        body.Mass = 10.0f;
-        body.GravityScale = gravityScale;
-        body.LinearDamping = 0.0f;
-        body.AngularDamping = 0.0f;
-        body.LinearVelocity = Faces.RoomRotation.RotateVector(velocity);
-        return Body(CollisionShape::MakeBox(half), { InTheRoom(local), Faces.RoomRotation, Vec3d::One() }, body, kRoom);
-    }
-
-    void Step(int ticks)
-    {
-        for (int tick = 0; tick < ticks; ++tick)
-            StepBodies();
-    }
-
-    // Under each door, to who stands in front of it as it hangs on a wall.
-    void AddFloors()
-    {
-        const Vec3d centre(0.0f, -1.25f, -2.0f);
-        const Vec3d floorHalf(3.0f, 0.25f, 2.0f);
-        AddSolidBox(InTheRoom(centre), floorHalf, Faces.RoomRotation);
-        AddSolidBox(InTheHall(centre), floorHalf, Faces.HallRotation);
-    }
-
-    // From the hall's door in its own axes.
-    Vec3d SeenFromTheHallDoor(const Vec3d& place) const
-    {
-        return Faces.HallRotation.Conjugate().RotateVector(place - HallDoor);
-    }
-    GravityFrame FrameOfBody(EntityId crate) { return GravityFrameOf(Runtime.Entities(), crate); }
-    Vec3d UpOfBody(EntityId crate) { return Physics.GetUp(BodyOf(crate)); }
-
-    float InFrontOfTheRoomDoor(EntityId crate) { return ApertureSignedDistance(Door().FrameA, Centre(crate)); }
-    float InFrontOfTheHallDoor(EntityId crate) { return ApertureSignedDistance(Door().FrameB, Centre(crate)); }
-};
 } // namespace
 
 // Without gravity it goes on as if the two rooms were one, whatever the link turns.

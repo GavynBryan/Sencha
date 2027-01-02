@@ -79,6 +79,7 @@ private:
     void MakeBody(const World& world, EntityId entity);
     void WakeBodiesOverlappingNewSolids();
     void MatchBody(World& world, BodyRecord& record);
+    void TurnGroupsToTheirUp(const World& world);
     void MakeAgain(World& world, BodyRecord& record, BodyMotion before);
     template <typename Leaves>
     void ReleaseWhere(World& world, const Leaves& leaves);

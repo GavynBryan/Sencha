@@ -1,6 +1,7 @@
 // What looking after the bodies near a link, and what they touch through it, adds to a physics step.
 
 #include "../support/BenchRecorder.h"
+#include "LimbedBody.h"
 #include "LinkedRooms.h"
 
 #include <gtest/gtest.h>
@@ -20,11 +21,26 @@ struct Cost
     std::vector<double> AtApertures;
 };
 
-// `crates` in rows before the room's door, close enough to be given its opening. Nothing touches.
-Cost CostOf(int crates, bool turning, int reps)
+constexpr int kLimbs = 17; // and the one they are on: about a ragdoll
+
+// Stacked behind the crate and clear of each other.
+std::vector<Limb> LimbsOfACrate()
 {
-    constexpr int kAcross = 5;
-    constexpr float kApart = 0.5f;
+    std::vector<Limb> limbs;
+    for (int limb = 1; limb <= kLimbs; ++limb)
+        limbs.push_back({ .At = Vec3d(static_cast<float>(limb % 3), static_cast<float>(limb / 3 % 3),
+                                      -static_cast<float>(limb / 9)) * 0.16f,
+                          .Half = Vec3d(0.05f, 0.05f, 0.05f) });
+    return limbs;
+}
+
+// `crates` in rows before the room's door, close enough to be given its opening. Nothing touches.
+Cost CostOf(int crates, bool turning, int reps, bool limbed = false)
+{
+    const bool isCrowd = crates > 25;
+    const int across = isCrowd ? 20 : 5;
+    const float apart = isCrowd ? 0.25f : 0.5f;
+    std::vector<EntityId> made;
     LinkedRooms rooms(far_places::Facings().front(), Vec3d::Zero(), far_places::HallDoorBeside(Vec3d::Zero()));
     for (int crate = 0; crate < crates; ++crate)
     {
@@ -33,12 +49,18 @@ Cost CostOf(int crates, bool turning, int reps)
         body.GravityScale = 0.0f;
         body.AngularDamping = 0.0f;
         body.AngularVelocity = turning ? Vec3d(0.0f, 1.0f, 0.0f) : Vec3d::Zero();
-        const Vec3d at(static_cast<float>(crate % kAcross - kAcross / 2) * kApart,
-                       static_cast<float>(crate / kAcross - 2) * kApart, -0.4f);
-        (void)rooms.Body(CollisionShape::MakeBox(Vec3d(0.1f, 0.1f, 0.1f)),
-                         { rooms.InTheRoom(at), rooms.Faces.RoomRotation, Vec3d::One() }, body, kRoom);
+        const Vec3d at(static_cast<float>(crate % across - across / 2) * apart,
+                       static_cast<float>(crate / across - 2) * apart, -0.4f);
+        made.push_back(rooms.Body(CollisionShape::MakeBox(Vec3d(0.1f, 0.1f, 0.1f)),
+                                  { rooms.InTheRoom(at), rooms.Faces.RoomRotation, Vec3d::One() }, body, kRoom));
     }
     World& world = rooms.Runtime.Entities();
+    if (limbed)
+    {
+        rooms.Bodies.SyncBodies(world, rooms.Partitions);
+        for (const EntityId crate : made)
+            (void)GiveLimbs(rooms.Physics, rooms.BodyOf(crate), LimbsOfACrate());
+    }
     Cost cost;
     constexpr int kSettle = 120;
     for (int tick = 0; tick < kSettle + reps; ++tick)
@@ -135,7 +157,7 @@ TEST(BodyCrossingBench, Generate)
         GTEST_SKIP() << "Set SENCHA_BODY_CROSSING_BENCH_OUT to record what bodies near a link cost a step";
     const int reps = Bench::RepsFromEnvironment("SENCHA_BODY_CROSSING_BENCH_REPS", 3000);
     Bench::Recorder recorder;
-    for (const int crates : { 0, 1, 20 })
+    for (const int crates : { 0, 1, 20, 200 })
         for (const bool turning : { false, true })
         {
             Cost cost = CostOf(crates, turning, reps);
@@ -144,6 +166,13 @@ TEST(BodyCrossingBench, Generate)
             recorder.Record(name + ".at_apertures_median", "ms", Bench::Median(cost.AtApertures));
             recorder.Record(name + ".at_apertures_p95", "ms", Bench::Percentile(cost.AtApertures, 0.95));
         }
+    for (const int groups : { 1, 20 })
+    {
+        Cost cost = CostOf(groups, false, reps, true);
+        const std::string name = std::format("groups_at_links.{}_of_{}", groups, kLimbs + 1);
+        recorder.Record(name + ".step_median", "ms", Bench::Median(cost.Step));
+        recorder.Record(name + ".at_apertures_median", "ms", Bench::Median(cost.AtApertures));
+    }
     for (const int pairs : { 0, 1, 20 })
         for (const bool touching : { false, true })
         {

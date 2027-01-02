@@ -1,6 +1,6 @@
 # Bodies: hits that follow the pose, ragdolls, and feet that find the floor
 
-Date: 2026-12-23. Status: approved 2026-12-23, with B11 and B12 added that day. B1 to B6 are built; nothing after them is.
+Date: 2026-12-23. Status: approved 2026-12-23, with B11 and B12 added that day. B1 to B7 are built, and the engine half of B10; nothing else is.
 Scope: how a character's body is described, what reads that description, and how it is edited.
 Code read at `b22028b87` (ABI 221); Loss Function at `38d2897`. Numbers marked *est.* are not measured.
 A second reviewer read it against the code, then its author did; what changed is at the end.
@@ -183,7 +183,9 @@ change. The entity follows the main part's position.
 - Before the bodies are made, their weights and inertia go through Jolt's steadying function
   (`RagdollSettings::Stabilize`), behind one call on `PhysicsWorld`. Bodies and joints stay ours.
 - Water lifts one body per entity, and only an entity with a `RigidBody`. A ragdoll has many bodies and
-  no `RigidBody`, so it would drop to the bottom as if through air. B7 has water follow bodies as portals do.
+  no `RigidBody`, so it would drop to the bottom as if through air. B7 has water follow bodies as portals do
+  (`docs/physics/rigid-bodies.md`, "Body groups"). Rings and splashes still follow entities that have a `RigidBody`, so
+  B8 decides what a ragdoll that falls in shows.
 - Shots treat a body as a body. `StruckLevel` asks the struck body, where guessing from components
   would call it a wall.
 
@@ -286,7 +288,7 @@ say they went without it.
 | B4. The anatomy, and the Praying Man's hits | Headshots land through a lunge. `physics.debug` draws the parts moving | His three placed regions. The region lookup written in two places. "Hit regions that follow animation" |
 | B5. The Body view | Parts and joints, edited on the model | B4's hand-written file gives way to one made in the view |
 | B6. Joints that grip (built) | Hanging props stop swinging; a swing and twist joint, and a character's cone, can be wider one way | The circular-only cone, which the backend never needed. The cone drawn twice |
-| B7. Portals and water follow bodies, in groups | Nothing: a change of structure, proven on props and vehicles | One body per entity, assumed by portals, relocation and water |
+| B7. Portals and water follow bodies, in groups (built) | Nothing: a change of structure, proven on props and vehicles | One body per entity, assumed by portals, relocation and water |
 | B8. Going limp | Dead enemies fall. Go limp in the Body view. A part's joint gets its `grip` | "A character's collision profile at a link's exit" |
 | B9. Bodies through portals | A body falls through a floor portal whole | The refusal B8 leaves at portals |
 | B10. Limbs | Feet on stairs, a head that watches you. **The engine half is built** (`docs/gameplay/anatomy.md`, "Limbs"); the Limbs tool in Kyusu and his feet and head are left | None old. It lands on the split B2 made and adds no second solver, ray or range |

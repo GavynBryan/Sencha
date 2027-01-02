@@ -38,6 +38,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - `RigidBodyBinding::Reconcile` (`engine/src/physics/RigidBodyBinding.cpp:160`): creates and removes bodies when components or residency change.
 - `SensorOverlaps::Commit` (`engine/src/physics/SensorOverlaps.cpp:40`): turns this tick's overlap sample into enter, stay and exit occurrences.
 - `BodyContactListener::EndStep` (`engine/src/physics/BodyContactListener.cpp:251`): turns the contacts a step found into one began, persisted or ended event per pair.
+- `PhysicsWorld::GroupBodies` (`engine/src/physics/PhysicsGroups.cpp`): which bodies go as one at openings, on a relocation and in fluid (`docs/physics/rigid-bodies.md`, "Body groups").
 - `BodyPairFilter::CanCollide` (`engine/src/physics/BodyPairFilters.cpp:15`): tells the step which pairs of bodies meet by channel (`docs/physics/collision-channels.md`), which pass through each other and which local collision set a body meets, before it looks for contacts.
 - `PhysicsWorld::SetCollisionFilter` (`engine/src/physics/PhysicsWorld.cpp`): the one way what a living body meets changes, a character's movement included.
 - `PhysicsWorld::PlaceBodyOfParts` (`engine/src/physics/BodyParts.cpp`): poses a body made of parts for queries, and wakes nothing.
@@ -63,6 +64,7 @@ Snapshot `97ed48e4` (2026-10-30). Layer: motion and space.
 - Evict and restore cycles are stable: `PhysicsResidency.EvictRestoreCyclesAreStable` (`test/physics/PhysicsResidencyTests.cpp`).
 - Reconcile skips when nothing structural changed: `RigidBodyBinding.ReconcileSkipsWhenNothingStructuralChanged` (`test/physics/RigidBodyBindingTests.cpp`).
 - Contact events do not depend on the order bodies were made in: `BodyContactEvents.TheirOrderDoesNotDependOnTheOrderBodiesWereMadeIn` (`test/physics/BodyContactEventTests.cpp`).
+- A removed body is of no group any more: `BodyGroup.ABodyThatIsRemovedIsOfNoGroupAnyMore` (`test/physics/BodyGroupTests.cpp`).
 - An excluded pair parts at once, asleep or not: `ExclusionAtRest.ExcludingAPairLetsItFallThroughInTheNextStep` (`test/physics/BodyPairExclusionTests.cpp`).
 - A body that reuses a removed one's id inherits no exclusion: `BodyPairExclusion.ALaterBodyWithTheSameIdInheritsNoPair` (`test/physics/BodyPairExclusionTests.cpp`).
 - What sleeps beside a body made of parts sleeps on while it moves: `BodyOfParts.WhatSleepsBesideItSleepsOn` (`test/physics/BodyOfPartsTests.cpp`).

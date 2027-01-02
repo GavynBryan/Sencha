@@ -1263,9 +1263,15 @@ A carried prop crosses too. Its driven pose is made with `TargetFollowsThroughLi
 starts that driven pose's next step with none of the push it had at the old place, which a turned link
 would turn against it.
 
+Several bodies of one entity cross as one (`docs/physics/rigid-bodies.md`, "Body groups"). The leader's centre of mass
+decides when, each keeps its place from the leader, and the joints between them hold. Those ahead of the leader reach
+through before it, and those behind it are still on their way out after, so all of them have the opening from the first
+that reaches in until the last is out. When the opening goes, all move out by the same distance. A wall beside the
+opening stops whichever of them meets it.
+
 What does not cross yet:
 
-- A body that a joint, a driven pose to a place in the world or a parent holds meets the
+- A body that a joint to something outside its group, a driven pose to a place in the world or a parent holds meets the
   aperture as a wall. So does a car that tows. One that is picked up while it stands in an opening is put in
   front.
 - A few contacts between bodies are not made: a body with itself, two that stick out of the far ends of two links, and a

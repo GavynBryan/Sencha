@@ -1,5 +1,6 @@
 #include "FpsApproachWalk.h"
 
+#include "../physics/LimbedBody.h"
 #include "../support/AngleBetween.h"
 
 #include <app/VocabularyCommands.h>
@@ -21,6 +22,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstdint>
@@ -286,6 +288,9 @@ namespace
         return crate;
     }
 
+    // Jointed to the top of the crate, and of its group.
+    constexpr std::array kOnTop{ Limb{ .At = Vec3d(0.0f, 0.5f, 0.0f), .Mass = 2.0f } };
+
     // The pawn walks a crate that stands before it in at the doorway and some way up the wall, and leaves it there.
     struct PushedCrateProbe
     {
@@ -298,6 +303,23 @@ namespace
         Vec3d Up = Vec3d::Up();
         int TicksPastTheDoor = 0;
         int Frames = 0;
+        bool HasLimb = false;
+        std::optional<LimbedBody> Limbed;
+        std::vector<Transform3f> LimbPoses; // each tick
+        float WidestJoint = 0.0f;
+
+        void FollowLimb(const World& world)
+        {
+            const PhysicsBodyLink* const link = world.TryGet<PhysicsBodyLink>(Crate);
+            if (!HasLimb || link == nullptr)
+                return;
+            PhysicsWorld& physics = Host->Schedule().Get<PhysicsStepSystem>()->GetSimulation();
+            if (!Limbed)
+                Limbed = GiveLimbs(physics, link->Body, kOnTop);
+            const BodyTransform pose = physics.GetBodyTransform(Limbed->Limbs[0]);
+            LimbPoses.push_back({ pose.Position, pose.Rotation, Vec3d::One() });
+            WidestJoint = std::max(WidestJoint, Limbed->WidestJoint(physics));
+        }
 
         void PostFixed(PostFixedContext& ctx)
         {
@@ -313,6 +335,7 @@ namespace
             }
             Poses.push_back(std::as_const(world).TryGet<LocalTransform>(Crate)->Value);
             Up = UpOf(world, Crate);
+            FollowLimb(world);
             if (RelocationSerialOf(world, Crate) > 0)
                 ++TicksPastTheDoor;
         }
@@ -333,11 +356,12 @@ namespace
         }
     };
 
-    PushedCrateProbe PushedWith(int workers)
+    PushedCrateProbe PushedWith(int workers, bool hasLimb = false)
     {
         PushedCrateProbe seen;
         RunFpsLevel<PushedCrateProbe>(
-            LevelReference{ .Kind = LevelKind::World, .Name = kWorld }, kFramesPerSecond, [](PushedCrateProbe&) {},
+            LevelReference{ .Kind = LevelKind::World, .Name = kWorld }, kFramesPerSecond,
+            [&](PushedCrateProbe& probe) { probe.HasLimb = hasLimb; },
             [&](const PushedCrateProbe& probe) { seen = probe; }, workers);
         return seen;
     }
@@ -547,6 +571,20 @@ TEST(FpsCarriedDoorway, ACratePushedInStaysUpTheWallAndEveryTickIsTheSameWhateve
     EXPECT_LT((serial.Poses.back().Position - serial.Poses[serial.Poses.size() - 30].Position).Magnitude(), 1.0e-3f);
 
     ExpectSamePoses(serial.Poses, PushedWith(3).Poses);
+}
+
+TEST(FpsCarriedDoorway, WhatIsJointedToAPushedCrateGoesWithItAndEveryTickIsTheSameWhateverTheWorkerCount)
+{
+    const PushedCrateProbe serial = PushedWith(0, true);
+    ASSERT_GT(serial.TicksPastTheDoor, PushedCrateProbe::kPushTicks + PushedCrateProbe::kLeftTicks) << "they went in";
+    EXPECT_EQ(serial.Up, kOffTheEastWall);
+    EXPECT_LT(Vec3d::Distance(serial.LimbPoses.back().Position, serial.Poses.back().Position), 0.6f);
+    EXPECT_GT(serial.LimbPoses.back().Position.Y, 1.0f) << "it lies up the wall with the crate";
+    EXPECT_LT(serial.WidestJoint, 0.02f);
+
+    const PushedCrateProbe parallel = PushedWith(3, true);
+    ExpectSamePoses(serial.Poses, parallel.Poses);
+    ExpectSamePoses(serial.LimbPoses, parallel.LimbPoses);
 }
 
 TEST(FpsCarriedDoorway, ACrateTakenUpOnTheWallIsHeldOffItAndFallsBackToItAndEveryTickIsTheSameWhateverTheWorkerCount)

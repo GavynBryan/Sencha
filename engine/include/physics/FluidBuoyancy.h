@@ -44,6 +44,7 @@ private:
     void FindFluids(World& world, const StoragePartitionSet& partitions);
     void WakeWhereFluidChanged();
     void FindBodies(const World& world);
+    void AddThoseIn(const World& world, const Fluid& fluid, EntityId entity);
 
     PhysicsWorld* Simulation;
     CachedQuery<Query<Read<FluidVolume>, Read<PhysicsBodyLink>>> Volumes;

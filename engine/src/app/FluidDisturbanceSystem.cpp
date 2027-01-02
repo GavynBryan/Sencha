@@ -136,14 +136,15 @@ void FluidDisturbanceSystem::FindMoving(World& world, const StoragePartitionSet&
                      });
 }
 
-// What the simulation gives a body that authors none, and where it does not simulate it, a guess.
+// All of its group. What the simulation gives a body that authors none, and where it does not simulate it, a guess.
 float FluidDisturbanceSystem::MassOf(const World& world, EntityId body, float authored, float reach) const
 {
-    if (authored > 0.0f)
-        return authored;
     const PhysicsBodyLink* link = world.TryGetIfRegistered<PhysicsBodyLink>(body);
-    const float simulated = link != nullptr ? Physics->GetMassProperties(link->Body).Mass : 0.0f;
-    return simulated > 0.0f ? simulated : FluidMassDisplaced(reach);
+    const BodyGroup group = link != nullptr ? Physics->GroupOfBody(link->Body) : BodyGroup{};
+    float mass = authored > 0.0f ? authored : Physics->GetMassProperties(group.Leader).Mass;
+    for (const PhysicsBodyId other : group.Others)
+        mass += Physics->GetMassProperties(other).Mass;
+    return mass > 0.0f ? mass : FluidMassDisplaced(reach);
 }
 
 void FluidDisturbanceSystem::Disturb(World& world, const MovingThing& moving, std::uint64_t tick, double tickSeconds)

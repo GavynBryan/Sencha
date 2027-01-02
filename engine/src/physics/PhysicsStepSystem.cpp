@@ -72,13 +72,13 @@ void PhysicsStepSystem::SyncBodiesBetweenTicks(World& world)
 void PhysicsStepSystem::ReportCapacityFailures()
 {
     const PhysicsCapacityFailures& now = Simulation.GetCapacityFailures();
-    const bool failed = now.BodiesRefused != ReportedFailures.BodiesRefused
-        || now.OverflowedSteps != ReportedFailures.OverflowedSteps;
+    const bool failed = now != ReportedFailures;
     ReportedFailures = now;
     if (failed && CapacityLog.Record() && Log != nullptr)
     {
-        Log->Error("Physics capacity exceeded: {} bodies refused and {} steps dropped contacts so far",
-                   now.BodiesRefused, now.OverflowedSteps);
+        Log->Error("Physics capacity exceeded: {} bodies and {} groups of bodies refused and {} steps dropped "
+                   "contacts so far",
+                   now.BodiesRefused, now.GroupsRefused, now.OverflowedSteps);
     }
     if (const auto ended = CapacityLog.EndPeriod(); ended.has_value() && Log != nullptr)
         Log->Warn("Physics is within capacity again after {} ticks over it", ended->Periods);

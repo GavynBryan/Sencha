@@ -2,6 +2,7 @@
 
 #include "../support/TurnedUps.h"
 #include "AuthoredJointScene.h"
+#include "LimbedBody.h"
 
 #include <physics/CollisionShapeCache.h>
 #include <physics/SensorOverlapSystem.h>
@@ -11,6 +12,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <utility>
 #include <vector>
 
@@ -329,4 +331,58 @@ TEST(Buoyancy, ATriangleMeshIsNotLifted)
     ASSERT_TRUE(world.IsBodyActive(sheet));
     world.ApplyBuoyancy(sheet, FluidMedium{ .LinearDrag = 1.0f }, 2.0f, FloatScene::kDt);
     EXPECT_EQ(world.GetLinearVelocity(sheet), Vec3d::Zero());
+}
+
+// The limbs take the fluid from their entity; they have no components of their own.
+TEST(Buoyancy, AGroupFloatsAsItsEntityDoes)
+{
+    FloatScene scene;
+    (void)scene.Pool();
+    const EntityId crate = scene.Afloat(2.0f, Vec3d(0.0f, -2.0f, 0.0f));
+    scene.Tick();
+    const std::array limbs{ Limb{ .At = Vec3d(1.4f, 0.0f, 0.0f), .Half = Vec3d(0.5f, 0.5f, 0.5f), .Mass = 1000.0f },
+                            Limb{ .At = Vec3d(-1.4f, 0.0f, 0.0f), .Half = Vec3d(0.5f, 0.5f, 0.5f), .Mass = 1000.0f } };
+    const LimbedBody made = GiveLimbs(scene.Simulation(), scene.BodyOf(crate), limbs);
+    scene.Tick(1200);
+    for (const PhysicsBodyId body : made.All())
+        EXPECT_NEAR(scene.Simulation().GetBodyTransform(body).Position.Y, FloatingHeight(2.0f), kBob);
+}
+
+TEST(Buoyancy, AGroupOfAnEntityWithNoRigidBodyFloatsByItsOwnBuoyancy)
+{
+    for (const float buoyancy : { 1.0f, 2.0f })
+    {
+        SCOPED_TRACE(buoyancy);
+        FloatScene scene;
+        (void)scene.Pool();
+        scene.Tick();
+        const EntityId entity = scene.Place(FloatScene::At(Vec3d(0.0f, -2.0f, 0.0f)));
+        const PhysicsBodyId body = scene.Simulation().AddBody(
+            LooseBox(Vec3d(0.5f, 0.5f, 0.5f), Vec3d(0.0f, -2.0f, 0.0f), 1000.0f, PackEntity(entity)));
+        ASSERT_TRUE(scene.Simulation().GroupBodies({ .Leader = body, .Buoyancy = buoyancy }));
+        scene.Entities().AddComponent<PhysicsBodyLink>(entity, { body });
+        scene.Tick(2);
+        scene.Simulation().SetLinearVelocity(body, Vec3d::Zero());
+        scene.Tick(1200);
+        EXPECT_NEAR(scene.Simulation().GetBodyTransform(body).Position.Y, buoyancy == 1.0f ? -2.0f : FloatingHeight(2.0f), kBob);
+    }
+}
+
+// Water is wherever its surface is above one, so only its volume says where it ends.
+TEST(Buoyancy, OneOfAGroupThatHangsBesideThePoolIsNotLifted)
+{
+    FloatScene scene;
+    (void)scene.Pool({}, Vec3d::Zero(), 2.0f);
+    const EntityId crate = scene.Afloat(2.0f, Vec3d(0.0f, -1.0f, 0.0f));
+    scene.Tick();
+    const std::array limbs{ Limb{ .At = Vec3d(4.0f, 0.0f, 0.0f) } };
+    const LimbedBody made = GiveLimbs(scene.Simulation(), scene.BodyOf(crate), limbs, false);
+    PhysicsWorld& simulation = scene.Simulation();
+    for (const PhysicsConstraintId joint : made.Made)
+        simulation.RemoveConstraint(joint);
+    ASSERT_TRUE(simulation.GroupBodies({ .Leader = made.Body, .Others = made.Limbs }));
+    simulation.SetLinearVelocity(made.Limbs[0], Vec3d::Zero());
+    scene.Tick(20);
+    EXPECT_NEAR(simulation.GetLinearVelocity(made.Limbs[0]).Y, -9.81f * 20.0f * FloatScene::kDt, 0.05f);
+    EXPECT_GT(scene.VelocityOf(crate).Y, 0.1f);
 }

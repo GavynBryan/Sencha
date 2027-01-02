@@ -122,6 +122,9 @@ moving bodies, characters and triggers are met as before.
   A body held by a joint, a driven pose or a parent is given the level's, so
   an aperture is solid to it. A driven pose whose target follows its body through links
   (`DrivenPoseConstraintDesc::TargetFollowsThroughLinks`, as a carry's does) does not count.
+  A group of bodies (`docs/physics/rigid-bodies.md`, "Body groups") chooses once: the leader's centre says which
+  side it is on, its box takes in every body, and all of them meet the one set. One that is round the edge of the wall
+  behind the plane counts as through, so it is moved with the rest when the opening goes.
 
 What names a set reaches behind the aperture's plane only through the opening, so the
 part of it there is on the far side of the link and not in the room behind the wall.

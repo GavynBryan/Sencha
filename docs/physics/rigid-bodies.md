@@ -162,7 +162,8 @@ A dynamic body falls along the up of its `GravityFrame`, by its `gravity_scale` 
 a frame, so a body on a child falls as its root does (`GravityFrameOfRoot`). In play: a crate pushed in at a doorway that
 carries gravity falls to the wall behind it.
 
-`RigidBodyBinding` compares the up before each step with everything else a body was made from. Another up is set on the
+`RigidBodyBinding` compares the up before each step with everything else a body was made from, and gives the others of a
+group ("Body groups") their entity's. Another up is set on the
 living body and wakes it, and a turn about the same up does neither. A body made again, by an edit, a zone that comes back
 or a load, takes it from its entity as it takes everything.
 
@@ -386,6 +387,41 @@ host's then pushes them; one that meets Shot can be shot.
 **Limits.** Do not replicate one (`MarkReplicated`): the pose that is sent and the machine's own would take turns. A machine that
 joins late has its debris where the level put it. Each needs a pair filter, as it refuses some of what its layer pairs with
 ("Collision channels").
+
+## Body groups
+
+An entity has the one body its `PhysicsBodyLink` names. It may have more, such as the limbs of a character gone limp,
+which whoever made them owns. Those are told to the world as a group (`PhysicsWorld::GroupBodies`,
+`physics/BodyGroup.h`): the linked body leads and the others go with it. `GroupOfBody` answers the group of any body, the
+leader first and the others in the order they were given in. A body nobody grouped is a group of one, so what follows
+asks the same of a crate and of eighteen limbs.
+
+What the engine does to an entity's body it does to all of its group:
+
+| Where | What |
+|---|---|
+| At an opening | It crosses when the leader's centre of mass does, and stands in the opening until all of it is out (`docs/zone/links.md`, "Bodies") |
+| Relocated or placed | The others keep their places and how they move as seen from the leader (`PhysicsWorld::TeleportGroup`) |
+| In fluid | Each that is in the volume is lifted and slowed (`docs/physics/fluid-volumes.md`, "What it does to a body") |
+| Which way it falls | All of it along the up of its entity's `GravityFrame`, from the same tick, each by its own scale (`RigidBodyBinding::SyncToPhysics`) |
+
+- **The entity needs no `RigidBody`.** Without one the group's own `Buoyancy` counts, and its velocities are turned where the
+  simulation holds them. Writing the entity's transform after each step is then up to whoever made the bodies.
+- **Joints.** A joint between two of a group does not hold it in place. One to anything else does, as it would one body, and
+  makes an opening a wall to all of it (`PhysicsWorld::IsHeld`). A group put elsewhere starts its own joints with none of
+  the push they had, as they keep that along the world's axes.
+- **Lifetime.** The world forgets a body of a group as it removes it, so a group never names one that is gone. Without its
+  leader a group is no more and the others are each on their own; removing them is up to whoever made them. The binding
+  removes the leader when its zone leaves the simulation, when its entity dies, and when an edit makes it again. In the
+  last case its joints go too, and its maker makes them and the group again.
+- **Who may be in one.** Live dynamic bodies with the same `UserData`, in no other group. Anything else is an assert and no
+  group. So there is none where the leader is followed ("Bodies on a client"), and debris has one on each machine.
+- **Limit.** `BodyGroup::MaxBodies`, 32: the parts an anatomy may have, where a skeleton needs about 18. A larger one is
+  refused whole, `GetCapacityFailures` counts it and `PhysicsStepSystem` logs it once. Its bodies then each stand for
+  themselves, so their joints hold them out of openings.
+- **Cost.** A world with no group looks nothing up. In one that has any, each question is one look in a hash table.
+
+Chains, trailers and hinged props are several entities and not a group: each link of a chain is held by the next.
 
 ## A body made of parts
 

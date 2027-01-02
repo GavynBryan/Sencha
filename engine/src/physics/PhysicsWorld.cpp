@@ -2,6 +2,7 @@
 
 #include "CollisionShapeCacheImpl.h"
 #include "DescriptionFaults.h"
+#include "GroupFormation.h"
 #include "JoltStartup.h"
 #include "PhysicsWorldImpl.h"
 #include "SensorShapeQuery.h"
@@ -243,12 +244,14 @@ void SnapToTarget(PhysicsWorld& world, JPH::BodyInterface& bodies, DrivenPose& d
     const BodyTransform& frame = driven.Target.WorldFrame;
     const Quatf rotation = (frame.Rotation * driven.FollowerLocalFrame.Rotation.Inverse()).Normalized();
     const Vec3d toFrame = rotation.RotateVector(driven.FollowerLocalFrame.Position);
+    const GroupFormation formation(world, driven.Follower);
     world.TeleportBody(driven.Follower, frame.Position - toFrame, rotation);
 
     const JPH::BodyID follower = ToJph(driven.Follower);
     const Vec3d centreToFrame = frame.Position - FromJphR(bodies.GetCenterOfMassPosition(follower));
     const Vec3d velocity = driven.Target.LinearVelocity - driven.Target.AngularVelocity.Cross(centreToFrame);
     bodies.SetLinearAndAngularVelocity(follower, ToJph(velocity), ToJph(driven.Target.AngularVelocity));
+    formation.GoTo(world);
 }
 } // namespace
 
@@ -491,6 +494,7 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
     Impl->SurfaceKinds.erase(id.Value);
     Impl->Followed.erase(id);
     Impl->Gravities.Forget(id);
+    Impl->Groups.Forget(id);
     Impl->PartsOfBodies.erase(id);
     Impl->Contacts.SetReports(id, false);
     Wake(*Impl, resting);
@@ -498,10 +502,13 @@ void PhysicsWorld::RemoveBody(PhysicsBodyId id)
 
 bool PhysicsWorld::IsHeld(PhysicsBodyId id) const
 {
-    return std::ranges::any_of(Impl->Constraints, [id](const ConstraintSlot& slot) {
-        const DrivenPose* driven = std::get_if<DrivenPose>(&slot.Held);
-        const bool followsThroughLinks = driven != nullptr && driven->TargetFollowsThroughLinks;
-        return !followsThroughLinks && !std::holds_alternative<JPH::Ref<DrivenVehicle>>(slot.Held) && Constrains(slot, id);
+    const PhysicsBodyId leader = Impl->Groups.LeaderOf(id);
+    const auto isOfGroup = [&](PhysicsBodyId body) { return Impl->Groups.LeaderOf(body) == leader; };
+    return std::ranges::any_of(Impl->Constraints, [&](const ConstraintSlot& slot) {
+        if (const DrivenPose* const driven = std::get_if<DrivenPose>(&slot.Held))
+            return !driven->TargetFollowsThroughLinks && isOfGroup(driven->Follower);
+        const Joint* const joint = std::get_if<Joint>(&slot.Held);
+        return joint != nullptr && isOfGroup(joint->A) != isOfGroup(joint->B);
     });
 }
 

@@ -151,7 +151,7 @@ calls `InstallPhysicsBackendRelocation` once the game's physics is registered.
 | `LookOrientation` | the aim turned ("Aim" below), in the gravity frame it is measured in, pitch held within the look's own limits |
 | `CameraClearance` | let go; the camera's policy finds what it is near in the frame |
 | `RigidBody` linear and angular velocity | turned |
-| `PhysicsJoint` | where it was placed (`Placed`), mapped when it is known; a joint breaks when a crossing carries one of its ends and not the other, and, when it has a place of its own (an end that is the world, or a pulley), when it or an end crosses (group rule; `docs/physics/rigid-bodies.md`, "Authored joints") |
+| `PhysicsJoint` | where it was placed (`Placed`), mapped when it is known; a joint between two entities breaks when a crossing carries one of its ends and not the other, and, when it has a place of its own (an end that is the world, or a pulley), when it or an end crosses (group rule; `docs/physics/rigid-bodies.md`, "Authored joints") |
 | `ProjectileMotion.Velocity` | turned |
 | `ProjectileMuzzle.LastDrawnAt` | nothing: it carries the relocation serial it was drawn after, and is only measured against a pose with the same one |
 | `ObservationMemory` | emptied |
@@ -159,7 +159,7 @@ calls `InstallPhysicsBackendRelocation` once the game's physics is registered.
 | `NavAgentRequest` | given again with a fresh id, so its route is planned from where the agent now is; a point order's point stays where it was, since it names a place in the world |
 | sensor pairs touching the group | none: the next sample publishes Exit where it left and Enter where it arrived |
 | contact lines that are in the group or out from a member | drawn home through their own exit, `RetractContactLinesOf` (group rule); a line out from a member that stays behind has its tip, transforms and history carried through the mapping, so it draws home on the instigator's side |
-| `PhysicsBodyLink` | the live body teleported to the relocated pose; a dynamic, awake body's backend velocities set from the turned `RigidBody` (`Mirrors`) |
+| `PhysicsBodyLink` | the live body teleported to the relocated pose, and a dynamic one's velocities set from the turned `RigidBody`, or turned where it has none awake; the others of its group, and the joints between them, go with it (`Mirrors`; `docs/physics/rigid-bodies.md`, "Body groups") |
 | `CharacterMoverLink` | the mover moved to the relocated position without a snap (`Mirrors`) |
 | `LinkCrossing` | ended; a link crossing sets its own state after relocating |
 | `GravityFrame` | carried through the mapping where `GravityCarriedBy` says so, and otherwise left as it was ("Gravity that goes along" below) |

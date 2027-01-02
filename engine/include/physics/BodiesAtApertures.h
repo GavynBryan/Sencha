@@ -3,6 +3,7 @@
 #include <ecs/EntityId.h>
 #include <math/Vec.h>
 #include <math/geometry/3d/ApertureFrame.h>
+#include <physics/BodyGroup.h>
 #include <physics/BodyInOpening.h>
 #include <physics/LocalCollisionSets.h>
 #include <physics/PhysicsTypes.h>
@@ -39,7 +40,7 @@ using BodyApertureClosedFn = bool (*)(const World& world, EntityId entity, Local
 // (physics/BodyFollowing.h) is not decided about here, and has only its image at the far end. Only a
 // body that nothing holds where it is has an opening: one on a joint, driven to a place in the world
 // or under a parent meets the level. A vehicle's chassis is held by nothing, and a carried body only
-// by a target that follows it through links.
+// by a target that follows it through links. A group (physics/BodyGroup.h) is one body here, named by its leader.
 class BodiesAtApertures
 {
 public:
@@ -94,7 +95,10 @@ private:
 
     void Gather(const World& world);
     [[nodiscard]] Vec3d TravelOf(PhysicsBodyId body, float dt) const;
+    [[nodiscard]] Aabb3d SweptBoxOf(PhysicsBodyId body, float dt) const;
     [[nodiscard]] LocalCollisionMotion MotionOf(PhysicsBodyId body, float dt) const;
+    // How far in front of the plane what is furthest into it ends the step; below zero, past it.
+    [[nodiscard]] float DepthAfter(const BodyGroup& group, const ApertureFrame& frame, float dt) const;
     [[nodiscard]] const KeyedAperture* FindWatched(LocalCollisionKey key) const;
     [[nodiscard]] const ApertureFrame* FrameOf(LocalCollisionKey key) const;
     [[nodiscard]] const Stand* FindStand(EntityId entity) const;
@@ -107,6 +111,7 @@ private:
                                    const LocalCollisionChoice& choice) const;
     void AskForReach(const World& world, float dt);
     void NoteInOpening(PhysicsBodyId body, const std::optional<LocalCollisionKey>& aperture);
+    void SetStaticCollision(PhysicsBodyId body, const StaticCollisionSource& source);
     void Settle(World& world, const Candidate& candidate, float dt);
     void Leave(World& world, const Candidate& candidate, ApertureFrame frame);
     void MoveOut(World& world, const Candidate& candidate, const ApertureFrame& frame, float distance);

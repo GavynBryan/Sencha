@@ -35,6 +35,7 @@
 #include <physics/PhysicsTypes.h>
 #include "BodyContactListener.h"
 #include "BodyGravity.h"
+#include "BodyGroups.h"
 #include "BodyPairFilters.h"
 #include "CharacterBodies.h"
 #include "DrivenVehicle.h"
@@ -125,6 +126,7 @@ struct PhysicsWorldImpl
     std::unordered_set<PhysicsBodyId> Followed; // BodyDesc::IsFollowed
     std::unordered_map<PhysicsBodyId, PosedParts> PartsOfBodies;
     BodyGravity Gravities;
+    BodyGroups Groups;
     BodyContactListener Contacts;
     BodyPairFilters PairFilters;
     JointBreaker Breaker;

@@ -256,8 +256,8 @@ struct RigidBodyBinding::SceneState
     Query<With<Collider>> Colliders;
     Query<Read<Collider>, Read<RigidBody>, With<PhysicsBodyLink>> Moving;
     Query<Changed<Collider>> ChangedColliders;
-    Query<Changed<LocalTransform>, With<PhysicsBodyLink>, Without<RigidBody>> ChangedPlaces;
-    std::optional<Query<Changed<WorldTransform>, With<PhysicsBodyLink>, Without<RigidBody>>> ChangedWorldPlaces;
+    Query<Changed<LocalTransform>, With<Collider>, With<PhysicsBodyLink>, Without<RigidBody>> ChangedPlaces;
+    std::optional<Query<Changed<WorldTransform>, With<Collider>, With<PhysicsBodyLink>, Without<RigidBody>>> ChangedWorldPlaces;
     StoragePartitionSet ActivePartitions;
     uint32_t LastFrame = 0;
     bool Refused = false; // a body made again, by the backend
@@ -520,12 +520,33 @@ void RigidBodyBinding::SyncBodies(World& world, const StoragePartitionSet& parti
     LastStructuralVersion = world.StructuralVersion(partitions);
 }
 
+// Each falls by a scale of its own, and all of them the way their entity does.
+void RigidBodyBinding::TurnGroupsToTheirUp(const World& world)
+{
+    for (std::size_t index = 0; index < Simulation->BodyGroupCount(); ++index)
+    {
+        const BodyGroup group = Simulation->BodyGroupAt(index);
+        const EntityId entity = UnpackEntity(Simulation->GetUserData(group.Leader));
+        if (!world.IsAlive(entity))
+            continue;
+        const Vec3d up = UpOf(GravityFrameOfRoot(world, entity));
+        for (const PhysicsBodyId body : group.Bodies())
+        {
+            if (Simulation->GetUp(body) == up)
+                continue;
+            Simulation->SetBodyGravity(body, Simulation->GetGravityScale(body), up);
+            Simulation->WakeBody(body);
+        }
+    }
+}
+
 void RigidBodyBinding::SyncToPhysics(
     World& world,
     const StoragePartitionSet& partitions,
     float dt)
 {
     SyncBodies(world, partitions);
+    TurnGroupsToTheirUp(world);
     if (!Ready(world))
         return;
 

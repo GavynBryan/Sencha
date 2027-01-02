@@ -1,3 +1,5 @@
+#include "LimbedBody.h"
+
 #include <ecs/StoragePartitionSet.h>
 #include <ecs/World.h>
 #include <movement/components/CharacterFacts.h>
@@ -19,6 +21,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <numbers>
 
 // The live backend copies of a relocated entity: a rigid body's pose and
@@ -195,4 +198,50 @@ TEST(PhysicsRelocation, AMovingKinematicBodyIsSetDownWithoutVelocity)
         EXPECT_TRUE(Near(fx.Physics.GetBodyTransform(id).Position, arrived)) << (placed ? "placed" : "relocated");
         EXPECT_EQ(fx.Physics.GetLinearVelocity(id), Vec3d::Zero()) << "the next step moves it from where it was set down";
     }
+}
+
+// By a link, which turns them, or by a placement, which does not.
+TEST(PhysicsRelocation, TheOthersOfAGroupGoWithTheirLeader)
+{
+    for (const bool placed : { true, false })
+    {
+        SCOPED_TRACE(placed ? "placed" : "relocated");
+        PhysicsRelocationWorld fx;
+        const EntityId crate = fx.Spawn(Vec3d(0.0f, 5.0f, 0.0f));
+        fx.Entities.AddComponent<Collider>(crate, Collider{ CollisionShape::MakeSphere(0.25f) });
+        fx.Entities.AddComponent<RigidBody>(crate, RigidBody{ .LinearVelocity = Vec3d(4.0f, 0.0f, 0.0f), .GravityScale = 0.0f });
+        fx.Bodies.SyncToPhysics(fx.Entities, fx.Active, 0.25f);
+        const std::array limbs{ Limb{ .At = Vec3d(1.0f, 0.0f, 0.0f) }, Limb{ .At = Vec3d(0.0f, -1.0f, 0.5f) } };
+        const LimbedBody made = GiveLimbs(fx.Physics, fx.Entities.TryGet<PhysicsBodyLink>(crate)->Body, limbs);
+
+        const Vec3d to(-30.0f, 5.0f, 0.0f);
+        const Transform3f mapping = placed ? Transform3f{ to - Vec3d(0.0f, 5.0f, 0.0f), Quatf::Identity(), Vec3d::One() } : kMapping;
+        if (placed)
+            ASSERT_EQ(PlaceEntity(fx.Entities, crate, to), PlacementOutcome::Placed);
+        else
+            ASSERT_EQ(fx.Relocate(crate).Outcome, RelocationOutcome::Relocated);
+
+        for (std::size_t limb = 0; limb < limbs.size(); ++limb)
+        {
+            const Vec3d expected = mapping.TransformPoint(Vec3d(0.0f, 5.0f, 0.0f) + limbs[limb].At);
+            EXPECT_TRUE(Near(fx.Physics.GetBodyTransform(made.Limbs[limb]).Position, expected));
+            EXPECT_TRUE(Near(fx.Physics.GetLinearVelocity(made.Limbs[limb]),
+                             mapping.Rotation.RotateVector(Vec3d(4.0f, 0.0f, 0.0f))));
+        }
+    }
+}
+
+TEST(PhysicsRelocation, AGroupOfAnEntityWithNoRigidBodyIsTurnedWhereItMoves)
+{
+    PhysicsRelocationWorld fx;
+    const EntityId entity = fx.Spawn(Vec3d(0.0f, 5.0f, 0.0f));
+    const PhysicsBodyId body = fx.Physics.AddBody(
+        LooseBox(Vec3d(0.2f, 0.2f, 0.2f), Vec3d(0.0f, 5.0f, 0.0f), 10.0f, PackEntity(entity)));
+    fx.Physics.SetLinearVelocity(body, Vec3d(4.0f, 0.0f, 0.0f));
+    fx.Entities.AddComponent<PhysicsBodyLink>(entity, { body });
+    const std::array limbs{ Limb{ .At = Vec3d(1.0f, 0.0f, 0.0f) } };
+    const LimbedBody made = GiveLimbs(fx.Physics, body, limbs);
+    ASSERT_EQ(fx.Relocate(entity).Outcome, RelocationOutcome::Relocated);
+    for (const PhysicsBodyId one : made.All())
+        EXPECT_TRUE(Near(fx.Physics.GetLinearVelocity(one), kQuarterTurn.RotateVector(Vec3d(4.0f, 0.0f, 0.0f))));
 }
